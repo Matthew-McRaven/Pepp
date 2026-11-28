@@ -46,6 +46,8 @@ enum class LinkCode : u8 {
   UnparsedScript,
   // A linker script expression could not be evaluated. The subject is a ScriptMessage.
   BadExpression,
+  // A linker script expression reads the address of an output section placed later. The subject is a ScriptMessage.
+  ForwardReference,
   // An assignment moved the location counter backwards within an output section. The subject is a ScriptMessage.
   LocationCounterBackwards,
   // The entry symbol is not defined, so the entry point is another address. The subject is an EntryFallback.
@@ -157,4 +159,10 @@ public:
 private:
   std::vector<Diagnostic> _entries;
 };
+
+// Add each diagnostic of from that satisfies keep to to, in insertion order.
+template <typename Predicate> void copy_diagnostics(const Diagnostics &from, Diagnostics &to, Predicate &&keep) {
+  for (const auto &diagnostic : from)
+    if (keep(diagnostic)) to.add(diagnostic);
+}
 } // namespace pepp::link

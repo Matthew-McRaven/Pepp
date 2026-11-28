@@ -17,6 +17,8 @@
 
 #include "core/link/script_value.hpp"
 #include <span>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 #include "core/langs/expr/evaluator.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -32,6 +34,7 @@ constexpr expr::Type script_type{64, expr::Signedness::Unsigned};
 struct ExpresionEvalutionVisitor {
   using enum ScriptValue::Kind;
   const ScriptContext &context;
+  const expr::Tree &tree;
   // The values of the nodes before id, indexed by NodeId.
   std::span<const std::expected<ScriptValue, expr::EvaluationError>> values;
   expr::NodeId id;
@@ -70,30 +73,75 @@ struct ExpresionEvalutionVisitor {
     if (!value) return std::unexpected(expr::EvaluationError(id, value.error()));
     return *value;
   }
-  // ALIGN is the only function. ALIGN(align) aligns the location counter's address, and ALIGN(exp, align) aligns
-  // exp's address without changing its kind.
-  std::expected<ScriptValue, expr::EvaluationError> operator()(const expr::Call &call) const {
+  // Defined out-of-line to allow for more efficient dispatch to function calls by name.
+  std::expected<ScriptValue, expr::EvaluationError> operator()(const expr::Call &call) const;
+
+  // ALIGN(exp, align) aligns the expression to a given alignment.
+  // ALIGN(align) returns the the location counter aligned to align without modifying the location counter.
+  // It is equivalent to ALIGN(ABSOLUTE(.), align)).
+  std::expected<ScriptValue, expr::EvaluationError> call_align(const expr::Call &call) const {
     const auto &alignment = values[call.arguments.back()];
     if (!alignment) return alignment;
     std::expected<ScriptValue, expr::EvaluationError> aligned = location_counter(context);
     if (call.arguments.size() == 2) aligned = values[call.arguments.front()];
     if (!aligned) return aligned;
     // A relative value is an offset, so align the address of the section plus the offset.
-    const u64 base = aligned->kind == Relative ? context.address_of(aligned->section) : 0;
+    const u64 base = aligned->kind == Relative ? context.memory_of(aligned->section).address : 0;
     aligned->value = bits::round_up(base + aligned->value, alignment->value) - base;
     return aligned;
   }
+  // ADDR(section) may only reference already-placed sections.
+  std::expected<ScriptValue, expr::EvaluationError> call_addr(const expr::Call &call) const {
+    using enum expr::UnaryError;
+    if (const auto section = section_argument(call); !section) return std::unexpected(section.error());
+    else if (!*section || !context.memory_of(*section).placed) {
+      const auto &identifier = std::get<expr::Identifier>(tree[call.arguments.front()]);
+      return std::unexpected(expr::EvaluationError(id, Symbol_InvalidForwardReference, identifier.name));
+    } else return ScriptValue{Relative, 0, *section};
+  }
+  // SIZEOF of a missing section is 0, which is consistent with ld.
+  std::expected<ScriptValue, expr::EvaluationError> call_sizeof(const expr::Call &call) const {
+    if (const auto section = section_argument(call); !section) return std::unexpected(section.error());
+    else return ScriptValue{Number, *section ? context.memory_of(*section).size : 0};
+  }
+  // The first argument of a call must be an identifier. Return the associated output section or a falsy ID if not
+  // present.
+  std::expected<pepp::link::OutputSectionID, expr::EvaluationError> section_argument(const expr::Call &call) const {
+    const auto argument = call.arguments.front();
+    const auto *identifier = std::get_if<expr::Identifier>(&tree[argument]);
+    if (!identifier)
+      return std::unexpected(
+          expr::EvaluationError(argument, expr::UnaryError::Function_ExpectedSymbol, call.function->name));
+    return context.find_section(identifier->name);
+  }
 };
+
+using CallHandler =
+    std::expected<ScriptValue, expr::EvaluationError> (ExpresionEvalutionVisitor::*)(const expr::Call &) const;
+
+const std::unordered_map<std::string_view, CallHandler> call_handlers{
+    {"ADDR", &ExpresionEvalutionVisitor::call_addr},
+    {"ALIGN", &ExpresionEvalutionVisitor::call_align},
+    {"SIZEOF", &ExpresionEvalutionVisitor::call_sizeof},
+};
+
+std::expected<ScriptValue, expr::EvaluationError> ExpresionEvalutionVisitor::operator()(const expr::Call &call) const {
+  const auto name = call.function->name;
+  const auto handler = call_handlers.find(name);
+  if (handler == call_handlers.end())
+    return std::unexpected(expr::EvaluationError(id, expr::UnaryError::Function_Unknown, name));
+  return (this->*handler->second)(call);
+}
 } // namespace
 
 pepp::link::ScriptValue pepp::link::location_counter(const ScriptContext &context) {
   if (!context.current) return {ScriptValue::Kind::Absolute, context.dot};
-  return {ScriptValue::Kind::Relative, context.dot - context.address_of(context.current), context.current};
+  return {ScriptValue::Kind::Relative, context.dot - context.memory_of(context.current).address, context.current};
 }
 
 u64 pepp::link::absolute(const ScriptValue &value, const ScriptContext &context) {
   if (value.kind != ScriptValue::Kind::Relative) return value.value;
-  return context.address_of(value.section) + value.value;
+  return context.memory_of(value.section).address + value.value;
 }
 
 std::expected<pepp::link::ScriptValue, pepp::tc::expr::NullaryError>
@@ -134,6 +182,6 @@ pepp::link::evaluate(const tc::expr::Tree &tree, const ScriptContext &context) {
   std::vector<std::expected<ScriptValue, expr::EvaluationError>> values;
   values.reserve(tree.nodes().size());
   for (expr::NodeId id = 0; id < tree.nodes().size(); ++id)
-    values.push_back(std::visit(ExpresionEvalutionVisitor{context, values, id}, tree[id]));
+    values.push_back(std::visit(ExpresionEvalutionVisitor{context, tree, values, id}, tree[id]));
   return values.back();
 }

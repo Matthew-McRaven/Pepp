@@ -17,7 +17,10 @@
 
 #include "core/link/section_layout.hpp"
 #include <algorithm>
+#include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 #include "core/link/script_value.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "fmt/format.h"
@@ -30,16 +33,22 @@ using pepp::link::ScriptMessage;
 using pepp::link::ScriptValue;
 using pepp::link::Severity;
 
+// Report an expression that could not be evaluated.
+void report(pepp::link::Diagnostics &diagnostics, pepp::tc::support::LocationInterval where,
+            const pepp::tc::expr::EvaluationError &error) {
+  using enum pepp::tc::expr::UnaryError;
+  const bool forward = error.code == pepp::tc::expr::ErrorCode{Symbol_InvalidForwardReference};
+  const auto code = forward ? LinkCode::ForwardReference : LinkCode::BadExpression;
+  diagnostics.add({Severity::Error, code, ScriptMessage{{}, where, error.message()}});
+}
+
 void apply_assignment(pepp::link::Diagnostics &diagnostics, ScriptContext &context, const ld::Assignment &assignment) {
   // TODO: Symbol values are not recorded yet. PROVIDE only takes effect for referenced symbols.
   using enum ld::Assignment::Kind;
   if (assignment.symbol != "." && (assignment.kind == Provide || assignment.kind == ProvideHidden)) return;
   const auto where = assignment.source_interval;
   auto value = evaluate(assignment.value, context);
-  if (!value) {
-    const auto message = value.error().message();
-    return diagnostics.add({Severity::Error, LinkCode::BadExpression, ScriptMessage{{}, where, message}});
-  }
+  if (!value) return report(diagnostics, where, value.error());
   if (assignment.compound) {
     const auto combined = combine(*assignment.compound, location_counter(context), *value, context);
     if (!combined) {
@@ -55,7 +64,7 @@ void apply_assignment(pepp::link::Diagnostics &diagnostics, ScriptContext &conte
     return;
   }
   // Within an output section, a number is an offset from the section's address.
-  const u64 start = context.address_of(context.current);
+  const u64 start = context.memory_of(context.current).address;
   const u64 next = value->kind == ScriptValue::Kind::Number ? start + value->value : absolute(*value, context);
   if (next < context.dot) {
     const auto message =
@@ -79,6 +88,7 @@ void place_output(pepp::link::Diagnostics &diagnostics, ScriptContext &context,
       std::ranges::any_of(output.commands, [&](const auto &it) { return is_assignment_to(it, true); });
   const bool defines_symbols =
       std::ranges::any_of(output.commands, [&](const auto &it) { return is_assignment_to(it, false); });
+  output.size = 0;
   // TODO: Sections placed in /DISCARD/ should not have been placed at all.
   if (output.name == "/DISCARD/") {
     output.empty = output.discard = true;
@@ -91,6 +101,10 @@ void place_output(pepp::link::Diagnostics &diagnostics, ScriptContext &context,
   const bool allocated = output.type == SHT_NULL || (output.flags & alloc) != 0;
   const u64 saved_dot = context.dot;
   if (!allocated) context.dot = 0;
+  // A previous pass may have lowered the alignment to match an explicit address.
+  output.alignment = 1;
+  for (const auto member : members)
+    output.alignment = std::max(output.alignment, extent_of(placements.sections().handle(member)).alignment);
   output.vma = bits::align_up(context.dot, output.alignment);
   if (output.address) {
     if (const auto address = evaluate(*output.address, context)) {
@@ -98,11 +112,9 @@ void place_output(pepp::link::Diagnostics &diagnostics, ScriptContext &context,
       // ld does not round an explicit address up for alignment. Lower the section's alignment to the largest power of
       // 2 that divides the address. Later passes can complain about under-alignment.
       if (output.vma % output.alignment != 0) output.alignment = output.vma & (~output.vma + 1);
-    } else {
-      const ScriptMessage at{{}, output.source_interval, address.error().message()};
-      diagnostics.add({Severity::Error, LinkCode::BadExpression, at});
-    }
+    } else report(diagnostics, output.source_interval, address.error());
   }
+  output.placed = true;
 
   // Empty output sections retain their addresses for the benefit of their defined symbols.. Bail early for empty output
   // sections that don't interact with symbol assignment.
@@ -145,12 +157,22 @@ std::vector<ld::OutputSectionDescription *> pepp::link::output_sections(tc::ldsc
   return ret;
 }
 
-void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &placements,
-                                  const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
-                                  tc::ldscript::Sections &sections) {
+std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlacements &placements,
+                                          const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
+                                          tc::ldscript::Sections &sections, std::span<const u64> seed) {
   const auto outputs = output_sections(sections);
   const auto members = placements.members();
-  ScriptContext context{.address_of = [&outputs](OutputSectionID id) { return outputs.at(id.value)->vma; }};
+  const auto find_section = [&outputs](std::string_view name) {
+    for (const auto *output : outputs)
+      if (output && output->name == name) return output->id;
+    return OutputSectionID{};
+  };
+  const auto memory_of = [&](OutputSectionID id) {
+    const u64 size = id.value < seed.size() ? seed[id.value] : 0;
+    const auto *output = outputs.at(id.value);
+    return OutputMemory{output->placed, output->vma, size};
+  };
+  ScriptContext context{.find_section = find_section, .memory_of = memory_of};
   for (auto &command : sections.commands) {
     if (const auto *assignment = std::get_if<ld::Assignment>(&command))
       apply_assignment(diagnostics, context, *assignment);
@@ -159,4 +181,22 @@ void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &p
       place_output(diagnostics, context, placements, members.members(output.id), extent_of, output);
     }
   }
+  std::vector<u64> ret(outputs.size(), 0);
+  for (const auto *output : outputs)
+    if (output) ret[output->id.value] = output->size;
+  return ret;
+}
+
+void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &placements,
+                                  const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
+                                  tc::ldscript::Sections &sections) {
+  // The first pass establishes baseline sizes, so it's diagnostics other than forward references are ignored.
+  // The second pass uses those sizes to perform final placement.
+  // TODO: sizes can change between passes due to circular dependencies. Issue a warning if this occurs?
+  Diagnostics first;
+  const auto sizes = lay_out_pass(first, placements, extent_of, sections, {});
+  copy_diagnostics(first, diagnostics, [](const Diagnostic &diagnostic) {
+    return diagnostic.code == DiagnosticCode{LinkCode::ForwardReference};
+  });
+  (void)lay_out_pass(diagnostics, placements, extent_of, sections, sizes);
 }

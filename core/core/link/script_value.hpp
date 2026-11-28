@@ -18,6 +18,7 @@
 #pragma once
 #include <expected>
 #include <functional>
+#include <string_view>
 #include "core/integers.h"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/ir.hpp"
@@ -36,14 +37,21 @@ struct ScriptValue {
   bool operator==(const ScriptValue &) const = default;
 };
 
+// Memory placement information for an output section. If placed==false, address and size are meaningless.
+struct OutputMemory {
+  bool placed = false;
+  u64 address = 0, size = 0;
+};
+
 // State needed to evaluate linker script expressions.
 struct ScriptContext {
   // The address of the location counter.
   u64 dot = 0;
   // The output section being laid out, if any. Inside it, the location counter is relative to its address.
   OutputSectionID current;
-  // Returns the address of an output section already placed by layout.
-  std::function<u64(OutputSectionID)> address_of;
+  // Returns a falsey ID if the script has no such output section.
+  std::function<OutputSectionID(std::string_view)> find_section;
+  std::function<OutputMemory(OutputSectionID)> memory_of;
 };
 
 // Returns the location counter, which is relative to the current output section.
