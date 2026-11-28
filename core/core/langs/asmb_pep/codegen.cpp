@@ -171,10 +171,9 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     }
     case DotOrg::TYPE: {
       auto as_org = std::static_pointer_cast<pepp::tc::DotOrg>(line);
-      if (as_org->behavior == DotOrg::Behavior::ORG) {
-        if (active->first.org_count++ > 0)
-          diag.add_message(line->source_interval, "Only one .ORG is allowed per section", Severity::Fatal);
-      } else if (burn_count++ > 0) {
+      // A .ORG's padding is never listed.
+      if (as_org->behavior == DotOrg::Behavior::ORG) suppress_object_code(*line);
+      else if (burn_count++ > 0) {
         diag.add_message(line->source_interval, "Only one .BURN is allowed", Severity::Fatal);
       }
       break;
@@ -352,8 +351,14 @@ void pepp::tc::PeppObjectVistitor::visit(const DotAnnotate *) {
   // Does not generate object code
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotOrg *) {
-  // Does not generate object code
+void pepp::tc::PeppObjectVistitor::visit(const DotOrg *line) {
+  // Suppress address if no object code is generated.
+  const auto found = ir_to_address.find(line);
+  if (found == ir_to_address.end()) return;
+  const auto size = found->second.size;
+  std::ranges::fill(out_bytes.first(size), 0);
+  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(size)});
+  out_bytes = out_bytes.subspan(size);
 }
 
 void pepp::tc::PeppObjectVistitor::visit(const DotConditional *) {

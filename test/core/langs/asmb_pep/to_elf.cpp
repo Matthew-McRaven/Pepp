@@ -604,15 +604,16 @@ y: .word 1
     CHECK(rv_elf.sections[".data"]->get_address() == 0);
   }
   // Absolute placement cannot be expressed in an ET_REL yet.
-  SECTION("Disallow .ORG, but allow .BURN") {
-    const auto only_error = [](const DriverResult &result, std::string_view directive) {
-      CHECK(!result.ok());
-      REQUIRE(result.diagnostics.count() == 1);
-      const auto &[_, diagnostic] = *result.diagnostics.cbegin();
-      CHECK(diagnostic.severity == Severity::Fatal);
-      CHECK(diagnostic.message.starts_with(directive));
-    };
-    only_error(assemble_pep10(Pep10DriverConfig{}, {}, ".ORG 0x100\nLDWA 1,i\n"), ".ORG");
+  SECTION("Allow .ORG and .BURN") {
+    // .ORG pads its section with zeros up to an offset.
+    auto org = assemble_pep10(Pep10DriverConfig{}, {}, ".ORG 0x0004\nLDWA 1,i\n");
+    REQUIRE(org.ok());
+    auto org_elf = read_back(*org.elf());
+    const auto *org_text = org_elf.sections[".text"];
+    REQUIRE(org_text != nullptr);
+    REQUIRE(org_text->get_size() == 7);
+    CHECK(std::vector<u8>(org_text->get_data(), org_text->get_data() + 4) == std::vector<u8>{0, 0, 0, 0});
+    CHECK(static_cast<u8>(org_text->get_data()[4]) == 0xC0);
     // A linker script reads the burn address from the absolute .BURN symbol.
     auto burned = assemble_pep9(Pep9DriverConfig{}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n");
     REQUIRE(burned.ok());
@@ -622,6 +623,10 @@ y: .word 1
     CHECK(burn.shndx == ELFIO::SHN_ABS);
     CHECK(burn.bind == ELFIO::STB_GLOBAL);
     CHECK(burn.value == 0xFFFF);
-    only_error(assemble_riscv(RISCVDriverConfig{}, {}, ".ORG 0x100\naddi x0, x0, 0\n"), ".ORG");
+    auto rv_org = assemble_riscv(RISCVDriverConfig{}, {}, ".ORG 0x8\naddi x0, x0, 0\n");
+    REQUIRE(rv_org.ok());
+    auto rv_org_elf = read_back(*rv_org.elf());
+    REQUIRE(rv_org_elf.sections[".text"] != nullptr);
+    CHECK(rv_org_elf.sections[".text"]->get_size() == 12);
   }
 }

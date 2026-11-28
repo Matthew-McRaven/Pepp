@@ -94,11 +94,8 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
       active->first.alignment = std::max(active->first.alignment, as_align->argument.value->value_as<u16>());
       break;
     }
-    case DotOrg::TYPE: {
-      if (active->first.org_count++ > 0)
-        diag.add_message(line->source_interval, "Only one .ORG is allowed per section", Severity::Fatal);
-      break;
-    }
+    // A .ORG's padding is never listed.
+    case DotOrg::TYPE: suppress_object_code(*line); break;
     default: break;
     }
 
@@ -438,8 +435,14 @@ void pepp::tc::RISCVObjectVistitor::visit(const DotSection *) {
   // Does not generate object code
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotOrg *) {
-  // Does not generate object code
+void pepp::tc::RISCVObjectVistitor::visit(const DotOrg *line) {
+  // Suppress address if no object code is generated.
+  const auto found = ir_to_address.find(line);
+  if (found == ir_to_address.end()) return;
+  const auto size = found->second.size;
+  std::ranges::fill(out_bytes.first(size), 0);
+  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(size)});
+  out_bytes = out_bytes.subspan(size);
 }
 
 void pepp::tc::RISCVObjectVistitor::visit(const DotConditional *) {

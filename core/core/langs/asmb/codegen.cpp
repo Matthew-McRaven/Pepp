@@ -131,11 +131,3 @@ std::optional<SymbolOffset> pepp::tc::symbol_offset(pepp::ast::IRValue &value) {
   return std::nullopt;
 }
 
-void pepp::tc::reject_absolute_placement(DiagnosticTable &diag, const IRProgram &prog) {
-  using E = CodegenError;
-  for (const auto &line : prog) {
-    if (!is_org(*line)) continue;
-    const E error(E::UnaryError::Directive_NotRelocatable, ".ORG", line->source_interval);
-    diag.add_message(error.loc, error.what(), Severity::Fatal);
-  }
-}

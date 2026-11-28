@@ -88,7 +88,7 @@ using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::LinearIR *);
 struct SectionDescriptor {
   std::string name;
   pepp::tc::SectionFlags flags;
-  u16 alignment = 1, org_count = 0;
+  u16 alignment = 1;
   std::optional<u16> base_address = std::nullopt;
   u32 low_address = 0, high_address = 0;
   // Number of bytes that will be written out to ELF file.
@@ -164,13 +164,14 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
           diag.add_message(line->source_interval, message, Severity::Error);
-          break;
+          continue;
         }
+        // Pad to the target, so that offsets into the section's object code equal its addresses.
+        const addr_t padding = target - base_address;
+        if (padding > 0) ret.container.emplace_back(line.get(), Address(base_address, padding));
+        sec_desc.byte_count += padding;
         base_address = target;
-        symbol_base = target;
-        // A .ORG before any object code moves the start of its section.
-        if (sec_desc.byte_count == 0) sec_desc.low_address = base_address;
-        break;
+        continue;
       }
       // The parser values an equate's symbol, which must not be clobbered with an address below.
       case (int)Type::DotEquate: continue;
@@ -310,8 +311,6 @@ bool validate_argument(DiagnosticTable &diag, const LinearIR &line, pepp::ast::I
                        ArgumentConstraint constraint, u8 address_bits, bool narrowing_relocation = false);
 // As above, for a value computed at codegen, e.g. a branch's offset to its target.
 bool validate_value(DiagnosticTable &diag, const LinearIR &line, expr::Value value, ArgumentConstraint constraint);
-// Due to limitations of current assembler, relocatable outputs must disallow .ORG
-void reject_absolute_placement(DiagnosticTable &diag, const IRProgram &prog);
 
 struct ProgramObjectCodeResult {
   IR2ObjectCodeMap ir_to_object_code;
