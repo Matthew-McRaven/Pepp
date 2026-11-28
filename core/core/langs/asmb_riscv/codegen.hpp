@@ -52,8 +52,7 @@ RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, IRPro
 
 // Lay out sections using assign_addresses.
 IRMemoryAddressTable<RISCVAddress> riscv_assign_addresses(DiagnosticTable &diag,
-                                                          std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                                          u32 initial_base_address = 0);
+                                                          std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
 
 // The constraint for a line's argument.
 std::optional<ArgumentConstraint> riscv_argument_constraint(const LinearIR &line);

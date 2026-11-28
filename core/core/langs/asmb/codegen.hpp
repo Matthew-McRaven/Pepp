@@ -89,10 +89,7 @@ struct SectionDescriptor {
   std::string name;
   pepp::tc::SectionFlags flags;
   u16 alignment = 1;
-  std::optional<u16> base_address = std::nullopt;
-  u32 low_address = 0, high_address = 0;
-  // Number of bytes that will be written out to ELF file.
-  // Not high_address-low_address because .ORG can mess with address!
+  // The section's size. A Z section writes none of these bytes to the ELF file.
   u32 byte_count = 0;
   // Symbols need to know which section they are going to be relocated against.
   // Rather than wait until the elf file has been generated, we can verify (through source code inspection!) the number
@@ -123,13 +120,12 @@ inline void suppress_object_code_before_burn(IRProgram &prog) {
   for (auto it = prog.begin(); it != burn; ++it) suppress_object_code(**it);
 }
 
-// Each section's IR lines are asigned addresses in program order from an initial base address. Each section has an
-// independent location counter and .ORG is only allowed to move the location counter forward.
+// Each section's IR lines are asigned addresses in program order from 0, so an address is an offset into its section.
+// Each section has an independent location counter and .ORG is only allowed to move the location counter forward.
 template <typename Address>
 IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
                                                std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                               LineToSymbolType line_to_symbol,
-                                               typename Address::Type initial_base_address = 0) {
+                                               LineToSymbolType line_to_symbol) {
   using addr_t = typename Address::Type;
   static const auto max_address = std::numeric_limits<addr_t>::max();
   static const u64 MODULUS = static_cast<u64>(max_address) + 1;
@@ -148,8 +144,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
   ret.container.reserve(size);
 
   for (auto &[sec_desc, ir] : prog) {
-    addr_t base_address = initial_base_address;
-    sec_desc.low_address = base_address;
+    addr_t base_address = 0;
     for (auto &line : ir) {
       auto maybe_size = line->object_size(base_address);
       u16 symbol_base = base_address, size = maybe_size.value_or(0);
@@ -197,7 +192,6 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
             std::make_shared<pepp::core::symbol::LocationValue>(size, sizeof(addr_t), symbol_base, 0, type);
       }
     }
-    sec_desc.high_address = base_address;
   }
 
   // Establish flat_map invariant, which is that the container is sorted.
@@ -207,7 +201,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
   for (const auto &[desc, ir] : prog) {
     using VL = pepp::core::symbol::LocationValue;
     // Track the most recently seen address to handle the case where a symbol-only line is the last line in a section.
-    auto end = desc.low_address;
+    addr_t end = 0;
     for (const auto &line : ir) {
       if (line->type() == static_cast<int>(LinearIRType::Symbol)) {
         auto *as_symbol = static_cast<SymbolLine *>(line.get());
@@ -360,7 +354,7 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
         lines_by_address.container.emplace_back(found->second.address, line.get());
     // Establish flat-map invariant
     std::sort(lines_by_address.container.begin(), lines_by_address.container.end());
-    Visitor visitor(diag, addresses, lines_by_address, sec.low_address, slice.get(0, slice.size()), ret.relocations[it],
+    Visitor visitor(diag, addresses, lines_by_address, slice.get(0, slice.size()), ret.relocations[it],
                     ret.ir_to_object_code, extra...);
     for (const auto &line : ir) visitor.accept(line.get());
   }

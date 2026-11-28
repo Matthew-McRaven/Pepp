@@ -53,8 +53,7 @@ PeppSectionAnalysisResults pepp_split_to_sections(DiagnosticTable &diag, IRProgr
 
 // Lay out sections using assign_addresses.
 IRMemoryAddressTable<PeppAddress> pepp_assign_addresses(DiagnosticTable &diag,
-                                                        std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                                        u16 initial_base_address = 0);
+                                                        std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
 
 // The constraint for a line's argument.
 std::optional<ArgumentConstraint> pepp_argument_constraint(const LinearIR &line);

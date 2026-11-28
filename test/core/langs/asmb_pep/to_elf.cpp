@@ -178,7 +178,7 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
       INFO(desc.name);
       const auto *sec = elf.sections[desc.name];
       REQUIRE(sec != nullptr);
-      CHECK(sec->get_address() == desc.low_address);
+      CHECK(sec->get_address() == 0);
     }
 
     // The two line number sections each hold one DWARF 5 unit, mapping addresses back to 1-indexed lines.

@@ -54,13 +54,13 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(diag.count() == 0);
     auto symbol_tab = p.symbol_table();
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, 0xfeed);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     CHECK(addresses.container.size() == 1);
     auto instr = std::dynamic_pointer_cast<RTypeIR>(sections[0].second[0]);
     CHECK(instr != nullptr);
     CHECK(instr->mnemonic.mn == riscv::ADD);
     CHECK(addresses.count(&*instr) == 1);
-    CHECK(addresses.at(&*instr).address == 0xfeed);
+    CHECK(addresses.at(&*instr).address == 0);
     CHECK(addresses.at(&*instr).size == 4);
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
     auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *symbol_tab);
@@ -148,12 +148,12 @@ TEST_CASE("RISCV ASM code generator",
       auto results = p.parse(diag);
       auto result = pepp::tc::riscv_split_to_sections(diag, results);
       REQUIRE(diag.count() == 0);
-      auto addresses = pepp::tc::riscv_assign_addresses(diag, result.grouped_ir, 0x100);
+      auto addresses = pepp::tc::riscv_assign_addresses(diag, result.grouped_ir);
       const auto code = pepp::tc::riscv_to_object_code(diag, addresses, result.grouped_ir);
       const auto bytes = code.section_slices.at(0).get(4, 4);
       return std::vector<u8>(bytes.begin(), bytes.end());
     };
-    // The j at 0x104 targets 0x108, which is 4 bytes ahead.
+    // The j at 4 targets 8, which is 4 bytes ahead.
     CHECK(jump("nop\nj target\ntarget: nop") == jump("nop\nj 4\nnop"));
     // . jumps to self
     CHECK(jump("nop\nj .") == jump("nop\nj 0"));
@@ -199,7 +199,7 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
     auto split = pepp::tc::riscv_split_to_sections(diag, results);
     REQUIRE(diag.count() == 0);
     auto &sections = split.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, 0x100);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     total_size = 0;
     for (const auto &pair : addresses.container) total_size += pair.second.size;
     (void)pepp::tc::riscv_to_object_code(diag, addresses, sections);
@@ -225,27 +225,27 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
     u32 size = 0;
     // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
     auto symbols = assemble(".SECTION \".text\", \"rwx\"\n"
-                            "add x1, x2, x3\n"      // 0x100
+                            "add x1, x2, x3\n"      // 0x0
                             "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
-                            "sub x1, x2, x3\n"      // 0x104
+                            "sub x1, x2, x3\n"      // 0x4
                             "c:\n"                  // alias of d
-                            "d: add x1, x2, x3\n"   // 0x108
+                            "d: add x1, x2, x3\n"   // 0x8
                             "f:\ng:\n"              // Points to the trailing sub in re-opened section
                             ".SECTION \".data\", \"rw\"\n"
                             "e:\n"      // target is data, not code
-                            ".WORD 5\n" // 0x100, since each section starts at the base address
+                            ".WORD 5\n" // 0x0, since each section starts at 0
                             "h:\n"      // tail of B
                             ".SECTION \".text\", \"rwx\"\n"
-                            "sub x1, x2, x3\n", // 0x10c, after the tail labels
+                            "sub x1, x2, x3\n", // 0xc, after the tail labels
                             size);
-    check(symbols, {{"a", 0x104, 4, Type::Code},
-                    {"b", 0x104, 4, Type::Code},
-                    {"c", 0x108, 4, Type::Code},
-                    {"d", 0x108, 4, Type::Code},
-                    {"f", 0x10c, 4, Type::Code},
-                    {"g", 0x10c, 4, Type::Code},
-                    {"e", 0x100, 4, Type::Object},
-                    {"h", 0x104, 0, Type::Object}});
+    check(symbols, {{"a", 0x4, 4, Type::Code},
+                    {"b", 0x4, 4, Type::Code},
+                    {"c", 0x8, 4, Type::Code},
+                    {"d", 0x8, 4, Type::Code},
+                    {"f", 0xc, 4, Type::Code},
+                    {"g", 0xc, 4, Type::Code},
+                    {"e", 0x0, 4, Type::Object},
+                    {"h", 0x4, 0, Type::Object}});
     // Labels share a location but remain distinct symbols.
     CHECK(symbols.at("a") != symbols.at("b"));
     CHECK(dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("c")->value.get()));

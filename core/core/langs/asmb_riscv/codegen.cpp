@@ -119,13 +119,12 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
   return ret;
 }
 pepp::tc::IRMemoryAddressTable<pepp::tc::RISCVAddress>
-pepp::tc::riscv_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                 u32 initial_base_address) {
+pepp::tc::riscv_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
   static const auto f = [](const pepp::tc::LinearIR *line) -> pepp::core::symbol::Type {
     auto isCode = dynamic_cast<const IntegerInstruction *>(&*line);
     return isCode ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
-  return assign_addresses<RISCVAddress>(diag, prog, f, initial_base_address);
+  return assign_addresses<RISCVAddress>(diag, prog, f);
 }
 
 namespace pepp::tc {
@@ -134,13 +133,12 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
   const IRMemoryAddressTable<RISCVAddress> &ir_to_address;
   // Mapping of addresses->this section's IR
   const LinesByAddress &lines_by_address;
-  const u32 base_address;
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<Relocation> &relocations;
   IR2ObjectCodeMap &ir_to_object_code;
   RISCVObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<RISCVAddress> &, const LinesByAddress &,
-                      const u32 base_address, bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &);
+                      bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
@@ -177,10 +175,10 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
 
 pepp::tc::RISCVObjectVistitor::RISCVObjectVistitor(
     DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &ir_to_address,
-    const LinesByAddress &lines_by_address, const u32 base_address, bits::span<u8> out_bytes,
-    std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code)
-    : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), base_address(base_address),
-      out_bytes(out_bytes), relocations(relocs), ir_to_object_code(ir_to_object_code) {}
+    const LinesByAddress &lines_by_address, bits::span<u8> out_bytes, std::vector<Relocation> &relocs,
+    IR2ObjectCodeMap &ir_to_object_code)
+    : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), out_bytes(out_bytes),
+      relocations(relocs), ir_to_object_code(ir_to_object_code) {}
 
 void pepp::tc::RISCVObjectVistitor::visit(const EmptyLine *) {
   // Does not generate object code
@@ -310,7 +308,7 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::operand_field(const LinearIR &
     // A constant symbol cannot be moved.
     if (operand->symbols[0]->is_constant()) return checked_value(diag, line, value, constraint);
     const auto first = relocations.size();
-    std::visit(AppendFixup{*operand, address - base_address, relocations}, rule->fixup);
+    std::visit(AppendFixup{*operand, address, relocations}, rule->fixup);
     return relocated_field_value(line, value, std::span(relocations).subspan(first), constraint, address);
   }
   // A `symbol [+ constant]` is left to validate_argument
