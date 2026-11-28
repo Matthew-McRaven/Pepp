@@ -22,7 +22,6 @@ trpHnd:   .WORD  trp
 initPC:  .WORD   0x0000
 ;
          .SECTION "memvec", "rw"
-         .ORG    0xFFFB
 initSP:  .WORD   bmRAM
          .INPUT  charIn
          .EXPORT charIn
