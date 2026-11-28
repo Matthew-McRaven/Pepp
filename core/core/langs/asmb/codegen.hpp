@@ -40,13 +40,10 @@
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/expr/ir.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc {
 namespace detail {
-struct SectionAddrInfo {
-  int index, previous;
-};
-
 struct SectionOffsets {
   size_t object_code_offset = 0, object_code_size = 0;
 };
@@ -126,24 +123,13 @@ inline void suppress_object_code_before_burn(IRProgram &prog) {
   for (auto it = prog.begin(); it != burn; ++it) suppress_object_code(**it);
 }
 
-// assign_addresses iterates over sections from prog, grouping non-ORG sections contiguously with the nearest ORG
-// section to its left. Sections before the first .ORG are an exception, and are grouped with the nearest .ORG to the
-// right. When no .ORG is present, all sections are treated as a single group starting at initial_base_address.
-//
-// For section after a .ORG, the new <base_address> for each section in a section group is the <group_base_address>
-// plus the cumulative size of the processed sections in that group after the .ORG, respecting aligment requirements.
-// For sections before a .ORG, the new <base_address> is the .ORG minus the cumulative size, iterating right-to-left
-// starting in the .ORG section.
-//
-// When a .BURN <num> is present, grouping occurs as-if an extra section was append to prog which contains a .ORG <num>.
-// i.e.,, every section is assigned right-to-left, and the last byte of the last section is at <num>. A .BURN may not
-// be combined with a .ORG.
+// Each section's IR lines are asigned addresses in program order from an initial base address. Each section has an
+// independent location counter and .ORG is only allowed to move the location counter forward.
 template <typename Address>
 IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
                                                std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                                                LineToSymbolType line_to_symbol,
                                                typename Address::Type initial_base_address = 0) {
-  enum class Direction { Forward, Backward } direction = Direction::Forward;
   using addr_t = typename Address::Type;
   static const auto max_address = std::numeric_limits<addr_t>::max();
   static const u64 MODULUS = static_cast<u64>(max_address) + 1;
@@ -161,96 +147,45 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
   IRMemoryAddressTable<Address> ret;
   ret.container.reserve(size);
 
-  // Process all sections affected by one .ORG before processing any sections affected by the next one.
-  // There may be some IR lines in an .ORG section that are before the .ORG and iterating left-to-right lets us assign
-  // addresses to those items correctly.
-  std::vector<detail::SectionAddrInfo> sorted_work;
-  sorted_work.reserve(prog.size());
-
-  // Phase 1: Determine the order in which sections should be assigned addresses.
-  // This is generally left-to-right, unless there are sections before the first .ORG or the program contains a .BURN,
-  // in which case some subset of sections is assigned right-to-left.
-
-  // The address of the last byte when the program contains a .BURN.
-  std::optional<addr_t> burn = std::nullopt;
-  const LinearIR *burn_line = nullptr;
   for (const auto &[desc, ir] : prog)
     for (const auto &line : ir)
-      if (line->type() == DotOrg::TYPE && static_cast<const DotOrg &>(*line).behavior == DotOrg::Behavior::BURN) {
-        burn = static_cast<const DotOrg &>(*line).argument.value->template value_as<addr_t>();
-        burn_line = line.get();
-      }
+      if (line->type() == DotOrg::TYPE && !is_org(*line))
+        diag.add_message(line->source_interval, ".BURN is not supported", Severity::Fatal);
 
-  // Sections before the first .ORG need to be grouped right rather than left
-  i64 first_org_section = -1;
-  // Record all sections which contain at least one .ORG
-  for (int it = 0; it < prog.size(); it++) {
-    if (prog[it].first.org_count > 0) {
-      sorted_work.emplace_back(detail::SectionAddrInfo{it, it});
-      // If this is the first .ORG, we need to insert the the first 0..it sections
-      if (first_org_section == -1) {
-        first_org_section = it;
-        for (int jt = it - 1; jt >= 0; jt--) sorted_work.emplace_back(detail::SectionAddrInfo{jt, jt + 1});
-      }
-    } else if (first_org_section != -1) sorted_work.emplace_back(detail::SectionAddrInfo{it, it - 1});
-  }
-
-  // Report the conflict, then lay out by the .ORGs alone.
-  if (burn && first_org_section != -1) {
-    diag.add_message(burn_line->source_interval, ".BURN cannot be combined with .ORG", Severity::Fatal);
-    burn = std::nullopt;
-  }
-  if (burn) // Copy all sections in reverse order when using burn.
-    for (int it = prog.size() - 1; it >= 0; it--) sorted_work.emplace_back(detail::SectionAddrInfo{it, it + 1});
-  // Program contained no .ORGs. Act as if first section begins with a .ORG <initial_base_address>.
-  else if (first_org_section == -1) {
-    sorted_work.insert(sorted_work.begin(), detail::SectionAddrInfo{0, 0});
-    for (int it = 1; it < prog.size(); it++) sorted_work.emplace_back(detail::SectionAddrInfo{it, it - 1});
-  }
-
-  if (prog.size() != sorted_work.size()) throw std::logic_error("Layout of sections failed");
-
-  // Phase 2: assign addresses for each section to each line of IR.
-  addr_t base_address = 0;
-
-  // Using templates to type-erase the difference between forward and reverse iterators
-  auto for_lines = [&](auto &&range, SectionDescriptor &sec_desc) {
-    for (auto &line : range) {
+  for (auto &[sec_desc, ir] : prog) {
+    addr_t base_address = initial_base_address;
+    sec_desc.low_address = base_address;
+    for (auto &line : ir) {
       auto maybe_size = line->object_size(base_address);
-      u16 symbol_base = base_address, next_base = base_address, size = maybe_size.value_or(0);
+      u16 symbol_base = base_address, size = maybe_size.value_or(0);
 
       // Perform special handling for non-code-generating dot commands
       using Type = LinearIRType;
       switch (line->type()) {
-      case (int)Type::DotOrg:
+      case (int)Type::DotOrg: {
         if (!is_org(*line)) break;
-        base_address = std::static_pointer_cast<DotOrg>(line)->argument.value->template value_as<u16>();
-        symbol_base = next_base = base_address;
+        const addr_t target = std::static_pointer_cast<DotOrg>(line)->argument.value->template value_as<addr_t>();
+        if (target < base_address) {
+          const auto message =
+              fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
+          diag.add_message(line->source_interval, message, Severity::Error);
+          break;
+        }
+        base_address = target;
+        symbol_base = target;
+        // A .ORG before any object code moves the start of its section.
+        if (sec_desc.byte_count == 0) sec_desc.low_address = base_address;
         break;
+      }
       // The parser values an equate's symbol, which must not be clobbered with an address below.
       case (int)Type::DotEquate: continue;
       default: break;
       }
 
       if (!maybe_size.has_value()) continue;
-      else if (direction == Direction::Forward) {
-        // Must explicitly handle address wrap-around, because math inside set
-        // address widens implicitly.
-        next_base = (base_address + size) % MODULUS;
-        // size is 1-index, while base is 0-indexed. Offset by 1. Unless size is 0,
-        // in which case no adjustment is necessary.
-        ret.container.emplace_back(line.get(), Address(base_address, size));
-        base_address = next_base;
-      } else {
-        next_base = (base_address - size) % MODULUS;
-        // size is 1-index, while base is 0-indexed. Offset by 1. Unless size is 0,
-        // in which case no adjustment is necessary.
-        auto adjustedAddress = next_base + (size > 0 ? 1 : 0);
-        // If we use newBase, we are off-by-one when size is non-zero.
-        symbol_base = adjustedAddress;
-        ret.container.emplace_back(line.get(), Address(adjustedAddress % MODULUS, size));
-        base_address = next_base;
-      }
+      ret.container.emplace_back(line.get(), Address(base_address, size));
+      // Must explicitly handle address wrap-around, because math inside set address widens implicitly.
+      base_address = (base_address + size) % MODULUS;
       sec_desc.byte_count += size;
 
       // A location counter which aliases the line's label imlicitly has the line's address
@@ -266,73 +201,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
             std::make_shared<pepp::core::symbol::LocationValue>(size, sizeof(addr_t), symbol_base, 0, type);
       }
     }
-  };
-
-  for (auto &sec_idx : sorted_work) {
-    auto &sec = prog[sec_idx.index];
-
-    // If this section contains the first org, there may be some lines BEFORE that org which need to be assigned
-    // backwards.
-    if (sec_idx.index == first_org_section) {
-      // Split the program into two ranges: the region before the ORG and the rest.
-      auto it = sec.second.begin();
-      for (; it != sec.second.end(); it++)
-        if (is_org(**it)) break;
-
-      auto org_arg = static_pointer_cast<DotOrg>(*it)->argument.value->value_as<u16>();
-      // Find index of first ORG and assign BACKWARD from there, exluding the ORG. Set section's low_address.
-      base_address = org_arg - 1, direction = Direction::Backward;
-      for_lines(std::views::reverse(std::ranges::subrange(sec.second.begin(), it)), sec.first);
-      // A backward pass leaves base_address one below the lowest byte it placed. See the Backward branch below.
-      sec.first.low_address = base_address + 1;
-
-      // Assign rest of section (including ORG) FORWARD. Set section's high_address.
-      base_address = org_arg, direction = Direction::Forward;
-      for_lines(std::views::all(std::ranges::subrange(it, sec.second.end())), sec.first);
-      sec.first.high_address = base_address;
-      continue; // Skip normal address computations.
-    }
-
-    // Determine base address and direction for the section.
-    if (sec_idx.index == sec_idx.previous) {
-      // Program did not contain any ORGs, use address parameter.
-      if (sec_idx.index == 0) base_address = initial_base_address;
-      else base_address = prog[sec_idx.index - 1].first.high_address;
-      direction = Direction::Forward;
-    } else if (sec_idx.index > sec_idx.previous) {
-      direction = Direction::Forward;
-      base_address = prog[sec_idx.previous].first.high_address;
-    } else {
-      direction = Direction::Backward;
-      // Backward placement counts down from the last free address, which is the byte just below the next section.
-      // With .BURN, the last section has no next section (previous == prog.size()) and counts down from the burn address.
-      const auto previous = static_cast<size_t>(sec_idx.previous);
-      u32 next_low = 0;
-      if (previous < prog.size()) next_low = prog[previous].first.low_address;
-      else if (burn) next_low = u32(*burn) + 1;
-      else throw std::logic_error("Backward section placement has no following section or .BURN");
-      base_address = next_low - 1;
-    }
-
-    if (direction == Direction::Forward) {
-      sec.first.low_address = base_address;
-      for_lines(std::views::all(sec.second), sec.first);
-      sec.first.high_address = base_address;
-    } else {
-      // Store [low, high) exactly as the forward branch does, since the ELF writer uses low_address as the section's
-      // first byte. The countdown itself runs on an inclusive last address, so it sits one below both bounds.
-      sec.first.high_address = base_address + 1;
-      for_lines(std::views::reverse(sec.second), sec.first);
-      sec.first.low_address = base_address + 1;
-    }
-  }
-
-  // Backward placement from .BURN <num> wraps below 0 unless the program fits in [0, num].
-  if (burn) {
-    u64 total = 0;
-    for (const auto &[desc, ir] : prog) total += desc.byte_count;
-    if (total > u64{*burn} + 1)
-      diag.add_message(burn_line->source_interval, "Object code does not fit below .BURN", Severity::Fatal);
+    sec_desc.high_address = base_address;
   }
 
   // Establish flat_map invariant, which is that the container is sorted.

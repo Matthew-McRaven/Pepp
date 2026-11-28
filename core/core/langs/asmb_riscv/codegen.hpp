@@ -50,16 +50,7 @@ struct RISCVSectionAnalysisResults {
 RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
                                                     SectionDescriptor initial_section = default_descriptor);
 
-// assign_addresses iterates over sections from prog, grouping non-ORG sections contiguously with the nearest ORG
-// section to its left. Sections before the first .ORG are an exception, and are grouped with the nearest .ORG to the
-// right. When no .ORG is present, all sections are treated as a single group starting at initial_base_address.
-//
-// For section after a .ORG, the new <base_address> for each section in a section group is the <group_base_address>
-// plus the cumulative size of the processed sections in that group after the .ORG, respecting aligment requirements.
-// For sections before a .ORG, the new <base_address> is the .ORG minus the cumulative size, iterating right-to-left
-// starting in the .ORG section.
-//
-// When a .BURN <num> is present, grouping occurs as-if an extra section was append to prog which contains a .ORG <num>.
+// Lay out sections using assign_addresses.
 IRMemoryAddressTable<RISCVAddress> riscv_assign_addresses(DiagnosticTable &diag,
                                                           std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                                                           u32 initial_base_address = 0);

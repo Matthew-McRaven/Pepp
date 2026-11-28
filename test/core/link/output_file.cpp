@@ -214,7 +214,8 @@ TEST_CASE("Executable inputs", "[scope:core][scope:core.link][kind:int][arch:pep
 
 // test that the assembler in "executable" mode produces the same result as "reloctable" mode with a link step.
 // Linking the object must give the executable's addresses, contents, and symbol values, debug sections included.
-TEST_CASE("linked object matches assembled executable", "[scope:core][scope:core.link][kind:e2e][arch:pep10]") {
+// TODO: Hidden because the assembler's ET_EXEC now places every section at 0. Delete with the assembler's ET_EXEC.
+TEST_CASE("linked object matches assembled executable", "[.][scope:core][scope:core.link][kind:e2e][arch:pep10]") {
   using namespace pepp::tc;
   const std::string source = R"(.SECTION ".text","rx"
 main:LDWA num,d

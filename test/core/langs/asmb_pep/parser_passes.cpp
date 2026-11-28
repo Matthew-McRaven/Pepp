@@ -755,7 +755,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
                       "g:\n"
                       ".SECTION \".data\", \"rw\"\n"
                       "e:\n"
-                      ".WORD 5\n" // 0xc
+                      ".WORD 5\n" // 0x0
                       "h:\n"      // 0-sized at the end of B
                       ".SECTION \".text\", \"rwx\"\n"
                       "SUBA 10,d"; // 0x9, after g/f labels
@@ -784,7 +784,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   CHECK(!lines[13]->typed_attribute<SymbolDeclaration>());
   symbol_line(14, "h");
 
-  // Each label takes its target's location. Sections are laid out [A=0..12) B=[12..14).
+  // Each label takes its target's location. Each section starts at 0, so A=[0..12) and B=[0..2).
   auto flat = pepp::tc::parser::flatten_macros(lines);
   auto split = pepp_split_to_sections(diag, flat);
   CHECK(diag.count() == 0);
@@ -794,7 +794,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   const std::vector<Expect> expected = {{"a", 3, 3, Type::Code},   {"b", 3, 3, Type::Code},
                                         {"c", 6, 3, Type::Code},   {"d", 6, 3, Type::Code},
                                         {"f", 9, 3, Type::Code},   {"g", 9, 3, Type::Code},
-                                        {"e", 12, 2, Type::Object}, {"h", 14, 0, Type::Object}};
+                                        {"e", 0, 2, Type::Object},  {"h", 2, 0, Type::Object}};
   std::map<std::string, std::shared_ptr<pepp::core::symbol::Entry>> symbols;
   for (const auto &line : lines)
     if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) symbols[std::string(sym->entry->name)] = sym->entry;

@@ -233,7 +233,7 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
                             "f:\ng:\n"              // Points to the trailing sub in re-opened section
                             ".SECTION \".data\", \"rw\"\n"
                             "e:\n"      // target is data, not code
-                            ".WORD 5\n" // 0x110
+                            ".WORD 5\n" // 0x100, since each section starts at the base address
                             "h:\n"      // tail of B
                             ".SECTION \".text\", \"rwx\"\n"
                             "sub x1, x2, x3\n", // 0x10c, after the tail labels
@@ -244,8 +244,8 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
                     {"d", 0x108, 4, Type::Code},
                     {"f", 0x10c, 4, Type::Code},
                     {"g", 0x10c, 4, Type::Code},
-                    {"e", 0x110, 4, Type::Object},
-                    {"h", 0x114, 0, Type::Object}});
+                    {"e", 0x100, 4, Type::Object},
+                    {"h", 0x104, 0, Type::Object}});
     // Labels share a location but remain distinct symbols.
     CHECK(symbols.at("a") != symbols.at("b"));
     CHECK(dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("c")->value.get()));
