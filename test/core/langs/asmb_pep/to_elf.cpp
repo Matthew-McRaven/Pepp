@@ -587,8 +587,7 @@ x:       .WORD   5
   CHECK((*listing)[stop->listing_line - 1].find("RET") != std::string::npos);
 }
 
-// TODO: Hidden because assign_addresses rejects .BURN.
-TEST_CASE("Listing line program rows match printout", "[.][scope:core][scope:core.langs][kind:int][arch:pep9]") {
+TEST_CASE("Listing line program rows match printout", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
   using namespace pepp::tc;
   auto result = assemble_pep9(Pep9DriverConfig{}, {.listing = true}, R"(LDWA 1,i
 .BLOCK 6
@@ -602,7 +601,7 @@ RET
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
   const auto abs = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   CHECK(*rows ==
-        std::vector<ListingRow>{{1, abs, 0xFFF6, 0xFFF6}, {2, abs, 0xFFF9, 0xFFF9}, {4, abs, 0xFFFF, 0x10000}});
+        std::vector<ListingRow>{{1, abs, 0, 0}, {2, abs, 3, 3}, {4, abs, 9, 10}});
   const auto listing = result.listing();
   REQUIRE(listing.has_value());
   REQUIRE(listing->size() >= 4);
@@ -745,7 +744,7 @@ y: .word 1
     CHECK(rv_elf.sections[".data"]->get_address() == 0);
   }
   // Absolute placement cannot be expressed in an ET_REL yet.
-  SECTION("Disallow .ORG and .BURN") {
+  SECTION("Disallow .ORG, but allow .BURN") {
     const auto only_error = [](const DriverResult &result, std::string_view directive) {
       CHECK(!result.ok());
       REQUIRE(result.diagnostics.count() == 1);
@@ -754,7 +753,15 @@ y: .word 1
       CHECK(diagnostic.message.starts_with(directive));
     };
     only_error(assemble_pep10(Pep10DriverConfig{.output_type = rel}, {}, ".ORG 0x100\nLDWA 1,i\n"), ".ORG");
-    only_error(assemble_pep9(Pep9DriverConfig{.output_type = rel}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n"), ".BURN");
+    // A linker script reads the burn address from the absolute .BURN symbol.
+    auto burned = assemble_pep9(Pep9DriverConfig{.output_type = rel}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n");
+    REQUIRE(burned.ok());
+    auto burned_elf = read_back(*burned.elf());
+    const auto burned_symbols = symbols_of(burned_elf);
+    const auto &burn = symbol_named(burned_symbols, ".BURN");
+    CHECK(burn.shndx == ELFIO::SHN_ABS);
+    CHECK(burn.bind == ELFIO::STB_GLOBAL);
+    CHECK(burn.value == 0xFFFF);
     only_error(assemble_riscv(RISCVDriverConfig{.output_type = rel}, {}, ".ORG 0x100\naddi x0, x0, 0\n"), ".ORG");
   }
 }

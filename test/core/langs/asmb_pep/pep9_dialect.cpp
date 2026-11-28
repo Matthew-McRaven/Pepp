@@ -106,13 +106,12 @@ NOTA
   }
 }
 
-// TODO: Hidden because assign_addresses rejects .BURN. Delete once Pep/9's OS no longer uses .BURN.
-TEST_CASE("Pep/9 .BURN placement", "[.][scope:core][scope:core.langs][kind:unit][arch:pep9]") {
+TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
   using PE = pepp::tc::PepParserError;
   const auto &dialect = pep::pep9::dialect();
-  SECTION(".BURN acts like .ORG at the end of the program") {
+  SECTION(".BURN defines a symbol for the linker") {
     static const auto src = "a: .BLOCK 2\n.BURN 0xFFFF\nb: .BYTE 1\nc: .WORD 2\n";
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(data(src), std::make_shared<MR>(), dialect);
@@ -123,13 +122,13 @@ TEST_CASE("Pep/9 .BURN placement", "[.][scope:core][scope:core.langs][kind:unit]
     auto split = pepp::tc::pepp_split_to_sections(diag, code);
     REQUIRE(diag.count() == 0);
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
+    CHECK(diag.count() == 0);
     const auto address = [&](const char *name) { return p.symbol_table()->get(name).value()->value->value()(); };
-    CHECK(address("a") == 0xFFFB);
-    CHECK(address("b") == 0xFFFD);
-    CHECK(address("c") == 0xFFFE);
-    const auto &section = split.grouped_ir[0].first;
-    CHECK(section.low_address == 0xFFFB);
-    CHECK(section.high_address == 0x1'0000);
+    CHECK(address("a") == 0);
+    CHECK(address("b") == 2);
+    CHECK(address("c") == 3);
+    CHECK(address(".BURN") == 0xFFFF);
+    CHECK(p.symbol_table()->get(".BURN").value()->binding == pepp::core::symbol::Binding::Global);
   }
   SECTION("Lines before .BURN show no object code") {
     static const auto src = "a: .BLOCK 2\n.BURN 0xFFFF\nb: .BYTE 1\n";
@@ -146,21 +145,8 @@ TEST_CASE("Pep/9 .BURN placement", "[.][scope:core][scope:core.langs][kind:unit]
     const auto listing = result.listing();
     REQUIRE(listing.has_value());
     REQUIRE(!listing->empty());
-    const auto row = fmt::format("{:04X} {:<6} {}", 0xFFFD, "", pepp::tc::format_source(dialect, code[0].get()));
+    const auto row = fmt::format("{:04X} {:<6} {}", 0, "", pepp::tc::format_source(dialect, code[0].get()));
     CHECK((*listing)[0] == row);
-  }
-  SECTION("Object code must fit below .BURN") {
-    // 0x0003 leaves room for exactly 4 bytes.
-    auto [src, errors] = GENERATE(std::make_tuple(".BURN 0x0003\n.BLOCK 4\n", size_t{0}),
-                                  std::make_tuple(".BURN 0x0003\n.BLOCK 5\n", size_t{1}));
-    CAPTURE(src);
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
-    auto code = pepp::tc::parser::flatten_macros(p.parse(diag));
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
-    REQUIRE(diag.count() == 0);
-    (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
-    CHECK(diag.count() == errors);
   }
   SECTION("At most one .BURN") {
     pepp::tc::DiagnosticTable diag;
@@ -181,8 +167,7 @@ TEST_CASE("Pep/9 .BURN placement", "[.][scope:core][scope:core.langs][kind:unit]
   }
 }
 
-// TODO: Hidden because assign_addresses rejects .BURN.
-TEST_CASE("Pep/9 driver", "[.][scope:core][scope:core.langs][kind:int][arch:pep9]") {
+TEST_CASE("Pep/9 driver", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
   static const auto src = "x: .BLOCK 1\n.BURN 0xFFFF\nSTOP\n.ADDRSS x\n.END\n";
   auto result = pepp::tc::assemble_pep9(pepp::tc::Pep9DriverConfig{}, pepp::tc::FormattingConfig{}, src);
   for (const auto &[_, diagnostic] : result.diagnostics) UNSCOPED_INFO(diagnostic.message);
