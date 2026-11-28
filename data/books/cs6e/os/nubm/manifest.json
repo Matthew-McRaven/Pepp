@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "type": "figure",
+  "name": "os:nubm",
+  "arch": "pep10",
+  "abstraction": "OS4",
+  "isOS": true,
+  "fragments": [
+    {
+      "name": "pep",
+      "format": "pep",
+      "isDefault": true,
+      "copy": "assembly",
+      "from": {
+        "file": "os.pep"
+      }
+    },
+    {
+      "name": "ld",
+      "format": "ld",
+      "isDefault": false,
+      "from": {
+        "file": "os.ld"
+      }
+    }
+  ]
+}
