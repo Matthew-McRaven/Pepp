@@ -29,7 +29,7 @@ namespace pepp::tc {
 
 DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
-  auto rv_parser = parser::RISCVParser(support::SeekableData{std::move(source)}, cfg.macros, cfg.output_type);
+  auto rv_parser = parser::RISCVParser(support::SeekableData{std::move(source)}, cfg.macros);
   auto sy = rv_parser.symbol_table();
   inject_symdefs(cfg.symdefs, *sy, 4);
 
@@ -40,13 +40,13 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   std::optional<parser::MacroComments> comments;
   if (fmtcfg.listing) comments = parser::MacroComments{riscv_format_as_columns, '#'};
   auto flattened = parser::flatten_macros(program, comments);
-  if (cfg.output_type == bts::ElfFileType::ET_REL) reject_absolute_placement(result.diagnostics, flattened);
+  reject_absolute_placement(result.diagnostics, flattened);
   auto split = riscv_split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
   auto addresses = riscv_assign_addresses(result.diagnostics, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir, cfg.output_type);
+  auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   std::optional<ListingLayout> layout;
   if (fmtcfg.listing) {
@@ -55,7 +55,7 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), cfg.debug_files,
-                              parser::defined_macros(program), layout ? &layout->rows : nullptr, cfg.output_type));
+                              parser::defined_macros(program), layout ? &layout->rows : nullptr));
   if (layout)
     result.unformatted_listing = DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style};
   return result;

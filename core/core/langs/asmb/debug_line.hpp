@@ -171,8 +171,8 @@ std::expected<std::shared_ptr<MacroDefinition>, std::string> parse_define_string
 
 // Fills the sections of debugSections. Writes the source line program to .debug_line and, if `listing` is non-null, the
 // listing line program to a separate section. A compile unit is written so that address-to-line tools work as
-// expected. Sections are emitted as independent sequences. For ET_REL files, the initial addresses are relocated against
-// the STT_SECTION symbol of the section they came from. Advances assume the linker does not apply relaxations.
+// expected. Sections are emitted as independent sequences. The initial addresses are relocated against the STT_SECTION
+// symbol of the section they came from. Advances assume the linker does not apply relaxations.
 template <typename Address>
 void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
@@ -271,19 +271,17 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
     unit.value(DW_FORM_data2, {.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
     unit.finish();
 
-    if (file->header.e_type == bits::to_underlying(pepp::bts::ElfFileType::ET_REL)) {
-      using detail::write_section_relocations;
-      write_section_relocations<File::elf_bits, E>(*file, line_index, debugLineSection, address_relocation,
-                                                   line_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, listing_index, debugListingLineSection, address_relocation,
-                                                   listing_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, rnglists_index, debugRnglistsSection, address_relocation,
-                                                   range_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, info_index, debugInfoSection, offset_relocation,
-                                                   info_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, macro_index, debugMacroSection, offset_relocation,
-                                                   macro_relocations);
-    }
+    using detail::write_section_relocations;
+    write_section_relocations<File::elf_bits, E>(*file, line_index, debugLineSection, address_relocation,
+                                                 line_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, listing_index, debugListingLineSection, address_relocation,
+                                                 listing_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, rnglists_index, debugRnglistsSection, address_relocation,
+                                                 range_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, info_index, debugInfoSection, offset_relocation,
+                                                 info_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, macro_index, debugMacroSection, offset_relocation,
+                                                 macro_relocations);
   };
   std::visit(f, elf);
 }

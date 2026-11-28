@@ -61,8 +61,6 @@ ExecutableResult assemble_and_link(ExecutableSpec spec) {
   ExecutableResult ret;
   std::vector<link::LinkInput> inputs;
   for (auto &file : spec.sources) {
-    // TODO: remove once ET_REL is the assembler's only output.
-    std::visit([](auto &arch) { arch.output_type = bts::ElfFileType::ET_REL; }, file.config);
     auto &assembled = ret.assemblies.emplace_back(assemble(file.config, file.formatting, std::move(file.source)));
     if (auto *object = assembled.elf())
       inputs.push_back({link::LinkInput::Opened{file.name, bts::OpenedInput{to_input_elf(*object)}}});

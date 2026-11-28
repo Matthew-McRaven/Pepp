@@ -871,10 +871,10 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto jalr = std::dynamic_pointer_cast<ITypeIR>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(jalr);
-      const auto label = ".Lpcrel_hi" + std::to_string(index);
-      CHECK(auipc->typed_attribute<SymbolDeclaration>()->entry->name == label);
-      CHECK((auipc->rd == rt && auipc->imm->string() == "%pcrel_hi(f)"));
-      CHECK((jalr->rd == rd && jalr->rs1 == rt && jalr->imm->string() == "%pcrel_lo(" + label + ")"));
+      // The auipc's R_RISCV_CALL_PLT relocates both instructions, so the jalr holds 0 and needs no label.
+      CHECK(!auipc->typed_attribute<SymbolDeclaration>());
+      CHECK((auipc->rd == rt && auipc->imm->string() == "%call_plt(f)"));
+      CHECK((jalr->rd == rd && jalr->rs1 == rt && jalr->imm->string() == "0"));
     }
   }
 }

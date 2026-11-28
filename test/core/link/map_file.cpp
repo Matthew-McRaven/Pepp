@@ -69,7 +69,7 @@ charOut:.BLOCK 1
   REQUIRE(result.ok());
   CHECK(result.link->diagnostics.size() == 0);
   auto &program = *result.assemblies[0].elf();
-  const auto unlinked = reread<ElfBits::b32, ElfEndian::be>(program.elf, program.segments);
+  const auto unlinked = reread<ElfBits::b32, ElfEndian::be>(program.elf);
   const auto linked = reread<ElfBits::b32, ElfEndian::be>(*result.link);
 
   // Bytes 1-2 and 4-5 are the operands of LDBA and STBA. The opcodes and RET do not change.

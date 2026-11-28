@@ -142,10 +142,8 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
   bits::span<u8> out_bytes;
   std::vector<Relocation> &relocations;
   IR2ObjectCodeMap &ir_to_object_code;
-  const bts::ElfFileType output_type;
   RISCVObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<RISCVAddress> &, const LinesByAddress &,
-                      const u32 base_address, bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &,
-                      bts::ElfFileType output_type);
+                      const u32 base_address, bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
@@ -183,9 +181,9 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
 pepp::tc::RISCVObjectVistitor::RISCVObjectVistitor(
     DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &ir_to_address,
     const LinesByAddress &lines_by_address, const u32 base_address, bits::span<u8> out_bytes,
-    std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code, bts::ElfFileType output_type)
+    std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code)
     : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), base_address(base_address),
-      out_bytes(out_bytes), relocations(relocs), ir_to_object_code(ir_to_object_code), output_type(output_type) {}
+      out_bytes(out_bytes), relocations(relocs), ir_to_object_code(ir_to_object_code) {}
 
 void pepp::tc::RISCVObjectVistitor::visit(const EmptyLine *) {
   // Does not generate object code
@@ -358,15 +356,10 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::relocated_field_value(const Li
     else if (!validate_value(diag, line, {delta, {32, expr::Signedness::Signed}}, constraint)) return std::nullopt;
     return delta;
   }
-  // ET_REL assigns a placeholder value of 0, since ADD/SUB pair will eventually compute it.
-  // ET_EXEC must generate assign the value now since no relocations are created.
+  // The linker computes the field from the ADD/SUB pair.
   case R_RISCV_ADD8: [[fallthrough]];
   case R_RISCV_ADD16: [[fallthrough]];
-  case R_RISCV_ADD32: {
-    const auto undefined = [](const Relocation &fixup) { return fixup.target.symbol->is_undefined(); };
-    if (output_type == bts::ElfFileType::ET_REL || std::ranges::any_of(fixups, undefined)) return 0;
-    return checked_value(diag, line, value, constraint);
-  }
+  case R_RISCV_ADD32: return 0;
   // The field holds the operand's value, e.g. %hi(sym) or a .word.
   case R_RISCV_HI20: [[fallthrough]];
   case R_RISCV_LO12_I: [[fallthrough]];
@@ -490,8 +483,8 @@ std::optional<pepp::tc::ArgumentConstraint> pepp::tc::riscv_argument_constraint(
 
 pepp::tc::ProgramObjectCodeResult
 pepp::tc::riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &addresses,
-                               std::vector<std::pair<SectionDescriptor, IRProgram>> &prog, bts::ElfFileType type) {
-  return to_object_code<RISCVAddress, RISCVObjectVistitor>(diag, addresses, prog, type);
+                               std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
+  return to_object_code<RISCVAddress, RISCVObjectVistitor>(diag, addresses, prog);
 }
 
 pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
@@ -499,11 +492,10 @@ pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescript
                                            const ProgramObjectCodeResult &object_code,
                                            const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files,
                                            const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
-                                           const IR2ListingLineMap *listing, pepp::bts::ElfFileType type) {
+                                           const IR2ListingLineMap *listing) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating RISC-V ELF");
-  auto ret =
-      sections_to_elf(ElfBits::b32, ElfEndian::le, ElfMachineType::EM_RISCV, prog, object_code, symbols, type);
+  auto ret = sections_to_elf(ElfBits::b32, ElfEndian::le, ElfMachineType::EM_RISCV, prog, object_code, symbols);
 
   // RV32 addresses are 4 bytes.
   const auto r_riscv_32 = bits::to_underlying(RelocationsRISCV::R_RISCV_32);

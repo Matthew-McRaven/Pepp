@@ -168,13 +168,12 @@ pepp::tc::expr::NameLocationCounter resolve_location_counter(pepp::core::symbol:
 }
 } // namespace
 
-pepp::tc::parser::RISCVParser::RISCVParser(support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros,
-                                           bts::ElfFileType output_type)
+pepp::tc::parser::RISCVParser::RISCVParser(support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros)
     : _pool(std::make_shared<std::unordered_set<std::string>>()),
       _root_lexer(std::make_shared<langs::RISCVLexer>(_pool, std::move(data))),
       _symtab(std::make_shared<pepp::core::symbol::LeafTable>(2)),
       _macros(macros ? std::move(macros) : std::make_shared<MacroRegistry>()) {
-  riscv_insert_pseudo_instructions(*_macros, output_type);
+  riscv_insert_pseudo_instructions(*_macros);
   _lexer_stack.emplace(_root_lexer, std::make_shared<lex::Buffer>(&*_root_lexer));
 }
 

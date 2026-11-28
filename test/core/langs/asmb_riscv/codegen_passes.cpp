@@ -85,7 +85,7 @@ TEST_CASE("RISCV ASM code generator",
     auto results = p.parse(diag);
     auto result = pepp::tc::riscv_split_to_sections(diag, results);
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, 0x1000);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
     // An empty name keeps its default.
     const pepp::tc::DebugLineFiles files{.source = "prog.s", .listing = "", .directory = "/work"};
@@ -115,7 +115,7 @@ TEST_CASE("RISCV ASM code generator",
         *source, [&](const auto &row, auto) { rows.emplace_back(row.address, row.end_sequence ? 0 : row.line); });
     REQUIRE(ran.has_value());
     // The sequence ends after the second instruction.
-    CHECK(rows == std::vector<std::pair<u64, u64>>{{0x1000, 1}, {0x1004, 2}, {0x1008, 0}});
+    CHECK(rows == std::vector<std::pair<u64, u64>>{{0, 1}, {4, 2}, {8, 0}});
 
     CHECK(source->next_unit == encoded.size());
 
@@ -268,15 +268,15 @@ TEST_CASE("RISCV ASM code generator relocations",
     IRMemoryAddressTable<RISCVAddress> addresses;
     ProgramObjectCodeResult code;
   };
-  const auto assemble = [](const char *source, pepp::bts::ElfFileType type = pepp::bts::ElfFileType::ET_EXEC) {
+  const auto assemble = [](const char *source) {
     Assembled ret;
-    auto p = Parser(data(source), nullptr, type);
+    auto p = Parser(data(source), nullptr);
     ret.symbols = p.symbol_table();
     ret.program = parser::flatten_macros(p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = riscv_split_to_sections(ret.diag, ret.program);
     ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir);
-    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir, type);
+    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir);
     return ret;
   };
   const auto word = [](const Assembled &assembled, u32 offset) {
@@ -373,7 +373,7 @@ b: nop
 .byte b - a
 .data
 d: .word 0)";
-    const auto object = assemble(source, pepp::bts::ElfFileType::ET_REL);
+    const auto object = assemble(source);
     REQUIRE(object.diag.count() == 0);
     const std::vector<std::tuple<u32, pepp::bts::RelocationsRISCV, std::string, i64>> expected{
         {8, R_RISCV_ADD32, "b", 0},    {8, R_RISCV_SUB32, "a", 0},       {12, R_RISCV_ADD32, "d", 8},
@@ -396,18 +396,10 @@ d: .word 0)";
     std::vector<u8> fields(20, 0);
     fields[12] = 0xF4, fields[13] = fields[14] = fields[15] = 0xFF;
     CHECK(std::ranges::equal(object.code.section_slices.at(0).get(8, 20), fields));
-
-    // ET_EXEC requires fields be assigned values without relocations. Those involving ext stay 0.
-    const auto executable = assemble(source);
-    REQUIRE(executable.diag.count() == 0);
-    const u32 d = executable.symbols->get("d").value()->value->value()();
-    fields[0] = fields[19] = 4;
-    for (u32 it = 0; it < 4; it++) fields[4 + it] = static_cast<u8>((d + 4) >> (8 * it));
-    CHECK(std::ranges::equal(executable.code.section_slices.at(0).get(8, 20), fields));
   }
   SECTION("Calls in an object file") {
     // f is 0x1800 past the auipc, so the auipc rounds up. The R_RISCV_CALL_PLT also covers the jalr, which holds 0.
-    const auto object = assemble("tail f\n.skip 0x17F8\nf: nop", pepp::bts::ElfFileType::ET_REL);
+    const auto object = assemble("tail f\n.skip 0x17F8\nf: nop");
     REQUIRE(object.diag.count() == 0);
     const auto &relocations = object.code.relocations.at(0);
     REQUIRE(relocations.size() == 1);

@@ -59,15 +59,13 @@ IRMemoryAddressTable<RISCVAddress> riscv_assign_addresses(DiagnosticTable &diag,
 std::optional<ArgumentConstraint> riscv_argument_constraint(const LinearIR &line);
 
 ProgramObjectCodeResult riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &,
-                                             std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                             pepp::bts::ElfFileType type = pepp::bts::ElfFileType::ET_EXEC);
+                                             std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
 
 // The listing line program is written only if `listing` is non-null.
 ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                        const IRMemoryAddressTable<RISCVAddress> &addrs, const ProgramObjectCodeResult &object_code,
                        const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files = {},
                        const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {},
-                       const IR2ListingLineMap *listing = nullptr,
-                       pepp::bts::ElfFileType type = pepp::bts::ElfFileType::ET_EXEC);
+                       const IR2ListingLineMap *listing = nullptr);
 
 } // namespace pepp::tc

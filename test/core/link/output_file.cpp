@@ -213,52 +213,6 @@ TEST_CASE("Executable inputs", "[scope:core][scope:core.link][kind:int][arch:pep
   CHECK(u16(symtab.get_symbol(symtab.find_symbol("call")).st_shndx) == to_underlying(SectionIndices::SHN_ABS));
 }
 
-// test that the assembler in "executable" mode produces the same result as "reloctable" mode with a link step.
-// Linking the object must give the executable's addresses, contents, and symbol values, debug sections included.
-// TODO: Hidden because the assembler's ET_EXEC now places every section at 0. Delete with the assembler's ET_EXEC.
-TEST_CASE("linked object matches assembled executable", "[.][scope:core][scope:core.link][kind:e2e][arch:pep10]") {
-  using namespace pepp::tc;
-  const std::string source = R"(.SECTION ".text","rx"
-main:LDWA num,d
-ADDA 2,i
-loop:STWA num,d
-LDBA msg,d
-BR loop
-.SECTION ".data","rw"
-num:.WORD 7
-msg:.ASCII "Hi\x00"
-ptr:.WORD loop
-)";
-  auto assembled = assemble_pep10(Pep10DriverConfig{}, {}, source);
-  REQUIRE(assembled.ok());
-  const auto expected = reread<ElfBits::b32, ElfEndian::be>(assembled.elf()->elf, assembled.elf()->segments);
-
-  ExecutableSpec spec;
-  spec.sources.push_back({"object.pep", Pep10DriverConfig{}, {}, source});
-  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
-  auto result = assemble_and_link(std::move(spec));
-  REQUIRE(result.ok());
-  CHECK(result.link->diagnostics.size() == 0);
-  const auto linked = reread<ElfBits::b32, ElfEndian::be>(*result.link);
-
-  u32 compared = 0;
-  for (u16 index = 2; index < linked.section_headers.size(); ++index) {
-    const auto name = section_name(linked, index);
-    if (name == ".strtab" || name == ".symtab") continue;
-    CAPTURE(name);
-    const auto other = find_named_section(expected, name);
-    REQUIRE(other != 0);
-    CHECK(linked.section_headers[index].sh_addr == expected.section_headers[other].sh_addr);
-    const auto ours = section_bytes(linked, index), theirs = section_bytes(expected, other);
-    CHECK(std::vector<u8>(ours.begin(), ours.end()) == std::vector<u8>(theirs.begin(), theirs.end()));
-    ++compared;
-  }
-  // .text, .data, and the debug sections which are not empty.
-  CHECK(compared >= 6);
-  CHECK(symbol_values(linked) == symbol_values(expected));
-  CHECK(linked.header.e_entry == expected.header.e_entry);
-}
-
 // The assembler defines .BURN as an absolute symbol, which the script reads before layout.
 TEST_CASE("Script reads .BURN from the assembler", "[scope:core][scope:core.link][kind:e2e][arch:pep9]") {
   using namespace pepp::tc;

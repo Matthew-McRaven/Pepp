@@ -203,7 +203,7 @@ void write_relocations(PackedGrowableElfFile<B, E> &elf, const Program &prog,
 }
 
 template <ElfBits B, ElfEndian E>
-pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Program &prog,
+pepp::tc::ElfResult build(ElfMachineType machine, const Program &prog,
                           const pepp::tc::ProgramObjectCodeResult &object_code,
                           const pepp::core::symbol::LeafTable &symbols) {
   pepp::tc::ElfResult ret;
@@ -211,12 +211,9 @@ pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Progra
   using enum ElfFileType;
   using enum ElfABI;
   // emplace returns the alternative it built, so the variant owns the file and we keep a typed pointer to fill it.
-  auto *elf = ret.elf.emplace<std::unique_ptr<File>>(std::make_unique<File>(type, machine, ELFOSABI_NONE)).get();
+  auto *elf = ret.elf.emplace<std::unique_ptr<File>>(std::make_unique<File>(ET_REL, machine, ELFOSABI_NONE)).get();
   // The null section and .shstrtab come first; SectionDescriptor::section_base_index accounts for them.
   ensure_section_header_table(*elf);
-
-  // An ET_REL's sections start at 0
-  const bool relocatable = type == ET_REL;
 
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &desc = prog[it].first;
@@ -231,22 +228,12 @@ pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Progra
     if (desc.flags.x) flags |= bits::to_underlying(SectionFlags::SHF_EXECINSTR);
     if (desc.flags.w) flags |= bits::to_underlying(SectionFlags::SHF_WRITE);
     shdr.sh_flags = flags;
-    shdr.sh_addr = relocatable ? 0 : desc.low_address;
     shdr.sh_addralign = desc.alignment;
     // Layout sizes sections from their data, which NOBITS has none of.
     if (desc.flags.z) shdr.sh_size = desc.high_address - desc.low_address;
     // Shares the assembler's object code rather than copying it.
     else elf->section_data[index] = std::make_shared<BlockStorage::BlockStorageSlice>(object_code.section_slices[it]);
   }
-  // Program headers are not needed for ET_REL files.
-  if (!relocatable) {
-    const auto from = pepp::tc::SectionDescriptor::section_base_index;
-    for (const auto &[flags, constraint] : group_load_segments(*elf, from, static_cast<u16>(from + prog.size()))) {
-      elf->add_segment(SegmentType::PT_LOAD, flags);
-      ret.segments.push_back(constraint);
-    }
-  }
-
   // write_debug_line fills these later, but their section symbols must exist before .symtab is written.
   for (const auto *name : pepp::tc::debugSections) {
     const auto index = add_named_section(*elf, name, SectionTypes::SHT_PROGBITS);
@@ -261,23 +248,21 @@ pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Progra
 pepp::tc::ElfResult pepp::tc::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
                                               const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                                               const ProgramObjectCodeResult &object_code,
-                                              const pepp::core::symbol::LeafTable &symbols, ElfFileType type) {
+                                              const pepp::core::symbol::LeafTable &symbols) {
   using enum ElfBits;
   using enum ElfEndian;
-  if (type != ElfFileType::ET_EXEC && type != ElfFileType::ET_REL)
-    throw std::logic_error("sections_to_elf: only supports ET_EXEC and ET_REL");
-  else if (bits == b32 && endian == le) return build<b32, le>(type, machine, prog, object_code, symbols);
-  else if (bits == b32) return build<b32, be>(type, machine, prog, object_code, symbols);
-  else if (endian == le) return build<b64, le>(type, machine, prog, object_code, symbols);
-  else return build<b64, be>(type, machine, prog, object_code, symbols);
+  if (bits == b32 && endian == le) return build<b32, le>(machine, prog, object_code, symbols);
+  else if (bits == b32) return build<b32, be>(machine, prog, object_code, symbols);
+  else if (endian == le) return build<b64, le>(machine, prog, object_code, symbols);
+  else return build<b64, be>(machine, prog, object_code, symbols);
 }
 
-std::vector<u8> pepp::tc::elf_bytes(ElfResult &result) { return pepp::bts::elf_bytes(result.elf, &result.segments); }
+std::vector<u8> pepp::tc::elf_bytes(ElfResult &result) { return pepp::bts::elf_bytes(result.elf); }
 
 void pepp::tc::write_elf(ElfResult &result, std::ostream &out) {
-  pepp::bts::write_elf(result.elf, out, &result.segments);
+  pepp::bts::write_elf(result.elf, out);
 }
 
 pepp::bts::AnyInputElf pepp::tc::to_input_elf(ElfResult &result, std::optional<std::string> path) {
-  return pepp::bts::to_input_elf(result.elf, &result.segments, std::move(path));
+  return pepp::bts::to_input_elf(result.elf, nullptr, std::move(path));
 }
