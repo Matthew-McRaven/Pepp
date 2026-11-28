@@ -58,7 +58,7 @@ TEST_CASE("CS6E ASMB5 figures with the new assembler", "[scope:core][scope:core.
   auto books = pepp::BuiltinRegistry(builtins::QtFilesystemProvider::create());
   const auto book = books.find_book("Computer Systems, 6th Edition");
   REQUIRE(book != nullptr);
-  const auto os_figure = book->find_figure("os", "pep10os");
+  const auto os_figure = book->find_figure("os", "nuos");
   REQUIRE(os_figure != nullptr);
   auto os = assemble_pep10(Pep10DriverConfig{}, {}, os_figure->find_fragment("pep")->contents());
   for (const auto &[_, diagnostic] : os.diagnostics) UNSCOPED_INFO("OS: " << diagnostic.message);
