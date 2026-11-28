@@ -20,6 +20,7 @@
 #include <array>
 #include <expected>
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -37,6 +38,7 @@
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
+#include "core/formats/elf/packed_access_headers.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
@@ -391,4 +393,8 @@ std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts:
   }
   return ret;
 }
+
+// Insert the macros of elf's .debug_macro into a new registry with a given parent.
+std::expected<std::shared_ptr<MacroRegistry>, std::string>
+read_macro_registry(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroRegistry> parent);
 } // namespace pepp::tc

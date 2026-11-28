@@ -21,6 +21,7 @@
 #include <string>
 #include <utility>
 #include "core/driver/executable.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/link/diagnostics_describe.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
@@ -39,17 +40,6 @@ void add_book_macros(const pepp::Book &book, pepp::tc::MacroRegistry &registry) 
     registry.insert(definition);
   }
 }
-
-// TODO: Read these from the OS's .debug_macro section
-void add_system_call_macros(pepp::tc::MacroRegistry &registry) {
-  for (const auto name : {"DECI", "DECO", "HEXO", "STRO", "SNOP"}) {
-    auto definition = std::make_shared<pepp::tc::MacroDefinition>();
-    definition->name = std::string("@") + name;
-    definition->arguments = {{.name = "arg1"}, {.name = "arg2"}};
-    definition->body = std::string("LDWA ") + name + ",i\nSCALL \\arg1,\\arg2";
-    registry.insert(definition);
-  }
-}
 } // namespace
 
 // Assemble and link every CS6E ASMB5 figure using the new assembler.
@@ -60,17 +50,22 @@ TEST_CASE("CS6E ASMB5 figures with the new assembler", "[scope:core][scope:core.
   REQUIRE(book != nullptr);
   const auto os_figure = book->find_figure("os", "nuos");
   REQUIRE(os_figure != nullptr);
-  auto os = assemble_pep10(Pep10DriverConfig{}, {}, os_figure->find_fragment("pep")->contents());
+  auto book_macros = std::make_shared<MacroRegistry>();
+  add_book_macros(*book, *book_macros);
+  // The OS inserts its own definitions, so it gets a child of the book's registry.
+  auto os = assemble_pep10(Pep10DriverConfig{.macros = std::make_shared<MacroRegistry>(book_macros)}, {},
+                           os_figure->find_fragment("pep")->contents());
   for (const auto &[_, diagnostic] : os.diagnostics) UNSCOPED_INFO("OS: " << diagnostic.message);
   REQUIRE(os.ok());
+  // User programs read the OS's macros (e.g., @DECI) from its .debug_macro.
+  const auto os_macros = read_macro_registry(to_input_elf(*os.elf()), book_macros);
+  REQUIRE(os_macros);
 
   for (const auto &figure : book->figures()) {
     if (figure->level() != pepp::Abstraction::ASMB5 || figure->is_os() || !figure->has_fragment("pep")) continue;
     DYNAMIC_SECTION("Figure " << figure->name_chapter() << "." << figure->name_figure()) {
       // A fresh registry per figure, so that one figure's .MACRO cannot leak into the next.
-      auto macros = std::make_shared<MacroRegistry>();
-      add_book_macros(*book, *macros);
-      add_system_call_macros(*macros);
+      auto macros = std::make_shared<MacroRegistry>(*os_macros);
       ExecutableSpec spec;
       spec.sources.push_back({figure->name_full(), Pep10DriverConfig{.macros = macros}, {},
                               figure->find_fragment("pep")->contents()});
