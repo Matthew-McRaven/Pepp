@@ -30,6 +30,7 @@
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/ldscript/parser.hpp"
+#include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
 
 namespace {
@@ -256,4 +257,24 @@ ptr:.WORD loop
   CHECK(compared >= 6);
   CHECK(symbol_values(linked) == symbol_values(expected));
   CHECK(linked.header.e_entry == expected.header.e_entry);
+}
+
+// The assembler defines .BURN as an absolute symbol, which the script reads before layout.
+TEST_CASE("Script reads .BURN from the assembler", "[scope:core][scope:core.link][kind:e2e][arch:pep9]") {
+  using namespace pepp::tc;
+  DiagnosticTable diag;
+  auto script = ldscript::parse(diag, "SECTIONS { memvec .BURN + 1 - SIZEOF(memvec) : { *(memvec) } }");
+  REQUIRE(diag.count() == 0);
+  ExecutableSpec spec;
+  const auto source = ".SECTION \"memvec\", \"rw\"\n.BURN 0xFFFF\n.WORD 1\n.WORD 2\n";
+  spec.sources.push_back({"os.pep", Pep9DriverConfig{}, {}, source});
+  spec.link.inputs.push_back({LinkInput::Script{std::move(script)}});
+  auto result = assemble_and_link(std::move(spec));
+  for (const auto &[_, diagnostic] : result.assemblies[0].diagnostics) UNSCOPED_INFO(diagnostic.message);
+  if (result.link)
+    for (const auto &diagnostic : result.link->diagnostics)
+      UNSCOPED_INFO(pepp::link::describe(*result.link, diagnostic));
+  REQUIRE(result.ok());
+  const auto linked = reread<ElfBits::b32, ElfEndian::be>(*result.link);
+  CHECK(u32(linked.section_headers[find_named_section(linked, "memvec")].sh_addr) == 0xFFFC);
 }

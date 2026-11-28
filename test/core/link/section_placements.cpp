@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -283,17 +284,21 @@ TEST_CASE("section layout with SIZEOF and ADDR", "[scope:core][scope:core.link][
   });
   (void)group.add(to_input_elf(os)).value();
 
-  // Place sections downward from memvec. SIZEOF reads a section's own size and that of a missing section as 0.
-  // ADDR cannot read a later-placed section
+  // Place sections downward from memvec, which ends at the absolute symbol .BURN. SIZEOF reads a section's own size and
+  // that of a missing section as 0. ADDR cannot read a later-placed section
   auto [sections, placements] = placed_by(group, R"(SECTIONS {
-  memvec 0xFFFB : { *(memvec) }
+  memvec .BURN + 1 - SIZEOF(memvec) : { *(memvec) }
   text ADDR(memvec) - SIZEOF(text) : { *(text) }
   stack ADDR(text) - SIZEOF(stack) - SIZEOF(missing) : { *(stack) }
   early ADDR(late) : { *(none) }
   late : { *(none) }
 })");
   Diagnostics diagnostics;
-  lay_out_sections(diagnostics, group, placements, sections);
+  const auto absolute_symbol = [](std::string_view name) -> std::optional<u64> {
+    if (name == ".BURN") return 0xFFFF;
+    return std::nullopt;
+  };
+  lay_out_sections(diagnostics, group, placements, sections, absolute_symbol);
   using Memory = std::tuple<u64, u64>;
   const auto outputs = output_sections(sections);
   const auto memory_of = [&](u32 id) { return Memory{outputs.at(id)->vma, outputs.at(id)->size}; };

@@ -112,7 +112,10 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     // TODO: sort output sections to minimize segment count
     // TODO: separate debug info??
     // Assign addresses to the output sections and offsets to their members.
-    lay_out_sections(diagnostics, group, *context.placements, sections);
+    const auto absolute_symbol = [&](std::string_view name) {
+      return absolute_symbol_value(group, inputs, context.symbols, files, name);
+    };
+    lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol);
     // TODO: linker-generated section contents
     // TODO: emit relocations, symtab, strtab, shstrtab, etc
     // TODO: apply linker relaxation, remove redundant thunks. This can adjust the output layout

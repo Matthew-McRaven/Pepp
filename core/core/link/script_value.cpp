@@ -55,6 +55,8 @@ struct ExpresionEvalutionVisitor {
     return values[parens.inner];
   }
   std::expected<ScriptValue, expr::EvaluationError> operator()(const expr::Identifier &identifier) const {
+    if (context.absolute_symbol)
+      if (const auto value = context.absolute_symbol(identifier.name)) return ScriptValue{Absolute, *value};
     return std::unexpected(expr::EvaluationError(id, expr::UnaryError::Symbol_NoValue, identifier.name));
   }
   std::expected<ScriptValue, expr::EvaluationError> operator()(const expr::Unary &unary) const {

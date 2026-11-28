@@ -159,6 +159,7 @@ std::vector<ld::OutputSectionDescription *> pepp::link::output_sections(tc::ldsc
 
 std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlacements &placements,
                                           const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
+                                          const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
                                           tc::ldscript::Sections &sections, std::span<const u64> seed) {
   const auto outputs = output_sections(sections);
   const auto members = placements.members();
@@ -172,7 +173,7 @@ std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlace
     const auto *output = outputs.at(id.value);
     return OutputMemory{output->placed, output->vma, size};
   };
-  ScriptContext context{.find_section = find_section, .memory_of = memory_of};
+  ScriptContext context{.find_section = find_section, .memory_of = memory_of, .absolute_symbol = absolute_symbol};
   for (auto &command : sections.commands) {
     if (const auto *assignment = std::get_if<ld::Assignment>(&command))
       apply_assignment(diagnostics, context, *assignment);
@@ -189,14 +190,15 @@ std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlace
 
 void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &placements,
                                   const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
+                                  const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
                                   tc::ldscript::Sections &sections) {
   // The first pass establishes baseline sizes, so it's diagnostics other than forward references are ignored.
   // The second pass uses those sizes to perform final placement.
   // TODO: sizes can change between passes due to circular dependencies. Issue a warning if this occurs?
   Diagnostics first;
-  const auto sizes = lay_out_pass(first, placements, extent_of, sections, {});
+  const auto sizes = lay_out_pass(first, placements, extent_of, absolute_symbol, sections, {});
   copy_diagnostics(first, diagnostics, [](const Diagnostic &diagnostic) {
     return diagnostic.code == DiagnosticCode{LinkCode::ForwardReference};
   });
-  (void)lay_out_pass(diagnostics, placements, extent_of, sections, sizes);
+  (void)lay_out_pass(diagnostics, placements, extent_of, absolute_symbol, sections, sizes);
 }

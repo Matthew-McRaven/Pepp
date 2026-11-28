@@ -18,6 +18,7 @@
 #pragma once
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include "core/integers.h"
 #include "core/langs/expr/error.hpp"
@@ -52,6 +53,8 @@ struct ScriptContext {
   // Returns a falsey ID if the script has no such output section.
   std::function<OutputSectionID(std::string_view)> find_section;
   std::function<OutputMemory(OutputSectionID)> memory_of;
+  // Returns the value of a symbol which is known before layout (e.g., an SHN_ABS symbol), or nullopt.
+  std::function<std::optional<u64>(std::string_view)> absolute_symbol;
 };
 
 // Returns the location counter, which is relative to the current output section.
@@ -61,7 +64,7 @@ u64 absolute(const ScriptValue &value, const ScriptContext &context);
 // Apply a binary operator and choose the kind of the result.
 std::expected<ScriptValue, tc::expr::NullaryError> combine(tc::expr::BinaryOp op, ScriptValue lhs, ScriptValue rhs,
                                                            const ScriptContext &context);
-// Evaluate a linker script expression. A symbol reference is Symbol_NoValue, since symbols have no values yet.
+// Evaluate a linker script expression. A symbol is Symbol_NoValue unless context.absolute_symbol gives its value.
 std::expected<ScriptValue, tc::expr::EvaluationError> evaluate(const tc::expr::Tree &tree,
                                                                const ScriptContext &context);
 

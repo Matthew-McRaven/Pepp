@@ -17,6 +17,8 @@
 
 
 #pragma once
+#include <optional>
+#include <string_view>
 #include <vector>
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/link/link_view.hpp"
@@ -46,6 +48,24 @@ OutputSymbolDefinition input_symbol_definition(const LinkView<B, E> &link, bts::
     const u64 offset = value - u64(elf.section_headers[symbol.st_shndx].sh_addr);
     return {.section = assignment.output, .address = output.vma + assignment.offset + offset};
   }
+}
+
+// Return the value of a symbol when its value is known before layout. Only SHN_ABS or symbol-only file definitions
+// qualify.
+template <ElfBits B, ElfEndian E>
+std::optional<u64> absolute_symbol_value(const bts::PackedInputElfGroup<B, E> &group, const InputSymbols &inputs,
+                                         const ResolvedSymbols &symbols, const std::vector<Liveness> &files,
+                                         std::string_view name) {
+  const auto id = symbols.find(name);
+  if (!id) return std::nullopt;
+  const auto owner = symbols.symbol(id).owner;
+  if (!owner) return std::nullopt;
+  const auto at = inputs.handle_of(owner);
+  const bts::PackedSymbolReader<B, E> symtab(group.file(at.file), inputs.symtab_of(at.file));
+  const auto symbol = symtab.get_symbol(at.index);
+  const bool just_symbols = !symbol.is_undef() && files[at.file.value] == Liveness::JustSymbols;
+  if (symbol.is_abs() || just_symbols) return u64(symbol.st_value);
+  return std::nullopt;
 }
 
 // Compute all symbol definitions in the output, indexed by SymbolID. Must run after layout.
