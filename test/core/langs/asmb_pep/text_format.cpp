@@ -36,6 +36,7 @@ static auto data = [](std::string str) { return pepp::tc::support::SeekableData{
 std::vector<std::string> listing_of(std::string source) {
   pepp::tc::ExecutableSpec spec;
   spec.sources.push_back({"listing.pep", pepp::tc::Pep10DriverConfig{}, {.listing = true}, std::move(source)});
+  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   auto listing = result.listing(0);

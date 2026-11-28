@@ -19,8 +19,18 @@
 #include <charconv>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
+#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/ldscript/parser.hpp"
 
 pepp::tc::ldscript::Script pepp::link::default_pep_script() { return {}; }
+
+pepp::tc::ldscript::Script pepp::link::pep10_user_script() {
+  tc::DiagnosticTable diag;
+  auto ret = tc::ldscript::parse(diag, "SECTIONS { . = 0; }");
+  if (diag.count() != 0) throw std::logic_error("pep10_user_script: malformed script");
+  return ret;
+}
 
 std::optional<std::vector<std::string>> pepp::link::read_symbol_list(const std::filesystem::path &path) {
   std::ifstream file(path);

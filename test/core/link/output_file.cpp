@@ -233,6 +233,7 @@ ptr:.WORD loop
 
   ExecutableSpec spec;
   spec.sources.push_back({"object.pep", Pep10DriverConfig{}, {}, source});
+  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   CHECK(result.link->diagnostics.size() == 0);

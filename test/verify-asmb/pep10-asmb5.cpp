@@ -69,6 +69,7 @@ TEST_CASE("CS6E ASMB5 figures with the new assembler", "[scope:core][scope:core.
       ExecutableSpec spec;
       spec.sources.push_back({figure->name_full(), Pep10DriverConfig{.macros = macros}, {},
                               figure->find_fragment("pep")->contents()});
+      spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
       spec.link.inputs.push_back({to_input_elf(*os.elf()), true});
       auto result = assemble_and_link(std::move(spec));
       for (const auto &[_, diagnostic] : result.assemblies[0].diagnostics) UNSCOPED_INFO(diagnostic.message);
