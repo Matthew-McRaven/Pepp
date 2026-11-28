@@ -147,11 +147,6 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
   IRMemoryAddressTable<Address> ret;
   ret.container.reserve(size);
 
-  for (const auto &[desc, ir] : prog)
-    for (const auto &line : ir)
-      if (line->type() == DotOrg::TYPE && !is_org(*line))
-        diag.add_message(line->source_interval, ".BURN is not supported", Severity::Fatal);
-
   for (auto &[sec_desc, ir] : prog) {
     addr_t base_address = initial_base_address;
     sec_desc.low_address = base_address;
@@ -315,7 +310,7 @@ bool validate_argument(DiagnosticTable &diag, const LinearIR &line, pepp::ast::I
                        ArgumentConstraint constraint, u8 address_bits, bool narrowing_relocation = false);
 // As above, for a value computed at codegen, e.g. a branch's offset to its target.
 bool validate_value(DiagnosticTable &diag, const LinearIR &line, expr::Value value, ArgumentConstraint constraint);
-// Due to limitations of current assembler, relocatable outputs must disallow .ORG and .BURN
+// Due to limitations of current assembler, relocatable outputs must disallow .ORG
 void reject_absolute_placement(DiagnosticTable &diag, const IRProgram &prog);
 
 struct ProgramObjectCodeResult {
