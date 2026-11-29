@@ -31,7 +31,7 @@ TEST_CASE("CS6E ASMB5 figures with the new assembler", "[scope:core][scope:core.
   const auto os_figure = book->find_figure("os", "nuos");
   REQUIRE(os_figure != nullptr);
   auto book_macros = std::make_shared<MacroRegistry>();
-  add_book_macros(*book, *book_macros);
+  add_book_macros(*book, pepp::Architecture::PEP10, *book_macros);
   const auto os = link_pep10_os(*os_figure, book_macros);
   // User programs read the OS's macros (e.g., @DECI) from its .debug_macro.
   const auto os_macros = read_macro_registry(os.open(), book_macros);

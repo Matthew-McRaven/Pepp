@@ -2,8 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <regex>
-#include "core/resources/figures/book.hpp"
+#include "core/driver/book_macros.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 
@@ -21,22 +20,6 @@ void write_lines(const std::string &path, const std::vector<std::string> &lines,
     return;
   }
   for (const auto &line : lines) out << line << "\n";
-}
-
-// Book macros still use the old assembler's $N arguments, which we rename to \argN for the new parser.
-void add_book_macros(pepp::tc::MacroRegistry &registry) {
-  static const std::regex positional(R"(\$([0-9]+))");
-  const pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
-  const auto book = books.find_book(pepp::edition_name(6));
-  if (book == nullptr) return;
-  for (const auto &file : book->macros()) {
-    auto def = std::make_shared<pepp::tc::MacroDefinition>();
-    if (file->name.starts_with("@")) def->name = file->name;
-    else def->name = std::string("@") + file->name;
-    for (int it = 1; it <= file->argcount; it++) def->arguments.push_back({.name = "arg" + std::to_string(it)});
-    def->body = std::regex_replace(file->body, positional, R"(\arg$1)");
-    registry.insert(def);
-  }
 }
 
 // To avoid having to parse the OS, we hardcode the system call macros here.
@@ -164,7 +147,11 @@ pepp::tc::DriverConfig AsTask::prepare(const PEP10Options &arch) {
   std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr;
   if (arch.default_macros || arch.os_macros) {
     macros = std::make_shared<pepp::tc::MacroRegistry>();
-    if (arch.default_macros) add_book_macros(*macros);
+    if (arch.default_macros) {
+      const pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+      if (const auto book = books.find_book(pepp::edition_name(6)))
+        pepp::tc::add_book_macros(*book, pepp::Architecture::PEP10, *macros);
+    }
     if (arch.os_macros) add_os_macros(*macros);
     if (arch.os_symbols) add_pep10_os_symbols(_opts.symdefs);
   }

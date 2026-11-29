@@ -72,7 +72,7 @@ TEST_CASE("Pep/10 new toolchain matches pas", "[scope:core][scope:core.driver][k
   const auto book = books.find_book("Computer Systems, 6th Edition");
   REQUIRE(book != nullptr);
   auto book_macros = std::make_shared<MacroRegistry>();
-  add_book_macros(*book, *book_macros);
+  add_book_macros(*book, pepp::Architecture::PEP10, *book_macros);
 
   SECTION("CS6E bare-metal OS") {
     const auto old_os = book->find_figure("os", "pep10baremetal");
