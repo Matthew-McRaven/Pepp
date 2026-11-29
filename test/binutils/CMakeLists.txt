@@ -43,4 +43,9 @@ if(NOT (IOS OR EMSCRIPTEN) AND Python_FOUND)
                                     "${CMAKE_CURRENT_LIST_DIR}/test_ld.py")
   set_tests_properties(
     binutils-ld PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
+  add_test(NAME binutils-a2l
+           COMMAND ${Python_EXECUTABLE} -I
+                   "${CMAKE_CURRENT_LIST_DIR}/test_addr2line.py")
+  set_tests_properties(
+    binutils-a2l PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
 endif()
