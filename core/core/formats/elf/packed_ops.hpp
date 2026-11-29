@@ -147,23 +147,33 @@ u16 add_named_section(PackedGrowableElfFile<B, E> &elf, std::string_view name, S
   return elf.add_section(std::move(shdr));
 }
 
+namespace detail {
+// Add a symbol table of type SHT_SYMTAB or SHT_DYNSYM. Eagerly add the null symbol to the table, ensuring the strtab
+// has a null string available.
 template <ElfBits B, ElfEndian E>
-u16 add_named_symtab(PackedGrowableElfFile<B, E> &elf, std::string_view name, u16 strtab_idx) {
+u16 add_symbol_table(PackedGrowableElfFile<B, E> &elf, std::string_view name, u16 strtab_idx, SectionTypes type) {
   PackedElfShdr<B, E> shdr;
   PackedStringWriter<B, E> writer(elf, elf.header.e_shstrndx);
-  shdr.sh_type = bits::to_underlying(SectionTypes::SHT_SYMTAB);
+  shdr.sh_type = bits::to_underlying(type);
   shdr.sh_name = writer.add_string(name);
   shdr.sh_link = strtab_idx;
-  return elf.add_section(std::move(shdr));
+  shdr.sh_info = 1;
+  shdr.sh_entsize = sizeof(PackedElfSymbol<B, E>);
+  shdr.sh_size = sizeof(PackedElfSymbol<B, E>);
+  const auto index = static_cast<u16>(elf.add_section(std::move(shdr)));
+  PackedStringWriter<B, E>(elf, strtab_idx).add_string(std::string_view{});
+  elf.section_data[index]->append(create_null_symbol<B, E>());
+  return index;
+}
+} // namespace detail
+
+template <ElfBits B, ElfEndian E>
+u16 add_named_symtab(PackedGrowableElfFile<B, E> &elf, std::string_view name, u16 strtab_idx) {
+  return detail::add_symbol_table(elf, name, strtab_idx, SectionTypes::SHT_SYMTAB);
 }
 template <ElfBits B, ElfEndian E>
 u16 add_named_dynsymtab(PackedGrowableElfFile<B, E> &elf, std::string_view name, u16 strtab_idx) {
-  PackedElfShdr<B, E> shdr;
-  PackedStringWriter<B, E> writer(elf, elf.header.e_shstrndx);
-  shdr.sh_type = bits::to_underlying(SectionTypes::SHT_DYNSYM);
-  shdr.sh_name = writer.add_string(name);
-  shdr.sh_link = strtab_idx;
-  return elf.add_section(std::move(shdr));
+  return detail::add_symbol_table(elf, name, strtab_idx, SectionTypes::SHT_DYNSYM);
 }
 template <ElfBits B, ElfEndian E>
 u16 add_named_dynamic(PackedGrowableElfFile<B, E> &elf, std::string_view name, u16 strtab_idx) {

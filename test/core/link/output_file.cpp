@@ -282,7 +282,7 @@ TEST_CASE("Section address checks", "[scope:core][scope:core.link][kind:int][arc
                                         {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 1},
                                         {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 2},
                                         {".top", SHT_PROGBITS, SHF_ALLOC, 4}},
-                                       {{"main", 2, 0}})});
+                                       {})});
   const auto result = do_link(std::move(config));
   std::vector<Diagnostic> checked;
   for (const auto &diagnostic : result.diagnostics) UNSCOPED_INFO(describe(result, diagnostic));
