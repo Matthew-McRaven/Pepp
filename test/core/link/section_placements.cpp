@@ -310,3 +310,45 @@ TEST_CASE("section layout with SIZEOF and ADDR", "[scope:core][scope:core.link][
   CHECK(entries[0].code == DiagnosticCode{LinkCode::ForwardReference});
   CHECK(std::get<ScriptMessage>(entries[0].subject).message == "Invalid forward reference to late");
 }
+
+TEST_CASE("SIZEOF converges across layout passes", "[scope:core][scope:core.link][kind:unit][arch:*]") {
+  using enum SectionFlags;
+  using enum SectionTypes;
+  using namespace bits;
+  PackedInputElfGroupLE32 group;
+  auto object = link_test::elf_with({{".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 4, 1}});
+  (void)group.add(to_input_elf(object)).value();
+  const auto sizes_of = [&](std::string_view text, Diagnostics &diagnostics) {
+    auto [sections, placements] = placed_by(group, text);
+    lay_out_sections(diagnostics, group, placements, sections);
+    std::vector<u64> ret;
+    for (const auto *output : output_sections(sections))
+      if (output) ret.push_back(output->size);
+    return ret;
+  };
+  // Each size comes from the section before it, which this pass has already laid out.
+  SECTION("Backward chain") {
+    Diagnostics diagnostics;
+    CHECK(sizes_of("SECTIONS { a : { *(.data) } b : { . = SIZEOF(a); } c : { . = SIZEOF(b); } }", diagnostics) ==
+          std::vector<u64>{4, 4, 4});
+    CHECK(diagnostics.size() == 0);
+  }
+  // Each size comes from a later section, so each pass resolves one more link.
+  SECTION("Forward chain") {
+    Diagnostics diagnostics;
+    CHECK(sizes_of("SECTIONS { c : { . = SIZEOF(b); } b : { . = SIZEOF(a); } a : { *(.data) } }", diagnostics) ==
+          std::vector<u64>{4, 4, 4});
+    CHECK(diagnostics.size() == 0);
+  }
+  // The sizes grow by one each pass, so they never converge. The last pass's layout is kept.
+  SECTION("Cycle") {
+    Diagnostics diagnostics;
+    (void)sizes_of("SECTIONS { a : { . = SIZEOF(c) + 1; } b : { . = SIZEOF(a); } c : { . = SIZEOF(b); } }",
+                   diagnostics);
+    const auto entries = link_test::entries_of(diagnostics);
+    REQUIRE(entries.size() == 1);
+    CHECK(entries[0].severity == Severity::Warning);
+    CHECK(entries[0].code == DiagnosticCode{LinkCode::LayoutDidNotConverge});
+    CHECK(std::get<ScriptMessage>(entries[0].subject).message == "cycle between sections a, b, c?");
+  }
+}
