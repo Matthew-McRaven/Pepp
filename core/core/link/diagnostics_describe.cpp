@@ -59,13 +59,20 @@ template <class Group> struct Describe {
   }
   std::string operator()(InputSymbolID id) const {
     if (!group) return std::string(code());
-    else if (is(SymbolCode::Undefined)) return fmt::format("{}: undefined reference to `{}'", file_of(id), name_of(id));
     return fmt::format("{}: {}", file_of(id), code());
+  }
+  // Returns file:(section+offset). Must have a group.
+  std::string where(const RelocationSite &at) const {
+    const auto name = bts::section_name(group->file(at.section.file), at.section.index);
+    return fmt::format("{}:({}+{:#x})", file_name(*group, at.section.file), name, at.offset);
   }
   std::string operator()(const RelocationSite &at) const {
     if (!group) return std::string(code());
-    const auto name = bts::section_name(group->file(at.section.file), at.section.index);
-    return fmt::format("{}:({}+{:#x}): {}", file_name(*group, at.section.file), name, at.offset, code());
+    return fmt::format("{}: {}", where(at), code());
+  }
+  std::string operator()(const UndefinedReference &at) const {
+    if (!group) return std::string(code());
+    return fmt::format("{}: undefined reference to `{}'", where(at.site), name_of(at.symbol));
   }
   std::string operator()(const EntryFallback &entry) const {
     return fmt::format("{} {}; defaulting to {:#x}", code(), entry.symbol, entry.address);

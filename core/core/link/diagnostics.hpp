@@ -74,7 +74,7 @@ enum class SymbolCode : u8 {
   MultipleDefinition,
   // A symbol is defined as TLS in one file and not in another.
   TlsMismatch,
-  // A strong reference to an undefined symbol.
+  // A relocation referenced an undefined symbol.
   Undefined,
 };
 
@@ -134,11 +134,18 @@ struct RelocationSite {
   bool operator==(const RelocationSite &) const = default;
 };
 
+// A relocation against an undefined global symbol.
+struct UndefinedReference {
+  RelocationSite site;
+  InputSymbolID symbol;
+  bool operator==(const UndefinedReference &) const = default;
+};
+
 // What entity caused the error? monostate means the diagnostic can't be narrowed down to an item like a symbol or a
 // file offset.
 using DiagnosticSubject = std::variant<std::monostate, ConfigInputID, ConfigInputOffset, ScriptMessage,
                                        bts::InputElfSymbolHandle, InputSymbolID, SymbolConflict, EntryFallback,
-                                       RelocationSite>;
+                                       RelocationSite, UndefinedReference>;
 
 struct Diagnostic {
   Severity severity;

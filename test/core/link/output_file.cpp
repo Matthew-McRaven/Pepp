@@ -16,6 +16,7 @@
  */
 #include "core/link/output_file.hpp"
 #include <catch.hpp>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
@@ -231,4 +232,33 @@ TEST_CASE("Script reads .BURN from the assembler", "[scope:core][scope:core.link
   REQUIRE(result.ok());
   const auto linked = reread<ElfBits::b32, ElfEndian::be>(*result.link);
   CHECK(u32(linked.section_headers[find_named_section(linked, "memvec")].sh_addr) == 0xFFFC);
+}
+
+// An undefined reference is an Error at its relocation, but the output and the listing are still produced.
+TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e][arch:pep10]") {
+  using namespace pepp::tc;
+  namespace fs = std::filesystem;
+  const fs::path output = "link_errors.out";
+  fs::remove(output);
+  ExecutableSpec spec;
+  spec.sources.push_back({"user.pep", Pep10DriverConfig{}, {.listing = true}, "LDWA missing,i\nLDWA missing,d\n"});
+  spec.link.inputs.push_back({LinkInput::Script{pepp::link::pep10_user_script()}});
+  spec.link.output = output;
+  spec.link.noinhibit_exec = true;
+  auto result = assemble_and_link(std::move(spec));
+  REQUIRE(result.assemblies[0].ok());
+  REQUIRE(result.link);
+  CHECK_FALSE(result.ok());
+
+  // One error per reference, at the operand.
+  std::vector<u64> offsets;
+  for (const auto &diagnostic : result.link->diagnostics) {
+    REQUIRE(diagnostic.code == DiagnosticCode{SymbolCode::Undefined});
+    offsets.push_back(std::get<UndefinedReference>(diagnostic.subject).site.offset);
+    CHECK(describe(*result.link, diagnostic).ends_with(": undefined reference to `missing'"));
+  }
+  CHECK(offsets == std::vector<u64>{1, 4});
+  CHECK(fs::exists(output));
+  REQUIRE(result.executable());
+  CHECK(result.listing(0).has_value());
 }
