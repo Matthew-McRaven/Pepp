@@ -12,7 +12,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Run an assemble+link unit test against pepp-term.
+"""Run a sequence of pepp-term commands and check the output of the last one.
 
 The test reads the environment variable PEPP_TERM to find pepp-term.
 Commands run in a temporary copy of the test file's directory.
@@ -22,21 +22,13 @@ A test definition is composed of two parts: options and expected outputs.
 
 Valid options lines are as follows:
     #name: TEST-NAME          Reported instead of the test file's path.
-    #source: SOURCE [FLAGS]   Assemble SOURCE with the "as" flags plus FLAGS. May repeat.
-    #as: FLAGS                Flags for every `pepp-term as`.
-    #ld: FLAGS                Run `pepp-term ld FLAGS -o <DUMPED> <OBJECTS>`, where <OBJECTS> are
-                              the assembled sources. FLAGS may list prebuilt inputs to link.
-    #addr2line: FLAGS         Run `pepp-term addr2line FLAGS <DUMPED>`.
-    #readelf: FLAGS           Run `pepp-term readelf FLAGS <DUMPED>`.
-    #error: REGEX             Some command must fail, and REGEX must match somewhere in its stdout
-                              or stderr. May repeat. The expected outputs are then not checked.
+    #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with non-zero after "not".
+                              Required, may repeat. Commands run in order, and the first to exit
+                              unexpectedly fails the test.
     # <any non-: here>        Comments.
-- <DUMPED> is appended by the runner. It is the linked output if #ld is present, otherwise the
-  only object. FLAGS that take a file (e.g., addr2line's -e) must therefore come last.
-- At least one of {source, ld} must be present.
-- At most one of {addr2line, readelf} may be present.
-- At least one of {addr2line, readelf, error} must be present.
+- ARGS are split like a shell would, but there are no pipes, redirections, or substitutions.
 
+The expected outputs are matched against the stdout followed by the stderr of the last command.
 The first line not starting with #, including a blank line, begins the expected outputs.
 Each line is a regular expression which must match an entire line of output.
 For this reason, regex metacharacters (e.g., +*.) need escaping.
@@ -44,7 +36,7 @@ In this section, any line beginning with # is a comment, except for #..., which 
 of output lines up until the next match.
 Blank lines are ignored.
 
-The language was derived from binutils/testsuite/lib/binutils-common.exp.
+The language was derived from binutils/testsuite/lib/binutils-common.exp and LLVM's lit.
 """
 
 import argparse
@@ -61,64 +53,39 @@ import subprocess
 import sys
 import tempfile
 
-DUMP_PROGRAMS = ("addr2line", "readelf")
-SINGLE = {"name", "as", "ld", *DUMP_PROGRAMS}
-REPEATABLE = {"source", "error"}
+SINGLE = {"name"}
+REPEATABLE = {"run"}
 OPTION_LINE = re.compile(r"#\s*(\w+):\s*(.*)")
 
 
-class DumpTestError(Exception):
-    """A malformed .d file."""
-
-
-class CommandFailed(Exception):
-    def __init__(self, command, result):
-        super().__init__(f"{shlex.join(command)} exited with {result.returncode}")
-        self.output = result.stdout + result.stderr
+class TestError(Exception):
+    """A malformed test file."""
 
 
 @dataclasses.dataclass
-class DumpTest:
+class Command:
+    arguments: list[str]
+    fails: bool
+
+    @classmethod
+    def parse(cls, line):
+        arguments = shlex.split(line)
+        if arguments[:1] == ["not"]: return cls(arguments[1:], True)
+        return cls(arguments, False)
+
+
+@dataclasses.dataclass
+class Test:
     path: pathlib.Path
     name: str
-    sources: list[list[str]]
-    as_flags: list[str]
-    ld_flags: list[str] | None
-    dumper: list[str] | None
-    errors: list[str]
+    commands: list[Command]
 
     @classmethod
     def parse(cls, path):
         options = read_options(path)
-        dumpers = [program for program in DUMP_PROGRAMS if program in options]
-        if len(dumpers) > 1:
-            raise DumpTestError(f"needs at most one of {', '.join(DUMP_PROGRAMS)}")
-        if not dumpers and "error" not in options:
-            raise DumpTestError(f"needs one of {', '.join(DUMP_PROGRAMS)}, or error")
-        if "source" not in options and "ld" not in options:
-            raise DumpTestError("needs a source or ld option")
-        return cls(
-            path=path,
-            name=options.get("name", str(path)),
-            sources=[shlex.split(source) for source in options.get("source", [])],
-            as_flags=shlex.split(options.get("as", "")),
-            ld_flags=shlex.split(options["ld"]) if "ld" in options else None,
-            dumper=[dumpers[0], *shlex.split(options[dumpers[0]])] if dumpers else None,
-            errors=options.get("error", []),
-        )
-
-    def commands(self):
-        """Yields each pepp-term command line, ending with the dump tool's."""
-        objects = []
-        for index, (source, *flags) in enumerate(self.sources):
-            objects.append(f"dump{index}.o")
-            yield ["as", *self.as_flags, *flags, "-o", objects[-1], source]
-        if self.ld_flags is not None:
-            yield ["ld", *self.ld_flags, "-o", "dump", *objects]
-            dumped = "dump"
-        elif len(objects) == 1: dumped = objects[0]
-        else: raise DumpTestError("several sources need an ld option")
-        if self.dumper: yield [*self.dumper, dumped]
+        if "run" not in options: raise TestError("needs a run option")
+        return cls(path=path, name=options.get("name", str(path)),
+                   commands=[Command.parse(line) for line in options["run"]])
 
 
 def read_options(path):
@@ -126,19 +93,12 @@ def read_options(path):
     header = itertools.takewhile(lambda line: line.startswith("#"), path.read_text().splitlines())
     for match in filter(None, map(OPTION_LINE.fullmatch, header)):
         key, value = match.groups()
-        if key not in SINGLE | REPEATABLE: raise DumpTestError(f"unknown option {key}")
+        if key not in SINGLE | REPEATABLE: raise TestError(f"unknown option {key}")
         options[key].append(value)
     for key in SINGLE & options.keys():
-        if len(options[key]) > 1: raise DumpTestError(f"option {key} appears more than once")
+        if len(options[key]) > 1: raise TestError(f"option {key} appears more than once")
         options[key] = options[key][0]
     return options
-
-
-def pepp_term(command, scratch):
-    result = subprocess.run([os.environ["PEPP_TERM"], *command], cwd=scratch,
-                            capture_output=True, text=True, timeout=60)
-    if result.returncode != 0: raise CommandFailed(command, result)
-    return result.stdout
 
 
 def regexp_diff(actual, expected):
@@ -158,13 +118,13 @@ def run(test):
     """Returns the failures of test, empty if it passes."""
     with tempfile.TemporaryDirectory() as scratch:
         shutil.copytree(test.path.parent, scratch, dirs_exist_ok=True)
-        try:
-            for command in test.commands(): output = pepp_term(command, scratch)
-        except CommandFailed as failure:
-            if not test.errors: return [f"{failure}\n{failure.output}"]
-            return [f"error /{regex}/ does not match: {failure}\n{failure.output}"
-                    for regex in test.errors if not re.search(regex, failure.output)]
-    if test.errors: return ["every command succeeded, but an error was expected"]
+        for command in test.commands:
+            result = subprocess.run([os.environ["PEPP_TERM"], *command.arguments], cwd=scratch,
+                                    capture_output=True, text=True, timeout=60)
+            if (result.returncode != 0) != command.fails:
+                return [f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
+                        f"{result.stdout}{result.stderr}"]
+    output = result.stdout + result.stderr
     return regexp_diff(output.splitlines(), test.path.read_text().splitlines())
 
 
@@ -173,9 +133,9 @@ def main():
     parser.add_argument("test", type=pathlib.Path, metavar="FILE.d")
     path = parser.parse_args().test
     try:
-        test = DumpTest.parse(path)
+        test = Test.parse(path)
         name, failures = test.name, run(test)
-    except DumpTestError as error:
+    except TestError as error:
         name, failures = str(path), [str(error)]
     print(f"{'FAIL' if failures else 'PASS'}: {name}", *failures, sep="\n")
     return 1 if failures else 0

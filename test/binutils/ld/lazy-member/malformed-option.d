@@ -1,3 +1,6 @@
 #name: ld rejects a malformed --section-start
-#ld: --section-start=.text main.o lib.a
-#error: is not name=address
+#run: not ld -o out --section-start=.text main.o lib.a
+
+#...
+.*is not name=address.*
+#...

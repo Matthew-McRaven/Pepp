@@ -1,6 +1,6 @@
 #name: pepp ld outputs correct section contents
-#ld: -m elf32lriscv -T exec.ld a.o b.o
-#readelf: -x .text -x .data -x .mine
+#run: ld -m elf32lriscv -T exec.ld -o out a.o b.o
+#run: readelf -x .text -x .data -x .mine out
 # .mine's second word is _start + 4, after relocation.
 
 Hex dump of section \(\.text\)

@@ -1,6 +1,6 @@
 #name: pepp ld follows GNU ld for section/segment placement
-#ld: -m elf32lriscv -T exec.ld a.o b.o
-#readelf: -h -S -l
+#run: ld -m elf32lriscv -T exec.ld -o out a.o b.o
+#run: readelf -h -S -l out
 # Offsets, indices and alignments may differ from GNU's
 
 #...
