@@ -22,9 +22,10 @@ A test definition is composed of two parts: options and expected outputs.
 
 Valid options lines are as follows:
     #name: TEST-NAME          Reported instead of the test file's path.
-    #source: SOURCE [FLAGS]   Assemble SOURCE with the "as" flags plus FLAGS. Required, may repeat.
+    #source: SOURCE [FLAGS]   Assemble SOURCE with the "as" flags plus FLAGS. May repeat.
     #as: FLAGS                Flags for every `pepp-term as`.
-    #ld: FLAGS                Link the objects with `pepp-term ld FLAGS`, and dump the result.
+    #ld: FLAGS                Run `pepp-term ld FLAGS -o <DUMPED> <OBJECTS>`, where <OBJECTS> are
+                              the assembled sources. FLAGS may list prebuilt inputs to link.
     #addr2line: FLAGS         Run `pepp-term addr2line FLAGS <DUMPED>`.
     #readelf: FLAGS           Run `pepp-term readelf FLAGS <DUMPED>`.
     #error: REGEX             Some command must fail, and REGEX must match somewhere in its stdout
@@ -32,6 +33,7 @@ Valid options lines are as follows:
     # <any non-: here>        Comments.
 - <DUMPED> is appended by the runner. It is the linked output if #ld is present, otherwise the
   only object. FLAGS that take a file (e.g., addr2line's -e) must therefore come last.
+- At least one of {source, ld} must be present.
 - At most one of {addr2line, readelf} may be present.
 - At least one of {addr2line, readelf, error} must be present.
 
@@ -93,11 +95,12 @@ class DumpTest:
             raise DumpTestError(f"needs at most one of {', '.join(DUMP_PROGRAMS)}")
         if not dumpers and "error" not in options:
             raise DumpTestError(f"needs one of {', '.join(DUMP_PROGRAMS)}, or error")
-        if "source" not in options: raise DumpTestError("needs a source option")
+        if "source" not in options and "ld" not in options:
+            raise DumpTestError("needs a source or ld option")
         return cls(
             path=path,
             name=options.get("name", str(path)),
-            sources=[shlex.split(source) for source in options["source"]],
+            sources=[shlex.split(source) for source in options.get("source", [])],
             as_flags=shlex.split(options.get("as", "")),
             ld_flags=shlex.split(options["ld"]) if "ld" in options else None,
             dumper=[dumpers[0], *shlex.split(options[dumpers[0]])] if dumpers else None,

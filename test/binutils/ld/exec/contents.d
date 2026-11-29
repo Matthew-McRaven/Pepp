@@ -1,0 +1,11 @@
+#name: pepp ld outputs correct section contents
+#ld: -m elf32lriscv -T exec.ld a.o b.o
+#readelf: -x .text -x .data -x .mine
+# .mine's second word is _start + 4, after relocation.
+
+Hex dump of section \(\.text\)
+  0x00000000 13000000 13055000 13000000\s.*
+Hex dump of section \(\.data\)
+  0x00000000 44332211 07\s.*
+Hex dump of section \(\.mine\)
+  0x00000000 88776655 04000100\s.*
