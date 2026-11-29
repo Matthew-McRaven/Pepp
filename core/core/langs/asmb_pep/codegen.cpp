@@ -230,8 +230,8 @@ struct PeppObjectVistitor : public PepIRVisitor {
   bits::span<u8> out_bytes;
   std::vector<Relocation> &relocations;
   IR2ObjectCodeMap &ir_to_object_code;
-  // Lines by address are unused, since Pep/10 has no relocation which refers to another line.
-  PeppObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<PeppAddress> &, const LinesByAddress &,
+  // Lines by address and the section index are unused, since every Pep relocation is absolute.
+  PeppObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<PeppAddress> &, const LinesByAddress &, u16,
                      bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &);
   // Record a relocation for the argument at offset into the section. False if it can't be relocated.
   bool relocate(const LinearIR &line, pepp::ast::IRValue &arg, u16 offset);
@@ -253,7 +253,7 @@ struct PeppObjectVistitor : public PepIRVisitor {
 };
 
 pepp::tc::PeppObjectVistitor::PeppObjectVistitor(
-    DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &ir_to_address, const LinesByAddress &,
+    DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &ir_to_address, const LinesByAddress &, u16,
     bits::span<u8> out_bytes, std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs),
       ir_to_object_code(ir_to_object_code) {}

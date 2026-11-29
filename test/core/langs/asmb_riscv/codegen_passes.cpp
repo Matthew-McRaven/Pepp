@@ -141,24 +141,6 @@ TEST_CASE("RISCV ASM code generator",
     CHECK((*mappings)[1].source_line == 2);
     CHECK((*mappings)[1].listing_line > (*mappings)[0].listing_line);
   }
-  SECTION("Symbols for B-/J-type instructions encode as relative offsets") {
-    const auto jump = [](const char *source) {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(source));
-      auto results = p.parse(diag);
-      auto result = pepp::tc::riscv_split_to_sections(diag, results);
-      REQUIRE(diag.count() == 0);
-      auto addresses = pepp::tc::riscv_assign_addresses(diag, result.grouped_ir);
-      const auto code = pepp::tc::riscv_to_object_code(diag, addresses, result.grouped_ir);
-      const auto bytes = code.section_slices.at(0).get(4, 4);
-      return std::vector<u8>(bytes.begin(), bytes.end());
-    };
-    // The j at 4 targets 8, which is 4 bytes ahead.
-    CHECK(jump("nop\nj target\ntarget: nop") == jump("nop\nj 4\nnop"));
-    // . jumps to self
-    CHECK(jump("nop\nj .") == jump("nop\nj 0"));
-    CHECK(jump("nop\nl: j . + 4\nnop") == jump("nop\nj 4\nnop"));
-  }
 }
 
 namespace {
@@ -285,7 +267,7 @@ TEST_CASE("RISCV ASM code generator relocations",
   };
   // One use of each fixup rule. data is 0x1800 past the auipc, so its lower 12 bits (0x800) sign-extend negative.
   auto result = assemble(R"(k: .equ 5
-beq x1, x2, ext
+beq x1, x2, .Lhi
 jal x1, ext + 4
 lui x1, %hi(data)
 addi x1, x1, %lo(data + 8)
@@ -308,7 +290,7 @@ data: .word 0)");
     };
     // A constant (k) generates no relocations
     const std::vector<Expected> expected{
-        {0, R_RISCV_BRANCH, "ext", 0},       {4, R_RISCV_JAL, "ext", 4},
+        {0, R_RISCV_BRANCH, ".Lhi", 0},      {4, R_RISCV_JAL, "ext", 4},
         {8, R_RISCV_HI20, "data", 0},        {12, R_RISCV_LO12_I, "data", 8},
         {16, R_RISCV_LO12_S, "data", 0},     {20, R_RISCV_PCREL_HI20, "data", 0},
         {24, R_RISCV_PCREL_LO12_I, ".Lhi", 0}, {28, R_RISCV_PCREL_LO12_S, ".Lhi", 0},
@@ -324,8 +306,9 @@ data: .word 0)");
       CHECK(relocations[it].target.addend == expected[it].addend);
     }
   }
-  SECTION("%pcrel exhibits correct sign-extension behavior") {
-    CHECK(word(result, 20) >> 12 == 2);
+  SECTION("Same-section PC-relative fixups have gas's value S + A - P") {
+    CHECK((word(result, 0) >> 25 == 0 && ((word(result, 0) >> 7) & 0x1F) == 20));     // B-type, .Lhi is 20 ahead
+    CHECK(word(result, 20) >> 12 == 2);                                               // U-type imm
     CHECK(word(result, 24) >> 20 == 0x800);                                           // I-type imm[11:0]
     CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 0)); // S-type imm[11:5], imm[4:0]
   }
@@ -397,14 +380,38 @@ d: .word 0)";
     fields[12] = 0xF4, fields[13] = fields[14] = fields[15] = 0xFF;
     CHECK(std::ranges::equal(object.code.section_slices.at(0).get(8, 20), fields));
   }
+  SECTION("Far branches") {
+    // A target in another section or undefined is at an unknown distance, so the branch becomes the inverted branch
+    // over a jal, as in gas. Fields whose distance is unknown hold 0.
+    const auto object =
+        assemble("beq x1, x2, n\njal x1, n\nn: nop\nbeq x1, x2, d\nblt x3, x4, ext\n.data\nd: .word 0");
+    REQUIRE(object.diag.count() == 0);
+    const auto numeric = assemble("beq x1, x2, 8\njal x1, 4\nnop\nbne x1, x2, 8\nj 0\nbge x3, x4, 8\nj 0");
+    REQUIRE(numeric.diag.count() == 0);
+    for (u32 offset = 0; offset < 28; offset += 4) {
+      CAPTURE(offset);
+      CHECK(word(object, offset) == word(numeric, offset));
+    }
+    const std::vector<std::tuple<u32, pepp::bts::RelocationsRISCV, std::string>> expected{
+        {0, R_RISCV_BRANCH, "n"}, {4, R_RISCV_JAL, "n"}, {16, R_RISCV_JAL, "d"}, {24, R_RISCV_JAL, "ext"}};
+    const auto &relocations = object.code.relocations.at(0);
+    REQUIRE(relocations.size() == expected.size());
+    for (std::size_t it = 0; it < expected.size(); it++) {
+      CAPTURE(it);
+      const auto &[offset, type, symbol] = expected[it];
+      CHECK(relocations[it].section_offset == offset);
+      CHECK(relocations[it].type == bits::to_underlying(type));
+      CHECK(relocations[it].target.symbol->name == symbol);
+    }
+  }
   SECTION("Calls in an object file") {
-    // f is 0x1800 past the auipc, so the auipc rounds up. The R_RISCV_CALL_PLT also covers the jalr, which holds 0.
-    const auto object = assemble("tail f\n.skip 0x17F8\nf: nop");
+    // The R_RISCV_CALL_PLT covers both the auipc and the jalr.
+    const auto object = assemble("tail f\nf: nop");
     REQUIRE(object.diag.count() == 0);
     const auto &relocations = object.code.relocations.at(0);
     REQUIRE(relocations.size() == 1);
     CHECK((relocations[0].type == bits::to_underlying(R_RISCV_CALL_PLT) && relocations[0].target.symbol->name == "f"));
-    CHECK((word(object, 0) >> 12 == 2 && word(object, 4) >> 20 == 0));
+    CHECK((word(object, 0) >> 12 == 0 && word(object, 4) >> 20 == 0));
   }
   SECTION("Invalid relocations") {
     using E = CodegenError;

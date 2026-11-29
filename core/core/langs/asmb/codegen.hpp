@@ -354,8 +354,8 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
         lines_by_address.container.emplace_back(found->second.address, line.get());
     // Establish flat-map invariant
     std::sort(lines_by_address.container.begin(), lines_by_address.container.end());
-    Visitor visitor(diag, addresses, lines_by_address, slice.get(0, slice.size()), ret.relocations[it],
-                    ret.ir_to_object_code, extra...);
+    Visitor visitor(diag, addresses, lines_by_address, sec.section_index, slice.get(0, slice.size()),
+                    ret.relocations[it], ret.ir_to_object_code, extra...);
     for (const auto &line : ir) visitor.accept(line.get());
   }
 

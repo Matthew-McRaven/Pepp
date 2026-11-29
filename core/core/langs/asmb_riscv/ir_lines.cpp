@@ -70,6 +70,8 @@ pepp::tc::BTypeIR::BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc
 
 int pepp::tc::BTypeIR::type() const { return TYPE; }
 
+std::optional<u64> pepp::tc::BTypeIR::object_size(u64) const { return far ? 8 : 4; }
+
 pepp::tc::UTypeIR::UTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd,
                            std::shared_ptr<ast::IRValue> imm)
     : IntegerInstruction(name, desc) {
