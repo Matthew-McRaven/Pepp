@@ -16,6 +16,7 @@
 #include "asm.hpp"
 #include <iostream>
 #include "core/arch/pep/isa/pep10.hpp"
+#include "core/resources/figures/book.hpp"
 #include "../../basic_lazy_sink.hpp"
 #include "../../shared.hpp"
 #include "spdlog/sinks/stdout_sinks.h"
@@ -56,8 +57,8 @@ void AsmTask::setMacroDirs(std::list<std::string> dirs) { macroDirs = dirs; }
 void AsmTask::emitElfTo(std::string fname) { elfOut = fname; }
 
 void AsmTask::run() {
-  auto books = helpers::builtins_registry(false);
-  auto book = helpers::book(ed, &*books);
+  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return emit finished(2);
   auto macroRegistry = helpers::registry(book, {});
   helpers::addMacros(*macroRegistry, macroDirs, "Pep/10");

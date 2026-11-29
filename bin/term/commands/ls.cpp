@@ -18,16 +18,17 @@
 #include <iostream>
 #include <ranges>
 #include "../shared.hpp"
+#include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
 #include "fmt/ranges.h"
-#include "toolchain/helpers/asmb.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
+#include "help/builtins/figure_wrappers.hpp"
 
 ListTask::ListTask(int ed, QObject *parent) : Task(parent), ed(ed) {}
 
 void ListTask::run() {
   using namespace Qt::StringLiterals;
-  auto books = helpers::builtins_registry(false);
-  auto book = helpers::book(ed, &*books);
+  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return emit finished(1);
   auto figures = book->figures();
   auto problems = book->problems();

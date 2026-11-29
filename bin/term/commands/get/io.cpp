@@ -16,8 +16,10 @@
 
 #include "io.hpp"
 #include <iostream>
+#include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/fragment.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
+#include "help/builtins/figure_wrappers.hpp"
 
 GetIOTask::GetIOTask(int ed, std::string ch, std::string fig, bool isFigure, int testIdx, QObject *parent)
     : Task(parent), ed(ed), testIdx(testIdx), isFigure(isFigure), ch(ch), fig(fig) {}
@@ -25,8 +27,8 @@ GetIOTask::GetIOTask(int ed, std::string ch, std::string fig, bool isFigure, int
 void GetIOTask::run() {
   using namespace Qt::StringLiterals;
   static const auto err_noitem = u"%1 %2.%3 does not exist.\n"_s;
-  auto books = helpers::builtins_registry(false);
-  auto book = helpers::book(ed, &*books);
+  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return emit finished(1);
   std::shared_ptr<const pepp::Figure> item = nullptr;
   if (isFigure) item = book->find_figure(ch, fig);

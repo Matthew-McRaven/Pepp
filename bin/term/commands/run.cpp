@@ -18,6 +18,7 @@
 #include "../basic_lazy_sink.hpp"
 #include "../shared.hpp"
 #include "core/math/bitmanip/strings.hpp"
+#include "core/resources/figures/book.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"
 #include "sim3/cores/pep/traced_pep10_isa3.hpp"
 #include "sim3/subsystems/bus/simple.hpp"
@@ -56,8 +57,8 @@ bool RunTask::loadToElf() {
     _elf = ret;
     return true;
   }
-  auto books = helpers::builtins_registry(false);
-  auto book = helpers::book(_ed, &*books);
+  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  auto book = books.find_book(pepp::edition_name(_ed));
   if (book == nullptr) return false;
   QString osContents;
   if (_forceBm && _ed == 6) {

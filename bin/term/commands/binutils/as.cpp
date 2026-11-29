@@ -4,7 +4,8 @@
 #include <iostream>
 #include <regex>
 #include "core/resources/figures/book.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
+#include "help/builtins/figure_wrappers.hpp"
 
 namespace {
 // Writes each line followed by a newline to `path`, or to `default_out` when path == "-".
@@ -25,8 +26,8 @@ void write_lines(const std::string &path, const std::vector<std::string> &lines,
 // Book macros still use the old assembler's $N arguments, which we rename to \argN for the new parser.
 void add_book_macros(pepp::tc::MacroRegistry &registry) {
   static const std::regex positional(R"(\$([0-9]+))");
-  const auto books = helpers::builtins_registry(false);
-  const auto book = helpers::book(6, &*books);
+  const pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  const auto book = books.find_book(pepp::edition_name(6));
   if (book == nullptr) return;
   for (const auto &file : book->macros()) {
     auto def = std::make_shared<pepp::tc::MacroDefinition>();
