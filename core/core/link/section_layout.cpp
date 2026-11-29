@@ -168,9 +168,11 @@ std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlace
       if (output && output->name == name) return output->id;
     return OutputSectionID{};
   };
+  // A section laid out earlier in this pass has its final size. Any other section reads its size from seed.
+  std::vector<bool> finished(outputs.size(), false);
   const auto memory_of = [&](OutputSectionID id) {
-    const u64 size = id.value < seed.size() ? seed[id.value] : 0;
     const auto *output = outputs.at(id.value);
+    const u64 size = finished.at(id.value) ? output->size : id.value < seed.size() ? seed[id.value] : 0;
     return OutputMemory{output->placed, output->vma, size};
   };
   ScriptContext context{.find_section = find_section, .memory_of = memory_of, .absolute_symbol = absolute_symbol};
@@ -180,6 +182,7 @@ std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlace
     else {
       auto &output = std::get<ld::OutputSectionDescription>(command);
       place_output(diagnostics, context, placements, members.members(output.id), extent_of, output);
+      finished.at(output.id.value) = true;
     }
   }
   std::vector<u64> ret(outputs.size(), 0);
@@ -192,13 +195,31 @@ void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &p
                                   const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
                                   const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
                                   tc::ldscript::Sections &sections) {
-  // The first pass establishes baseline sizes, so it's diagnostics other than forward references are ignored.
-  // The second pass uses those sizes to perform final placement.
-  // TODO: sizes can change between passes due to circular dependencies. Issue a warning if this occurs?
+  // The first pass starts with 0-valued sizes. Its diagnostics (other than forward references) are ignored.
   Diagnostics first;
-  const auto sizes = lay_out_pass(first, placements, extent_of, absolute_symbol, sections, {});
+  auto previous = lay_out_pass(first, placements, extent_of, absolute_symbol, sections, {});
   copy_diagnostics(first, diagnostics, [](const Diagnostic &diagnostic) {
     return diagnostic.code == DiagnosticCode{LinkCode::ForwardReference};
   });
-  (void)lay_out_pass(diagnostics, placements, extent_of, absolute_symbol, sections, sizes);
+  // Repeat until no size changes. An acyclic graph takes at most |N| passes to converge.
+  // Failure to converge means that there must be a cycle.
+  Diagnostics latest;
+  std::vector<u64> current;
+  for (std::size_t pass = 0; pass < previous.size(); ++pass) {
+    current = lay_out_pass(latest, placements, extent_of, absolute_symbol, sections, previous);
+    // If sizes converged, stop iterating
+    if (current == previous) break;
+    latest.clear(), std::swap(previous, current);
+  }
+  // Copy the diagnostics from the most recent iteration into our final table
+  copy_diagnostics(latest, diagnostics, [](const Diagnostic &) { return true; });
+  // A SIZEOF cycle, or a size which depends on its section's address, may never converge.
+  if (current != previous) {
+    std::string changing;
+    for (const auto *output : output_sections(sections))
+      if (output && current[output->id.value] != previous[output->id.value])
+        changing += (changing.empty() ? "" : ", ") + output->name;
+    const ScriptMessage at{{}, {}, "cycle between sections " + changing + "?"};
+    diagnostics.add({Severity::Warning, LinkCode::LayoutDidNotConverge, at});
+  }
 }

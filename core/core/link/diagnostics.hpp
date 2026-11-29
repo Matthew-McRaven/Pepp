@@ -50,6 +50,9 @@ enum class LinkCode : u8 {
   ForwardReference,
   // An assignment moved the location counter backwards within an output section. The subject is a ScriptMessage.
   LocationCounterBackwards,
+  // Output section sizes kept changing between layout passes, so the last pass's layout was kept. The subject is a
+  // ScriptMessage listing those sections.
+  LayoutDidNotConverge,
   // The entry symbol is not defined, so the entry point is another address. The subject is an EntryFallback.
   NoEntrySymbol,
   // The output file could not be created or mapped. The subject is a ScriptMessage with the offending file.
@@ -155,6 +158,7 @@ public:
   std::size_t count(Severity minimum) const;
   auto begin() const { return _entries.cbegin(); }
   auto end() const { return _entries.cend(); }
+  void clear() { _entries.clear(); }
 
 private:
   std::vector<Diagnostic> _entries;

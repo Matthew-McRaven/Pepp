@@ -147,7 +147,8 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
     addr_t base_address = 0;
     for (auto &line : ir) {
       auto maybe_size = line->object_size(base_address);
-      u16 symbol_base = base_address, size = maybe_size.value_or(0);
+      const addr_t symbol_base = base_address;
+      const auto size = maybe_size.value_or(0);
 
       // Perform special handling for non-code-generating dot commands
       using Type = LinearIRType;

@@ -99,7 +99,7 @@ struct ExpresionEvalutionVisitor {
     else if (!*section || !context.memory_of(*section).placed) {
       const auto &identifier = std::get<expr::Identifier>(tree[call.arguments.front()]);
       return std::unexpected(expr::EvaluationError(id, Symbol_InvalidForwardReference, identifier.name));
-    } else return ScriptValue{Relative, 0, *section};
+    } else return ScriptValue{Absolute, context.memory_of(*section).address};
   }
   // SIZEOF of a missing section is 0, which is consistent with ld.
   std::expected<ScriptValue, expr::EvaluationError> call_sizeof(const expr::Call &call) const {

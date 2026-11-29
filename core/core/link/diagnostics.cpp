@@ -30,6 +30,7 @@ std::string_view to_string(LinkCode code) {
   case LinkCode::BadExpression: return "invalid linker script expression";
   case LinkCode::ForwardReference: return "invalid forward reference in linker script expression";
   case LinkCode::LocationCounterBackwards: return "cannot move location counter backwards";
+  case LinkCode::LayoutDidNotConverge: return "output section layout did not converge";
   case LinkCode::NoEntrySymbol: return "cannot find entry symbol";
   case LinkCode::CannotWriteOutput: return "cannot write output file";
   case LinkCode::BadLayout: return "cannot lay out the output's segments";

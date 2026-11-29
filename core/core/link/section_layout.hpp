@@ -38,7 +38,8 @@ struct SectionExtent {
 };
 
 // Assign an address and size to each output section of sections, and an offset to each of its members.
-// SIZEOF uses the initial sizes. Both the return value and initial_sizes are indexed by OutputSectionID.
+// SIZEOF of a section laid out earlier in this pass reads its size. Any other SIZEOF reads initial_sizes.
+// Both the return value and initial_sizes are indexed by OutputSectionID.
 // Expressions read symbols through absolute_symbol, which may be empty.
 std::vector<u64> lay_out_pass(Diagnostics &diagnostics, SectionPlacements &placements,
                               const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
