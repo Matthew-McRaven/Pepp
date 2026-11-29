@@ -24,11 +24,11 @@
 #include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
+#include "core/driver/executable.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/listing.hpp"
-#include "core/langs/asmb_driver.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
@@ -54,13 +54,13 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(diag.count() == 0);
     auto symbol_tab = p.symbol_table();
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, 0xfeed);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     CHECK(addresses.container.size() == 1);
     auto instr = std::dynamic_pointer_cast<RTypeIR>(sections[0].second[0]);
     CHECK(instr != nullptr);
     CHECK(instr->mnemonic.mn == riscv::ADD);
     CHECK(addresses.count(&*instr) == 1);
-    CHECK(addresses.at(&*instr).address == 0xfeed);
+    CHECK(addresses.at(&*instr).address == 0);
     CHECK(addresses.at(&*instr).size == 4);
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
     auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *symbol_tab);
@@ -85,7 +85,7 @@ TEST_CASE("RISCV ASM code generator",
     auto results = p.parse(diag);
     auto result = pepp::tc::riscv_split_to_sections(diag, results);
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, 0x1000);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
     // An empty name keeps its default.
     const pepp::tc::DebugLineFiles files{.source = "prog.s", .listing = "", .directory = "/work"};
@@ -115,7 +115,7 @@ TEST_CASE("RISCV ASM code generator",
         *source, [&](const auto &row, auto) { rows.emplace_back(row.address, row.end_sequence ? 0 : row.line); });
     REQUIRE(ran.has_value());
     // The sequence ends after the second instruction.
-    CHECK(rows == std::vector<std::pair<u64, u64>>{{0x1000, 1}, {0x1004, 2}, {0x1008, 0}});
+    CHECK(rows == std::vector<std::pair<u64, u64>>{{0, 1}, {4, 2}, {8, 0}});
 
     CHECK(source->next_unit == encoded.size());
 
@@ -141,24 +141,6 @@ TEST_CASE("RISCV ASM code generator",
     CHECK((*mappings)[1].source_line == 2);
     CHECK((*mappings)[1].listing_line > (*mappings)[0].listing_line);
   }
-  SECTION("Symbols for B-/J-type instructions encode as relative offsets") {
-    const auto jump = [](const char *source) {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(source));
-      auto results = p.parse(diag);
-      auto result = pepp::tc::riscv_split_to_sections(diag, results);
-      REQUIRE(diag.count() == 0);
-      auto addresses = pepp::tc::riscv_assign_addresses(diag, result.grouped_ir, 0x100);
-      const auto code = pepp::tc::riscv_to_object_code(diag, addresses, result.grouped_ir);
-      const auto bytes = code.section_slices.at(0).get(4, 4);
-      return std::vector<u8>(bytes.begin(), bytes.end());
-    };
-    // The j at 0x104 targets 0x108, which is 4 bytes ahead.
-    CHECK(jump("nop\nj target\ntarget: nop") == jump("nop\nj 4\nnop"));
-    // . jumps to self
-    CHECK(jump("nop\nj .") == jump("nop\nj 0"));
-    CHECK(jump("nop\nl: j . + 4\nnop") == jump("nop\nj 4\nnop"));
-  }
 }
 
 namespace {
@@ -171,9 +153,11 @@ struct Expect {
 TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][arch:riscv]") {
   using namespace pepp::tc;
   const auto source = ".macro inc reg\naddi \\reg, \\reg, 1\n.endm\ninc x5\n";
-  auto result = assemble_riscv(RISCVDriverConfig{}, FormattingConfig{}, source);
+  ExecutableSpec spec;
+  spec.sources.push_back({"macros.s", RISCVDriverConfig{}, {}, source});
+  auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
-  const auto input = to_input_elf(*result.elf());
+  const auto input = result.open();
   const auto macros = std::visit([](const auto &file) { return read_macros(*file); }, input);
   REQUIRE(macros.has_value());
   // Pseudo-instructions are registry macros, so only inc is exported.
@@ -197,7 +181,7 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
     auto split = pepp::tc::riscv_split_to_sections(diag, results);
     REQUIRE(diag.count() == 0);
     auto &sections = split.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, 0x100);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     total_size = 0;
     for (const auto &pair : addresses.container) total_size += pair.second.size;
     (void)pepp::tc::riscv_to_object_code(diag, addresses, sections);
@@ -223,27 +207,27 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
     u32 size = 0;
     // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
     auto symbols = assemble(".SECTION \".text\", \"rwx\"\n"
-                            "add x1, x2, x3\n"      // 0x100
+                            "add x1, x2, x3\n"      // 0x0
                             "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
-                            "sub x1, x2, x3\n"      // 0x104
+                            "sub x1, x2, x3\n"      // 0x4
                             "c:\n"                  // alias of d
-                            "d: add x1, x2, x3\n"   // 0x108
+                            "d: add x1, x2, x3\n"   // 0x8
                             "f:\ng:\n"              // Points to the trailing sub in re-opened section
                             ".SECTION \".data\", \"rw\"\n"
                             "e:\n"      // target is data, not code
-                            ".WORD 5\n" // 0x110
+                            ".WORD 5\n" // 0x0, since each section starts at 0
                             "h:\n"      // tail of B
                             ".SECTION \".text\", \"rwx\"\n"
-                            "sub x1, x2, x3\n", // 0x10c, after the tail labels
+                            "sub x1, x2, x3\n", // 0xc, after the tail labels
                             size);
-    check(symbols, {{"a", 0x104, 4, Type::Code},
-                    {"b", 0x104, 4, Type::Code},
-                    {"c", 0x108, 4, Type::Code},
-                    {"d", 0x108, 4, Type::Code},
-                    {"f", 0x10c, 4, Type::Code},
-                    {"g", 0x10c, 4, Type::Code},
-                    {"e", 0x110, 4, Type::Object},
-                    {"h", 0x114, 0, Type::Object}});
+    check(symbols, {{"a", 0x4, 4, Type::Code},
+                    {"b", 0x4, 4, Type::Code},
+                    {"c", 0x8, 4, Type::Code},
+                    {"d", 0x8, 4, Type::Code},
+                    {"f", 0xc, 4, Type::Code},
+                    {"g", 0xc, 4, Type::Code},
+                    {"e", 0x0, 4, Type::Object},
+                    {"h", 0x4, 0, Type::Object}});
     // Labels share a location but remain distinct symbols.
     CHECK(symbols.at("a") != symbols.at("b"));
     CHECK(dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("c")->value.get()));
@@ -266,15 +250,15 @@ TEST_CASE("RISCV ASM code generator relocations",
     IRMemoryAddressTable<RISCVAddress> addresses;
     ProgramObjectCodeResult code;
   };
-  const auto assemble = [](const char *source, pepp::bts::ElfFileType type = pepp::bts::ElfFileType::ET_EXEC) {
+  const auto assemble = [](const char *source) {
     Assembled ret;
-    auto p = Parser(data(source), nullptr, type);
+    auto p = Parser(data(source), nullptr);
     ret.symbols = p.symbol_table();
     ret.program = parser::flatten_macros(p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = riscv_split_to_sections(ret.diag, ret.program);
     ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir);
-    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir, type);
+    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir);
     return ret;
   };
   const auto word = [](const Assembled &assembled, u32 offset) {
@@ -283,7 +267,7 @@ TEST_CASE("RISCV ASM code generator relocations",
   };
   // One use of each fixup rule. data is 0x1800 past the auipc, so its lower 12 bits (0x800) sign-extend negative.
   auto result = assemble(R"(k: .equ 5
-beq x1, x2, ext
+beq x1, x2, .Lhi
 jal x1, ext + 4
 lui x1, %hi(data)
 addi x1, x1, %lo(data + 8)
@@ -306,7 +290,7 @@ data: .word 0)");
     };
     // A constant (k) generates no relocations
     const std::vector<Expected> expected{
-        {0, R_RISCV_BRANCH, "ext", 0},       {4, R_RISCV_JAL, "ext", 4},
+        {0, R_RISCV_BRANCH, ".Lhi", 0},      {4, R_RISCV_JAL, "ext", 4},
         {8, R_RISCV_HI20, "data", 0},        {12, R_RISCV_LO12_I, "data", 8},
         {16, R_RISCV_LO12_S, "data", 0},     {20, R_RISCV_PCREL_HI20, "data", 0},
         {24, R_RISCV_PCREL_LO12_I, ".Lhi", 0}, {28, R_RISCV_PCREL_LO12_S, ".Lhi", 0},
@@ -322,8 +306,9 @@ data: .word 0)");
       CHECK(relocations[it].target.addend == expected[it].addend);
     }
   }
-  SECTION("%pcrel exhibits correct sign-extension behavior") {
-    CHECK(word(result, 20) >> 12 == 2);
+  SECTION("Same-section PC-relative fixups have gas's value S + A - P") {
+    CHECK((word(result, 0) >> 25 == 0 && ((word(result, 0) >> 7) & 0x1F) == 20));     // B-type, .Lhi is 20 ahead
+    CHECK(word(result, 20) >> 12 == 2);                                               // U-type imm
     CHECK(word(result, 24) >> 20 == 0x800);                                           // I-type imm[11:0]
     CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 0)); // S-type imm[11:5], imm[4:0]
   }
@@ -371,7 +356,7 @@ b: nop
 .byte b - a
 .data
 d: .word 0)";
-    const auto object = assemble(source, pepp::bts::ElfFileType::ET_REL);
+    const auto object = assemble(source);
     REQUIRE(object.diag.count() == 0);
     const std::vector<std::tuple<u32, pepp::bts::RelocationsRISCV, std::string, i64>> expected{
         {8, R_RISCV_ADD32, "b", 0},    {8, R_RISCV_SUB32, "a", 0},       {12, R_RISCV_ADD32, "d", 8},
@@ -394,23 +379,39 @@ d: .word 0)";
     std::vector<u8> fields(20, 0);
     fields[12] = 0xF4, fields[13] = fields[14] = fields[15] = 0xFF;
     CHECK(std::ranges::equal(object.code.section_slices.at(0).get(8, 20), fields));
-
-    // ET_EXEC requires fields be assigned values without relocations. Those involving ext stay 0.
-    const auto executable = assemble(source);
-    REQUIRE(executable.diag.count() == 0);
-    const u32 d = executable.symbols->get("d").value()->value->value()();
-    fields[0] = fields[19] = 4;
-    for (u32 it = 0; it < 4; it++) fields[4 + it] = static_cast<u8>((d + 4) >> (8 * it));
-    CHECK(std::ranges::equal(executable.code.section_slices.at(0).get(8, 20), fields));
+  }
+  SECTION("Far branches") {
+    // A target in another section or undefined is at an unknown distance, so the branch becomes the inverted branch
+    // over a jal, as in gas. Fields whose distance is unknown hold 0.
+    const auto object =
+        assemble("beq x1, x2, n\njal x1, n\nn: nop\nbeq x1, x2, d\nblt x3, x4, ext\n.data\nd: .word 0");
+    REQUIRE(object.diag.count() == 0);
+    const auto numeric = assemble("beq x1, x2, 8\njal x1, 4\nnop\nbne x1, x2, 8\nj 0\nbge x3, x4, 8\nj 0");
+    REQUIRE(numeric.diag.count() == 0);
+    for (u32 offset = 0; offset < 28; offset += 4) {
+      CAPTURE(offset);
+      CHECK(word(object, offset) == word(numeric, offset));
+    }
+    const std::vector<std::tuple<u32, pepp::bts::RelocationsRISCV, std::string>> expected{
+        {0, R_RISCV_BRANCH, "n"}, {4, R_RISCV_JAL, "n"}, {16, R_RISCV_JAL, "d"}, {24, R_RISCV_JAL, "ext"}};
+    const auto &relocations = object.code.relocations.at(0);
+    REQUIRE(relocations.size() == expected.size());
+    for (std::size_t it = 0; it < expected.size(); it++) {
+      CAPTURE(it);
+      const auto &[offset, type, symbol] = expected[it];
+      CHECK(relocations[it].section_offset == offset);
+      CHECK(relocations[it].type == bits::to_underlying(type));
+      CHECK(relocations[it].target.symbol->name == symbol);
+    }
   }
   SECTION("Calls in an object file") {
-    // f is 0x1800 past the auipc, so the auipc rounds up. The R_RISCV_CALL_PLT also covers the jalr, which holds 0.
-    const auto object = assemble("tail f\n.skip 0x17F8\nf: nop", pepp::bts::ElfFileType::ET_REL);
+    // The R_RISCV_CALL_PLT covers both the auipc and the jalr.
+    const auto object = assemble("tail f\nf: nop");
     REQUIRE(object.diag.count() == 0);
     const auto &relocations = object.code.relocations.at(0);
     REQUIRE(relocations.size() == 1);
     CHECK((relocations[0].type == bits::to_underlying(R_RISCV_CALL_PLT) && relocations[0].target.symbol->name == "f"));
-    CHECK((word(object, 0) >> 12 == 2 && word(object, 4) >> 20 == 0));
+    CHECK((word(object, 0) >> 12 == 0 && word(object, 4) >> 20 == 0));
   }
   SECTION("Invalid relocations") {
     using E = CodegenError;

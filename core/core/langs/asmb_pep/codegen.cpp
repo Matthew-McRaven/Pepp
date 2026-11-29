@@ -171,10 +171,9 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     }
     case DotOrg::TYPE: {
       auto as_org = std::static_pointer_cast<pepp::tc::DotOrg>(line);
-      if (as_org->behavior == DotOrg::Behavior::ORG) {
-        if (active->first.org_count++ > 0)
-          diag.add_message(line->source_interval, "Only one .ORG is allowed per section", Severity::Fatal);
-      } else if (burn_count++ > 0) {
+      // A .ORG's padding is never listed.
+      if (as_org->behavior == DotOrg::Behavior::ORG) suppress_object_code(*line);
+      else if (burn_count++ > 0) {
         diag.add_message(line->source_interval, "Only one .BURN is allowed", Severity::Fatal);
       }
       break;
@@ -215,27 +214,25 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
 }
 
 pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress>
-pepp::tc::pepp_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                u16 initial_base_address) {
+pepp::tc::pepp_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
   static const auto f = [](const pepp::tc::LinearIR *line) -> pepp::core::symbol::Type {
     auto isCode = dynamic_cast<const DyadicInstruction *>(&*line) || dynamic_cast<const MonadicInstruction *>(&*line);
     return isCode ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
-  return assign_addresses<PeppAddress>(diag, prog, f, initial_base_address);
+  return assign_addresses<PeppAddress>(diag, prog, f);
 }
 
 namespace pepp::tc {
 struct PeppObjectVistitor : public PepIRVisitor {
   DiagnosticTable &diag;
   const IRMemoryAddressTable<PeppAddress> &ir_to_address;
-  const u16 base_address;
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<Relocation> &relocations;
   IR2ObjectCodeMap &ir_to_object_code;
-  // Lines by address are unused, since Pep/10 has no relocation which refers to another line.
-  PeppObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<PeppAddress> &, const LinesByAddress &,
-                     const u16 base_address, bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &);
+  // Lines by address and the section index are unused, since every Pep relocation is absolute.
+  PeppObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<PeppAddress> &, const LinesByAddress &, u16,
+                     bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &);
   // Record a relocation for the argument at offset into the section. False if it can't be relocated.
   bool relocate(const LinearIR &line, pepp::ast::IRValue &arg, u16 offset);
   void visit(const EmptyLine *) override;
@@ -256,10 +253,9 @@ struct PeppObjectVistitor : public PepIRVisitor {
 };
 
 pepp::tc::PeppObjectVistitor::PeppObjectVistitor(
-    DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &ir_to_address, const LinesByAddress &,
-    const u16 base_address, bits::span<u8> out_bytes, std::vector<Relocation> &relocs,
-    IR2ObjectCodeMap &ir_to_object_code)
-    : diag(diag), ir_to_address(ir_to_address), base_address(base_address), out_bytes(out_bytes), relocations(relocs),
+    DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &ir_to_address, const LinesByAddress &, u16,
+    bits::span<u8> out_bytes, std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code)
+    : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs),
       ir_to_object_code(ir_to_object_code) {}
 
 namespace {
@@ -302,7 +298,7 @@ void pepp::tc::PeppObjectVistitor::visit(const MonadicInstruction *line) {
 void pepp::tc::PeppObjectVistitor::visit(const DyadicInstruction *line) {
   auto addr_info = ir_to_address.at(line);
   out_bytes[0] = line->mnemonic.mn.encode(line->addr_mode.addr_mode);
-  const u16 offset = addr_info.address - base_address + 1; // Offset by 1 to reach operand specifier.
+  const u16 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
   auto &value = *line->argument.value;
   if (validate_argument(diag, *line, value, *pepp_argument_constraint(*line), 16, true) &&
       relocate(*line, value, offset))
@@ -325,7 +321,7 @@ void pepp::tc::PeppObjectVistitor::visit(const DotLiteral *line) {
   // R_PEP10_ABS8 truncates an address to a byte, so every Pep argument may hold an address.
   const auto constraint = pepp_argument_constraint(*line);
   if ((!constraint || validate_argument(diag, *line, value, *constraint, 16, true)) &&
-      relocate(*line, value, addr_info.address - base_address))
+      relocate(*line, value, addr_info.address))
     (void)value.serialize(out_bytes.first(addr_info.size), bits::Order::BigEndian);
   else std::ranges::fill(out_bytes.first(addr_info.size), 0);
 
@@ -352,8 +348,14 @@ void pepp::tc::PeppObjectVistitor::visit(const DotAnnotate *) {
   // Does not generate object code
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotOrg *) {
-  // Does not generate object code
+void pepp::tc::PeppObjectVistitor::visit(const DotOrg *line) {
+  // Suppress address if no object code is generated.
+  const auto found = ir_to_address.find(line);
+  if (found == ir_to_address.end()) return;
+  const auto size = found->second.size;
+  std::ranges::fill(out_bytes.first(size), 0);
+  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(size)});
+  out_bytes = out_bytes.subspan(size);
 }
 
 void pepp::tc::PeppObjectVistitor::visit(const DotConditional *) {
@@ -406,11 +408,10 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
                                           const pepp::core::symbol::LeafTable &symbols,
                                           const std::vector<IO> &mmios, const DebugLineFiles &files,
                                           const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
-                                          pepp::bts::ElfMachineType machine, const IR2ListingLineMap *listing,
-                                          pepp::bts::ElfFileType type) {
+                                          pepp::bts::ElfMachineType machine, const IR2ListingLineMap *listing) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating pep ELF");
-  auto ret = sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols, type);
+  auto ret = sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols);
 
   // Pep/10 addresses are 2 bytes.
   const auto abs16 = bits::to_underlying(RelocationsPep::R_PEP10_ABS16);

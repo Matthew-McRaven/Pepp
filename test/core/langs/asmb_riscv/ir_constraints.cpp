@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/langs/asmb_driver.hpp"
+#include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 
@@ -100,8 +100,6 @@ TEST_CASE("RISC-V instruction arguments are validated at codegen",
            {"slli x1, x1, 32", UE::Argument_ValueDoesNotFit, "unsigned 5 bits"},
            {"lui x1, 0x100000", UE::Argument_ValueDoesNotFit, "unsigned 20 bits"},
            {"beq x1, x2, 4096", UE::Argument_ValueDoesNotFit, "signed 13 bits"},
-           // l is treated as an offset (effectively l - .)
-           {"beq x1, x2, l\n.skip 4096\nl:", UE::Argument_ValueDoesNotFit, "signed 13 bits"},
            {"l: addi x1, x1, l", UE::Argument_AddressDoesNotFit, "signed 12 bits"},
        }) {
     CAPTURE(source);

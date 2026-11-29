@@ -80,13 +80,6 @@ struct WrittenSymbols {
 
 using Program = std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::tc::IRProgram>>;
 
-// The address assigned to the section by the assembler. Nullopt for constant & undefined symbols.
-std::optional<u64> section_low_address(const pepp::core::symbol::Entry &entry, const Program &prog) {
-  const u16 shndx = shndx_of(entry), base = pepp::tc::SectionDescriptor::section_base_index;
-  if (shndx < base || shndx - base >= prog.size()) return std::nullopt;
-  return prog[shndx - base].first.low_address;
-}
-
 // True if a relocation type must not be re-written as section-relative offset.
 // An R_RISCV_PCREL_LO12's symbol must be its auipc's label, because linkers find the paired R_RISCV_PCREL_HI20 at the
 // label's address.
@@ -110,7 +103,7 @@ std::set<const pepp::core::symbol::Entry *> preserved_symbols(const pepp::tc::Pr
 // Must be written after all sections which define symbols to avoid having to update st_shndx values later.
 template <ElfBits B, ElfEndian E>
 WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core::symbol::LeafTable &table,
-                             const std::set<const pepp::core::symbol::Entry *> &preserved, const Program &prog) {
+                             const std::set<const pepp::core::symbol::Entry *> &preserved) {
   using namespace pepp::core::symbol;
   using Symbol = PackedElfSymbol<B, E>;
   std::vector<LeafTable::entry_ptr_t> symbols;
@@ -152,11 +145,7 @@ WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core:
   for (const auto &ptr : symbols) {
     const auto &entry = *ptr;
     Symbol symbol;
-    u64 value = value_of(entry);
-    // Convert the symbol into a section-relative offset.
-    if (const auto low = section_low_address(entry, prog); low)
-      value = static_cast<u64>(elf.section_headers[shndx_of(entry)].sh_addr) + (value - *low);
-    symbol.st_value = static_cast<word<B>>(value);
+    symbol.st_value = static_cast<word<B>>(value_of(entry));
     symbol.st_size = static_cast<word<B>>(size_of(entry));
     symbol.st_shndx = shndx_of(entry);
     symbol.set_type(type_of(entry));
@@ -190,12 +179,8 @@ void write_relocations(PackedGrowableElfFile<B, E> &elf, const Program &prog,
       const bool local = !no_rewrite_relative(machine, rel.type) && binding_of(entry) == SymbolBinding::STB_LOCAL;
       const u32 symbol = local ? symbols.section.at(entry.section_index) : symbols.index.at(&entry);
       if (symbol == 0) throw std::logic_error("No symbol to relocate against");
-      sword<B> addend = 0;
-      if (local) {
-        if (const auto low = section_low_address(entry, prog); !low)
-          throw std::logic_error("Local relocation target has no section");
-        else addend = static_cast<sword<B>>(value_of(entry) - *low);
-      }
+      // A symbol's value is already an offset into its section.
+      sword<B> addend = local ? static_cast<sword<B>>(value_of(entry)) : 0;
       addend += static_cast<sword<B>>(rel.target.addend); // From `symbol + constant`.
       writer.add_rela(rel.section_offset, rel.type, symbol, addend);
     }
@@ -203,7 +188,7 @@ void write_relocations(PackedGrowableElfFile<B, E> &elf, const Program &prog,
 }
 
 template <ElfBits B, ElfEndian E>
-pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Program &prog,
+pepp::tc::ElfResult build(ElfMachineType machine, const Program &prog,
                           const pepp::tc::ProgramObjectCodeResult &object_code,
                           const pepp::core::symbol::LeafTable &symbols) {
   pepp::tc::ElfResult ret;
@@ -211,12 +196,9 @@ pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Progra
   using enum ElfFileType;
   using enum ElfABI;
   // emplace returns the alternative it built, so the variant owns the file and we keep a typed pointer to fill it.
-  auto *elf = ret.elf.emplace<std::unique_ptr<File>>(std::make_unique<File>(type, machine, ELFOSABI_NONE)).get();
+  auto *elf = ret.elf.emplace<std::unique_ptr<File>>(std::make_unique<File>(ET_REL, machine, ELFOSABI_NONE)).get();
   // The null section and .shstrtab come first; SectionDescriptor::section_base_index accounts for them.
   ensure_section_header_table(*elf);
-
-  // An ET_REL's sections start at 0
-  const bool relocatable = type == ET_REL;
 
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &desc = prog[it].first;
@@ -231,28 +213,18 @@ pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Progra
     if (desc.flags.x) flags |= bits::to_underlying(SectionFlags::SHF_EXECINSTR);
     if (desc.flags.w) flags |= bits::to_underlying(SectionFlags::SHF_WRITE);
     shdr.sh_flags = flags;
-    shdr.sh_addr = relocatable ? 0 : desc.low_address;
     shdr.sh_addralign = desc.alignment;
     // Layout sizes sections from their data, which NOBITS has none of.
-    if (desc.flags.z) shdr.sh_size = desc.high_address - desc.low_address;
+    if (desc.flags.z) shdr.sh_size = desc.byte_count;
     // Shares the assembler's object code rather than copying it.
     else elf->section_data[index] = std::make_shared<BlockStorage::BlockStorageSlice>(object_code.section_slices[it]);
   }
-  // Program headers are not needed for ET_REL files.
-  if (!relocatable) {
-    const auto from = pepp::tc::SectionDescriptor::section_base_index;
-    for (const auto &[flags, constraint] : group_load_segments(*elf, from, static_cast<u16>(from + prog.size()))) {
-      elf->add_segment(SegmentType::PT_LOAD, flags);
-      ret.segments.push_back(constraint);
-    }
-  }
-
   // write_debug_line fills these later, but their section symbols must exist before .symtab is written.
   for (const auto *name : pepp::tc::debugSections) {
     const auto index = add_named_section(*elf, name, SectionTypes::SHT_PROGBITS);
     elf->section_headers[index].sh_addralign = 1;
   }
-  const auto written = write_symbols(*elf, symbols, preserved_symbols(object_code, machine), prog);
+  const auto written = write_symbols(*elf, symbols, preserved_symbols(object_code, machine));
   write_relocations(*elf, prog, object_code, written, machine);
   return ret;
 }
@@ -261,23 +233,21 @@ pepp::tc::ElfResult build(ElfFileType type, ElfMachineType machine, const Progra
 pepp::tc::ElfResult pepp::tc::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
                                               const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                                               const ProgramObjectCodeResult &object_code,
-                                              const pepp::core::symbol::LeafTable &symbols, ElfFileType type) {
+                                              const pepp::core::symbol::LeafTable &symbols) {
   using enum ElfBits;
   using enum ElfEndian;
-  if (type != ElfFileType::ET_EXEC && type != ElfFileType::ET_REL)
-    throw std::logic_error("sections_to_elf: only supports ET_EXEC and ET_REL");
-  else if (bits == b32 && endian == le) return build<b32, le>(type, machine, prog, object_code, symbols);
-  else if (bits == b32) return build<b32, be>(type, machine, prog, object_code, symbols);
-  else if (endian == le) return build<b64, le>(type, machine, prog, object_code, symbols);
-  else return build<b64, be>(type, machine, prog, object_code, symbols);
+  if (bits == b32 && endian == le) return build<b32, le>(machine, prog, object_code, symbols);
+  else if (bits == b32) return build<b32, be>(machine, prog, object_code, symbols);
+  else if (endian == le) return build<b64, le>(machine, prog, object_code, symbols);
+  else return build<b64, be>(machine, prog, object_code, symbols);
 }
 
-std::vector<u8> pepp::tc::elf_bytes(ElfResult &result) { return pepp::bts::elf_bytes(result.elf, &result.segments); }
+std::vector<u8> pepp::tc::elf_bytes(ElfResult &result) { return pepp::bts::elf_bytes(result.elf); }
 
 void pepp::tc::write_elf(ElfResult &result, std::ostream &out) {
-  pepp::bts::write_elf(result.elf, out, &result.segments);
+  pepp::bts::write_elf(result.elf, out);
 }
 
 pepp::bts::AnyInputElf pepp::tc::to_input_elf(ElfResult &result, std::optional<std::string> path) {
-  return pepp::bts::to_input_elf(result.elf, &result.segments, std::move(path));
+  return pepp::bts::to_input_elf(result.elf, nullptr, std::move(path));
 }

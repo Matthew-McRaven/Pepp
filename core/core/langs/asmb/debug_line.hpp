@@ -20,6 +20,7 @@
 #include <array>
 #include <expected>
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -37,6 +38,7 @@
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
+#include "core/formats/elf/packed_access_headers.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
@@ -169,8 +171,8 @@ std::expected<std::shared_ptr<MacroDefinition>, std::string> parse_define_string
 
 // Fills the sections of debugSections. Writes the source line program to .debug_line and, if `listing` is non-null, the
 // listing line program to a separate section. A compile unit is written so that address-to-line tools work as
-// expected. Sections are emitted as independent sequences. For ET_REL files, the initial addresses are relocated against
-// the STT_SECTION symbol of the section they came from. Advances assume the linker does not apply relaxations.
+// expected. Sections are emitted as independent sequences. The initial addresses are relocated against the STT_SECTION
+// symbol of the section they came from. Advances assume the linker does not apply relaxations.
 template <typename Address>
 void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
@@ -195,11 +197,6 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
     const auto info_index = section(debugInfoSection), rnglists_index = section(debugRnglistsSection);
     const auto listing_index = section(debugListingLineSection), macro_index = section(debugMacroSection);
 
-    // An assembler address minus this is the address written for the section, which is an offset in an ET_REL.
-    // TODO: remove section_bias when linker exists. At that point, all sections will be addressed from 0.
-    const auto bias = [&](const SectionDescriptor &desc) -> u64 {
-      return desc.low_address - static_cast<u64>(file->section_headers[desc.section_index].sh_addr);
-    };
     std::vector<detail::SectionRelocation> line_relocations, listing_relocations;
     const auto write_unit = [&](u16 target, std::vector<detail::SectionRelocation> &relocations, std::string_view name,
                                 bool for_listing) {
@@ -207,18 +204,17 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
                                              detail::debug_line_header(address_size, directory, name));
       for (const auto &[desc, lines] : prog) {
         const auto first_operand = writer.address_operands().size();
-        const u64 section_bias = bias(desc), section_address = desc.low_address - section_bias;
         for (const auto &line : lines) {
           const auto extent = detail::row_extent(addrs, *line, for_listing);
           if (!extent) continue;
           const u32 number = for_listing ? detail::listing_line(*listing, *line) : detail::source_line(*line);
-          if (number != 0) writer.row(extent->first - section_bias, extent->second, 1, number);
+          if (number != 0) writer.row(extent->first, extent->second, 1, number);
         }
         // A linker places each section on its own, so a sequence must not continue into the next one.
         writer.end_sequence();
         const auto &operands = writer.address_operands();
         for (auto it = first_operand; it < operands.size(); ++it)
-          relocations.push_back({operands[it].offset, desc.section_index, operands[it].address - section_address});
+          relocations.push_back({operands[it].offset, desc.section_index, operands[it].address});
       }
       return writer.finish();
     };
@@ -231,10 +227,9 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
     const auto list = ranges.list_offset();
     for (const auto &[desc, lines] : prog) {
       // NOBITS has no data, so its extent comes from its addresses.
-      const u64 size =
-          desc.flags.z ? desc.high_address - desc.low_address : file->section_data[desc.section_index]->size();
+      const u64 size = desc.flags.z ? desc.byte_count : file->section_data[desc.section_index]->size();
       if (size == 0) continue;
-      range_relocations.push_back({ranges.start_length(desc.low_address - bias(desc), size), desc.section_index, 0});
+      range_relocations.push_back({ranges.start_length(0, size), desc.section_index, 0});
     }
     ranges.end_list();
     ranges.finish();
@@ -269,19 +264,17 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
     unit.value(DW_FORM_data2, {.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
     unit.finish();
 
-    if (file->header.e_type == bits::to_underlying(pepp::bts::ElfFileType::ET_REL)) {
-      using detail::write_section_relocations;
-      write_section_relocations<File::elf_bits, E>(*file, line_index, debugLineSection, address_relocation,
-                                                   line_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, listing_index, debugListingLineSection, address_relocation,
-                                                   listing_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, rnglists_index, debugRnglistsSection, address_relocation,
-                                                   range_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, info_index, debugInfoSection, offset_relocation,
-                                                   info_relocations);
-      write_section_relocations<File::elf_bits, E>(*file, macro_index, debugMacroSection, offset_relocation,
-                                                   macro_relocations);
-    }
+    using detail::write_section_relocations;
+    write_section_relocations<File::elf_bits, E>(*file, line_index, debugLineSection, address_relocation,
+                                                 line_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, listing_index, debugListingLineSection, address_relocation,
+                                                 listing_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, rnglists_index, debugRnglistsSection, address_relocation,
+                                                 range_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, info_index, debugInfoSection, offset_relocation,
+                                                 info_relocations);
+    write_section_relocations<File::elf_bits, E>(*file, macro_index, debugMacroSection, offset_relocation,
+                                                 macro_relocations);
   };
   std::visit(f, elf);
 }
@@ -391,4 +384,8 @@ std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts:
   }
   return ret;
 }
+
+// Insert the macros of elf's .debug_macro into a new registry with a given parent.
+std::expected<std::shared_ptr<MacroRegistry>, std::string>
+read_macro_registry(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroRegistry> parent);
 } // namespace pepp::tc

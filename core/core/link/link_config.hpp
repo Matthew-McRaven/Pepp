@@ -68,6 +68,8 @@ struct LinkConfig {
 
 // TODO: Replace with the built-in Pep default script.
 tc::ldscript::Script default_pep_script();
+// The Pep/10 script for user programs, which are placed from address 0.
+tc::ldscript::Script pep10_user_script();
 // Read whitespace-separated symbol names from a text file. Returns nullopt if the file cannot be read.
 std::optional<std::vector<std::string>> read_symbol_list(const std::filesystem::path &path);
 // Parse `name=address`, where address is hexadecimal. Returns nullopt if it is malformed.

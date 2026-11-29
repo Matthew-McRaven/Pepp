@@ -47,6 +47,7 @@ enum class UnaryError : u8 {
   Function_ExpectedSymbol,
   Function_Unavailable,
   Symbol_NoValue,
+  Symbol_InvalidForwardReference,
 };
 using ErrorCode = std::variant<NullaryError, UnaryError>;
 

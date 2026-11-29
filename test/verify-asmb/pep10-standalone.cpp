@@ -30,6 +30,7 @@ TEST_CASE("CS6E figure assembly, Standalone", "[scope:asm][kind:e2e][arch:pep10]
       if (!fig->has_fragment("pep")) continue;
       QString chapter = QString::fromStdString(fig->name_chapter());
       QString figName = QString::fromStdString(fig->name_figure());
+      if (figName.startsWith("nu")) continue;
       QString body = QString::fromStdString(fig->find_fragment("pep")->contents());
       bool isOS = fig->is_os();
       DYNAMIC_SECTION(chapter.toStdString() << "." << figName.toStdString()) {

@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -67,6 +68,18 @@ ElfFileID add_from_path(PackedInputElfGroupLE32 &group, const std::string &path,
   auto elf = object(names);
   link_test::write_bytes(path, elf_bytes(elf));
   return std::get<ElfFileID>(group.add(std::filesystem::path(path)).value());
+}
+
+// Parse text, merge its SECTIONS commands, then assign the input sections of every file in group to outputs.
+std::pair<pepp::tc::ldscript::Sections, SectionPlacements> placed_by(const PackedInputElfGroupLE32 &group,
+                                                                     std::string_view text) {
+  const std::vector<Liveness> files(group.size() + 1, Liveness::Live);
+  pepp::tc::DiagnosticTable diag;
+  auto script = pepp::tc::ldscript::parse(diag, text);
+  REQUIRE(diag.count() == 0);
+  auto sections = std::move(pepp::tc::ldscript::merge_sections(script));
+  auto placements = place_sections(group, files, sections);
+  return {std::move(sections), std::move(placements)};
 }
 
 // Returns the members of an output section, in order.
@@ -159,19 +172,9 @@ TEST_CASE("orphan sections", "[scope:core][scope:core.link][kind:unit][arch:*]")
       {{".mycode", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR}, {".b_ro", SHT_PROGBITS, SHF_ALLOC}});
   const auto a = group.add(to_input_elf(first)).value();
   const auto b = group.add(to_input_elf(second)).value();
-  const std::vector<Liveness> files(group.size() + 1, Liveness::Live);
-  // Parse text, merge its SECTIONS commands, then assign input sections to outputs.
-  const auto placed_by = [&](std::string_view text) {
-    pepp::tc::DiagnosticTable diag;
-    auto script = pepp::tc::ldscript::parse(diag, text);
-    REQUIRE(diag.count() == 0);
-    auto sections = std::move(pepp::tc::ldscript::merge_sections(script));
-    auto placements = place_sections(group, files, sections);
-    return std::pair{std::move(sections), std::move(placements)};
-  };
 
   SECTION("with output sections") {
-    auto [sections, placements] = placed_by(R"(SECTIONS { .text 0x1000 : { *(.text) } }
+    auto [sections, placements] = placed_by(group, R"(SECTIONS { .text 0x1000 : { *(.text) } }
 _etext = .;
 SECTIONS {
   . = 0x2000;
@@ -202,12 +205,12 @@ SECTIONS {
 
   // Without output sections, every section is an orphan, placed after the first location counter assignment.
   SECTION("without output sections") {
-    auto [sections, placements] = placed_by("SECTIONS { . = 0x3000; }");
+    auto [sections, placements] = placed_by(group, "SECTIONS { . = 0x3000; }");
     CHECK(layout_of(sections) == std::vector<std::string>{".", ".text", ".mycode", ".rodata", ".b_ro", ".data",
                                                           ".mydata", ".zz_awx", ".bss", ".mybss", ".debug_info"});
   }
   SECTION("without SECTIONS") {
-    auto [sections, placements] = placed_by("");
+    auto [sections, placements] = placed_by(group, "");
     CHECK(layout_of(sections).front() == ".text");
   }
 }
@@ -228,10 +231,8 @@ TEST_CASE("section layout", "[scope:core][scope:core.link][kind:unit][arch:*]") 
   });
   const auto a = group.add(to_input_elf(first)).value();
   const auto b = group.add(to_input_elf(second)).value();
-  std::vector<Liveness> files(group.size() + 1, Liveness::Live);
 
-  pepp::tc::DiagnosticTable diag;
-  auto script = pepp::tc::ldscript::parse(diag, R"(SECTIONS {
+  auto [sections, placements] = placed_by(group, R"(SECTIONS {
   .text 0x100 : { *(.text) }
   . = ALIGN(0x10);
   .data : { *(.data) . = ALIGN(8); }
@@ -241,9 +242,6 @@ TEST_CASE("section layout", "[scope:core][scope:core.link][kind:unit][arch:*]") 
   .odd 0x232 : { *(.odd) }
   /DISCARD/ : { *(.none) }
 })");
-  REQUIRE(diag.count() == 0);
-  auto &sections = pepp::tc::ldscript::merge_sections(script);
-  auto placements = place_sections(group, files, sections);
   Diagnostics diagnostics;
   lay_out_sections(diagnostics, group, placements, sections);
   using Memory = std::tuple<u64, u64, u64, bool>;
@@ -272,4 +270,43 @@ TEST_CASE("section layout", "[scope:core][scope:core.link][kind:unit][arch:*]") 
   CHECK(entries[0].code == DiagnosticCode{LinkCode::LocationCounterBackwards});
   CHECK(std::get<ScriptMessage>(entries[0].subject).message ==
         "cannot move location counter backwards (from 0x128 to 0x118)");
+}
+
+TEST_CASE("section layout with SIZEOF and ADDR", "[scope:core][scope:core.link][kind:unit][arch:*]") {
+  using enum SectionFlags;
+  using enum SectionTypes;
+  using namespace bits;
+  PackedInputElfGroupLE32 group;
+  auto os = link_test::elf_with({
+      {"stack", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 16, 1},
+      {"text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 12, 1},
+      {"memvec", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 5, 1},
+  });
+  (void)group.add(to_input_elf(os)).value();
+
+  // Place sections downward from memvec, which ends at the absolute symbol .BURN. SIZEOF reads a section's own size and
+  // that of a missing section as 0. ADDR cannot read a later-placed section
+  auto [sections, placements] = placed_by(group, R"(SECTIONS {
+  memvec .BURN + 1 - SIZEOF(memvec) : { *(memvec) }
+  text ADDR(memvec) - SIZEOF(text) : { *(text) }
+  stack ADDR(text) - SIZEOF(stack) - SIZEOF(missing) : { *(stack) }
+  early ADDR(late) : { *(none) }
+  late : { *(none) }
+})");
+  Diagnostics diagnostics;
+  const auto absolute_symbol = [](std::string_view name) -> std::optional<u64> {
+    if (name == ".BURN") return 0xFFFF;
+    return std::nullopt;
+  };
+  lay_out_sections(diagnostics, group, placements, sections, absolute_symbol);
+  using Memory = std::tuple<u64, u64>;
+  const auto outputs = output_sections(sections);
+  const auto memory_of = [&](u32 id) { return Memory{outputs.at(id)->vma, outputs.at(id)->size}; };
+  CHECK(memory_of(1) == Memory{0xFFFB, 5});
+  CHECK(memory_of(2) == Memory{0xFFEF, 12});
+  CHECK(memory_of(3) == Memory{0xFFDF, 16});
+  const auto entries = link_test::entries_of(diagnostics);
+  REQUIRE(entries.size() == 1);
+  CHECK(entries[0].code == DiagnosticCode{LinkCode::ForwardReference});
+  CHECK(std::get<ScriptMessage>(entries[0].subject).message == "Invalid forward reference to late");
 }

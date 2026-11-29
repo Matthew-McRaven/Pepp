@@ -29,7 +29,8 @@
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/listing.hpp"
-#include "core/langs/asmb_driver.hpp"
+#include "core/driver/asmb_driver.hpp"
+#include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
@@ -77,59 +78,6 @@ const Symbol &symbol_named(const std::vector<Symbol> &symbols, std::string_view 
   return *it;
 }
 
-// A section with a known address and size, without going through the assembler's address assignment.
-struct Spec {
-  std::string name;
-  bool r, w, x, z;
-  u32 low, size;
-  u16 align = 1;
-};
-
-pepp::tc::ElfResult from_specs(const std::vector<Spec> &specs) {
-  using namespace pepp::tc;
-  std::vector<std::pair<SectionDescriptor, IRProgram>> prog;
-  ProgramObjectCodeResult oc;
-  u32 total = 0;
-  for (const auto &spec : specs)
-    if (!spec.z) total += spec.size;
-  oc.object_code = std::make_shared<pepp::bts::BlockStorage>();
-  oc.object_code->allocate(total, 0xAA);
-  oc.relocations.resize(specs.size());
-  u32 at = 0;
-  for (u16 i = 0; i < specs.size(); ++i) {
-    const auto &spec = specs[i];
-    SectionDescriptor desc{
-        .name = spec.name, .flags = SectionFlags(spec.r, spec.w, spec.x, spec.z), .alignment = spec.align};
-    desc.low_address = spec.low, desc.high_address = spec.low + spec.size;
-    desc.section_index = SectionDescriptor::section_base_index + i;
-    prog.emplace_back(desc, IRProgram{});
-    const u32 size = spec.z ? 0 : spec.size;
-    oc.section_slices.emplace_back(oc.object_code, at, size);
-    at += size;
-  }
-  const pepp::core::symbol::LeafTable symbols(2);
-  return sections_to_elf(pepp::bts::ElfBits::b32, pepp::bts::ElfEndian::be, pepp::bts::ElfMachineType::EM_PEP10,
-                         prog, oc, symbols);
-}
-
-struct Segment {
-  u32 flags;
-  u64 vaddr, filesz, memsz, align, offset;
-};
-
-std::vector<Segment> segments_of(pepp::tc::ElfResult &result) {
-  auto elf = read_back(result);
-  std::vector<Segment> ret;
-  for (const auto &seg : elf.segments) {
-    REQUIRE(seg->get_type() == ELFIO::PT_LOAD);
-    ret.push_back({seg->get_flags(), seg->get_virtual_address(), seg->get_file_size(), seg->get_memory_size(),
-                   seg->get_align(), seg->get_offset()});
-    const auto align = std::max<u64>(ret.back().align, 1);
-    CHECK(ret.back().offset % align == ret.back().vaddr % align);
-    CHECK(ret.back().memsz > 0);
-  }
-  return ret;
-}
 static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
 // First line is empty!!
 static const auto ex1 = R"(
@@ -226,13 +174,11 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     pepp::tc::write_elf(a.elf, streamed);
     const auto bytes = pepp::tc::elf_bytes(a.elf);
     CHECK(streamed.str() == std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
-    // .text is rwx; .data and memvec are both rw and contiguous, so they share one segment.
-    CHECK(elf.segments.size() == 2);
     for (const auto &[desc, _] : sections) {
       INFO(desc.name);
       const auto *sec = elf.sections[desc.name];
       REQUIRE(sec != nullptr);
-      CHECK(sec->get_address() == desc.low_address);
+      CHECK(sec->get_address() == 0);
     }
 
     // The two line number sections each hold one DWARF 5 unit, mapping addresses back to 1-indexed lines.
@@ -256,20 +202,9 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     const auto input = pepp::tc::to_input_elf(a.elf);
     const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
     REQUIRE(mappings.has_value());
+    // Each sequence is relocated against its section, so no mapping is absolute.
     const auto abs = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-    CHECK(std::ranges::all_of(*mappings, [&](const auto &mapping) { return mapping.section == abs; }));
-    const auto address_of = [&](u32 source_line) -> std::optional<u32> {
-      for (const auto &mapping : *mappings)
-        if (mapping.source_line == source_line) return static_cast<u32>(mapping.address);
-      return std::nullopt;
-    };
-    const u32 text = elf.sections[".text"]->get_address();
-    CHECK(address_of(3) == text);     // bye:LDWA 10,d
-    CHECK(address_of(8) == text + 3); // cruel:BR 0, after bye in the same .text
-    CHECK(address_of(10) == elf.sections["memvec"]->get_address()); // World:.BYTE 0
-    // Executables keep absolute addresses.
-    CHECK(elf.sections[".rela.debug_line"] == nullptr);
-    CHECK(elf.sections[std::string(".rela") + pepp::tc::debugListingLineSection] == nullptr);
+    CHECK(std::ranges::none_of(*mappings, [&](const auto &mapping) { return mapping.section == abs; }));
   }
   SECTION("A leading .SECTION does not create an empty implicit section") {
     auto a = assemble(R"(
@@ -488,89 +423,6 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
   }
 }
 
-TEST_CASE("Pepp ASM segments derive from sections",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  constexpr u32 rx = 5, rw = 6; // PF_R | PF_X, PF_R | PF_W
-
-  SECTION("Contiguous sections of same flags combine into one segment") {
-    auto result = from_specs({{"a", true, false, true, false, 0, 3}, {"b", true, false, true, false, 3, 3}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 1);
-    CHECK(segs[0].flags == rx);
-    CHECK(segs[0].vaddr == 0);
-    CHECK(segs[0].filesz == 6);
-    CHECK(segs[0].memsz == 6);
-  }
-
-  SECTION("Sections without matching flags are not combined.") {
-    auto result = from_specs({{"a", true, false, true, false, 0, 3}, {"b", true, true, false, false, 3, 2}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 2);
-    CHECK(segs[0].flags == rx);
-    CHECK(segs[1].flags == rw);
-  }
-
-  SECTION("A trailing NOBITS shares the segment with sections before it") {
-    auto result = from_specs({{"data", true, true, false, false, 0, 2}, {"bss", true, true, false, true, 2, 8}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 1);
-    // The loader zero-fills what p_filesz does not cover.
-    CHECK(segs[0].filesz == 2);
-    CHECK(segs[0].memsz == 10);
-  }
-
-  SECTION("File data after a NOBITS starts a new segment") {
-    auto result = from_specs({{"data", true, true, false, false, 0, 2},
-                              {"bss", true, true, false, true, 2, 4},
-                              {"more", true, true, false, false, 6, 2}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 2);
-    CHECK(segs[1].vaddr == 6);
-  }
-
-  SECTION("Small gaps between sections do not start a new segment") {
-    // mid ends at 0x102. Start far 1 byte beyond the maximum gap, causing it to start a new segment.
-    const u32 far = 0x102 + pepp::bts::DEFAULT_MAX_PTLOAD_GAP + 1;
-    auto result = from_specs({{"lo", true, true, false, false, 0x10, 2},
-                              {"mid", true, true, false, false, 0x100, 2},
-                              {"hi", true, true, false, false, far, 2}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 2);
-    CHECK(segs[0].filesz == 0xF2);
-    CHECK(segs[0].memsz == 0xF2);
-    CHECK(segs[1].vaddr == far);
-    CHECK(segs[1].filesz == 2);
-  }
-
-  SECTION("Alignment/padding does not break contiguity") {
-    auto result = from_specs({{"a", true, false, true, false, 0, 3}, {"b", true, false, true, false, 4, 2, 4}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 1);
-    // The strictest member sets the segment's alignment.
-    CHECK(segs[0].align == 4);
-    CHECK(segs[0].memsz == 6);
-  }
-
-  SECTION("An empty section don't start a segment") {
-    auto result = from_specs({{"text", true, true, true, false, 0, 4},
-                              {"empty", true, true, false, false, 4, 0},
-                              {"data", true, true, false, false, 4, 2}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 2);
-    CHECK(segs[1].vaddr == 4);
-    CHECK(segs[1].memsz == 2);
-  }
-
-  SECTION("An empty section joins a segment it fits in") {
-    auto result = from_specs({{"a", true, true, false, false, 0, 2},
-                              {"empty", true, true, false, false, 2, 0},
-                              {"b", true, true, false, false, 2, 2}});
-    const auto segs = segments_of(result);
-    REQUIRE(segs.size() == 1);
-    CHECK(segs[0].memsz == 4);
-  }
-}
-
 TEST_CASE("Listings work as expected when re-opening sections",
           "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   const auto source = R"(         .SECTION "text", "rx"
@@ -580,11 +432,14 @@ x:       .WORD   5
          .SECTION "text", "rx"
          RET
 )";
-  auto result = pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, {.listing = true}, source);
+  pepp::tc::ExecutableSpec spec;
+  spec.sources.push_back({"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listing = true}, source});
+  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
+  auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
-  const auto listing = result.listing();
+  const auto listing = result.listing(0);
   REQUIRE(listing.has_value());
-  const auto input = pepp::tc::to_input_elf(*result.elf());
+  const auto input = result.open();
   const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
   REQUIRE(mappings.has_value());
   const auto stop = std::ranges::find(*mappings, 6u, &pepp::tc::LineMapping::source_line);
@@ -606,9 +461,8 @@ RET
   const auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, input);
   REQUIRE(rows.has_value());
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
-  const auto abs = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-  CHECK(*rows ==
-        std::vector<ListingRow>{{1, abs, 0xFFF6, 0xFFF6}, {2, abs, 0xFFF9, 0xFFF9}, {4, abs, 0xFFFF, 0x10000}});
+  const u16 text = SectionDescriptor::section_base_index;
+  CHECK(*rows == std::vector<ListingRow>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
   const auto listing = result.listing();
   REQUIRE(listing.has_value());
   REQUIRE(listing->size() >= 4);
@@ -661,7 +515,7 @@ TEST_CASE("Relocatable assembler output", "[scope:core][scope:core.langs][kind:i
   const auto rel = ElfFileType::ET_REL;
 
   SECTION("Pep/10") {
-    auto result = assemble_pep10(Pep10DriverConfig{.output_type = rel}, {.listing = true}, R"(.SECTION ".text","rx"
+    auto result = assemble_pep10(Pep10DriverConfig{}, {.listing = true}, R"(.SECTION ".text","rx"
 main:LDWA 1,i
 mid:
 loop:BR loop
@@ -676,7 +530,6 @@ x:.WORD loop
     CHECK(elf.segments.size() == 0);
     const auto text = static_cast<u16>(elf.sections[".text"]->get_index());
     const auto data_section = static_cast<u16>(elf.sections[".data"]->get_index());
-    // If ET_EXEC, .data would be at 0x9.
     CHECK(elf.sections[".text"]->get_address() == 0);
     CHECK(elf.sections[".data"]->get_address() == 0);
 
@@ -739,7 +592,7 @@ x:.WORD loop
   }
   // RISC-V shares the writer. Validate that the output type is respected.
   SECTION("RISC-V") {
-    auto rv = assemble_riscv(RISCVDriverConfig{.output_type = rel}, {}, R"(.SECTION ".text", "rx"
+    auto rv = assemble_riscv(RISCVDriverConfig{}, {}, R"(.SECTION ".text", "rx"
 addi x0, x0, 0
 .SECTION ".data", "rw"
 y: .word 1
@@ -751,16 +604,29 @@ y: .word 1
     CHECK(rv_elf.sections[".data"]->get_address() == 0);
   }
   // Absolute placement cannot be expressed in an ET_REL yet.
-  SECTION("Disallow .ORG and .BURN") {
-    const auto only_error = [](const DriverResult &result, std::string_view directive) {
-      CHECK(!result.ok());
-      REQUIRE(result.diagnostics.count() == 1);
-      const auto &[_, diagnostic] = *result.diagnostics.cbegin();
-      CHECK(diagnostic.severity == Severity::Fatal);
-      CHECK(diagnostic.message.starts_with(directive));
-    };
-    only_error(assemble_pep10(Pep10DriverConfig{.output_type = rel}, {}, ".ORG 0x100\nLDWA 1,i\n"), ".ORG");
-    only_error(assemble_pep9(Pep9DriverConfig{.output_type = rel}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n"), ".BURN");
-    only_error(assemble_riscv(RISCVDriverConfig{.output_type = rel}, {}, ".ORG 0x100\naddi x0, x0, 0\n"), ".ORG");
+  SECTION("Allow .ORG and .BURN") {
+    // .ORG pads its section with zeros up to an offset.
+    auto org = assemble_pep10(Pep10DriverConfig{}, {}, ".ORG 0x0004\nLDWA 1,i\n");
+    REQUIRE(org.ok());
+    auto org_elf = read_back(*org.elf());
+    const auto *org_text = org_elf.sections[".text"];
+    REQUIRE(org_text != nullptr);
+    REQUIRE(org_text->get_size() == 7);
+    CHECK(std::vector<u8>(org_text->get_data(), org_text->get_data() + 4) == std::vector<u8>{0, 0, 0, 0});
+    CHECK(static_cast<u8>(org_text->get_data()[4]) == 0xC0);
+    // A linker script reads the burn address from the absolute .BURN symbol.
+    auto burned = assemble_pep9(Pep9DriverConfig{}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n");
+    REQUIRE(burned.ok());
+    auto burned_elf = read_back(*burned.elf());
+    const auto burned_symbols = symbols_of(burned_elf);
+    const auto &burn = symbol_named(burned_symbols, ".BURN");
+    CHECK(burn.shndx == ELFIO::SHN_ABS);
+    CHECK(burn.bind == ELFIO::STB_GLOBAL);
+    CHECK(burn.value == 0xFFFF);
+    auto rv_org = assemble_riscv(RISCVDriverConfig{}, {}, ".ORG 0x8\naddi x0, x0, 0\n");
+    REQUIRE(rv_org.ok());
+    auto rv_org_elf = read_back(*rv_org.elf());
+    REQUIRE(rv_org_elf.sections[".text"] != nullptr);
+    CHECK(rv_org_elf.sections[".text"]->get_size() == 12);
   }
 }

@@ -183,8 +183,8 @@ inline auto entry_of(const InputSymbols &table) {
   };
 }
 // Returns the serialized output re-read as an input file.
-template <ElfBits B, ElfEndian E> PackedInputElfFile<B, E> reread(pepp::bts::AnyGrowableElf &elf, auto &segments) {
-  const auto bytes = elf_bytes(elf, &segments);
+template <ElfBits B, ElfEndian E> PackedInputElfFile<B, E> reread(pepp::bts::AnyGrowableElf &elf) {
+  const auto bytes = elf_bytes(elf);
   return PackedInputElfFile<B, E>(std::make_shared<BufferSource>(std::vector<char>(bytes.begin(), bytes.end())));
 }
 

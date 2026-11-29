@@ -67,3 +67,12 @@ pepp::tc::detail::parse_define_string(std::string_view string) {
   ret->body = parsed->definition;
   return ret;
 }
+
+std::expected<std::shared_ptr<pepp::tc::MacroRegistry>, std::string>
+pepp::tc::read_macro_registry(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroRegistry> parent) {
+  const auto macros = std::visit([](const auto &file) { return read_macros(*file); }, elf);
+  if (!macros) return std::unexpected(macros.error());
+  auto ret = std::make_shared<MacroRegistry>(std::move(parent));
+  for (const auto &macro : *macros) ret->insert(macro.definition, MacroRegistry::SearchMode::Local);
+  return ret;
+}

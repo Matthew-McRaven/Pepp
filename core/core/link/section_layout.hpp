@@ -17,6 +17,9 @@
 
 #pragma once
 #include <functional>
+#include <optional>
+#include <span>
+#include <string_view>
 #include <vector>
 #include "core/langs/ldscript/ir.hpp"
 #include "core/link/diagnostics.hpp"
@@ -35,18 +38,28 @@ struct SectionExtent {
 };
 
 // Assign an address and size to each output section of sections, and an offset to each of its members.
+// SIZEOF uses the initial sizes. Both the return value and initial_sizes are indexed by OutputSectionID.
+// Expressions read symbols through absolute_symbol, which may be empty.
+std::vector<u64> lay_out_pass(Diagnostics &diagnostics, SectionPlacements &placements,
+                              const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
+                              const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
+                              tc::ldscript::Sections &sections, std::span<const u64> initial_sizes);
+
+// Lay out sections in two passes, allowing SIZEOF/ADDR to be used in address expressions.
 void lay_out_sections(Diagnostics &diagnostics, SectionPlacements &placements,
                       const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
+                      const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
                       tc::ldscript::Sections &sections);
 
 template <ElfBits B, ElfEndian E>
 void lay_out_sections(Diagnostics &diagnostics, const bts::PackedInputElfGroup<B, E> &group,
-                      SectionPlacements &placements, tc::ldscript::Sections &sections) {
+                      SectionPlacements &placements, tc::ldscript::Sections &sections,
+                      const std::function<std::optional<u64>(std::string_view)> &absolute_symbol = {}) {
   const auto extent_of = [&group](InputElfSectionHandle handle) -> SectionExtent {
     const auto &header = group.file(handle.file).section_headers[handle.index];
     const u64 alignment = bts::word<B>(header.sh_addralign);
     return {bts::word<B>(header.sh_size), alignment == 0 ? 1 : alignment};
   };
-  lay_out_sections(diagnostics, placements, extent_of, sections);
+  lay_out_sections(diagnostics, placements, extent_of, absolute_symbol, sections);
 }
 } // namespace pepp::link

@@ -539,6 +539,12 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, buf->matched_interval());
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
+    // Declare a local symbol which is not possible to write in source, assigning it the value of the BURN argument.
+    // This will allow the linker access to the value.
+    auto burn = _symtab->define(".BURN");
+    burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(bits::MaskedBits{
+        .byteCount = 2, .bitPattern = arg->value_as<u16>() & bits::mask(2), .mask = bits::mask(2)});
+    burn->binding = pepp::core::symbol::Binding::Global;
     return std::make_shared<DotOrg>(DotOrg::Behavior::BURN, Argument{arg});
   }
   }

@@ -132,6 +132,8 @@ struct OutputSectionDescription {
   u64 alignment = 1;
   // True if any member has a size other than 0.
   bool has_contents = false;
+  // True once layout assigns vma. ADDR may only read placed sections.
+  bool placed = false;
   // The memory address (VMA) and size of the section. Set during layout.
   u64 vma = 0;
   u64 size = 0;

@@ -27,8 +27,10 @@
 #include "./helpers.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/langs/asmb_driver.hpp"
+#include "core/driver/asmb_driver.hpp"
+#include "core/driver/executable.hpp"
 #include "core/langs/ldscript/parser.hpp"
+#include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
 
 namespace {
@@ -211,47 +213,22 @@ TEST_CASE("Executable inputs", "[scope:core][scope:core.link][kind:int][arch:pep
   CHECK(u16(symtab.get_symbol(symtab.find_symbol("call")).st_shndx) == to_underlying(SectionIndices::SHN_ABS));
 }
 
-// test that the assembler in "executable" mode produces the same result as "reloctable" mode with a link step.
-// Linking the object must give the executable's addresses, contents, and symbol values, debug sections included.
-TEST_CASE("linked object matches assembled executable", "[scope:core][scope:core.link][kind:e2e][arch:pep10]") {
+// The assembler defines .BURN as an absolute symbol, which the script reads before layout.
+TEST_CASE("Script reads .BURN from the assembler", "[scope:core][scope:core.link][kind:e2e][arch:pep9]") {
   using namespace pepp::tc;
-  const std::string source = R"(.SECTION ".text","rx"
-main:LDWA num,d
-ADDA 2,i
-loop:STWA num,d
-LDBA msg,d
-BR loop
-.SECTION ".data","rw"
-num:.WORD 7
-msg:.ASCII "Hi\x00"
-ptr:.WORD loop
-)";
-  auto assembled = assemble_pep10(Pep10DriverConfig{}, {}, source);
-  auto object = assemble_pep10(Pep10DriverConfig{.output_type = ElfFileType::ET_REL}, {}, source);
-  REQUIRE(assembled.ok());
-  REQUIRE(object.ok());
-  const auto expected = reread<ElfBits::b32, ElfEndian::be>(assembled.elf()->elf, assembled.elf()->segments);
-
-  LinkConfig config;
-  config.inputs.push_back({to_input_elf(object.elf()->elf, &object.elf()->segments)});
-  auto result = do_link(std::move(config));
-  CHECK(result.diagnostics.size() == 0);
-  const auto linked = reread<ElfBits::b32, ElfEndian::be>(result);
-
-  u32 compared = 0;
-  for (u16 index = 2; index < linked.section_headers.size(); ++index) {
-    const auto name = section_name(linked, index);
-    if (name == ".strtab" || name == ".symtab") continue;
-    CAPTURE(name);
-    const auto other = find_named_section(expected, name);
-    REQUIRE(other != 0);
-    CHECK(linked.section_headers[index].sh_addr == expected.section_headers[other].sh_addr);
-    const auto ours = section_bytes(linked, index), theirs = section_bytes(expected, other);
-    CHECK(std::vector<u8>(ours.begin(), ours.end()) == std::vector<u8>(theirs.begin(), theirs.end()));
-    ++compared;
-  }
-  // .text, .data, and the debug sections which are not empty.
-  CHECK(compared >= 6);
-  CHECK(symbol_values(linked) == symbol_values(expected));
-  CHECK(linked.header.e_entry == expected.header.e_entry);
+  DiagnosticTable diag;
+  auto script = ldscript::parse(diag, "SECTIONS { memvec .BURN + 1 - SIZEOF(memvec) : { *(memvec) } }");
+  REQUIRE(diag.count() == 0);
+  ExecutableSpec spec;
+  const auto source = ".SECTION \"memvec\", \"rw\"\n.BURN 0xFFFF\n.WORD 1\n.WORD 2\n";
+  spec.sources.push_back({"os.pep", Pep9DriverConfig{}, {}, source});
+  spec.link.inputs.push_back({LinkInput::Script{std::move(script)}});
+  auto result = assemble_and_link(std::move(spec));
+  for (const auto &[_, diagnostic] : result.assemblies[0].diagnostics) UNSCOPED_INFO(diagnostic.message);
+  if (result.link)
+    for (const auto &diagnostic : result.link->diagnostics)
+      UNSCOPED_INFO(pepp::link::describe(*result.link, diagnostic));
+  REQUIRE(result.ok());
+  const auto linked = reread<ElfBits::b32, ElfEndian::be>(*result.link);
+  CHECK(u32(linked.section_headers[find_named_section(linked, "memvec")].sh_addr) == 0xFFFC);
 }

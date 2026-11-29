@@ -79,6 +79,10 @@ struct BTypeIR : public IntegerInstruction {
   BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2,
           std::shared_ptr<pepp::ast::IRValue> imm);
   int type() const override;
+  std::optional<u64> object_size(u64 base_address) const override;
+  // Set by riscv_assign_addresses when the distance to the target is unknown until link time. A far branch is encoded
+  // as the inverted branch over a jal to the target.
+  bool far = false;
 };
 
 struct UTypeIR : public IntegerInstruction {

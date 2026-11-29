@@ -16,25 +16,31 @@
 
 #include <QRegularExpression>
 #include <catch.hpp>
-#include <elfio/elfio.hpp>
+#include <fmt/format.h>
 #include <map>
-#include <sstream>
+#include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
-#include "core/langs/asmb_driver.hpp"
+#include "core/driver/executable.hpp"
+#include "core/formats/elf/packed_ops.hpp"
+#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/ldscript/parser.hpp"
+#include "core/link/diagnostics_describe.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 #include "toolchain/helpers/asmb.hpp"
 #include "toolchain/macro/registry.hpp"
 
-// Compares the new assembler's bytes against pas's, per address, for the CS5E figures and OS.
+// Compares the new assembler's bytes against pas's, per address, for the CS5E figures and OS. pas assembles the book's
+// OS, while the new assembler links the OS rewritten for linker scripts (os:nu).
 namespace {
 static const auto lf = QRegularExpression("\r");
 using ByteMap = std::map<u32, u8>;
 using Symdefs = std::vector<std::pair<std::string, u32>>;
-// Without a linker, user programs see the OS's MMIO ports as constants from the CS5E memory map.
+// The OS does not export its MMIO ports, so user programs see them as constants from the CS5E memory map.
 const Symdefs os_ports = {{"charIn", 0xFC15}, {"charOut", 0xFC16}};
 
 QString text_of(const pepp::Figure &figure) {
@@ -48,21 +54,54 @@ ByteMap bytes_of_pas(const QList<quint8> &bytes, u32 offset) {
   return ret;
 }
 
-// Assemble with assemble_pep9, then read every allocated section's bytes at its address.
-ByteMap bytes_of_core(const QString &source, const Symdefs &symdefs) {
-  auto result = pepp::tc::assemble_pep9({.symdefs = symdefs}, {}, source.toStdString());
-  for (const auto &[_, diagnostic] : result.diagnostics) UNSCOPED_INFO(diagnostic.message);
+// Assemble and link source, then read every allocated section's bytes at its address.
+// Read NOBITS sections as zeros, which is the behavior of the loader.
+ByteMap bytes_of_core(const std::string &source, const Symdefs &symdefs, std::optional<std::string> script) {
+  pepp::tc::ExecutableSpec spec;
+  spec.sources.push_back({"source.pep", pepp::tc::Pep9DriverConfig{.symdefs = symdefs}, {}, source});
+  if (script) {
+    pepp::tc::DiagnosticTable diag;
+    auto parsed = pepp::tc::ldscript::parse(diag, *script);
+    REQUIRE(diag.count() == 0);
+    spec.link.inputs.push_back({pepp::link::LinkInput::Script{std::move(parsed)}});
+  }
+  auto result = pepp::tc::assemble_and_link(std::move(spec));
+  for (const auto &[_, diagnostic] : result.assemblies[0].diagnostics) UNSCOPED_INFO(diagnostic.message);
+  if (result.link)
+    for (const auto &diagnostic : result.link->diagnostics)
+      UNSCOPED_INFO(pepp::link::describe(*result.link, diagnostic));
   REQUIRE(result.ok());
-  std::stringstream stream;
-  pepp::tc::write_elf(*result.elf(), stream);
-  ELFIO::elfio elf;
-  REQUIRE(elf.load(stream));
   ByteMap ret;
-  for (const auto &sec : elf.sections)
-    if (sec->get_type() == ELFIO::SHT_PROGBITS && (sec->get_flags() & ELFIO::SHF_ALLOC))
-      for (ELFIO::Elf_Xword it = 0; it < sec->get_size(); it++)
-        ret[sec->get_address() + it] = static_cast<u8>(sec->get_data()[it]);
+  const auto read = [&](const auto &file) {
+    using namespace pepp::bts;
+    for (u16 index = 1; index < file->section_headers.size(); ++index) {
+      const auto &header = file->section_headers[index];
+      const u64 flags = header.sh_flags;
+      const bool alloc = flags & bits::to_underlying(SectionFlags::SHF_ALLOC);
+      if (!alloc) continue;
+      const u64 address = header.sh_addr, size = header.sh_size;
+      if (u32(header.sh_type) == bits::to_underlying(SectionTypes::SHT_NOBITS))
+        for (u64 it = 0; it < size; it++) ret[static_cast<u32>(address + it)] = 0;
+      else if (u32(header.sh_type) == bits::to_underlying(SectionTypes::SHT_PROGBITS)) {
+        const auto bytes = section_bytes(*file, index);
+        for (u64 it = 0; it < bytes.size(); it++) ret[static_cast<u32>(address + it)] = bytes[it];
+      }
+    }
+  };
+  std::visit(read, result.open());
   return ret;
+}
+
+// Describes the first address at which pas and core differ, since Catch2 cannot print a map.
+std::string first_difference(const ByteMap &pas, const ByteMap &core) {
+  for (const auto &[address, byte] : pas)
+    if (auto found = core.find(address); found == core.end())
+      return fmt::format("{:#06x}: pas {:#04x}, core has no byte", address, byte);
+    else if (found->second != byte)
+      return fmt::format("{:#06x}: pas {:#04x}, core {:#04x}", address, byte, found->second);
+  for (const auto &[address, byte] : core)
+    if (!pas.contains(address)) return fmt::format("{:#06x}: core {:#04x}, pas has no byte", address, byte);
+  return "none";
 }
 } // namespace
 
@@ -74,15 +113,18 @@ TEST_CASE("Pep/9 new assembler matches pas", "[scope:core][scope:core.langs][kin
   auto reg = QSharedPointer<macro::Registry>::create();
 
   SECTION("CS5E OS") {
-    const pepp::Figure *os = nullptr;
-    for (auto &figure : book->figures())
-      if (figure->is_os() && figure->has_fragment("pep")) os = &*figure;
+    const auto os = book->find_figure("os", "pep9os");
+    const auto nu = book->find_figure("os", "nu");
     REQUIRE(os != nullptr);
+    REQUIRE(nu != nullptr);
     helpers::AsmHelper helper(reg, text_of(*os), pepp::Architecture::PEP9);
     REQUIRE(helper.assemble());
     const auto bytes = helper.bytes(true);
     // The OS ends in .BURN 0xFFFF, so its last byte is at 0xFFFF.
-    CHECK(bytes_of_pas(bytes, 0x1'0000 - bytes.size()) == bytes_of_core(text_of(*os), {}));
+    const auto pas = bytes_of_pas(bytes, 0x1'0000 - bytes.size());
+    const auto core = bytes_of_core(text_of(*nu).toStdString(), {}, nu->find_fragment("ld")->contents());
+    INFO("first difference " << first_difference(pas, core));
+    CHECK(pas == core);
   }
 
   for (auto &figure : book->figures()) {
@@ -91,7 +133,10 @@ TEST_CASE("Pep/9 new assembler matches pas", "[scope:core][scope:core.langs][kin
       helpers::AsmHelper helper(reg, text_of(*figure->default_os()), pepp::Architecture::PEP9);
       helper.setUserText(text_of(*figure));
       REQUIRE(helper.assemble());
-      CHECK(bytes_of_pas(helper.bytes(false), 0) == bytes_of_core(text_of(*figure), os_ports));
+      const auto pas = bytes_of_pas(helper.bytes(false), 0);
+      const auto core = bytes_of_core(text_of(*figure).toStdString(), os_ports, {});
+      INFO("first difference " << first_difference(pas, core));
+      CHECK(pas == core);
     }
   }
 }
