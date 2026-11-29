@@ -74,6 +74,19 @@ template <class Group> struct Describe {
     if (!group) return std::string(code());
     return fmt::format("{}: undefined reference to `{}'", where(at.site), name_of(at.symbol));
   }
+
+  static std::string inclusive(const OutputSectionRange &range) {
+    return fmt::format("[{:08x},{:08x}]", range.start, range.start + range.size - 1);
+  }
+  std::string operator()(const OutsideAddressSpace &at) const {
+    return fmt::format("section {} VMA {} is outside the {}-bit address space", at.range.section, inclusive(at.range),
+                       at.address_bits);
+  }
+  std::string operator()(const OverlappingSections &pair) const {
+    const auto kind = pair.kind == OverlappingSections::Kind::LMA ? "LMA" : "VMA";
+    return fmt::format("section {} {} {} overlaps section {} {} {}", pair.later.section, kind, inclusive(pair.later),
+                       pair.earlier.section, kind, inclusive(pair.earlier));
+  }
   std::string operator()(const EntryFallback &entry) const {
     return fmt::format("{} {}; defaulting to {:#x}", code(), entry.symbol, entry.address);
   }

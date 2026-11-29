@@ -262,3 +262,40 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   REQUIRE(result.executable());
   CHECK(result.listing(0).has_value());
 }
+
+// Both .data and .bss overlap .text; .top is beyond a 16-bit address space.
+TEST_CASE("Section address checks", "[scope:core][scope:core.link][kind:int][arch:pep10]") {
+  using namespace bits;
+  using enum SectionFlags;
+  using enum SectionTypes;
+  pepp::tc::DiagnosticTable diag;
+  auto script = pepp::tc::ldscript::parse(diag, R"(SECTIONS {
+  .text 0x100 : { *(.text) }
+  .bss 0x101 : { *(.bss) }
+  .data 0x102 : { *(.data) }
+  .top 0xFFFE : { *(.top) }
+})");
+  REQUIRE(diag.count() == 0);
+  LinkConfig config;
+  config.inputs.push_back({LinkInput::Script{std::move(script)}});
+  config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 4},
+                                        {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 1},
+                                        {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 2},
+                                        {".top", SHT_PROGBITS, SHF_ALLOC, 4}},
+                                       {{"main", 2, 0}})});
+  const auto result = do_link(std::move(config));
+  std::vector<Diagnostic> checked;
+  for (const auto &diagnostic : result.diagnostics) UNSCOPED_INFO(describe(result, diagnostic));
+  for (const auto &diagnostic : result.diagnostics)
+    if (diagnostic.code == DiagnosticCode{LinkCode::SectionOverlap} ||
+        diagnostic.code == DiagnosticCode{LinkCode::AddressOverflow})
+      checked.push_back(diagnostic);
+  using enum OverlappingSections::Kind;
+  const auto error = Severity::Error;
+  CHECK(checked ==
+        std::vector<Diagnostic>{
+            {error, LinkCode::AddressOverflow, OutsideAddressSpace{{".top", 0xFFFE, 4}, 16}},
+            {error, LinkCode::SectionOverlap, OverlappingSections{{".data", 0x102, 2}, {".text", 0x100, 4}, LMA}},
+            {error, LinkCode::SectionOverlap, OverlappingSections{{".bss", 0x101, 1}, {".text", 0x100, 4}, VMA}},
+        });
+}

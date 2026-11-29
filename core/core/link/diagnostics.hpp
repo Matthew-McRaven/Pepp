@@ -56,8 +56,11 @@ enum class LinkCode : u8 {
   CannotWriteOutput,
   // The output sections cannot be arranged into segments. The subject is a ScriptMessage with the output file.
   BadLayout,
-  // An address, size, or entry point does not fit in the output's ELF class. The subject is a ScriptMessage.
+  // An output section ends past the machine's address space, or an entry point or file offset does not fit in the
+  // output's ELF class. The subject is an OutsideAddressSpace for a section, otherwise a ScriptMessage.
   AddressOverflow,
+  // Two allocated output sections share an address. The subject is an OverlappingSections.
+  SectionOverlap,
 };
 
 // Errors during symbol resolution.
@@ -141,11 +144,34 @@ struct UndefinedReference {
   bool operator==(const UndefinedReference &) const = default;
 };
 
+// The addresses spanned by an output section.
+struct OutputSectionRange {
+  std::string section;
+  u64 start = 0, size = 0;
+  bool operator==(const OutputSectionRange &) const = default;
+};
+
+// An output section did not fit in the target's address space.
+struct OutsideAddressSpace {
+  OutputSectionRange range;
+  u8 address_bits = 0;
+  bool operator==(const OutsideAddressSpace &) const = default;
+};
+
+// Two output sections whose load (LMA) or virtual (VMA) addresses overlap.
+struct OverlappingSections {
+  enum class Kind : u8 { LMA, VMA };
+  OutputSectionRange later, earlier;
+  Kind kind = Kind::VMA;
+  bool operator==(const OverlappingSections &) const = default;
+};
+
 // What entity caused the error? monostate means the diagnostic can't be narrowed down to an item like a symbol or a
 // file offset.
 using DiagnosticSubject = std::variant<std::monostate, ConfigInputID, ConfigInputOffset, ScriptMessage,
                                        bts::InputElfSymbolHandle, InputSymbolID, SymbolConflict, EntryFallback,
-                                       RelocationSite, UndefinedReference>;
+                                       RelocationSite, UndefinedReference, OutsideAddressSpace,
+                                       OverlappingSections>;
 
 struct Diagnostic {
   Severity severity;

@@ -51,6 +51,10 @@ void lay_out_sections(Diagnostics &diagnostics, SectionPlacements &placements,
                       const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
                       tc::ldscript::Sections &sections);
 
+// For each output section, ensure that it fits in the machine's address space and does not overlap any other section.
+void check_section_addresses(Diagnostics &diagnostics, const tc::ldscript::Sections &sections,
+                             u8 address_bits);
+
 template <ElfBits B, ElfEndian E>
 void lay_out_sections(Diagnostics &diagnostics, const bts::PackedInputElfGroup<B, E> &group,
                       SectionPlacements &placements, tc::ldscript::Sections &sections,

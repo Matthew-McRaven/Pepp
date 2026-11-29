@@ -34,6 +34,7 @@ std::string_view to_string(LinkCode code) {
   case LinkCode::CannotWriteOutput: return "cannot write output file";
   case LinkCode::BadLayout: return "cannot lay out the output's segments";
   case LinkCode::AddressOverflow: return "address does not fit in the output's ELF class";
+  case LinkCode::SectionOverlap: return "sections overlap";
   }
   return "unknown error";
 }

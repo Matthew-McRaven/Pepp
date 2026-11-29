@@ -17,6 +17,8 @@
 
 #include "core/link/section_layout.hpp"
 #include <algorithm>
+#include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -201,4 +203,65 @@ void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &p
     return diagnostic.code == DiagnosticCode{LinkCode::ForwardReference};
   });
   (void)lay_out_pass(diagnostics, placements, extent_of, absolute_symbol, sections, sizes);
+}
+
+namespace {
+using Output = ld::OutputSectionDescription;
+using pepp::link::Diagnostics;
+
+// TODO: Return the load address once AT is supported.
+u64 lma(const Output *output) { return output->vma; }
+u64 vma(const Output *output) { return output->vma; }
+bool is_loadable(const Output *output) { return output->type != pepp::bts::SectionTypes::SHT_NOBITS; }
+
+// Returns the non-empty output sections that occupy memory.
+std::vector<const Output *> allocated_sections(const ld::Sections &sections) {
+  using enum pepp::bts::SectionTypes;
+  const auto alloc = static_cast<u64>(pepp::bts::SectionFlags::SHF_ALLOC);
+  std::vector<const Output *> ret;
+  for (const auto &command : sections.commands) {
+    const auto *output = std::get_if<Output>(&command);
+    if (!output || output->empty || output->discard || output->size == 0) continue;
+    // While SHT_NULL sections are not allocated, treat them as-if they are for compatibility with ld.
+    if (output->type == SHT_NULL || (output->flags & alloc) != 0) ret.push_back(output);
+  }
+  return ret;
+}
+
+// Report each output section that ends past 2^address_bits.
+void check_address_space(Diagnostics &diagnostics, std::span<const Output *const> outputs, u8 address_bits) {
+  // No u64 address is past a 64-bit address space.
+  if (address_bits >= 64) return;
+  const u64 limit = u64(1) << address_bits;
+  for (const auto *output : outputs) {
+    if (output->vma < limit && output->size <= limit - output->vma) continue;
+    const pepp::link::OutsideAddressSpace subject{{output->name, output->vma, output->size}, address_bits};
+    diagnostics.add({Severity::Error, LinkCode::AddressOverflow, subject});
+  }
+}
+
+// Sort outputs by address and report any pairs which overlap.
+void check_overlaps(Diagnostics &diagnostics, std::vector<const Output *> outputs, u64 (*address)(const Output *),
+                    pepp::link::OverlappingSections::Kind kind) {
+  std::ranges::stable_sort(outputs, {}, address);
+  for (std::size_t it = 1; it < outputs.size(); ++it) {
+    const auto *output = outputs[it], *previous = outputs[it - 1];
+    if (address(output) >= address(previous) + previous->size) continue;
+    const pepp::link::OverlappingSections subject{{output->name, address(output), output->size},
+                                                  {previous->name, address(previous), previous->size}, kind};
+    diagnostics.add({Severity::Error, LinkCode::SectionOverlap, subject});
+  }
+}
+} // namespace
+
+void pepp::link::check_section_addresses(Diagnostics &diagnostics, const tc::ldscript::Sections &sections,
+                                         u8 address_bits) {
+  auto allocated = allocated_sections(sections);
+  check_address_space(diagnostics, allocated, address_bits);
+  // Compare the sections with file contents by LMA and every section by VMA.
+  std::vector<const Output *> loaded;
+  std::ranges::copy_if(allocated, std::back_inserter(loaded), is_loadable);
+  using enum OverlappingSections::Kind;
+  check_overlaps(diagnostics, std::move(loaded), lma, LMA);
+  check_overlaps(diagnostics, std::move(allocated), vma, VMA);
 }

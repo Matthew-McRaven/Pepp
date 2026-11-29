@@ -115,6 +115,8 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
       return absolute_symbol_value(group, inputs, context.symbols, files, name);
     };
     lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol);
+    const auto machine = static_cast<bts::ElfMachineType>(u16(group.file(bts::ElfFileID(1)).header.e_machine));
+    check_section_addresses(diagnostics, sections, bts::address_bits(machine, B));
     // TODO: linker-generated section contents
     // TODO: emit relocations, symtab, strtab, shstrtab, etc
     // TODO: apply linker relaxation, remove redundant thunks. This can adjust the output layout
