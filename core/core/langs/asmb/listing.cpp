@@ -27,8 +27,7 @@ using namespace pepp::bts;
 
 // The bytes of `row`. A row in SHN_ABS is in the allocated section holding its start, and NOBITS sections have none.
 template <ElfBits B, ElfEndian E>
-std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E> &elf,
-                                                          const pepp::tc::ListingRow &row) {
+std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E> &elf, const pepp::tc::LineRow &row) {
   if (row.end == row.start) return bits::span<const u8>{};
   const bool absolute = row.section == bits::to_underlying(SectionIndices::SHN_ABS);
   const u16 index = absolute ? section_at_address(elf, row.start) : row.section;
@@ -46,10 +45,10 @@ std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E>
 
 template <ElfBits B, ElfEndian E>
 std::expected<std::vector<std::string>, std::string>
-format(const PackedElf<B, E> &elf, const std::vector<pepp::tc::ListingRow> &rows, const std::vector<std::string> &text,
+format(const PackedElf<B, E> &elf, const std::vector<pepp::tc::LineRow> &rows, const std::vector<std::string> &text,
        pepp::tc::ListingStyle style) {
   // LNP rows are 1-indexed rather than 0-indexed like text.
-  std::map<u32, const pepp::tc::ListingRow *> by_line;
+  std::map<u32, const pepp::tc::LineRow *> by_line;
   for (const auto &row : rows)
     if (!by_line.emplace(row.line, &row).second)
       return std::unexpected(fmt::format("listing line {} has more than one row", row.line));
@@ -106,7 +105,7 @@ pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<st
 }
 
 std::expected<std::vector<std::string>, std::string>
-pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<ListingRow> &rows,
+pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<LineRow> &rows,
                          const std::vector<std::string> &text, ListingStyle style) {
   return std::visit([&](const auto &file) { return format(*file, rows, text, style); }, elf);
 }

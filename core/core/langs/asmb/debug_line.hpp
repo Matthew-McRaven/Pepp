@@ -79,14 +79,14 @@ struct LineMapping {
   bool operator==(const LineMapping &) const = default;
 };
 
-// One row of the listing line program, covering [start, end): from its address to the next row of its sequence, or to
-// the sequence's end. SHN_ABS means the addresses the (start, end) addresses are absolute, otherwise they are the
-// section's sh_addr plus an offset.
-struct ListingRow {
+// One row of a line program, covering [start, end): from its address to the next row of its sequence, or to the
+// sequence's end. SHN_ABS means start and end are absolute addresses, otherwise they are the section's sh_addr plus an
+// offset.
+struct LineRow {
   u32 line = 0;
   u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   u64 start = 0, end = 0;
-  bool operator==(const ListingRow &) const = default;
+  bool operator==(const LineRow &) const = default;
 };
 
 namespace detail {
@@ -329,10 +329,12 @@ std::expected<std::vector<LineMapping>, std::string> read_line_mappings(const pe
   return ret;
 }
 
-// Decodes the listing line program of elf into its rows, in program order. Rows sharing an address are all kept.
+// Decodes the line program in elf's section called name into its rows, in program order. Rows sharing an address are
+// all kept, only the last is non-empty.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::vector<ListingRow>, std::string> read_listing_rows(const pepp::bts::PackedElf<B, E> &elf) {
-  std::vector<ListingRow> ret;
+std::expected<std::vector<LineRow>, std::string> read_line_rows(const pepp::bts::PackedElf<B, E> &elf,
+                                                                const char *name) {
+  std::vector<LineRow> ret;
 
   bool open = false; // Whether ret.back() is in an open sequence.
   const auto on_row = [&](const pepp::bts::DebugLineState &row, u16 section) {
@@ -341,9 +343,14 @@ std::expected<std::vector<ListingRow>, std::string> read_listing_rows(const pepp
     if (open)
       ret.push_back({.line = static_cast<u32>(row.line), .section = section, .start = row.address, .end = row.address});
   };
-  const auto read = detail::for_each_line_row(elf, debugListingLineSection, on_row);
+  const auto read = detail::for_each_line_row(elf, name, on_row);
   if (!read) return std::unexpected(read.error());
   return ret;
+}
+
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+std::expected<std::vector<LineRow>, std::string> read_listing_rows(const pepp::bts::PackedElf<B, E> &elf) {
+  return read_line_rows(elf, debugListingLineSection);
 }
 
 // A macro read from .debug_macro, with the 1-based source line which defined it.
