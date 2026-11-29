@@ -51,10 +51,11 @@ struct ExecutableResult {
   std::optional<link::LinkContext> link;
 
   bool ok() const;
-  // The linked executable. Must be ok().
+  // Nullptr if the link stopped with a fatal error, otherwise an ELF file.
+  // Check ok() before trying to load and execute it.
   std::shared_ptr<const bts::AElfSource> executable() const;
   bts::AnyInputElf open() const;
-  // Format sources[index]'s listing with linked addresses and bytes.
+  // Format sources[index]'s listing with linked addresses and bytes, even if the link has errors.
   std::expected<std::vector<std::string>, std::string> listing(std::size_t index);
 };
 

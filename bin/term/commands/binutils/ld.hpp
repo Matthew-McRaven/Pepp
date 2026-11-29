@@ -46,6 +46,7 @@ void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->option_text("FILE");
   ld->add_option("-e,--entry", config.entry, "Set start address")->option_text("ADDRESS");
   ld->add_option("-m", config.emulation, "Set emulation")->option_text("EMULATION");
+  ld->add_flag("--noinhibit-exec", config.noinhibit_exec, "Create an output file even if errors occur");
   ld->add_option_function<std::vector<std::string>>(
       "--section-start",
       [](const std::vector<std::string> &args) {

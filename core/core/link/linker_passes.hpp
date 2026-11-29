@@ -44,10 +44,10 @@ namespace pepp::link {
 // Check ok() before using the result.
 LinkContext do_link(LinkConfig &&config);
 
-// If the link has no errors, close the inputs, mark the output executable. Otherwise, release the
-// output and delete it..
+// Move the output from temporary to path and mark it executable if the link has no errors, or if keep_on_error and no
+// Fatal errors. Otherwise, delete it. An anonymous output (path is nullopt) stays as it is.
 void close_output(LinkContext &context, const std::optional<std::filesystem::path> &path,
-                  const std::optional<std::filesystem::path> &temporary);
+                  const std::optional<std::filesystem::path> &temporary, bool keep_on_error);
 
 // The steps of do_link that run once the inputs are in a group.
 // TODO: still missing many steps.
@@ -73,8 +73,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     std::ranges::replace(files, Liveness::Lazy, Liveness::Excluded);
   }
   // TODO: Merge COMDAT groups.
-  // The second pass leaves out the archive members excluded by the first pass, so their undefined references are not
-  // errors.
+  // The second pass leaves out the archive members excluded by the first pass, so their conflicts are not errors.
   context.symbols = resolve_symbols(diagnostics, inputs, files);
 
   /*
@@ -123,7 +122,8 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     // TODO: compress relevant sections, ensure thunks are coalesced
     /*Memory layout and file layout are fixed*/
     // Compute the file layout, copy the input sections into the output file, then apply relocations there.
-    if (!context.ok()) return;
+    // Errors other than Fatal still produce an output, so that a listing can show the linked addresses.
+    if (context.diagnostics.count(Severity::Fatal) > 0) return;
     const auto outputs = output_sections(sections);
     LinkView<B, E> link{group, files, inputs, context.symbols, *context.placements, outputs};
     link.definitions = (context.definitions = resolved_symbol_definitions(link));
@@ -132,7 +132,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     const auto temporary = config.output ? std::optional(temporary_output(*config.output)) : std::nullopt;
     context.output = create_executable_output(diagnostics, link, sections, entry, temporary);
     if (config.map) write_link_map(context, *config.map);
-    close_output(context, config.output, temporary);
+    close_output(context, config.output, temporary, config.noinhibit_exec);
   }
 }
 } // namespace pepp::link

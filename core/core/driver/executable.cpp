@@ -29,7 +29,7 @@ namespace pepp::tc {
 bool ExecutableResult::ok() const { return link && link->ok() && link->output; }
 
 std::shared_ptr<const bts::AElfSource> ExecutableResult::executable() const {
-  if (!ok()) return nullptr;
+  if (!link || !link->output) return nullptr;
   return std::make_shared<bts::MappedFileSource>(link->output);
 }
 
@@ -39,7 +39,7 @@ std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(s
   auto &assembled = assemblies.at(index);
   if (!assembled.unformatted_listing)
     return std::unexpected("no listing was requested, or assembly failed before codegen");
-  if (!ok()) return std::unexpected("the build did not link");
+  if (!executable()) return std::unexpected("the build did not link");
   const auto object = to_input_elf(*assembled.elf());
   auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, object);
   if (!rows) return std::unexpected(rows.error());
