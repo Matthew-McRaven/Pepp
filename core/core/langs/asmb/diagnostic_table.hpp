@@ -37,6 +37,8 @@ public:
   void add_message(pepp::tc::support::LocationInterval, std::string, Severity);
   auto begin() { return _raw.cbegin(); }
   auto end() { return _raw.cend(); }
+  auto begin() const { return _raw.cbegin(); }
+  auto end() const { return _raw.cend(); }
   auto cbegin() const { return _raw.cbegin(); }
   auto cend() const { return _raw.cend(); }
   auto overlapping_interval(support::LocationInterval i) const {
