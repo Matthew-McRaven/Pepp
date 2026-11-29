@@ -3,6 +3,9 @@
 #include <fstream>
 #include <iostream>
 #include "core/driver/book_macros.hpp"
+#include "core/formats/elf/packed_elf.hpp"
+#include "core/formats/elf/packed_io.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 
@@ -21,29 +24,6 @@ void write_lines(const std::string &path, const std::vector<std::string> &lines,
   }
   for (const auto &line : lines) out << line << "\n";
 }
-
-// To avoid having to parse the OS, we hardcode the system call macros here.
-// This is a temporary workaround until we have a more general way of extracting macros from a file.
-void add_os_macros(pepp::tc::MacroRegistry &registry) {
-  for (const auto name : {"DECI", "DECO", "STRO", "HEXO", "SNOP"}) {
-    auto def = std::make_shared<pepp::tc::MacroDefinition>();
-    def->name = std::string("@") + name;
-    def->arguments = {{.name = "arg1"}, {.name = "arg2"}};
-    def->body = std::string("LDWA ") + name + ",i\nSCALL \\arg1,\\arg2";
-    registry.insert(def);
-  }
-}
-
-void add_pep10_os_symbols(std::vector<std::pair<std::string, u32>> &symdefs) {
-  symdefs.push_back({"DECI", 0x0000});
-  symdefs.push_back({"DECO", 0x0001});
-  symdefs.push_back({"HEXO", 0x0002});
-  symdefs.push_back({"STRO", 0x0003});
-  symdefs.push_back({"SNOP", 0x0004});
-  symdefs.push_back({"charIn", 0xFFFD});
-  symdefs.push_back({"charOut", 0xFFFE});
-  symdefs.push_back({"pwrOff", 0xFFFF});
-}
 } // namespace
 
 AsTask::AsTask(Options &opts, ArchOptions arch_opts, QObject *parent)
@@ -54,7 +34,12 @@ void AsTask::run() {
     std::cerr << "Error: No architecture specified. Use -march to specify an architecture.\n";
     return emit finished(1);
   }
-  auto cfg = std::visit([this](const auto &arch_opts) { return prepare(arch_opts); }, _arch_opts);
+  auto prepared = std::visit([this](const auto &arch_opts) { return prepare(arch_opts); }, _arch_opts);
+  if (!prepared) {
+    write_lines(_opts.file_errs, {"Error: " + prepared.error()}, std::cerr);
+    return emit finished(1);
+  }
+  auto &cfg = *prepared;
   //  Provide names for .debug_line's units after the file parameters when they're not from standard io.
   pepp::tc::DebugLineFiles debug_files;
   std::error_code cwd_error;
@@ -139,25 +124,30 @@ void AsTask::run() {
   return emit finished(0);
 }
 
-pepp::tc::DriverConfig AsTask::prepare(const RISCVOptions &) {
+std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const RISCVOptions &) {
   return pepp::tc::RISCVDriverConfig{.symdefs = _opts.symdefs};
 }
 
-pepp::tc::DriverConfig AsTask::prepare(const PEP10Options &arch) {
-  std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr;
-  if (arch.default_macros || arch.os_macros) {
-    macros = std::make_shared<pepp::tc::MacroRegistry>();
-    if (arch.default_macros) {
-      const pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
-      if (const auto book = books.find_book(pepp::edition_name(6)))
-        pepp::tc::add_book_macros(*book, pepp::Architecture::PEP10, *macros);
-    }
-    if (arch.os_macros) add_os_macros(*macros);
-    if (arch.os_symbols) add_pep10_os_symbols(_opts.symdefs);
+std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Options &arch) {
+  using pepp::tc::MacroRegistry;
+  std::shared_ptr<MacroRegistry> macros = nullptr;
+  if (arch.default_macros) {
+    macros = std::make_shared<MacroRegistry>();
+    const pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+    if (const auto book = books.find_book(pepp::edition_name(6)))
+      pepp::tc::add_book_macros(*book, pepp::Architecture::PEP10, *macros);
+  }
+  for (const auto &path : arch.macro_files) {
+    const auto source = pepp::bts::MappedFileSource::open(path);
+    const auto elf = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
+    if (!elf) return std::unexpected(path + " is not a readable ELF file");
+    auto file_macros = pepp::tc::read_macro_registry(*elf, std::move(macros));
+    if (!file_macros) return std::unexpected(path + ": " + file_macros.error());
+    macros = std::move(*file_macros);
   }
   return pepp::tc::Pep10DriverConfig{.symdefs = _opts.symdefs, .macros = macros};
 }
 
-pepp::tc::DriverConfig AsTask::prepare(const PEP9Options &) {
+std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP9Options &) {
   return pepp::tc::Pep9DriverConfig{.symdefs = _opts.symdefs};
 }
