@@ -62,11 +62,12 @@ void pepp::link::close_output(LinkContext &context, const std::optional<std::fil
   // The in-memory copy is the only copy of an anonymous output, so keep it even with errors.
   if (!path || !temporary) return;
 
+  const bool wrote_output = context.output != nullptr;
+  const bool keep_output = context.ok() || (keep_on_error && context.diagnostics.count(Severity::Fatal) == 0);
   // Must release the mapping before renaming+removing, since Windows fails for memory-mapped files.
   context.output.reset();
   std::error_code error;
-  const bool keep = context.ok() || (keep_on_error && context.diagnostics.count(Severity::Fatal) == 0);
-  if (keep) {
+  if (wrote_output && keep_output) {
     // Close the inputs, since path may be one of them and Windows refuses to replace a mapped file. With errors, keep
     // them open so that describe() can report file and symbol names.
     if (context.ok()) context.group = {};
