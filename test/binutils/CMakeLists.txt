@@ -43,9 +43,17 @@ if(NOT (IOS OR EMSCRIPTEN) AND Python_FOUND)
                                     "${CMAKE_CURRENT_LIST_DIR}/test_ld.py")
   set_tests_properties(
     binutils-ld PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
-  add_test(NAME binutils-a2l
-           COMMAND ${Python_EXECUTABLE} -I
-                   "${CMAKE_CURRENT_LIST_DIR}/test_addr2line.py")
-  set_tests_properties(
-    binutils-a2l PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
+  # One test per GNU-style dump test (see run_dump_test.py), e.g.
+  # addr2line/object.d becomes binutils-addr2line/object.
+  file(GLOB_RECURSE dump_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.d")
+  foreach(dump_test IN LISTS dump_tests)
+    file(RELATIVE_PATH test_name "${CMAKE_CURRENT_LIST_DIR}" "${dump_test}")
+    string(REGEX REPLACE "\\.d$" "" test_name "binutils-${test_name}")
+    add_test(NAME "${test_name}"
+             COMMAND ${Python_EXECUTABLE} -I
+                     "${CMAKE_CURRENT_LIST_DIR}/run_dump_test.py" "${dump_test}")
+    set_tests_properties(
+      "${test_name}" PROPERTIES ENVIRONMENT
+                                "PEPP_TERM=$<TARGET_FILE:pepp-term>")
+  endforeach()
 endif()
