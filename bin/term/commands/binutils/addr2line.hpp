@@ -19,10 +19,6 @@
 #include "../../shared.hpp"
 #include "../../task.hpp"
 
-namespace ELFIO {
-class elfio;
-}
-
 class Addr2LineTask : public Task {
 public:
   struct Options {
@@ -34,12 +30,6 @@ public:
   void run() override;
 
 private:
-  void fileHeader(ELFIO::elfio &) const;
-  void programHeaders(ELFIO::elfio &) const;
-  void sectionHeaders(ELFIO::elfio &) const;
-  void symbols(ELFIO::elfio &) const;
-  void notes(ELFIO::elfio &) const;
-  void debug(ELFIO::elfio &) const;
   Options &_opts;
 };
 
