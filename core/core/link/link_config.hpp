@@ -54,6 +54,8 @@ struct LinkConfig {
   std::optional<std::filesystem::path> output;
   // -Map
   std::optional<std::filesystem::path> map;
+  // Keep the file at output despite Error diagnostics. An anonymous output is always kept.
+  bool noinhibit_exec = false;
   // -e / --entry
   std::optional<std::string> entry;
   // --section-start=name=address, and -Ttext as .text.

@@ -96,10 +96,9 @@ Candidate candidate_of(const pepp::link::InputSymbols &table, InputSymbolID id, 
 pepp::link::Diagnostic conflict(pepp::link::SymbolCode code, InputSymbolID lhs, InputSymbolID rhs) {
   return {pepp::link::Severity::Error, code, pepp::link::SymbolConflict{std::max(lhs, rhs), std::min(lhs, rhs)}};
 }
-// Return the symbol ID of a diagnostic. If it contains multiple symbols, return the latest one.
+// Return the later symbol of a conflict.
 InputSymbolID later_of(const pepp::link::Diagnostic &diagnostic) {
-  if (const auto *pair = std::get_if<pepp::link::SymbolConflict>(&diagnostic.subject)) return pair->symbol;
-  return std::get<InputSymbolID>(diagnostic.subject);
+  return std::get<pepp::link::SymbolConflict>(diagnostic.subject).symbol;
 }
 
 // If from is a better candidate than into, update into and its ranking with the fields of from.
@@ -182,8 +181,6 @@ pepp::link::ResolvedSymbols pepp::link::resolve_symbols(Diagnostics &diagnostics
   // Indexed by SymbolID, beside ret._symbols.
   std::vector<Ranking> rankings(1);
   std::vector<Diagnostic> errors;
-  // Strong undefined references. Errors if nothing defines their symbol.
-  std::vector<InputSymbolID> references;
   // Common definitions. Sizes must be merged when they are the owning symbol.
   std::vector<InputSymbolID> commons;
 
@@ -199,7 +196,6 @@ pepp::link::ResolvedSymbols pepp::link::resolve_symbols(Diagnostics &diagnostics
       continue;
     }
     const bool live = files[it] != Liveness::Lazy;
-    const bool just_symbols = files[it] == Liveness::JustSymbols;
     for (auto id = first; id < last; ++id) {
       const auto symbol = get_symbol(map, ret._names, table, id, live);
       // Establishing mapping from input symbol to an already allocated output symbol (entry)
@@ -210,8 +206,7 @@ pepp::link::ResolvedSymbols pepp::link::resolve_symbols(Diagnostics &diagnostics
       // Pick the best input symbol for each output symbol.
       merge(ret._symbols[symbol.value], rankings[symbol.value], candidate_of(table, id, file, live), errors);
       const auto attributes = table.attributes(id);
-      if (attributes.undefined && !attributes.weak && !just_symbols) references.push_back(id);
-      else if (attributes.common) commons.push_back(id);
+      if (attributes.common) commons.push_back(id);
     }
   }
 
@@ -235,13 +230,7 @@ pepp::link::ResolvedSymbols pepp::link::resolve_symbols(Diagnostics &diagnostics
     if (const auto symbol = ret.of(id); table.attributes(ret._symbols[symbol.value].owner).common)
       ret._commons.try_emplace(symbol, rankings[symbol.value].common);
 
-  // Perform a single pass to catch all undefined references from the source programs.
-  // All undefined references in live files are a linker error. Errors are produced per input file which references
-  // that symbol rather than per-symbol in the output (following mold).
-  for (const auto id : references)
-    if (const auto symbol = ret.of(id); !ret._symbols[symbol.value].owner)
-      errors.push_back({Severity::Error, SymbolCode::Undefined, id});
-  // Sort errors by the offending symbols input ID.
+  // Sort errors by the later symbol's input ID. Undefined references are reported at relocation time.
   std::ranges::stable_sort(errors, {}, later_of);
   for (auto &error : errors) diagnostics.add(std::move(error));
   return ret;

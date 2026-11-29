@@ -297,6 +297,16 @@ enum class ElfMachineType : u16 {
   EM_S12Z = 0x4DEF,              // Freescale S12Z
 };
 
+// The effective number of bits in a machine's address. Usually the width of the ELF class, but 16 for Pep.
+constexpr u8 address_bits(ElfMachineType machine, ElfBits bits) {
+  switch (machine) {
+  case ElfMachineType::EM_PEP8: [[fallthrough]];
+  case ElfMachineType::EM_PEP9: [[fallthrough]];
+  case ElfMachineType::EM_PEP10: return 16;
+  default: return bits == ElfBits::b32 ? 32 : 64;
+  }
+}
+
 enum class ElfVersion : u8 { EV_NONE = 0, EV_CURRENT = 1 };
 
 enum class ElfIdentifierIndices {

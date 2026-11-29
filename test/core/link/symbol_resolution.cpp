@@ -258,14 +258,12 @@ TEST_CASE("Symbol ranking and selection", "[scope:core][scope:core.link][kind:un
     CHECK(symbol(8).owner == entry(a, 8));
     CHECK(symbol(8).visibility == bits::to_underlying(SymbolVisibility::STV_HIDDEN));
   }
-  SECTION("Conflicts and strong undefined references are reported in input order") {
+  SECTION("Conflicts are reported in input order") {
     using enum SymbolCode;
     const auto error = Severity::Error;
-    const std::vector<Diagnostic> expected{
-        {error, MultipleDefinition, SymbolConflict{entry(b, 4), entry(a, 4)}},
-        // weak_refs, whose references are all weak, resolves to 0 without an error.
-        {error, Undefined, entry(b, 6)},
-        {error, TlsMismatch, SymbolConflict{entry(b, 7), entry(a, 7)}}};
+    // Undefined references are reported by relocations, not by resolution.
+    const std::vector<Diagnostic> expected{{error, MultipleDefinition, SymbolConflict{entry(b, 4), entry(a, 4)}},
+                                           {error, TlsMismatch, SymbolConflict{entry(b, 7), entry(a, 7)}}};
     CHECK(entries_of(diagnostics) == expected);
   }
 }
@@ -326,7 +324,6 @@ TEST_CASE("Link only reachable archive members ", "[scope:core][scope:core.link]
     const auto symbols = link();
     CHECK(files[members[2].value] == Live);
     CHECK(symbols.symbol(symbols.of(entry(root, 2))).owner == entry(members[2], 1));
-    CHECK(entries_of(diagnostics) ==
-          std::vector<Diagnostic>{{Severity::Error, SymbolCode::Undefined, entry(members[2], 2)}});
+    CHECK(diagnostics.size() == 0);
   }
 }

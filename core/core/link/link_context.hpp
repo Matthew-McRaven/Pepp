@@ -32,7 +32,7 @@ namespace pepp::link {
 // The inputs of a link and the state shared between its passes.
 // All pointers and optional values may be null/empty if the link failed with a fatal error.
 struct LinkContext {
-  // Null if the link stopped before reading its inputs or after close_output() for non-anonymous outputs.
+  // Null if the link stopped before reading its inputs, or after close_output() moved an error-free output to its file.
   bts::AnyElfGroup group;
   Diagnostics diagnostics;
   // Indexed by ConfigInputID. Each input's path, or <memory>.

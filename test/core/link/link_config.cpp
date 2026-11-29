@@ -58,11 +58,12 @@ TEST_CASE("e2e linking", "[scope:core][scope:core.link][kind:unit][arch:*]") {
                                         to_input_archive(in_memory).value(),
                                         object_of({{"t", true, STB_GLOBAL, STT_TLS}}),
                                         object_of({{"t", false, STB_GLOBAL, STT_OBJECT}}), path("link_config_a.o")));
-  // non-fatal errors do not stop link
+  // Non-fatal errors do not stop the link, which still writes the in-memory output. The member's missing is not an
+  // error, since no relocation uses it.
   CHECK(result.diagnostics.count(Severity::Fatal) == 0);
+  CHECK(result.output);
   CHECK(messages_of(result) ==
         std::vector<std::string>{
-            "link_config_lib.a(0.o): undefined reference to `missing'",
             "t: TLS definition in <memory> mismatches non-TLS reference in <memory>",
             "link_config_a.o: multiple definition of `main'; link_config_a.o: first defined here"});
 

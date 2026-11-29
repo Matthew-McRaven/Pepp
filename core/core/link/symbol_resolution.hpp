@@ -107,7 +107,7 @@ private:
 // that promotion. Cannot be one pass, otherwise lazy members' undefineds could cause a link that should pass to fail.
 // The alternative is iterating in resolve_symbols until we reach a fixed-point, promoting on-the-fly.
 // files is indexed by file ID and must have table.files() + 1 entries, or this throws std::invalid_argument.
-// Conflicts and strong undefined references are added as Errors in input order.
+// Conflicts are added as Errors in input order.
 // TODO: merge common sizes
 // TODO: shared libraries
 ResolvedSymbols resolve_symbols(Diagnostics &diagnostics, const InputSymbols &table,

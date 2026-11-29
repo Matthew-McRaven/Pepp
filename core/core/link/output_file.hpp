@@ -69,8 +69,8 @@ void write_sections(Diagnostics &diagnostics, const LinkView<B, E> &link, bts::P
   }
 }
 
-// Report a Fatal diagnostic for each output section or entry point that doesn't fit within a word size. Return false on
-// error.
+// Returns false if an output section or the entry point does not fit within a word size. Report a Fatal diagnostic for
+// the entry point. check_section_addresses already reported the sections.
 template <ElfBits B>
 bool fits_output_class(Diagnostics &diagnostics, const tc::ldscript::Sections &sections, u64 entry) {
   if (B == ElfBits::b64) return true;
@@ -79,11 +79,7 @@ bool fits_output_class(Diagnostics &diagnostics, const tc::ldscript::Sections &s
   for (const auto &command : sections.commands) {
     const auto *output = std::get_if<tc::ldscript::OutputSectionDescription>(&command);
     if (!output || output->empty) continue;
-    else if (output->vma < limit && output->size <= limit - output->vma && output->alignment < limit) continue;
-    const auto message =
-        fmt::format("section {} at {:#x} with size {:#x} too large for ELF32", output->name, output->vma, output->size);
-    diagnostics.add({Severity::Fatal, LinkCode::AddressOverflow, ScriptMessage{{}, output->source_interval, message}});
-    ret = false;
+    else if (output->vma >= limit || output->size > limit - output->vma || output->alignment >= limit) ret = false;
   }
   if (entry >= limit) {
     const auto message = fmt::format("entry point {:#x} too large for ELF32", entry);

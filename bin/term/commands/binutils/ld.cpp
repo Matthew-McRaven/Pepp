@@ -24,9 +24,12 @@ LdTask::LdTask(pepp::link::LinkConfig &config, QObject *parent) : Task(parent), 
 void LdTask::run() {
   using pepp::link::Severity;
   if (!_config.output) _config.output = "a.out";
+  const bool noinhibit_exec = _config.noinhibit_exec;
   const auto context = pepp::link::do_link(std::move(_config));
   for (const auto &diagnostic : context.diagnostics)
     fmt::print("ld: {}{}\n", diagnostic.severity == Severity::Warning ? "warning: " : "",
                pepp::link::describe(context, diagnostic));
-  return emit finished(context.ok() ? 0 : 1);
+  // As in GNU ld, --noinhibit-exec exits with 0 if the output was written despite errors.
+  const bool written = noinhibit_exec && context.output;
+  return emit finished(context.ok() || written ? 0 : 1);
 }

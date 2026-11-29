@@ -51,6 +51,17 @@ std::optional<u64> relocation_target_address(const LinkView<B, E> &link, const b
   return std::nullopt;
 }
 
+// Return the input symbol if is is an undefined, non-weak, global reference. Else nullopt.
+template <ElfBits B, ElfEndian E>
+std::optional<InputSymbolID> undefined_reference(const LinkView<B, E> &link,
+                                                 const bts::PackedSymbolReader<B, E> &symtab, bts::ElfFileID file,
+                                                 u32 index) {
+  if (const auto id = link.inputs.find(file, index); index == 0) return std::nullopt;
+  else if (!id || link.symbols.symbol(link.symbols.of(*id)).owner) return std::nullopt;
+  else if (symtab.get_symbol(index).st_bind() == bts::SymbolBinding::STB_WEAK) return std::nullopt;
+  else return id;
+}
+
 // Find a relocation with a particular (offset, type).
 template <ElfBits B, ElfEndian E>
 std::optional<u32> find_relocation(const bts::PackedRelocationReader<B, E> &reader, u32 index, RelocationKey key) {
@@ -83,12 +94,21 @@ void apply_relocations(Diagnostics &diagnostics, const LinkView<B, E> &link, Inp
     const auto rela = reader.get_rela(index);
     return ResolvedRelocation(rela, relocation_target_address(link, symtab, target.file, u32(rela.r_sym())));
   };
+  const auto undefined = [&](u32 index) {
+    return undefined_reference(link, symtab, target.file, u32(reader.get_rela(index).r_sym()));
+  };
   for (u32 it = 0; it < reader.relocation_count(); ++it) {
     const auto rel = resolve(it);
+    if (const auto symbol = undefined(it)) {
+      diagnostics.add({Severity::Error, SymbolCode::Undefined, UndefinedReference{{target, rel.offset}, *symbol}});
+      continue;
+    }
     std::variant<ResolvedRelocation, PairedRelocation> relocation = rel;
     // Check if rel is the second member of a paired relocation. If so, update the relocation in-place.
     const auto maybe_paired_key = paired_key(machine, address, rel);
     const auto pair_index = maybe_paired_key ? find_relocation(reader, it, *maybe_paired_key) : std::nullopt;
+    // The first member already reported its undefined symbol.
+    if (pair_index && undefined(*pair_index)) continue;
     if (pair_index) relocation = PairedRelocation{rel, resolve(*pair_index)};
     if (const auto code = apply_relocation<B, E>(machine, address, bytes, relocation))
       diagnostics.add({Severity::Error, *code, RelocationSite{target, rel.offset}});
