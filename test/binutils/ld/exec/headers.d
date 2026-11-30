@@ -4,13 +4,13 @@
 # Offsets, indices and alignments may differ from GNU's
 
 #...
-  Class:      ELF32
-  Encoding:   Little endian
+  Class:\s+ELF32
+  Data:\s+little endian
 #...
-  Type:       Executable file
-  Machine:    RISC-V
-#...
-  Entry:      0x10000
+  Type:\s+EXEC
+  Machine:\s+RISC-V
+  Version:\s+0x1
+  Entry:\s+0x10000
 #...
 \[\s*\d+\] PROGBITS\s+0x00010000 0x0000000c \S+ AX\s.*\s\.text\s*
 #...

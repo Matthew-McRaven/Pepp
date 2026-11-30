@@ -20,6 +20,7 @@
 #include <charconv>
 #include <iostream>
 #include <variant>
+#include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -38,7 +39,7 @@ void ReadElfTask::run() {
     qWarning() << "Failed to open elf file: " << _opts.elffile;
     return emit finished(1);
   }
-  if (_opts.file_header) fileHeader(elf);
+  if (_opts.file_header) fileHeader(*file);
   if (_opts.section_headers) sectionHeaders(elf);
   if (_opts.program_headers) programHeaders(elf);
   if (_opts.symbols) symbols(elf);
@@ -51,19 +52,38 @@ void ReadElfTask::run() {
   return emit finished(0);
 }
 
-void ReadElfTask::fileHeader(ELFIO::elfio &elf) const {
-  /* Missing the following fields:
-  Start of program headers:          52 (bytes into file)
-  Start of section headers:          4896 (bytes into file)
-  Flags:                             0x0
-  Size of this header:               52 (bytes)
-  Size of program headers:           32 (bytes)
-  Number of program headers:         5
-  Size of section headers:           40 (bytes)
-  Number of section headers:         10
-  Section header string table index: 1
-*/
-  ELFIO::dump::header(std::cout, elf);
+void ReadElfTask::fileHeader(const pepp::bts::AnyInputElf &file) const {
+  // Follows the layout of GNU readelf -h, with shorter values.
+  const auto print = [](const auto &elf) {
+    const auto &h = elf->header;
+    const auto row = [](std::string_view label, const auto &value) {
+      std::cout << fmt::format("  {:<35}{}\n", fmt::format("{}:", label), value);
+    };
+    std::string magic;
+    for (const u8 byte : h.e_ident) magic += fmt::format("{:02x} ", byte);
+    std::cout << "ELF Header:\n  Magic:   " << magic << "\n";
+    row("Class", pepp::bts::to_string(h.ei_class()));
+    row("Data", pepp::bts::to_string(h.ei_data()));
+    const auto version = bits::to_underlying(h.ei_version());
+    const auto current = bits::to_underlying(pepp::bts::ElfVersion::EV_CURRENT);
+    row("Version", version == current ? "1 (current)" : std::to_string(version));
+    row("OS/ABI", pepp::bts::to_string(h.ei_osabi()));
+    row("ABI Version", int(h.ei_abiversion()));
+    row("Type", pepp::bts::to_string(pepp::bts::ElfFileType(u16(h.e_type))));
+    row("Machine", pepp::bts::to_string(pepp::bts::ElfMachineType(u16(h.e_machine))));
+    row("Version", fmt::format("0x{:x}", u32(h.e_version)));
+    row("Entry", fmt::format("0x{:x}", u64(h.e_entry)));
+    row("Start of program headers", fmt::format("{} (bytes into file)", u64(h.e_phoff)));
+    row("Start of section headers", fmt::format("{} (bytes into file)", u64(h.e_shoff)));
+    row("Flags", fmt::format("0x{:x}", u32(h.e_flags)));
+    row("Size of this header", fmt::format("{} (bytes)", u16(h.e_ehsize)));
+    row("Size of program headers", fmt::format("{} (bytes)", u16(h.e_phentsize)));
+    row("Number of program headers", u16(h.e_phnum));
+    row("Size of section headers", fmt::format("{} (bytes)", u16(h.e_shentsize)));
+    row("Number of section headers", u16(h.e_shnum));
+    row("Section header string table index", u16(h.e_shstrndx));
+  };
+  std::visit(print, file);
 }
 
 void ReadElfTask::programHeaders(ELFIO::elfio &elf) const { ELFIO::dump::segment_headers(std::cout, elf); }

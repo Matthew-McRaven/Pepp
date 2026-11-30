@@ -43,7 +43,7 @@ public:
   void run() override;
 
 private:
-  void fileHeader(ELFIO::elfio &) const;
+  void fileHeader(const pepp::bts::AnyInputElf &) const;
   void programHeaders(ELFIO::elfio &) const;
   void sectionHeaders(ELFIO::elfio &) const;
   void symbols(ELFIO::elfio &) const;
