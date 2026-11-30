@@ -44,6 +44,10 @@ std::string format_as_columns(const std::string &col0, const std::string &col1, 
 std::string format_source(const pep::Dialect &dialect, const LinearIR *line);
 std::vector<std::string> format_source(const pep::Dialect &dialect, const IRProgram &program);
 
+// Format bytes as a .pepo object file, in uppercase hex pairs separated by spaces and occasional newlines. If
+// terminated, "zz" follows the last byte.
+std::string format_object_code(bits::span<const u8> bytes, u32 bytes_per_line = 16, bool terminated = true);
+
 // Bytes of object code per listing row. Longer lines continue onto extra rows.
 static constexpr int pep_listing_bytes_per_line = 3;
 inline constexpr ListingStyle pep_listing_style{.address_width = 4, .bytes_per_row = pep_listing_bytes_per_line};

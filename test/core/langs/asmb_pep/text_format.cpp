@@ -215,3 +215,18 @@ TEST_CASE("Pepp ASM symbol + value operands", "[scope:core][scope:core.langs][le
   CHECK(listing_of(txt) == expected);
 }
 
+TEST_CASE("Pepp ASM object code as pepo", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using pepp::tc::format_object_code;
+  const std::vector<u8> short_program{0xC0, 0x00, 0x00, 0xE1, 0x00, 0x00};
+  std::vector<u8> seventeen(17);
+  for (size_t it = 0; it < seventeen.size(); ++it) seventeen[it] = static_cast<u8>(it);
+  const auto sixteen = bits::span<const u8>(seventeen).first(16);
+
+  CHECK(format_object_code(short_program) == "C0 00 00 E1 00 00 zz");
+  CHECK(format_object_code(seventeen) == "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n10 zz");
+  // zz starts a new line when the last line is full.
+  CHECK(format_object_code(sixteen) == "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\nzz");
+  CHECK(format_object_code(short_program, 16, false) == "C0 00 00 E1 00 00");
+  CHECK(format_object_code({}) == "zz");
+  CHECK(format_object_code({}, 16, false).empty());
+}
