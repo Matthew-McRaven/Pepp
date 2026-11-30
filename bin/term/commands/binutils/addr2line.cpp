@@ -15,32 +15,36 @@
  */
 
 #include "addr2line.hpp"
-#include <elfio/elfio.hpp>
-#include <elfio/elfio_dump.hpp>
+#include <algorithm>
+#include <fmt/format.h>
 #include <iostream>
-#include "toolchain/helpers/asmb.hpp"
-#include "toolchain/pas/obj/common.hpp"
+#include <optional>
+#include <variant>
+#include "core/formats/elf/packed_elf.hpp"
+#include "core/formats/elf/packed_io.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 
 Addr2LineTask::Addr2LineTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
 
 void Addr2LineTask::run() {
-  using namespace Qt::StringLiterals;
-  auto elf = ELFIO::elfio{};
-
-  if (!elf.load(_opts.elffile)) {
-    qWarning() << "Failed to open elf file: " << _opts.elffile;
+  const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
+  const auto elf = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
+  if (!elf) {
+    std::cerr << "Failed to open elf file: " << _opts.elffile << std::endl;
     return emit finished(1);
   }
-  using namespace Qt::StringLiterals;
-  auto linemaps = pas::obj::common::getLineMappings(elf);
-  std::sort(linemaps.begin(), linemaps.end());
+  const auto name = _opts.listing_numbers ? pepp::tc::debugListingLineSection : pepp::tc::debugLineSection;
+  const auto rows = std::visit([name](const auto &file) { return pepp::tc::read_line_rows(*file, name); }, *elf);
+  if (!rows) {
+    std::cerr << "Failed to read line mappings: " << rows.error() << std::endl;
+    return emit finished(1);
+  }
+  // An ET_REL's addresses are section offsets, so an address may belong to several sections. Report the first.
   for (const auto address : _opts.addresses) {
-    auto lm = std::find_if(linemaps.cbegin(), linemaps.cend(), [address](auto in) { return in.address == address; });
-    if (lm != linemaps.cend()) {
-      if (_opts.listing_numbers) std::cout << fmt::format("{:04x} => {}", address, lm->listLine) << std::endl;
-      else std::cout << fmt::format("{:04x} => {}", address, lm->srcLine) << std::endl;
-
-    } else std::cout << fmt::format("{:04x} => ??", address) << std::endl;
+    const auto at = static_cast<u64>(address);
+    const auto row = std::ranges::find_if(*rows, [at](const auto &in) { return in.start <= at && at < in.end; });
+    if (row == rows->cend()) std::cout << fmt::format("{:04x} => ??", address) << std::endl;
+    else std::cout << fmt::format("{:04x} => {}", address, row->line) << std::endl;
   }
 
   return emit finished(0);

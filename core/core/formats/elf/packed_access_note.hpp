@@ -16,6 +16,9 @@
  */
 
 #pragma once
+#include <cstddef>
+#include <iterator>
+#include <optional>
 #include "core/formats/elf/packed_elf.hpp"
 namespace pepp::bts {
 
@@ -39,12 +42,57 @@ public:
 
   u32 note_count() const noexcept;
   std::optional<NoteEntry> get_note(u32 index) const noexcept;
+
+  // A forward iterator over the notes.
+  class const_iterator {
+  public:
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = NoteEntry;
+    using difference_type = std::ptrdiff_t;
+    using pointer = const NoteEntry *;
+    using reference = const NoteEntry &;
+
+    // The end iterator.
+    const_iterator() = default;
+    reference operator*() const noexcept { return *_note; }
+    pointer operator->() const noexcept { return &*_note; }
+    const_iterator &operator++() noexcept {
+      load(_owner->next_offset(_offset));
+      return *this;
+    }
+    const_iterator operator++(int) noexcept {
+      auto ret = *this;
+      ++*this;
+      return ret;
+    }
+    // Every iterator past the last note equals end().
+    bool operator==(const const_iterator &other) const noexcept {
+      return _note.has_value() == other._note.has_value() && (!_note || _offset == other._offset);
+    }
+
+  private:
+    friend class PackedNoteAccessor;
+    const_iterator(const PackedNoteAccessor *owner, u64 offset) noexcept : _owner(owner) { load(offset); }
+    void load(u64 offset) noexcept {
+      _offset = offset;
+      _note = _owner->note_at(offset);
+    }
+    const PackedNoteAccessor *_owner = nullptr;
+    u64 _offset = 0;
+    std::optional<NoteEntry> _note;
+  };
+  const_iterator begin() const noexcept { return const_iterator(this, 0); }
+  const_iterator end() const noexcept { return const_iterator(); }
+  const_iterator cbegin() const noexcept { return begin(); }
+  const_iterator cend() const noexcept { return end(); }
   void add_note(std::string_view name, std::string_view desc, u32 type);
   void add_note(std::span<const char> name, std::span<const char> desc, u32 type);
 
 private:
   // Offset of the note following the one at `offset`.
   u64 next_offset(u64 offset) const noexcept;
+  // The note whose header starts at offset, nullopt if not the start of a note.
+  std::optional<NoteEntry> note_at(u64 offset) const noexcept;
   Shdr &shdr;
   Data &data;
 };
@@ -77,6 +125,11 @@ std::optional<NoteEntry> PackedNoteAccessor<B, E, Const>::get_note(u32 index) co
   u64 offset = 0;
   for (u32 it = 0; it < index && offset + sizeof(PackedElfNoteHeader<E>) <= data->size(); ++it)
     offset = next_offset(offset);
+  return note_at(offset);
+}
+
+template <ElfBits B, ElfEndian E, bool Const>
+std::optional<NoteEntry> PackedNoteAccessor<B, E, Const>::note_at(u64 offset) const noexcept {
   if (offset + sizeof(PackedElfNoteHeader<E>) > data->size()) return std::nullopt;
   const auto *hdr = data->template get_at<PackedElfNoteHeader<E>>(offset);
   NoteEntry ret;

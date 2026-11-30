@@ -462,7 +462,7 @@ RET
   REQUIRE(rows.has_value());
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
   const u16 text = SectionDescriptor::section_base_index;
-  CHECK(*rows == std::vector<ListingRow>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
+  CHECK(*rows == std::vector<LineRow>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
   const auto listing = result.listing();
   REQUIRE(listing.has_value());
   REQUIRE(listing->size() >= 4);
@@ -577,12 +577,12 @@ x:.WORD loop
     const auto input = to_input_elf(*result.elf());
     const auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, input);
     REQUIRE(rows.has_value());
-    CHECK(*rows == std::vector<ListingRow>{{2, text, 0, 3},
-                                           {3, text, 3, 3},
-                                           {4, text, 3, 6},
-                                           {5, text, 6, 9},
-                                           {7, data_section, 0, 2},
-                                           {8, data_section, 2, 4}});
+    CHECK(*rows == std::vector<LineRow>{{2, text, 0, 3},
+                                        {3, text, 3, 3},
+                                        {4, text, 3, 6},
+                                        {5, text, 6, 9},
+                                        {7, data_section, 0, 2},
+                                        {8, data_section, 2, 4}});
     const auto mappings = std::visit([](const auto &file) { return read_line_mappings(*file); }, input);
     REQUIRE(mappings.has_value());
     const auto word = std::ranges::find(*mappings, 8u, &LineMapping::source_line);

@@ -1,0 +1,6 @@
+#name: ld fails on an undefined reference
+#run: not ld -o out main.o
+
+#...
+.*undefined reference to `needed'.*
+#...

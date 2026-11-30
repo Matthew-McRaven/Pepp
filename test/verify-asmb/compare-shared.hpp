@@ -20,12 +20,12 @@
 #include <fmt/format.h>
 #include <map>
 #include <memory>
-#include <regex>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
 #include "core/compile/macro/macro_registry.hpp"
+#include "core/driver/book_macros.hpp"
 #include "core/driver/executable.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
@@ -46,9 +46,6 @@ std::map<u32, u8> linked_bytes(const pepp::tc::ExecutableResult &result);
 
 // Describe the first address at which pas and core differ, since Catch2 cannot print a map.
 std::string first_difference(const std::map<u32, u8> &pas, const std::map<u32, u8> &core);
-
-// Book macros still use the old assembler's $N arguments. Convert to \argN for the new parser.
-void add_book_macros(const pepp::Book &book, pepp::tc::MacroRegistry &registry);
 
 // Assemble and link a CS6E OS figure with its own linker script. Must assemble and link without errors.
 pepp::tc::ExecutableResult link_pep10_os(const pepp::Figure &os_figure,
@@ -104,18 +101,6 @@ inline std::string first_difference(const std::map<u32, u8> &pas, const std::map
   for (const auto &[address, byte] : core)
     if (!pas.contains(address)) return fmt::format("{:#06x}: core {:#04x}, pas has no byte", address, byte);
   return "none";
-}
-
-inline void add_book_macros(const pepp::Book &book, pepp::tc::MacroRegistry &registry) {
-  static const std::regex positional(R"(\$([0-9]+))");
-  for (const auto &file : book.macros()) {
-    if (file->arch != pepp::Architecture::PEP10) continue;
-    auto definition = std::make_shared<pepp::tc::MacroDefinition>();
-    definition->name = file->name.starts_with("@") ? file->name : "@" + file->name;
-    for (int it = 1; it <= file->argcount; it++) definition->arguments.push_back({.name = "arg" + std::to_string(it)});
-    definition->body = std::regex_replace(file->body, positional, R"(\arg$1)");
-    registry.insert(definition);
-  }
 }
 
 inline pepp::tc::ExecutableResult link_pep10_os(const pepp::Figure &os_figure,

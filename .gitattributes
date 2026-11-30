@@ -6,5 +6,8 @@
 *.ico filter=lfs diff=lfs merge=lfs -text
 *.icns filter=lfs diff=lfs merge=lfs -text
 test/riscv/*/*.elf filter=lfs diff=lfs merge=lfs -text
-test/binutils/data/**/*.a binary
-test/binutils/data/**/*.o binary
+# Test inputs and expected outputs are compared byte for byte, so line endings must not change.
+test/binutils/**/*.a binary
+test/binutils/**/*.o binary
+test/binutils/**/*.expected binary
+test/binutils/ar/*/members/** binary

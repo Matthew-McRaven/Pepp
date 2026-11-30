@@ -16,7 +16,9 @@
 
 #pragma once
 #include <CLI11.hpp>
+#include <expected>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -46,9 +48,10 @@ public:
   };
   struct RISCVOptions {};
   struct PEP10Options {
-    bool default_macros = true, os_macros = false;
-    // Define the OS's system call numbers (DECI, DECO, ...) for programs assembled without the OS.
-    bool os_symbols = false;
+    bool default_macros = true;
+    // ELF files whose .debug_macro definitions are inserted, in command-line order. A later file's definitions shadow
+    // an earlier file's.
+    std::vector<std::string> macro_files;
   };
   struct PEP9Options {};
   using ArchOptions = std::variant<RISCVOptions, PEP10Options, PEP9Options>;
@@ -57,9 +60,10 @@ public:
   void run() override;
 
 private:
-  pepp::tc::DriverConfig prepare(const RISCVOptions &);
-  pepp::tc::DriverConfig prepare(const PEP10Options &);
-  pepp::tc::DriverConfig prepare(const PEP9Options &);
+  // Returns an error message if the configuration's inputs cannot be read.
+  std::expected<pepp::tc::DriverConfig, std::string> prepare(const RISCVOptions &);
+  std::expected<pepp::tc::DriverConfig, std::string> prepare(const PEP10Options &);
+  std::expected<pepp::tc::DriverConfig, std::string> prepare(const PEP9Options &);
   Options &_opts;
   ArchOptions _arch_opts;
 };
@@ -112,13 +116,12 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->add_flag("--default-macros,!--no-default-macros", pep_opts.default_macros,
                  "Insert the default macros (Pep/10 only)")
       ->default_val(true);
-  as_clone->add_flag("--os-macros,!--no-os-macros", pep_opts.os_macros, "Insert system call macros(Pep/10 only)")
-      ->default_val(true);
-  // Off by default, since the OS defines these itself and would otherwise see them as multiply defined.
+  // One file per occurrence, so a following source file is not taken as a second ELF.
   as_clone
-      ->add_flag("--os-symbols,!--no-os-symbols", pep_opts.os_symbols,
-                 "Define the system call numbers DECI, DECO, HEXO, STRO, and SNOP (Pep/10 only)")
-      ->default_val(false);
+      ->add_option("--macros-of", pep_opts.macro_files,
+                   "Insert the macros defined in an ELF file's .debug_macro section")
+      ->option_text("<file>")
+      ->allow_extra_args(false);
 
   as_clone->callback([&]() {
     opts.symdefs.clear();

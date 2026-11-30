@@ -25,6 +25,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <variant>
 #include <vector>
 #include "core/formats/dwarf/info.hpp"
@@ -79,14 +80,33 @@ struct LineMapping {
   bool operator==(const LineMapping &) const = default;
 };
 
-// One row of the listing line program, covering [start, end): from its address to the next row of its sequence, or to
-// the sequence's end. SHN_ABS means the addresses the (start, end) addresses are absolute, otherwise they are the
-// section's sh_addr plus an offset.
-struct ListingRow {
+// One row of a line program, covering [start, end): from its address to the next row of its sequence, or to the
+// sequence's end. If section is SHN_ABS, start and end are absolute addresses. Otherwise they are the section's sh_addr
+// plus an offset.
+struct LineRow {
   u32 line = 0;
   u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   u64 start = 0, end = 0;
-  bool operator==(const ListingRow &) const = default;
+  bool operator==(const LineRow &) const = default;
+};
+
+// A row of the source line program.
+struct LineTableRow {
+  // If SHN_ABS, address is absolute. Otherwise address is this section's sh_addr plus an offset.
+  u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
+  u64 address = 0;
+  // 1-based. Not meaningful when end_sequence is set.
+  u32 line = 0;
+  // Index into LineTableUnit::files.
+  u64 file = 0;
+  bool is_stmt = false, end_sequence = false;
+};
+
+// A decoded line program unit.
+struct LineTableUnit {
+  // Entry 0 is the primary source file.
+  std::vector<std::string> files;
+  std::vector<LineTableRow> rows;
 };
 
 namespace detail {
@@ -281,7 +301,8 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
 
 namespace detail {
 // Runs every line program unit in the section `name`, calling on_row(row, section) for each row in program order.
-// `section` is the target of the sequence's relocated DW_LNE_set_address; otherwise it is SHN_ABS.
+// `section` is the target of the sequence's relocated DW_LNE_set_address; otherwise it is SHN_ABS. If on_row also
+// accepts (row, section, header, unit), it receives the unit's header and the unit's index, counting from 0.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, typename OnRow>
 std::expected<void, std::string> for_each_line_row(const pepp::bts::PackedElf<B, E> &elf, const char *name,
                                                    OnRow &&on_row) {
@@ -289,7 +310,7 @@ std::expected<void, std::string> for_each_line_row(const pepp::bts::PackedElf<B,
   const auto index = pepp::bts::find_named_section(elf, name);
   const auto data = pepp::bts::section_bytes(elf, index);
   const auto sections = pepp::bts::relocation_symbol_sections(elf, index);
-  for (size_t offset = 0; offset < data.size();) {
+  for (size_t offset = 0, unit_index = 0; offset < data.size(); ++unit_index) {
     const auto unit = pepp::bts::parse_line_program_unit<E>(data, offset, line_str);
     if (!unit) return std::unexpected(unit.error());
     const auto program_start = static_cast<u64>(unit->program.data() - data.data());
@@ -299,7 +320,10 @@ std::expected<void, std::string> for_each_line_row(const pepp::bts::PackedElf<B,
         const auto it = sections.find(program_start + *address_operand);
         if (it != sections.cend()) section = it->second;
       }
-      on_row(row, section);
+      if constexpr (std::is_invocable_v<OnRow &, const pepp::bts::DebugLineState &, u16,
+                                        const pepp::bts::LineProgramHeader &, size_t>)
+        on_row(row, section, unit->header, unit_index);
+      else on_row(row, section);
     };
     if (const auto ran = pepp::bts::run_line_program<E>(*unit, visit); !ran) return std::unexpected(ran.error());
     offset = unit->next_unit;
@@ -329,10 +353,37 @@ std::expected<std::vector<LineMapping>, std::string> read_line_mappings(const pe
   return ret;
 }
 
-// Decodes the listing line program of elf into its rows, in program order. Rows sharing an address are all kept.
+// Decodes the source line program of elf into one table per unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::vector<ListingRow>, std::string> read_listing_rows(const pepp::bts::PackedElf<B, E> &elf) {
-  std::vector<ListingRow> ret;
+std::expected<std::vector<LineTableUnit>, std::string> read_line_table(const pepp::bts::PackedElf<B, E> &elf) {
+  std::vector<LineTableUnit> ret;
+  const auto on_row = [&](const pepp::bts::DebugLineState &row, u16 section, const pepp::bts::LineProgramHeader &header,
+                          size_t unit) {
+    if (unit >= ret.size()) {
+      ret.resize(unit + 1);
+      for (const auto &file : header.files) ret.back().files.push_back(file.path);
+    }
+    auto tmp = LineTableRow{
+        .section = section,
+        .address = row.address,
+        .line = static_cast<u32>(row.line),
+        .file = row.file,
+        .is_stmt = row.is_stmt,
+        .end_sequence = row.end_sequence,
+    };
+    ret[unit].rows.push_back(std::move(tmp));
+  };
+  if (const auto read = detail::for_each_line_row(elf, debugLineSection, on_row); !read)
+    return std::unexpected(read.error());
+  return ret;
+}
+
+// Decodes the line program in elf's section called name into its rows, in program order. Rows sharing an address are
+// all kept, and only the last is non-empty.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+std::expected<std::vector<LineRow>, std::string> read_line_rows(const pepp::bts::PackedElf<B, E> &elf,
+                                                                const char *name) {
+  std::vector<LineRow> ret;
 
   bool open = false; // Whether ret.back() is in an open sequence.
   const auto on_row = [&](const pepp::bts::DebugLineState &row, u16 section) {
@@ -341,9 +392,14 @@ std::expected<std::vector<ListingRow>, std::string> read_listing_rows(const pepp
     if (open)
       ret.push_back({.line = static_cast<u32>(row.line), .section = section, .start = row.address, .end = row.address});
   };
-  const auto read = detail::for_each_line_row(elf, debugListingLineSection, on_row);
+  const auto read = detail::for_each_line_row(elf, name, on_row);
   if (!read) return std::unexpected(read.error());
   return ret;
+}
+
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+std::expected<std::vector<LineRow>, std::string> read_listing_rows(const pepp::bts::PackedElf<B, E> &elf) {
+  return read_line_rows(elf, debugListingLineSection);
 }
 
 // A macro read from .debug_macro, with the 1-based source line which defined it.

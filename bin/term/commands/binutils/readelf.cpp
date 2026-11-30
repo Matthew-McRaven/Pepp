@@ -15,205 +15,412 @@
  */
 
 #include "readelf.hpp"
-#include <elfio/elfio.hpp>
-#include <elfio/elfio_dump.hpp>
+#include <algorithm>
+#include <charconv>
 #include <iostream>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+#include "core/formats/elf/enum_names.hpp"
+#include "core/formats/elf/packed_access_note.hpp"
+#include "core/formats/elf/packed_access_relocations.hpp"
+#include "core/formats/elf/packed_access_symbol.hpp"
+#include "core/formats/elf/packed_ops.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "toolchain/pas/obj/common.hpp"
-#include "toolchain/pas/obj/trace_tags.hpp"
 
 ReadElfTask::ReadElfTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
 
 void ReadElfTask::run() {
-  using namespace Qt::StringLiterals;
-  auto elf = ELFIO::elfio{};
-  if (!elf.load(_opts.elffile)) {
+  const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
+  const auto file = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
+  if (!file) {
     qWarning() << "Failed to open elf file: " << _opts.elffile;
     return emit finished(1);
   }
-  if (_opts.file_header) fileHeader(elf);
-  if (_opts.section_headers) sectionHeaders(elf);
-  if (_opts.program_headers) programHeaders(elf);
-  if (_opts.symbols) symbols(elf);
-  if (_opts.notes) notes(elf);
-  if (_opts.relocs) relocs(elf);
-  if (_opts.debug_line) debug_line(elf);
-  if (_opts.debug_info) debug_info(elf);
-  if (!_opts.dump_strs.empty()) dump_strs(elf);
-  if (!_opts.dump_hex.empty()) dump_hex(elf);
-  return emit finished(0);
+  // Keep printing after an error, but exit non-0.
+  bool ok = true;
+  if (_opts.file_header) fileHeader(*file);
+  if (_opts.section_headers) sectionHeaders(*file);
+  if (_opts.program_headers) programHeaders(*file);
+  if (_opts.symbols) ok &= symbols(*file);
+  if (_opts.notes) ok &= notes(*file);
+  if (_opts.relocs) ok &= relocs(*file);
+  if (_opts.debug_line) ok &= debug_line(*file);
+  if (!_opts.dump_strs.empty()) ok &= dump_strs(*file);
+  if (!_opts.dump_hex.empty()) ok &= dump_hex(*file);
+  return emit finished(ok ? 0 : 1);
 }
 
-void ReadElfTask::fileHeader(ELFIO::elfio &elf) const {
-  /* Missing the following fields:
-  Start of program headers:          52 (bytes into file)
-  Start of section headers:          4896 (bytes into file)
-  Flags:                             0x0
-  Size of this header:               52 (bytes)
-  Size of program headers:           32 (bytes)
-  Number of program headers:         5
-  Size of section headers:           40 (bytes)
-  Number of section headers:         10
-  Section header string table index: 1
-*/
-  ELFIO::dump::header(std::cout, elf);
+void ReadElfTask::fileHeader(const pepp::bts::AnyInputElf &file) const {
+  // Follows the layout of GNU readelf -h, with shorter values.
+  const auto print = [](const auto &elf) {
+    const auto &h = elf->header;
+    const auto row = [](std::string_view label, const auto &value) {
+      std::cout << fmt::format("  {:<35}{}\n", fmt::format("{}:", label), value);
+    };
+    std::string magic;
+    for (const u8 byte : h.e_ident) magic += fmt::format("{:02x} ", byte);
+    std::cout << "ELF Header:\n  Magic:   " << magic << "\n";
+    row("Class", pepp::bts::to_string(h.ei_class()));
+    row("Data", pepp::bts::to_string(h.ei_data()));
+    const auto version = bits::to_underlying(h.ei_version());
+    const auto current = bits::to_underlying(pepp::bts::ElfVersion::EV_CURRENT);
+    row("Version", version == current ? "1 (current)" : std::to_string(version));
+    row("OS/ABI", pepp::bts::to_string(h.ei_osabi()));
+    row("ABI Version", int(h.ei_abiversion()));
+    row("Type", pepp::bts::to_string(pepp::bts::ElfFileType(u16(h.e_type))));
+    row("Machine", pepp::bts::to_string(pepp::bts::ElfMachineType(u16(h.e_machine))));
+    row("Version", fmt::format("0x{:x}", u32(h.e_version)));
+    row("Entry", fmt::format("0x{:x}", u64(h.e_entry)));
+    row("Start of program headers", fmt::format("{} (bytes into file)", u64(h.e_phoff)));
+    row("Start of section headers", fmt::format("{} (bytes into file)", u64(h.e_shoff)));
+    row("Flags", fmt::format("0x{:x}", u32(h.e_flags)));
+    row("Size of this header", fmt::format("{} (bytes)", u16(h.e_ehsize)));
+    row("Size of program headers", fmt::format("{} (bytes)", u16(h.e_phentsize)));
+    row("Number of program headers", u16(h.e_phnum));
+    row("Size of section headers", fmt::format("{} (bytes)", u16(h.e_shentsize)));
+    row("Number of section headers", u16(h.e_shnum));
+    row("Section header string table index", u16(h.e_shstrndx));
+  };
+  std::visit(print, file);
 }
 
-void ReadElfTask::programHeaders(ELFIO::elfio &elf) const { ELFIO::dump::segment_headers(std::cout, elf); }
-
-void ReadElfTask::sectionHeaders(ELFIO::elfio &elf) const { ELFIO::dump::section_headers(std::cout, elf); }
-
-void ReadElfTask::symbols(ELFIO::elfio &elf) const {
-  // Symbols relative to ABS and UND should use that string, not a number.
-  ELFIO::dump::symbol_tables(std::cout, elf);
+void ReadElfTask::programHeaders(const pepp::bts::AnyInputElf &file) const {
+  const auto print = [](const auto &elf) {
+    using pepp::bts::SegmentFlags, pepp::bts::SegmentType;
+    const auto &segments = elf->program_headers;
+    if (segments.empty()) {
+      std::cout << "\nThere are no program headers in this file.\n";
+      return;
+    }
+    std::cout << "\nProgram Headers:\n  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align\n";
+    for (const auto &segment : segments) {
+      const u32 flags = segment.p_flags;
+      const auto flag = [flags](SegmentFlags bit, char set) { return (flags & bits::to_underlying(bit)) ? set : ' '; };
+      std::cout << fmt::format("  {:<14.14} 0x{:06x} 0x{:08x} 0x{:08x} 0x{:05x} 0x{:05x} {}{}{} 0x{:x}\n",
+                               pepp::bts::to_string(SegmentType(u32(segment.p_type))), u64(segment.p_offset),
+                               u64(segment.p_vaddr), u64(segment.p_paddr), u64(segment.p_filesz),
+                               u64(segment.p_memsz), flag(SegmentFlags::PF_R, 'R'), flag(SegmentFlags::PF_W, 'W'),
+                               flag(SegmentFlags::PF_X, 'E'), u64(segment.p_align));
+    }
+    std::cout << "\n Section to Segment mapping:\n  Segment Sections...\n";
+    for (size_t it = 0; it < segments.size(); ++it) {
+      std::string names;
+      for (u16 section = 1; section < elf->section_headers.size(); ++section)
+        if (pepp::bts::section_in_segment(elf->section_headers[section], segments[it]))
+          names += fmt::format("{} ", pepp::bts::section_name(*elf, section));
+      std::cout << fmt::format("   {:02}     {}\n", it, names);
+    }
+  };
+  std::visit(print, file);
 }
 
-void ReadElfTask::notes(ELFIO::elfio &elf) const { ELFIO::dump::notes(std::cout, elf); }
+void ReadElfTask::sectionHeaders(const pepp::bts::AnyInputElf &file) const {
+  const auto print = [](const auto &elf) {
+    using pepp::bts::ElfMachineType, pepp::bts::SectionFlags, pepp::bts::SectionTypes;
+    const auto machine = ElfMachineType(u16(elf->header.e_machine));
+    const auto count = elf->section_headers.size();
+    std::vector<std::string> types(count);
+    // Start with default widths, growing the variable-sized columns as needed rather than truncating.
+    size_t name_width = 17, type_width = 15;
+    for (u16 it = 0; it < count; ++it) {
+      types[it] = pepp::bts::to_string(SectionTypes(u32(elf->section_headers[it].sh_type)), machine);
+      name_width = std::max(name_width, pepp::bts::section_name(*elf, it).size());
+      type_width = std::max(type_width, types[it].size());
+    }
+    std::cout << fmt::format("\nSection Headers:\n  [Nr] {:<{}} {:<{}} Addr     Off    Size   ES Flg Lk Inf Al\n",
+                             "Name", name_width, "Type", type_width);
+    for (u16 it = 0; it < count; ++it) {
+      const auto &section = elf->section_headers[it];
+      const auto flags = pepp::bts::section_flags_string(SectionFlags(u64(section.sh_flags)));
+      std::cout << fmt::format("  [{:>2}] {:<{}} {:<{}} {:08x} {:06x} {:06x} {:02x} {:>3} {:>2} {:>3} {:>2}\n", it,
+                               pepp::bts::section_name(*elf, it), name_width, types[it], type_width,
+                               u64(section.sh_addr), u64(section.sh_offset), u64(section.sh_size),
+                               u64(section.sh_entsize), flags, u32(section.sh_link), u32(section.sh_info),
+                               u64(section.sh_addralign));
+    }
+    std::cout << "Key to Flags:\n"
+                 "  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),\n"
+                 "  L (link order), O (extra OS processing required), G (group), T (TLS),\n"
+                 "  C (compressed), x (unknown), o (OS specific), E (exclude),\n"
+                 "  R (retain), D (mbind), p (processor specific)\n";
+  };
+  std::visit(print, file);
+}
 
-void ReadElfTask::relocs(ELFIO::elfio &elf) const {
-  using namespace Qt::StringLiterals;
-  for (const auto &sec : elf.sections) {
-    // Only process relocation sections. sh_info is not guaranteed to be valid, so we need to ensure it is both in range
-    // and points to a symbol table.
-    if (sec->get_type() != ELFIO::SHT_REL && sec->get_type() != ELFIO::SHT_RELA) continue;
-    else if (sec->get_link() > elf.sections.size()) {
-      std::cout << fmt::format("Relocation section '{}' has invalid sh_link {}", sec->get_name(), sec->get_link())
-                << std::endl;
+namespace {
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_one_symbol_table(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+  if (index >= elf.section_headers.size()) {
+    std::cerr << "Invalid section index for symbol table: " << index << std::endl;
+    return false;
+  }
+  const pepp::bts::PackedSymbolReader<B, E> reader(elf, index);
+  const auto count = reader.symbol_count();
+  std::cout << fmt::format("\nSymbol table '{}' contains {} {}:\n", pepp::bts::section_name(elf, index), count,
+                           count == 1 ? "entry" : "entries");
+  std::cout << "   Num:    Value  Size Type    Bind   Vis      Ndx Name\n";
+  for (u32 it = 0; it < count; ++it) {
+    const auto symbol = reader.get_symbol(it);
+    const auto name = reader.get_symbol_name(it);
+    std::cout << fmt::format("{:>6}: {:08x} {:>5} {:<7} {:<6} {:<7} {:>4} {}\n", it, u64(symbol.st_value),
+                             u64(symbol.st_size), pepp::bts::to_string(symbol.st_type()),
+                             pepp::bts::to_string(symbol.st_bind()), pepp::bts::to_string(symbol.st_visibility()),
+                             pepp::bts::section_index_string(symbol.st_shndx),
+                             std::string_view(name.data(), name.size()));
+  }
+  return true;
+}
+// Print every SHT_SYMTAB and SHT_DYNSYM.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_symbol_tables(const pepp::bts::PackedElf<B, E> &elf) {
+  using pepp::bts::SectionTypes;
+  bool ok = true;
+  for (u16 index = 1; index < elf.section_headers.size(); ++index)
+    if (const auto type = SectionTypes(u32(elf.section_headers[index].sh_type));
+        type == SectionTypes::SHT_SYMTAB || type == SectionTypes::SHT_DYNSYM)
+      ok &= print_one_symbol_table(elf, index);
+  return ok;
+}
+} // namespace
+
+bool ReadElfTask::symbols(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_symbol_tables(*elf); }, file);
+}
+
+namespace {
+// Description bytes are never decoded.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_one_note(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+  if (index >= elf.section_headers.size()) {
+    std::cerr << "Invalid section index for note: " << index << std::endl;
+    return false;
+  }
+  const pepp::bts::PackedNoteReader<B, E> reader(elf, index);
+  std::cout << "\nDisplaying notes found in: " << pepp::bts::section_name(elf, index)
+            << "\n  Owner                Data size \tDescription\n";
+  for (const auto &note : reader) {
+    // n_namesz counts the owner's terminating NUL.
+    auto owner = std::string_view(note.name.data(), note.name.size());
+    while (!owner.empty() && owner.back() == '\0') owner.remove_suffix(1);
+    std::cout << fmt::format("  {:<20} 0x{:08x}\t{}\n", owner, note.descsz,
+                             pepp::bts::note_type_string(owner, note.type));
+    if (note.desc.empty()) continue;
+    std::cout << "   description data: ";
+    for (const char byte : note.desc) std::cout << fmt::format("{:02x} ", u8(byte));
+    std::cout << "\n";
+  }
+  return true;
+}
+
+// Print every SHT_NOTE section.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> bool print_notes(const pepp::bts::PackedElf<B, E> &elf) {
+  bool ok = true;
+  for (u16 index = 1; index < elf.section_headers.size(); ++index)
+    if (u32(elf.section_headers[index].sh_type) == (u32)pepp::bts::SectionTypes::SHT_NOTE)
+      ok &= print_one_note(elf, index);
+  return ok;
+}
+} // namespace
+
+bool ReadElfTask::notes(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_notes(*elf); }, file);
+}
+
+namespace {
+// Print the columns shared by REL and RELA entries, up to the symbol name. Returns false if the entry has no symbol,
+// in which case GNU leaves the value and name columns blank.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, class Entry>
+bool print_relocation_prefix(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
+                             pepp::bts::ElfMachineType machine, const Entry &entry) {
+  const auto type_name = pepp::bts::relocation_type_string(u32(entry.r_type()), machine);
+  std::cout << fmt::format("{:08x}  {:08x} {:<17.17}", u64(entry.r_offset), u64(entry.r_info), type_name);
+  const u32 index = entry.r_sym();
+  if (index == 0) return false;
+  const auto symbol = symbols.get_symbol(index);
+  const auto raw = symbols.get_symbol_name(index);
+  auto name = std::string(raw.data(), raw.size());
+  // Section symbols usually have no name, but show the name of the section for convenience.
+  if (name.empty() && symbol.st_type() == pepp::bts::SymbolType::STT_SECTION)
+    name = pepp::bts::section_name(elf, symbol.st_shndx);
+  std::cout << fmt::format(" {:08x}   {}", u64(symbol.st_value), name);
+  return true;
+}
+
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_rel(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
+               pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRel<B, E> &entry) {
+  print_relocation_prefix(elf, symbols, machine, entry);
+  std::cout << "\n";
+}
+
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_rela(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
+                pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRelA<B, E> &entry) {
+  const i64 addend = entry.r_addend;
+  // Negating INT64_MIN overflows, so take the magnitude unsigned.
+  const u64 magnitude = addend < 0 ? 0 - u64(addend) : u64(addend);
+  if (print_relocation_prefix(elf, symbols, machine, entry))
+    std::cout << fmt::format(" {} {:x}\n", addend < 0 ? '-' : '+', magnitude);
+  else std::cout << fmt::format("{}{:x}\n", std::string(12, ' '), addend);
+}
+
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+  using pepp::bts::SectionTypes;
+  if (index >= elf.section_headers.size()) {
+    std::cerr << "Invalid section index for relocations: " << index << std::endl;
+    return false;
+  }
+  const auto machine = pepp::bts::ElfMachineType(u16(elf.header.e_machine));
+  const auto &header = elf.section_headers[index];
+  const auto name = pepp::bts::section_name(elf, index);
+  // The readers throw on a bad sh_link, so reject it here.
+  const u32 link = header.sh_link;
+  const auto link_type = link < elf.section_headers.size() ? SectionTypes(u32(elf.section_headers[link].sh_type))
+                                                            : SectionTypes::SHT_NULL;
+  if (link_type != SectionTypes::SHT_SYMTAB && link_type != SectionTypes::SHT_DYNSYM) {
+    std::cerr << fmt::format("Relocation section '{}' has sh_link {}, which is not a symbol table\n", name, link);
+    return false;
+  }
+  const bool rela = SectionTypes(u32(header.sh_type)) == SectionTypes::SHT_RELA;
+  const u64 entry_size = rela ? sizeof(pepp::bts::PackedElfRelA<B, E>) : sizeof(pepp::bts::PackedElfRel<B, E>);
+  if (u64(header.sh_entsize) != entry_size) {
+    std::cerr << fmt::format("Section '{}' has an invalid sh_entsize of {:#x}\n", name, u64(header.sh_entsize));
+    return false;
+  }
+  const pepp::bts::PackedRelocationReader<B, E> relocations(elf, index);
+  const pepp::bts::PackedSymbolReader<B, E> symbols(elf, link);
+  const auto count = relocations.relocation_count();
+  std::cout << fmt::format("\nRelocation section '{}' at offset {:#x} contains {} {}:\n", name,
+                           u64(header.sh_offset), count, count == 1 ? "entry" : "entries");
+  std::cout << (rela ? " Offset     Info    Type            Sym.Value  Sym. Name + Addend\n"
+                     : " Offset     Info    Type            Sym.Value  Sym. Name\n");
+  // REL and RELA entries differ in size, so each must be read as its own kind.
+  for (u32 it = 0; it < count; ++it)
+    if (rela) print_rela(elf, symbols, machine, relocations.get_rela(it));
+    else print_rel(elf, symbols, machine, relocations.get_rel(it));
+  return true;
+}
+
+// Print every SHT_REL and SHT_RELA section in the layout of GNU readelf -r.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_relocations(const pepp::bts::PackedElf<B, E> &elf) {
+  using pepp::bts::SectionTypes;
+  bool ok = true;
+  for (u16 index = 1; index < elf.section_headers.size(); ++index)
+    if (const auto type = SectionTypes(u32(elf.section_headers[index].sh_type));
+        type == SectionTypes::SHT_REL || type == SectionTypes::SHT_RELA)
+      ok &= print_one_relocation_section(elf, index);
+  return ok;
+}
+} // namespace
+
+bool ReadElfTask::relocs(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_relocations(*elf); }, file);
+}
+
+namespace {
+// Print the source line program in the layout of GNU readelf -wL, without its View column. In an ET_REL, addresses are
+// section offsets, so a Section column follows.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
+  const auto units = pepp::tc::read_line_table(elf);
+  if (!units) {
+    std::cerr << "Failed to read line table: " << units.error() << std::endl;
+    return false;
+  } else if (units->empty()) return true;
+  const auto absolute = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
+  std::cout << "Contents of the .debug_line section:\n";
+  for (const auto &unit : *units) {
+    const auto file = [&](u64 index) -> std::string_view {
+      return index < unit.files.size() ? std::string_view(unit.files[index]) : "<unknown>";
+    };
+    const bool sections = std::ranges::any_of(unit.rows, [&](const auto &row) { return row.section != absolute; });
+    // Fit the longest name instead of padding to GNU's 32 characters.
+    size_t name_width = std::string_view("File name").size();
+    for (const auto &row : unit.rows) name_width = std::max(name_width, file(row.file).size());
+    const auto print = [&](std::string_view name, std::string_view line, std::string_view address,
+                           std::string_view stmt, std::string_view section) {
+      auto text = fmt::format("{:<{}}  {:>11}{:>20}{:>8}", name, name_width, line, address, stmt);
+      if (sections) text += fmt::format("  {}", section);
+      while (!text.empty() && text.back() == ' ') text.pop_back();
+      std::cout << text << "\n";
+    };
+    std::cout << fmt::format("\nCU: {}:\n", file(0));
+    print("File name", "Line number", "Starting address", "Stmt", "Section");
+    for (const auto &row : unit.rows) {
+      const auto address = fmt::format("{:#x}", row.address);
+      const auto line = row.end_sequence ? std::string("-") : std::to_string(row.line);
+      const auto section = row.section == absolute ? std::string_view() : pepp::bts::section_name(elf, row.section);
+      print(file(row.file), line, address, row.is_stmt && !row.end_sequence ? "x" : "", section);
+    }
+  }
+  return true;
+}
+} // namespace
+
+bool ReadElfTask::debug_line(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_line_table(*elf); }, file);
+}
+
+namespace {
+// Items contains strings that are either section indices or names.
+// Call dump(name, bytes) for each section matching one of those strings
+template <class Elf, class Dump>
+bool for_selected_sections(const Elf &elf, const std::vector<std::string> &selected, Dump dump) {
+  const auto count = elf.section_headers.size();
+  bool ok = true;
+  for (const auto &item : selected) {
+    size_t index = 0;
+    const auto [end, ec] = std::from_chars(item.data(), item.data() + item.size(), index);
+    if (ec != std::errc{} || end != item.data() + item.size()) {
+      bool found = false;
+      for (u16 it = 1; it < count; ++it) {
+        if (pepp::bts::section_name(elf, it) != item) continue;
+        dump(item, pepp::bts::section_bytes(elf, it));
+        found = true;
+      }
+      if (!found) std::cerr << "Section '" << item << "' was not dumped because it does not exist" << std::endl;
+      ok &= found;
+    } else if (index == 0 || index >= count) {
+      std::cerr << "No such section index: " << index << std::endl;
+      ok = false;
+    } else dump(pepp::bts::section_name(elf, index), pepp::bts::section_bytes(elf, u16(index)));
+  }
+  return ok;
+}
+
+// Print each NUL-terminated string in data with its offset.
+void dump_strings_helper(std::string_view name, bits::span<const u8> data) {
+  if (data.empty()) {
+    std::cerr << "Section '" << name << "' has no data to dump." << std::endl;
+    return;
+  }
+  std::cout << "\nString dump of section '" << name << "':\n";
+  bool found = false;
+  for (size_t it = 0; it < data.size();) {
+    if (data[it] == 0) {
+      ++it;
       continue;
     }
-    auto sec_symtab = elf.sections[sec->get_link()];
-    if (sec_symtab->get_type() != ELFIO::SHT_SYMTAB) {
-      std::cout << fmt::format("Relocation section '{}' sh_link {} does not point to symbol table", sec->get_name(),
-                               sec->get_link())
-                << std::endl;
-      continue;
-    }
-
-    auto sym_acc = ELFIO::symbol_section_accessor(elf, sec_symtab);
-    auto rel_acc = ELFIO::relocation_section_accessor(elf, sec.get());
-    std::cout << fmt::format("Relocation section '{}' at offset 0x{:x} contains {} {}", sec->get_name(),
-                             sec->get_offset(), rel_acc.get_entries_num(),
-                             rel_acc.get_entries_num() == 1 ? "entry" : "entries")
-              << std::endl;
-
-    if (sec->get_type() == ELFIO::SHT_REL)
-      std::cout << fmt::format("{:^8} {:^8} {:^16} {:^8} {}", "Offset", "Info", "Type", "Sym.Value", "Sym.Name")
-                << std::endl;
-    else
-      std::cout << fmt::format("{:^8} {:^8} {:^16} {:^8} {:^8} {} ", "Offset", "Info", "Type", "Addend", "Sym.Value",
-                               "Sym.Name")
-                << std::endl;
-
-    // So many unused temporaries, but that's the API for ELFIO.
-    for (int rel_idx = 0; rel_idx < rel_acc.get_entries_num(); rel_idx++) {
-      ELFIO::Elf64_Addr rel_offset;
-      ELFIO::Elf_Word rel_symbol;
-      unsigned rel_type;
-      ELFIO::Elf_Sxword rel_addened;
-      if (!rel_acc.get_entry(rel_idx, rel_offset, rel_symbol, rel_type, rel_addened)) {
-        std::cout << fmt::format("Invalid entry at index {}", rel_idx);
-        continue;
-      }
-      auto rel_info =
-          (((rel_symbol) << 8) + (unsigned char)(rel_type)); // Recompute r_info according to Fig 1-22 of ELF spec
-
-      std::string sym_name;
-      ELFIO::Elf64_Addr sym_value;
-      ELFIO::Elf_Xword sym_size;
-      unsigned char sym_bind, sym_type, sym_other;
-      ELFIO::Elf_Half section_index;
-      // Do not skip printing on invalid symbol, but warn user that they might want to inspect r_info.
-      if (!sym_acc.get_symbol((ELFIO::Elf_Xword)rel_symbol, sym_name, sym_value, sym_size, sym_bind, sym_type,
-                              section_index, sym_other)) {
-        std::cout << fmt::format("Invalid symbol, check info") << std::endl;
-        sym_name = "", sym_value = 0;
-      }
-
-      // TODO: attempt to decode rel_type to a string based on the architecture.
-      if (sec->get_type() == ELFIO::SHT_REL)
-        std::cout << fmt::format("{:08x} {:08x} {:^16} {:08x}  {}", rel_offset, rel_info, rel_type, sym_value, sym_name)
-                  << std::endl;
-      else
-        std::cout << fmt::format("{:08x} {:08x} {:^16} {:08x} {:08x}  {}", rel_offset, rel_info, rel_type, rel_addened,
-                                 sym_value, sym_name)
-                  << std::endl;
-    }
-    std::cout << std::endl;
+    const auto start = it;
+    while (it < data.size() && data[it] != 0) ++it;
+    std::cout << fmt::format("  [{:>6x}]  {}\n", start,
+                             std::string_view(reinterpret_cast<const char *>(data.data()) + start, it - start));
+    found = true;
   }
-}
-
-void ReadElfTask::debug_line(ELFIO::elfio &elf) const {
-  static const int columns = 8;
-  using namespace Qt::StringLiterals;
-  auto sec = pas::obj::common::detail::getLineMappingSection(elf);
-  if (sec == nullptr) return;
-  std::cout << "Line mapping section (" << sec->get_name() << ")" << std::endl;
-  auto linemaps = pas::obj::common::getLineMappings(elf);
-  std::sort(linemaps.begin(), linemaps.end());
-  int ctr = 0;
-  std::cout << "  ";
-  for (const auto &map : linemaps) {
-    std::cout << ((std::string)map);
-    if (ctr++ % columns == columns - 1) std::cout << std::endl << "  ";
-    else std::cout << " ";
-  }
-  if (ctr % columns != 0) std::cout << std::endl;
+  if (!found) std::cout << "  No strings found in this section.\n";
   std::cout << std::endl;
 }
+} // namespace
 
-void ReadElfTask::debug_info(ELFIO::elfio &elf) const {
-  auto sec = pas::obj::common::detail::getTraceSection(elf);
-  if (sec == nullptr) return;
-  std::cout << "Debug info section (" << sec->get_name() << ")" << std::endl;
-  auto info = pas::obj::common::readDebugCommands(elf);
-  for (const auto &[addr, frame] : std::as_const(info.commands).asKeyValueRange()) {
-    std::cout << fmt::format("  {:04x}: {}\n", addr, QString(frame).toStdString());
-  }
-  std::cout << std::endl << std::endl;
-}
-using Elf_Xword = ELFIO::Elf_Xword;
-void print_one(Elf_Xword idx, std::string_view sv) { std::cout << fmt::format("  [{:04x}] {}\n", idx, sv); }
-void dump_strings(const ELFIO::section *sec) {
-  using namespace Qt::StringLiterals;
-  std::cout << "String dump of section (" << sec->get_name() << ")" << std::endl;
-  const char *data = sec->get_data();
-  if (data == nullptr) return;
-  auto size = sec->get_size();
-  std::optional<int> start_idx = std::nullopt;
-
-  // TODO: probably should handle non-printable characters too.
-  for (Elf_Xword i = 0; i < size; ++i) {
-    if (data[i] == '\0') {
-      if (start_idx && i > start_idx) {
-        std::string_view sv(data + *start_idx, i - *start_idx);
-        print_one(*start_idx, sv);
-      }
-      start_idx = std::nullopt;
-    } else {
-      if (!start_idx) start_idx = i;
-    }
-  }
-  if (start_idx && size > *start_idx) {
-    std::string_view sv(data + *start_idx, size - *start_idx);
-    print_one(*start_idx, sv);
-  }
-  std::cout << std::endl;
-}
-
-void ReadElfTask::dump_strs(ELFIO::elfio &elf) const {
-  bool okay = false;
-  for (const auto &item : _opts.dump_strs) {
-    auto sec_idx = QString::fromStdString(item).toUInt(&okay);
-    if (okay) {
-      if (sec_idx > 0 && sec_idx < elf.sections.size()) dump_strings(elf.sections[sec_idx]);
-      else std::cerr << "No such section index: " << sec_idx << std::endl;
-    } else {
-      for (const auto &sec : std::as_const(elf.sections)) {
-        if (sec->get_name() == item) dump_strings(sec.get());
-      }
-    }
-  }
+bool ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([&](const auto &elf) { return for_selected_sections(*elf, _opts.dump_strs, dump_strings_helper); },
+                    file);
 }
 
 // Must also update format placeholder(s) below
@@ -235,29 +442,13 @@ size_t print_one_hex_row(bits::span<const quint8> data, size_t offset) {
   return n;
 }
 
-void dump_hex_helper(const ELFIO::section *sec) {
-  using namespace Qt::StringLiterals;
-  std::cout << "Hex dump of section (" << sec->get_name() << ")" << std::endl;
-  const char *data = sec->get_data();
-  auto size = sec->get_size();
-  if (data == nullptr) return;
-
-  auto span = bits::span<const quint8>{reinterpret_cast<const quint8 *>(data), (size_t)size};
-  for (int it = 0; it < size; it += hex_bytes_per_row) span = span.subspan(print_one_hex_row(span, it));
+void dump_hex_helper(std::string_view name, bits::span<const u8> data) {
+  std::cout << "Hex dump of section (" << name << ")" << std::endl;
+  for (size_t it = 0; it < data.size(); it += hex_bytes_per_row) print_one_hex_row(data.subspan(it), it);
   std::cout << std::endl;
 }
 
-void ReadElfTask::dump_hex(ELFIO::elfio &elf) const {
-  bool okay = false;
-  for (const auto &item : _opts.dump_hex) {
-    auto sec_idx = QString::fromStdString(item).toUInt(&okay);
-    if (okay) {
-      if (sec_idx > 0 && sec_idx < elf.sections.size()) dump_hex_helper(elf.sections[sec_idx]);
-      else std::cerr << "No such section index: " << sec_idx << std::endl;
-    } else {
-      for (const auto &sec : std::as_const(elf.sections)) {
-        if (sec->get_name() == item) dump_hex_helper(sec.get());
-      }
-    }
-  }
+bool ReadElfTask::dump_hex(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([&](const auto &elf) { return for_selected_sections(*elf, _opts.dump_hex, dump_hex_helper); },
+                    file);
 }

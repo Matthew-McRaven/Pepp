@@ -87,13 +87,17 @@ u32 PackedRelocationAccessor<B, E, Const>::relocation_count() const noexcept {
 template <ElfBits B, ElfEndian E, bool Const>
 PackedElfRel<B, E> PackedRelocationAccessor<B, E, Const>::get_rel(u32 index) const noexcept {
   if (index >= relocation_count()) return PackedElfRel<B, E>{};
-  return *reloc->template get<PackedElfRel<B, E>>(index);
+  // relocation_count() depends on sh_size and sh_entsize, which may overrun the actual data size.
+  const auto *entry = reloc->template get<PackedElfRel<B, E>>(index);
+  return entry ? *entry : PackedElfRel<B, E>{};
 }
 
 template <ElfBits B, ElfEndian E, bool Const>
 PackedElfRelA<B, E> PackedRelocationAccessor<B, E, Const>::get_rela(u32 index) const noexcept {
   if (index >= relocation_count()) return PackedElfRelA<B, E>{};
-  return *reloc->template get<PackedElfRelA<B, E>>(index);
+  // relocation_count() depends on sh_size and sh_entsize, which may overrun the actual data size.
+  const auto *entry = reloc->template get<PackedElfRelA<B, E>>(index);
+  return entry ? *entry : PackedElfRelA<B, E>{};
 }
 
 template <ElfBits B, ElfEndian E, bool Const>

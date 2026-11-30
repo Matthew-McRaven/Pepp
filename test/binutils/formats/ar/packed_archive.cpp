@@ -22,7 +22,6 @@
 #include <fstream>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -320,20 +319,6 @@ TEST_CASE("PackedGrowableArchive outputs", "[scope:core][scope:core.formats][kin
     }
     return ret;
   };
-  // Rebuilds data/regular.a from its members
-  SECTION("Bytewise identical to GNU ar output") {
-    for (const bool thin : {false, true}) {
-      INFO("thin: " << thin);
-      auto archive = build(thin);
-      const auto expected = reference(thin ? "thin.a" : "regular.a");
-      const auto bytes = archive_bytes(archive);
-      REQUIRE(bytes.has_value());
-      CHECK(bits::as_string_view(*bytes) == expected);
-      std::ostringstream out;
-      REQUIRE(write_archive(archive, out).has_value());
-      CHECK(out.str() == expected);
-    }
-  }
   SECTION("Serialization round-trips") {
     auto archive = build(true);
     const auto input = to_input_archive(archive);
@@ -344,16 +329,6 @@ TEST_CASE("PackedGrowableArchive outputs", "[scope:core][scope:core.formats][kin
     CHECK(symbols_of(*input, read) == gnu_symbols);
   }
 
-  SECTION("Serialize empty archives") {
-    for (const bool thin : {false, true}) {
-      INFO("thin: " << thin);
-      PackedGrowableArchive archive(thin);
-      const auto bytes = archive_bytes(archive);
-      REQUIRE(bytes.has_value());
-      CHECK(bits::as_string_view(*bytes) ==
-            (thin ? PackedInputArchive::THIN_MAGIC : PackedInputArchive::REGULAR_MAGIC));
-    }
-  }
   SECTION("Reject unstorable members") {
     const auto data = std::make_shared<BlockStorage>(std::vector<char>{'x', 'y'});
     // The second member's header follows the first member's header and 2 bytes of data.

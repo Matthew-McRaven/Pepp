@@ -154,8 +154,14 @@ PackedInputElfFile<B, E>::PackedInputElfFile(std::shared_ptr<const AElfSource> s
   if (!this->header.has_valid_magic()) throw std::runtime_error("File is not an ELF file");
   else if (this->header.ei_class() != elf_class || this->header.ei_data() != elf_data)
     throw std::runtime_error("ELF file has the wrong class or byte order");
+  // The tables are copied into vectors of our header structs, so their entries must be exactly that size.
+  if (this->header.e_shnum != 0 && this->header.e_shentsize != sizeof(typename PackedElf<B, E>::Shdr))
+    throw std::runtime_error("e_shentsize does not match the ELF class");
+  if (this->header.e_phnum != 0 && this->header.e_phentsize != sizeof(typename PackedElf<B, E>::Phdr))
+    throw std::runtime_error("e_phentsize does not match the ELF class");
   // Determine base address of section header table and eagerly copy into our shdr vector.
-  word<B> shdr_start = this->header.e_shoff, shdr_size = this->header.e_shentsize * this->header.e_shnum;
+  const u64 shdr_start = this->header.e_shoff;
+  const u64 shdr_size = u64(sizeof(typename PackedElf<B, E>::Shdr)) * u16(this->header.e_shnum);
   if (shdr_size > 0) {
     auto shdr_slice = _source->slice(shdr_start, shdr_size);
     auto shdr_data = shdr_slice->get(0, shdr_slice->size());
@@ -165,7 +171,8 @@ PackedInputElfFile<B, E>::PackedInputElfFile(std::shared_ptr<const AElfSource> s
     std::memcpy(shdr_dest.data(), shdr_data.data(), shdr_dest.size());
   }
   // Determine base address of program header table and eagerly copy into our phdr vector.
-  word<B> phdr_start = this->header.e_phoff, phdr_size = this->header.e_phentsize * this->header.e_phnum;
+  const u64 phdr_start = this->header.e_phoff;
+  const u64 phdr_size = u64(sizeof(typename PackedElf<B, E>::Phdr)) * u16(this->header.e_phnum);
   if (phdr_size > 0) {
     auto phdr_slice = _source->slice(phdr_start, phdr_size);
     auto phdr_data = phdr_slice->get(0, phdr_slice->size());

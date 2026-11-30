@@ -18,10 +18,7 @@
 #include <CLI11.hpp>
 #include "../../shared.hpp"
 #include "../../task.hpp"
-
-namespace ELFIO {
-class elfio;
-}
+#include "core/formats/elf/packed_io.hpp"
 
 class ReadElfTask : public Task {
 public:
@@ -33,7 +30,6 @@ public:
     bool notes = false;
     bool relocs = false;
     bool debug_line = false;
-    bool debug_info = false;
     std::string elffile;
     std::vector<std::string> dump_strs;
     std::vector<std::string> dump_hex;
@@ -42,16 +38,15 @@ public:
   void run() override;
 
 private:
-  void fileHeader(ELFIO::elfio &) const;
-  void programHeaders(ELFIO::elfio &) const;
-  void sectionHeaders(ELFIO::elfio &) const;
-  void symbols(ELFIO::elfio &) const;
-  void notes(ELFIO::elfio &) const;
-  void relocs(ELFIO::elfio &) const;
-  void debug_line(ELFIO::elfio &) const;
-  void debug_info(ELFIO::elfio &) const;
-  void dump_strs(ELFIO::elfio &) const;
-  void dump_hex(ELFIO::elfio &) const;
+  void fileHeader(const pepp::bts::AnyInputElf &) const;
+  void programHeaders(const pepp::bts::AnyInputElf &) const;
+  void sectionHeaders(const pepp::bts::AnyInputElf &) const;
+  bool symbols(const pepp::bts::AnyInputElf &) const;
+  bool notes(const pepp::bts::AnyInputElf &) const;
+  bool relocs(const pepp::bts::AnyInputElf &) const;
+  bool debug_line(const pepp::bts::AnyInputElf &) const;
+  bool dump_strs(const pepp::bts::AnyInputElf &) const;
+  bool dump_hex(const pepp::bts::AnyInputElf &) const;
   Options &_opts;
 };
 
@@ -77,10 +72,8 @@ request multiple hex dumps.");
   static auto symbols = readelf->add_flag("-s,--symbols", opts.symbols, "Display the symbol tables.");
   static auto notes = readelf->add_flag("-n,--notes", opts.notes, "Display the notes.");
   static auto relocs = readelf->add_flag("-r,--relocs", opts.relocs, "Display the relocations.");
-  // -wli would be the standard GNU options, but I don't want to figure out how to parse those right now.
-  // For full compatibility, we would need to support these options as -wl, -wi, and -wli.
+  // GNU uses -wl, which CLI11 would parse as -w -l.
   static auto debug_line = readelf->add_flag("--wl", opts.debug_line, "Display debugger line numbers.");
-  static auto debug_info = readelf->add_flag("--wi", opts.debug_info, "Display debugger trace info.");
   static auto headers =
       readelf->add_flag("-e,--headers", "Display all the headers in the file.  Equivalent to -h -l -S");
   static auto all = readelf->add_flag("-a,--all", "Equivalent to specifying --file-header, --program-headers,\

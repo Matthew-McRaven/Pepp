@@ -86,6 +86,20 @@ TEST_CASE("Serialize a growable ELF", "[scope:elf][kind:unit][arch:*]") {
     std::ofstream(junk, std::ios::binary) << "Gibberish not matching ELF magic";
     CHECK_THROWS_AS(open_input_elf(junk), std::runtime_error);
   }
+  SECTION("Reject header tables whose entry size does not match the ELF class") {
+    // Patch one little-endian u16 header field. Offsets are per ELF TIS Figure 1-3.
+    const auto patched = [&](size_t offset, u16 value) {
+      std::vector<char> bytes(expected.begin(), expected.end());
+      // Room for the oversized table, so the loader cannot fail for lack of bytes.
+      bytes.resize(bytes.size() + 1000 * 16, 0);
+      bytes[offset] = char(value & 0xFF), bytes[offset + 1] = char(value >> 8);
+      return try_open_input_elf(std::make_shared<BufferSource>(std::move(bytes)));
+    };
+    // e_shentsize and e_phentsize. 1000 bytes per entry would overflow the vectors sized by e_shnum and e_phnum.
+    CHECK_FALSE(patched(46, 1000).has_value());
+    CHECK_FALSE(patched(42, 1000).has_value());
+    CHECK(patched(46, sizeof(PackedElfShdrLE32)).has_value());
+  }
   SECTION("Result can be used in an InputElfGroup") {
     auto any = to_input_group(to_input_elf(elf, &constraints));
     const auto &group = *std::get<std::unique_ptr<PackedInputElfGroupLE32>>(any);
