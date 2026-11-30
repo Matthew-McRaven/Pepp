@@ -269,3 +269,8 @@ Changed,,0.16.3,1167,"Support %hi, %lo, %pcrel_hi, and %pcrel_lo assembler modif
 Changed,,0.16.3,1098,"Support inline macro definitions and expansions in RISC-V assembly language"
 Added,,0.16.4,1179,"Add subcommand to terminal application to read and write GNU `ar` archives"
 Changed,Major,0.16.4,1183,"Synchronize CS6E figures between the texbook and the help system"
+Changed,,0.16.5,1192,"Avoid CTD when writing linker outputs to a file which is also an input"
+Added,,0.16.5,1194,"Handle additional non-CALL relocation types in RISC-V assembler & linker"
+Added,,0.16.5,1195,"Handle additional CALL relocation types in RISC-V assembler & linker"
+Changed,Major,0.16.5,1198,"Add support for linking user program and operating system using command-line assembler"
+Changed,Major,0.16.5,1202,"Switch over most terminal subcommands to the new assembler and linker"
