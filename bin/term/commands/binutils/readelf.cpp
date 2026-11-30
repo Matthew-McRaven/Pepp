@@ -15,10 +15,10 @@
  */
 
 #include "readelf.hpp"
-#include <elfio/elfio.hpp>
 #include <algorithm>
 #include <charconv>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -27,10 +27,9 @@
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "toolchain/pas/obj/common.hpp"
-#include "toolchain/pas/obj/trace_tags.hpp"
 
 ReadElfTask::ReadElfTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
 
@@ -38,9 +37,7 @@ void ReadElfTask::run() {
   using namespace Qt::StringLiterals;
   const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
   const auto file = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
-  // TODO: remove once every option reads file.
-  auto elf = ELFIO::elfio{};
-  if (!file || !elf.load(_opts.elffile)) {
+  if (!file) {
     qWarning() << "Failed to open elf file: " << _opts.elffile;
     return emit finished(1);
   }
@@ -50,8 +47,7 @@ void ReadElfTask::run() {
   if (_opts.symbols) symbols(*file);
   if (_opts.notes) notes(*file);
   if (_opts.relocs) relocs(*file);
-  if (_opts.debug_line) debug_line(elf);
-  if (_opts.debug_info) debug_info(elf);
+  if (_opts.debug_line) debug_line(*file);
   if (!_opts.dump_strs.empty()) dump_strs(*file);
   if (!_opts.dump_hex.empty()) dump_hex(*file);
   return emit finished(0);
@@ -311,35 +307,49 @@ void ReadElfTask::relocs(const pepp::bts::AnyInputElf &file) const {
   std::visit([](const auto &elf) { print_relocations(*elf); }, file);
 }
 
-void ReadElfTask::debug_line(ELFIO::elfio &elf) const {
-  static const int columns = 8;
-  using namespace Qt::StringLiterals;
-  auto sec = pas::obj::common::detail::getLineMappingSection(elf);
-  if (sec == nullptr) return;
-  std::cout << "Line mapping section (" << sec->get_name() << ")" << std::endl;
-  auto linemaps = pas::obj::common::getLineMappings(elf);
-  std::sort(linemaps.begin(), linemaps.end());
-  int ctr = 0;
-  std::cout << "  ";
-  for (const auto &map : linemaps) {
-    std::cout << ((std::string)map);
-    if (ctr++ % columns == columns - 1) std::cout << std::endl << "  ";
-    else std::cout << " ";
+namespace {
+// Print the source line program in the layout of GNU readelf -wL, without its View column. In an ET_REL, addresses are
+// section offsets, so a Section column follows.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
+  const auto units = pepp::tc::read_line_table(elf);
+  if (!units) {
+    std::cerr << "Failed to read line table: " << units.error() << std::endl;
+    return;
+  } else if (units->empty()) return;
+  const auto absolute = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
+  std::cout << "Contents of the .debug_line section:\n";
+  for (const auto &unit : *units) {
+    const auto file = [&](u64 index) -> std::string_view {
+      return index < unit.files.size() ? std::string_view(unit.files[index]) : "<unknown>";
+    };
+    const bool sections = std::ranges::any_of(unit.rows, [&](const auto &row) { return row.section != absolute; });
+    // Fit the longest name rather than pad to 32-chars by default to reduce average size.
+    size_t name_width = std::string_view("File name").size();
+    for (const auto &row : unit.rows) name_width = std::max(name_width, file(row.file).size());
+    const auto print = [&](std::string_view name, std::string_view line, std::string_view address,
+                           std::string_view stmt, std::string_view section) {
+      auto text = fmt::format("{:<{}}  {:>11}{:>20}{:>8}", name, name_width, line, address, stmt);
+      if (sections) text += fmt::format("  {}", section);
+      while (!text.empty() && text.back() == ' ') text.pop_back();
+      std::cout << text << "\n";
+    };
+    std::cout << fmt::format("\nCU: {}:\n", file(0));
+    print("File name", "Line number", "Starting address", "Stmt", "Section");
+    for (const auto &row : unit.rows) {
+      const auto address = fmt::format("{:#x}", row.address);
+      const auto line = row.end_sequence ? std::string("-") : std::to_string(row.line);
+      const auto section = row.section == absolute ? std::string_view() : pepp::bts::section_name(elf, row.section);
+      print(file(row.file), line, address, row.is_stmt && !row.end_sequence ? "x" : "", section);
+    }
   }
-  if (ctr % columns != 0) std::cout << std::endl;
-  std::cout << std::endl;
+}
+} // namespace
+
+void ReadElfTask::debug_line(const pepp::bts::AnyInputElf &file) const {
+  std::visit([](const auto &elf) { print_line_table(*elf); }, file);
 }
 
-void ReadElfTask::debug_info(ELFIO::elfio &elf) const {
-  auto sec = pas::obj::common::detail::getTraceSection(elf);
-  if (sec == nullptr) return;
-  std::cout << "Debug info section (" << sec->get_name() << ")" << std::endl;
-  auto info = pas::obj::common::readDebugCommands(elf);
-  for (const auto &[addr, frame] : std::as_const(info.commands).asKeyValueRange()) {
-    std::cout << fmt::format("  {:04x}: {}\n", addr, QString(frame).toStdString());
-  }
-  std::cout << std::endl << std::endl;
-}
 // Items contains strings that are either section indices or names.
 // Call dump(name, bytes) for each section matching one of those strings
 template <class Elf, class Dump>

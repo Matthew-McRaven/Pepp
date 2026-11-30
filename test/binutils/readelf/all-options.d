@@ -1,8 +1,7 @@
 #name: readelf accepts every option at once
 #run: as -march pep10 -o prog.o prog.pep
-#run: readelf -a -e -p .shstrtab -x .text prog.o
+#run: readelf -a -e --wl -p .shstrtab -x .text prog.o
 # -a is -h -l -S -s -n -r, and -e is -h -l -S. An ET_REL has no program headers, and this one has no notes.
-# --wl and --wi are left out until they stop reading .debug_line and .debug_info in the old assembler's format.
 
 ELF Header:
 #...
@@ -26,6 +25,13 @@ Symbol table '\.symtab' contains \d+ entries:
 Relocation section '\.rela\.text' at offset 0x[0-9a-f]+ contains \d+ entries:
 #...
 [0-9a-f]{8}  [0-9a-f]{8} R_PEP10_ABS16 +[0-9a-f]{8}   i \+ 0
+#...
+Contents of the \.debug_line section:
+#...
+CU: .+:
+File name +Line number +Starting address +Stmt  Section
+#...
+\S+ +\d+ +(0|0x[0-9a-f]+) +x  \.text
 #...
 String dump of section '\.shstrtab':
 #...
