@@ -24,6 +24,7 @@
 #include <vector>
 #include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_access_note.hpp"
+#include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -48,7 +49,7 @@ void ReadElfTask::run() {
   if (_opts.program_headers) programHeaders(*file);
   if (_opts.symbols) symbols(*file);
   if (_opts.notes) notes(*file);
-  if (_opts.relocs) relocs(elf);
+  if (_opts.relocs) relocs(*file);
   if (_opts.debug_line) debug_line(elf);
   if (_opts.debug_info) debug_info(elf);
   if (!_opts.dump_strs.empty()) dump_strs(*file);
@@ -227,76 +228,87 @@ void ReadElfTask::notes(const pepp::bts::AnyInputElf &file) const {
   std::visit([](const auto &elf) { print_notes(*elf); }, file);
 }
 
-void ReadElfTask::relocs(ELFIO::elfio &elf) const {
-  using namespace Qt::StringLiterals;
-  for (const auto &sec : elf.sections) {
-    // Only process relocation sections. sh_info is not guaranteed to be valid, so we need to ensure it is both in range
-    // and points to a symbol table.
-    if (sec->get_type() != ELFIO::SHT_REL && sec->get_type() != ELFIO::SHT_RELA) continue;
-    else if (sec->get_link() > elf.sections.size()) {
-      std::cout << fmt::format("Relocation section '{}' has invalid sh_link {}", sec->get_name(), sec->get_link())
-                << std::endl;
-      continue;
-    }
-    auto sec_symtab = elf.sections[sec->get_link()];
-    if (sec_symtab->get_type() != ELFIO::SHT_SYMTAB) {
-      std::cout << fmt::format("Relocation section '{}' sh_link {} does not point to symbol table", sec->get_name(),
-                               sec->get_link())
-                << std::endl;
-      continue;
-    }
+namespace {
+// Print the columns shared by REL and RELA entries, up to the symbol name. Returns false if the entry has no symbol,
+// in which case GNU leaves the value and name columns blank.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, class Entry>
+bool print_relocation_prefix(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
+                             pepp::bts::ElfMachineType machine, const Entry &entry) {
+  const auto type_name = pepp::bts::relocation_type_string(u32(entry.r_type()), machine);
+  std::cout << fmt::format("{:08x}  {:08x} {:<17.17}", u64(entry.r_offset), u64(entry.r_info), type_name);
+  const u32 index = entry.r_sym();
+  if (index == 0) return false;
+  const auto symbol = symbols.get_symbol(index);
+  const auto raw = symbols.get_symbol_name(index);
+  auto name = std::string(raw.data(), raw.size());
+  // Section symbols usually have no name, but show the name of the section for convenience.
+  if (name.empty() && symbol.st_type() == pepp::bts::SymbolType::STT_SECTION)
+    name = pepp::bts::section_name(elf, symbol.st_shndx);
+  std::cout << fmt::format(" {:08x}   {}", u64(symbol.st_value), name);
+  return true;
+}
 
-    auto sym_acc = ELFIO::symbol_section_accessor(elf, sec_symtab);
-    auto rel_acc = ELFIO::relocation_section_accessor(elf, sec.get());
-    std::cout << fmt::format("Relocation section '{}' at offset 0x{:x} contains {} {}", sec->get_name(),
-                             sec->get_offset(), rel_acc.get_entries_num(),
-                             rel_acc.get_entries_num() == 1 ? "entry" : "entries")
-              << std::endl;
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_rel(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
+               pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRel<B, E> &entry) {
+  print_relocation_prefix(elf, symbols, machine, entry);
+  std::cout << "\n";
+}
 
-    if (sec->get_type() == ELFIO::SHT_REL)
-      std::cout << fmt::format("{:^8} {:^8} {:^16} {:^8} {}", "Offset", "Info", "Type", "Sym.Value", "Sym.Name")
-                << std::endl;
-    else
-      std::cout << fmt::format("{:^8} {:^8} {:^16} {:^8} {:^8} {} ", "Offset", "Info", "Type", "Addend", "Sym.Value",
-                               "Sym.Name")
-                << std::endl;
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_rela(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
+                pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRelA<B, E> &entry) {
+  const i64 addend = entry.r_addend;
+  if (print_relocation_prefix(elf, symbols, machine, entry))
+    std::cout << fmt::format(" {} {:x}\n", addend < 0 ? '-' : '+', addend < 0 ? -addend : addend);
+  else std::cout << fmt::format("{}{:x}\n", std::string(12, ' '), addend);
+}
 
-    // So many unused temporaries, but that's the API for ELFIO.
-    for (int rel_idx = 0; rel_idx < rel_acc.get_entries_num(); rel_idx++) {
-      ELFIO::Elf64_Addr rel_offset;
-      ELFIO::Elf_Word rel_symbol;
-      unsigned rel_type;
-      ELFIO::Elf_Sxword rel_addened;
-      if (!rel_acc.get_entry(rel_idx, rel_offset, rel_symbol, rel_type, rel_addened)) {
-        std::cout << fmt::format("Invalid entry at index {}", rel_idx);
-        continue;
-      }
-      auto rel_info =
-          (((rel_symbol) << 8) + (unsigned char)(rel_type)); // Recompute r_info according to Fig 1-22 of ELF spec
-
-      std::string sym_name;
-      ELFIO::Elf64_Addr sym_value;
-      ELFIO::Elf_Xword sym_size;
-      unsigned char sym_bind, sym_type, sym_other;
-      ELFIO::Elf_Half section_index;
-      // Do not skip printing on invalid symbol, but warn user that they might want to inspect r_info.
-      if (!sym_acc.get_symbol((ELFIO::Elf_Xword)rel_symbol, sym_name, sym_value, sym_size, sym_bind, sym_type,
-                              section_index, sym_other)) {
-        std::cout << fmt::format("Invalid symbol, check info") << std::endl;
-        sym_name = "", sym_value = 0;
-      }
-
-      // TODO: attempt to decode rel_type to a string based on the architecture.
-      if (sec->get_type() == ELFIO::SHT_REL)
-        std::cout << fmt::format("{:08x} {:08x} {:^16} {:08x}  {}", rel_offset, rel_info, rel_type, sym_value, sym_name)
-                  << std::endl;
-      else
-        std::cout << fmt::format("{:08x} {:08x} {:^16} {:08x} {:08x}  {}", rel_offset, rel_info, rel_type, rel_addened,
-                                 sym_value, sym_name)
-                  << std::endl;
-    }
-    std::cout << std::endl;
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+  using pepp::bts::SectionTypes;
+  if (index >= elf.section_headers.size()) {
+    std::cerr << "Invalid section index for relocations: " << index << std::endl;
+    return;
   }
+  const auto machine = pepp::bts::ElfMachineType(u16(elf.header.e_machine));
+  const auto &header = elf.section_headers[index];
+  const auto name = pepp::bts::section_name(elf, index);
+  // The readers throw on a bad sh_link, so reject it here.
+  const u32 link = header.sh_link;
+  const auto link_type = link < elf.section_headers.size() ? SectionTypes(u32(elf.section_headers[link].sh_type))
+                                                            : SectionTypes::SHT_NULL;
+  if (link_type != SectionTypes::SHT_SYMTAB && link_type != SectionTypes::SHT_DYNSYM) {
+    std::cerr << fmt::format("Relocation section '{}' has sh_link {}, which is not a symbol table\n", name, link);
+    return;
+  }
+  const pepp::bts::PackedRelocationReader<B, E> relocations(elf, index);
+  const pepp::bts::PackedSymbolReader<B, E> symbols(elf, link);
+  const bool rela = relocations.is_rela();
+  const auto count = relocations.relocation_count();
+  std::cout << fmt::format("\nRelocation section '{}' at offset {:#x} contains {} {}:\n", name,
+                           u64(header.sh_offset), count, count == 1 ? "entry" : "entries");
+  std::cout << (rela ? " Offset     Info    Type            Sym.Value  Sym. Name + Addend\n"
+                     : " Offset     Info    Type            Sym.Value  Sym. Name\n");
+  // REL and RELA entries differ in size, so each must be read as its own kind.
+  for (u32 it = 0; it < count; ++it)
+    if (rela) print_rela(elf, symbols, machine, relocations.get_rela(it));
+    else print_rel(elf, symbols, machine, relocations.get_rel(it));
+}
+
+// Print every SHT_REL and SHT_RELA section in the layout of GNU readelf -r.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_relocations(const pepp::bts::PackedElf<B, E> &elf) {
+  using pepp::bts::SectionTypes;
+  for (u16 index = 1; index < elf.section_headers.size(); ++index)
+    if (const auto type = SectionTypes(u32(elf.section_headers[index].sh_type));
+        type == SectionTypes::SHT_REL || type == SectionTypes::SHT_RELA)
+      print_one_relocation_section(elf, index);
+}
+} // namespace
+
+void ReadElfTask::relocs(const pepp::bts::AnyInputElf &file) const {
+  std::visit([](const auto &elf) { print_relocations(*elf); }, file);
 }
 
 void ReadElfTask::debug_line(ELFIO::elfio &elf) const {

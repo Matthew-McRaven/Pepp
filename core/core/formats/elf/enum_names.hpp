@@ -41,4 +41,6 @@ std::string to_string(SymbolVisibility value);
 std::string section_index_string(u16 index);
 // The Description column of readelf -n. GNU notes are named by type. Other owners get the generic names.
 std::string note_type_string(std::string_view owner, u32 type);
+// Relocation types depend on the machine.
+std::string relocation_type_string(u32 type, ElfMachineType machine);
 } // namespace pepp::bts

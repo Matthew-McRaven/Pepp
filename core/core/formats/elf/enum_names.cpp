@@ -227,3 +227,80 @@ std::string pepp::bts::note_type_string(std::string_view owner, u32 type) {
   else if (type == 2) return "NT_ARCH (architecture)";
   return fmt::format("Unknown note type: ({:#010x})", type);
 }
+
+std::string pepp::bts::relocation_type_string(u32 type, ElfMachineType machine) {
+  switch (machine) {
+  case ElfMachineType::EM_PEP10:
+    switch (RelocationsPep(type)) {
+      using enum RelocationsPep;
+    case R_PEP10_NONE: return "R_PEP10_NONE";
+    case R_PEP10_ABS16: return "R_PEP10_ABS16";
+    case R_PEP10_ABS8: return "R_PEP10_ABS8";
+    case R_PEP10_ABS32: return "R_PEP10_ABS32";
+    }
+    break;
+  case ElfMachineType::EM_RISCV:
+    switch (RelocationsRISCV(type)) {
+      using enum RelocationsRISCV;
+    case R_RISCV_NONE: return "R_RISCV_NONE";
+    case R_RISCV_32: return "R_RISCV_32";
+    case R_RISCV_64: return "R_RISCV_64";
+    case R_RISCV_RELATIVE: return "R_RISCV_RELATIVE";
+    case R_RISCV_COPY: return "R_RISCV_COPY";
+    case R_RISCV_JUMP_SLOT: return "R_RISCV_JUMP_SLOT";
+    case R_RISCV_TLS_DTPMOD32: return "R_RISCV_TLS_DTPMOD32";
+    case R_RISCV_TLS_DTPMOD64: return "R_RISCV_TLS_DTPMOD64";
+    case R_RISCV_TLS_DTPREL32: return "R_RISCV_TLS_DTPREL32";
+    case R_RISCV_TLS_DTPREL64: return "R_RISCV_TLS_DTPREL64";
+    case R_RISCV_TLS_TPREL32: return "R_RISCV_TLS_TPREL32";
+    case R_RISCV_TLS_TPREL64: return "R_RISCV_TLS_TPREL64";
+    case R_RISCV_TLSDESC: return "R_RISCV_TLSDESC";
+    case R_RISCV_BRANCH: return "R_RISCV_BRANCH";
+    case R_RISCV_JAL: return "R_RISCV_JAL";
+    case R_RISCV_CALL: return "R_RISCV_CALL";
+    case R_RISCV_CALL_PLT: return "R_RISCV_CALL_PLT";
+    case R_RISCV_GOT_HI20: return "R_RISCV_GOT_HI20";
+    case R_RISCV_TLS_GOT_HI20: return "R_RISCV_TLS_GOT_HI20";
+    case R_RISCV_TLS_GD_HI20: return "R_RISCV_TLS_GD_HI20";
+    case R_RISCV_PCREL_HI20: return "R_RISCV_PCREL_HI20";
+    case R_RISCV_PCREL_LO12_I: return "R_RISCV_PCREL_LO12_I";
+    case R_RISCV_PCREL_LO12_S: return "R_RISCV_PCREL_LO12_S";
+    case R_RISCV_HI20: return "R_RISCV_HI20";
+    case R_RISCV_LO12_I: return "R_RISCV_LO12_I";
+    case R_RISCV_LO12_S: return "R_RISCV_LO12_S";
+    case R_RISCV_TPREL_HI20: return "R_RISCV_TPREL_HI20";
+    case R_RISCV_TPREL_LO12_I: return "R_RISCV_TPREL_LO12_I";
+    case R_RISCV_TPREL_LO12_S: return "R_RISCV_TPREL_LO12_S";
+    case R_RISCV_TPREL_ADD: return "R_RISCV_TPREL_ADD";
+    case R_RISCV_ADD8: return "R_RISCV_ADD8";
+    case R_RISCV_ADD16: return "R_RISCV_ADD16";
+    case R_RISCV_ADD32: return "R_RISCV_ADD32";
+    case R_RISCV_ADD64: return "R_RISCV_ADD64";
+    case R_RISCV_SUB8: return "R_RISCV_SUB8";
+    case R_RISCV_SUB16: return "R_RISCV_SUB16";
+    case R_RISCV_SUB32: return "R_RISCV_SUB32";
+    case R_RISCV_SUB64: return "R_RISCV_SUB64";
+    case R_RISCV_ALIGN: return "R_RISCV_ALIGN";
+    case R_RISCV_RVC_BRANCH: return "R_RISCV_RVC_BRANCH";
+    case R_RISCV_RVC_JUMP: return "R_RISCV_RVC_JUMP";
+    case R_RISCV_RELAX: return "R_RISCV_RELAX";
+    case R_RISCV_SUB6: return "R_RISCV_SUB6";
+    case R_RISCV_SET6: return "R_RISCV_SET6";
+    case R_RISCV_SET8: return "R_RISCV_SET8";
+    case R_RISCV_SET16: return "R_RISCV_SET16";
+    case R_RISCV_SET32: return "R_RISCV_SET32";
+    case R_RISCV_32_PCREL: return "R_RISCV_32_PCREL";
+    case R_RISCV_IRELATIVE: return "R_RISCV_IRELATIVE";
+    case R_RISCV_PLT32: return "R_RISCV_PLT32";
+    case R_RISCV_SET_ULEB128: return "R_RISCV_SET_ULEB128";
+    case R_RISCV_SUB_ULEB128: return "R_RISCV_SUB_ULEB128";
+    case R_RISCV_TLSDESC_HI20: return "R_RISCV_TLSDESC_HI20";
+    case R_RISCV_TLSDESC_LOAD_LO12: return "R_RISCV_TLSDESC_LOAD_LO12";
+    case R_RISCV_TLSDESC_ADD_LO12: return "R_RISCV_TLSDESC_ADD_LO12";
+    case R_RISCV_TLSDESC_CALL: return "R_RISCV_TLSDESC_CALL";
+    }
+    break;
+  default: break;
+  }
+  return fmt::format("unrecognized: {:x}", type);
+}

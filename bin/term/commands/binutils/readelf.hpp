@@ -48,7 +48,7 @@ private:
   void sectionHeaders(const pepp::bts::AnyInputElf &) const;
   void symbols(const pepp::bts::AnyInputElf &) const;
   void notes(const pepp::bts::AnyInputElf &) const;
-  void relocs(ELFIO::elfio &) const;
+  void relocs(const pepp::bts::AnyInputElf &) const;
   void debug_line(ELFIO::elfio &) const;
   void debug_info(ELFIO::elfio &) const;
   void dump_strs(const pepp::bts::AnyInputElf &) const;
