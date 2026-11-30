@@ -17,7 +17,10 @@
 #include "readelf.hpp"
 #include <elfio/elfio.hpp>
 #include <elfio/elfio_dump.hpp>
+#include <charconv>
 #include <iostream>
+#include <variant>
+#include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "toolchain/pas/obj/common.hpp"
@@ -27,8 +30,11 @@ ReadElfTask::ReadElfTask(Options &opts, QObject *parent) : Task(parent), _opts(o
 
 void ReadElfTask::run() {
   using namespace Qt::StringLiterals;
+  const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
+  const auto file = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
+  // TODO: remove once every option reads file.
   auto elf = ELFIO::elfio{};
-  if (!elf.load(_opts.elffile)) {
+  if (!file || !elf.load(_opts.elffile)) {
     qWarning() << "Failed to open elf file: " << _opts.elffile;
     return emit finished(1);
   }
@@ -41,7 +47,7 @@ void ReadElfTask::run() {
   if (_opts.debug_line) debug_line(elf);
   if (_opts.debug_info) debug_info(elf);
   if (!_opts.dump_strs.empty()) dump_strs(elf);
-  if (!_opts.dump_hex.empty()) dump_hex(elf);
+  if (!_opts.dump_hex.empty()) dump_hex(*file);
   return emit finished(0);
 }
 
@@ -235,29 +241,27 @@ size_t print_one_hex_row(bits::span<const quint8> data, size_t offset) {
   return n;
 }
 
-void dump_hex_helper(const ELFIO::section *sec) {
-  using namespace Qt::StringLiterals;
-  std::cout << "Hex dump of section (" << sec->get_name() << ")" << std::endl;
-  const char *data = sec->get_data();
-  auto size = sec->get_size();
-  if (data == nullptr) return;
-
-  auto span = bits::span<const quint8>{reinterpret_cast<const quint8 *>(data), (size_t)size};
-  for (int it = 0; it < size; it += hex_bytes_per_row) span = span.subspan(print_one_hex_row(span, it));
+void dump_hex_helper(std::string_view name, bits::span<const u8> data) {
+  std::cout << "Hex dump of section (" << name << ")" << std::endl;
+  for (size_t it = 0; it < data.size(); it += hex_bytes_per_row) print_one_hex_row(data.subspan(it), it);
   std::cout << std::endl;
 }
 
-void ReadElfTask::dump_hex(ELFIO::elfio &elf) const {
-  bool okay = false;
-  for (const auto &item : _opts.dump_hex) {
-    auto sec_idx = QString::fromStdString(item).toUInt(&okay);
-    if (okay) {
-      if (sec_idx > 0 && sec_idx < elf.sections.size()) dump_hex_helper(elf.sections[sec_idx]);
-      else std::cerr << "No such section index: " << sec_idx << std::endl;
-    } else {
-      for (const auto &sec : std::as_const(elf.sections)) {
-        if (sec->get_name() == item) dump_hex_helper(sec.get());
+void ReadElfTask::dump_hex(const pepp::bts::AnyInputElf &file) const {
+  auto f = [&](const auto &elf) {
+    const auto count = elf->section_headers.size();
+    for (const auto &item : _opts.dump_hex) {
+      // A number selects a section by index, and anything else selects every section with that name.
+      size_t index = 0;
+      const auto [end, ec] = std::from_chars(item.data(), item.data() + item.size(), index);
+      if (ec == std::errc{} && end == item.data() + item.size()) {
+        if (index == 0 || index >= count) std::cerr << "No such section index: " << index << std::endl;
+        else dump_hex_helper(pepp::bts::section_name(*elf, index), pepp::bts::section_bytes(*elf, u16(index)));
+        continue;
       }
+      for (u16 it = 1; it < count; ++it)
+        if (pepp::bts::section_name(*elf, it) == item) dump_hex_helper(item, pepp::bts::section_bytes(*elf, it));
     }
-  }
+  };
+  std::visit(f, file);
 }

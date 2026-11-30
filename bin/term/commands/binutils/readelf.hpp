@@ -18,6 +18,7 @@
 #include <CLI11.hpp>
 #include "../../shared.hpp"
 #include "../../task.hpp"
+#include "core/formats/elf/packed_io.hpp"
 
 namespace ELFIO {
 class elfio;
@@ -51,7 +52,7 @@ private:
   void debug_line(ELFIO::elfio &) const;
   void debug_info(ELFIO::elfio &) const;
   void dump_strs(ELFIO::elfio &) const;
-  void dump_hex(ELFIO::elfio &) const;
+  void dump_hex(const pepp::bts::AnyInputElf &) const;
   Options &_opts;
 };
 
