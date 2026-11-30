@@ -16,6 +16,10 @@
  */
 
 #pragma once
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/listing.hpp"
@@ -47,6 +51,13 @@ std::vector<std::string> format_source(const pep::Dialect &dialect, const IRProg
 // Format bytes as a .pepo object file, in uppercase hex pairs separated by spaces and occasional newlines. If
 // terminated, "zz" follows the last byte.
 std::string format_object_code(bits::span<const u8> bytes, u32 bytes_per_line = 16, bool terminated = true);
+
+// Format one source line as rows of a hex listing (e.g., `0000     D1000F ;Load byte`), as in CS6E chapter 4.
+// Three bytes go on each row. Comments are included on the first line only.
+std::vector<std::string> format_hex_rows(std::optional<u64> address, bits::span<const u8> bytes,
+                                         std::string_view comment);
+// As format_hex_rows, but in binary nybbles (e.g., `0000     1101 0001 1111 1111`) and without the comment.
+std::vector<std::string> format_bin_rows(std::optional<u64> address, bits::span<const u8> bytes);
 
 // Bytes of object code per listing row. Longer lines continue onto extra rows.
 static constexpr int pep_listing_bytes_per_line = 3;

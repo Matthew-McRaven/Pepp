@@ -17,6 +17,8 @@
 
 #include "core/langs/asmb_pep/text_format.hpp"
 #include <fmt/format.h>
+#include <algorithm>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include "core/compile/ir_linear/attr_comment.hpp"
@@ -45,6 +47,49 @@ std::string pepp::tc::format_object_code(bits::span<const u8> bytes, u32 bytes_p
   const auto end = bits::bytesToAsciiHex(bits::span<char>(ret.data(), ret.size()), bytes, rules);
   if (terminated) ret.replace(end, 2, "zz");
   return ret;
+}
+
+namespace {
+constexpr size_t hex_listing_bytes_per_row = 3;
+
+std::string rstrip(std::string row) {
+  while (!row.empty() && row.back() == ' ') row.pop_back();
+  return row;
+}
+
+// Only the first row is right-stripped. Continuation rows keep their padding, as in the book's exported figures.
+std::vector<std::string> format_rows(std::optional<u64> address, bits::span<const u8> bytes, std::string_view suffix,
+                                     size_t width, const std::function<std::string(bits::span<const u8>)> &chunk) {
+  const auto first = bytes.first(std::min(hex_listing_bytes_per_row, bytes.size()));
+  const auto prefix = address ? fmt::format("{:04X}", *address) : std::string();
+  std::vector<std::string> ret{rstrip(fmt::format("{:>4}     {:<{}}{}", prefix, chunk(first), width, suffix))};
+  for (auto rest = bytes.subspan(first.size()); !rest.empty();) {
+    const auto next = rest.first(std::min(hex_listing_bytes_per_row, rest.size()));
+    ret.emplace_back(fmt::format("{:>4}     {:<{}}", "", chunk(next), width));
+    rest = rest.subspan(next.size());
+  }
+  return ret;
+}
+} // namespace
+
+std::vector<std::string> pepp::tc::format_hex_rows(std::optional<u64> address, bits::span<const u8> bytes,
+                                                   std::string_view comment) {
+  const auto hex = [](bits::span<const u8> chunk) {
+    std::string ret(2 * chunk.size(), '\0');
+    bits::bytesToAsciiHex(bits::span<char>(ret.data(), ret.size()), chunk, {});
+    return ret;
+  };
+  const auto suffix = comment.empty() ? std::string(" ") : fmt::format(" ;{}", comment);
+  return format_rows(address, bytes, suffix, 2 * hex_listing_bytes_per_row, hex);
+}
+
+std::vector<std::string> pepp::tc::format_bin_rows(std::optional<u64> address, bits::span<const u8> bytes) {
+  const auto bin = [](bits::span<const u8> chunk) {
+    std::string ret;
+    for (const u8 byte : chunk) ret += fmt::format("{:04b} {:04b} ", byte >> 4, byte & 0xF);
+    return ret;
+  };
+  return format_rows(address, bytes, "", 9 * hex_listing_bytes_per_row - 1, bin);
 }
 
 std::string pepp::tc::format_as_columns(const std::string &col0, const std::string &col1, const std::string &col2,
