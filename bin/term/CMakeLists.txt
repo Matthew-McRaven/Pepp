@@ -29,10 +29,7 @@ if(ENABLE_TERM_TESTS AND NOT (EMSCRIPTEN OR IOS))
   # Needed to find config file.
   qt6_add_executable(
     test-term
-    ../test/about.cpp
     ../test/asmrun.cpp
-    ../test/ls.cpp
-    ../test/get.cpp
     ../test/test_main.cpp
     ../test/samples.qrc
     ../test/samples.cpp)

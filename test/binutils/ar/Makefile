@@ -6,7 +6,7 @@ PYTHON ?= python3
 GROUPS := create modify read names duplicates
 
 all: members
-	for test in */*.d; do $(PYTHON) ../run_dump_test.py --redirect ar $(AR) --record $$test || exit 1; done
+	for test in */*.d; do $(PYTHON) ../../run_dump_test.py --redirect ar $(AR) --record $$test || exit 1; done
 
 # A test sees only its own directory, so each group gets its own copy of the members it needs. The
 # members come out of a GNU-built archive. duplicates/members/dup/a.o holds odd.txt's bytes, so an
