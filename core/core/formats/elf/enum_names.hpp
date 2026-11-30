@@ -33,4 +33,9 @@ std::string to_string(SegmentType value);
 std::string to_string(SectionTypes value, ElfMachineType machine);
 // The single-letter flags, formatted in the same order as readelf -S.
 std::string section_flags_string(SectionFlags flags);
+std::string to_string(SymbolType value);
+std::string to_string(SymbolBinding value);
+std::string to_string(SymbolVisibility value);
+// UND, ABS, COM, or the decimal index, as in the Ndx column of readelf -s.
+std::string section_index_string(u16 index);
 } // namespace pepp::bts

@@ -161,3 +161,54 @@ std::string pepp::bts::section_flags_string(SectionFlags flags) {
   if (rest & ~(bits::to_underlying(SHF_MASKOS) | bits::to_underlying(SHF_MASKPROC))) ret += 'x';
   return ret;
 }
+
+std::string pepp::bts::to_string(SymbolType value) {
+  using enum SymbolType;
+  switch (value) {
+  case STT_NOTYPE: return "NOTYPE";
+  case STT_OBJECT: return "OBJECT";
+  case STT_FUNC: return "FUNC";
+  case STT_SECTION: return "SECTION";
+  case STT_FILE: return "FILE";
+  case STT_COMMON: return "COMMON";
+  case STT_TLS: return "TLS";
+  default: break;
+  }
+  const auto raw = bits::to_underlying(value);
+  if (raw >= bits::to_underlying(STT_LOPROC)) return fmt::format("<processor specific>: {}", raw);
+  if (raw >= bits::to_underlying(STT_LOOS)) return fmt::format("<OS specific>: {}", raw);
+  return fmt::format("<unknown>: {}", raw);
+}
+
+std::string pepp::bts::to_string(SymbolBinding value) {
+  using enum SymbolBinding;
+  switch (value) {
+  case STB_LOCAL: return "LOCAL";
+  case STB_GLOBAL: return "GLOBAL";
+  case STB_WEAK: return "WEAK";
+  default: break;
+  }
+  const auto raw = bits::to_underlying(value);
+  if (raw >= bits::to_underlying(STB_LOPROC)) return fmt::format("<processor specific>: {}", raw);
+  if (raw >= bits::to_underlying(STB_LOOS)) return fmt::format("<OS specific>: {}", raw);
+  return fmt::format("<unknown>: {}", raw);
+}
+
+std::string pepp::bts::to_string(SymbolVisibility value) {
+  switch (value) {
+  case SymbolVisibility::STV_DEFAULT: return "DEFAULT";
+  case SymbolVisibility::STV_INTERNAL: return "INTERNAL";
+  case SymbolVisibility::STV_HIDDEN: return "HIDDEN";
+  case SymbolVisibility::STV_PROTECTED: return "PROTECTED";
+  }
+  return fmt::format("<unknown>: {}", bits::to_underlying(value));
+}
+
+std::string pepp::bts::section_index_string(u16 index) {
+  using enum SectionIndices;
+  if (index == bits::to_underlying(SHN_UNDEF)) return "UND";
+  if (index == bits::to_underlying(SHN_ABS)) return "ABS";
+  if (index == bits::to_underlying(SHN_COMMON)) return "COM";
+  if (index >= bits::to_underlying(SHN_LORESERVE)) return fmt::format("RSV[{:#06x}]", index);
+  return std::to_string(index);
+}

@@ -24,6 +24,7 @@
 #include <variant>
 #include <vector>
 #include "core/formats/elf/enum_names.hpp"
+#include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -45,7 +46,7 @@ void ReadElfTask::run() {
   if (_opts.file_header) fileHeader(*file);
   if (_opts.section_headers) sectionHeaders(*file);
   if (_opts.program_headers) programHeaders(*file);
-  if (_opts.symbols) symbols(elf);
+  if (_opts.symbols) symbols(*file);
   if (_opts.notes) notes(elf);
   if (_opts.relocs) relocs(elf);
   if (_opts.debug_line) debug_line(elf);
@@ -152,9 +153,41 @@ void ReadElfTask::sectionHeaders(const pepp::bts::AnyInputElf &file) const {
   std::visit(print, file);
 }
 
-void ReadElfTask::symbols(ELFIO::elfio &elf) const {
-  // Symbols relative to ABS and UND should use that string, not a number.
-  ELFIO::dump::symbol_tables(std::cout, elf);
+namespace {
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_one_symbol_table(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+  if (index >= elf.section_headers.size()) {
+    std::cerr << "Invalid section index for symbol table: " << index << std::endl;
+    return;
+  }
+  const pepp::bts::PackedSymbolReader<B, E> reader(elf, index);
+  const auto count = reader.symbol_count();
+  std::cout << fmt::format("\nSymbol table '{}' contains {} {}:\n", pepp::bts::section_name(elf, index), count,
+                           count == 1 ? "entry" : "entries");
+  std::cout << "   Num:    Value  Size Type    Bind   Vis      Ndx Name\n";
+  for (u32 it = 0; it < count; ++it) {
+    const auto symbol = reader.get_symbol(it);
+    const auto name = reader.get_symbol_name(it);
+    std::cout << fmt::format("{:>6}: {:08x} {:>5} {:<7} {:<6} {:<7} {:>4} {}\n", it, u64(symbol.st_value),
+                             u64(symbol.st_size), pepp::bts::to_string(symbol.st_type()),
+                             pepp::bts::to_string(symbol.st_bind()), pepp::bts::to_string(symbol.st_visibility()),
+                             pepp::bts::section_index_string(symbol.st_shndx),
+                             std::string_view(name.data(), name.size()));
+  }
+}
+// Print every SHT_SYMTAB and SHT_DYNSYM.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_symbol_tables(const pepp::bts::PackedElf<B, E> &elf) {
+  using pepp::bts::SectionTypes;
+  for (u16 index = 1; index < elf.section_headers.size(); ++index)
+    if (const auto type = SectionTypes(u32(elf.section_headers[index].sh_type));
+        type == SectionTypes::SHT_SYMTAB || type == SectionTypes::SHT_DYNSYM)
+      print_one_symbol_table(elf, index);
+}
+} // namespace
+
+void ReadElfTask::symbols(const pepp::bts::AnyInputElf &file) const {
+  std::visit([](const auto &elf) { print_symbol_tables(*elf); }, file);
 }
 
 void ReadElfTask::notes(ELFIO::elfio &elf) const { ELFIO::dump::notes(std::cout, elf); }
