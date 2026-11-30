@@ -25,6 +25,8 @@ Valid options lines are as follows:
     #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with non-zero after "not".
                               Required, may repeat. Commands run in order, and the first to exit
                               unexpectedly fails the test.
+    #cmp: PRODUCED EXPECTED   After the commands, PRODUCED must equal EXPECTED byte for byte.
+                              May repeat.
     # <any non-: here>        Comments.
 - ARGS are split like a shell would, but there are no pipes, redirections, or substitutions.
 
@@ -35,6 +37,13 @@ For this reason, regex metacharacters (e.g., +*.) need escaping.
 In this section, any line beginning with # is a comment, except for #..., which skips any number
 of output lines up until the next match.
 Blank lines are ignored.
+
+Runner options:
+    --redirect SUBCOMMAND PROGRAM   Run `PROGRAM ARGS...` instead of `pepp-term SUBCOMMAND ARGS...`.
+                                    May repeat (e.g., `--redirect ar riscv64-elf-ar` checks a test
+                                    against GNU ar).
+    --record                        Copy each PRODUCED file over its EXPECTED file instead of
+                                    comparing them. Only record from a reference tool via --redirect.
 
 The language was derived from binutils/testsuite/lib/binutils-common.exp and LLVM's lit.
 """
@@ -54,12 +63,12 @@ import sys
 import tempfile
 
 SINGLE = {"name"}
-REPEATABLE = {"run"}
+REPEATABLE = {"run", "cmp"}
 OPTION_LINE = re.compile(r"#\s*(\w+):\s*(.*)")
 
 
 class TestError(Exception):
-    """A malformed test file."""
+    """A malformed test, or a command that exited unexpectedly."""
 
 
 @dataclasses.dataclass
@@ -79,13 +88,17 @@ class Test:
     path: pathlib.Path
     name: str
     commands: list[Command]
+    comparisons: list[tuple[str, str]]
 
     @classmethod
     def parse(cls, path):
         options = read_options(path)
         if "run" not in options: raise TestError("needs a run option")
+        comparisons = [tuple(shlex.split(line)) for line in options.get("cmp", [])]
+        if any(len(pair) != 2 for pair in comparisons): raise TestError("cmp needs two files")
         return cls(path=path, name=options.get("name", str(path)),
-                   commands=[Command.parse(line) for line in options["run"]])
+                   commands=[Command.parse(line) for line in options["run"]],
+                   comparisons=comparisons)
 
 
 def read_options(path):
@@ -114,27 +127,59 @@ def regexp_diff(actual, expected):
     return list(difflib.unified_diff(expected, actual, "expected", "actual", lineterm=""))
 
 
-def run(test):
-    """Returns the failures of test, empty if it passes."""
+def execute(test, scratch, argv):
+    """Runs the commands of test in scratch, returning the last result. argv maps ARGS to a command."""
+    for command in test.commands:
+        result = subprocess.run(argv(command.arguments), cwd=scratch,
+                                capture_output=True, text=True, timeout=60)
+        if (result.returncode != 0) != command.fails:
+            raise TestError(f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
+                            f"{result.stdout}{result.stderr}")
+    return result
+
+
+def compare(scratch, produced, expected):
+    """Returns how produced differs from expected, or None if their bytes are equal."""
+    paths = pathlib.Path(scratch, produced), pathlib.Path(scratch, expected)
+    if missing := [str(path.name) for path in paths if not path.is_file()]:
+        return f"cmp {produced} {expected}: {', '.join(missing)} does not exist"
+    actual, wanted = (path.read_bytes() for path in paths)
+    if actual == wanted: return None
+    first = next((i for i, (a, b) in enumerate(zip(actual, wanted)) if a != b), min(len(actual), len(wanted)))
+    return f"cmp {produced} {expected}: differ at byte {first} ({len(actual)} vs {len(wanted)} bytes)"
+
+
+def run(test, argv, record=False):
+    """Returns the failures of test, empty if it passes. If record, copies each produced file over its expected file."""
     with tempfile.TemporaryDirectory() as scratch:
         shutil.copytree(test.path.parent, scratch, dirs_exist_ok=True)
-        for command in test.commands:
-            result = subprocess.run([os.environ["PEPP_TERM"], *command.arguments], cwd=scratch,
-                                    capture_output=True, text=True, timeout=60)
-            if (result.returncode != 0) != command.fails:
-                return [f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
-                        f"{result.stdout}{result.stderr}"]
+        result = execute(test, scratch, argv)
+        if record:
+            for produced, expected in test.comparisons:
+                shutil.copyfile(pathlib.Path(scratch, produced), test.path.parent / expected)
+            failures = []
+        else:
+            failures = [failure for pair in test.comparisons if (failure := compare(scratch, *pair))]
     output = result.stdout + result.stderr
-    return regexp_diff(output.splitlines(), test.path.read_text().splitlines())
+    return failures + regexp_diff(output.splitlines(), test.path.read_text().splitlines())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("test", type=pathlib.Path, metavar="FILE.d")
-    path = parser.parse_args().test
+    parser.add_argument("--redirect", nargs=2, action="append", default=[], metavar=("SUBCOMMAND", "PROGRAM"))
+    parser.add_argument("--record", action="store_true")
+    arguments = parser.parse_args()
+    redirects = dict(arguments.redirect)
+
+    def argv(command):
+        if command[0] in redirects: return [redirects[command[0]], *command[1:]]
+        return [os.environ["PEPP_TERM"], *command]
+
+    path = arguments.test
     try:
         test = Test.parse(path)
-        name, failures = test.name, run(test)
+        name, failures = test.name, run(test, argv, arguments.record)
     except TestError as error:
         name, failures = str(path), [str(error)]
     print(f"{'FAIL' if failures else 'PASS'}: {name}", *failures, sep="\n")

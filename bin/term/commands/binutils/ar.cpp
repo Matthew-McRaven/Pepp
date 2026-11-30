@@ -235,11 +235,14 @@ std::expected<fs::path, std::string> modify(const Command &command, const fs::pa
   auto selected = select_members(entries, &Entry::name, files, path, thin);
   if (command.operation == Delete) {
     warn_missing(files, selected);
+    // Like GNU ar, report each file as written on the command line, in argument order.
+    if (command.verbose)
+      for (size_t it = 0; it < files.size(); ++it)
+        if (selected[it]) std::cout << "d - " << files[it] << "\n";
     // Erasing from the back keeps the remaining indices valid; nullopt sorts last.
     std::ranges::sort(selected, std::greater{});
     for (const auto &index : selected) {
       if (!index) continue;
-      if (command.verbose) std::cout << "d - " << entries[*index].name << "\n";
       entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(*index));
     }
   } else if (command.operation == QuickAppend || command.operation == Replace) {
@@ -249,10 +252,10 @@ std::expected<fs::path, std::string> modify(const Command &command, const fs::pa
       if (!entry) return std::unexpected(entry.error());
       // q always appends; r replaces the member the file selects, or appends the file if it selects none.
       if (command.operation == Replace && selected[it]) {
-        if (command.verbose) std::cout << "r - " << name << "\n";
+        if (command.verbose) std::cout << "r - " << files[it] << "\n";
         entries[*selected[it]] = std::move(*entry);
       } else {
-        if (command.verbose) std::cout << "a - " << name << "\n";
+        if (command.verbose) std::cout << "a - " << files[it] << "\n";
         entries.push_back(std::move(*entry));
       }
     }
