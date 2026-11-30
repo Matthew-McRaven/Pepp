@@ -17,9 +17,12 @@
 #include "readelf.hpp"
 #include <elfio/elfio.hpp>
 #include <elfio/elfio_dump.hpp>
+#include <algorithm>
 #include <charconv>
 #include <iostream>
+#include <string>
 #include <variant>
+#include <vector>
 #include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -40,7 +43,7 @@ void ReadElfTask::run() {
     return emit finished(1);
   }
   if (_opts.file_header) fileHeader(*file);
-  if (_opts.section_headers) sectionHeaders(elf);
+  if (_opts.section_headers) sectionHeaders(*file);
   if (_opts.program_headers) programHeaders(*file);
   if (_opts.symbols) symbols(elf);
   if (_opts.notes) notes(elf);
@@ -116,7 +119,38 @@ void ReadElfTask::programHeaders(const pepp::bts::AnyInputElf &file) const {
   std::visit(print, file);
 }
 
-void ReadElfTask::sectionHeaders(ELFIO::elfio &elf) const { ELFIO::dump::section_headers(std::cout, elf); }
+void ReadElfTask::sectionHeaders(const pepp::bts::AnyInputElf &file) const {
+  const auto print = [](const auto &elf) {
+    using pepp::bts::ElfMachineType, pepp::bts::SectionFlags, pepp::bts::SectionTypes;
+    const auto machine = ElfMachineType(u16(elf->header.e_machine));
+    const auto count = elf->section_headers.size();
+    std::vector<std::string> types(count);
+    // Start with default widths, growing the variable-sized columns as needed rather than truncating.
+    size_t name_width = 17, type_width = 15;
+    for (u16 it = 0; it < count; ++it) {
+      types[it] = pepp::bts::to_string(SectionTypes(u32(elf->section_headers[it].sh_type)), machine);
+      name_width = std::max(name_width, pepp::bts::section_name(*elf, it).size());
+      type_width = std::max(type_width, types[it].size());
+    }
+    std::cout << fmt::format("\nSection Headers:\n  [Nr] {:<{}} {:<{}} Addr     Off    Size   ES Flg Lk Inf Al\n",
+                             "Name", name_width, "Type", type_width);
+    for (u16 it = 0; it < count; ++it) {
+      const auto &section = elf->section_headers[it];
+      const auto flags = pepp::bts::section_flags_string(SectionFlags(u64(section.sh_flags)));
+      std::cout << fmt::format("  [{:>2}] {:<{}} {:<{}} {:08x} {:06x} {:06x} {:02x} {:>3} {:>2} {:>3} {:>2}\n", it,
+                               pepp::bts::section_name(*elf, it), name_width, types[it], type_width,
+                               u64(section.sh_addr), u64(section.sh_offset), u64(section.sh_size),
+                               u64(section.sh_entsize), flags, u32(section.sh_link), u32(section.sh_info),
+                               u64(section.sh_addralign));
+    }
+    std::cout << "Key to Flags:\n"
+                 "  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),\n"
+                 "  L (link order), O (extra OS processing required), G (group), T (TLS),\n"
+                 "  C (compressed), x (unknown), o (OS specific), E (exclude),\n"
+                 "  R (retain), D (mbind), p (processor specific)\n";
+  };
+  std::visit(print, file);
+}
 
 void ReadElfTask::symbols(ELFIO::elfio &elf) const {
   // Symbols relative to ABS and UND should use that string, not a number.

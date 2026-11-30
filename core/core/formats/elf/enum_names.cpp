@@ -17,6 +17,7 @@
 
 #include "core/formats/elf/enum_names.hpp"
 #include <fmt/format.h>
+#include <utility>
 #include "core/math/bitmanip/enums.hpp"
 
 std::string pepp::bts::to_string(ElfClass value) {
@@ -84,4 +85,79 @@ std::string pepp::bts::to_string(SegmentType value) {
   case SegmentType::PT_RISCV_ATTRIBUTES: return "RISCV_ATTRIBUTES";
   }
   return fmt::format("<unknown>: {:x}", bits::to_underlying(value));
+}
+
+std::string pepp::bts::to_string(SectionTypes value, ElfMachineType machine) {
+  using enum SectionTypes;
+  // Section types common across all architectures.
+  switch (value) {
+  case SHT_NULL: return "NULL";
+  case SHT_PROGBITS: return "PROGBITS";
+  case SHT_SYMTAB: return "SYMTAB";
+  case SHT_STRTAB: return "STRTAB";
+  case SHT_RELA: return "RELA";
+  case SHT_HASH: return "HASH";
+  case SHT_DYNAMIC: return "DYNAMIC";
+  case SHT_NOTE: return "NOTE";
+  case SHT_NOBITS: return "NOBITS";
+  case SHT_REL: return "REL";
+  case SHT_SHLIB: return "SHLIB";
+  case SHT_DYNSYM: return "DYNSYM";
+  case SHT_INIT_ARRAY: return "INIT_ARRAY";
+  case SHT_FINI_ARRAY: return "FINI_ARRAY";
+  case SHT_PREINIT_ARRAY: return "PREINIT_ARRAY";
+  case SHT_GROUP: return "GROUP";
+  case SHT_SYMTAB_SHNDX: return "SYMTAB SECTION INDICES";
+  case SHT_GNU_ATTRIBUTES: return "GNU_ATTRIBUTES";
+  case SHT_GNU_HASH: return "GNU_HASH";
+  case SHT_GNU_LIBLIST: return "GNU_LIBLIST";
+  case SHT_CHECKSUM: return "CHECKSUM";
+  case SHT_SUNW_move: return "SUNW_move";
+  case SHT_SUNW_COMDAT: return "SUNW_COMDAT";
+  case SHT_SUNW_syminfo: return "SUNW_syminfo";
+  case SHT_GNU_verdef: return "VERDEF";
+  case SHT_GNU_verneed: return "VERNEED";
+  case SHT_GNU_versym: return "VERSYM";
+  default: break;
+  }
+  // Recognized processor-specific section types.
+  const auto raw = bits::to_underlying(value);
+  if (machine == ElfMachineType::EM_RISCV && value == SHT_ARM_ATTRIBUTES) return "RISCV_ATTRIBUTES";
+  if (machine == ElfMachineType::EM_ARM) {
+    if (value == SHT_ARM_EXIDX) return "ARM_EXIDX";
+    if (value == SHT_ARM_PREEMPTMAP) return "ARM_PREEMPTMAP";
+    if (value == SHT_ARM_ATTRIBUTES) return "ARM_ATTRIBUTES";
+    if (value == SHT_ARM_DEBUGOVERLAY) return "ARM_DEBUGOVERLAY";
+    if (value == SHT_ARM_OVERLAYSECTION) return "ARM_OVERLAYSECTION";
+  }
+
+  // Categorize based on containment in the PROC/OS/USER ranges if possible.
+  if (raw >= bits::to_underlying(SHT_LOPROC) && raw <= bits::to_underlying(SHT_HIPROC))
+    return fmt::format("LOPROC+{:#x}", raw - bits::to_underlying(SHT_LOPROC));
+  if (raw >= bits::to_underlying(SHT_LOOS) && raw <= bits::to_underlying(SHT_HIOS))
+    return fmt::format("LOOS+{:#x}", raw - bits::to_underlying(SHT_LOOS));
+  if (raw >= bits::to_underlying(SHT_LOUSER)) return fmt::format("LOUSER+{:#x}", raw - bits::to_underlying(SHT_LOUSER));
+  return fmt::format("<unknown>: {:x}", raw);
+}
+
+std::string pepp::bts::section_flags_string(SectionFlags flags) {
+  using enum SectionFlags;
+  static constexpr std::pair<SectionFlags, char> letters[] = {
+      {SHF_WRITE, 'W'}, {SHF_ALLOC, 'A'},      {SHF_EXECINSTR, 'X'},        {SHF_MERGE, 'M'},
+      {SHF_STRINGS, 'S'}, {SHF_INFO_LINK, 'I'}, {SHF_LINK_ORDER, 'L'},      {SHF_OS_NONCONFORMING, 'O'},
+      {SHF_GROUP, 'G'}, {SHF_TLS, 'T'},        {SHF_COMPRESSED, 'C'},       {SHF_GNU_RETAIN, 'R'},
+      {SHF_GNU_MBIND, 'D'}, {SHF_EXCLUDE, 'E'},
+  };
+  std::string ret;
+  u64 rest = bits::to_underlying(flags);
+  for (const auto &[flag, letter] : letters) {
+    if ((rest & bits::to_underlying(flag)) == 0) continue;
+    ret += letter;
+    rest &= ~bits::to_underlying(flag);
+  }
+  // GNU groups the bits without a letter into OS-specific, processor-specific, and unknown.
+  if (rest & bits::to_underlying(SHF_MASKOS)) ret += 'o';
+  if (rest & bits::to_underlying(SHF_MASKPROC)) ret += 'p';
+  if (rest & ~(bits::to_underlying(SHF_MASKOS) | bits::to_underlying(SHF_MASKPROC))) ret += 'x';
+  return ret;
 }

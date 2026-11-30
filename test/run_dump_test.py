@@ -45,6 +45,7 @@ Runner options:
     --record                        Copy each PRODUCED file over its EXPECTED file instead of
                                     comparing them. Only record from a reference tool via --redirect.
     -v, --verbose                   Print each command, then copy its stdout and stderr to the runner's.
+                                    The environment variable PEPP_TEST_VERBOSE=1 also enables this mode.
 
 The language was derived from binutils/testsuite/lib/binutils-common.exp and LLVM's lit.
 """
@@ -175,7 +176,7 @@ def main():
     parser.add_argument("test", type=pathlib.Path, metavar="FILE.d")
     parser.add_argument("--redirect", nargs=2, action="append", default=[], metavar=("SUBCOMMAND", "PROGRAM"))
     parser.add_argument("--record", action="store_true")
-    parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("-v", "--verbose", action="store_true", default=os.environ.get("PEPP_TEST_VERBOSE") == "1")
     arguments = parser.parse_args()
     redirects = dict(arguments.redirect)
 

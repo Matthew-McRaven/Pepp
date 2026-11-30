@@ -45,7 +45,7 @@ public:
 private:
   void fileHeader(const pepp::bts::AnyInputElf &) const;
   void programHeaders(const pepp::bts::AnyInputElf &) const;
-  void sectionHeaders(ELFIO::elfio &) const;
+  void sectionHeaders(const pepp::bts::AnyInputElf &) const;
   void symbols(ELFIO::elfio &) const;
   void notes(ELFIO::elfio &) const;
   void relocs(ELFIO::elfio &) const;

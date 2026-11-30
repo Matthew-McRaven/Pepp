@@ -18,6 +18,7 @@
 #pragma once
 #include <string>
 #include "core/formats/elf/enums_eheader.hpp"
+#include "core/formats/elf/enums_sections.hpp"
 #include "core/formats/elf/enums_segments.hpp"
 
 namespace pepp::bts {
@@ -28,4 +29,8 @@ std::string to_string(ElfABI value);
 std::string to_string(ElfFileType value);
 std::string to_string(ElfMachineType value);
 std::string to_string(SegmentType value);
+// Processor-specific section types need machine type
+std::string to_string(SectionTypes value, ElfMachineType machine);
+// The single-letter flags, formatted in the same order as readelf -S.
+std::string section_flags_string(SectionFlags flags);
 } // namespace pepp::bts
