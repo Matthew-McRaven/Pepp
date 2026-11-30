@@ -44,6 +44,7 @@ Runner options:
                                     against GNU ar).
     --record                        Copy each PRODUCED file over its EXPECTED file instead of
                                     comparing them. Only record from a reference tool via --redirect.
+    -v, --verbose                   Print each command, then copy its stdout and stderr to the runner's.
 
 The language was derived from binutils/testsuite/lib/binutils-common.exp and LLVM's lit.
 """
@@ -127,11 +128,16 @@ def regexp_diff(actual, expected):
     return list(difflib.unified_diff(expected, actual, "expected", "actual", lineterm=""))
 
 
-def execute(test, scratch, argv):
+def execute(test, scratch, argv, verbose=False):
     """Runs the commands of test in scratch, returning the last result. argv maps ARGS to a command."""
     for command in test.commands:
         result = subprocess.run(argv(command.arguments), cwd=scratch,
                                 capture_output=True, text=True, timeout=60)
+        if verbose:
+            print(f"$ {shlex.join(argv(command.arguments))}  (exit {result.returncode})", flush=True)
+            sys.stdout.write(result.stdout)
+            sys.stderr.write(result.stderr)
+            sys.stdout.flush(), sys.stderr.flush()
         if (result.returncode != 0) != command.fails:
             raise TestError(f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
                             f"{result.stdout}{result.stderr}")
@@ -149,11 +155,11 @@ def compare(scratch, produced, expected):
     return f"cmp {produced} {expected}: differ at byte {first} ({len(actual)} vs {len(wanted)} bytes)"
 
 
-def run(test, argv, record=False):
+def run(test, argv, record=False, verbose=False):
     """Returns the failures of test, empty if it passes. If record, copies each produced file over its expected file."""
     with tempfile.TemporaryDirectory() as scratch:
         shutil.copytree(test.path.parent, scratch, dirs_exist_ok=True)
-        result = execute(test, scratch, argv)
+        result = execute(test, scratch, argv, verbose)
         if record:
             for produced, expected in test.comparisons:
                 shutil.copyfile(pathlib.Path(scratch, produced), test.path.parent / expected)
@@ -169,6 +175,7 @@ def main():
     parser.add_argument("test", type=pathlib.Path, metavar="FILE.d")
     parser.add_argument("--redirect", nargs=2, action="append", default=[], metavar=("SUBCOMMAND", "PROGRAM"))
     parser.add_argument("--record", action="store_true")
+    parser.add_argument("-v", "--verbose", action="store_true")
     arguments = parser.parse_args()
     redirects = dict(arguments.redirect)
 
@@ -179,7 +186,7 @@ def main():
     path = arguments.test
     try:
         test = Test.parse(path)
-        name, failures = test.name, run(test, argv, arguments.record)
+        name, failures = test.name, run(test, argv, arguments.record, arguments.verbose)
     except TestError as error:
         name, failures = str(path), [str(error)]
     print(f"{'FAIL' if failures else 'PASS'}: {name}", *failures, sep="\n")
