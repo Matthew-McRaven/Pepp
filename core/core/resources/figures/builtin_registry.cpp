@@ -413,8 +413,8 @@ std::string pepp::BuiltinRegistry::content_for(Fragment &fragment) {
   return _contents[&fragment];
 }
 
-void pepp::BuiltinRegistry::add_assembler(Architecture arch, std::unique_ptr<Assembler> &&assembler) {
-  _assemblers[arch] = std::move(assembler);
+void pepp::BuiltinRegistry::add_toolchain(Architecture arch, std::unique_ptr<Toolchain> &&toolchain) {
+  _toolchains[arch] = std::move(toolchain);
 }
 
 void pepp::BuiltinRegistry::add_formatter(Architecture arch, std::string format,
@@ -433,15 +433,20 @@ void pepp::BuiltinRegistry::compute_dependencies(const Fragment *dependee) {
     SPDLOG_WARN("Dependee %s has no figure", dependee->name);
     return;
   }
-  auto assembler = _assemblers.find(figure->arch());
-  if (assembler == _assemblers.end()) {
+  auto toolchain = _toolchains.find(figure->arch());
+  if (toolchain == _toolchains.end()) {
     const auto arch = pepp::arch_as_string(dependee->figure.lock()->arch());
-    SPDLOG_WARN("No assembler for architecture {}", arch);
+    SPDLOG_WARN("No toolchain for architecture {}", arch);
     return;
   }
-  auto os = figure->default_os();
-  auto os_text = os->default_fragment_text();
-  auto assembled = (*assembler).second->operator()(os_text, dependee->contents());
+  const auto *os = figure->default_os();
+  if (os == nullptr) {
+    SPDLOG_WARN("Figure {} has no default OS", figure->name_full());
+    return;
+  }
+  auto built_os = _os_builds.find(os);
+  if (built_os == _os_builds.end()) built_os = _os_builds.emplace(os, toolchain->second->build_os(*os)).first;
+  auto assembled = toolchain->second->build_user(built_os->second, *figure, *dependee);
   // For each dependent of the thing being assembled, compute the desired output.
   // This avoids needing to assemble the same dependee multiple times.
   for (const auto &dependent : std::as_const(dependents)) {
