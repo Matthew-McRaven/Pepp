@@ -328,6 +328,22 @@ void ReadElfTask::debug_info(ELFIO::elfio &elf) const {
   }
   std::cout << std::endl << std::endl;
 }
+// Items contains strings that are either section indices or names.
+// Call dump(name, bytes) for each section matching one of those strings
+template <class Elf, class Dump>
+void for_selected_sections(const Elf &elf, const std::vector<std::string> &selected, Dump dump) {
+  const auto count = elf.section_headers.size();
+  for (const auto &item : selected) {
+    size_t index = 0;
+    const auto [end, ec] = std::from_chars(item.data(), item.data() + item.size(), index);
+    if (ec != std::errc{} || end != item.data() + item.size()) {
+      for (u16 it = 1; it < count; ++it)
+        if (pepp::bts::section_name(elf, it) == item) dump(item, pepp::bts::section_bytes(elf, it));
+    } else if (index == 0 || index >= count) std::cerr << "No such section index: " << index << std::endl;
+    else dump(pepp::bts::section_name(elf, index), pepp::bts::section_bytes(elf, u16(index)));
+  }
+}
+
 // Print each NUL-terminated string in data with its offset.
 void dump_strings_helper(std::string_view name, bits::span<const u8> data) {
   if (data.empty()) {
@@ -352,21 +368,7 @@ void dump_strings_helper(std::string_view name, bits::span<const u8> data) {
 }
 
 void ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
-  auto f = [&](const auto &elf) {
-    const auto count = elf->section_headers.size();
-    for (const auto &item : _opts.dump_strs) {
-      // A number selects a section by index, otherwise treat it as a name
-      size_t index = 0;
-      const auto [end, ec] = std::from_chars(item.data(), item.data() + item.size(), index);
-      if (ec == std::errc{} && end == item.data() + item.size()) {
-        if (index == 0 || index >= count) std::cerr << "No such section index: " << index << std::endl;
-        else dump_strings_helper(pepp::bts::section_name(*elf, index), pepp::bts::section_bytes(*elf, u16(index)));
-      } else
-        for (u16 it = 1; it < count; ++it)
-          if (pepp::bts::section_name(*elf, it) == item) dump_strings_helper(item, pepp::bts::section_bytes(*elf, it));
-    }
-  };
-  std::visit(f, file);
+  std::visit([&](const auto &elf) { for_selected_sections(*elf, _opts.dump_strs, dump_strings_helper); }, file);
 }
 
 // Must also update format placeholder(s) below
@@ -395,20 +397,5 @@ void dump_hex_helper(std::string_view name, bits::span<const u8> data) {
 }
 
 void ReadElfTask::dump_hex(const pepp::bts::AnyInputElf &file) const {
-  auto f = [&](const auto &elf) {
-    const auto count = elf->section_headers.size();
-    for (const auto &item : _opts.dump_hex) {
-      // A number selects a section by index, and anything else selects every section with that name.
-      size_t index = 0;
-      const auto [end, ec] = std::from_chars(item.data(), item.data() + item.size(), index);
-      if (ec == std::errc{} && end == item.data() + item.size()) {
-        if (index == 0 || index >= count) std::cerr << "No such section index: " << index << std::endl;
-        else dump_hex_helper(pepp::bts::section_name(*elf, index), pepp::bts::section_bytes(*elf, u16(index)));
-        continue;
-      }
-      for (u16 it = 1; it < count; ++it)
-        if (pepp::bts::section_name(*elf, it) == item) dump_hex_helper(item, pepp::bts::section_bytes(*elf, it));
-    }
-  };
-  std::visit(f, file);
+  std::visit([&](const auto &elf) { for_selected_sections(*elf, _opts.dump_hex, dump_hex_helper); }, file);
 }
