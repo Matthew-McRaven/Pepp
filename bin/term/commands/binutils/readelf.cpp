@@ -34,7 +34,6 @@
 ReadElfTask::ReadElfTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
 
 void ReadElfTask::run() {
-  using namespace Qt::StringLiterals;
   const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
   const auto file = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
   if (!file) {
@@ -329,7 +328,7 @@ void print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
       return index < unit.files.size() ? std::string_view(unit.files[index]) : "<unknown>";
     };
     const bool sections = std::ranges::any_of(unit.rows, [&](const auto &row) { return row.section != absolute; });
-    // Fit the longest name rather than pad to 32-chars by default to reduce average size.
+    // Fit the longest name instead of padding to GNU's 32 characters.
     size_t name_width = std::string_view("File name").size();
     for (const auto &row : unit.rows) name_width = std::max(name_width, file(row.file).size());
     const auto print = [&](std::string_view name, std::string_view line, std::string_view address,
@@ -355,6 +354,7 @@ void ReadElfTask::debug_line(const pepp::bts::AnyInputElf &file) const {
   std::visit([](const auto &elf) { print_line_table(*elf); }, file);
 }
 
+namespace {
 // Items contains strings that are either section indices or names.
 // Call dump(name, bytes) for each section matching one of those strings
 template <class Elf, class Dump>
@@ -393,6 +393,7 @@ void dump_strings_helper(std::string_view name, bits::span<const u8> data) {
   if (!found) std::cout << "  No strings found in this section.\n";
   std::cout << std::endl;
 }
+} // namespace
 
 void ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
   std::visit([&](const auto &elf) { for_selected_sections(*elf, _opts.dump_strs, dump_strings_helper); }, file);

@@ -30,7 +30,7 @@ std::string to_string(ElfABI value);
 std::string to_string(ElfFileType value);
 std::string to_string(ElfMachineType value);
 std::string to_string(SegmentType value);
-// Processor-specific section types need machine type
+// Processor-specific section types need the machine type.
 std::string to_string(SectionTypes value, ElfMachineType machine);
 // The single-letter flags, formatted in the same order as readelf -S.
 std::string section_flags_string(SectionFlags flags);
@@ -39,7 +39,7 @@ std::string to_string(SymbolBinding value);
 std::string to_string(SymbolVisibility value);
 // UND, ABS, COM, or the decimal index, as in the Ndx column of readelf -s.
 std::string section_index_string(u16 index);
-// The Description column of readelf -n. GNU notes are named by type. Other owners get the generic names.
+// The Description column of readelf -n. GNU notes get per-type descriptions. Other owners get NT_VERSION and NT_ARCH.
 std::string note_type_string(std::string_view owner, u32 type);
 // Relocation types depend on the machine.
 std::string relocation_type_string(u32 type, ElfMachineType machine);

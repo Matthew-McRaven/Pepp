@@ -72,7 +72,7 @@ request multiple hex dumps.");
   static auto symbols = readelf->add_flag("-s,--symbols", opts.symbols, "Display the symbol tables.");
   static auto notes = readelf->add_flag("-n,--notes", opts.notes, "Display the notes.");
   static auto relocs = readelf->add_flag("-r,--relocs", opts.relocs, "Display the relocations.");
-  // GNU uses -wl, which CLI11 wuld parse as -w -l.
+  // GNU uses -wl, which CLI11 would parse as -w -l.
   static auto debug_line = readelf->add_flag("--wl", opts.debug_line, "Display debugger line numbers.");
   static auto headers =
       readelf->add_flag("-e,--headers", "Display all the headers in the file.  Equivalent to -h -l -S");

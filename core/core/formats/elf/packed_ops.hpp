@@ -62,7 +62,7 @@ std::optional<bits::span<const u8>> section_bytes(const PackedElf<B, E> &, u16 i
 // Index of the first SHF_ALLOC section whose memory holds `address`, or 0 if there is none. NOBITS sections count.
 // For ET_REL files, this is essentially meaningless, since sections in relocatable files tend to start at 0.
 template <ElfBits B, ElfEndian E> u16 section_at_address(const PackedElf<B, E> &, u64 address);
-// True if a section is considered contained within a segment.
+// Returns true if segment holds section. SHF_ALLOC sections compare memory addresses, others compare file offsets.
 template <ElfBits B, ElfEndian E>
 bool section_in_segment(const PackedElfShdr<B, E> &section, const PackedElfPhdr<B, E> &segment);
 

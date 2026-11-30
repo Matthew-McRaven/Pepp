@@ -81,8 +81,8 @@ struct LineMapping {
 };
 
 // One row of a line program, covering [start, end): from its address to the next row of its sequence, or to the
-// sequence's end. SHN_ABS means start and end are absolute addresses, otherwise they are the section's sh_addr plus an
-// offset.
+// sequence's end. If section is SHN_ABS, start and end are absolute addresses. Otherwise they are the section's sh_addr
+// plus an offset.
 struct LineRow {
   u32 line = 0;
   u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
@@ -92,7 +92,7 @@ struct LineRow {
 
 // A row of the source line program.
 struct LineTableRow {
-  // SHN_ABS means address is absolute. Otherwise address is an offset into this section.
+  // If SHN_ABS, address is absolute. Otherwise address is this section's sh_addr plus an offset.
   u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   u64 address = 0;
   // 1-based. Not meaningful when end_sequence is set.
@@ -379,7 +379,7 @@ std::expected<std::vector<LineTableUnit>, std::string> read_line_table(const pep
 }
 
 // Decodes the line program in elf's section called name into its rows, in program order. Rows sharing an address are
-// all kept, only the last is non-empty.
+// all kept, and only the last is non-empty.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::expected<std::vector<LineRow>, std::string> read_line_rows(const pepp::bts::PackedElf<B, E> &elf,
                                                                 const char *name) {
