@@ -41,7 +41,7 @@ void ReadElfTask::run() {
   }
   if (_opts.file_header) fileHeader(*file);
   if (_opts.section_headers) sectionHeaders(elf);
-  if (_opts.program_headers) programHeaders(elf);
+  if (_opts.program_headers) programHeaders(*file);
   if (_opts.symbols) symbols(elf);
   if (_opts.notes) notes(elf);
   if (_opts.relocs) relocs(elf);
@@ -86,7 +86,35 @@ void ReadElfTask::fileHeader(const pepp::bts::AnyInputElf &file) const {
   std::visit(print, file);
 }
 
-void ReadElfTask::programHeaders(ELFIO::elfio &elf) const { ELFIO::dump::segment_headers(std::cout, elf); }
+void ReadElfTask::programHeaders(const pepp::bts::AnyInputElf &file) const {
+  const auto print = [](const auto &elf) {
+    using pepp::bts::SegmentFlags, pepp::bts::SegmentType;
+    const auto &segments = elf->program_headers;
+    if (segments.empty()) {
+      std::cout << "\nThere are no program headers in this file.\n";
+      return;
+    }
+    std::cout << "\nProgram Headers:\n  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align\n";
+    for (const auto &segment : segments) {
+      const u32 flags = segment.p_flags;
+      const auto flag = [flags](SegmentFlags bit, char set) { return (flags & bits::to_underlying(bit)) ? set : ' '; };
+      std::cout << fmt::format("  {:<14.14} 0x{:06x} 0x{:08x} 0x{:08x} 0x{:05x} 0x{:05x} {}{}{} 0x{:x}\n",
+                               pepp::bts::to_string(SegmentType(u32(segment.p_type))), u64(segment.p_offset),
+                               u64(segment.p_vaddr), u64(segment.p_paddr), u64(segment.p_filesz),
+                               u64(segment.p_memsz), flag(SegmentFlags::PF_R, 'R'), flag(SegmentFlags::PF_W, 'W'),
+                               flag(SegmentFlags::PF_X, 'E'), u64(segment.p_align));
+    }
+    std::cout << "\n Section to Segment mapping:\n  Segment Sections...\n";
+    for (size_t it = 0; it < segments.size(); ++it) {
+      std::string names;
+      for (u16 section = 1; section < elf->section_headers.size(); ++section)
+        if (pepp::bts::section_in_segment(elf->section_headers[section], segments[it]))
+          names += fmt::format("{} ", pepp::bts::section_name(*elf, section));
+      std::cout << fmt::format("   {:02}     {}\n", it, names);
+    }
+  };
+  std::visit(print, file);
+}
 
 void ReadElfTask::sectionHeaders(ELFIO::elfio &elf) const { ELFIO::dump::section_headers(std::cout, elf); }
 

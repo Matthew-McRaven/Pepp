@@ -22,6 +22,7 @@
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/formats/layout_item.hpp"
+#include "core/math/geom/interval.hpp"
 #include <iosfwd>
 #include <optional>
 #include <stdexcept>
@@ -61,6 +62,9 @@ std::optional<bits::span<const u8>> section_bytes(const PackedElf<B, E> &, u16 i
 // Index of the first SHF_ALLOC section whose memory holds `address`, or 0 if there is none. NOBITS sections count.
 // For ET_REL files, this is essentially meaningless, since sections in relocatable files tend to start at 0.
 template <ElfBits B, ElfEndian E> u16 section_at_address(const PackedElf<B, E> &, u64 address);
+// True if a section is considered contained within a segment.
+template <ElfBits B, ElfEndian E>
+bool section_in_segment(const PackedElfShdr<B, E> &section, const PackedElfPhdr<B, E> &segment);
 
 template <ElfBits B, ElfEndian E> u32 symbol_count(const PackedElfShdr<B, E> &shdr) {
   if (shdr.sh_entsize == 0 || shdr.sh_size == 0) return 0;
@@ -328,6 +332,32 @@ template <ElfBits B, ElfEndian E> u16 section_at_address(const PackedElf<B, E> &
     if (flags & bits::to_underlying(SectionFlags::SHF_ALLOC) && low <= address && address - low < size) return it;
   }
   return 0;
+}
+
+template <ElfBits B, ElfEndian E>
+bool section_in_segment(const PackedElfShdr<B, E> &section, const PackedElfPhdr<B, E> &segment) {
+  using namespace bits;
+  using Interval = pepp::core::Interval<u64>;
+  // Create a closed interval that is empty when size==0.
+  const auto range = [](u64 start, u64 size) { return size == 0 ? Interval() : Interval(start, start + size - 1); };
+  const auto holds = [size = u64(section.sh_size), &range](u64 outer_start, u64 outer_size, u64 start) {
+    const auto outer = range(outer_start, outer_size);
+    // Section is non-empty, must be contained entirely within segment.
+    if (size != 0) return pepp::core::contains(outer, range(start, size));
+    // Section is emoty, segment is non-empty. Segment must contain the section's only address.
+    else if (outer.valid()) return pepp::core::contains(outer, start);
+    // both segment and section are empty. Must share exact address.
+    else return start == outer_start;
+  };
+  // If ALLOC, true only if section entirely inside segment based on memory addresses.
+  if (u64(section.sh_flags) & (u64)SectionFlags::SHF_ALLOC)
+    return holds(segment.p_vaddr, segment.p_memsz, section.sh_addr);
+  // NOBITS that is not ALLOC can't be in a segment, because it would have no memsize or filesize
+  else if ((u32)section.sh_type == (u32)SectionTypes::SHT_NOBITS) return false;
+  // The segment is load, but the section is not ALLOC, so it is meaningless.
+  else if ((u32)segment.p_type == (u32)SegmentType::PT_LOAD) return false;
+  // Otherwise check if the section is entirely inside segment based on file offsets.
+  else return holds(segment.p_offset, segment.p_filesz, section.sh_offset);
 }
 
 template <ElfBits B, ElfEndian E> void update_section_sizes(PackedElf<B, E> &elf) {

@@ -18,12 +18,14 @@
 #pragma once
 #include <string>
 #include "core/formats/elf/enums_eheader.hpp"
+#include "core/formats/elf/enums_segments.hpp"
 
 namespace pepp::bts {
-// Human-readable names for ELF header values. Unknown values returned as <unknown: hex>.
+// Human-readable names for ELF values. Unknown values returned as <unknown: hex>.
 std::string to_string(ElfClass value);
 std::string to_string(ElfEncoding value);
 std::string to_string(ElfABI value);
 std::string to_string(ElfFileType value);
 std::string to_string(ElfMachineType value);
+std::string to_string(SegmentType value);
 } // namespace pepp::bts

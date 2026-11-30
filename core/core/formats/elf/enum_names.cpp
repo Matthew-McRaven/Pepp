@@ -64,3 +64,24 @@ std::string pepp::bts::to_string(ElfMachineType value) {
   default: return fmt::format("<unknown>: {:x}", bits::to_underlying(value));
   }
 }
+
+std::string pepp::bts::to_string(SegmentType value) {
+  switch (value) {
+  case SegmentType::PT_NULL: return "NULL";
+  case SegmentType::PT_LOAD: return "LOAD";
+  case SegmentType::PT_DYNAMIC: return "DYNAMIC";
+  case SegmentType::PT_INTERP: return "INTERP";
+  case SegmentType::PT_NOTE: return "NOTE";
+  case SegmentType::PT_SHLIB: return "SHLIB";
+  case SegmentType::PT_PHDR: return "PHDR";
+  case SegmentType::PT_TLS: return "TLS";
+  case SegmentType::PT_GNU_EH_FRAME: return "GNU_EH_FRAME";
+  case SegmentType::PT_GNU_STACK: return "GNU_STACK";
+  case SegmentType::PT_GNU_RELRO: return "GNU_RELRO";
+  case SegmentType::PT_GNU_PROPERTY: return "GNU_PROPERTY";
+  case SegmentType::PT_OPENBSD_RANDOMIZE: return "OPENBSD_RANDOMIZE";
+  case SegmentType::PT_ARM_EXIDX: return "EXIDX";
+  case SegmentType::PT_RISCV_ATTRIBUTES: return "RISCV_ATTRIBUTES";
+  }
+  return fmt::format("<unknown>: {:x}", bits::to_underlying(value));
+}
