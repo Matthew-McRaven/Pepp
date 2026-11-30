@@ -16,7 +16,6 @@
 
 #include "readelf.hpp"
 #include <elfio/elfio.hpp>
-#include <elfio/elfio_dump.hpp>
 #include <algorithm>
 #include <charconv>
 #include <iostream>
@@ -24,6 +23,7 @@
 #include <variant>
 #include <vector>
 #include "core/formats/elf/enum_names.hpp"
+#include "core/formats/elf/packed_access_note.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -47,7 +47,7 @@ void ReadElfTask::run() {
   if (_opts.section_headers) sectionHeaders(*file);
   if (_opts.program_headers) programHeaders(*file);
   if (_opts.symbols) symbols(*file);
-  if (_opts.notes) notes(elf);
+  if (_opts.notes) notes(*file);
   if (_opts.relocs) relocs(elf);
   if (_opts.debug_line) debug_line(elf);
   if (_opts.debug_info) debug_info(elf);
@@ -190,7 +190,42 @@ void ReadElfTask::symbols(const pepp::bts::AnyInputElf &file) const {
   std::visit([](const auto &elf) { print_symbol_tables(*elf); }, file);
 }
 
-void ReadElfTask::notes(ELFIO::elfio &elf) const { ELFIO::dump::notes(std::cout, elf); }
+namespace {
+// Description bytes are never decoded.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void print_one_note(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+  if (index >= elf.section_headers.size()) {
+    std::cerr << "Invalid section index for note: " << index << std::endl;
+    return;
+  }
+  const pepp::bts::PackedNoteReader<B, E> reader(elf, index);
+  std::cout << "\nDisplaying notes found in: " << pepp::bts::section_name(elf, index)
+            << "\n  Owner                Data size \tDescription\n";
+  for (u32 it = 0; it < reader.note_count(); ++it) {
+    const auto note = reader.get_note(it);
+    if (!note) break;
+    // n_namesz counts the owner's terminating NUL.
+    auto owner = std::string_view(note->name.data(), note->name.size());
+    while (!owner.empty() && owner.back() == '\0') owner.remove_suffix(1);
+    std::cout << fmt::format("  {:<20} 0x{:08x}\t{}\n", owner, note->descsz,
+                             pepp::bts::note_type_string(owner, note->type));
+    if (note->desc.empty()) continue;
+    std::cout << "   description data: ";
+    for (const char byte : note->desc) std::cout << fmt::format("{:02x} ", u8(byte));
+    std::cout << "\n";
+  }
+}
+
+// Print every SHT_NOTE section in the layout of GNU readelf -n.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> void print_notes(const pepp::bts::PackedElf<B, E> &elf) {
+  for (u16 index = 1; index < elf.section_headers.size(); ++index)
+    if (u32(elf.section_headers[index].sh_type) == (u32)pepp::bts::SectionTypes::SHT_NOTE) print_one_note(elf, index);
+}
+} // namespace
+
+void ReadElfTask::notes(const pepp::bts::AnyInputElf &file) const {
+  std::visit([](const auto &elf) { print_notes(*elf); }, file);
+}
 
 void ReadElfTask::relocs(ELFIO::elfio &elf) const {
   using namespace Qt::StringLiterals;

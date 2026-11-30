@@ -212,3 +212,18 @@ std::string pepp::bts::section_index_string(u16 index) {
   if (index >= bits::to_underlying(SHN_LORESERVE)) return fmt::format("RSV[{:#06x}]", index);
   return std::to_string(index);
 }
+
+std::string pepp::bts::note_type_string(std::string_view owner, u32 type) {
+  if (owner == "GNU") {
+    switch (type) {
+    case 1: return "NT_GNU_ABI_TAG (ABI version tag)";
+    case 2: return "NT_GNU_HWCAP (DSO-supplied software HWCAP info)";
+    case 3: return "NT_GNU_BUILD_ID (unique build ID bitstring)";
+    case 4: return "NT_GNU_GOLD_VERSION (gold version)";
+    case 5: return "NT_GNU_PROPERTY_TYPE_0";
+    default: break;
+    }
+  } else if (type == 1) return "NT_VERSION (version)";
+  else if (type == 2) return "NT_ARCH (architecture)";
+  return fmt::format("Unknown note type: ({:#010x})", type);
+}

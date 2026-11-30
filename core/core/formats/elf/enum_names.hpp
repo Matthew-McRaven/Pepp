@@ -17,6 +17,7 @@
 
 #pragma once
 #include <string>
+#include <string_view>
 #include "core/formats/elf/enums_eheader.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/formats/elf/enums_segments.hpp"
@@ -38,4 +39,6 @@ std::string to_string(SymbolBinding value);
 std::string to_string(SymbolVisibility value);
 // UND, ABS, COM, or the decimal index, as in the Ndx column of readelf -s.
 std::string section_index_string(u16 index);
+// The Description column of readelf -n. GNU notes are named by type. Other owners get the generic names.
+std::string note_type_string(std::string_view owner, u32 type);
 } // namespace pepp::bts
