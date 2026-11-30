@@ -57,6 +57,9 @@ struct ExecutableResult {
   bts::AnyInputElf open() const;
   // Format sources[index]'s listing with linked addresses and bytes, even if the link has errors.
   std::expected<std::vector<std::string>, std::string> listing(std::size_t index);
+  // Use a given formatter for the source's listing rather than the default.
+  std::expected<std::vector<std::string>, std::string> listing(std::size_t index,
+                                                               const ListingRowFormatter &format_rows);
 };
 
 // Assemble every source as ET_REL. If every source assembles, link the objects.

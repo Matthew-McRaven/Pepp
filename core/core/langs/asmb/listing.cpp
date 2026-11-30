@@ -17,7 +17,9 @@
 
 #include "core/langs/asmb/listing.hpp"
 #include <fmt/format.h>
+#include <algorithm>
 #include <map>
+#include <optional>
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -25,7 +27,8 @@
 namespace {
 using namespace pepp::bts;
 
-// The bytes of `row`. A row in SHN_ABS is in the allocated section holding its start, and NOBITS sections have none.
+// Extract the bytes corresponding to a row. SHN_ABS rows are treated as absolute addresses, so the section is looked up
+// by address. SHN_NOBITS sections have no bytes.
 template <ElfBits B, ElfEndian E>
 std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E> &elf, const pepp::tc::LineRow &row) {
   if (row.end == row.start) return bits::span<const u8>{};
@@ -46,46 +49,36 @@ std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E>
 template <ElfBits B, ElfEndian E>
 std::expected<std::vector<std::string>, std::string>
 format(const PackedElf<B, E> &elf, const std::vector<pepp::tc::LineRow> &rows, const std::vector<std::string> &text,
-       pepp::tc::ListingStyle style) {
-  // LNP rows are 1-indexed rather than 0-indexed like text.
+       pepp::tc::ListingStyle style, const pepp::tc::ListingRowFormatter &format_rows) {
+  // LNP rows are 1-indexed.
   std::map<u32, const pepp::tc::LineRow *> by_line;
   for (const auto &row : rows)
     if (!by_line.emplace(row.line, &row).second)
       return std::unexpected(fmt::format("listing line {} has more than one row", row.line));
 
-  const int address_width = style.address_width, object_width = 2 * style.bytes_per_row;
-
-  std::vector<char> hex(object_width);
-  const auto hex_of = [&](bits::span<const u8> bytes) {
-    return std::string(hex.data(), bits::bytesToAsciiHex(hex, bytes, {}));
-  };
-
   // Ensure that every line of the LNP is consumed, otherwise the listing text is inconsistent with the ELF.
   size_t used = 0;
-
   std::vector<std::string> ret;
   ret.reserve(text.size());
-
-  // Prepend address and object code to each line of the listing text. If the text line does not correspond to a row of
-  // the LNP, address+OC are left empty. If OC does not fit on a single line, object code continuation lines are added.
+  const auto append = [&](std::vector<std::string> formatted) {
+    for (auto &row : formatted) ret.emplace_back(std::move(row));
+  };
+  // LNP line numbers count continuation rows
+  u32 number = 1;
   for (const auto &source : text) {
-    const auto row = by_line.find(static_cast<u32>(ret.size() + 1));
-    // Row not included in LNP, which means that it is not
+    const auto row = by_line.find(number);
+    // A line not in the LNP has no address or object code.
     if (row == by_line.end()) {
-      ret.emplace_back(fmt::format("{:<{}} {:<{}} {}", "", address_width, "", object_width, source));
+      append(format_rows(std::nullopt, {}, source));
+      ++number;
       continue;
-    } else ++used;
+    }
+    ++used;
     const auto bytes = row_bytes(elf, *row->second);
     if (!bytes) return std::unexpected(bytes.error());
-    const auto first = bytes->first(std::min<size_t>(style.bytes_per_row, bytes->size()));
-    const auto address = fmt::format("{:0{}X}", row->second->start, address_width);
-    ret.emplace_back(fmt::format("{:<{}} {:<{}} {}", address, address_width, hex_of(first), object_width, source));
-    // Create OC continuation rows.
-    for (auto rest = bytes->subspan(first.size()); !rest.empty();) {
-      const auto chunk = rest.first(std::min<size_t>(style.bytes_per_row, rest.size()));
-      ret.emplace_back(fmt::format("{:<{}} {}", "", address_width, hex_of(chunk)));
-      rest = rest.subspan(chunk.size());
-    }
+    // format_rows now responsible for formatting continuation lines too!
+    append(format_rows(row->second->start, *bytes, source));
+    number += std::max<u32>(1, static_cast<u32>((bytes->size() + style.bytes_per_row - 1) / style.bytes_per_row));
   }
   if (used != by_line.size())
     return std::unexpected(fmt::format("{} listing line rows do not start a listed line", by_line.size() - used));
@@ -93,19 +86,44 @@ format(const PackedElf<B, E> &elf, const std::vector<pepp::tc::LineRow> &rows, c
 }
 } // namespace
 
+pepp::tc::ListingRowFormatter pepp::tc::source_listing_rows(ListingStyle style) {
+  return [style](std::optional<u64> start, bits::span<const u8> bytes, std::string_view source) {
+    const int address_width = style.address_width, object_width = 2 * style.bytes_per_row;
+    std::vector<char> hex(object_width);
+    const auto hex_of = [&](bits::span<const u8> chunk) {
+      return std::string(hex.data(), bits::bytesToAsciiHex(hex, chunk, {}));
+    };
+    std::vector<std::string> ret;
+    if (!start) {
+      ret.emplace_back(fmt::format("{:<{}} {:<{}} {}", "", address_width, "", object_width, source));
+      return ret;
+    }
+    const auto first = bytes.first(std::min<size_t>(style.bytes_per_row, bytes.size()));
+    const auto address = fmt::format("{:0{}X}", *start, address_width);
+    ret.emplace_back(fmt::format("{:<{}} {:<{}} {}", address, address_width, hex_of(first), object_width, source));
+    for (auto rest = bytes.subspan(first.size()); !rest.empty();) {
+      const auto chunk = rest.first(std::min<size_t>(style.bytes_per_row, rest.size()));
+      ret.emplace_back(fmt::format("{:<{}} {}", "", address_width, hex_of(chunk)));
+      rest = rest.subspan(chunk.size());
+    }
+    return ret;
+  };
+}
+
 std::expected<std::vector<std::string>, std::string>
 pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<std::string> &text, ListingStyle style) {
   return std::visit(
       [&](const auto &file) -> std::expected<std::vector<std::string>, std::string> {
         const auto rows = read_listing_rows(*file);
         if (!rows) return std::unexpected(rows.error());
-        return format(*file, *rows, text, style);
+        return format(*file, *rows, text, style, source_listing_rows(style));
       },
       elf);
 }
 
 std::expected<std::vector<std::string>, std::string>
 pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<LineRow> &rows,
-                         const std::vector<std::string> &text, ListingStyle style) {
-  return std::visit([&](const auto &file) { return format(*file, rows, text, style); }, elf);
+                         const std::vector<std::string> &text, ListingStyle style,
+                         const ListingRowFormatter &format_rows) {
+  return std::visit([&](const auto &file) { return format(*file, rows, text, style, format_rows); }, elf);
 }
