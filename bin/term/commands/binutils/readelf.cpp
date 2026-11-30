@@ -278,9 +278,14 @@ void print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 ind
     std::cerr << fmt::format("Relocation section '{}' has sh_link {}, which is not a symbol table\n", name, link);
     return;
   }
+  const bool rela = SectionTypes(u32(header.sh_type)) == SectionTypes::SHT_RELA;
+  const u64 entry_size = rela ? sizeof(pepp::bts::PackedElfRelA<B, E>) : sizeof(pepp::bts::PackedElfRel<B, E>);
+  if (u64(header.sh_entsize) != entry_size) {
+    std::cerr << fmt::format("Section '{}' has an invalid sh_entsize of {:#x}\n", name, u64(header.sh_entsize));
+    return;
+  }
   const pepp::bts::PackedRelocationReader<B, E> relocations(elf, index);
   const pepp::bts::PackedSymbolReader<B, E> symbols(elf, link);
-  const bool rela = relocations.is_rela();
   const auto count = relocations.relocation_count();
   std::cout << fmt::format("\nRelocation section '{}' at offset {:#x} contains {} {}:\n", name,
                            u64(header.sh_offset), count, count == 1 ? "entry" : "entries");
