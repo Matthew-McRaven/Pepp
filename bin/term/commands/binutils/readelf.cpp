@@ -40,16 +40,18 @@ void ReadElfTask::run() {
     qWarning() << "Failed to open elf file: " << _opts.elffile;
     return emit finished(1);
   }
+  // Keep printing after an error, but exit non-0.
+  bool ok = true;
   if (_opts.file_header) fileHeader(*file);
   if (_opts.section_headers) sectionHeaders(*file);
   if (_opts.program_headers) programHeaders(*file);
-  if (_opts.symbols) symbols(*file);
-  if (_opts.notes) notes(*file);
-  if (_opts.relocs) relocs(*file);
-  if (_opts.debug_line) debug_line(*file);
-  if (!_opts.dump_strs.empty()) dump_strs(*file);
-  if (!_opts.dump_hex.empty()) dump_hex(*file);
-  return emit finished(0);
+  if (_opts.symbols) ok &= symbols(*file);
+  if (_opts.notes) ok &= notes(*file);
+  if (_opts.relocs) ok &= relocs(*file);
+  if (_opts.debug_line) ok &= debug_line(*file);
+  if (!_opts.dump_strs.empty()) ok &= dump_strs(*file);
+  if (!_opts.dump_hex.empty()) ok &= dump_hex(*file);
+  return emit finished(ok ? 0 : 1);
 }
 
 void ReadElfTask::fileHeader(const pepp::bts::AnyInputElf &file) const {
@@ -151,10 +153,10 @@ void ReadElfTask::sectionHeaders(const pepp::bts::AnyInputElf &file) const {
 
 namespace {
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void print_one_symbol_table(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+bool print_one_symbol_table(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
   if (index >= elf.section_headers.size()) {
     std::cerr << "Invalid section index for symbol table: " << index << std::endl;
-    return;
+    return false;
   }
   const pepp::bts::PackedSymbolReader<B, E> reader(elf, index);
   const auto count = reader.symbol_count();
@@ -170,57 +172,62 @@ void print_one_symbol_table(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
                              pepp::bts::section_index_string(symbol.st_shndx),
                              std::string_view(name.data(), name.size()));
   }
+  return true;
 }
 // Print every SHT_SYMTAB and SHT_DYNSYM.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void print_symbol_tables(const pepp::bts::PackedElf<B, E> &elf) {
+bool print_symbol_tables(const pepp::bts::PackedElf<B, E> &elf) {
   using pepp::bts::SectionTypes;
+  bool ok = true;
   for (u16 index = 1; index < elf.section_headers.size(); ++index)
     if (const auto type = SectionTypes(u32(elf.section_headers[index].sh_type));
         type == SectionTypes::SHT_SYMTAB || type == SectionTypes::SHT_DYNSYM)
-      print_one_symbol_table(elf, index);
+      ok &= print_one_symbol_table(elf, index);
+  return ok;
 }
 } // namespace
 
-void ReadElfTask::symbols(const pepp::bts::AnyInputElf &file) const {
-  std::visit([](const auto &elf) { print_symbol_tables(*elf); }, file);
+bool ReadElfTask::symbols(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_symbol_tables(*elf); }, file);
 }
 
 namespace {
 // Description bytes are never decoded.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void print_one_note(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+bool print_one_note(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
   if (index >= elf.section_headers.size()) {
     std::cerr << "Invalid section index for note: " << index << std::endl;
-    return;
+    return false;
   }
   const pepp::bts::PackedNoteReader<B, E> reader(elf, index);
   std::cout << "\nDisplaying notes found in: " << pepp::bts::section_name(elf, index)
             << "\n  Owner                Data size \tDescription\n";
-  for (u32 it = 0; it < reader.note_count(); ++it) {
-    const auto note = reader.get_note(it);
-    if (!note) break;
+  for (const auto &note : reader) {
     // n_namesz counts the owner's terminating NUL.
-    auto owner = std::string_view(note->name.data(), note->name.size());
+    auto owner = std::string_view(note.name.data(), note.name.size());
     while (!owner.empty() && owner.back() == '\0') owner.remove_suffix(1);
-    std::cout << fmt::format("  {:<20} 0x{:08x}\t{}\n", owner, note->descsz,
-                             pepp::bts::note_type_string(owner, note->type));
-    if (note->desc.empty()) continue;
+    std::cout << fmt::format("  {:<20} 0x{:08x}\t{}\n", owner, note.descsz,
+                             pepp::bts::note_type_string(owner, note.type));
+    if (note.desc.empty()) continue;
     std::cout << "   description data: ";
-    for (const char byte : note->desc) std::cout << fmt::format("{:02x} ", u8(byte));
+    for (const char byte : note.desc) std::cout << fmt::format("{:02x} ", u8(byte));
     std::cout << "\n";
   }
+  return true;
 }
 
-// Print every SHT_NOTE section in the layout of GNU readelf -n.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> void print_notes(const pepp::bts::PackedElf<B, E> &elf) {
+// Print every SHT_NOTE section.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> bool print_notes(const pepp::bts::PackedElf<B, E> &elf) {
+  bool ok = true;
   for (u16 index = 1; index < elf.section_headers.size(); ++index)
-    if (u32(elf.section_headers[index].sh_type) == (u32)pepp::bts::SectionTypes::SHT_NOTE) print_one_note(elf, index);
+    if (u32(elf.section_headers[index].sh_type) == (u32)pepp::bts::SectionTypes::SHT_NOTE)
+      ok &= print_one_note(elf, index);
+  return ok;
 }
 } // namespace
 
-void ReadElfTask::notes(const pepp::bts::AnyInputElf &file) const {
-  std::visit([](const auto &elf) { print_notes(*elf); }, file);
+bool ReadElfTask::notes(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_notes(*elf); }, file);
 }
 
 namespace {
@@ -254,17 +261,19 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void print_rela(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
                 pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRelA<B, E> &entry) {
   const i64 addend = entry.r_addend;
+  // Negating INT64_MIN overflows, so take the magnitude unsigned.
+  const u64 magnitude = addend < 0 ? 0 - u64(addend) : u64(addend);
   if (print_relocation_prefix(elf, symbols, machine, entry))
-    std::cout << fmt::format(" {} {:x}\n", addend < 0 ? '-' : '+', addend < 0 ? -addend : addend);
+    std::cout << fmt::format(" {} {:x}\n", addend < 0 ? '-' : '+', magnitude);
   else std::cout << fmt::format("{}{:x}\n", std::string(12, ' '), addend);
 }
 
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
+bool print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
   using pepp::bts::SectionTypes;
   if (index >= elf.section_headers.size()) {
     std::cerr << "Invalid section index for relocations: " << index << std::endl;
-    return;
+    return false;
   }
   const auto machine = pepp::bts::ElfMachineType(u16(elf.header.e_machine));
   const auto &header = elf.section_headers[index];
@@ -275,13 +284,13 @@ void print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 ind
                                                             : SectionTypes::SHT_NULL;
   if (link_type != SectionTypes::SHT_SYMTAB && link_type != SectionTypes::SHT_DYNSYM) {
     std::cerr << fmt::format("Relocation section '{}' has sh_link {}, which is not a symbol table\n", name, link);
-    return;
+    return false;
   }
   const bool rela = SectionTypes(u32(header.sh_type)) == SectionTypes::SHT_RELA;
   const u64 entry_size = rela ? sizeof(pepp::bts::PackedElfRelA<B, E>) : sizeof(pepp::bts::PackedElfRel<B, E>);
   if (u64(header.sh_entsize) != entry_size) {
     std::cerr << fmt::format("Section '{}' has an invalid sh_entsize of {:#x}\n", name, u64(header.sh_entsize));
-    return;
+    return false;
   }
   const pepp::bts::PackedRelocationReader<B, E> relocations(elf, index);
   const pepp::bts::PackedSymbolReader<B, E> symbols(elf, link);
@@ -294,33 +303,36 @@ void print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 ind
   for (u32 it = 0; it < count; ++it)
     if (rela) print_rela(elf, symbols, machine, relocations.get_rela(it));
     else print_rel(elf, symbols, machine, relocations.get_rel(it));
+  return true;
 }
 
 // Print every SHT_REL and SHT_RELA section in the layout of GNU readelf -r.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void print_relocations(const pepp::bts::PackedElf<B, E> &elf) {
+bool print_relocations(const pepp::bts::PackedElf<B, E> &elf) {
   using pepp::bts::SectionTypes;
+  bool ok = true;
   for (u16 index = 1; index < elf.section_headers.size(); ++index)
     if (const auto type = SectionTypes(u32(elf.section_headers[index].sh_type));
         type == SectionTypes::SHT_REL || type == SectionTypes::SHT_RELA)
-      print_one_relocation_section(elf, index);
+      ok &= print_one_relocation_section(elf, index);
+  return ok;
 }
 } // namespace
 
-void ReadElfTask::relocs(const pepp::bts::AnyInputElf &file) const {
-  std::visit([](const auto &elf) { print_relocations(*elf); }, file);
+bool ReadElfTask::relocs(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_relocations(*elf); }, file);
 }
 
 namespace {
 // Print the source line program in the layout of GNU readelf -wL, without its View column. In an ET_REL, addresses are
 // section offsets, so a Section column follows.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
+bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
   const auto units = pepp::tc::read_line_table(elf);
   if (!units) {
     std::cerr << "Failed to read line table: " << units.error() << std::endl;
-    return;
-  } else if (units->empty()) return;
+    return false;
+  } else if (units->empty()) return true;
   const auto absolute = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   std::cout << "Contents of the .debug_line section:\n";
   for (const auto &unit : *units) {
@@ -347,28 +359,39 @@ void print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
       print(file(row.file), line, address, row.is_stmt && !row.end_sequence ? "x" : "", section);
     }
   }
+  return true;
 }
 } // namespace
 
-void ReadElfTask::debug_line(const pepp::bts::AnyInputElf &file) const {
-  std::visit([](const auto &elf) { print_line_table(*elf); }, file);
+bool ReadElfTask::debug_line(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_line_table(*elf); }, file);
 }
 
 namespace {
 // Items contains strings that are either section indices or names.
 // Call dump(name, bytes) for each section matching one of those strings
 template <class Elf, class Dump>
-void for_selected_sections(const Elf &elf, const std::vector<std::string> &selected, Dump dump) {
+bool for_selected_sections(const Elf &elf, const std::vector<std::string> &selected, Dump dump) {
   const auto count = elf.section_headers.size();
+  bool ok = true;
   for (const auto &item : selected) {
     size_t index = 0;
     const auto [end, ec] = std::from_chars(item.data(), item.data() + item.size(), index);
     if (ec != std::errc{} || end != item.data() + item.size()) {
-      for (u16 it = 1; it < count; ++it)
-        if (pepp::bts::section_name(elf, it) == item) dump(item, pepp::bts::section_bytes(elf, it));
-    } else if (index == 0 || index >= count) std::cerr << "No such section index: " << index << std::endl;
-    else dump(pepp::bts::section_name(elf, index), pepp::bts::section_bytes(elf, u16(index)));
+      bool found = false;
+      for (u16 it = 1; it < count; ++it) {
+        if (pepp::bts::section_name(elf, it) != item) continue;
+        dump(item, pepp::bts::section_bytes(elf, it));
+        found = true;
+      }
+      if (!found) std::cerr << "Section '" << item << "' was not dumped because it does not exist" << std::endl;
+      ok &= found;
+    } else if (index == 0 || index >= count) {
+      std::cerr << "No such section index: " << index << std::endl;
+      ok = false;
+    } else dump(pepp::bts::section_name(elf, index), pepp::bts::section_bytes(elf, u16(index)));
   }
+  return ok;
 }
 
 // Print each NUL-terminated string in data with its offset.
@@ -395,8 +418,9 @@ void dump_strings_helper(std::string_view name, bits::span<const u8> data) {
 }
 } // namespace
 
-void ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
-  std::visit([&](const auto &elf) { for_selected_sections(*elf, _opts.dump_strs, dump_strings_helper); }, file);
+bool ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([&](const auto &elf) { return for_selected_sections(*elf, _opts.dump_strs, dump_strings_helper); },
+                    file);
 }
 
 // Must also update format placeholder(s) below
@@ -424,6 +448,7 @@ void dump_hex_helper(std::string_view name, bits::span<const u8> data) {
   std::cout << std::endl;
 }
 
-void ReadElfTask::dump_hex(const pepp::bts::AnyInputElf &file) const {
-  std::visit([&](const auto &elf) { for_selected_sections(*elf, _opts.dump_hex, dump_hex_helper); }, file);
+bool ReadElfTask::dump_hex(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([&](const auto &elf) { return for_selected_sections(*elf, _opts.dump_hex, dump_hex_helper); },
+                    file);
 }

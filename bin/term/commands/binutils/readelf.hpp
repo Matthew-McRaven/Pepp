@@ -41,12 +41,12 @@ private:
   void fileHeader(const pepp::bts::AnyInputElf &) const;
   void programHeaders(const pepp::bts::AnyInputElf &) const;
   void sectionHeaders(const pepp::bts::AnyInputElf &) const;
-  void symbols(const pepp::bts::AnyInputElf &) const;
-  void notes(const pepp::bts::AnyInputElf &) const;
-  void relocs(const pepp::bts::AnyInputElf &) const;
-  void debug_line(const pepp::bts::AnyInputElf &) const;
-  void dump_strs(const pepp::bts::AnyInputElf &) const;
-  void dump_hex(const pepp::bts::AnyInputElf &) const;
+  bool symbols(const pepp::bts::AnyInputElf &) const;
+  bool notes(const pepp::bts::AnyInputElf &) const;
+  bool relocs(const pepp::bts::AnyInputElf &) const;
+  bool debug_line(const pepp::bts::AnyInputElf &) const;
+  bool dump_strs(const pepp::bts::AnyInputElf &) const;
+  bool dump_hex(const pepp::bts::AnyInputElf &) const;
   Options &_opts;
 };
 
