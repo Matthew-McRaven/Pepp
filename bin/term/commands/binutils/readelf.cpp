@@ -51,7 +51,7 @@ void ReadElfTask::run() {
   if (_opts.relocs) relocs(elf);
   if (_opts.debug_line) debug_line(elf);
   if (_opts.debug_info) debug_info(elf);
-  if (!_opts.dump_strs.empty()) dump_strs(elf);
+  if (!_opts.dump_strs.empty()) dump_strs(*file);
   if (!_opts.dump_hex.empty()) dump_hex(*file);
   return emit finished(0);
 }
@@ -328,48 +328,45 @@ void ReadElfTask::debug_info(ELFIO::elfio &elf) const {
   }
   std::cout << std::endl << std::endl;
 }
-using Elf_Xword = ELFIO::Elf_Xword;
-void print_one(Elf_Xword idx, std::string_view sv) { std::cout << fmt::format("  [{:04x}] {}\n", idx, sv); }
-void dump_strings(const ELFIO::section *sec) {
-  using namespace Qt::StringLiterals;
-  std::cout << "String dump of section (" << sec->get_name() << ")" << std::endl;
-  const char *data = sec->get_data();
-  if (data == nullptr) return;
-  auto size = sec->get_size();
-  std::optional<int> start_idx = std::nullopt;
-
-  // TODO: probably should handle non-printable characters too.
-  for (Elf_Xword i = 0; i < size; ++i) {
-    if (data[i] == '\0') {
-      if (start_idx && i > start_idx) {
-        std::string_view sv(data + *start_idx, i - *start_idx);
-        print_one(*start_idx, sv);
-      }
-      start_idx = std::nullopt;
-    } else {
-      if (!start_idx) start_idx = i;
+// Print each NUL-terminated string in data with its offset.
+void dump_strings_helper(std::string_view name, bits::span<const u8> data) {
+  if (data.empty()) {
+    std::cerr << "Section '" << name << "' has no data to dump." << std::endl;
+    return;
+  }
+  std::cout << "\nString dump of section '" << name << "':\n";
+  bool found = false;
+  for (size_t it = 0; it < data.size();) {
+    if (data[it] == 0) {
+      ++it;
+      continue;
     }
+    const auto start = it;
+    while (it < data.size() && data[it] != 0) ++it;
+    std::cout << fmt::format("  [{:>6x}]  {}\n", start,
+                             std::string_view(reinterpret_cast<const char *>(data.data()) + start, it - start));
+    found = true;
   }
-  if (start_idx && size > *start_idx) {
-    std::string_view sv(data + *start_idx, size - *start_idx);
-    print_one(*start_idx, sv);
-  }
+  if (!found) std::cout << "  No strings found in this section.\n";
   std::cout << std::endl;
 }
 
-void ReadElfTask::dump_strs(ELFIO::elfio &elf) const {
-  bool okay = false;
-  for (const auto &item : _opts.dump_strs) {
-    auto sec_idx = QString::fromStdString(item).toUInt(&okay);
-    if (okay) {
-      if (sec_idx > 0 && sec_idx < elf.sections.size()) dump_strings(elf.sections[sec_idx]);
-      else std::cerr << "No such section index: " << sec_idx << std::endl;
-    } else {
-      for (const auto &sec : std::as_const(elf.sections)) {
-        if (sec->get_name() == item) dump_strings(sec.get());
-      }
+void ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
+  auto f = [&](const auto &elf) {
+    const auto count = elf->section_headers.size();
+    for (const auto &item : _opts.dump_strs) {
+      // A number selects a section by index, otherwise treat it as a name
+      size_t index = 0;
+      const auto [end, ec] = std::from_chars(item.data(), item.data() + item.size(), index);
+      if (ec == std::errc{} && end == item.data() + item.size()) {
+        if (index == 0 || index >= count) std::cerr << "No such section index: " << index << std::endl;
+        else dump_strings_helper(pepp::bts::section_name(*elf, index), pepp::bts::section_bytes(*elf, u16(index)));
+      } else
+        for (u16 it = 1; it < count; ++it)
+          if (pepp::bts::section_name(*elf, it) == item) dump_strings_helper(item, pepp::bts::section_bytes(*elf, it));
     }
-  }
+  };
+  std::visit(f, file);
 }
 
 // Must also update format placeholder(s) below

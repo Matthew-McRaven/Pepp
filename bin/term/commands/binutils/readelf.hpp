@@ -51,7 +51,7 @@ private:
   void relocs(ELFIO::elfio &) const;
   void debug_line(ELFIO::elfio &) const;
   void debug_info(ELFIO::elfio &) const;
-  void dump_strs(ELFIO::elfio &) const;
+  void dump_strs(const pepp::bts::AnyInputElf &) const;
   void dump_hex(const pepp::bts::AnyInputElf &) const;
   Options &_opts;
 };
