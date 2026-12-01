@@ -91,7 +91,7 @@ detail::WrittenUnit write_range_list(pepp::bts::PackedGrowableElfFile<B, E> &fil
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::vector<detail::SectionRelocation>
 write_compile_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
-                    std::string_view source_name, std::string_view listing_name, const LineUnits &lines,
+                    std::string_view source_name, bits::span<const ListingUnit> listings, const LineUnits &lines,
                     size_t range_list, size_t macro_unit) {
   using enum pepp::bts::AttributeForms;
   const auto abbrev_index = detail::reserved_section(file, debugAbbrevSection);
@@ -116,42 +116,40 @@ write_compile_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_siz
     writer.finish();
   };
   describe(unit, source_name);
-  if (lines.listing) {
+  for (size_t it = 0; it < listings.size(); ++it) {
+    const auto unit_offset = lines.listings.at(it);
     pepp::bts::CompileUnitWriter<E> listing_cu(info, address_size, static_cast<u32>(abbrevs));
     listing_cu.entry(detail::unit_abbreviations[1].code);
     ret.push_back({listing_cu.abbrev_offset_field(), abbrev_index, abbrevs});
-    ret.push_back({listing_cu.value(DW_FORM_sec_offset, {.number = *lines.listing}), line_index, *lines.listing});
-    describe(listing_cu, listing_name);
+    ret.push_back({listing_cu.value(DW_FORM_sec_offset, {.number = unit_offset}), line_index, unit_offset});
+    describe(listing_cu, listings[it].file);
   }
   return ret;
 }
 
 // Fills the sections of debugSections: the line programs, the source's range list and macros, and a compile unit for
-// each line program. If `listing` is non-null, the listing gets a line program and a compile unit without
-// DW_AT_ranges.
+// each line program. Each listing gets a line program and a compile unit without DW_AT_ranges.
 template <typename Address>
 void write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                      const IRMemoryAddressTable<Address> &addrs, const IR2ListingLineMap *listing,
+                      const IRMemoryAddressTable<Address> &addrs, bits::span<const ListingUnit> listings,
                       const DebugLineFiles &files = {},
                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {}) {
   const auto name_or = [](const std::optional<std::string> &name, const char *fallback) -> std::string_view {
     return name && !name->empty() ? std::string_view(*name) : std::string_view(fallback);
   };
   const auto source_name = name_or(files.source, debugLineSourceFile);
-  const auto listing_name = name_or(files.listing, debugLineListingFile);
   const auto directory = name_or(files.directory, ".");
   auto f = [&](auto &file) {
     if (!file) return;
     using File = std::remove_cvref_t<decltype(*file)>;
     constexpr auto B = File::elf_bits;
     constexpr auto E = File::elf_endian;
-    const auto lines =
-        write_line_units(*file, address_size, directory, source_name, listing_name, prog, addrs, listing);
+    const auto lines = write_line_units(*file, address_size, directory, source_name, listings, prog, addrs);
     const auto ranges = write_range_list(*file, address_size, prog);
     const auto macro = write_macro_unit(*file, lines.source, macros);
-    const auto info = write_compile_units(*file, address_size, directory, source_name, listing_name, lines,
-                                          ranges.offset, macro.offset);
+    const auto info =
+        write_compile_units(*file, address_size, directory, source_name, listings, lines, ranges.offset, macro.offset);
 
     const auto relocate = [&](const char *name, u32 type, const std::vector<detail::SectionRelocation> &relocations) {
       detail::write_section_relocations<B, E>(*file, detail::reserved_section(*file, name), name, type, relocations);

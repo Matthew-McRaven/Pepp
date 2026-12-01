@@ -408,7 +408,8 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
                                           const pepp::core::symbol::LeafTable &symbols,
                                           const std::vector<IO> &mmios, const DebugLineFiles &files,
                                           const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
-                                          pepp::bts::ElfMachineType machine, const IR2ListingLineMap *listing) {
+                                          pepp::bts::ElfMachineType machine,
+                                          bits::span<const ListingUnit> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating pep ELF");
   auto ret = sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols);
@@ -416,7 +417,7 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
   // Pep/10 addresses are 2 bytes.
   const auto abs16 = bits::to_underlying(RelocationsPep::R_PEP10_ABS16);
   const auto abs32 = bits::to_underlying(RelocationsPep::R_PEP10_ABS32);
-  write_debug_info(ret.elf, 2, abs16, abs32, prog, addrs, listing, files, macros);
+  write_debug_info(ret.elf, 2, abs16, abs32, prog, addrs, listings, files, macros);
 
   if (!mmios.empty()) {
     auto f = [&](auto &file) {

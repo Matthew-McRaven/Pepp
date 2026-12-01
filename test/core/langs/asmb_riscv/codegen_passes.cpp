@@ -88,12 +88,11 @@ TEST_CASE("RISCV ASM code generator",
     auto &sections = result.grouped_ir;
     auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
-    // An empty name keeps its default.
-    const pepp::tc::DebugLineFiles files{.source = "prog.s", .listing = "", .directory = "/work"};
+    const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
     const auto no_text = [](const pepp::tc::LinearIR &) { return std::string(); };
     const auto layout = pepp::tc::layout_listing(results, addresses, pepp::tc::riscv_listing_bytes_per_line, no_text);
-    auto elf_result =
-        pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, &layout.rows);
+    const std::vector<pepp::tc::ListingUnit> listings{{pepp::tc::debugLineListingFile, &layout.rows}};
+    auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, listings);
     REQUIRE(diag.count() == 0);
     const auto bytes = pepp::tc::elf_bytes(elf_result);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));

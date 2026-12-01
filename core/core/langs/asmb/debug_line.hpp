@@ -70,21 +70,23 @@ std::optional<std::pair<u64, u64>> row_extent(const IRMemoryAddressTable<Address
 // DW_LNE_set_address operands.
 struct LineUnits {
   size_t source;
-  std::optional<size_t> listing;
+  // Indexed like the listings passed to write_line_units.
+  std::vector<size_t> listings;
   std::vector<detail::SectionRelocation> relocations;
 };
 
-// Write the source line program and, if `listing` is non-null, the listing line program into .debug_line. Within each
-// program, each section gets its own sequence, whose initial address is relocated against the section's STT_SECTION
-// symbol. Advances assume the linker does not apply relaxations.
+// Write the source line program, then one line program per listing, into .debug_line. Within each program, each
+// section gets its own sequence, whose initial address is relocated against the section's STT_SECTION symbol.
+// Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, typename Address>
 LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
-                           std::string_view source_name, std::string_view listing_name,
+                           std::string_view source_name, bits::span<const ListingUnit> listings,
                            const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                           const IRMemoryAddressTable<Address> &addrs, const IR2ListingLineMap *listing) {
+                           const IRMemoryAddressTable<Address> &addrs) {
   const auto line_index = detail::reserved_section(file, debugLineSection);
   LineUnits ret;
-  const auto write_unit = [&](std::string_view name, bool for_listing) {
+  const auto write_unit = [&](std::string_view name, const IR2ListingLineMap *listing) {
+    const bool for_listing = listing != nullptr;
     pepp::bts::LineProgramWriter<E> writer(*file.section_data[line_index],
                                            detail::debug_line_header(address_size, directory, name));
     for (const auto &[desc, lines] : prog) {
@@ -103,8 +105,8 @@ LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 addr
     }
     return writer.finish();
   };
-  ret.source = write_unit(source_name, false);
-  if (listing) ret.listing = write_unit(listing_name, true);
+  ret.source = write_unit(source_name, nullptr);
+  for (const auto &[name, rows] : listings) ret.listings.push_back(write_unit(name, rows));
   return ret;
 }
 

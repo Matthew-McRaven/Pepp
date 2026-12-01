@@ -70,5 +70,5 @@ ElfResult pepp_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog
                       const DebugLineFiles &files = {},
                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {},
                       pepp::bts::ElfMachineType machine = pepp::bts::ElfMachineType::EM_PEP10,
-                      const IR2ListingLineMap *listing = nullptr);
+                      bits::span<const ListingUnit> listings = {});
 } // namespace pepp::tc

@@ -528,13 +528,13 @@ pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescript
                                            const ProgramObjectCodeResult &object_code,
                                            const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files,
                                            const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
-                                           const IR2ListingLineMap *listing) {
+                                           bits::span<const ListingUnit> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating RISC-V ELF");
   auto ret = sections_to_elf(ElfBits::b32, ElfEndian::le, ElfMachineType::EM_RISCV, prog, object_code, symbols);
 
   // RV32 addresses are 4 bytes.
   const auto r_riscv_32 = bits::to_underlying(RelocationsRISCV::R_RISCV_32);
-  write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, listing, files, macros);
+  write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, listings, files, macros);
   return ret;
 }

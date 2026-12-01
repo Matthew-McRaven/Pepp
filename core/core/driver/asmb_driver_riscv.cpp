@@ -49,18 +49,18 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   std::optional<ListingLayout> layout;
-  auto files = cfg.debug_files;
+  std::vector<ListingUnit> listings;
   if (fmtcfg.listing) {
     const auto format = [](const LinearIR &line) { return riscv_format_source(&line); };
     layout = layout_listing(flattened, addresses, riscv_listing_bytes_per_line, format);
-    files.listing = listing_file(cfg.debug_files, ".lst");
+    listings.push_back({listing_file(cfg.debug_files, ".lst"), &layout->rows});
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), files,
-                              parser::defined_macros(program), layout ? &layout->rows : nullptr));
+  result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), cfg.debug_files,
+                              parser::defined_macros(program), listings));
   if (layout)
     result.unformatted_listing =
-        DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style, *files.listing};
+        DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style, listings.front().file};
   return result;
 }
 

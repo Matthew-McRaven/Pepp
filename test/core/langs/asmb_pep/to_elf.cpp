@@ -147,9 +147,10 @@ Assembled assemble(const char *source, Options options = {}) {
   REQUIRE(diag.count() == 0);
 
   ret.layout = layout_listing(ret.code, ret.addresses, pep_listing_bytes_per_line, no_text);
-  const auto *listing = options.listing ? &ret.layout.rows : nullptr;
+  std::vector<ListingUnit> listings;
+  if (options.listing) listings.push_back({debugLineListingFile, &ret.layout.rows});
   ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
-                        ElfMachineType::EM_PEP10, listing);
+                        ElfMachineType::EM_PEP10, listings);
   return ret;
 }
 } // namespace

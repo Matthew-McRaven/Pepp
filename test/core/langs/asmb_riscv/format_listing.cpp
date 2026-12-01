@@ -48,7 +48,8 @@ std::vector<std::string> listing_of(const std::string &source,
   REQUIRE(diag.count() == 0);
   const auto format = [](const pepp::tc::LinearIR &line) { return pepp::tc::riscv_format_source(&line); };
   const auto layout = pepp::tc::layout_listing(lines, addresses, pepp::tc::riscv_listing_bytes_per_line, format);
-  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, &layout.rows);
+  const std::vector<pepp::tc::ListingUnit> listings{{pepp::tc::debugLineListingFile, &layout.rows}};
+  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, listings);
   auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), pepp::tc::debugLineListingFile, layout.text,
                                           pepp::tc::riscv_listing_style);
   REQUIRE(listing.has_value());

@@ -30,6 +30,7 @@
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/leb128.hpp"
+#include "core/math/bitmanip/span.hpp"
 #include "flat/flat_map.hpp"
 #include "fmt/format.h"
 
@@ -48,6 +49,12 @@ using IR2ListingLineMap = fc::flat_map<std::vector<IR2ListingLinePair>, IR2Listi
 // Replaces the default when a non-empty string.
 struct DebugLineFiles {
   std::optional<std::string> source, listing, directory;
+};
+
+// A listing whose line program to write. Readers find the program by file name. Each listing needs a distinct name.
+struct ListingUnit {
+  std::string file;
+  const IR2ListingLineMap *rows;
 };
 
 struct ElfResult {
