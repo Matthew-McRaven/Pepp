@@ -15,9 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/asmb/debug_macro.hpp"
 #include <catch.hpp>
-#include "core/langs/asmb/debug_line.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/dwarf/info.hpp"
 
 TEST_CASE("Pepp ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using namespace pepp::tc;

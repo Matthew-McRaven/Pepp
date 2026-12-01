@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include <catch.hpp>
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"

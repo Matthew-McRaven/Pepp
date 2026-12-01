@@ -24,7 +24,7 @@
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_info.hpp"
 
 Addr2LineTask::Addr2LineTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
 

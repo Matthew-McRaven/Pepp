@@ -27,6 +27,7 @@
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb/macros.hpp"

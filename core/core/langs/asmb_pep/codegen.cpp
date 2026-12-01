@@ -31,7 +31,7 @@
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
@@ -416,7 +416,7 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
   // Pep/10 addresses are 2 bytes.
   const auto abs16 = bits::to_underlying(RelocationsPep::R_PEP10_ABS16);
   const auto abs32 = bits::to_underlying(RelocationsPep::R_PEP10_ABS32);
-  write_debug_line(ret.elf, 2, abs16, abs32, prog, addrs, listing, files, macros);
+  write_debug_info(ret.elf, 2, abs16, abs32, prog, addrs, listing, files, macros);
 
   if (!mmios.empty()) {
     auto f = [&](auto &file) {

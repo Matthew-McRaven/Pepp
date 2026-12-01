@@ -5,7 +5,7 @@
 #include "core/driver/book_macros.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 

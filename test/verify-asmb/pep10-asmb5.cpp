@@ -18,7 +18,7 @@
 #include <catch.hpp>
 #include <memory>
 #include "compare-shared.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 

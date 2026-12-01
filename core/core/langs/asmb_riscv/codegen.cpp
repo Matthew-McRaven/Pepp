@@ -27,7 +27,7 @@
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/text_format.hpp"
 #include "core/macros.hpp"
@@ -535,6 +535,6 @@ pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescript
 
   // RV32 addresses are 4 bytes.
   const auto r_riscv_32 = bits::to_underlying(RelocationsRISCV::R_RISCV_32);
-  write_debug_line(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, listing, files, macros);
+  write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, listing, files, macros);
   return ret;
 }

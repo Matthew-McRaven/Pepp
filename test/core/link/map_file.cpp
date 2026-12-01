@@ -25,7 +25,7 @@
 #include <vector>
 #include <fmt/ranges.h>
 #include "./helpers.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_sections.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/ldscript/parser.hpp"
