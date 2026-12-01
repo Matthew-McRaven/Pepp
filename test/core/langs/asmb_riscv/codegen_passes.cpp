@@ -134,13 +134,19 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(info_bytes.find("/work") != std::string_view::npos);
 
     const auto input = pepp::tc::to_input_elf(elf_result);
-    const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
-    REQUIRE(mappings.has_value());
-    REQUIRE(mappings->size() == 2);
-    CHECK((*mappings)[0].source_line == 1);
-    CHECK((*mappings)[0].listing_line != 0);
-    CHECK((*mappings)[1].source_line == 2);
-    CHECK((*mappings)[1].listing_line > (*mappings)[0].listing_line);
+    const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
+    REQUIRE(tables.has_value());
+    const auto source_ranges = tables->at("prog.s").ranges();
+    REQUIRE(source_ranges.size() == 2);
+    CHECK(source_ranges[0].line == 1);
+    CHECK(source_ranges[1].line == 2);
+    // Each instruction's listing line follows the one before.
+    const auto &listing_table = tables->at(pepp::tc::debugLineListingFile);
+    const auto *first = listing_table.find_address(source_ranges[0].section, source_ranges[0].start);
+    const auto *second = listing_table.find_address(source_ranges[1].section, source_ranges[1].start);
+    REQUIRE(first != nullptr);
+    REQUIRE(second != nullptr);
+    CHECK(second->line > first->line);
   }
 }
 

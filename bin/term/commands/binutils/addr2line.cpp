@@ -20,6 +20,8 @@
 #include <iostream>
 #include <optional>
 #include <variant>
+#include <vector>
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/asmb/debug_line.hpp"
@@ -33,18 +35,40 @@ void Addr2LineTask::run() {
     std::cerr << "Failed to open elf file: " << _opts.elffile << std::endl;
     return emit finished(1);
   }
-  const auto name = _opts.listing_numbers ? pepp::tc::debugListingLineSection : pepp::tc::debugLineSection;
-  const auto rows = std::visit([name](const auto &file) { return pepp::tc::read_line_rows(*file, name); }, *elf);
-  if (!rows) {
-    std::cerr << "Failed to read line mappings: " << rows.error() << std::endl;
+  // Source line programs are in .debug_line, while listing line programs are not.
+  const auto tables = std::visit(
+      [&](const auto &file) {
+        if (_opts.listing.empty()) return pepp::bts::read_line_tables(pepp::bts::ElfLineSection(*file));
+        return pepp::tc::read_line_tables(*file);
+      },
+      *elf);
+  if (!tables) {
+    std::cerr << "Failed to read line tables: " << tables.error() << std::endl;
+    return emit finished(1);
+  }
+  std::vector<const pepp::bts::LineTable *> searched;
+  if (_opts.listing.empty()) {
+    for (const auto &[_, table] : *tables) searched.push_back(&table);
+  } else if (const auto it = tables->find(_opts.listing); it != tables->end()) {
+    searched.push_back(&it->second);
+  } else {
+    std::cerr << "No line table for listing: " << _opts.listing << std::endl;
     return emit finished(1);
   }
   // An ET_REL's addresses are section offsets, so an address may belong to several sections. Report the first.
   for (const auto address : _opts.addresses) {
     const auto at = static_cast<u64>(address);
-    const auto row = std::ranges::find_if(*rows, [at](const auto &in) { return in.start <= at && at < in.end; });
-    if (row == rows->cend()) std::cout << fmt::format("{:04x} => ??", address) << std::endl;
-    else std::cout << fmt::format("{:04x} => {}", address, row->line) << std::endl;
+    std::optional<u32> line;
+    for (const auto *table : searched) {
+      const auto ranges = table->ranges();
+      const auto range = std::ranges::find_if(ranges, [at](const auto &in) { return in.start <= at && at < in.end; });
+      if (range != ranges.end()) {
+        line = range->line;
+        break;
+      }
+    }
+    if (!line) std::cout << fmt::format("{:04x} => ??", address) << std::endl;
+    else std::cout << fmt::format("{:04x} => {}", address, *line) << std::endl;
   }
 
   return emit finished(0);

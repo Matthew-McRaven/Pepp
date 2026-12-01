@@ -75,25 +75,6 @@ static inline const auto debugLineListingFile = "listing";
 // Returns files.listing if non-empty. Otherwise, returns the source file with its extension replaced by extension.
 std::string listing_file(const DebugLineFiles &files, std::string_view extension);
 
-// One address's lines, merged from both units. Lines are 1-based, and 0 means the address has no such line.
-// SHN_ABS means `address` is an absolute address. Otherwise address is the section's sh_addr plus an offset.
-struct LineMapping {
-  u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-  u64 address = 0;
-  u32 source_line = 0, listing_line = 0;
-  bool operator==(const LineMapping &) const = default;
-};
-
-// One row of a line program, covering [start, end): from its address to the next row of its sequence, or to the
-// sequence's end. If section is SHN_ABS, start and end are absolute addresses. Otherwise they are the section's sh_addr
-// plus an offset.
-struct LineRow {
-  u32 line = 0;
-  u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-  u64 start = 0, end = 0;
-  bool operator==(const LineRow &) const = default;
-};
-
 namespace detail {
 pepp::bts::LineProgramHeader debug_line_header(u8 address_size, std::string_view directory, std::string_view file);
 
@@ -283,56 +264,6 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
                                                  macro_relocations);
   };
   std::visit(f, elf);
-}
-
-// Decodes line info of elf, into one mapping per (section, address) in ascending order.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::vector<LineMapping>, std::string> read_line_mappings(const pepp::bts::PackedElf<B, E> &elf) {
-  std::map<std::pair<u16, u64>, std::pair<u32, u32>> lines;
-  const auto read_section = [&](const char *name, bool for_listing) -> std::expected<void, std::string> {
-    const pepp::bts::ElfLineSection line(elf, name);
-    for (const auto &unit : line.units()) {
-      if (!unit) return std::unexpected(unit.error());
-      const pepp::bts::LineProgramReader<E> rows(*unit);
-      for (auto it = rows.begin(); it != rows.end(); ++it) {
-        if (!*it) return std::unexpected(it->error());
-        const auto &row = **it;
-        if (row.end_sequence) continue;
-        auto &[source_line, listing_line] = lines[{line.section_of(*unit, it.address_operand()), row.address}];
-        (for_listing ? listing_line : source_line) = static_cast<u32>(row.line);
-      }
-    }
-    return {};
-  };
-  if (const auto read = read_section(debugLineSection, false); !read) return std::unexpected(read.error());
-  if (const auto read = read_section(debugListingLineSection, true); !read) return std::unexpected(read.error());
-  std::vector<LineMapping> ret;
-  ret.reserve(lines.size());
-  for (const auto &[where, line] : lines)
-    ret.push_back(
-        {.section = where.first, .address = where.second, .source_line = line.first, .listing_line = line.second});
-  return ret;
-}
-
-// Decodes the line program in elf's section called name into its rows, in program order. Rows sharing an address are
-// all kept, and only the last is non-empty.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::vector<LineRow>, std::string> read_line_rows(const pepp::bts::PackedElf<B, E> &elf,
-                                                                const char *name) {
-  std::vector<LineRow> ret;
-  const pepp::bts::ElfLineSection line(elf, name);
-  for (const auto &unit : line.units()) {
-    if (!unit) return std::unexpected(unit.error());
-    const pepp::bts::LineProgramRangeReader<E> ranges(*unit);
-    for (auto it = ranges.begin(); it != ranges.end(); ++it) {
-      if (!*it) return std::unexpected(it->error());
-      ret.push_back({.line = static_cast<u32>((*it)->line),
-                     .section = line.section_of(*unit, it.address_operand()),
-                     .start = (*it)->address,
-                     .end = it.end_address()});
-    }
-  }
-  return ret;
 }
 
 // Returns the line tables of elf, keyed by file name. Until listings move into .debug_line, they come from

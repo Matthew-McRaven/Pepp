@@ -52,7 +52,11 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
       {{operands[0].offset, text, 0}, {operands[1].offset, data, 0}});
 
   // text and data are at the same address, but are both kept because they have different sections
-  CHECK(read_line_mappings(elf) == std::vector<LineMapping>{{text, 0x0, 1, 0}, {data, 0x0, 5, 0}});
+  const auto tables = read_line_tables(elf);
+  REQUIRE(tables.has_value());
+  const auto ranges = tables->at(debugLineSourceFile).ranges();
+  CHECK(std::vector<LineRange>(ranges.begin(), ranges.end()) ==
+        std::vector<LineRange>{{1, text, 0, 4}, {5, data, 0, 4}});
 }
 
 TEST_CASE("Macro define strings keep default arguments", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

@@ -200,11 +200,13 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     CHECK(listing_unit->header.files[0].path == pepp::tc::debugLineListingFile);
     CHECK(listing_unit->next_unit == listing_encoded.size());
     const auto input = pepp::tc::to_input_elf(a.elf);
-    const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
-    REQUIRE(mappings.has_value());
-    // Each sequence is relocated against its section, so no mapping is absolute.
+    const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
+    REQUIRE(tables.has_value());
+    REQUIRE(tables->size() == 2);
+    // Each sequence is relocated against its section, so no range is absolute.
     const auto abs = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-    CHECK(std::ranges::none_of(*mappings, [&](const auto &mapping) { return mapping.section == abs; }));
+    for (const auto &[_, table] : *tables)
+      CHECK(std::ranges::none_of(table.ranges(), [&](const auto &range) { return range.section == abs; }));
   }
   SECTION("A leading .SECTION does not create an empty implicit section") {
     auto a = assemble(R"(
@@ -440,13 +442,17 @@ x:       .WORD   5
   const auto listing = result.listing(0);
   REQUIRE(listing.has_value());
   const auto input = result.open();
-  const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
-  REQUIRE(mappings.has_value());
-  const auto stop = std::ranges::find(*mappings, 6u, &pepp::tc::LineMapping::source_line);
-  REQUIRE(stop != mappings->end());
-  REQUIRE(stop->listing_line != 0);
-  REQUIRE(stop->listing_line <= listing->size());
-  CHECK((*listing)[stop->listing_line - 1].find("RET") != std::string::npos);
+  const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
+  REQUIRE(tables.has_value());
+  // Find the listing line at the address of source line 6.
+  const auto stops = tables->at(pepp::tc::debugLineSourceFile).find_line(6);
+  REQUIRE(!stops.empty());
+  const auto &stop = *stops.begin();
+  const auto &listing_table = tables->at(result.assemblies[0].unformatted_listing->file);
+  const auto *listed = listing_table.find_address(stop.section, stop.start);
+  REQUIRE(listed != nullptr);
+  REQUIRE(listed->line <= listing->size());
+  CHECK((*listing)[listed->line - 1].find("RET") != std::string::npos);
 }
 
 TEST_CASE("Listing line program rows match printout", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
@@ -587,12 +593,10 @@ x:.WORD loop
                                                                                      {5, text, 6, 9},
                                                                                      {7, data_section, 0, 2},
                                                                                      {8, data_section, 2, 4}});
-    const auto mappings = std::visit([](const auto &file) { return read_line_mappings(*file); }, input);
-    REQUIRE(mappings.has_value());
-    const auto word = std::ranges::find(*mappings, 8u, &LineMapping::source_line);
-    REQUIRE(word != mappings->end());
-    CHECK(word->section == data_section);
-    CHECK(word->address == 2);
+    const auto words = tables->at(debugLineSourceFile).find_line(8);
+    REQUIRE(!words.empty());
+    CHECK((*words.begin()).section == data_section);
+    CHECK((*words.begin()).start == 2);
   }
   // RISC-V shares the writer. Validate that the output type is respected.
   SECTION("RISC-V") {
