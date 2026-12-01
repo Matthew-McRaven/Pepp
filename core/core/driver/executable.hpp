@@ -55,11 +55,9 @@ struct ExecutableResult {
   // Check ok() before trying to load and execute it.
   std::shared_ptr<const bts::AElfSource> executable() const;
   bts::AnyInputElf open() const;
-  // Format sources[index]'s listing with linked addresses and bytes, even if the link has errors.
-  std::expected<std::vector<std::string>, std::string> listing(std::size_t index);
-  // Use a given formatter for the source's listing rather than the default.
+  // Format a requested listing of sources[index] with linked addresses and bytes, even if the link has errors.
   std::expected<std::vector<std::string>, std::string> listing(std::size_t index,
-                                                               const ListingRowFormatter &format_rows);
+                                                               ListingKind kind = ListingKind::Assembler);
 };
 
 // Assemble every source as ET_REL. If every source assembles, link the objects.

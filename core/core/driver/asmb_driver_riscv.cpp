@@ -38,8 +38,9 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   if (fmtcfg.source) result.formatted_source = riscv_format_source(program);
 
+  const bool listing = fmtcfg.listings.contains(ListingKind::Assembler);
   std::optional<parser::MacroComments> comments;
-  if (fmtcfg.listing) comments = parser::MacroComments{riscv_format_as_columns, '#'};
+  if (listing) comments = parser::MacroComments{riscv_format_as_columns, '#'};
   auto flattened = parser::flatten_macros(program, comments);
   auto split = riscv_split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
@@ -50,7 +51,7 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   std::optional<ListingLayout> layout;
   std::vector<ListingUnit> listings;
-  if (fmtcfg.listing) {
+  if (listing) {
     const auto format = [](const LinearIR &line) { return riscv_format_source(&line); };
     layout = layout_listing(flattened, addresses, riscv_listing_bytes_per_line, format);
     listings.push_back({listing_file(cfg.debug_files, ".lst"), &layout->rows});
@@ -58,9 +59,11 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), cfg.debug_files,
                               parser::defined_macros(program), listings));
-  if (layout)
-    result.unformatted_listing =
-        DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style, listings.front().file};
+  if (layout) {
+    result.listings.emplace(ListingKind::Assembler,
+                            DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style,
+                                                             listings.front().file});
+  }
   return result;
 }
 

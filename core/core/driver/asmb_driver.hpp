@@ -17,7 +17,9 @@
 
 #pragma once
 #include <expected>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -36,8 +38,10 @@ struct ListingConfig {
 // The produce outputs besides the ELF.
 struct FormattingConfig {
   ListingConfig listing_config;
-  // Format the IR as source code or as a listing, if assembly succeeds;
-  bool source = false, listing = false;
+  // Format the IR as source code, if assembly succeeds.
+  bool source = false;
+  // Listings to produce, if assembly succeeds.
+  std::set<ListingKind> listings;
 };
 
 // Per-architecture assembler configuration.
@@ -79,10 +83,10 @@ public:
     // File name of the listing file, used by .debug_info to dissambiguate source and listing line numbers.
     std::string file;
   };
-  // Present if a listing was requested and an ELF was written, even if there were non-fatal errors.
-  std::optional<UnformattedListing> unformatted_listing;
-  // A properly formatted listing, using the elf file and unformatted_listing
-  std::expected<std::vector<std::string>, std::string> listing();
+  // An entry per requested listing once an ELF was written, even if there were non-fatal errors.
+  std::map<ListingKind, UnformattedListing> listings;
+  // Format a requested listing with the addresses and object code of the ELF file.
+  std::expected<std::vector<std::string>, std::string> listing(ListingKind kind = ListingKind::Assembler);
 
 private:
   std::optional<ElfResult> _elf;

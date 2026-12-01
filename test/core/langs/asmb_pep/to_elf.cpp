@@ -437,7 +437,8 @@ x:       .WORD   5
          RET
 )";
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back({"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listing = true}, source});
+  spec.sources.push_back(
+      {"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -450,7 +451,7 @@ x:       .WORD   5
   const auto stops = tables->at(pepp::tc::debugLineSourceFile).find_line(6);
   REQUIRE(!stops.empty());
   const auto &stop = *stops.begin();
-  const auto &listing_table = tables->at(result.assemblies[0].unformatted_listing->file);
+  const auto &listing_table = tables->at(result.assemblies[0].listings.at(pepp::tc::ListingKind::Assembler).file);
   const auto *listed = listing_table.find_address(stop.section, stop.start);
   REQUIRE(listed != nullptr);
   REQUIRE(listed->line <= listing->size());
@@ -459,7 +460,7 @@ x:       .WORD   5
 
 TEST_CASE("Listing line program rows match printout", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
   using namespace pepp::tc;
-  auto result = assemble_pep9(Pep9DriverConfig{}, {.listing = true}, R"(LDWA 1,i
+  auto result = assemble_pep9(Pep9DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(LDWA 1,i
 .BLOCK 6
 .BURN 0xFFFF
 RET
@@ -468,7 +469,7 @@ RET
   const auto input = to_input_elf(*result.elf());
   const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
   REQUIRE(tables.has_value());
-  const auto rows = tables->at(result.unformatted_listing->file).ranges();
+  const auto rows = tables->at(result.listings.at(ListingKind::Assembler).file).ranges();
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
   const u16 text = SectionDescriptor::section_base_index;
   CHECK(std::vector<pepp::bts::LineRange>(rows.begin(), rows.end()) ==
@@ -528,7 +529,7 @@ TEST_CASE("Relocatable assembler output", "[scope:core][scope:core.langs][kind:i
   const auto rel = ElfFileType::ET_REL;
 
   SECTION("Pep/10") {
-    auto result = assemble_pep10(Pep10DriverConfig{}, {.listing = true}, R"(.SECTION ".text","rx"
+    auto result = assemble_pep10(Pep10DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(.SECTION ".text","rx"
 main:LDWA 1,i
 mid:
 loop:BR loop
@@ -596,7 +597,7 @@ x:.WORD loop
     const auto input = to_input_elf(*result.elf());
     const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
-    const auto rows = tables->at(result.unformatted_listing->file).ranges();
+    const auto rows = tables->at(result.listings.at(ListingKind::Assembler).file).ranges();
     CHECK(std::vector<LineRange>(rows.begin(), rows.end()) == std::vector<LineRange>{{2, text, 0, 3},
                                                                                      {3, text, 3, 3},
                                                                                      {4, text, 3, 6},

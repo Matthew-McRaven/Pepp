@@ -34,6 +34,11 @@
 
 namespace pepp::tc {
 
+// The listings an assembly can produce.
+enum class ListingKind : u8 {
+  Assembler,
+};
+
 // A listing's rows before addresses and object code are filled in, which come from the ELF.
 struct ListingLayout {
   // Source-column text of each listed line, excluding object-code continuations.

@@ -140,7 +140,8 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     CHECK(pepp::tc::object_code_suppressed(*code[0]));
     CHECK(!pepp::tc::object_code_suppressed(*code[1]));
     CHECK(!pepp::tc::object_code_suppressed(*code[2]));
-    auto result = pepp::tc::assemble_pep9(pepp::tc::Pep9DriverConfig{}, {.listing = true}, src);
+    const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
+    auto result = pepp::tc::assemble_pep9(pepp::tc::Pep9DriverConfig{}, formatting, src);
     REQUIRE(result.ok());
     const auto listing = result.listing();
     REQUIRE(listing.has_value());

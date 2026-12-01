@@ -36,17 +36,15 @@ std::shared_ptr<const bts::AElfSource> ExecutableResult::executable() const {
 bts::AnyInputElf ExecutableResult::open() const { return bts::open_input_elf(executable()); }
 
 namespace {
-// Relocate a source's listing rows from section offsets to linked addresses.
-std::expected<std::vector<bts::LineRange>, std::string> linked_listing_rows(ExecutableResult &result,
-                                                                           std::size_t index) {
+// Relocate a listing's rows from section offsets to linked addresses.
+std::expected<std::vector<bts::LineRange>, std::string>
+linked_listing_rows(ExecutableResult &result, std::size_t index, const DriverResult::UnformattedListing &listing) {
   auto &assembled = result.assemblies.at(index);
-  if (!assembled.unformatted_listing)
-    return std::unexpected("no listing was requested, or assembly failed before codegen");
   if (!result.executable()) return std::unexpected("the build did not link");
   const auto object = to_input_elf(*assembled.elf());
   const auto tables = std::visit([](const auto &input) { return read_line_tables(*input); }, object);
   if (!tables) return std::unexpected(tables.error());
-  const auto &name = assembled.unformatted_listing->file;
+  const auto &name = listing.file;
   const auto table = tables->find(name);
   if (table == tables->end()) return std::unexpected(fmt::format("no line table for listing {}", name));
   const auto ranges = table->second.ranges();
@@ -65,19 +63,14 @@ std::expected<std::vector<bts::LineRange>, std::string> linked_listing_rows(Exec
 }
 } // namespace
 
-std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index) {
-  const auto &assembled = assemblies.at(index);
-  if (!assembled.unformatted_listing)
-    return std::unexpected("no listing was requested, or assembly failed before codegen");
-  return listing(index, source_listing_rows(assembled.unformatted_listing->style));
-}
-
-std::expected<std::vector<std::string>, std::string>
-ExecutableResult::listing(std::size_t index, const ListingRowFormatter &format_rows) {
-  const auto rows = linked_listing_rows(*this, index);
+std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index, ListingKind kind) {
+  const auto &listings = assemblies.at(index).listings;
+  const auto it = listings.find(kind);
+  if (it == listings.end()) return std::unexpected("the listing was not requested, or assembly failed before codegen");
+  const auto rows = linked_listing_rows(*this, index, it->second);
   if (!rows) return std::unexpected(rows.error());
-  const auto &listing = *assemblies.at(index).unformatted_listing;
-  return format_listing(open(), *rows, listing.text, listing.style, format_rows);
+  const auto &[text, style, file] = it->second;
+  return format_listing(open(), *rows, text, style, source_listing_rows(style));
 }
 
 ExecutableResult assemble_and_link(ExecutableSpec spec) {

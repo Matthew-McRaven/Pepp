@@ -34,9 +34,10 @@ DriverResult assemble(const DriverConfig &config, const FormattingConfig &fmt, s
   return std::visit(disp, config);
 }
 
-std::expected<std::vector<std::string>, std::string> DriverResult::listing() {
-  if (!unformatted_listing) return std::unexpected("no listing was requested, or assembly failed before codegen");
-  const auto &[text, style, file] = *unformatted_listing;
+std::expected<std::vector<std::string>, std::string> DriverResult::listing(ListingKind kind) {
+  const auto it = listings.find(kind);
+  if (it == listings.end()) return std::unexpected("the listing was not requested, or assembly failed before codegen");
+  const auto &[text, style, file] = it->second;
   return format_listing(to_input_elf(*_elf), file, text, style);
 }
 
