@@ -25,6 +25,7 @@
 #include <vector>
 #include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/line_comment.hpp"
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"
@@ -84,8 +85,6 @@ ListingLayout layout_object_listing(const IRProgram &source_order, const IRMemor
   return detail::layout_listing(source_order, addresses, bytes_per_line, comment, true);
 }
 
-struct LineRow;
-
 struct ListingStyle {
   u8 address_width;
   u32 bytes_per_row;
@@ -98,13 +97,15 @@ using ListingRowFormatter =
 // onto further rows.
 ListingRowFormatter source_listing_rows(ListingStyle style);
 
-// Format a source listing, reading each line's address and object code through elf's listing line program. Fails on
-// mismatches between line number program and text.
+// Format a source listing, reading each line's address and object code through the line table of file in elf. Fails on
+// mismatches between the line table and text.
+std::expected<std::vector<std::string>, std::string> format_listing(const pepp::bts::AnyInputElf &elf,
+                                                                    std::string_view file,
+                                                                    const std::vector<std::string> &text,
+                                                                    ListingStyle style);
+// Format a source listing, using rows as the line table rather than reading it from the ELF.
 std::expected<std::vector<std::string>, std::string>
-format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<std::string> &text, ListingStyle style);
-// Format a source listing, using rows as the line-number program rather than reading if from the ELF.
-std::expected<std::vector<std::string>, std::string>
-format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<LineRow> &rows,
+format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows,
                const std::vector<std::string> &text, ListingStyle style, const ListingRowFormatter &format_rows);
 
 } // namespace pepp::tc

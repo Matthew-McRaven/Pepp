@@ -36,8 +36,8 @@ DriverResult assemble(const DriverConfig &config, const FormattingConfig &fmt, s
 
 std::expected<std::vector<std::string>, std::string> DriverResult::listing() {
   if (!unformatted_listing) return std::unexpected("no listing was requested, or assembly failed before codegen");
-  const auto &[text, style] = *unformatted_listing;
-  return format_listing(to_input_elf(*_elf), text, style);
+  const auto &[text, style, file] = *unformatted_listing;
+  return format_listing(to_input_elf(*_elf), file, text, style);
 }
 
 void inject_symdefs(std::vector<std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab, u8 byte_width) {

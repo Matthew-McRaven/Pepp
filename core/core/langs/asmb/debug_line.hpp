@@ -335,9 +335,17 @@ std::expected<std::vector<LineRow>, std::string> read_line_rows(const pepp::bts:
   return ret;
 }
 
+// Returns the line tables of elf, keyed by file name. Until listings move into .debug_line, they come from
+// debugListingLineSection.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::vector<LineRow>, std::string> read_listing_rows(const pepp::bts::PackedElf<B, E> &elf) {
-  return read_line_rows(elf, debugListingLineSection);
+std::expected<std::map<std::string, pepp::bts::LineTable>, std::string>
+read_line_tables(const pepp::bts::PackedElf<B, E> &elf) {
+  auto ret = pepp::bts::read_line_tables(pepp::bts::ElfLineSection(elf));
+  if (!ret) return ret;
+  auto listings = pepp::bts::read_line_tables(pepp::bts::ElfLineSection(elf, debugListingLineSection));
+  if (!listings) return listings;
+  ret->merge(*listings);
+  return ret;
 }
 
 // A macro read from .debug_macro, with the 1-based source line which defined it.

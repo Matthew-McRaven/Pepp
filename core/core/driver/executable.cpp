@@ -37,19 +37,25 @@ bts::AnyInputElf ExecutableResult::open() const { return bts::open_input_elf(exe
 
 namespace {
 // Relocate a source's listing rows from section offsets to linked addresses.
-std::expected<std::vector<LineRow>, std::string> linked_listing_rows(ExecutableResult &result, std::size_t index) {
+std::expected<std::vector<bts::LineRange>, std::string> linked_listing_rows(ExecutableResult &result,
+                                                                           std::size_t index) {
   auto &assembled = result.assemblies.at(index);
   if (!assembled.unformatted_listing)
     return std::unexpected("no listing was requested, or assembly failed before codegen");
   if (!result.executable()) return std::unexpected("the build did not link");
   const auto object = to_input_elf(*assembled.elf());
-  auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, object);
-  if (!rows) return std::unexpected(rows.error());
+  const auto tables = std::visit([](const auto &input) { return read_line_tables(*input); }, object);
+  if (!tables) return std::unexpected(tables.error());
+  const auto &name = assembled.unformatted_listing->file;
+  const auto table = tables->find(name);
+  if (table == tables->end()) return std::unexpected(fmt::format("no line table for listing {}", name));
+  const auto ranges = table->second.ranges();
+  std::vector<bts::LineRange> rows(ranges.begin(), ranges.end());
 
   // File IDs start at 1, and the sources' objects are the first inputs.
   const bts::ElfFileID file(static_cast<u32>(index + 1));
   const auto absolute = bits::to_underlying(bts::SectionIndices::SHN_ABS);
-  for (auto &row : *rows) {
+  for (auto &row : rows) {
     if (row.section == absolute) continue;
     const auto address = link::section_address(*result.link, {file, row.section});
     if (!address) return std::unexpected(fmt::format("listing line {} is in a discarded section", row.line));
@@ -70,8 +76,8 @@ std::expected<std::vector<std::string>, std::string>
 ExecutableResult::listing(std::size_t index, const ListingRowFormatter &format_rows) {
   const auto rows = linked_listing_rows(*this, index);
   if (!rows) return std::unexpected(rows.error());
-  const auto &[text, style] = *assemblies.at(index).unformatted_listing;
-  return format_listing(open(), *rows, text, style, format_rows);
+  const auto &listing = *assemblies.at(index).unformatted_listing;
+  return format_listing(open(), *rows, listing.text, listing.style, format_rows);
 }
 
 ExecutableResult assemble_and_link(ExecutableSpec spec) {

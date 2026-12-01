@@ -64,7 +64,9 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *pep_parser.symbol_table(), split.mmios, files,
                              parser::defined_macros(program), machine, layout ? &layout->rows : nullptr));
-  if (layout) result.unformatted_listing = DriverResult::UnformattedListing{std::move(layout->text), pep_listing_style};
+  if (layout)
+    result.unformatted_listing =
+        DriverResult::UnformattedListing{std::move(layout->text), pep_listing_style, *files.listing};
   return result;
 }
 } // namespace

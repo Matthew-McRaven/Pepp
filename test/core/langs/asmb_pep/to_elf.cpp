@@ -458,11 +458,13 @@ RET
 )");
   REQUIRE(result.ok());
   const auto input = to_input_elf(*result.elf());
-  const auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, input);
-  REQUIRE(rows.has_value());
+  const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
+  REQUIRE(tables.has_value());
+  const auto rows = tables->at(result.unformatted_listing->file).ranges();
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
   const u16 text = SectionDescriptor::section_base_index;
-  CHECK(*rows == std::vector<LineRow>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
+  CHECK(std::vector<pepp::bts::LineRange>(rows.begin(), rows.end()) ==
+        std::vector<pepp::bts::LineRange>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
   const auto listing = result.listing();
   REQUIRE(listing.has_value());
   REQUIRE(listing->size() >= 4);
@@ -476,7 +478,7 @@ TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:
   auto &file = *std::get<std::unique_ptr<PackedGrowableElfBE32>>(a.elf.elf);
   const auto data_of = [&](const char *name) { return file.section_data[find_named_section(file, name)]; };
   const auto listing = [&] {
-    auto ret = format_listing(to_input_elf(a.elf), a.layout.text, pep_listing_style);
+    auto ret = format_listing(to_input_elf(a.elf), debugLineListingFile, a.layout.text, pep_listing_style);
     REQUIRE(ret.has_value());
     return *ret;
   };
@@ -576,14 +578,15 @@ x:.WORD loop
 
     // Ensure that the listing rows are assigned section-relative offsets.
     const auto input = to_input_elf(*result.elf());
-    const auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, input);
-    REQUIRE(rows.has_value());
-    CHECK(*rows == std::vector<LineRow>{{2, text, 0, 3},
-                                        {3, text, 3, 3},
-                                        {4, text, 3, 6},
-                                        {5, text, 6, 9},
-                                        {7, data_section, 0, 2},
-                                        {8, data_section, 2, 4}});
+    const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
+    REQUIRE(tables.has_value());
+    const auto rows = tables->at(result.unformatted_listing->file).ranges();
+    CHECK(std::vector<LineRange>(rows.begin(), rows.end()) == std::vector<LineRange>{{2, text, 0, 3},
+                                                                                     {3, text, 3, 3},
+                                                                                     {4, text, 3, 6},
+                                                                                     {5, text, 6, 9},
+                                                                                     {7, data_section, 0, 2},
+                                                                                     {8, data_section, 2, 4}});
     const auto mappings = std::visit([](const auto &file) { return read_line_mappings(*file); }, input);
     REQUIRE(mappings.has_value());
     const auto word = std::ranges::find(*mappings, 8u, &LineMapping::source_line);

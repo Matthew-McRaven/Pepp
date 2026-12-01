@@ -59,7 +59,8 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), files,
                               parser::defined_macros(program), layout ? &layout->rows : nullptr));
   if (layout)
-    result.unformatted_listing = DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style};
+    result.unformatted_listing =
+        DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style, *files.listing};
   return result;
 }
 

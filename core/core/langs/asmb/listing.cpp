@@ -30,7 +30,7 @@ using namespace pepp::bts;
 // Extract the bytes corresponding to a row. SHN_ABS rows are treated as absolute addresses, so the section is looked up
 // by address. SHN_NOBITS sections have no bytes.
 template <ElfBits B, ElfEndian E>
-std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E> &elf, const pepp::tc::LineRow &row) {
+std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E> &elf, const LineRange &row) {
   if (row.end == row.start) return bits::span<const u8>{};
   const bool absolute = row.section == bits::to_underlying(SectionIndices::SHN_ABS);
   const u16 index = absolute ? section_at_address(elf, row.start) : row.section;
@@ -48,10 +48,10 @@ std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E>
 
 template <ElfBits B, ElfEndian E>
 std::expected<std::vector<std::string>, std::string>
-format(const PackedElf<B, E> &elf, const std::vector<pepp::tc::LineRow> &rows, const std::vector<std::string> &text,
+format(const PackedElf<B, E> &elf, bits::span<const LineRange> rows, const std::vector<std::string> &text,
        pepp::tc::ListingStyle style, const pepp::tc::ListingRowFormatter &format_rows) {
   // LNP rows are 1-indexed.
-  std::map<u32, const pepp::tc::LineRow *> by_line;
+  std::map<u32, const LineRange *> by_line;
   for (const auto &row : rows)
     if (!by_line.emplace(row.line, &row).second)
       return std::unexpected(fmt::format("listing line {} has more than one row", row.line));
@@ -110,19 +110,21 @@ pepp::tc::ListingRowFormatter pepp::tc::source_listing_rows(ListingStyle style) 
   };
 }
 
-std::expected<std::vector<std::string>, std::string>
-pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<std::string> &text, ListingStyle style) {
-  return std::visit(
-      [&](const auto &file) -> std::expected<std::vector<std::string>, std::string> {
-        const auto rows = read_listing_rows(*file);
-        if (!rows) return std::unexpected(rows.error());
-        return format(*file, *rows, text, style, source_listing_rows(style));
-      },
-      elf);
+std::expected<std::vector<std::string>, std::string> pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf,
+                                                                              std::string_view file,
+                                                                              const std::vector<std::string> &text,
+                                                                              ListingStyle style) {
+  auto f = [&](const auto &input) -> std::expected<std::vector<std::string>, std::string> {
+    if (const auto tables = pepp::tc::read_line_tables(*input); !tables) return std::unexpected(tables.error());
+    else if (const auto table = tables->find(std::string(file)); table == tables->end())
+      return std::unexpected(fmt::format("no line table for listing {}", file));
+    else return format(*input, table->second.ranges(), text, style, source_listing_rows(style));
+  };
+  return std::visit(f, elf);
 }
 
 std::expected<std::vector<std::string>, std::string>
-pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, const std::vector<LineRow> &rows,
+pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows,
                          const std::vector<std::string> &text, ListingStyle style,
                          const ListingRowFormatter &format_rows) {
   return std::visit([&](const auto &file) { return format(*file, rows, text, style, format_rows); }, elf);

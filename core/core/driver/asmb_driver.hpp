@@ -76,6 +76,8 @@ public:
   struct UnformattedListing {
     std::vector<std::string> text;
     ListingStyle style;
+    // File name of the listing file, used by .debug_info to dissambiguate source and listing line numbers.
+    std::string file;
   };
   // Present if a listing was requested and an ELF was written, even if there were non-fatal errors.
   std::optional<UnformattedListing> unformatted_listing;
