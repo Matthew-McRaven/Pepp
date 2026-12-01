@@ -69,7 +69,7 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   const auto format = [&](const LinearIR &line) { return format_source(dialect, &line); };
   std::vector<Listing> listings;
   for (const auto kind : fmtcfg.listings)
-    listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, extension(kind)), flattened,
+    listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, kind, extension(kind)), flattened,
                                       addresses, format));
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *pep_parser.symbol_table(), split.mmios,

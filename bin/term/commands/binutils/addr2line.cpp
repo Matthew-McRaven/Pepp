@@ -42,12 +42,12 @@ void Addr2LineTask::run() {
   }
   std::vector<const pepp::bts::LineTable *> searched;
   if (!_opts.listing.empty()) {
-    const auto it = tables->find(_opts.listing);
-    if (it == tables->end()) {
+    const auto [first, last] = tables->equal_range(_opts.listing);
+    if (first == last) {
       std::cerr << "No line table for listing: " << _opts.listing << std::endl;
       return emit finished(1);
     }
-    searched.push_back(&it->second);
+    for (auto it = first; it != last; ++it) searched.push_back(&it->second);
   } else {
     // Skip tables whose compile unit has no addresses, so that a listing does not shadow its source.
     const auto files = std::visit([](const auto &file) { return pepp::tc::files_with_addresses(*file); }, *elf);

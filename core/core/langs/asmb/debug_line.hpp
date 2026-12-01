@@ -36,8 +36,9 @@ namespace pepp::tc {
 static inline const auto debugLineSourceFile = "source";
 static inline const auto debugLineListingFile = "listing";
 
-// Returns files.listing if non-empty. Otherwise, returns the source file with its extension replaced by extension.
-std::string listing_file(const DebugLineFiles &files, std::string_view extension);
+// Return the file name of a given listing type. files.listing is used for assembler listing if non-empty and other
+// kinds replace the extension on that file. If files.listing is empty, the source file's extension is replaced instead.
+std::string listing_file(const DebugLineFiles &files, ListingKind kind, std::string_view extension);
 
 namespace detail {
 pepp::bts::LineProgramHeader debug_line_header(u8 address_size, std::string_view directory, std::string_view file);
@@ -108,9 +109,9 @@ LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 addr
   return ret;
 }
 
-// Returns the line tables of elf, keyed by file name.
+// Returns the line table of each unit in elf, keyed by file name.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::map<std::string, pepp::bts::LineTable>, std::string>
+std::expected<std::multimap<std::string, pepp::bts::LineTable>, std::string>
 read_line_tables(const pepp::bts::PackedElf<B, E> &elf) {
   return pepp::bts::read_line_tables(pepp::bts::ElfLineSection(elf));
 }

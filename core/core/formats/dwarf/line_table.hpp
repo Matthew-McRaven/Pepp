@@ -79,15 +79,15 @@ private:
   std::vector<size_t> _by_line;
 };
 
-// Return a mapping from primary file names to their line tables.
+// Returns the line table of each unit, keyed by its primary file. Units sharing a file name (e.g., two objects assembled
+// from stdin, then linked) keep separate tables, in section order.
 template <ElfBits B, ElfEndian E>
-std::expected<std::map<std::string, LineTable>, std::string> read_line_tables(const ElfLineSection<B, E> &line) {
-  std::map<std::string, std::vector<LineRange>> by_file;
+std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tables(const ElfLineSection<B, E> &line) {
+  std::multimap<std::string, LineTable> ret;
   const auto units = line.units();
   for (auto unit = units.begin(); unit != units.end(); ++unit) {
     if (!*unit) return std::unexpected(unit->error());
-    const auto &files = (*unit)->header.files;
-    auto &ranges = by_file[files.empty() ? std::string() : files.front().path];
+    std::vector<LineRange> ranges;
     const LineProgramRangeReader<E> rows(**unit);
     for (auto it = rows.begin(); it != rows.end(); ++it) {
       if (!*it) return std::unexpected(it->error());
@@ -96,9 +96,9 @@ std::expected<std::map<std::string, LineTable>, std::string> read_line_tables(co
                         .start = (*it)->address,
                         .end = it.end_address()});
     }
+    const auto &files = (*unit)->header.files;
+    ret.emplace(files.empty() ? std::string() : files.front().path, LineTable(std::move(ranges)));
   }
-  std::map<std::string, LineTable> ret;
-  for (auto &[file, ranges] : by_file) ret.emplace(file, LineTable(std::move(ranges)));
   return ret;
 }
 

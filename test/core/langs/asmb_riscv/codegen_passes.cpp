@@ -135,12 +135,14 @@ TEST_CASE("RISCV ASM code generator",
     const auto input = pepp::tc::to_input_elf(elf_result);
     const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
-    const auto source_ranges = tables->at("prog.s").ranges();
+    REQUIRE(tables->count("prog.s") == 1);
+    const auto source_ranges = tables->find("prog.s")->second.ranges();
     REQUIRE(source_ranges.size() == 2);
     CHECK(source_ranges[0].line == 1);
     CHECK(source_ranges[1].line == 2);
     // Each instruction's listing line follows the one before.
-    const auto &listing_table = tables->at(pepp::tc::debugLineListingFile);
+    REQUIRE(tables->count(pepp::tc::debugLineListingFile) == 1);
+    const auto &listing_table = tables->find(pepp::tc::debugLineListingFile)->second;
     const auto *first = listing_table.find_address(source_ranges[0].section, source_ranges[0].start);
     const auto *second = listing_table.find_address(source_ranges[1].section, source_ranges[1].start);
     REQUIRE(first != nullptr);

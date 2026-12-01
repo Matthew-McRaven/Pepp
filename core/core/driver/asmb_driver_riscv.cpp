@@ -55,7 +55,7 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
     if (kind != ListingKind::Assembler)
       result.diagnostics.add_message({}, "RISC-V lacks a requested listing, so it was skipped", Severity::Warning);
     else
-      listings.push_back(layout_listing(kind, riscv_listing_style, listing_file(cfg.debug_files, ".lst"), flattened,
+      listings.push_back(layout_listing(kind, riscv_listing_style, listing_file(cfg.debug_files, kind, ".lst"), flattened,
                                         addresses, format));
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.

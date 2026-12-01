@@ -18,6 +18,7 @@
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
 #include <catch.hpp>
+#include <iterator>
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 
@@ -46,18 +47,38 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
   writer.end_sequence();
   writer.row(0x0, 4, 1, 5);
   writer.finish();
+  // A second unit with the same file name, as when two objects assembled from stdin are linked.
+  LineProgramWriter<ElfEndian::le> second(*elf.section_data[line],
+                                          pepp::tc::detail::debug_line_header(4, ".", debugLineSourceFile));
+  second.row(0x0, 4, 1, 9);
+  second.finish();
   const auto &operands = writer.address_operands();
   REQUIRE(operands.size() == 2);
+  REQUIRE(second.address_operands().size() == 1);
   pepp::tc::detail::write_section_relocations<ElfBits::b32, ElfEndian::le>(
       elf, line, debugLineSection, bits::to_underlying(RelocationsRISCV::R_RISCV_32),
-      {{operands[0].offset, text, 0}, {operands[1].offset, data, 0}});
+      {{operands[0].offset, text, 0}, {operands[1].offset, data, 0}, {second.address_operands()[0].offset, text, 0}});
 
-  // text and data are at the same address, but are both kept because they have different sections
+  // text and data are at the same address, but are both kept because they have different sections.
   const auto tables = read_line_tables(elf);
   REQUIRE(tables.has_value());
-  const auto ranges = tables->at(debugLineSourceFile).ranges();
-  CHECK(std::vector<LineRange>(ranges.begin(), ranges.end()) ==
+  REQUIRE(tables->count(debugLineSourceFile) == 2);
+  const auto first_ranges = tables->find(debugLineSourceFile)->second.ranges();
+  CHECK(std::vector<LineRange>(first_ranges.begin(), first_ranges.end()) ==
         std::vector<LineRange>{{1, text, 0, 4}, {5, data, 0, 4}});
+  // The units are not merged, and keep their section order.
+  const auto second_ranges = std::next(tables->find(debugLineSourceFile))->second.ranges();
+  CHECK(std::vector<LineRange>(second_ranges.begin(), second_ranges.end()) == std::vector<LineRange>{{9, text, 0, 4}});
+}
+
+TEST_CASE("Listing file names", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  const DebugLineFiles named{.source = "src/prog.pep", .listing = "out/prog.lst"};
+  // Only the Assembler listing takes files.listing as-is, so that every kind gets its own line table.
+  CHECK(listing_file(named, ListingKind::Assembler, ".pepl") == "out/prog.lst");
+  CHECK(listing_file(named, ListingKind::Hex, ".peph") == "out/prog.peph");
+  CHECK(listing_file({.source = "src/prog.pep"}, ListingKind::Assembler, ".pepl") == "src/prog.pepl");
+  CHECK(listing_file({}, ListingKind::Binary, ".pepb") == "source.pepb");
 }
 
 TEST_CASE("Macro define strings keep default arguments", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

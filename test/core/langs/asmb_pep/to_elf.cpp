@@ -448,10 +448,13 @@ x:       .WORD   5
   const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
   REQUIRE(tables.has_value());
   // Find the listing line at the address of source line 6.
-  const auto stops = tables->at(pepp::tc::debugLineSourceFile).find_line(6);
+  REQUIRE(tables->count(pepp::tc::debugLineSourceFile) == 1);
+  const auto stops = tables->find(pepp::tc::debugLineSourceFile)->second.find_line(6);
   REQUIRE(!stops.empty());
   const auto &stop = *stops.begin();
-  const auto &listing_table = tables->at(result.assemblies[0].listings.at(pepp::tc::ListingKind::Assembler).file);
+  const auto &listing_name = result.assemblies[0].listings.at(pepp::tc::ListingKind::Assembler).file;
+  REQUIRE(tables->count(listing_name) == 1);
+  const auto &listing_table = tables->find(listing_name)->second;
   const auto *listed = listing_table.find_address(stop.section, stop.start);
   REQUIRE(listed != nullptr);
   REQUIRE(listed->line <= listing->size());
@@ -469,7 +472,9 @@ RET
   const auto input = to_input_elf(*result.elf());
   const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
   REQUIRE(tables.has_value());
-  const auto rows = tables->at(result.listings.at(ListingKind::Assembler).file).ranges();
+  const auto &listing_name = result.listings.at(ListingKind::Assembler).file;
+  REQUIRE(tables->count(listing_name) == 1);
+  const auto rows = tables->find(listing_name)->second.ranges();
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
   const u16 text = SectionDescriptor::section_base_index;
   CHECK(std::vector<pepp::bts::LineRange>(rows.begin(), rows.end()) ==
@@ -490,9 +495,10 @@ TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][a
   const auto tables =
       std::visit([](const auto &file) { return read_line_tables(*file); }, to_input_elf(*result.elf()));
   REQUIRE(tables.has_value());
-  for (const auto *name : {"source", "source.pepl", "source.peph", "source.pepb"}) CHECK(tables->contains(name));
+  for (const auto *name : {"source", "source.pepl", "source.peph", "source.pepb"}) CHECK(tables->count(name) == 1);
   for (const auto &[kind, listing] : result.listings)
-    CHECK(std::ranges::equal(tables->at(listing.file).ranges(), listing.rows));
+    if (const auto it = tables->find(listing.file); it != tables->end())
+      CHECK(std::ranges::equal(it->second.ranges(), listing.rows));
   // The hex and binary listings omit the line holding only a comment, but keep the blank line. Continuation rows keep
   // their padding.
   const auto hex = result.listing(ListingKind::Hex);
@@ -600,14 +606,17 @@ x:.WORD loop
     const auto input = to_input_elf(*result.elf());
     const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
-    const auto rows = tables->at(result.listings.at(ListingKind::Assembler).file).ranges();
+    const auto &listing_name = result.listings.at(ListingKind::Assembler).file;
+    REQUIRE(tables->count(listing_name) == 1);
+    const auto rows = tables->find(listing_name)->second.ranges();
     CHECK(std::vector<LineRange>(rows.begin(), rows.end()) == std::vector<LineRange>{{2, text, 0, 3},
                                                                                      {3, text, 3, 3},
                                                                                      {4, text, 3, 6},
                                                                                      {5, text, 6, 9},
                                                                                      {7, data_section, 0, 2},
                                                                                      {8, data_section, 2, 4}});
-    const auto words = tables->at(debugLineSourceFile).find_line(8);
+    REQUIRE(tables->count(debugLineSourceFile) == 1);
+    const auto words = tables->find(debugLineSourceFile)->second.find_line(8);
     REQUIRE(!words.empty());
     CHECK((*words.begin()).section == data_section);
     CHECK((*words.begin()).start == 2);

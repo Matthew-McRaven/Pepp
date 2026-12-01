@@ -38,8 +38,10 @@ pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size
   return ret;
 }
 
-std::string pepp::tc::listing_file(const DebugLineFiles &files, std::string_view extension) {
-  if (files.listing && !files.listing->empty()) return *files.listing;
-  std::filesystem::path ret(files.source && !files.source->empty() ? *files.source : debugLineSourceFile);
+std::string pepp::tc::listing_file(const DebugLineFiles &files, ListingKind kind, std::string_view extension) {
+  const bool has_listing = files.listing && !files.listing->empty();
+  if (has_listing && kind == ListingKind::Assembler) return *files.listing;
+  const bool has_source = files.source && !files.source->empty();
+  std::filesystem::path ret(has_listing ? *files.listing : has_source ? *files.source : debugLineSourceFile);
   return ret.replace_extension(extension).string();
 }
