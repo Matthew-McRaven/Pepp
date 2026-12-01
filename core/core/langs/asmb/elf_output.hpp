@@ -51,12 +51,6 @@ struct DebugLineFiles {
   std::optional<std::string> source, listing, directory;
 };
 
-// A listing whose line program to write. Readers find the program by file name. Each listing needs a distinct name.
-struct ListingUnit {
-  std::string file;
-  const IR2ListingLineMap *rows;
-};
-
 struct ElfResult {
   pepp::bts::AnyGrowableElf elf;
 };

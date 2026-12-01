@@ -25,6 +25,7 @@
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/listing.hpp"
 #include "core/math/bitmanip/leb128.hpp"
 #include "fmt/format.h"
 #include "ir_attributes.hpp"
@@ -65,6 +66,6 @@ ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &pro
                        const IRMemoryAddressTable<RISCVAddress> &addrs, const ProgramObjectCodeResult &object_code,
                        const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files = {},
                        const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {},
-                       bits::span<const ListingUnit> listings = {});
+                       bits::span<const Listing> listings = {});
 
 } // namespace pepp::tc

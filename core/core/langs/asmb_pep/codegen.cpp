@@ -409,7 +409,7 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
                                           const std::vector<IO> &mmios, const DebugLineFiles &files,
                                           const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
                                           pepp::bts::ElfMachineType machine,
-                                          bits::span<const ListingUnit> listings) {
+                                          bits::span<const Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating pep ELF");
   auto ret = sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols);

@@ -528,7 +528,7 @@ pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescript
                                            const ProgramObjectCodeResult &object_code,
                                            const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files,
                                            const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
-                                           bits::span<const ListingUnit> listings) {
+                                           bits::span<const Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating RISC-V ELF");
   auto ret = sections_to_elf(ElfBits::b32, ElfEndian::le, ElfMachineType::EM_RISCV, prog, object_code, symbols);

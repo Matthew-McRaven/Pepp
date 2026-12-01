@@ -37,80 +37,60 @@ namespace pepp::tc {
 // The listings an assembly can produce.
 enum class ListingKind : u8 {
   Assembler,
+  Hex,
+  Binary,
 };
-
-// A listing's rows before addresses and object code are filled in, which come from the ELF.
-struct ListingLayout {
-  // Source-column text of each listed line, excluding object-code continuations.
-  std::vector<std::string> text;
-  // Each listed line's first printed row, 0-based. Continuation rows are not stored, but their impacts on subsequent
-  // line numbering is accounted for.
-  IR2ListingLineMap rows;
-};
-
-// Formats one line's source column.
-using ListingFormatter = std::function<std::string(const LinearIR &)>;
-
-namespace detail {
-template <typename Address>
-ListingLayout layout_listing(const IRProgram &source_order, const IRMemoryAddressTable<Address> &addresses,
-                             u32 bytes_per_line, const ListingFormatter &format, bool omit_comment_lines) {
-  ListingLayout ret;
-  u32 row = 0;
-  for (const auto &line : source_order) {
-    if (hidden_from_listing(*line)) continue;
-    if (omit_comment_lines && line->type() == CommentLine::TYPE) continue;
-    ret.rows.container.emplace_back(IR2ListingLinePair{line.get(), row});
-    ret.text.emplace_back(format(*line));
-    const auto it = addresses.find(line.get());
-    const u64 size = it == addresses.cend() || object_code_suppressed(*line) ? 0 : it->second.size;
-    // The first row always prints, even without object code. Each further row continues the object code.
-    row += std::max<u64>(1, (size + bytes_per_line - 1) / bytes_per_line);
-  }
-  std::sort(ret.rows.container.begin(), ret.rows.container.end(), IR2ListingLineComparator{});
-  return ret;
-}
-} // namespace detail
-
-// Create a source listing
-template <typename Address>
-ListingLayout layout_listing(const IRProgram &source_order, const IRMemoryAddressTable<Address> &addresses,
-                             u32 bytes_per_line, const ListingFormatter &format) {
-  return detail::layout_listing(source_order, addresses, bytes_per_line, format, false);
-}
-
-// Create a pepb/peph listing, which only includes the (address, object code, comments) for each line.
-template <typename Address>
-ListingLayout layout_object_listing(const IRProgram &source_order, const IRMemoryAddressTable<Address> &addresses,
-                                    u32 bytes_per_line) {
-  const auto comment = [](const LinearIR &line) {
-    const auto *attr = line.typed_attribute<Comment>();
-    return attr ? attr->value : std::string();
-  };
-  return detail::layout_listing(source_order, addresses, bytes_per_line, comment, true);
-}
 
 struct ListingStyle {
   u8 address_width;
   u32 bytes_per_row;
 };
 
-// Type to format a line's columns of (address, object code, source code). Lines without code have no address.
-using ListingRowFormatter =
-    std::function<std::vector<std::string>(std::optional<u64>, bits::span<const u8>, std::string_view)>;
-// Returns a formatter that places the address and object code columns before the text, and continues object code
-// onto further rows.
-ListingRowFormatter source_listing_rows(ListingStyle style);
+// One listing of an assembly. Addresses and object code come from the ELF when it is formatted.
+struct Listing {
+  ListingKind kind;
+  ListingStyle style;
+  // The DW_AT_name of the listing's line table. Each listing needs a distinct name.
+  std::string file;
+  // Each listed line's text, excluding object-code continuations.
+  std::vector<std::string> text;
+  // Each listed line's first printed row, 0-based. Continuation rows are not stored, but their impacts on subsequent
+  // line numbering is accounted for. The drivers clear it after writing the ELF, since the keys point into the IR.
+  IR2ListingLineMap rows;
+};
 
-// Format a source listing, reading each line's address and object code through the line table of file in elf. Fails on
-// mismatches between the line table and text.
+// Formats one line's source column.
+using ListingFormatter = std::function<std::string(const LinearIR &)>;
+
+// Lay out a listing of source_order. Unless kind is Assembler, each line's text is its comment, and lines holding only a
+// comment get no row.
+template <typename Address>
+Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, const IRProgram &source_order,
+                       const IRMemoryAddressTable<Address> &addresses, const ListingFormatter &format) {
+  const bool source = kind == ListingKind::Assembler;
+  Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
+  u32 row = 0;
+  for (const auto &line : source_order) {
+    if (hidden_from_listing(*line)) continue;
+    if (!source && line->type() == CommentLine::TYPE) continue;
+    ret.rows.container.emplace_back(IR2ListingLinePair{line.get(), row});
+    const auto *comment = line->template typed_attribute<Comment>();
+    ret.text.emplace_back(source ? format(*line) : comment ? comment->value : std::string());
+    const auto it = addresses.find(line.get());
+    const u64 size = it == addresses.cend() || object_code_suppressed(*line) ? 0 : it->second.size;
+    // The first row always prints, even without object code. Each further row continues the object code.
+    row += std::max<u64>(1, (size + style.bytes_per_row - 1) / style.bytes_per_row);
+  }
+  std::sort(ret.rows.container.begin(), ret.rows.container.end(), IR2ListingLineComparator{});
+  return ret;
+}
+
+// Format a listing, reading each line's address and object code through its line table in elf. Fails on mismatches
+// between the line table and text.
 std::expected<std::vector<std::string>, std::string> format_listing(const pepp::bts::AnyInputElf &elf,
-                                                                    std::string_view file,
-                                                                    const std::vector<std::string> &text,
-                                                                    ListingStyle style);
-// Format a source listing, using rows as the line table rather than reading it from the ELF.
+                                                                    const Listing &listing);
+// Format a listing, using rows as the line table rather than reading it from the ELF.
 std::expected<std::vector<std::string>, std::string>
-format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows,
-               const std::vector<std::string> &text, ListingStyle style, const ListingRowFormatter &format_rows);
+format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows, const Listing &listing);
 
 } // namespace pepp::tc

@@ -231,25 +231,3 @@ TEST_CASE("Pepp ASM object code as pepo", "[scope:core][scope:core.langs][kind:u
   CHECK(format_object_code({}) == "zz");
   CHECK(format_object_code({}, 16, false).empty());
 }
-
-TEST_CASE("Pepp hex and binary listing rows", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::format_bin_rows, pepp::tc::format_hex_rows;
-  using Rows = std::vector<std::string>;
-  const std::vector<u8> ldba{0xD1, 0x00, 0x0F}, ascii{0x48, 0x69}, five{0x01, 0x02, 0x03, 0x04, 0x05};
-
-  // Rows from CS6E figure 4.20.
-  CHECK(format_hex_rows(0x0000, ldba, "Load byte accumulator 'H'") ==
-        Rows{"0000     D1000F ;Load byte accumulator 'H'"});
-  CHECK(format_hex_rows(0x0010, ascii, "ASCII \"Hi\" characters") ==
-        Rows{"0010     4869   ;ASCII \"Hi\" characters"});
-  CHECK(format_hex_rows(0x0006, std::vector<u8>{0x00}, "") == Rows{"0006     00"});
-  // A blank line has neither address nor object code.
-  CHECK(format_hex_rows(std::nullopt, {}, "") == Rows{""});
-  // Continuation rows keep their padding.
-  CHECK(format_hex_rows(0x0000, five, "five") == Rows{"0000     010203 ;five", "         0405  "});
-
-  CHECK(format_bin_rows(0x0000, ldba) == Rows{"0000     1101 0001 0000 0000 0000 1111"});
-  CHECK(format_bin_rows(0x0013, ascii) == Rows{"0013     0100 1000 0110 1001"});
-  CHECK(format_bin_rows(0x0000, five) ==
-        Rows{"0000     0000 0001 0000 0010 0000 0011", "         0000 0100 0000 0101       "});
-}

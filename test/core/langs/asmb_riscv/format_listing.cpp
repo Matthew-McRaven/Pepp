@@ -47,11 +47,11 @@ std::vector<std::string> listing_of(const std::string &source,
   const auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
   REQUIRE(diag.count() == 0);
   const auto format = [](const pepp::tc::LinearIR &line) { return pepp::tc::riscv_format_source(&line); };
-  const auto layout = pepp::tc::layout_listing(lines, addresses, pepp::tc::riscv_listing_bytes_per_line, format);
-  const std::vector<pepp::tc::ListingUnit> listings{{pepp::tc::debugLineListingFile, &layout.rows}};
+  const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
+                                               pepp::tc::debugLineListingFile, lines, addresses, format);
+  const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
   auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, listings);
-  auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), pepp::tc::debugLineListingFile, layout.text,
-                                          pepp::tc::riscv_listing_style);
+  auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), layout);
   REQUIRE(listing.has_value());
   return *listing;
 }

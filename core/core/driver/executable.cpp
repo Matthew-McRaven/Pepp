@@ -38,7 +38,7 @@ bts::AnyInputElf ExecutableResult::open() const { return bts::open_input_elf(exe
 namespace {
 // Relocate a listing's rows from section offsets to linked addresses.
 std::expected<std::vector<bts::LineRange>, std::string>
-linked_listing_rows(ExecutableResult &result, std::size_t index, const DriverResult::UnformattedListing &listing) {
+linked_listing_rows(ExecutableResult &result, std::size_t index, const Listing &listing) {
   auto &assembled = result.assemblies.at(index);
   if (!result.executable()) return std::unexpected("the build did not link");
   const auto object = to_input_elf(*assembled.elf());
@@ -69,8 +69,7 @@ std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(s
   if (it == listings.end()) return std::unexpected("the listing was not requested, or assembly failed before codegen");
   const auto rows = linked_listing_rows(*this, index, it->second);
   if (!rows) return std::unexpected(rows.error());
-  const auto &[text, style, file] = it->second;
-  return format_listing(open(), *rows, text, style, source_listing_rows(style));
+  return format_listing(open(), *rows, it->second);
 }
 
 ExecutableResult assemble_and_link(ExecutableSpec spec) {

@@ -90,8 +90,9 @@ TEST_CASE("RISCV ASM code generator",
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
     const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
     const auto no_text = [](const pepp::tc::LinearIR &) { return std::string(); };
-    const auto layout = pepp::tc::layout_listing(results, addresses, pepp::tc::riscv_listing_bytes_per_line, no_text);
-    const std::vector<pepp::tc::ListingUnit> listings{{pepp::tc::debugLineListingFile, &layout.rows}};
+    const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
+                                                 pepp::tc::debugLineListingFile, results, addresses, no_text);
+    const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
     auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, listings);
     REQUIRE(diag.count() == 0);
     const auto bytes = pepp::tc::elf_bytes(elf_result);

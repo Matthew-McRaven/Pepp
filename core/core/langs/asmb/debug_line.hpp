@@ -31,6 +31,7 @@
 #include "core/langs/asmb/debug_sections.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/listing.hpp"
 
 namespace pepp::tc {
 
@@ -80,7 +81,7 @@ struct LineUnits {
 // Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, typename Address>
 LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
-                           std::string_view source_name, bits::span<const ListingUnit> listings,
+                           std::string_view source_name, bits::span<const Listing> listings,
                            const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                            const IRMemoryAddressTable<Address> &addrs) {
   const auto line_index = detail::reserved_section(file, debugLineSection);
@@ -106,7 +107,7 @@ LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 addr
     return writer.finish();
   };
   ret.source = write_unit(source_name, nullptr);
-  for (const auto &[name, rows] : listings) ret.listings.push_back(write_unit(name, rows));
+  for (const auto &listing : listings) ret.listings.push_back(write_unit(listing.file, &listing.rows));
   return ret;
 }
 

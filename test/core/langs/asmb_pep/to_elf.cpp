@@ -125,7 +125,7 @@ struct Assembled {
   pepp::tc::PeppSectionAnalysisResults split;
   pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress> addresses;
   pepp::tc::ProgramObjectCodeResult object_code;
-  pepp::tc::ListingLayout layout; // Rows have no source text.
+  pepp::tc::Listing listing; // Rows have no source text.
   pepp::tc::ElfResult elf;
 };
 struct Options {
@@ -146,9 +146,9 @@ Assembled assemble(const char *source, Options options = {}) {
   INFO(messages);
   REQUIRE(diag.count() == 0);
 
-  ret.layout = layout_listing(ret.code, ret.addresses, pep_listing_bytes_per_line, no_text);
-  std::vector<ListingUnit> listings;
-  if (options.listing) listings.push_back({debugLineListingFile, &ret.layout.rows});
+  ret.listing =
+      layout_listing(ListingKind::Assembler, pep_listing_style, debugLineListingFile, ret.code, ret.addresses, no_text);
+  const auto listings = options.listing ? bits::span<const Listing>(&ret.listing, 1) : bits::span<const Listing>();
   ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
                         ElfMachineType::EM_PEP10, listings);
   return ret;
@@ -480,6 +480,30 @@ RET
   CHECK((*listing)[3].find("RET") != std::string::npos);
 }
 
+TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+  using namespace pepp::tc;
+  const FormattingConfig formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
+  auto result = assemble_pep10(Pep10DriverConfig{}, formatting,
+                               "LDWA 1,i ;Load one\n;Only a comment\n\nRET\n.BLOCK 5 ;five\n");
+  REQUIRE(result.ok());
+  // Each listing has its own line table, named after the source.
+  const auto tables =
+      std::visit([](const auto &file) { return read_line_tables(*file); }, to_input_elf(*result.elf()));
+  REQUIRE(tables.has_value());
+  for (const auto *name : {"source", "source.pepl", "source.peph", "source.pepb"}) CHECK(tables->contains(name));
+  // The hex and binary listings omit the line holding only a comment, but keep the blank line. Continuation rows keep
+  // their padding.
+  const auto hex = result.listing(ListingKind::Hex);
+  REQUIRE(hex.has_value());
+  CHECK(*hex == std::vector<std::string>{"0000     C00001 ;Load one", "", "0003     01", "0004     000000 ;five",
+                                         "         0000  "});
+  const auto binary = result.listing(ListingKind::Binary);
+  REQUIRE(binary.has_value());
+  CHECK(*binary == std::vector<std::string>{"0000     1100 0000 0000 0000 0000 0001", "", "0003     0000 0001",
+                                            "0004     0000 0000 0000 0000 0000 0000",
+                                            "         0000 0000 0000 0000       "});
+}
+
 TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   using namespace pepp::tc;
   using namespace pepp::bts;
@@ -487,7 +511,7 @@ TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:
   auto &file = *std::get<std::unique_ptr<PackedGrowableElfBE32>>(a.elf.elf);
   const auto data_of = [&](const char *name) { return file.section_data[find_named_section(file, name)]; };
   const auto listing = [&] {
-    auto ret = format_listing(to_input_elf(a.elf), debugLineListingFile, a.layout.text, pep_listing_style);
+    auto ret = format_listing(to_input_elf(a.elf), a.listing);
     REQUIRE(ret.has_value());
     return *ret;
   };

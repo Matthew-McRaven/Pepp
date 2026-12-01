@@ -75,16 +75,8 @@ public:
 
   // If parsing succeeded, the formatted source code of the input program. Else nullopt.
   std::optional<std::vector<std::string>> formatted_source;
-  // A listing's text excluding object-code continuation lines. Must be combined with an ELF file to produce a full
-  // listing.
-  struct UnformattedListing {
-    std::vector<std::string> text;
-    ListingStyle style;
-    // File name of the listing file, used by .debug_info to dissambiguate source and listing line numbers.
-    std::string file;
-  };
   // An entry per requested listing once an ELF was written, even if there were non-fatal errors.
-  std::map<ListingKind, UnformattedListing> listings;
+  std::map<ListingKind, Listing> listings;
   // Format a requested listing with the addresses and object code of the ELF file.
   std::expected<std::vector<std::string>, std::string> listing(ListingKind kind = ListingKind::Assembler);
 

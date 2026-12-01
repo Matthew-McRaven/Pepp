@@ -21,6 +21,7 @@
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb/mmio.hpp"
 #include "ir_attributes.hpp"
 
@@ -70,5 +71,5 @@ ElfResult pepp_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog
                       const DebugLineFiles &files = {},
                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {},
                       pepp::bts::ElfMachineType machine = pepp::bts::ElfMachineType::EM_PEP10,
-                      bits::span<const ListingUnit> listings = {});
+                      bits::span<const Listing> listings = {});
 } // namespace pepp::tc

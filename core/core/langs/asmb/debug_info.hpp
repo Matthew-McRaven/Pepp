@@ -91,7 +91,7 @@ detail::WrittenUnit write_range_list(pepp::bts::PackedGrowableElfFile<B, E> &fil
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::vector<detail::SectionRelocation>
 write_compile_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
-                    std::string_view source_name, bits::span<const ListingUnit> listings, const LineUnits &lines,
+                    std::string_view source_name, bits::span<const Listing> listings, const LineUnits &lines,
                     size_t range_list, size_t macro_unit) {
   using enum pepp::bts::AttributeForms;
   const auto abbrev_index = detail::reserved_section(file, debugAbbrevSection);
@@ -132,7 +132,7 @@ write_compile_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_siz
 template <typename Address>
 void write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                      const IRMemoryAddressTable<Address> &addrs, bits::span<const ListingUnit> listings,
+                      const IRMemoryAddressTable<Address> &addrs, bits::span<const Listing> listings,
                       const DebugLineFiles &files = {},
                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {}) {
   const auto name_or = [](const std::optional<std::string> &name, const char *fallback) -> std::string_view {
