@@ -18,6 +18,7 @@
 #include "core/formats/dwarf/line_program.hpp"
 #include <catch.hpp>
 #include <ostream>
+#include <vector>
 #include "core/formats/elf/packed_storage.hpp"
 
 using namespace pepp::bts;
@@ -43,29 +44,27 @@ std::vector<u8> bytes_of(const AStorage &s) {
   return {bytes.begin(), bytes.end()};
 }
 
-struct Row {
-  u64 address, file, line;
-  bool end_sequence;
-  bool operator==(const Row &) const = default;
-  // Lets Catch print rows when a comparison fails.
-  friend std::ostream &operator<<(std::ostream &os, const Row &row) {
-    if (row.end_sequence) return os << std::hex << "0x" << row.address << std::dec << " end";
-    return os << std::hex << "0x" << row.address << std::dec << " file " << row.file << " line " << row.line;
+struct Range {
+  u64 address, end, file, line;
+  bool operator==(const Range &) const = default;
+  // Lets Catch print ranges when a comparison fails.
+  friend std::ostream &operator<<(std::ostream &os, const Range &range) {
+    return os << std::hex << "[0x" << range.address << ", 0x" << range.end << std::dec << ") file " << range.file
+              << " line " << range.line;
   }
 };
 
-template <ElfEndian E> std::vector<Row> run(const std::vector<u8> &bytes) {
+template <ElfEndian E> std::vector<Range> ranges_of(const std::vector<u8> &bytes) {
   const auto unit = parse_line_program_unit<E>(bytes, 0);
   REQUIRE(unit.has_value());
   CHECK(unit->next_unit == bytes.size());
-  std::vector<Row> rows;
-  const auto ok = run_line_program<E>(*unit, [&](const DebugLineState &s, std::optional<size_t>) {
-    // An end_sequence row's other fields are not meaningful.
-    if (s.end_sequence) rows.push_back({s.address, 0, 0, true});
-    else rows.push_back({s.address, s.file, s.line, false});
-  });
-  REQUIRE(ok.has_value());
-  return rows;
+  const LineProgramRangeReader<E> reader(*unit);
+  std::vector<Range> ret;
+  for (auto it = reader.begin(); it != reader.end(); ++it) {
+    REQUIRE(it->has_value());
+    ret.push_back({(*it)->address, it.end_address(), (*it)->file, (*it)->line});
+  }
+  return ret;
 }
 
 template <ElfEndian E> void check_round_trip() {
@@ -83,11 +82,10 @@ template <ElfEndian E> void check_round_trip() {
   // A lower address must start a new sequence.
   writer.row(0x00, 3, 0, 1);
   CHECK(writer.finish() == 0);
-  const std::vector<Row> expected{
-      {0x10, 0, 5, false},   {0x12, 0, 6, false}, {0x40, 0, 3, false}, {0x41, 0, 200, false},
-      {0x55, 0, 200, false}, {0x56, 0, 0, true},  {0x00, 0, 1, false}, {0x03, 0, 0, true},
-  };
-  CHECK(run<E>(bytes_of(s)) == expected);
+  // The DW_LNE_end_sequence rows at 0x56 and 0x03 end the ranges before them.
+  const auto expected = std::vector<Range>{{0x10, 0x12, 0, 5},   {0x12, 0x40, 0, 6},   {0x40, 0x41, 0, 3},
+                                           {0x41, 0x55, 0, 200}, {0x55, 0x56, 0, 200}, {0x00, 0x03, 0, 1}};
+  CHECK(ranges_of<E>(bytes_of(s)) == expected);
 }
 } // namespace
 
@@ -137,11 +135,9 @@ TEST_CASE("DWARF line program", "[scope:dwarf][kind:unit][arch:*][!throws]") {
     // Gap, ends previous sequence.
     writer.row(0x10, 1, 0, 4);
     writer.finish();
-    const std::vector<Row> expected{
-        {0x00, 0, 1, false}, {0x03, 0, 2, false}, {0x03, 0, 3, false}, {0x04, 0, 0, true},
-        {0x10, 0, 4, false}, {0x11, 0, 0, true},
-    };
-    CHECK(run<ElfEndian::be>(bytes_of(s)) == expected);
+    static const auto expected =
+        std::vector<Range>{{0x00, 0x03, 0, 1}, {0x03, 0x03, 0, 2}, {0x03, 0x04, 0, 3}, {0x10, 0x11, 0, 4}};
+    CHECK(ranges_of<ElfEndian::be>(bytes_of(s)) == expected);
   }
 
   SECTION("Read a hand-written program") {
@@ -159,8 +155,8 @@ TEST_CASE("DWARF line program", "[scope:dwarf][kind:unit][arch:*][!throws]") {
     };
     BlockStorage s;
     write_line_program_unit<ElfEndian::be>(s, {.header = header, .program = program});
-    const std::vector<Row> expected{{0x102, 1, 2, false}, {0x123, 1, 2, false}, {0x123, 0, 0, true}};
-    CHECK(run<ElfEndian::be>(bytes_of(s)) == expected);
+    static const std::vector<Range> expected{{0x102, 0x123, 1, 2}, {0x123, 0x123, 1, 2}};
+    CHECK(ranges_of<ElfEndian::be>(bytes_of(s)) == expected);
   }
 
   SECTION("Reject extended opcodes whose length disagrees with their operands") {
@@ -175,8 +171,23 @@ TEST_CASE("DWARF line program", "[scope:dwarf][kind:unit][arch:*][!throws]") {
     const auto bytes = bytes_of(s);
     const auto unit = parse_line_program_unit<ElfEndian::be>(bytes, 0);
     REQUIRE(unit.has_value());
-    const auto ignore = [](const DebugLineState &, std::optional<size_t>) {};
-    CHECK_FALSE(run_line_program<ElfEndian::be>(*unit, ignore).has_value());
+    const LineProgramReader<ElfEndian::be> rows(*unit);
+    REQUIRE(rows.begin() != rows.end());
+    CHECK_FALSE(rows.begin()->has_value());
+  }
+
+  SECTION("Ranges reject a sequence without DW_LNE_end_sequence") {
+    BlockStorage s;
+    const std::vector<u8> program{op(DW_LNS_copy)};
+    write_line_program_unit<ElfEndian::be>(s, {.header = pep10_header(), .program = program});
+    const auto bytes = bytes_of(s);
+    const auto unit = parse_line_program_unit<ElfEndian::be>(bytes, 0);
+    REQUIRE(unit.has_value());
+    const LineProgramRangeReader<ElfEndian::be> ranges(*unit);
+    auto it = ranges.begin();
+    REQUIRE(it != ranges.end());
+    CHECK_FALSE(it->has_value());
+    CHECK(++it == ranges.end());
   }
 
   SECTION("Reject VLIW headers") {

@@ -111,9 +111,10 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(source->header.files[0].path == "prog.s");
     CHECK(source->header.directories == std::vector<std::string>{"/work"});
     std::vector<std::pair<u64, u64>> rows;
-    const auto ran = pepp::bts::run_line_program<pepp::bts::ElfEndian::le>(
-        *source, [&](const auto &row, auto) { rows.emplace_back(row.address, row.end_sequence ? 0 : row.line); });
-    REQUIRE(ran.has_value());
+    for (const auto &row : pepp::bts::LineProgramReader<pepp::bts::ElfEndian::le>(*source)) {
+      REQUIRE(row.has_value());
+      rows.emplace_back(row->address, row->end_sequence ? 0 : row->line);
+    }
     // The sequence ends after the second instruction.
     CHECK(rows == std::vector<std::pair<u64, u64>>{{0, 1}, {4, 2}, {8, 0}});
 

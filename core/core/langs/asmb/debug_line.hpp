@@ -28,18 +28,18 @@
 #include <type_traits>
 #include <variant>
 #include <vector>
-#include "core/formats/dwarf/info.hpp"
 #include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
+#include "core/formats/dwarf/info.hpp"
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/dwarf/macro.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
 #include "core/formats/elf/enums_sections.hpp"
+#include "core/formats/elf/packed_access_headers.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
-#include "core/formats/elf/packed_access_headers.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
@@ -88,25 +88,6 @@ struct LineRow {
   u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   u64 start = 0, end = 0;
   bool operator==(const LineRow &) const = default;
-};
-
-// A row of the source line program.
-struct LineTableRow {
-  // If SHN_ABS, address is absolute. Otherwise address is this section's sh_addr plus an offset.
-  u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-  u64 address = 0;
-  // 1-based. Not meaningful when end_sequence is set.
-  u32 line = 0;
-  // Index into LineTableUnit::files.
-  u64 file = 0;
-  bool is_stmt = false, end_sequence = false;
-};
-
-// A decoded line program unit.
-struct LineTableUnit {
-  // Entry 0 is the primary source file.
-  std::vector<std::string> files;
-  std::vector<LineTableRow> rows;
 };
 
 namespace detail {
@@ -300,49 +281,24 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
   std::visit(f, elf);
 }
 
-namespace detail {
-// Runs every line program unit in the section `name`, calling on_row(row, section) for each row in program order.
-// `section` is the target of the sequence's relocated DW_LNE_set_address; otherwise it is SHN_ABS. If on_row also
-// accepts (row, section, header, unit), it receives the unit's header and the unit's index, counting from 0.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, typename OnRow>
-std::expected<void, std::string> for_each_line_row(const pepp::bts::PackedElf<B, E> &elf, const char *name,
-                                                   OnRow &&on_row) {
-  const auto line_str = pepp::bts::section_bytes(elf, pepp::bts::find_named_section(elf, debugLineStrSection));
-  const auto index = pepp::bts::find_named_section(elf, name);
-  const auto data = pepp::bts::section_bytes(elf, index);
-  const auto sections = pepp::bts::relocation_symbol_sections(elf, index);
-  size_t unit_index = 0;
-  for (const auto &unit : pepp::bts::LineProgramUnitReader<E>(data, line_str)) {
-    if (!unit) return std::unexpected(unit.error());
-    const auto program_start = static_cast<u64>(unit->program.data() - data.data());
-    const auto visit = [&](const pepp::bts::DebugLineState &row, std::optional<size_t> address_operand) {
-      u16 section = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-      if (address_operand) {
-        const auto it = sections.find(program_start + *address_operand);
-        if (it != sections.cend()) section = it->second;
-      }
-      if constexpr (std::is_invocable_v<OnRow &, const pepp::bts::DebugLineState &, u16,
-                                        const pepp::bts::LineProgramHeader &, size_t>)
-        on_row(row, section, unit->header, unit_index);
-      else on_row(row, section);
-    };
-    if (const auto ran = pepp::bts::run_line_program<E>(*unit, visit); !ran) return std::unexpected(ran.error());
-    ++unit_index;
-  }
-  return {};
-}
-} // namespace detail
-
 // Decodes line info of elf, into one mapping per (section, address) in ascending order.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::expected<std::vector<LineMapping>, std::string> read_line_mappings(const pepp::bts::PackedElf<B, E> &elf) {
   std::map<std::pair<u16, u64>, std::pair<u32, u32>> lines;
-  const auto read_section = [&](const char *name, bool for_listing) {
-    return detail::for_each_line_row(elf, name, [&](const pepp::bts::DebugLineState &row, u16 section) {
-      if (row.end_sequence) return;
-      auto &[source_line, listing_line] = lines[{section, row.address}];
-      (for_listing ? listing_line : source_line) = static_cast<u32>(row.line);
-    });
+  const auto read_section = [&](const char *name, bool for_listing) -> std::expected<void, std::string> {
+    const pepp::bts::ElfLineSection line(elf, name);
+    for (const auto &unit : line.units()) {
+      if (!unit) return std::unexpected(unit.error());
+      const pepp::bts::LineProgramReader<E> rows(*unit);
+      for (auto it = rows.begin(); it != rows.end(); ++it) {
+        if (!*it) return std::unexpected(it->error());
+        const auto &row = **it;
+        if (row.end_sequence) continue;
+        auto &[source_line, listing_line] = lines[{line.section_of(*unit, it.address_operand()), row.address}];
+        (for_listing ? listing_line : source_line) = static_cast<u32>(row.line);
+      }
+    }
+    return {};
   };
   if (const auto read = read_section(debugLineSection, false); !read) return std::unexpected(read.error());
   if (const auto read = read_section(debugListingLineSection, true); !read) return std::unexpected(read.error());
@@ -354,47 +310,24 @@ std::expected<std::vector<LineMapping>, std::string> read_line_mappings(const pe
   return ret;
 }
 
-// Decodes the source line program of elf into one table per unit.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::vector<LineTableUnit>, std::string> read_line_table(const pepp::bts::PackedElf<B, E> &elf) {
-  std::vector<LineTableUnit> ret;
-  const auto on_row = [&](const pepp::bts::DebugLineState &row, u16 section, const pepp::bts::LineProgramHeader &header,
-                          size_t unit) {
-    if (unit >= ret.size()) {
-      ret.resize(unit + 1);
-      for (const auto &file : header.files) ret.back().files.push_back(file.path);
-    }
-    auto tmp = LineTableRow{
-        .section = section,
-        .address = row.address,
-        .line = static_cast<u32>(row.line),
-        .file = row.file,
-        .is_stmt = row.is_stmt,
-        .end_sequence = row.end_sequence,
-    };
-    ret[unit].rows.push_back(std::move(tmp));
-  };
-  if (const auto read = detail::for_each_line_row(elf, debugLineSection, on_row); !read)
-    return std::unexpected(read.error());
-  return ret;
-}
-
 // Decodes the line program in elf's section called name into its rows, in program order. Rows sharing an address are
 // all kept, and only the last is non-empty.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::expected<std::vector<LineRow>, std::string> read_line_rows(const pepp::bts::PackedElf<B, E> &elf,
                                                                 const char *name) {
   std::vector<LineRow> ret;
-
-  bool open = false; // Whether ret.back() is in an open sequence.
-  const auto on_row = [&](const pepp::bts::DebugLineState &row, u16 section) {
-    if (open) ret.back().end = row.address;
-    open = !row.end_sequence;
-    if (open)
-      ret.push_back({.line = static_cast<u32>(row.line), .section = section, .start = row.address, .end = row.address});
-  };
-  const auto read = detail::for_each_line_row(elf, name, on_row);
-  if (!read) return std::unexpected(read.error());
+  const pepp::bts::ElfLineSection line(elf, name);
+  for (const auto &unit : line.units()) {
+    if (!unit) return std::unexpected(unit.error());
+    const pepp::bts::LineProgramRangeReader<E> ranges(*unit);
+    for (auto it = ranges.begin(); it != ranges.end(); ++it) {
+      if (!*it) return std::unexpected(it->error());
+      ret.push_back({.line = static_cast<u32>((*it)->line),
+                     .section = line.section_of(*unit, it.address_operand()),
+                     .start = (*it)->address,
+                     .end = it.end_address()});
+    }
+  }
   return ret;
 }
 

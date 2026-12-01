@@ -15,19 +15,21 @@
  */
 
 #include "readelf.hpp"
+#include <fmt/format.h>
 #include <algorithm>
 #include <charconv>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
+#include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_access_note.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/debug_line.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -328,35 +330,47 @@ namespace {
 // section offsets, so a Section column follows.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
-  const auto units = pepp::tc::read_line_table(elf);
-  if (!units) {
-    std::cerr << "Failed to read line table: " << units.error() << std::endl;
+  const pepp::bts::ElfLineSection line(elf);
+  const auto units = line.units();
+  if (units.begin() == units.end()) return true;
+  const auto fail = [](const std::string &why) {
+    std::cerr << "Failed to read line table: " << why << std::endl;
     return false;
-  } else if (units->empty()) return true;
+  };
   const auto absolute = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   std::cout << "Contents of the .debug_line section:\n";
-  for (const auto &unit : *units) {
+  for (const auto &unit : units) {
+    if (!unit) return fail(unit.error());
+    const auto &files = unit->header.files;
     const auto file = [&](u64 index) -> std::string_view {
-      return index < unit.files.size() ? std::string_view(unit.files[index]) : "<unknown>";
+      return index < files.size() ? std::string_view(files[index].path) : "<unknown>";
     };
-    const bool sections = std::ranges::any_of(unit.rows, [&](const auto &row) { return row.section != absolute; });
+    const pepp::bts::LineProgramReader<E> rows(*unit);
+    // Read every row before printing, so that a malformed program prints no rows and the columns fit every row.
+    bool sections = false;
     // Fit the longest name instead of padding to GNU's 32 characters.
     size_t name_width = std::string_view("File name").size();
-    for (const auto &row : unit.rows) name_width = std::max(name_width, file(row.file).size());
-    const auto print = [&](std::string_view name, std::string_view line, std::string_view address,
+    for (auto it = rows.begin(); it != rows.end(); ++it) {
+      if (!*it) return fail(it->error());
+      sections |= line.section_of(*unit, it.address_operand()) != absolute;
+      name_width = std::max(name_width, file((*it)->file).size());
+    }
+    const auto print = [&](std::string_view name, std::string_view line_number, std::string_view address,
                            std::string_view stmt, std::string_view section) {
-      auto text = fmt::format("{:<{}}  {:>11}{:>20}{:>8}", name, name_width, line, address, stmt);
+      auto text = fmt::format("{:<{}}  {:>11}{:>20}{:>8}", name, name_width, line_number, address, stmt);
       if (sections) text += fmt::format("  {}", section);
       while (!text.empty() && text.back() == ' ') text.pop_back();
       std::cout << text << "\n";
     };
     std::cout << fmt::format("\nCU: {}:\n", file(0));
     print("File name", "Line number", "Starting address", "Stmt", "Section");
-    for (const auto &row : unit.rows) {
+    for (auto it = rows.begin(); it != rows.end(); ++it) {
+      const auto &row = **it;
+      const auto index = line.section_of(*unit, it.address_operand());
       const auto address = fmt::format("{:#x}", row.address);
-      const auto line = row.end_sequence ? std::string("-") : std::to_string(row.line);
-      const auto section = row.section == absolute ? std::string_view() : pepp::bts::section_name(elf, row.section);
-      print(file(row.file), line, address, row.is_stmt && !row.end_sequence ? "x" : "", section);
+      const auto line_number = row.end_sequence ? std::string("-") : std::to_string(row.line);
+      const auto section = index == absolute ? std::string_view() : pepp::bts::section_name(elf, index);
+      print(file(row.file), line_number, address, row.is_stmt && !row.end_sequence ? "x" : "", section);
     }
   }
   return true;

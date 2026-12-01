@@ -497,10 +497,11 @@ TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:
     REQUIRE(unit.has_value());
     const auto program_start = static_cast<size_t>(unit->program.data() - bytes.data());
     std::set<size_t> operands;
-    const auto ran = run_line_program<ElfEndian::be>(*unit, [&](const DebugLineState &, std::optional<size_t> operand) {
-      if (operand) operands.insert(program_start + *operand);
-    });
-    REQUIRE(ran.has_value());
+    const LineProgramReader<ElfEndian::be> rows(*unit);
+    for (auto it = rows.begin(); it != rows.end(); ++it) {
+      REQUIRE(it->has_value());
+      if (it.address_operand()) operands.insert(program_start + *it.address_operand());
+    }
     REQUIRE(!operands.empty());
     for (const auto offset : operands) {
       const u16 address = (bytes[offset] << 8 | bytes[offset + 1]) + 0x100;
