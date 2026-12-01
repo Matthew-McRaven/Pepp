@@ -16,7 +16,11 @@
 
 #include "dumptex.hpp"
 #include <QDir>
-#include "toolchain/helpers/assemblerregistry.hpp"
+#include "core/resources/figures/book.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
+#include "core/resources/figures/registry_toolchains.hpp"
+#include "help/builtins/figure_wrappers.hpp"
 
 DumpTexTask::DumpTexTask(QString dir, QObject *parent) : Task(parent), _dir(dir) {}
 
@@ -37,8 +41,8 @@ void DumpTexTask::run() {
     qWarning() << "Output directory does not exist: " << base_output_path.path();
     return emit finished(1);
   }
-  auto books = helpers::registry_with_assemblers();
-  auto book = helpers::book(6, &*books);
+  auto books = pepp::registry_with_toolchains(builtins::QtFilesystemProvider::create());
+  auto book = books->find_book(pepp::edition_name(6));
   if (book == nullptr) return emit finished(1);
 
   for (const auto &figure : book->figures()) {
