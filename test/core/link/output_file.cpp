@@ -174,6 +174,37 @@ TEST_CASE("Executable linker outputs", "[scope:core][scope:core.link][kind:int][
                                                                       RelocationSite{{ElfFileID{1}, 2}, 1}}});
 }
 
+// .text at 2 and .data at 8 flatten with zeros before, between, and in .bss after them.
+TEST_CASE("Flattened segments of an executable", "[scope:core][scope:core.link][kind:int][arch:*]") {
+  using enum SectionFlags;
+  using enum SectionTypes;
+  using namespace bits;
+  pepp::tc::DiagnosticTable diag;
+  auto script = pepp::tc::ldscript::parse(diag, R"(SECTIONS {
+  .text 2 : { *(.text) }
+  .data 8 : { *(.data) }
+  .bss : { *(.bss) }
+})");
+  REQUIRE(diag.count() == 0);
+  LinkConfig config;
+  config.inputs.push_back({LinkInput::Script{std::move(script)}});
+  config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}},
+                                        {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {6}},
+                                        {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 2}},
+                                       {})});
+  const auto result = do_link(std::move(config));
+  for (const auto &diagnostic : result.diagnostics) UNSCOPED_INFO(describe(result, diagnostic));
+  REQUIRE(result.diagnostics.empty());
+  const auto elf = reread<ElfBits::b32, ElfEndian::le>(result);
+
+  const auto bytes = flatten_segments(elf, 0x10000);
+  REQUIRE(bytes.has_value());
+  CHECK(*bytes == std::vector<u8>{0, 0, 1, 2, 3, 0, 0, 0, 6, 0, 0});
+  // .bss ends at 11.
+  CHECK(flatten_segments(elf, 11).has_value());
+  CHECK(!flatten_segments(elf, 10).has_value());
+}
+
 // Link an object whose .text is relocated against call, which an executable defines 3 bytes into its .text at 0x8000.
 TEST_CASE("Executable inputs", "[scope:core][scope:core.link][kind:int][arch:pep10]") {
   using enum SectionFlags;

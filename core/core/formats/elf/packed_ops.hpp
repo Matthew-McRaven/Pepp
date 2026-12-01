@@ -23,9 +23,12 @@
 #include "core/formats/elf/packed_types.hpp"
 #include "core/formats/layout_item.hpp"
 #include "core/math/geom/interval.hpp"
+#include <algorithm>
+#include <expected>
 #include <iosfwd>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 #include "core/math/bitmanip/log2.hpp"
 
@@ -65,6 +68,9 @@ template <ElfBits B, ElfEndian E> u16 section_at_address(const PackedElf<B, E> &
 // Returns true if segment holds section. SHF_ALLOC sections compare memory addresses, others compare file offsets.
 template <ElfBits B, ElfEndian E>
 bool section_in_segment(const PackedElfShdr<B, E> &section, const PackedElfPhdr<B, E> &segment);
+// Flatten all PT_LOAD segments into a contiguous byte array. Gaps between segments are 0-filled.
+template <ElfBits B, ElfEndian E>
+std::expected<std::vector<u8>, std::string> flatten_segments(const PackedInputElfFile<B, E> &elf, size_t max_size);
 
 template <ElfBits B, ElfEndian E> u32 symbol_count(const PackedElfShdr<B, E> &shdr) {
   if (shdr.sh_entsize == 0 || shdr.sh_size == 0) return 0;
@@ -358,6 +364,35 @@ bool section_in_segment(const PackedElfShdr<B, E> &section, const PackedElfPhdr<
   else if ((u32)segment.p_type == (u32)SegmentType::PT_LOAD) return false;
   // Otherwise check if the section is entirely inside segment based on file offsets.
   else return holds(segment.p_offset, segment.p_filesz, section.sh_offset);
+}
+
+template <ElfBits B, ElfEndian E>
+std::expected<std::vector<u8>, std::string> flatten_segments(const PackedInputElfFile<B, E> &elf, size_t max_size) {
+  const auto loadable = [](const auto &phdr) { return u32(phdr.p_type) == bits::to_underlying(SegmentType::PT_LOAD); };
+  size_t size = 0;
+  // First loop to determine size, to avoid re-allocating vector multiple times
+  for (const auto &phdr : elf.program_headers) {
+    if (!loadable(phdr)) continue;
+    const u64 address = phdr.p_vaddr, file_size = phdr.p_filesz, memory_size = phdr.p_memsz;
+    // Compare without adding, so that a segment at the top of a 64-bit address space cannot wrap.
+    if (memory_size > max_size || address > max_size - memory_size)
+      return std::unexpected("a PT_LOAD segment ends past max_size");
+    else if (file_size > memory_size) return std::unexpected("a PT_LOAD segment's p_filesz exceeds its p_memsz");
+    size = std::max<size_t>(size, address + memory_size);
+  }
+  // While 0-init is slow(er), it gaurentees that gaps between segments are 0-padded.
+  // TODO: explicitly identify gaps, and only zero-fill those.
+  std::vector<u8> ret(size, 0);
+  for (u16 index = 0; index < elf.program_headers.size(); ++index) {
+    const auto &phdr = elf.program_headers[index];
+    if (!loadable(phdr) || u64(phdr.p_filesz) == 0) continue;
+    const auto data = elf.segment_data(index);
+    const auto bytes = data ? data->get(0, u64(phdr.p_filesz)) : bits::span<const u8>{};
+    if (bytes.size() != u64(phdr.p_filesz))
+      return std::unexpected("a PT_LOAD segment's bytes are past the end of the file");
+    std::ranges::copy(bytes, ret.begin() + u64(phdr.p_vaddr));
+  }
+  return ret;
 }
 
 template <ElfBits B, ElfEndian E> void update_section_sizes(PackedElf<B, E> &elf) {

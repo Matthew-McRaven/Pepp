@@ -84,28 +84,15 @@ struct Pep10ObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
   std::string operator()(std::any assembled) override {
     auto *user = built(assembled);
     if (user == nullptr) return "";
-    // Concatenate allocated sections in address order. NOBITS sections load as zeros.
-    std::map<u64, u8> by_address;
-    const auto read = [&](const auto &file) {
-      using namespace pepp::bts;
-      for (u16 index = 1; index < file->section_headers.size(); ++index) {
-        const auto &header = file->section_headers[index];
-        if (!(u64(header.sh_flags) & bits::to_underlying(SectionFlags::SHF_ALLOC))) continue;
-        const u64 address = header.sh_addr;
-        if (u32(header.sh_type) == bits::to_underlying(SectionTypes::SHT_NOBITS)) {
-          for (u64 it = 0; it < u64(header.sh_size); ++it) by_address[address + it] = 0;
-        } else {
-          const auto bytes = section_bytes(*file, index);
-          for (u64 it = 0; it < bytes.size(); ++it) by_address[address + it] = bytes[it];
-        }
-      }
-    };
-    std::visit(read, user->open());
-    std::vector<u8> bytes;
-    bytes.reserve(by_address.size());
-    for (const auto &[address, byte] : by_address) bytes.push_back(byte);
+    // The Pep/10 loader writes object code from address 0, so the bytes must start there. Its addresses are 16 bits.
+    const auto bytes =
+        std::visit([](const auto &file) { return pepp::bts::flatten_segments(*file, 0x10000); }, user->open());
+    if (!bytes) {
+      SPDLOG_WARN("Could not flatten object code: {}", bytes.error());
+      return "";
+    }
     // Pep/10 object code has no zz terminator.
-    return pepp::tc::format_object_code(bytes, 16, false);
+    return pepp::tc::format_object_code(*bytes, 16, false);
   }
 };
 } // namespace

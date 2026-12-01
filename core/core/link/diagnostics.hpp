@@ -192,6 +192,7 @@ public:
   auto begin() const { return _entries.cbegin(); }
   auto end() const { return _entries.cend(); }
   void clear() { _entries.clear(); }
+  bool empty() const noexcept { return _entries.empty(); }
 
 private:
   std::vector<Diagnostic> _entries;
