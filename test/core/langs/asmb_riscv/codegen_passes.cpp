@@ -118,13 +118,11 @@ TEST_CASE("RISCV ASM code generator",
     // The sequence ends after the second instruction.
     CHECK(rows == std::vector<std::pair<u64, u64>>{{0, 1}, {4, 2}, {8, 0}});
 
-    CHECK(source->next_unit == encoded.size());
-
-    const auto listing_encoded = bytes_of(pepp::tc::debugListingLineSection);
-    const auto listing = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(listing_encoded, 0);
+    // The listing unit follows the source unit in the same section.
+    const auto listing = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, source->next_unit);
     REQUIRE(listing.has_value());
     CHECK(listing->header.files[0].path == pepp::tc::debugLineListingFile);
-    CHECK(listing->next_unit == listing_encoded.size());
+    CHECK(listing->next_unit == encoded.size());
 
     // The compile unit is named after the source unit's file
     const auto *info = elf.sections[pepp::tc::debugInfoSection];

@@ -22,7 +22,7 @@
 class Addr2LineTask : public Task {
 public:
   struct Options {
-    // If non-empty, the listing whose line numbers to report instead of source line numbers.
+    // If non-empty, the file whose line table to search, even if its compile unit has no DW_AT_ranges.
     std::string listing;
     std::vector<int> addresses;
     std::string elffile;
@@ -42,9 +42,10 @@ void registerAddr2Line(auto &app, task_factory_t &task, detail::SharedFlags &fla
       addr2line->add_flag("-j,--section", opts.section_offsets,
                           "Read offsets relative to the specified section instead of absolute addresses.");*/
   static auto listing_number =
-      addr2line->add_option("-l,--listing", opts.listing,
-                            "Report line numbers of the listing FILE, as named when it was assembled, rather than "
-                            "source line numbers.")
+      addr2line
+          ->add_option("-l,--listing", opts.listing,
+                       "Report line numbers for a CU which matches this file name, even if the CU has "
+                       "no address ranges. Uses this to read a listing's line numbers")
           ->option_text("FILE");
   static auto file = addr2line
                          ->add_flag("-e,--exe", opts.elffile,

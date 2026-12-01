@@ -22,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -56,19 +57,14 @@ static inline const auto debugLineSection = ".debug_line";
 static inline const auto debugLineStrSection = ".debug_line_str";
 static inline const auto debugMacroSection = ".debug_macro";
 static inline const auto debugRnglistsSection = ".debug_rnglists";
-// Line program units mapping addresses to listing lines. The name is outside DWARF's .debug_ namespace, so DWARF
-// consumers ignore it, while binutils should still treat it as debug information.
-static inline const auto debugListingLineSection = ".debug.pepp.listing_line";
 // The sections write_debug_line fills. sections_to_elf reserves them before .symtab, so each gets a section symbol for
 // relocations to target.
-static inline const std::array<const char *, 6> debugSections{
-    debugAbbrevSection,   debugInfoSection,        debugLineSection,
-    debugRnglistsSection, debugListingLineSection, debugMacroSection};
+static inline const std::array<const char *, 5> debugSections{debugAbbrevSection, debugInfoSection, debugLineSection,
+                                                               debugRnglistsSection, debugMacroSection};
 // The producer named by DW_AT_producer.
 static inline const auto debugProducer = "Pepp";
 
-// .debug_line holds a DWARF 5 line program unit mapping addresses to source lines. debugListingLineSection holds a unit
-// in the same format mapping the same addresses to listing lines. Each unit names one file, which defaults to these.
+// Default file names of the source and listing line program units, which share .debug_line.
 static inline const auto debugLineSourceFile = "source";
 static inline const auto debugLineListingFile = "listing";
 
@@ -133,8 +129,8 @@ void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 
     writer.add_rela(offset, type, symbol, static_cast<sword<B>>(addend));
   }
 }
-// The compile unit's only abbreviation. Section 3.1.1 lists these attributes. The order matches that of GNU as, with
-// the addition of DW_AT_macros.
+// The source compile unit's attributes, from Section 3.1.1. The order matches that of GNU as, with the addition of
+// DW_AT_macros.
 inline constexpr std::array<pepp::bts::AttributeSpecification, 7> unit_attributes{{
     {pepp::bts::AttributeNames::DW_AT_stmt_list, pepp::bts::AttributeForms::DW_FORM_sec_offset},
     {pepp::bts::AttributeNames::DW_AT_ranges, pepp::bts::AttributeForms::DW_FORM_sec_offset},
@@ -144,9 +140,19 @@ inline constexpr std::array<pepp::bts::AttributeSpecification, 7> unit_attribute
     {pepp::bts::AttributeNames::DW_AT_producer, pepp::bts::AttributeForms::DW_FORM_string},
     {pepp::bts::AttributeNames::DW_AT_language, pepp::bts::AttributeForms::DW_FORM_data2},
 }};
-inline const std::array<pepp::bts::Abbreviation, 1> unit_abbreviations{{
+// A listing compile unit lacks DW_AT_ranges, causing address lookups to resolve to the source unit.
+inline constexpr std::array<pepp::bts::AttributeSpecification, 5> listing_unit_attributes{{
+    {pepp::bts::AttributeNames::DW_AT_stmt_list, pepp::bts::AttributeForms::DW_FORM_sec_offset},
+    {pepp::bts::AttributeNames::DW_AT_name, pepp::bts::AttributeForms::DW_FORM_string},
+    {pepp::bts::AttributeNames::DW_AT_comp_dir, pepp::bts::AttributeForms::DW_FORM_string},
+    {pepp::bts::AttributeNames::DW_AT_producer, pepp::bts::AttributeForms::DW_FORM_string},
+    {pepp::bts::AttributeNames::DW_AT_language, pepp::bts::AttributeForms::DW_FORM_data2},
+}};
+inline const std::array<pepp::bts::Abbreviation, 2> unit_abbreviations{{
     {1, pepp::bts::Tags::DW_TAG_compile_unit, pepp::bts::ChildrenDetermination::DW_CHILDREN_no,
      {unit_attributes.begin(), unit_attributes.end()}},
+    {2, pepp::bts::Tags::DW_TAG_compile_unit, pepp::bts::ChildrenDetermination::DW_CHILDREN_no,
+     {listing_unit_attributes.begin(), listing_unit_attributes.end()}},
 }};
 
 // Convert a macro definition into a well-formatted definition string per Section 6.3.2.2. A parameter with a default
@@ -156,10 +162,10 @@ std::string define_string(const MacroDefinition &definition);
 std::expected<std::shared_ptr<MacroDefinition>, std::string> parse_define_string(std::string_view string);
 } // namespace detail
 
-// Fills the sections of debugSections. Writes the source line program to .debug_line and, if `listing` is non-null, the
-// listing line program to a separate section. A compile unit is written so that address-to-line tools work as
-// expected. Sections are emitted as independent sequences. The initial addresses are relocated against the STT_SECTION
-// symbol of the section they came from. Advances assume the linker does not apply relaxations.
+// Fills the sections of debugSections. Writes the source line program and its compile unit. If `listing` is non-null,
+// also writes the listing line program and an associated CU. Within the LNP, each section gets its own sequence.
+// Initial addresses are relocated against the section's STT_SECTION symbol. Advances assume the linker does not apply
+// relaxations.
 template <typename Address>
 void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
@@ -182,12 +188,11 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
     };
     const auto line_index = section(debugLineSection), abbrev_index = section(debugAbbrevSection);
     const auto info_index = section(debugInfoSection), rnglists_index = section(debugRnglistsSection);
-    const auto listing_index = section(debugListingLineSection), macro_index = section(debugMacroSection);
+    const auto macro_index = section(debugMacroSection);
 
-    std::vector<detail::SectionRelocation> line_relocations, listing_relocations;
-    const auto write_unit = [&](u16 target, std::vector<detail::SectionRelocation> &relocations, std::string_view name,
-                                bool for_listing) {
-      pepp::bts::LineProgramWriter<E> writer(*file->section_data[target],
+    std::vector<detail::SectionRelocation> line_relocations;
+    const auto write_unit = [&](std::string_view name, bool for_listing) {
+      pepp::bts::LineProgramWriter<E> writer(*file->section_data[line_index],
                                              detail::debug_line_header(address_size, directory, name));
       for (const auto &[desc, lines] : prog) {
         const auto first_operand = writer.address_operands().size();
@@ -201,12 +206,12 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
         writer.end_sequence();
         const auto &operands = writer.address_operands();
         for (auto it = first_operand; it < operands.size(); ++it)
-          relocations.push_back({operands[it].offset, desc.section_index, operands[it].address});
+          line_relocations.push_back({operands[it].offset, desc.section_index, operands[it].address});
       }
       return writer.finish();
     };
-    const auto source_unit = write_unit(line_index, line_relocations, source_name, false);
-    if (listing) write_unit(listing_index, listing_relocations, listing_name, true);
+    const auto source_unit = write_unit(source_name, false);
+    const auto listing_unit = listing ? std::optional(write_unit(listing_name, true)) : std::nullopt;
 
     // Extract the spanned ranges of the source program and emit to a range list.
     std::vector<detail::SectionRelocation> range_relocations;
@@ -237,25 +242,35 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
 
     using enum pepp::bts::AttributeForms;
     const auto abbrevs = pepp::bts::write_abbreviations(*file->section_data[abbrev_index], detail::unit_abbreviations);
-    pepp::bts::CompileUnitWriter<E> unit(*file->section_data[info_index], address_size, static_cast<u32>(abbrevs));
+    auto &info = *file->section_data[info_index];
+    pepp::bts::CompileUnitWriter<E> unit(info, address_size, static_cast<u32>(abbrevs));
     unit.entry(detail::unit_abbreviations[0].code);
-    const std::vector<detail::SectionRelocation> info_relocations{
+    std::vector<detail::SectionRelocation> info_relocations{
         {unit.abbrev_offset_field(), abbrev_index, abbrevs},
         {unit.value(DW_FORM_sec_offset, {.number = source_unit}), line_index, source_unit},
         {unit.value(DW_FORM_sec_offset, {.number = list}), rnglists_index, list},
         {unit.value(DW_FORM_sec_offset, {.number = macro_offset}), macro_index, macro_offset},
     };
-    unit.value(DW_FORM_string, {.string = source_name});
-    unit.value(DW_FORM_string, {.string = directory});
-    unit.value(DW_FORM_string, {.string = debugProducer});
-    unit.value(DW_FORM_data2, {.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
-    unit.finish();
+    const auto describe = [&](pepp::bts::CompileUnitWriter<E> &writer, std::string_view name) {
+      writer.value(DW_FORM_string, {.string = name});
+      writer.value(DW_FORM_string, {.string = directory});
+      writer.value(DW_FORM_string, {.string = debugProducer});
+      writer.value(DW_FORM_data2, {.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
+      writer.finish();
+    };
+    describe(unit, source_name);
+    if (listing_unit) {
+      pepp::bts::CompileUnitWriter<E> listing_cu(info, address_size, static_cast<u32>(abbrevs));
+      listing_cu.entry(detail::unit_abbreviations[1].code);
+      info_relocations.push_back({listing_cu.abbrev_offset_field(), abbrev_index, abbrevs});
+      info_relocations.push_back(
+          {listing_cu.value(DW_FORM_sec_offset, {.number = *listing_unit}), line_index, *listing_unit});
+      describe(listing_cu, listing_name);
+    }
 
     using detail::write_section_relocations;
     write_section_relocations<File::elf_bits, E>(*file, line_index, debugLineSection, address_relocation,
                                                  line_relocations);
-    write_section_relocations<File::elf_bits, E>(*file, listing_index, debugListingLineSection, address_relocation,
-                                                 listing_relocations);
     write_section_relocations<File::elf_bits, E>(*file, rnglists_index, debugRnglistsSection, address_relocation,
                                                  range_relocations);
     write_section_relocations<File::elf_bits, E>(*file, info_index, debugInfoSection, offset_relocation,
@@ -266,16 +281,26 @@ void write_debug_line(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
   std::visit(f, elf);
 }
 
-// Returns the line tables of elf, keyed by file name. Until listings move into .debug_line, they come from
-// debugListingLineSection.
+// Returns the line tables of elf, keyed by file name.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::expected<std::map<std::string, pepp::bts::LineTable>, std::string>
 read_line_tables(const pepp::bts::PackedElf<B, E> &elf) {
-  auto ret = pepp::bts::read_line_tables(pepp::bts::ElfLineSection(elf));
-  if (!ret) return ret;
-  auto listings = pepp::bts::read_line_tables(pepp::bts::ElfLineSection(elf, debugListingLineSection));
-  if (!listings) return listings;
-  ret->merge(*listings);
+  return pepp::bts::read_line_tables(pepp::bts::ElfLineSection(elf));
+}
+
+// Returns the DW_AT_name of every compile unit with DW_AT_ranges.
+// CUs without ranges are treated as non-owning for the sake of addr2line.
+// This design allows multiple files to map to the same addresses, useful for pepb/peph/pepl listing files.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+std::expected<std::set<std::string>, std::string> files_with_ranges(const pepp::bts::PackedElf<B, E> &elf) {
+  const auto info = pepp::bts::section_bytes(elf, pepp::bts::find_named_section(elf, debugInfoSection));
+  const auto abbrev = pepp::bts::section_bytes(elf, pepp::bts::find_named_section(elf, debugAbbrevSection));
+  std::set<std::string> ret;
+  for (const auto &unit : pepp::bts::CompileUnitReader<E>(info, abbrev)) {
+    if (!unit) return std::unexpected(unit.error());
+    const auto *name = unit->find(pepp::bts::AttributeNames::DW_AT_name);
+    if (name && unit->find(pepp::bts::AttributeNames::DW_AT_ranges)) ret.emplace(name->string);
+  }
   return ret;
 }
 

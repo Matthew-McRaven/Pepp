@@ -35,27 +35,31 @@ void Addr2LineTask::run() {
     std::cerr << "Failed to open elf file: " << _opts.elffile << std::endl;
     return emit finished(1);
   }
-  // Source line programs are in .debug_line, while listing line programs are not.
-  const auto tables = std::visit(
-      [&](const auto &file) {
-        if (_opts.listing.empty()) return pepp::bts::read_line_tables(pepp::bts::ElfLineSection(*file));
-        return pepp::tc::read_line_tables(*file);
-      },
-      *elf);
+  const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, *elf);
   if (!tables) {
     std::cerr << "Failed to read line tables: " << tables.error() << std::endl;
     return emit finished(1);
   }
   std::vector<const pepp::bts::LineTable *> searched;
+  // Unless given an explicit file to search, only check those with defined address ranges.
   if (_opts.listing.empty()) {
-    for (const auto &[_, table] : *tables) searched.push_back(&table);
-  } else if (const auto it = tables->find(_opts.listing); it != tables->end()) {
+    const auto files = std::visit([](const auto &file) { return pepp::tc::files_with_ranges(*file); }, *elf);
+    if (!files) {
+      std::cerr << "Failed to read compile units: " << files.error() << std::endl;
+      return emit finished(1);
+    }
+    for (const auto &[name, table] : *tables)
+      if (files->contains(name)) searched.push_back(&table);
+  }
+  // Otherwise, only check the explicitly requested file.
+  else if (const auto it = tables->find(_opts.listing); it != tables->end()) {
     searched.push_back(&it->second);
   } else {
     std::cerr << "No line table for listing: " << _opts.listing << std::endl;
     return emit finished(1);
   }
-  // An ET_REL's addresses are section offsets, so an address may belong to several sections. Report the first.
+
+  // An ET_REL's addresses are actually section offsets. Only report the first matching address.
   for (const auto address : _opts.addresses) {
     const auto at = static_cast<u64>(address);
     std::optional<u32> line;

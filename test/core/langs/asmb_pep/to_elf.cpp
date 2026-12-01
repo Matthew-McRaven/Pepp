@@ -193,12 +193,12 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     REQUIRE(source_unit.has_value());
     CHECK(source_unit->header.address_size == 2);
     CHECK(source_unit->header.files[0].path == pepp::tc::debugLineSourceFile);
-    CHECK(source_unit->next_unit == encoded.size());
-    const auto listing_encoded = bytes_of(pepp::tc::debugListingLineSection);
-    const auto listing_unit = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(listing_encoded, 0);
+    // The listing unit follows the source unit in the same section.
+    const auto listing_unit =
+        pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, source_unit->next_unit);
     REQUIRE(listing_unit.has_value());
     CHECK(listing_unit->header.files[0].path == pepp::tc::debugLineListingFile);
-    CHECK(listing_unit->next_unit == listing_encoded.size());
+    CHECK(listing_unit->next_unit == encoded.size());
     const auto input = pepp::tc::to_input_elf(a.elf);
     const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
@@ -499,9 +499,11 @@ TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:
     // Move .text and its listing rows together, as a linker would.
     auto &header = file.section_headers[find_named_section(file, ".text")];
     header.sh_addr = static_cast<u32>(header.sh_addr) + 0x100;
-    auto lines = data_of(debugListingLineSection);
+    auto lines = data_of(debugLineSection);
     const auto bytes = lines->get(0, lines->size());
-    const auto unit = parse_line_program_unit<ElfEndian::be>(bytes, 0);
+    const auto source = parse_line_program_unit<ElfEndian::be>(bytes, 0);
+    REQUIRE(source.has_value());
+    const auto unit = parse_line_program_unit<ElfEndian::be>(bytes, source->next_unit);
     REQUIRE(unit.has_value());
     const auto program_start = static_cast<size_t>(unit->program.data() - bytes.data());
     std::set<size_t> operands;
@@ -559,26 +561,32 @@ x:.WORD loop
           std::vector<Rela>{{4, ".text", abs16, 3}, {7, ".data", abs16, 2}});
     CHECK(relocations_of(elf, ".rela.data", symbols) == std::vector<Rela>{{2, ".text", abs16, 3}});
 
-    // Each line unit has one sequence per section. That seqyence sets its address to 0, an
-    for (const auto *name : {debugLineSection, debugListingLineSection}) {
-      INFO(name);
-      const auto rela = std::string(".rela") + name;
-      REQUIRE(elf.sections[rela] != nullptr);
-      CHECK(elf.sections[rela]->get_info() == elf.sections[name]->get_index());
-      const auto relocations = relocations_of(elf, rela, symbols);
-      REQUIRE(relocations.size() == 2);
-      CHECK(relocations[0] == Rela{relocations[0].offset, ".text", abs16, 0});
-      CHECK(relocations[1] == Rela{relocations[1].offset, ".data", abs16, 0});
-    }
+    // The source unit, then the listing unit, each with one sequence per section starting at offset 0.
+    const auto rela_line = std::string(".rela") + debugLineSection;
+    REQUIRE(elf.sections[rela_line] != nullptr);
+    CHECK(elf.sections[rela_line]->get_info() == elf.sections[debugLineSection]->get_index());
+    const auto line_relocations = relocations_of(elf, rela_line, symbols);
+    REQUIRE(line_relocations.size() == 4);
+    for (size_t it = 0; it < line_relocations.size(); ++it)
+      CHECK(line_relocations[it] == Rela{line_relocations[it].offset, it % 2 == 0 ? ".text" : ".data", abs16, 0});
+    const auto *line_section = elf.sections[debugLineSection];
+    const auto line_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(line_section->get_data()),
+                                                 static_cast<size_t>(line_section->get_size()));
+    const auto source_unit = parse_line_program_unit<ElfEndian::be>(line_bytes, 0);
+    REQUIRE(source_unit.has_value());
     // One range per section, each a DW_RLE_start_length after the 12-byte table header.
     CHECK(relocations_of(elf, ".rela.debug_rnglists", symbols) ==
           std::vector<Rela>{{13, ".text", abs16, 0}, {17, ".data", abs16, 0}});
-    // The unit header's abbreviation offset, then DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros.
+    // The source unit's abbreviation offset, then DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros. The listing unit
+    // starts at 41, after the source unit's strings, and has only an abbreviation offset and DW_AT_stmt_list.
+    using Addend = decltype(Rela::addend);
     CHECK(relocations_of(elf, ".rela.debug_info", symbols) ==
           std::vector<Rela>{{8, debugAbbrevSection, abs32, 0},
                             {13, debugLineSection, abs32, 0},
                             {17, debugRnglistsSection, abs32, sizeof(PackedRangeListHeader<ElfEndian::be>)},
-                            {21, debugMacroSection, abs32, 0}});
+                            {21, debugMacroSection, abs32, 0},
+                            {49, debugAbbrevSection, abs32, 0},
+                            {54, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
     // The macro unit's debug_line_offset follows its version and flags.
     CHECK(relocations_of(elf, ".rela.debug_macro", symbols) == std::vector<Rela>{{3, debugLineSection, abs32, 0}});
 
