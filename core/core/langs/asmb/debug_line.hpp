@@ -17,13 +17,10 @@
 
 #pragma once
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/integers.h"
@@ -49,21 +46,22 @@ pepp::bts::LineProgramHeader debug_line_header(u8 address_size, std::string_view
 inline u32 source_line(const LinearIR &line) {
   return line.source_interval.valid() ? 1 + line.source_interval.lower().row : 0;
 }
-inline u32 listing_line(const IR2ListingLineMap &listing, const LinearIR &line) {
-  const auto it = listing.find(&line);
-  return it != listing.cend() ? 1 + it->second : 0;
-}
-// The [address, address + length) of a line's row or nullopt if the line is not addressable. For listings, symbol-only
-// lines and lines with suppressed object code have length 0.
+// Returns the source line table of prog, in section order.
 template <typename Address>
-std::optional<std::pair<u64, u64>> row_extent(const IRMemoryAddressTable<Address> &addrs, const LinearIR &line,
-                                              bool for_listing) {
-  const auto *symbol = dynamic_cast<const SymbolLine *>(&line);
-  if (for_listing && symbol && symbol->symbol.entry->value)
-    return std::pair<u64, u64>{symbol->symbol.entry->value->value().bitPattern, 0};
-  const auto it = addrs.find(&line);
-  if (it == addrs.cend()) return std::nullopt;
-  return std::pair<u64, u64>{it->second.address, for_listing && object_code_suppressed(line) ? 0 : it->second.size};
+std::vector<pepp::bts::LineRange> source_line_rows(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                                   const IRMemoryAddressTable<Address> &addrs) {
+  std::vector<pepp::bts::LineRange> ret;
+  for (const auto &[desc, lines] : prog) {
+    for (const auto &line : lines) {
+      const auto it = addrs.find(line.get());
+      if (const u32 number = source_line(*line); number != 0 && it != addrs.cend())
+        ret.push_back({.line = number,
+                       .section = desc.section_index,
+                       .start = it->second.address,
+                       .end = (u32)(it->second.address + it->second.size)});
+    }
+  }
+  return ret;
 }
 } // namespace detail
 
@@ -76,8 +74,9 @@ struct LineUnits {
   std::vector<detail::SectionRelocation> relocations;
 };
 
-// Write the source line program, then one line program per listing, into .debug_line. Within each program, each
-// section gets its own sequence, whose initial address is relocated against the section's STT_SECTION symbol.
+// Write the source line program, then one line program per listing, into .debug_line. Within each program, each run of
+// rows in one section gets its own sequence, whose initial address is relocated against the section's STT_SECTION
+// symbol.
 // Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, typename Address>
 LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
@@ -86,28 +85,24 @@ LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 addr
                            const IRMemoryAddressTable<Address> &addrs) {
   const auto line_index = detail::reserved_section(file, debugLineSection);
   LineUnits ret;
-  const auto write_unit = [&](std::string_view name, const IR2ListingLineMap *listing) {
-    const bool for_listing = listing != nullptr;
+  const auto write_unit = [&](std::string_view name, bits::span<const pepp::bts::LineRange> rows) {
     pepp::bts::LineProgramWriter<E> writer(*file.section_data[line_index],
                                            detail::debug_line_header(address_size, directory, name));
-    for (const auto &[desc, lines] : prog) {
+    for (size_t first = 0, last = 0; first < rows.size(); first = last) {
+      const u16 section = rows[first].section;
       const auto first_operand = writer.address_operands().size();
-      for (const auto &line : lines) {
-        const auto extent = detail::row_extent(addrs, *line, for_listing);
-        if (!extent) continue;
-        const u32 number = for_listing ? detail::listing_line(*listing, *line) : detail::source_line(*line);
-        if (number != 0) writer.row(extent->first, extent->second, 1, number);
-      }
+      for (; last < rows.size() && rows[last].section == section; ++last)
+        writer.row(rows[last].start, rows[last].end - rows[last].start, 1, rows[last].line);
       // A linker places each section on its own, so a sequence must not continue into the next one.
       writer.end_sequence();
       const auto &operands = writer.address_operands();
       for (auto it = first_operand; it < operands.size(); ++it)
-        ret.relocations.push_back({operands[it].offset, desc.section_index, operands[it].address});
+        ret.relocations.push_back({operands[it].offset, section, operands[it].address});
     }
     return writer.finish();
   };
-  ret.source = write_unit(source_name, nullptr);
-  for (const auto &listing : listings) ret.listings.push_back(write_unit(listing.file, &listing.rows));
+  ret.source = write_unit(source_name, detail::source_line_rows(prog, addrs));
+  for (const auto &listing : listings) ret.listings.push_back(write_unit(listing.file, listing.rows));
   return ret;
 }
 

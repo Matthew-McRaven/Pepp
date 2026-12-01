@@ -70,14 +70,11 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   std::vector<Listing> listings;
   for (const auto kind : fmtcfg.listings)
     listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, extension(kind)), flattened,
-                                      addresses, format));
+                                      split.grouped_ir, addresses, format));
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *pep_parser.symbol_table(), split.mmios,
                              debug_files, parser::defined_macros(program), machine, listings));
-  for (auto &listing : listings) {
-    listing.rows = {};
-    result.listings.emplace(listing.kind, std::move(listing));
-  }
+  for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }
 } // namespace

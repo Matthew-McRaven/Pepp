@@ -22,9 +22,12 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 #include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/line_comment.hpp"
+#include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/integers.h"
@@ -54,39 +57,48 @@ struct Listing {
   std::string file;
   // Each listed line's text, excluding object-code continuations.
   std::vector<std::string> text;
-  // Each listed line's first printed row, 0-based. Continuation rows are not stored, but their impacts on subsequent
-  // line numbering is accounted for. The drivers clear it after writing the ELF, since the keys point into the IR.
-  IR2ListingLineMap rows;
+  // The listing's line table, sorted by line. The number is also 1-based and accounts for object code continuation
+  // lines.
+  std::vector<pepp::bts::LineRange> rows;
 };
 
 // Formats one line's source column.
 using ListingFormatter = std::function<std::string(const LinearIR &)>;
 
-// Lay out a listing of source_order. Unless kind is Assembler, each line's text is its comment, and lines holding only a
-// comment get no row.
+// Lay out a listing of source_order
 template <typename Address>
 Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, const IRProgram &source_order,
+                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &sections,
                        const IRMemoryAddressTable<Address> &addresses, const ListingFormatter &format) {
   const bool source = kind == ListingKind::Assembler;
   Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
-  u32 row = 0;
+  // Determine all IR:section mappings up front to avoid repeated probes over section.
+  std::unordered_map<const LinearIR *, u16> section_of;
+  for (const auto &[desc, lines] : sections)
+    for (const auto &line : lines) section_of.emplace(line.get(), desc.section_index);
+
+  u32 row = 1; // 0 is invalid, so start at 1.
   for (const auto &line : source_order) {
     if (hidden_from_listing(*line)) continue;
     if (!source && line->type() == CommentLine::TYPE) continue;
-    ret.rows.container.emplace_back(IR2ListingLinePair{line.get(), row});
     const auto *comment = line->template typed_attribute<Comment>();
     ret.text.emplace_back(source ? format(*line) : comment ? comment->value : std::string());
     const auto it = addresses.find(line.get());
     const u64 size = it == addresses.cend() || object_code_suppressed(*line) ? 0 : it->second.size;
+    // A symbol-only line lists the symbol's value as its address.
+    const auto *symbol = dynamic_cast<const SymbolLine *>(line.get());
+    std::optional<u64> start;
+    if (symbol && symbol->symbol.entry->value) start = symbol->symbol.entry->value->value().bitPattern;
+    else if (it != addresses.cend()) start = it->second.address;
+    if (const auto section = section_of.find(line.get()); start && section != section_of.end())
+      ret.rows.push_back({.line = row, .section = section->second, .start = *start, .end = *start + size});
     // The first row always prints, even without object code. Each further row continues the object code.
     row += std::max<u64>(1, (size + style.bytes_per_row - 1) / style.bytes_per_row);
   }
-  std::sort(ret.rows.container.begin(), ret.rows.container.end(), IR2ListingLineComparator{});
   return ret;
 }
 
-// Format a listing, reading each line's address and object code through its line table in elf. Fails on mismatches
-// between the line table and text.
+// Format a listing, reading each line's object code from elf. Fails on mismatches between the line table and text.
 std::expected<std::vector<std::string>, std::string> format_listing(const pepp::bts::AnyInputElf &elf,
                                                                     const Listing &listing);
 // Format a listing, using rows as the line table rather than reading it from the ELF.

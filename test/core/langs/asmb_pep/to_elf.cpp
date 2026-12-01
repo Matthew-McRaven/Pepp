@@ -146,8 +146,8 @@ Assembled assemble(const char *source, Options options = {}) {
   INFO(messages);
   REQUIRE(diag.count() == 0);
 
-  ret.listing =
-      layout_listing(ListingKind::Assembler, pep_listing_style, debugLineListingFile, ret.code, ret.addresses, no_text);
+  ret.listing = layout_listing(ListingKind::Assembler, pep_listing_style, debugLineListingFile, ret.code,
+                               ret.split.grouped_ir, ret.addresses, no_text);
   const auto listings = options.listing ? bits::span<const Listing>(&ret.listing, 1) : bits::span<const Listing>();
   ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
                         ElfMachineType::EM_PEP10, listings);
@@ -491,6 +491,8 @@ TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][a
       std::visit([](const auto &file) { return read_line_tables(*file); }, to_input_elf(*result.elf()));
   REQUIRE(tables.has_value());
   for (const auto *name : {"source", "source.pepl", "source.peph", "source.pepb"}) CHECK(tables->contains(name));
+  for (const auto &[kind, listing] : result.listings)
+    CHECK(std::ranges::equal(tables->at(listing.file).ranges(), listing.rows));
   // The hex and binary listings omit the line holding only a comment, but keep the blank line. Continuation rows keep
   // their padding.
   const auto hex = result.listing(ListingKind::Hex);
@@ -520,30 +522,7 @@ TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:
   SECTION("Object code comes from section data") {
     auto text = data_of(".text");
     text->get(0, text->size())[1] = 0xAB;
-  }
-
-  SECTION("Addresses come from the listing line program") {
-    // Move .text and its listing rows together, as a linker would.
-    auto &header = file.section_headers[find_named_section(file, ".text")];
-    header.sh_addr = static_cast<u32>(header.sh_addr) + 0x100;
-    auto lines = data_of(debugLineSection);
-    const auto bytes = lines->get(0, lines->size());
-    const auto source = parse_line_program_unit<ElfEndian::be>(bytes, 0);
-    REQUIRE(source.has_value());
-    const auto unit = parse_line_program_unit<ElfEndian::be>(bytes, source->next_unit);
-    REQUIRE(unit.has_value());
-    const auto program_start = static_cast<size_t>(unit->program.data() - bytes.data());
-    std::set<size_t> operands;
-    const LineProgramReader<ElfEndian::be> rows(*unit);
-    for (auto it = rows.begin(); it != rows.end(); ++it) {
-      REQUIRE(it->has_value());
-      if (it.address_operand()) operands.insert(program_start + *it.address_operand());
-    }
-    REQUIRE(!operands.empty());
-    for (const auto offset : operands) {
-      const u16 address = (bytes[offset] << 8 | bytes[offset + 1]) + 0x100;
-      bytes[offset] = address >> 8, bytes[offset + 1] = address & 0xFF;
-    }
+    CHECK(listing() == std::vector<std::string>{"0000 C0AB01 ", "0003 01     "});
   }
 }
 

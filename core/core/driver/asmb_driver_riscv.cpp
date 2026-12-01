@@ -56,15 +56,12 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
       result.diagnostics.add_message({}, "RISC-V lacks a requested listing, so it was skipped", Severity::Warning);
     else
       listings.push_back(layout_listing(kind, riscv_listing_style, listing_file(cfg.debug_files, ".lst"), flattened,
-                                        addresses, format));
+                                        split.grouped_ir, addresses, format));
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), cfg.debug_files,
                               parser::defined_macros(program), listings));
-  for (auto &listing : listings) {
-    listing.rows = {};
-    result.listings.emplace(listing.kind, std::move(listing));
-  }
+  for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }
 

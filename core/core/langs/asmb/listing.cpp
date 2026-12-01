@@ -19,10 +19,8 @@
 #include <fmt/format.h>
 #include <algorithm>
 #include <functional>
-#include <map>
 #include <optional>
 #include "core/formats/elf/enums_sections.hpp"
-#include "core/langs/asmb/debug_line.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace {
@@ -127,51 +125,32 @@ format(const PackedElf<B, E> &elf, bits::span<const LineRange> rows, const pepp:
     default: return source_rows(style, address, bytes, line);
     }
   };
-  // LNP rows are 1-indexed.
-  std::map<u32, const LineRange *> by_line;
-  for (const auto &row : rows)
-    if (!by_line.emplace(row.line, &row).second)
-      return std::unexpected(fmt::format("listing line {} has more than one row", row.line));
-
-  // Ensure that every line of the LNP is consumed, otherwise the listing text is inconsistent with the ELF.
-  size_t used = 0;
   std::vector<std::string> ret;
   ret.reserve(text.size());
   const auto append = [&](std::vector<std::string> formatted) {
     for (auto &row : formatted) ret.emplace_back(std::move(row));
   };
-  // LNP line numbers count continuation rows
-  u32 number = 1;
+  auto row = rows.begin();
   for (const auto &source : text) {
-    const auto row = by_line.find(number);
-    // A line not in the LNP has no address or object code.
-    if (row == by_line.end()) {
+    // Line numbers count printed rows, including object-code continuations.
+    if (row == rows.end() || row->line != ret.size() + 1) {
       append(print_rows(std::nullopt, {}, source));
-      ++number;
       continue;
     }
-    ++used;
-    const auto bytes = row_bytes(elf, *row->second);
+    const auto bytes = row_bytes(elf, *row);
     if (!bytes) return std::unexpected(bytes.error());
-    // print_rows now responsible for formatting continuation lines too!
-    append(print_rows(row->second->start, *bytes, source));
-    number += std::max<u32>(1, static_cast<u32>((bytes->size() + style.bytes_per_row - 1) / style.bytes_per_row));
+    append(print_rows(row->start, *bytes, source));
+    ++row;
   }
-  if (used != by_line.size())
-    return std::unexpected(fmt::format("{} listing line rows do not start a listed line", by_line.size() - used));
+  // Leftover rows indicate broken line tables.
+  if (row != rows.end()) return std::unexpected(fmt::format("listing line {} does not start a listed line", row->line));
   return ret;
 }
 } // namespace
 
 std::expected<std::vector<std::string>, std::string> pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf,
                                                                               const Listing &listing) {
-  auto f = [&](const auto &input) -> std::expected<std::vector<std::string>, std::string> {
-    if (const auto tables = pepp::tc::read_line_tables(*input); !tables) return std::unexpected(tables.error());
-    else if (const auto table = tables->find(listing.file); table == tables->end())
-      return std::unexpected(fmt::format("no line table for listing {}", listing.file));
-    else return format(*input, table->second.ranges(), listing);
-  };
-  return std::visit(f, elf);
+  return format_listing(elf, listing.rows, listing);
 }
 
 std::expected<std::vector<std::string>, std::string>

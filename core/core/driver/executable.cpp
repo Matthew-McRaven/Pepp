@@ -39,16 +39,8 @@ namespace {
 // Relocate a listing's rows from section offsets to linked addresses.
 std::expected<std::vector<bts::LineRange>, std::string>
 linked_listing_rows(ExecutableResult &result, std::size_t index, const Listing &listing) {
-  auto &assembled = result.assemblies.at(index);
   if (!result.executable()) return std::unexpected("the build did not link");
-  const auto object = to_input_elf(*assembled.elf());
-  const auto tables = std::visit([](const auto &input) { return read_line_tables(*input); }, object);
-  if (!tables) return std::unexpected(tables.error());
-  const auto &name = listing.file;
-  const auto table = tables->find(name);
-  if (table == tables->end()) return std::unexpected(fmt::format("no line table for listing {}", name));
-  const auto ranges = table->second.ranges();
-  std::vector<bts::LineRange> rows(ranges.begin(), ranges.end());
+  std::vector<bts::LineRange> rows = listing.rows;
 
   // File IDs start at 1, and the sources' objects are the first inputs.
   const bts::ElfFileID file(static_cast<u32>(index + 1));
