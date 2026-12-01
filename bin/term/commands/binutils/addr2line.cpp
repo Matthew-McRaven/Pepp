@@ -41,22 +41,22 @@ void Addr2LineTask::run() {
     return emit finished(1);
   }
   std::vector<const pepp::bts::LineTable *> searched;
-  // Unless given an explicit file to search, only check those with defined address ranges.
-  if (_opts.listing.empty()) {
-    const auto files = std::visit([](const auto &file) { return pepp::tc::files_with_ranges(*file); }, *elf);
-    if (!files) {
-      std::cerr << "Failed to read compile units: " << files.error() << std::endl;
+  if (!_opts.listing.empty()) {
+    const auto it = tables->find(_opts.listing);
+    if (it == tables->end()) {
+      std::cerr << "No line table for listing: " << _opts.listing << std::endl;
       return emit finished(1);
     }
-    for (const auto &[name, table] : *tables)
-      if (files->contains(name)) searched.push_back(&table);
-  }
-  // Otherwise, only check the explicitly requested file.
-  else if (const auto it = tables->find(_opts.listing); it != tables->end()) {
     searched.push_back(&it->second);
   } else {
-    std::cerr << "No line table for listing: " << _opts.listing << std::endl;
-    return emit finished(1);
+    // Skip tables whose compile unit has no addresses, so that a listing does not shadow its source.
+    const auto files = std::visit([](const auto &file) { return pepp::tc::files_with_addresses(*file); }, *elf);
+    if (files)
+      for (const auto &[name, table] : *tables)
+        if (files->contains(name)) searched.push_back(&table);
+    // .debug_info may be absent, or use forms CompileUnitReader cannot decode (e.g., GNU as's DW_FORM_strp).
+    if (searched.empty())
+      for (const auto &[name, table] : *tables) searched.push_back(&table);
   }
 
   // An ET_REL's addresses are actually section offsets. Only report the first matching address.
