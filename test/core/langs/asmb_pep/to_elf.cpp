@@ -146,8 +146,8 @@ Assembled assemble(const char *source, Options options = {}) {
   INFO(messages);
   REQUIRE(diag.count() == 0);
 
-  ret.listing = layout_listing(ListingKind::Assembler, pep_listing_style, debugLineListingFile, ret.code,
-                               ret.split.grouped_ir, ret.addresses, no_text);
+  ret.listing =
+      layout_listing(ListingKind::Assembler, pep_listing_style, debugLineListingFile, ret.code, ret.addresses, no_text);
   const auto listings = options.listing ? bits::span<const Listing>(&ret.listing, 1) : bits::span<const Listing>();
   ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
                         ElfMachineType::EM_PEP10, listings);

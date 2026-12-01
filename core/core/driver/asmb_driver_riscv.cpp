@@ -56,7 +56,7 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
       result.diagnostics.add_message({}, "RISC-V lacks a requested listing, so it was skipped", Severity::Warning);
     else
       listings.push_back(layout_listing(kind, riscv_listing_style, listing_file(cfg.debug_files, ".lst"), flattened,
-                                        split.grouped_ir, addresses, format));
+                                        addresses, format));
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), cfg.debug_files,

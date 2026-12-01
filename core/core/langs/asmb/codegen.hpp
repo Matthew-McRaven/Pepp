@@ -164,7 +164,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
         }
         // Pad to the target, so that offsets into the section's object code equal its addresses.
         const addr_t padding = target - base_address;
-        if (padding > 0) ret.container.emplace_back(line.get(), Address(base_address, padding));
+        if (padding > 0) ret.container.emplace_back(line.get(), Address(base_address, padding, sec_desc.section_index));
         sec_desc.byte_count += padding;
         base_address = target;
         continue;
@@ -175,7 +175,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       }
 
       if (!maybe_size.has_value()) continue;
-      ret.container.emplace_back(line.get(), Address(base_address, size));
+      ret.container.emplace_back(line.get(), Address(base_address, size, sec_desc.section_index));
       // Must explicitly handle address wrap-around, because math inside set address widens implicitly.
       base_address = (base_address + size) % MODULUS;
       sec_desc.byte_count += size;
@@ -198,7 +198,8 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
   // Establish flat_map invariant, which is that the container is sorted.
   std::sort(ret.container.begin(), ret.container.end(), detail::IRComparator<Address>{});
 
-  // Resolve all values of symbol-only lines.
+  // Resolve all values of symbol-only lines, and give each a size-0 entry that places it in its section.
+  std::vector<IRMemoryAddressPair<Address>> symbol_lines;
   for (const auto &[desc, ir] : prog) {
     using VL = pepp::core::symbol::LocationValue;
     // Track the most recently seen address to handle the case where a symbol-only line is the last line in a section.
@@ -206,11 +207,14 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
     for (const auto &line : ir) {
       if (line->type() == static_cast<int>(LinearIRType::Symbol)) {
         auto *as_symbol = static_cast<SymbolLine *>(line.get());
+        const bool targeted = as_symbol->target && ret.count(as_symbol->target) != 0;
+        const addr_t address = targeted ? ret.at(as_symbol->target).address : end;
+        symbol_lines.emplace_back(line.get(), Address(address, 0, desc.section_index));
         auto &value = as_symbol->symbol.entry->value;
         // If this symbol aliases another, do not overwrite its value.
         if (dynamic_cast<const pepp::core::symbol::AliasValue *>(value.get())) continue;
         // When this line is not at the end of the section (target!=nullptr), use the target line's properties.
-        else if (as_symbol->target && ret.count(as_symbol->target) != 0) {
+        else if (targeted) {
           const auto &t = ret.at(as_symbol->target);
           value = std::make_shared<VL>(t.size, sizeof(addr_t), t.address, 0, line_to_symbol(as_symbol->target));
         }
@@ -225,6 +229,8 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       }
     }
   }
+  ret.container.insert(ret.container.end(), symbol_lines.begin(), symbol_lines.end());
+  std::sort(ret.container.begin(), ret.container.end(), detail::IRComparator<Address>{});
   return ret;
 }
 

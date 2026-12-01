@@ -55,8 +55,9 @@ struct PepAddrMode : public AAttribute {
 // I want it stored in a side table
 struct PeppAddress {
   using Type = u16;
-  PeppAddress(u16 address, u16 size) : address(address), size(size) {}
+  PeppAddress(u16 address, u16 size, u16 section) : address(address), size(size), section(section) {}
   u16 address = 0, size = 0;
+  u16 section = 0;
 };
 
 } // namespace pepp::tc
