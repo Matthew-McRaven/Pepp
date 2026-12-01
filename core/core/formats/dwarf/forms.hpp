@@ -16,7 +16,9 @@
  */
 
 #pragma once
+#include <expected>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include "../../integers.h"
 #include "core/formats/byte_cursor.hpp"
@@ -61,22 +63,8 @@ template <ElfEndian E> FormValue read_form(ByteCursor &c, AttributeForms form) {
   return ret;
 }
 
-inline size_t form_size(AttributeForms form, const FormValue &value) {
-  using enum AttributeForms;
-  switch (form) {
-  case DW_FORM_string: return value.string.size() + 1;
-  case DW_FORM_data1: return 1;
-  case DW_FORM_data2: return 2;
-  case DW_FORM_data4: return 4;
-  case DW_FORM_data8: return 8;
-  case DW_FORM_udata: return bits::getULEB128Size(value.number);
-  case DW_FORM_sdata: return bits::getSLEB128Size(static_cast<i64>(value.number));
-  case DW_FORM_flag_present: return 0;
-  case DW_FORM_sec_offset: return 4;
-  case DW_FORM_ref4: return 4;
-  default: throw std::logic_error("form_size: unsupported attribute form");
-  }
-}
+// Addresses are size bytes wide
+size_t form_size(AttributeForms form, const FormValue &value);
 
 // Serialize a single value. Fixed-size data is written in the ELF's byte order.
 template <ElfEndian E> void write_form(AStorage &out, AttributeForms form, const FormValue &value) {
@@ -96,8 +84,11 @@ template <ElfEndian E> void write_form(AStorage &out, AttributeForms form, const
   }
 }
 
-// Addresses are size bytes wide
 namespace detail {
+// Return number of bytes in a unit, including the size of the unit_length field. If the length+1 > available, returns
+// unexpected.
+std::expected<size_t, std::string> unit_size(u32 unit_length, size_t available);
+
 template <ElfEndian E> void write_address(AStorage &out, u8 size, u64 address) {
   switch (size) {
   case 1: out.append(static_cast<u8>(address)); break;
