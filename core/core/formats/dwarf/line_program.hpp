@@ -225,21 +225,6 @@ private:
   Rows _rows;
 };
 
-// Extract a line number program from a named section of an ELF file.
-template <ElfBits B, ElfEndian E> class ElfLineSection {
-public:
-  // name selects a line program section other than .debug_line.
-  explicit ElfLineSection(const PackedElf<B, E> &elf, const char *name = ".debug_line");
-
-  LineProgramUnitReader<E> units() const noexcept;
-  // Returns SHN_ABS if no relocation targets the DW_LNE_set_address operand at address_operand in unit's program.
-  u16 section_of(const LineProgramUnit &unit, std::optional<size_t> address_operand) const;
-
-private:
-  u16 _index;
-  bits::span<const u8> _data, _line_str;
-  std::map<u64, u16> _relocated;
-};
 
 /*
  * Implementations
@@ -512,21 +497,5 @@ auto LineProgramRangeReader<E>::const_iterator::skip_sequence_ends(typename Rows
   return row;
 }
 
-template <ElfBits B, ElfEndian E>
-ElfLineSection<B, E>::ElfLineSection(const PackedElf<B, E> &elf, const char *name)
-    : _index(find_named_section(elf, name)), _data(section_bytes(elf, _index)),
-      _line_str(section_bytes(elf, find_named_section(elf, ".debug_line_str"))),
-      _relocated(relocation_symbol_sections(elf, _index)) {}
-template <ElfBits B, ElfEndian E> LineProgramUnitReader<E> ElfLineSection<B, E>::units() const noexcept {
-  return {_data, _line_str};
-}
-template <ElfBits B, ElfEndian E>
-u16 ElfLineSection<B, E>::section_of(const LineProgramUnit &unit, std::optional<size_t> address_operand) const {
-  if (address_operand) {
-    const auto program_start = static_cast<u64>(unit.program.data() - _data.data());
-    if (const auto it = _relocated.find(program_start + *address_operand); it != _relocated.cend()) return it->second;
-  }
-  return bits::to_underlying(SectionIndices::SHN_ABS);
-}
 
 } // namespace pepp::bts

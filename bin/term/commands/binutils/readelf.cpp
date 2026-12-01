@@ -15,9 +15,9 @@
  */
 
 #include "readelf.hpp"
-#include <fmt/format.h>
 #include <algorithm>
 #include <charconv>
+#include <fmt/format.h>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 #include "core/formats/dwarf/line_program.hpp"
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_access_note.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"

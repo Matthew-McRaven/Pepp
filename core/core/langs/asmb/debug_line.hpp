@@ -34,6 +34,7 @@
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/formats/dwarf/info.hpp"
 #include "core/formats/dwarf/line_program.hpp"
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/dwarf/macro.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
 #include "core/formats/elf/enums_sections.hpp"
