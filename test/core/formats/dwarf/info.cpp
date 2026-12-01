@@ -43,8 +43,8 @@ TEST_CASE("DWARF compile unit writer", "[scope:dwarf][kind:unit][arch:*]") {
   }};
   static constexpr std::array<AttributeSpecification, 1> type_attributes{{{DW_AT_byte_size, DW_FORM_data1}}};
   const std::array<Abbreviation, 2> abbreviations{{
-      {1, DW_TAG_compile_unit, DW_CHILDREN_yes, unit_attributes},
-      {2, DW_TAG_base_type, DW_CHILDREN_no, type_attributes},
+      {1, DW_TAG_compile_unit, DW_CHILDREN_yes, {unit_attributes.begin(), unit_attributes.end()}},
+      {2, DW_TAG_base_type, DW_CHILDREN_no, {type_attributes.begin(), type_attributes.end()}},
   }};
 
   SECTION("Write an abbreviations table") {

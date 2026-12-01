@@ -17,9 +17,15 @@
 
 
 #pragma once
+#include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 #include "../../integers.h"
+#include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
 #include "core/formats/elf/packed_storage.hpp"
@@ -45,6 +51,7 @@ static_assert(sizeof(PackedCompileUnitHeader<ElfEndian::le>) == 12);
 struct AttributeSpecification {
   AttributeNames name;
   AttributeForms form;
+  bool operator==(const AttributeSpecification &) const = default;
 };
 
 // One abbreviation declaration, per Section 7.5.3.
@@ -53,32 +60,16 @@ struct Abbreviation {
   u64 code;
   Tags tag;
   ChildrenDetermination children;
-  bits::span<const AttributeSpecification> attributes;
+  std::vector<AttributeSpecification> attributes;
+  bool operator==(const Abbreviation &) const = default;
 };
 
 // Appends an abbreviations table, ending in a 0 code, and returns its offset in `out`.
 // DW_FORM_implicit_const is not supported, since its specification carries a third part.
 // Per: Section 7.5.3 and 4.
-inline size_t write_abbreviations(AStorage &out, bits::span<const Abbreviation> abbreviations) {
-  const auto ret = out.size();
-  for (const auto &[code, tag, children, attributes] : abbreviations) {
-    // Section 7.5.2: code 0 is reserved for null entries.
-    if (code == 0) throw std::logic_error("write_abbreviations: abbreviation code 0 is reserved");
-    out.append_uleb(code);
-    out.append_uleb(bits::to_underlying(tag));
-    out.append(bits::to_underlying(children));
-    for (const auto &[name, form] : attributes) {
-      if (form == AttributeForms::DW_FORM_implicit_const)
-        throw std::logic_error("write_abbreviations: DW_FORM_implicit_const is not supported");
-      out.append_uleb(bits::to_underlying(name));
-      out.append_uleb(bits::to_underlying(form));
-    }
-    out.append_uleb(0);
-    out.append_uleb(0);
-  }
-  out.append_uleb(0);
-  return ret;
-}
+size_t write_abbreviations(AStorage &out, bits::span<const Abbreviation> abbreviations);
+// Decode the abbreviations table at offset in .debug_abbrev. Like write_abbreviations, rejects DW_FORM_implicit_const.
+std::expected<std::vector<Abbreviation>, std::string> parse_abbreviations(bits::span<const u8> abbrev, size_t offset);
 
 // Streams one compilation unit into .debug_info: the header on construction, entries as they are written, and
 // unit_length when finished. Nothing else may be appended to `out` until finish() returns.

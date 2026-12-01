@@ -178,8 +178,9 @@ inline constexpr std::array<pepp::bts::AttributeSpecification, 7> unit_attribute
     {pepp::bts::AttributeNames::DW_AT_producer, pepp::bts::AttributeForms::DW_FORM_string},
     {pepp::bts::AttributeNames::DW_AT_language, pepp::bts::AttributeForms::DW_FORM_data2},
 }};
-inline constexpr std::array<pepp::bts::Abbreviation, 1> unit_abbreviations{{
-    {1, pepp::bts::Tags::DW_TAG_compile_unit, pepp::bts::ChildrenDetermination::DW_CHILDREN_no, unit_attributes},
+inline const std::array<pepp::bts::Abbreviation, 1> unit_abbreviations{{
+    {1, pepp::bts::Tags::DW_TAG_compile_unit, pepp::bts::ChildrenDetermination::DW_CHILDREN_no,
+     {unit_attributes.begin(), unit_attributes.end()}},
 }};
 
 // Convert a macro definition into a well-formatted definition string per Section 6.3.2.2. A parameter with a default
