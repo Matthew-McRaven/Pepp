@@ -47,22 +47,6 @@ TEST_CASE("DWARF compile unit writer", "[scope:dwarf][kind:unit][arch:*]") {
       {2, DW_TAG_base_type, DW_CHILDREN_no, {type_attributes.begin(), type_attributes.end()}},
   }};
 
-  SECTION("Write an abbreviations table") {
-    BlockStorage s;
-    CHECK(write_abbreviations(s, abbreviations) == 0);
-    // Section 7.5.3: code, tag, children, (name, form) pairs ending in 0, 0; the table ends with code 0.
-    const std::vector<u8> expected{
-        0x01, b(DW_TAG_compile_unit), b(DW_CHILDREN_yes), b(DW_AT_name), b(DW_FORM_string), b(DW_AT_stmt_list),
-        b(DW_FORM_sec_offset), b(DW_AT_low_pc), b(DW_FORM_addr), 0x00, 0x00,
-        0x02, b(DW_TAG_base_type), b(DW_CHILDREN_no), b(DW_AT_byte_size), b(DW_FORM_data1), 0x00, 0x00,
-        0x00,
-    };
-    CHECK(bytes_of(s) == expected);
-    // Section 7.5.2: code 0 is reserved for null entries.
-    CHECK_THROWS_AS(write_abbreviations(s, std::array<Abbreviation, 1>{{{0, DW_TAG_base_type, DW_CHILDREN_no}}}),
-                    std::logic_error);
-  }
-
   SECTION("Write a big-endian compile unit") {
     BlockStorage s;
     CompileUnitWriter<ElfEndian::be> unit(s, 2, 0x34);

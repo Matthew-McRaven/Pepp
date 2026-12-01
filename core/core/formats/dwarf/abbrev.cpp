@@ -15,7 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/formats/dwarf/info.hpp"
+#include "core/formats/dwarf/abbrev.hpp"
+#include <stdexcept>
+#include "core/formats/byte_cursor.hpp"
 
 size_t pepp::bts::write_abbreviations(AStorage &out, bits::span<const Abbreviation> abbreviations) {
   const auto ret = out.size();

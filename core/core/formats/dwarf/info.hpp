@@ -29,6 +29,7 @@
 #include <vector>
 #include "../../integers.h"
 #include "core/formats/byte_cursor.hpp"
+#include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
 #include "core/formats/elf/packed_storage.hpp"
@@ -48,31 +49,6 @@ template <ElfEndian E> struct PackedCompileUnitHeader {
 };
 #pragma pack(pop)
 static_assert(sizeof(PackedCompileUnitHeader<ElfEndian::le>) == 12);
-
-// One attribute specification of an abbreviation, per Section 7.5.4.
-// Serialized as a LEB128 pair, so this struct does not appear in the specification.
-struct AttributeSpecification {
-  AttributeNames name;
-  AttributeForms form;
-  bool operator==(const AttributeSpecification &) const = default;
-};
-
-// One abbreviation declaration, per Section 7.5.3.
-// Serialized as a LEB128 pair, so this struct does not appear in the specification.
-struct Abbreviation {
-  u64 code;
-  Tags tag;
-  ChildrenDetermination children;
-  std::vector<AttributeSpecification> attributes;
-  bool operator==(const Abbreviation &) const = default;
-};
-
-// Appends an abbreviations table, ending in a 0 code, and returns its offset in `out`.
-// DW_FORM_implicit_const is not supported, since its specification carries a third part.
-// Per: Section 7.5.3 and 4.
-size_t write_abbreviations(AStorage &out, bits::span<const Abbreviation> abbreviations);
-// Decode the abbreviations table at offset in .debug_abbrev. Like write_abbreviations, rejects DW_FORM_implicit_const.
-std::expected<std::vector<Abbreviation>, std::string> parse_abbreviations(bits::span<const u8> abbrev, size_t offset);
 
 // Streams one compilation unit into .debug_info: the header on construction, entries as they are written, and
 // unit_length when finished. Nothing else may be appended to `out` until finish() returns.
