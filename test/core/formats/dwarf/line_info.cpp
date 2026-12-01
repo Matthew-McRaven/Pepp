@@ -181,12 +181,14 @@ TEST_CASE("DWARF line program header", "[scope:dwarf][kind:unit][arch:*]") {
     const auto unit = write_unit<ElfEndian::be>(pep10_unit());
     auto bytes = unit;
     bytes.insert(bytes.end(), unit.begin(), unit.end());
-    const auto first = parse_line_program_unit<ElfEndian::be>(bytes, 0);
-    REQUIRE(first.has_value());
-    CHECK(first->next_unit == unit.size());
-    const auto second = parse_line_program_unit<ElfEndian::be>(bytes, first->next_unit);
-    REQUIRE(second.has_value());
-    CHECK(second->next_unit == bytes.size());
+    const LineProgramUnitReader<ElfEndian::be> reader(bytes);
+    auto it = reader.begin();
+    REQUIRE(it != reader.end());
+    CHECK(it->has_value());
+    REQUIRE(++it != reader.end());
+    CHECK(it->has_value());
+    CHECK(it.offset() == unit.size());
+    CHECK(++it == reader.end());
   }
 
   SECTION("Reject malformed units") {

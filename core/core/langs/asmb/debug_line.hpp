@@ -311,8 +311,8 @@ std::expected<void, std::string> for_each_line_row(const pepp::bts::PackedElf<B,
   const auto index = pepp::bts::find_named_section(elf, name);
   const auto data = pepp::bts::section_bytes(elf, index);
   const auto sections = pepp::bts::relocation_symbol_sections(elf, index);
-  for (size_t offset = 0, unit_index = 0; offset < data.size(); ++unit_index) {
-    const auto unit = pepp::bts::parse_line_program_unit<E>(data, offset, line_str);
+  size_t unit_index = 0;
+  for (const auto &unit : pepp::bts::LineProgramUnitReader<E>(data, line_str)) {
     if (!unit) return std::unexpected(unit.error());
     const auto program_start = static_cast<u64>(unit->program.data() - data.data());
     const auto visit = [&](const pepp::bts::DebugLineState &row, std::optional<size_t> address_operand) {
@@ -327,7 +327,7 @@ std::expected<void, std::string> for_each_line_row(const pepp::bts::PackedElf<B,
       else on_row(row, section);
     };
     if (const auto ran = pepp::bts::run_line_program<E>(*unit, visit); !ran) return std::unexpected(ran.error());
-    offset = unit->next_unit;
+    ++unit_index;
   }
   return {};
 }
