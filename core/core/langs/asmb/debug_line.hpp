@@ -416,8 +416,7 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts::PackedElf<B, E> &elf) {
   const auto data = pepp::bts::section_bytes(elf, pepp::bts::find_named_section(elf, debugMacroSection));
   std::vector<DebugMacro> ret;
-  for (size_t offset = 0; offset < data.size();) {
-    const auto unit = pepp::bts::parse_macro_unit<E>(data, offset);
+  for (const auto &unit : pepp::bts::MacroUnitReader<E>(data)) {
     if (!unit) return std::unexpected(unit.error());
     for (const auto &[opcode, line, string, in_file] : unit->entries) {
       switch (opcode) {
@@ -437,7 +436,6 @@ std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts:
                                std::to_string(bits::to_underlying(opcode)));
       }
     }
-    offset = unit->next_unit;
   }
   return ret;
 }
