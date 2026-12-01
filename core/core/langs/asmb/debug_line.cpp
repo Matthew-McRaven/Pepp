@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/asmb/debug_line.hpp"
+#include <filesystem>
 #include "core/compile/ir_linear/attr_comment.hpp"
 
 pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size, std::string_view directory,
@@ -35,6 +36,12 @@ pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size
   // file register's initial value of 1 (Table 6.4), so rows need no DW_LNS_set_file and binutils finds file 1.
   ret.files = {{.path = std::string(file), .directory_index = 0}, {.path = std::string(file), .directory_index = 0}};
   return ret;
+}
+
+std::string pepp::tc::listing_file(const DebugLineFiles &files, std::string_view extension) {
+  if (files.listing && !files.listing->empty()) return *files.listing;
+  std::filesystem::path ret(files.source && !files.source->empty() ? *files.source : debugLineSourceFile);
+  return ret.replace_extension(extension).string();
 }
 
 std::string pepp::tc::detail::define_string(const MacroDefinition &definition) {

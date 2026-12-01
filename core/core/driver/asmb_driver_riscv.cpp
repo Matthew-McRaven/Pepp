@@ -19,6 +19,7 @@
 #include <utility>
 #include "core/driver/asmb_driver.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
@@ -48,12 +49,14 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   std::optional<ListingLayout> layout;
+  auto files = cfg.debug_files;
   if (fmtcfg.listing) {
     const auto format = [](const LinearIR &line) { return riscv_format_source(&line); };
     layout = layout_listing(flattened, addresses, riscv_listing_bytes_per_line, format);
+    files.listing = listing_file(cfg.debug_files, ".lst");
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), cfg.debug_files,
+  result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), files,
                               parser::defined_macros(program), layout ? &layout->rows : nullptr));
   if (layout)
     result.unformatted_listing = DriverResult::UnformattedListing{std::move(layout->text), riscv_listing_style};

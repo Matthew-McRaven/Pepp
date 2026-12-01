@@ -23,6 +23,7 @@
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
@@ -54,13 +55,15 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   auto object_code = pepp_to_object_code(result.diagnostics, addresses, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   std::optional<ListingLayout> layout;
+  auto files = debug_files;
   if (fmtcfg.listing) {
     const auto format = [&](const LinearIR &line) { return format_source(dialect, &line); };
     layout = layout_listing(flattened, addresses, pep_listing_bytes_per_line, format);
+    files.listing = listing_file(debug_files, ".pepl");
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *pep_parser.symbol_table(), split.mmios,
-                             debug_files, parser::defined_macros(program), machine, layout ? &layout->rows : nullptr));
+  result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *pep_parser.symbol_table(), split.mmios, files,
+                             parser::defined_macros(program), machine, layout ? &layout->rows : nullptr));
   if (layout) result.unformatted_listing = DriverResult::UnformattedListing{std::move(layout->text), pep_listing_style};
   return result;
 }

@@ -71,6 +71,9 @@ static inline const auto debugProducer = "Pepp";
 static inline const auto debugLineSourceFile = "source";
 static inline const auto debugLineListingFile = "listing";
 
+// Returns files.listing if non-empty. Otherwise, returns the source file with its extension replaced by extension.
+std::string listing_file(const DebugLineFiles &files, std::string_view extension);
+
 // One address's lines, merged from both units. Lines are 1-based, and 0 means the address has no such line.
 // SHN_ABS means `address` is an absolute address. Otherwise address is the section's sh_addr plus an offset.
 struct LineMapping {
