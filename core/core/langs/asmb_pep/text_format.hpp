@@ -50,7 +50,7 @@ std::vector<std::string> format_source(const pep::Dialect &dialect, const IRProg
 
 // Format bytes as a .pepo object file, in uppercase hex pairs separated by spaces and occasional newlines. If
 // terminated, "zz" follows the last byte.
-std::string format_object_code(bits::span<const u8> bytes, u32 bytes_per_line = 16, bool terminated = true);
+std::string format_object_code(bits::span<const u8> bytes, u16 bytes_per_line = 16, bool terminated = true);
 
 // Longer lines continue onto extra rows.
 inline constexpr ListingStyle pep_listing_style{.address_width = 4, .bytes_per_row = 3};

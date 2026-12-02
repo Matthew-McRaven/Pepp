@@ -350,6 +350,8 @@ LineProgramReader<E>::const_iterator::const_iterator(const LineProgramUnit *unit
     : _unit(unit), _c(unit->program), _state(unit->header) {
   if (unit->header.maximum_operations_per_instruction == 0)
     _row = std::unexpected("maximum_operations_per_instruction must be nonzero");
+  // Section 6.2.5.1: special opcodes divide by line_range.
+  else if (unit->header.line_range == 0) _row = std::unexpected("line_range must be nonzero");
   else step();
 }
 

@@ -36,8 +36,8 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/ranges.h"
 
-std::string pepp::tc::format_object_code(bits::span<const u8> bytes, u32 bytes_per_line, bool terminated) {
-  const bits::SeparatorRule rules[] = {{.skipFirst = true, .separator = '\n', .modulus = u16(bytes_per_line)},
+std::string pepp::tc::format_object_code(bits::span<const u8> bytes, u16 bytes_per_line, bool terminated) {
+  const bits::SeparatorRule rules[] = {{.skipFirst = true, .separator = '\n', .modulus = bytes_per_line},
                                        {.skipFirst = false, .separator = ' ', .modulus = 1}};
   // Each byte takes two digits and a separator. bytesToAsciiHex writes a separator only while room remains.
   const size_t with_separators = 3 * bytes.size();

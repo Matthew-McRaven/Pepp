@@ -28,7 +28,7 @@ size_t bits::bytesToAsciiHex(span<char> out, span<const u8> in, span<const Separ
 
     if (outIt + 1 > out.size()) break;
     for (auto &rule : separators) {
-      if ((inIt + 1) % rule.modulus == 0) {
+      if (rule.modulus != 0 && (inIt + 1) % rule.modulus == 0) {
         out[outIt++] = rule.separator;
         break;
       }
@@ -47,7 +47,7 @@ size_t bits::bytesToPrintableAscii(span<char> out, span<const u8> in, span<const
 
     if (outIt + 1 > out.size()) break;
     for (auto &rule : separators) {
-      if ((inIt + 1) % rule.modulus == 0) {
+      if (rule.modulus != 0 && (inIt + 1) % rule.modulus == 0) {
         out[outIt++] = rule.separator;
         break;
       }
