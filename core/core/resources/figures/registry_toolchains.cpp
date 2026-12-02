@@ -19,11 +19,8 @@
 #include <map>
 #include <spdlog/spdlog.h>
 #include <string>
-#include <variant>
 #include <vector>
 #include "core/driver/figure_build.hpp"
-#include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb_pep/text_format.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
@@ -84,15 +81,13 @@ struct Pep10ObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
   std::string operator()(std::any assembled) override {
     auto *user = built(assembled);
     if (user == nullptr) return "";
-    // The Pep/10 loader writes object code from address 0, so the bytes must start there. Its addresses are 16 bits.
-    const auto bytes =
-        std::visit([](const auto &file) { return pepp::bts::flatten_segments(*file, 0x10000); }, user->open());
-    if (!bytes) {
-      SPDLOG_WARN("Could not flatten object code: {}", bytes.error());
+    // Pep/10 object code in the book has no zz terminator.
+    const auto object_code = pepp::tc::pep10_object_code(*user, false);
+    if (!object_code) {
+      SPDLOG_WARN("Could not flatten object code: {}", object_code.error());
       return "";
     }
-    // Pep/10 object code has no zz terminator.
-    return pepp::tc::format_object_code(*bytes, 16, false);
+    return *object_code;
   }
 };
 } // namespace

@@ -26,7 +26,6 @@ void registerAsm(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static bool bm;
   static std::string userName, osListing, pepoOut, errOut;
   static std::optional<std::string> osName = std::nullopt, elfName = std::nullopt;
-  static std::list<std::string> macroDirs;
   static CLI::Option *bmAsmOpt = nullptr;
   static auto osOpt = asmSC->add_option("--os", osName);
   if (flags.edValue == 6)
@@ -35,7 +34,6 @@ void registerAsm(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static auto pepoOpt = asmSC->add_option("-o", pepoOut);
   static auto errOpt = asmSC->add_option("-e", errOut);
   static auto osListingOpt = asmSC->add_option("--os-listing", osListing);
-  static auto macroDirOpts = asmSC->add_option("--md,--macro-dir", macroDirs);
 
   asmSC->add_option("-s,user", userName)->required()->expected(1);
   asmSC->callback([&]() {
@@ -54,8 +52,6 @@ void registerAsm(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
         ret->setErrName(errOut);
       if (*pepoOpt)
         ret->setPepoName(pepoOut);
-      if (*macroDirOpts)
-        ret->setMacroDirs(macroDirs);
       return ret;
     };
   });

@@ -42,18 +42,10 @@ struct AddressedIO : public IO {
 // (obj::getMMIODeclarations). This whole file is removable once the new simulator is in use.
 static constexpr const char *mmioNoteSection = ".mmio";
 static constexpr std::string_view mmioNoteOwner = "pepp.mmios";
+// A note's descriptor holds the NUL-terminated string name of the port's symbol.
 enum class MMIONoteType : u32 { Input = 0x11, Output = 0x12, IDE = 0x13 };
 
-#pragma pack(push, 1)
-// A note's descriptor names the port's symbol. Big-endian regardless of the file's byte order.
-struct PackedMMIODescriptor {
-  ub16 symtab;
-  ub32 symbol;
-};
-#pragma pack(pop)
-static_assert(sizeof(PackedMMIODescriptor) == 6);
-
-// Adds the MMIO note section to `elf`, naming ports by the symbols of section `symtab`.
+// Adds the MMIO note section. Ports must have a corresponding symbol in the given symtab.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> class MMIONoteWriter {
 public:
   MMIONoteWriter(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 symtab_shndx);
@@ -65,16 +57,16 @@ private:
   u16 _symtab, _note;
 };
 
-// Reads the MMIO note section of `elf`, if any.
+// Reads the ELF's MMIO note section, resolving ports against .symtab.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> class MMIONoteReader {
 public:
   explicit MMIONoteReader(const pepp::bts::PackedElf<B, E> &elf);
-  // Ports whose note names a valid symbol, in note order.
+  // Returns the ports that have a defined symbol, in note order.
   std::vector<AddressedIO> declarations() const;
 
 private:
   const pepp::bts::PackedElf<B, E> &_elf;
-  u16 _note;
+  u16 _note, _symtab;
 };
 
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
@@ -96,35 +88,32 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> bool MMIONoteWriter<B, E
   case IO::Type::kOutput: type = MMIONoteType::Output; break;
   case IO::Type::kIDE: type = MMIONoteType::IDE; break;
   }
-  const PackedMMIODescriptor desc{.symtab = _symtab, .symbol = static_cast<u32>(symbol.index())};
   pepp::bts::PackedNoteWriter<B, E>(_elf, _note)
-      .add_note(mmioNoteOwner, std::string_view(reinterpret_cast<const char *>(&desc), sizeof(desc)),
-                bits::to_underlying(type));
+      .add_note(mmioNoteOwner, std::string_view(io.name.c_str(), io.name.size() + 1), bits::to_underlying(type));
   return true;
 }
 
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 MMIONoteReader<B, E>::MMIONoteReader(const pepp::bts::PackedElf<B, E> &elf)
-    : _elf(elf), _note(pepp::bts::find_named_section(elf, mmioNoteSection)) {}
+    : _elf(elf), _note(pepp::bts::find_named_section(elf, mmioNoteSection)),
+      _symtab(pepp::bts::find_named_section(elf, ".symtab")) {}
 
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::vector<AddressedIO> MMIONoteReader<B, E>::declarations() const {
   std::vector<AddressedIO> ret;
-  if (_note == 0) return ret;
+  if (_note == 0 || _symtab == 0) return ret;
+  const pepp::bts::PackedSymbolReader<B, E> reader(_elf, _symtab);
+  const auto symbols = reader | std::views::drop(1);
   pepp::bts::PackedNoteReader<B, E> notes(_elf, _note);
   for (const auto &note : notes) {
-    if (note.desc.size() != sizeof(PackedMMIODescriptor)) continue;
-    else if (bits::until_nul(note.name) != mmioNoteOwner) continue;
-    const auto *desc = reinterpret_cast<const PackedMMIODescriptor *>(note.desc.data());
-    const u16 symtab = desc->symtab;
-    const u32 index = desc->symbol;
-    if (symtab == 0 || symtab >= _elf.section_headers.size()) continue;
-    pepp::bts::PackedSymbolReader<B, E> symbols(_elf, symtab);
-    if (index == 0 || index >= symbols.symbol_count()) continue;
-    const auto symbol = symbols.get_symbol(index);
-    const u16 value = static_cast<u16>(symbol.st_value), size = static_cast<u16>(symbol.st_size);
-    AddressedIO io{{.name = std::string(bits::until_nul(symbols.get_symbol_name(index))), .type = IO::Type::kInput},
-                   value, value};
+    if (bits::until_nul(note.name) != mmioNoteOwner) continue;
+    const auto name = bits::until_nul(note.desc);
+    const auto symbol = std::ranges::find_if(symbols, [&](const auto &entry) {
+      return static_cast<u16>(entry.st_shndx) != 0 && bits::until_nul(reader.get_symbol_name(entry)) == name;
+    });
+    if (symbol == symbols.end()) continue;
+    const u16 value = static_cast<u16>((*symbol).st_value), size = static_cast<u16>((*symbol).st_size);
+    AddressedIO io{{.name = std::string(name), .type = IO::Type::kInput}, value, value};
     switch (static_cast<MMIONoteType>(static_cast<u32>(note.type))) {
     case MMIONoteType::Input: io.type = IO::Type::kInput, io.maxOffset = value + (size ? size - 1 : 0); break;
     case MMIONoteType::Output: io.type = IO::Type::kOutput, io.maxOffset = value + (size ? size - 1 : 0); break;

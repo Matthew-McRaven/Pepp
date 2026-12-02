@@ -1,0 +1,2 @@
+# prevent Windows from clobbering line-endings on test data which is compared byte-by-byte.
+*.pepo text eol=lf

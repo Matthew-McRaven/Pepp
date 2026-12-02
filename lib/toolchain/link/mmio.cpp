@@ -16,9 +16,9 @@
  */
 
 #include "./mmio.hpp"
+#include <cstring>
 #include <spdlog/spdlog.h>
 #include "core/integers.h"
-#include "core/math/bitmanip/copy.hpp"
 const ELFIO::section *obj::getMMIONoteSection(const ELFIO::elfio &elf) {
   for (auto &sec : elf.sections)
     if (sec->get_type() == ELFIO::SHT_NOTE) return &*sec;
@@ -72,18 +72,12 @@ void obj::addMMIODeclarations(ELFIO::elfio &elf, ELFIO::section *symTab, std::ve
     auto target = std::find_if(mmios.cbegin(), mmios.cend(), [&name](const ::obj::IO &io) { return io.name == name; });
     if (target == mmios.cend()) continue;
 
-    // Must use copy helper to maintain stable bit order between host platforms.
-    // ELF_half (16b for symtab section index) and ELF32_WORD (32b for symbol index)
-    u8 desc[2 + 4];
-    bits::span descSpan = {desc};
-    SPDLOG_TRACE("MMIO note: {:0x}{:0x}", *(u32 *)desc, *(u16 *)(desc + 4));
-    auto stIndex = symTab->get_index();
-    bits::memcpy_endian(descSpan.first(2), bits::Order::BigEndian, stIndex);
-    bits::memcpy_endian(descSpan.subspan(2), bits::Order::BigEndian, it);
+    // The descriptor is the NUL-terminated symbol name, which survives linking.
+    const auto descSize = static_cast<ELFIO::Elf_Word>(name.size() + 1);
     switch (target->type) {
-    case ::obj::IO::Type::kInput: noteAc.add_note(0x11, "pepp.mmios", (char *)desc, sizeof(desc)); break;
-    case ::obj::IO::Type::kOutput: noteAc.add_note(0x12, "pepp.mmios", (char *)desc, sizeof(desc)); break;
-    case ::obj::IO::Type::kIDE: noteAc.add_note(0x13, "pepp.mmios", (char *)desc, sizeof(desc)); break;
+    case ::obj::IO::Type::kInput: noteAc.add_note(0x11, "pepp.mmios", name.c_str(), descSize); break;
+    case ::obj::IO::Type::kOutput: noteAc.add_note(0x12, "pepp.mmios", name.c_str(), descSize); break;
+    case ::obj::IO::Type::kIDE: noteAc.add_note(0x13, "pepp.mmios", name.c_str(), descSize); break;
     }
   }
 }
@@ -105,16 +99,28 @@ void obj::addIDEDeclaration(ELFIO::elfio &elf, ELFIO::section *symTab, std::stri
 
     if (symbol != name) continue;
 
-    // Must use copy helper to maintain stable bit order between host platforms.
-    // ELF_half (16b for symtab section index) and ELF32_WORD (32b for symbol index)
-    uint8_t desc[2 + 4];
-    bits::span descSpan = {desc};
-    auto stIndex = symTab->get_index();
-    bits::memcpy_endian(descSpan.first(2), bits::Order::BigEndian, stIndex);
-    bits::memcpy_endian(descSpan.subspan(2), bits::Order::BigEndian, it);
-    noteAc.add_note(0x13, "pepp.mmios", (char *)desc, sizeof(desc));
+    noteAc.add_note(0x13, "pepp.mmios", name.c_str(), static_cast<ELFIO::Elf_Word>(name.size() + 1));
   }
 }
+
+namespace {
+// Find the first defined symbol called name in any symbol table or false if there is none.
+bool findDefinedSymbol(const ELFIO::elfio &elf, const std::string &name, ELFIO::Elf64_Addr &value,
+                       ELFIO::Elf_Xword &size) {
+  for (const auto &sec : elf.sections) {
+    if (sec->get_type() != ELFIO::SHT_SYMTAB) continue;
+    const ELFIO::const_symbol_section_accessor symbols(elf, &*sec);
+    for (ELFIO::Elf_Xword it = 1; it < symbols.get_symbols_num(); it++) {
+      std::string candidate;
+      unsigned char bind, type, other;
+      ELFIO::Elf_Half index;
+      if (!symbols.get_symbol(it, candidate, value, size, bind, type, index, other)) continue;
+      if (candidate == name && index != ELFIO::SHN_UNDEF) return true;
+    }
+  }
+  return false;
+}
+} // namespace
 
 std::vector<obj::AddressedIO> obj::getMMIODeclarations(const ELFIO::elfio &elf) {
   auto noteSec = getMMIONoteSection(elf);
@@ -128,19 +134,11 @@ std::vector<obj::AddressedIO> obj::getMMIODeclarations(const ELFIO::elfio &elf) 
     // Check that note exists and is from me.
     if (!noteAc.get_note(it, noteType, name, desc, descSize)) continue;
     else if (name != "pepp.mmios") continue;
-    auto descSpan = bits::span<const uint8_t>{reinterpret_cast<const uint8_t *>(desc), descSize};
-    // Copy out symbol table index + symbol index into that table.
-    auto stIndex = bits::memcpy_endian<ELFIO::Elf_Half>(descSpan.first(2), bits::Order::BigEndian);
-    auto symIt = bits::memcpy_endian<ELFIO::Elf_Xword>(descSpan.subspan(2), bits::Order::BigEndian);
-    auto symTab = elf.sections[stIndex];
-    auto symTabAc = ELFIO::symbol_section_accessor(elf, symTab);
-    // If symbol exists, extract contents.
-    ELFIO::Elf64_Addr value;
-    ELFIO::Elf_Xword size;
-    unsigned char bind, symbolType, other;
-    ELFIO::Elf_Half index;
-    // Skip to next iteration if it does not name a valid symbol.
-    if (!symTabAc.get_symbol(symIt, name, value, size, bind, symbolType, index, other)) continue;
+    // The descriptor is the NUL-terminated name of the port's symbol.
+    name = std::string(desc, strnlen(desc, descSize));
+    ELFIO::Elf64_Addr value = 0;
+    ELFIO::Elf_Xword size = 0;
+    if (!findDefinedSymbol(elf, name, value, size)) continue;
     IO::Type type;
     switch (noteType) {
     case 0x11: type = IO::Type::kInput; break;
