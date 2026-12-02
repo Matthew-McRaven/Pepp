@@ -22,8 +22,6 @@
 #include <utility>
 #include "core/driver/figure_build.hpp"
 #include "core/formats/elf/packed_storage.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/langs/ldscript/parser.hpp"
 #include "core/link/diagnostics_describe.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
@@ -109,7 +107,9 @@ void AsmTask::run() {
     return emit finished(3);
   }
 
-  const auto os_figure = book->find_figure("os", forceBm ? "nubm" : "nuos");
+  using pepp::tc::OSKind;
+  const auto os_figure =
+      pepp::tc::find_standard_os(*book, pepp::Architecture::PEP10, forceBm ? OSKind::BareMetal : OSKind::Full);
   if (os_figure == nullptr || !os_figure->has_fragment("ld")) {
     _log.error("Book {} has no OS to link against", book->name());
     return emit finished(4);
@@ -124,10 +124,8 @@ void AsmTask::run() {
       return emit finished(5);
     }
     // A custom OS links with the default OS's linker script.
-    pepp::tc::DiagnosticTable script_diagnostics;
-    auto script = pepp::tc::ldscript::parse(script_diagnostics, os_figure->find_fragment("ld")->contents());
-    if (script_diagnostics.count() == 0)
-      os = pepp::tc::link_pep10_os(*osIn, std::move(*os_source), std::move(script), *book);
+    if (auto script = pepp::tc::parse_os_script(*os_figure))
+      os = pepp::tc::link_pep10_os(*osIn, std::move(*os_source), std::move(*script), *book);
   }
   const auto os_name = osIn && !osIn->empty() ? *osIn : os_figure->name_full();
   if (os.executable == nullptr) {

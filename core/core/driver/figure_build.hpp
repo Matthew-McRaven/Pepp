@@ -18,7 +18,9 @@
 #pragma once
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
+#include "core/architectures.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/ldscript/ir.hpp"
@@ -29,6 +31,17 @@ class Figure;
 } // namespace pepp
 
 namespace pepp::tc {
+enum class OSKind { Full, BareMetal };
+// Find the figure (including a linker script) representing the standard operating system, or nullopt if none.
+std::shared_ptr<const Figure> find_standard_os(const Book &book, Architecture arch, OSKind kind);
+// There are currently two copies of the OS. The "normal" one, which predates the linker, and the "new" one, which
+// includes a linker script. This method converts from the normal/old one to the new one. Returns nullopt if no
+// replacement exists for the given figure.
+// TODO: remove when the old assembler has been deleted.
+std::shared_ptr<const Figure> find_replacement_os(const Figure &os);
+// Parse the "ld" fragment of os. Returns nullopt if os has none, or it does not parse.
+std::optional<ldscript::Script> parse_os_script(const Figure &os);
+
 // An OS ready for user programs to link against.
 struct LinkedPep10OS {
   std::shared_ptr<ExecutableResult> executable;

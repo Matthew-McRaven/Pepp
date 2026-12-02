@@ -16,7 +16,6 @@
  */
 
 #include "core/resources/figures/registry_toolchains.hpp"
-#include <map>
 #include <spdlog/spdlog.h>
 #include <string>
 #include <vector>
@@ -28,19 +27,10 @@
 namespace {
 struct Pep10Toolchain : public pepp::BuiltinRegistry::Toolchain {
   std::any build_os(const pepp::Figure &os) override {
-    static const std::map<std::string, std::string> replacements{{"pep10os", "nuos"}, {"pep10baremetal", "nubm"}};
     const auto book = os.book().lock();
     if (book == nullptr) return {};
-    const pepp::Figure *linked = &os;
-    std::shared_ptr<const pepp::Figure> replacement;
-    if (const auto it = replacements.find(os.name_figure()); it != replacements.end()) {
-      replacement = book->find_figure("os", it->second);
-      if (replacement == nullptr) {
-        SPDLOG_WARN("No replacement {} for OS {}", it->second, os.name_full());
-        return {};
-      }
-      linked = replacement.get();
-    }
+    const auto replacement = pepp::tc::find_replacement_os(os);
+    const pepp::Figure *linked = replacement ? replacement.get() : &os;
     auto ret = pepp::tc::link_pep10_os(*linked, *book);
     if (!ret.executable || !ret.executable->ok()) SPDLOG_WARN("OS {} failed to build", linked->name_full());
     return ret;
