@@ -52,20 +52,20 @@ TEST_CASE("DWARF macro information", "[scope:core][scope:core.formats][kind:unit
     CHECK(!parse_define("m(a b").has_value());
   }
 
-  SECTION("Round-trip a unit") {
+  SECTION("Round-trip units") {
     BlockStorage s;
-    // A unit need not begin the section.
-    s.append(u8{0xAA});
     MacroUnitWriter<ElfEndian::le> unit(s, 0x10);
-    CHECK(unit.debug_line_offset_field() == 4);
+    CHECK(unit.debug_line_offset_field() == 3);
     unit.define(0, "pre() x");
     unit.start_file(0, 1);
     unit.define(3, "m(a) \\a\nnop");
     unit.end_file();
-    CHECK(unit.finish() == 1);
+    CHECK(unit.finish() == 0);
+    // A second unit, so that the reader must advance past the first.
+    const auto second_offset = s.size();
+    CHECK(MacroUnitWriter<ElfEndian::le>(s, 0x20).finish() == second_offset);
     // clang-format off
     const std::vector<u8> expected{
-        0xAA,
         // Section 6.3.1 items 1-3: version, flags with only debug_line_offset_flag, debug_line_offset.
         0x05, 0x00, 0x02, 0x10, 0x00, 0x00, 0x00,
         b(DW_MACRO_define), 0x00, 'p', 'r', 'e', '(', ')', ' ', 'x', 0x00,
@@ -73,17 +73,26 @@ TEST_CASE("DWARF macro information", "[scope:core][scope:core.formats][kind:unit
         b(DW_MACRO_define), 0x03, 'm', '(', 'a', ')', ' ', '\\', 'a', '\n', 'n', 'o', 'p', 0x00,
         b(DW_MACRO_end_file),
         0x00,
+        0x05, 0x00, 0x02, 0x20, 0x00, 0x00, 0x00,
+        0x00,
     };
     // clang-format on
     const auto bytes = s.get(0, s.size());
     REQUIRE(std::vector<u8>(bytes.begin(), bytes.end()) == expected);
 
-    const auto parsed = parse(expected, 1);
-    REQUIRE(parsed.has_value());
-    CHECK(parsed->debug_line_offset == 0x10);
-    CHECK(parsed->entries == std::vector<MacroEntry>{{DW_MACRO_define, 0, "pre() x", false},
-                                                     {DW_MACRO_define, 3, "m(a) \\a\nnop", true}});
-    CHECK(parsed->next_unit == expected.size());
+    const MacroUnitReader<ElfEndian::le> reader(expected);
+    auto it = reader.begin();
+    REQUIRE(it != reader.end());
+    REQUIRE(it->has_value());
+    CHECK((*it)->debug_line_offset == 0x10);
+    CHECK((*it)->entries == std::vector<MacroEntry>{{DW_MACRO_define, 0, "pre() x", false},
+                                                    {DW_MACRO_define, 3, "m(a) \\a\nnop", true}});
+    REQUIRE(++it != reader.end());
+    CHECK(it.offset() == second_offset);
+    REQUIRE(it->has_value());
+    CHECK((*it)->debug_line_offset == 0x20);
+    CHECK((*it)->entries.empty());
+    CHECK(++it == reader.end());
   }
 
   SECTION("Opcodes in the opcode_operands_table are skipped") {

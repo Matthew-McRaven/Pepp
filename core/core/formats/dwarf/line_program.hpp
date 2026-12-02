@@ -16,8 +16,10 @@
  */
 
 #pragma once
-#include <concepts>
+#include <cstddef>
 #include <expected>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -119,15 +121,110 @@ private:
   std::vector<AddressOperand> _address_operands;
 };
 
-// Handle a row being copied into the line number matrix by inspecting the state machine's registers. If the 2nd
-// argument is not nullopt, it is the offset within the program unit of a DW_LNE_set_address argument.
-template <typename F>
-concept LineRowVisitor = std::invocable<F &, const DebugLineState &, std::optional<size_t>>;
+// Extract the line numbers for a single program. The iterator executes the programs opcodes (Section 6.2.5).
+// The LineProgramUnit must outlive this reader and its iterators.
+// TODO: replace string errors with an error code, as ArchiveError does.
+template <ElfEndian E> class LineProgramReader {
+public:
+  using value_type = std::expected<DebugLineState, std::string>;
+  explicit LineProgramReader(const LineProgramUnit &unit) noexcept : _unit(&unit) {}
 
-// Executes `unit.program`, passing each row to `on_row`.
-// Per: DWARF 5 Section 6.2.5.
-template <ElfEndian E, LineRowVisitor OnRow>
-std::expected<void, std::string> run_line_program(const LineProgramUnit &unit, OnRow &&on_row);
+  // After yielding an error, the iterator advances to end().
+  class const_iterator {
+  public:
+    using iterator_category = std::forward_iterator_tag;
+    using difference_type = std::ptrdiff_t;
+    using value_type = LineProgramReader::value_type;
+    using pointer = const value_type *;
+    using reference = const value_type &;
+
+    // The end iterator.
+    const_iterator() = default;
+    reference operator*() const noexcept;
+    pointer operator->() const noexcept;
+    const_iterator &operator++();
+    const_iterator operator++(int);
+    bool operator==(const const_iterator &other) const noexcept;
+    // If nullopt, this sequence has no DW_LNE_set_address. Otherwise, the offset within the program of the operand that
+    // is used to find relocations within a relocatable file.
+    std::optional<size_t> address_operand() const noexcept { return _row_operand; }
+
+  private:
+    friend class LineProgramReader;
+    explicit const_iterator(const LineProgramUnit *unit);
+    // Execute opcodes until: a row is appened, the program ends, or an opcode fails.
+    void step();
+
+    const LineProgramUnit *_unit = nullptr;
+    ByteCursor _c;
+    DebugLineState _state;
+    // Offset of the open sequence's DW_LNE_set_address operand.
+    std::optional<size_t> _operand;
+    // Kept apart from _operand, which DW_LNE_end_sequence clears after appending its row.
+    std::optional<size_t> _row_operand;
+    std::optional<value_type> _row;
+  };
+  const_iterator begin() const { return const_iterator(_unit); }
+  const_iterator end() const noexcept { return const_iterator(); }
+  const_iterator cbegin() const { return begin(); }
+  const_iterator cend() const noexcept { return end(); }
+
+private:
+  const LineProgramUnit *_unit;
+};
+
+// The address ranges of one line number program, each ending at the address of the next row in its sequence. The
+// reader skips DW_LNE_end_sequence rows, which are sentinels ending the previous row (Section 6.2.5.3 item 1).
+template <ElfEndian E> class LineProgramRangeReader {
+  using Rows = LineProgramReader<E>;
+
+public:
+  using value_type = typename Rows::value_type;
+  explicit LineProgramRangeReader(const LineProgramUnit &unit) noexcept : _rows(unit) {}
+
+  // After yielding an error, the iterator advances to end(). It yields an error for a sequence without
+  // DW_LNE_end_sequence.
+  class const_iterator {
+  public:
+    using iterator_category = std::forward_iterator_tag;
+    using difference_type = std::ptrdiff_t;
+    using value_type = LineProgramRangeReader::value_type;
+    using pointer = const value_type *;
+    using reference = const value_type &;
+
+    // The end iterator.
+    const_iterator() = default;
+    reference operator*() const noexcept;
+    pointer operator->() const noexcept { return &**this; }
+    const_iterator &operator++();
+    const_iterator operator++(int);
+    bool operator==(const const_iterator &other) const noexcept { return _cur == other._cur; }
+    // Returns the address just past the current row, which must not be an error.
+    u64 end_address() const noexcept { return (*_next)->address; }
+    std::optional<size_t> address_operand() const noexcept { return _cur.address_operand(); }
+
+  private:
+    friend class LineProgramRangeReader;
+    explicit const_iterator(typename Rows::const_iterator row) : _cur(skip_sequence_ends(row)), _next(_cur) {
+      if (_next != typename Rows::const_iterator()) ++_next;
+    }
+
+    // Returns row, or the first row after it that is not a DW_LNE_end_sequence.
+    static typename Rows::const_iterator skip_sequence_ends(typename Rows::const_iterator row);
+    // The row whose address starts the current range.
+    typename Rows::const_iterator _cur;
+    // The row whose address ends the current range. It may be a DW_LNE_end_sequence row, an error, or the end iterator.
+    typename Rows::const_iterator _next;
+  };
+  const_iterator begin() const { return const_iterator(_rows.begin()); }
+  const_iterator end() const noexcept { return const_iterator(); }
+  const_iterator cbegin() const { return begin(); }
+  const_iterator cend() const noexcept { return end(); }
+
+private:
+  Rows _rows;
+};
+
 
 /*
  * Implementations
@@ -248,90 +345,159 @@ template <ElfEndian E> void LineProgramWriter<E>::advance_to(u64 address) {
   _state.address = address;
 }
 
-template <ElfEndian E, LineRowVisitor OnRow>
-std::expected<void, std::string> run_line_program(const LineProgramUnit &unit, OnRow &&on_row) {
+template <ElfEndian E>
+LineProgramReader<E>::const_iterator::const_iterator(const LineProgramUnit *unit)
+    : _unit(unit), _c(unit->program), _state(unit->header) {
+  if (unit->header.maximum_operations_per_instruction == 0)
+    _row = std::unexpected("maximum_operations_per_instruction must be nonzero");
+  // Section 6.2.5.1: special opcodes divide by line_range.
+  else if (unit->header.line_range == 0) _row = std::unexpected("line_range must be nonzero");
+  else step();
+}
+
+template <ElfEndian E> auto LineProgramReader<E>::const_iterator::operator*() const noexcept -> reference {
+  return *_row;
+}
+
+template <ElfEndian E> auto LineProgramReader<E>::const_iterator::operator->() const noexcept -> pointer {
+  return &*_row;
+}
+
+template <ElfEndian E> auto LineProgramReader<E>::const_iterator::operator++() -> const_iterator & {
+  if (_row->has_value()) step();
+  else _row.reset();
+  return *this;
+}
+
+template <ElfEndian E> auto LineProgramReader<E>::const_iterator::operator++(int) -> const_iterator {
+  auto ret = *this;
+  ++*this;
+  return ret;
+}
+
+// Each row consumes at least one opcode, so the cursor's offset identifies the row.
+template <ElfEndian E>
+bool LineProgramReader<E>::const_iterator::operator==(const const_iterator &other) const noexcept {
+  if (_row.has_value() != other._row.has_value()) return false;
+  return !_row || (_unit == other._unit && _c.offset == other._c.offset);
+}
+
+template <ElfEndian E> void LineProgramReader<E>::const_iterator::step() {
   using enum StandardOpcodes;
   using enum ExtendedOpcodes;
-  const auto &header = unit.header;
-  if (header.maximum_operations_per_instruction == 0)
-    return std::unexpected("maximum_operations_per_instruction must be nonzero");
+  const auto &header = _unit->header;
   const u8 opcode_base = header.opcode_base();
-  DebugLineState state(header);
-  std::optional<size_t> address_operand;
-
   // Section 6.2.5.1: how special opcodes, DW_LNS_advance_pc, and DW_LNS_const_add_pc move the operation pointer.
   const auto advance = [&](u64 operation_advance) {
-    const u64 operations = state.op_index + operation_advance;
-    state.address += header.minimum_instruction_length * (operations / header.maximum_operations_per_instruction);
-    state.op_index = operations % header.maximum_operations_per_instruction;
+    const u64 operations = _state.op_index + operation_advance;
+    _state.address += header.minimum_instruction_length * (operations / header.maximum_operations_per_instruction);
+    _state.op_index = operations % header.maximum_operations_per_instruction;
   };
   // Sections 6.2.5.1 and 6.2.5.2 (DW_LNS_copy): these registers reset after a row is appended.
   const auto append_row = [&] {
-    on_row(static_cast<const DebugLineState &>(state), address_operand);
-    state.discriminator = 0;
-    state.basic_block = state.prologue_end = state.epilogue_begin = false;
+    _row = _state, _row_operand = _operand;
+    _state.discriminator = 0;
+    _state.basic_block = _state.prologue_end = _state.epilogue_begin = false;
   };
 
-  ByteCursor c{unit.program};
-  while (c.ok() && c.remaining() > 0) {
-    const u8 opcode = c.fixed<u8>();
+  while (_c.ok() && _c.remaining() > 0) {
+    const u8 opcode = _c.fixed<u8>();
     if (opcode >= opcode_base) {
       // Section 6.2.5.1.
       const u8 adjusted = opcode - opcode_base;
       advance(adjusted / header.line_range);
-      state.line += static_cast<i64>(header.line_base) + adjusted % header.line_range;
-      append_row();
+      _state.line += static_cast<i64>(header.line_base) + adjusted % header.line_range;
+      return append_row();
     } else if (opcode == 0) {
       // Section 6.2.3: a ULEB128 length covers the extended opcode and its operands. Unknown opcodes are skipped.
-      ByteCursor body{c.bytes(c.uleb())};
-      if (!c.ok()) break;
+      ByteCursor body{_c.bytes(_c.uleb())};
+      if (!_c.ok()) break;
       const auto extended = ExtendedOpcodes(body.fixed<u8>());
-      if (!body.ok()) return std::unexpected("extended opcode has no opcode byte");
+      if (!body.ok()) {
+        _row = std::unexpected("extended opcode has no opcode byte");
+        return;
+      }
+      bool appended = false;
       switch (extended) {
       // Section 6.2.5.3.
       case DW_LNE_end_sequence:
-        state.end_sequence = true;
-        on_row(static_cast<const DebugLineState &>(state), address_operand);
-        state = DebugLineState(header), address_operand.reset();
+        _state.end_sequence = true;
+        _row = _state, _row_operand = _operand;
+        _state = DebugLineState(header), _operand.reset();
+        appended = true;
         break;
       case DW_LNE_set_address:
-        address_operand = static_cast<size_t>(body.data.data() + body.offset - unit.program.data());
-        state.address = detail::read_address<E>(body, header.address_size);
-        state.op_index = 0;
+        _operand = static_cast<size_t>(body.data.data() + body.offset - _unit->program.data());
+        _state.address = detail::read_address<E>(body, header.address_size);
+        _state.op_index = 0;
         break;
-      case DW_LNE_set_discriminator: state.discriminator = body.uleb(); break;
+      case DW_LNE_set_discriminator: _state.discriminator = body.uleb(); break;
       default: continue;
       }
       // A known opcode's operands must fill the length exactly, or its operand sizes disagree with the producer's.
-      if (!body.ok()) return std::unexpected(body.error);
-      else if (body.remaining() != 0) return std::unexpected("extended opcode is longer than its operands");
+      if (!body.ok()) _row = std::unexpected(body.error);
+      else if (body.remaining() != 0) _row = std::unexpected("extended opcode is longer than its operands");
+      if (appended || !body.ok() || body.remaining() != 0) return;
     } else {
       // Section 6.2.5.2.
       switch (StandardOpcodes(opcode)) {
-      case DW_LNS_copy: append_row(); break;
-      case DW_LNS_advance_pc: advance(c.uleb()); break;
-      case DW_LNS_advance_line: state.line += c.sleb(); break;
-      case DW_LNS_set_file: state.file = c.uleb(); break;
-      case DW_LNS_set_column: state.column = c.uleb(); break;
-      case DW_LNS_negate_stmt: state.is_stmt = !state.is_stmt; break;
-      case DW_LNS_set_basic_block: state.basic_block = true; break;
+      case DW_LNS_copy: return append_row();
+      case DW_LNS_advance_pc: advance(_c.uleb()); break;
+      case DW_LNS_advance_line: _state.line += _c.sleb(); break;
+      case DW_LNS_set_file: _state.file = _c.uleb(); break;
+      case DW_LNS_set_column: _state.column = _c.uleb(); break;
+      case DW_LNS_negate_stmt: _state.is_stmt = !_state.is_stmt; break;
+      case DW_LNS_set_basic_block: _state.basic_block = true; break;
       case DW_LNS_const_add_pc: advance((255 - opcode_base) / header.line_range); break;
       case DW_LNS_fixed_advance_pc:
-        state.address += c.fixed<U16<E>>();
-        state.op_index = 0;
+        _state.address += _c.fixed<U16<E>>();
+        _state.op_index = 0;
         break;
-      case DW_LNS_set_prologue_end: state.prologue_end = true; break;
-      case DW_LNS_set_epilogue_begin: state.epilogue_begin = true; break;
-      case DW_LNS_set_isa: state.isa = c.uleb(); break;
+      case DW_LNS_set_prologue_end: _state.prologue_end = true; break;
+      case DW_LNS_set_epilogue_begin: _state.epilogue_begin = true; break;
+      case DW_LNS_set_isa: _state.isa = _c.uleb(); break;
       default:
         // Section 6.2.4 item 12: unknown standard opcodes are skipped using their LEB128 operand counts.
-        for (u8 it = 0; it < header.standard_opcode_lengths[opcode - 1]; ++it) c.uleb();
+        for (u8 it = 0; it < header.standard_opcode_lengths[opcode - 1]; ++it) _c.uleb();
         break;
       }
     }
   }
-  if (!c.ok()) return std::unexpected(c.error);
-  return {};
+  if (!_c.ok()) _row = std::unexpected(std::string(_c.error));
+  else _row.reset();
 }
+
+template <ElfEndian E> auto LineProgramRangeReader<E>::const_iterator::operator*() const noexcept -> reference {
+  static const value_type missing_end = std::unexpected("line program sequence does not end with DW_LNE_end_sequence");
+  if (!_cur->has_value()) return *_cur;
+  else if (_next == typename Rows::const_iterator()) return missing_end;
+  return _next->has_value() ? *_cur : *_next;
+}
+
+template <ElfEndian E> auto LineProgramRangeReader<E>::const_iterator::operator++() -> const_iterator & {
+  if (!(*this)->has_value()) {
+    _cur = _next = {};
+    return *this;
+  }
+  _cur = skip_sequence_ends(_next), _next = _cur;
+  // Incrementing the end iterator is undefined.
+  if (_next != typename Rows::const_iterator()) ++_next;
+  return *this;
+}
+
+template <ElfEndian E> auto LineProgramRangeReader<E>::const_iterator::operator++(int) -> const_iterator {
+  auto ret = *this;
+  ++*this;
+  return ret;
+}
+
+template <ElfEndian E>
+auto LineProgramRangeReader<E>::const_iterator::skip_sequence_ends(typename Rows::const_iterator row) ->
+    typename Rows::const_iterator {
+  const typename Rows::const_iterator end{};
+  while (row != end && row->has_value() && (*row)->end_sequence) ++row;
+  return row;
+}
+
 
 } // namespace pepp::bts

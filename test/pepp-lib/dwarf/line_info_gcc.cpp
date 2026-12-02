@@ -56,11 +56,11 @@ TEST_CASE("DWARF line program from GCC", "[scope:dwarf][kind:unit][arch:riscv]")
 
   // Matches `riscv64-elf-readelf --debug-dump=decodedline line_info.elf`.
   std::vector<Row> rows;
-  const auto ran = run_line_program<E>(*unit, [&](const DebugLineState &s, std::optional<size_t>) {
-    if (s.end_sequence) rows.push_back({s.address, 0, 0, true});
-    else rows.push_back({s.address, s.file, s.line, false});
-  });
-  REQUIRE(ran.has_value());
+  for (const auto &row : LineProgramReader<E>(*unit)) {
+    REQUIRE(row.has_value());
+    if (row->end_sequence) rows.push_back({row->address, 0, 0, true});
+    else rows.push_back({row->address, row->file, row->line, false});
+  }
   const std::vector<Row> expected{
       {0x100e8, 1, 19, false}, {0x100f6, 1, 19, false}, {0x10100, 1, 19, false}, {0x1010a, 1, 21, false},
       {0x10118, 1, 22, false}, {0x1011c, 1, 23, false}, {0x10122, 1, 23, false}, {0x10124, 1, 23, false},

@@ -35,9 +35,12 @@ class Test;
 
 class BuiltinRegistry {
 public:
-  struct Assembler {
-    virtual ~Assembler() = default;
-    virtual std::any operator()(const std::string &os, const std::string &user) = 0;
+  // Builds figures in two stages, so that each OS is built at-most once.
+  struct Toolchain {
+    virtual ~Toolchain() = default;
+    virtual std::any build_os(const Figure &os) = 0;
+    // The registry passes the build_os result for the figure's default OS.
+    virtual std::any build_user(const std::any &os, const Figure &figure, const Fragment &source) = 0;
   };
   struct Formatter {
     virtual ~Formatter() = default;
@@ -60,7 +63,7 @@ public:
   bool using_external_figures() const { return _fs->using_external_figures(); }
   void add_dependency(const Fragment *dependent, const Fragment *dependee);
   std::string content_for(Fragment &fragment);
-  void add_assembler(pepp::Architecture arch, std::unique_ptr<Assembler> &&assembler);
+  void add_toolchain(pepp::Architecture arch, std::unique_ptr<Toolchain> &&toolchain);
   void add_formatter(pepp::Architecture arch, std::string format, std::unique_ptr<Formatter> &&formatter);
 private:
   std::shared_ptr<Book> load_book(const std::string &toc_path);
@@ -75,7 +78,8 @@ private:
   std::map<const Fragment * /*dependee*/, std::vector<const Fragment *> /*dependents*/> _dependees;
   void compute_dependencies(const Fragment *dependee);
   std::map<const Fragment *, std::string> _contents;
-  std::map<pepp::Architecture, std::unique_ptr<Assembler>> _assemblers;
+  std::map<pepp::Architecture, std::unique_ptr<Toolchain>> _toolchains;
+  std::map<const Figure *, std::any> _os_builds;
   std::map<std::pair<pepp::Architecture, std::string>, std::unique_ptr<Formatter>> _formatters;
 };
 

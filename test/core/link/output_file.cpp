@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -78,9 +79,9 @@ template <ElfBits B, ElfEndian E> std::map<std::string, u64> symbol_values(const
   const auto index = find_named_section(elf, ".symtab");
   REQUIRE(index != 0);
   const PackedSymbolReader<B, E> symtab(elf, index);
-  for (u32 it = 1; it < symtab.symbol_count(); ++it) {
-    const auto name = symtab.get_symbol_name(it);
-    if (const auto symbol = symtab.get_symbol(it); symbol.st_type() != SymbolType::STT_SECTION && !name.empty())
+  for (const auto symbol : symtab | std::views::drop(1)) {
+    const auto name = symtab.get_symbol_name(symbol);
+    if (symbol.st_type() != SymbolType::STT_SECTION && !name.empty())
       ret[std::string(name.data(), name.size())] = symbol.st_value;
   }
   return ret;
@@ -137,9 +138,8 @@ TEST_CASE("Executable linker outputs", "[scope:core][scope:core.link][kind:int][
   CHECK(elf.section_headers[index].sh_info == 4);
   const PackedSymbolReader<ElfBits::b32, ElfEndian::le> symtab(elf, index);
   std::vector<Symbol> symbols;
-  for (u32 it = 1; it < symtab.symbol_count(); ++it) {
-    const auto symbol = symtab.get_symbol(it);
-    const auto name = symtab.get_symbol_name(it);
+  for (const auto symbol : symtab | std::views::drop(1)) {
+    const auto name = symtab.get_symbol_name(symbol);
     symbols.emplace_back(std::string_view(name.data(), name.size()), symbol.st_type(), symbol.st_shndx,
                          symbol.st_value);
   }
@@ -172,6 +172,37 @@ TEST_CASE("Executable linker outputs", "[scope:core][scope:core.link][kind:int][
   auto discarded = link(std::nullopt, RelocationsPep::R_PEP10_ABS16, "dead");
   CHECK(entries_of(discarded.diagnostics) == std::vector<Diagnostic>{{Severity::Error, RelocationCode::NoSymbolAddress,
                                                                       RelocationSite{{ElfFileID{1}, 2}, 1}}});
+}
+
+// .text at 2 and .data at 8 flatten with zeros before, between, and in .bss after them.
+TEST_CASE("Flattened segments of an executable", "[scope:core][scope:core.link][kind:int][arch:*]") {
+  using enum SectionFlags;
+  using enum SectionTypes;
+  using namespace bits;
+  pepp::tc::DiagnosticTable diag;
+  auto script = pepp::tc::ldscript::parse(diag, R"(SECTIONS {
+  .text 2 : { *(.text) }
+  .data 8 : { *(.data) }
+  .bss : { *(.bss) }
+})");
+  REQUIRE(diag.count() == 0);
+  LinkConfig config;
+  config.inputs.push_back({LinkInput::Script{std::move(script)}});
+  config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}},
+                                        {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {6}},
+                                        {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 2}},
+                                       {})});
+  const auto result = do_link(std::move(config));
+  for (const auto &diagnostic : result.diagnostics) UNSCOPED_INFO(describe(result, diagnostic));
+  REQUIRE(result.diagnostics.empty());
+  const auto elf = reread<ElfBits::b32, ElfEndian::le>(result);
+
+  const auto bytes = flatten_segments(elf, 0x10000);
+  REQUIRE(bytes.has_value());
+  CHECK(*bytes == std::vector<u8>{0, 0, 1, 2, 3, 0, 0, 0, 6, 0, 0});
+  // .bss ends at 11.
+  CHECK(flatten_segments(elf, 11).has_value());
+  CHECK(!flatten_segments(elf, 10).has_value());
 }
 
 // Link an object whose .text is relocated against call, which an executable defines 3 bytes into its .text at 0x8000.
@@ -241,7 +272,8 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   const fs::path output = "link_errors.out";
   fs::remove(output);
   ExecutableSpec spec;
-  spec.sources.push_back({"user.pep", Pep10DriverConfig{}, {.listing = true}, "LDWA missing,i\nLDWA missing,d\n"});
+  const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
+  spec.sources.push_back({"user.pep", Pep10DriverConfig{}, formatting, "LDWA missing,i\nLDWA missing,d\n"});
   spec.link.inputs.push_back({LinkInput::Script{pepp::link::pep10_user_script()}});
   spec.link.output = output;
   spec.link.noinhibit_exec = true;

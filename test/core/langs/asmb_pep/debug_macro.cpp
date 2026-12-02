@@ -15,9 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/asmb/debug_macro.hpp"
 #include <catch.hpp>
-#include "core/langs/asmb/debug_line.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/dwarf/info.hpp"
 
 TEST_CASE("Pepp ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
@@ -49,13 +50,14 @@ outer
     constexpr auto E = std::remove_cvref_t<decltype(*file)>::elf_endian;
     const auto macro_index = find_named_section(*file, debugMacroSection);
     REQUIRE(macro_index != 0);
-    // The compile unit's only entry is its abbreviation code, then DW_AT_stmt_list, DW_AT_ranges, DW_AT_macros.
-    const auto info = section_bytes(*file, find_named_section(*file, debugInfoSection));
-    ByteCursor c{info};
-    c.offset = sizeof(PackedCompileUnitHeader<E>) + 1 + 4 + 4;
-    const u32 macros = c.fixed<U32<E>>();
-    REQUIRE(c.ok());
-    const auto unit = parse_macro_unit<E>(section_bytes(*file, macro_index), macros);
+    const CompileUnitReader<E> units(section_bytes(*file, find_named_section(*file, debugInfoSection)),
+                                     section_bytes(*file, find_named_section(*file, debugAbbrevSection)));
+    const auto source_unit = units.begin();
+    REQUIRE(source_unit != units.end());
+    REQUIRE(source_unit->has_value());
+    const auto *macros = (*source_unit)->find(AttributeNames::DW_AT_macros);
+    REQUIRE(macros != nullptr);
+    const auto unit = parse_macro_unit<E>(section_bytes(*file, macro_index), macros->number);
     REQUIRE(unit.has_value());
     CHECK(unit->entries.size() == 3);
   };

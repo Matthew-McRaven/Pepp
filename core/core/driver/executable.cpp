@@ -35,26 +35,33 @@ std::shared_ptr<const bts::AElfSource> ExecutableResult::executable() const {
 
 bts::AnyInputElf ExecutableResult::open() const { return bts::open_input_elf(executable()); }
 
-std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index) {
-  auto &assembled = assemblies.at(index);
-  if (!assembled.unformatted_listing)
-    return std::unexpected("no listing was requested, or assembly failed before codegen");
-  if (!executable()) return std::unexpected("the build did not link");
-  const auto object = to_input_elf(*assembled.elf());
-  auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, object);
-  if (!rows) return std::unexpected(rows.error());
+namespace {
+// Relocate a listing's rows from section offsets to linked addresses.
+std::expected<std::vector<bts::LineRange>, std::string>
+linked_listing_rows(ExecutableResult &result, std::size_t index, const Listing &listing) {
+  if (!result.executable()) return std::unexpected("the build did not link");
+  std::vector<bts::LineRange> rows = listing.rows;
 
   // File IDs start at 1, and the sources' objects are the first inputs.
   const bts::ElfFileID file(static_cast<u32>(index + 1));
   const auto absolute = bits::to_underlying(bts::SectionIndices::SHN_ABS);
-  for (auto &row : *rows) {
+  for (auto &row : rows) {
     if (row.section == absolute) continue;
-    const auto address = link::section_address(*link, {file, row.section});
+    const auto address = link::section_address(*result.link, {file, row.section});
     if (!address) return std::unexpected(fmt::format("listing line {} is in a discarded section", row.line));
     row.section = absolute, row.start += *address, row.end += *address;
   }
-  const auto &[text, style] = *assembled.unformatted_listing;
-  return format_listing(open(), *rows, text, style);
+  return rows;
+}
+} // namespace
+
+std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index, ListingKind kind) {
+  const auto &listings = assemblies.at(index).listings;
+  const auto it = listings.find(kind);
+  if (it == listings.end()) return std::unexpected("the listing was not requested, or assembly failed before codegen");
+  const auto rows = linked_listing_rows(*this, index, it->second);
+  if (!rows) return std::unexpected(rows.error());
+  return format_listing(open(), *rows, it->second);
 }
 
 ExecutableResult assemble_and_link(ExecutableSpec spec) {

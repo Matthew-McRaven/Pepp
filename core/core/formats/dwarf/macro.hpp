@@ -27,6 +27,7 @@
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -69,6 +70,24 @@ struct MacroUnit {
 // opcode_operands_table (Section 6.3.1 item 4) are skipped, and the rest are errors.
 template <ElfEndian E>
 std::expected<MacroUnit, std::string> parse_macro_unit(bits::span<const u8> section, size_t offset);
+
+// A forward range over the macro units of .debug_macro.
+// TODO: replace string errors with an error code, as ArchiveError does.
+template <ElfEndian E> class MacroUnitReader : public VarEntryRange<MacroUnitReader<E>> {
+public:
+  using value_type = std::expected<MacroUnit, std::string>;
+  explicit MacroUnitReader(bits::span<const u8> macro) noexcept : _macro(macro) {}
+
+  std::optional<value_type> entry_at(size_t offset, size_t &next) const {
+    if (offset >= _macro.size()) return std::nullopt;
+    auto ret = parse_macro_unit<E>(_macro, offset);
+    if (ret) next = ret->next_unit;
+    return ret;
+  }
+
+private:
+  bits::span<const u8> _macro;
+};
 
 // Streams one macro unit into .debug_macro: the header on construction, entries as they are written, and the
 // terminating entry on finish(). Nothing else may be appended to `out` until finish() returns.

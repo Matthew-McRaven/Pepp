@@ -16,6 +16,8 @@
  */
 
 #pragma once
+#include <algorithm>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -83,17 +85,18 @@ MMIONoteWriter<B, E>::MMIONoteWriter(pepp::bts::PackedGrowableElfFile<B, E> &elf
 }
 
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> bool MMIONoteWriter<B, E>::add(const IO &io) {
-  pepp::bts::PackedSymbolReader<B, E> symbols(_elf, _symtab);
-  u32 symbol = 1;
-  while (symbol < symbols.symbol_count() && bits::until_nul(symbols.get_symbol_name(symbol)) != io.name) ++symbol;
-  if (symbol >= symbols.symbol_count()) return false;
+  const pepp::bts::PackedSymbolReader<B, E> reader(_elf, _symtab);
+  const auto symbols = reader | std::views::drop(1);
+  const auto symbol = std::ranges::find_if(
+      symbols, [&](const auto &entry) { return bits::until_nul(reader.get_symbol_name(entry)) == io.name; });
+  if (symbol == symbols.end()) return false;
   MMIONoteType type = MMIONoteType::Input;
   switch (io.type) {
   case IO::Type::kInput: type = MMIONoteType::Input; break;
   case IO::Type::kOutput: type = MMIONoteType::Output; break;
   case IO::Type::kIDE: type = MMIONoteType::IDE; break;
   }
-  const PackedMMIODescriptor desc{.symtab = _symtab, .symbol = symbol};
+  const PackedMMIODescriptor desc{.symtab = _symtab, .symbol = static_cast<u32>(symbol.index())};
   pepp::bts::PackedNoteWriter<B, E>(_elf, _note)
       .add_note(mmioNoteOwner, std::string_view(reinterpret_cast<const char *>(&desc), sizeof(desc)),
                 bits::to_underlying(type));
@@ -109,11 +112,10 @@ std::vector<AddressedIO> MMIONoteReader<B, E>::declarations() const {
   std::vector<AddressedIO> ret;
   if (_note == 0) return ret;
   pepp::bts::PackedNoteReader<B, E> notes(_elf, _note);
-  for (u32 it = 0; it < notes.note_count(); ++it) {
-    const auto note = notes.get_note(it);
-    if (!note || note->desc.size() != sizeof(PackedMMIODescriptor)) continue;
-    else if (bits::until_nul(note->name) != mmioNoteOwner) continue;
-    const auto *desc = reinterpret_cast<const PackedMMIODescriptor *>(note->desc.data());
+  for (const auto &note : notes) {
+    if (note.desc.size() != sizeof(PackedMMIODescriptor)) continue;
+    else if (bits::until_nul(note.name) != mmioNoteOwner) continue;
+    const auto *desc = reinterpret_cast<const PackedMMIODescriptor *>(note.desc.data());
     const u16 symtab = desc->symtab;
     const u32 index = desc->symbol;
     if (symtab == 0 || symtab >= _elf.section_headers.size()) continue;
@@ -123,7 +125,7 @@ std::vector<AddressedIO> MMIONoteReader<B, E>::declarations() const {
     const u16 value = static_cast<u16>(symbol.st_value), size = static_cast<u16>(symbol.st_size);
     AddressedIO io{{.name = std::string(bits::until_nul(symbols.get_symbol_name(index))), .type = IO::Type::kInput},
                    value, value};
-    switch (static_cast<MMIONoteType>(static_cast<u32>(note->type))) {
+    switch (static_cast<MMIONoteType>(static_cast<u32>(note.type))) {
     case MMIONoteType::Input: io.type = IO::Type::kInput, io.maxOffset = value + (size ? size - 1 : 0); break;
     case MMIONoteType::Output: io.type = IO::Type::kOutput, io.maxOffset = value + (size ? size - 1 : 0); break;
     // An IDE controller has 8 bytes of registers.

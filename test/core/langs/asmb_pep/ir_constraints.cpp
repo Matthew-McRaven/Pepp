@@ -91,7 +91,8 @@ TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.la
 TEST_CASE("Pep/10 codegen errors still produce a listing", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   using E = pepp::tc::CodegenError;
   const auto source = "LDWA 1,i\n.BYTE 256\nRET\n";
-  auto result = pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, {.listing = true}, source);
+  const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
+  auto result = pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, formatting, source);
   REQUIRE(result.diagnostics.count() == 1);
   CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, "8 bits"));
   CHECK(result.diagnostics.cbegin()->second.severity == pepp::tc::Severity::Error);
@@ -104,6 +105,6 @@ TEST_CASE("Pep/10 codegen errors still produce a listing", "[scope:core][scope:c
   // The bad value is zeroed and later lines keep their addresses.
   REQUIRE(listing.size() >= 3);
   CHECK(listing[0].starts_with("0000 "));
-  CHECK(listing[1].starts_with("0003 00 "));
-  CHECK(listing[2].starts_with("0004 01 "));
+  CHECK(listing[1].starts_with("0003  00 "));
+  CHECK(listing[2].starts_with("0004  01 "));
 }

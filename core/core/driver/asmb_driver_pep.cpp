@@ -17,12 +17,15 @@
 
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include "core/driver/asmb_driver.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
@@ -30,6 +33,16 @@
 
 namespace pepp::tc {
 namespace {
+// Returns the file extension of a Pep listing, as in CS6E.
+std::string_view extension(ListingKind kind) {
+  switch (kind) {
+  case ListingKind::Assembler: return ".pepl";
+  case ListingKind::Hex: return ".peph";
+  case ListingKind::Binary: return ".pepb";
+  }
+  return {};
+}
+
 // The pipeline shared by every Pep architecture.
 DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machine,
                           const std::vector<std::pair<std::string, u32>> &symdefs,
@@ -45,7 +58,7 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   if (fmtcfg.source) result.formatted_source = format_source(dialect, program);
 
-  auto flattened = parser::flatten_macros(program, fmtcfg.listing);
+  auto flattened = parser::flatten_macros(program, !fmtcfg.listings.empty());
   auto split = pepp_split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
@@ -53,15 +66,15 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   auto object_code = pepp_to_object_code(result.diagnostics, addresses, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  std::optional<ListingLayout> layout;
-  if (fmtcfg.listing) {
-    const auto format = [&](const LinearIR &line) { return format_source(dialect, &line); };
-    layout = layout_listing(flattened, addresses, pep_listing_bytes_per_line, format);
-  }
+  const auto format = [&](const LinearIR &line) { return format_source(dialect, &line); };
+  std::vector<Listing> listings;
+  for (const auto kind : fmtcfg.listings)
+    listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, kind, extension(kind)), flattened,
+                                      addresses, format));
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *pep_parser.symbol_table(), split.mmios,
-                             debug_files, parser::defined_macros(program), machine, layout ? &layout->rows : nullptr));
-  if (layout) result.unformatted_listing = DriverResult::UnformattedListing{std::move(layout->text), pep_listing_style};
+                             debug_files, parser::defined_macros(program), machine, listings));
+  for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }
 } // namespace

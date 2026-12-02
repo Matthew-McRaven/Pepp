@@ -25,12 +25,13 @@
 #include <vector>
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
+#include "core/driver/asmb_driver.hpp"
+#include "core/driver/executable.hpp"
+#include "core/formats/dwarf/rnglists.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/listing.hpp"
-#include "core/driver/asmb_driver.hpp"
-#include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
@@ -124,7 +125,7 @@ struct Assembled {
   pepp::tc::PeppSectionAnalysisResults split;
   pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress> addresses;
   pepp::tc::ProgramObjectCodeResult object_code;
-  pepp::tc::ListingLayout layout; // Rows have no source text.
+  pepp::tc::Listing listing; // Rows have no source text.
   pepp::tc::ElfResult elf;
 };
 struct Options {
@@ -145,10 +146,11 @@ Assembled assemble(const char *source, Options options = {}) {
   INFO(messages);
   REQUIRE(diag.count() == 0);
 
-  ret.layout = layout_listing(ret.code, ret.addresses, pep_listing_bytes_per_line, no_text);
-  const auto *listing = options.listing ? &ret.layout.rows : nullptr;
+  ret.listing =
+      layout_listing(ListingKind::Assembler, pep_listing_style, "listing", ret.code, ret.addresses, no_text);
+  const auto listings = options.listing ? bits::span<const Listing>(&ret.listing, 1) : bits::span<const Listing>();
   ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
-                        ElfMachineType::EM_PEP10, listing);
+                        ElfMachineType::EM_PEP10, listings);
   return ret;
 }
 } // namespace
@@ -193,18 +195,20 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     REQUIRE(source_unit.has_value());
     CHECK(source_unit->header.address_size == 2);
     CHECK(source_unit->header.files[0].path == pepp::tc::debugLineSourceFile);
-    CHECK(source_unit->next_unit == encoded.size());
-    const auto listing_encoded = bytes_of(pepp::tc::debugListingLineSection);
-    const auto listing_unit = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(listing_encoded, 0);
+    // The listing unit follows the source unit in the same section.
+    const auto listing_unit =
+        pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, source_unit->next_unit);
     REQUIRE(listing_unit.has_value());
-    CHECK(listing_unit->header.files[0].path == pepp::tc::debugLineListingFile);
-    CHECK(listing_unit->next_unit == listing_encoded.size());
+    CHECK(listing_unit->header.files[0].path == "listing");
+    CHECK(listing_unit->next_unit == encoded.size());
     const auto input = pepp::tc::to_input_elf(a.elf);
-    const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
-    REQUIRE(mappings.has_value());
-    // Each sequence is relocated against its section, so no mapping is absolute.
+    const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
+    REQUIRE(tables.has_value());
+    REQUIRE(tables->size() == 2);
+    // Each sequence is relocated against its section, so no range is absolute.
     const auto abs = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
-    CHECK(std::ranges::none_of(*mappings, [&](const auto &mapping) { return mapping.section == abs; }));
+    for (const auto &[_, table] : *tables)
+      CHECK(std::ranges::none_of(table.ranges(), [&](const auto &range) { return range.section == abs; }));
   }
   SECTION("A leading .SECTION does not create an empty implicit section") {
     auto a = assemble(R"(
@@ -433,40 +437,79 @@ x:       .WORD   5
          RET
 )";
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back({"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listing = true}, source});
+  spec.sources.push_back(
+      {"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   const auto listing = result.listing(0);
   REQUIRE(listing.has_value());
   const auto input = result.open();
-  const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
-  REQUIRE(mappings.has_value());
-  const auto stop = std::ranges::find(*mappings, 6u, &pepp::tc::LineMapping::source_line);
-  REQUIRE(stop != mappings->end());
-  REQUIRE(stop->listing_line != 0);
-  REQUIRE(stop->listing_line <= listing->size());
-  CHECK((*listing)[stop->listing_line - 1].find("RET") != std::string::npos);
+  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
+  REQUIRE(tables.has_value());
+  // Find the listing line at the address of source line 6.
+  REQUIRE(tables->count(pepp::tc::debugLineSourceFile) == 1);
+  const auto stops = tables->find(pepp::tc::debugLineSourceFile)->second.find_line(6);
+  REQUIRE(!stops.empty());
+  const auto &stop = *stops.begin();
+  const auto &listing_name = result.assemblies[0].listings.at(pepp::tc::ListingKind::Assembler).file;
+  REQUIRE(tables->count(listing_name) == 1);
+  const auto &listing_table = tables->find(listing_name)->second;
+  const auto *listed = listing_table.find_address(stop.section, stop.start);
+  REQUIRE(listed != nullptr);
+  REQUIRE(listed->line <= listing->size());
+  CHECK((*listing)[listed->line - 1].find("RET") != std::string::npos);
 }
 
 TEST_CASE("Listing line program rows match printout", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
   using namespace pepp::tc;
-  auto result = assemble_pep9(Pep9DriverConfig{}, {.listing = true}, R"(LDWA 1,i
+  auto result = assemble_pep9(Pep9DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(LDWA 1,i
 .BLOCK 6
 .BURN 0xFFFF
 RET
 )");
   REQUIRE(result.ok());
   const auto input = to_input_elf(*result.elf());
-  const auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, input);
-  REQUIRE(rows.has_value());
+  const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
+  REQUIRE(tables.has_value());
+  const auto &listing_name = result.listings.at(ListingKind::Assembler).file;
+  REQUIRE(tables->count(listing_name) == 1);
+  const auto rows = tables->find(listing_name)->second.ranges();
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
   const u16 text = SectionDescriptor::section_base_index;
-  CHECK(*rows == std::vector<LineRow>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
+  CHECK(std::vector<pepp::bts::LineRange>(rows.begin(), rows.end()) ==
+        std::vector<pepp::bts::LineRange>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
   const auto listing = result.listing();
   REQUIRE(listing.has_value());
   REQUIRE(listing->size() >= 4);
   CHECK((*listing)[3].find("RET") != std::string::npos);
+}
+
+TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+  using namespace pepp::tc;
+  const FormattingConfig formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
+  auto result = assemble_pep10(Pep10DriverConfig{}, formatting,
+                               "LDWA 1,i ;Load one\n;Only a comment\n\nRET\n.BLOCK 5 ;five\n");
+  REQUIRE(result.ok());
+  // Each listing has its own line table, named after the source.
+  const auto tables =
+      std::visit([](const auto &file) { return read_line_tables(*file); }, to_input_elf(*result.elf()));
+  REQUIRE(tables.has_value());
+  for (const auto *name : {"source", "source.pepl", "source.peph", "source.pepb"}) CHECK(tables->count(name) == 1);
+  for (const auto &[kind, listing] : result.listings)
+    if (const auto it = tables->find(listing.file); it != tables->end())
+      CHECK(std::ranges::equal(it->second.ranges(), listing.rows));
+  // The hex and binary listings omit the line holding only a comment, but keep the blank line. Continuation rows keep
+  // their padding.
+  const auto hex = result.listing(ListingKind::Hex);
+  REQUIRE(hex.has_value());
+  CHECK(*hex == std::vector<std::string>{"0000     C00001 ;Load one", "", "0003     01", "0004     000000 ;five",
+                                         "         0000  "});
+  const auto binary = result.listing(ListingKind::Binary);
+  REQUIRE(binary.has_value());
+  CHECK(*binary == std::vector<std::string>{"0000     1100 0000 0000 0000 0000 0001", "", "0003     0000 0001",
+                                            "0004     0000 0000 0000 0000 0000 0000",
+                                            "         0000 0000 0000 0000       "});
 }
 
 TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
@@ -476,36 +519,16 @@ TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:
   auto &file = *std::get<std::unique_ptr<PackedGrowableElfBE32>>(a.elf.elf);
   const auto data_of = [&](const char *name) { return file.section_data[find_named_section(file, name)]; };
   const auto listing = [&] {
-    auto ret = format_listing(to_input_elf(a.elf), a.layout.text, pep_listing_style);
+    auto ret = format_listing(to_input_elf(a.elf), a.listing);
     REQUIRE(ret.has_value());
     return *ret;
   };
-  CHECK(listing() == std::vector<std::string>{"0000 C00001 ", "0003 01     "});
+  CHECK(listing() == std::vector<std::string>{"0000  C00001 ", "0003  01     "});
 
   SECTION("Object code comes from section data") {
     auto text = data_of(".text");
     text->get(0, text->size())[1] = 0xAB;
-  }
-
-  SECTION("Addresses come from the listing line program") {
-    // Move .text and its listing rows together, as a linker would.
-    auto &header = file.section_headers[find_named_section(file, ".text")];
-    header.sh_addr = static_cast<u32>(header.sh_addr) + 0x100;
-    auto lines = data_of(debugListingLineSection);
-    const auto bytes = lines->get(0, lines->size());
-    const auto unit = parse_line_program_unit<ElfEndian::be>(bytes, 0);
-    REQUIRE(unit.has_value());
-    const auto program_start = static_cast<size_t>(unit->program.data() - bytes.data());
-    std::set<size_t> operands;
-    const auto ran = run_line_program<ElfEndian::be>(*unit, [&](const DebugLineState &, std::optional<size_t> operand) {
-      if (operand) operands.insert(program_start + *operand);
-    });
-    REQUIRE(ran.has_value());
-    REQUIRE(!operands.empty());
-    for (const auto offset : operands) {
-      const u16 address = (bytes[offset] << 8 | bytes[offset + 1]) + 0x100;
-      bytes[offset] = address >> 8, bytes[offset + 1] = address & 0xFF;
-    }
+    CHECK(listing() == std::vector<std::string>{"0000  C0AB01 ", "0003  01     "});
   }
 }
 
@@ -515,7 +538,7 @@ TEST_CASE("Relocatable assembler output", "[scope:core][scope:core.langs][kind:i
   const auto rel = ElfFileType::ET_REL;
 
   SECTION("Pep/10") {
-    auto result = assemble_pep10(Pep10DriverConfig{}, {.listing = true}, R"(.SECTION ".text","rx"
+    auto result = assemble_pep10(Pep10DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(.SECTION ".text","rx"
 main:LDWA 1,i
 mid:
 loop:BR loop
@@ -550,45 +573,53 @@ x:.WORD loop
           std::vector<Rela>{{4, ".text", abs16, 3}, {7, ".data", abs16, 2}});
     CHECK(relocations_of(elf, ".rela.data", symbols) == std::vector<Rela>{{2, ".text", abs16, 3}});
 
-    // Each line unit has one sequence per section. That seqyence sets its address to 0, an
-    for (const auto *name : {debugLineSection, debugListingLineSection}) {
-      INFO(name);
-      const auto rela = std::string(".rela") + name;
-      REQUIRE(elf.sections[rela] != nullptr);
-      CHECK(elf.sections[rela]->get_info() == elf.sections[name]->get_index());
-      const auto relocations = relocations_of(elf, rela, symbols);
-      REQUIRE(relocations.size() == 2);
-      CHECK(relocations[0] == Rela{relocations[0].offset, ".text", abs16, 0});
-      CHECK(relocations[1] == Rela{relocations[1].offset, ".data", abs16, 0});
-    }
+    // The source unit, then the listing unit, each with one sequence per section starting at offset 0.
+    const auto rela_line = std::string(".rela") + debugLineSection;
+    REQUIRE(elf.sections[rela_line] != nullptr);
+    CHECK(elf.sections[rela_line]->get_info() == elf.sections[debugLineSection]->get_index());
+    const auto line_relocations = relocations_of(elf, rela_line, symbols);
+    REQUIRE(line_relocations.size() == 4);
+    for (size_t it = 0; it < line_relocations.size(); ++it)
+      CHECK(line_relocations[it] == Rela{line_relocations[it].offset, it % 2 == 0 ? ".text" : ".data", abs16, 0});
+    const auto *line_section = elf.sections[debugLineSection];
+    const auto line_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(line_section->get_data()),
+                                                 static_cast<size_t>(line_section->get_size()));
+    const auto source_unit = parse_line_program_unit<ElfEndian::be>(line_bytes, 0);
+    REQUIRE(source_unit.has_value());
     // One range per section, each a DW_RLE_start_length after the 12-byte table header.
     CHECK(relocations_of(elf, ".rela.debug_rnglists", symbols) ==
           std::vector<Rela>{{13, ".text", abs16, 0}, {17, ".data", abs16, 0}});
-    // The unit header's abbreviation offset, then DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros.
+    // The source unit's abbreviation offset, then DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros. The listing unit
+    // starts at 41, after the source unit's strings, and has only an abbreviation offset and DW_AT_stmt_list.
+    using Addend = decltype(Rela::addend);
     CHECK(relocations_of(elf, ".rela.debug_info", symbols) ==
           std::vector<Rela>{{8, debugAbbrevSection, abs32, 0},
                             {13, debugLineSection, abs32, 0},
                             {17, debugRnglistsSection, abs32, sizeof(PackedRangeListHeader<ElfEndian::be>)},
-                            {21, debugMacroSection, abs32, 0}});
+                            {21, debugMacroSection, abs32, 0},
+                            {49, debugAbbrevSection, abs32, 0},
+                            {54, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
     // The macro unit's debug_line_offset follows its version and flags.
     CHECK(relocations_of(elf, ".rela.debug_macro", symbols) == std::vector<Rela>{{3, debugLineSection, abs32, 0}});
 
     // Ensure that the listing rows are assigned section-relative offsets.
     const auto input = to_input_elf(*result.elf());
-    const auto rows = std::visit([](const auto &file) { return read_listing_rows(*file); }, input);
-    REQUIRE(rows.has_value());
-    CHECK(*rows == std::vector<LineRow>{{2, text, 0, 3},
-                                        {3, text, 3, 3},
-                                        {4, text, 3, 6},
-                                        {5, text, 6, 9},
-                                        {7, data_section, 0, 2},
-                                        {8, data_section, 2, 4}});
-    const auto mappings = std::visit([](const auto &file) { return read_line_mappings(*file); }, input);
-    REQUIRE(mappings.has_value());
-    const auto word = std::ranges::find(*mappings, 8u, &LineMapping::source_line);
-    REQUIRE(word != mappings->end());
-    CHECK(word->section == data_section);
-    CHECK(word->address == 2);
+    const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
+    REQUIRE(tables.has_value());
+    const auto &listing_name = result.listings.at(ListingKind::Assembler).file;
+    REQUIRE(tables->count(listing_name) == 1);
+    const auto rows = tables->find(listing_name)->second.ranges();
+    CHECK(std::vector<LineRange>(rows.begin(), rows.end()) == std::vector<LineRange>{{2, text, 0, 3},
+                                                                                     {3, text, 3, 3},
+                                                                                     {4, text, 3, 6},
+                                                                                     {5, text, 6, 9},
+                                                                                     {7, data_section, 0, 2},
+                                                                                     {8, data_section, 2, 4}});
+    REQUIRE(tables->count(debugLineSourceFile) == 1);
+    const auto words = tables->find(debugLineSourceFile)->second.find_line(8);
+    REQUIRE(!words.empty());
+    CHECK((*words.begin()).section == data_section);
+    CHECK((*words.begin()).start == 2);
   }
   // RISC-V shares the writer. Validate that the output type is respected.
   SECTION("RISC-V") {

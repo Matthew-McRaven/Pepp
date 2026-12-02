@@ -17,11 +17,21 @@
 
 
 #pragma once
+#include <algorithm>
 #include <cstddef>
+#include <expected>
+#include <map>
+#include <optional>
 #include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 #include "../../integers.h"
+#include "core/formats/byte_cursor.hpp"
+#include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -39,46 +49,6 @@ template <ElfEndian E> struct PackedCompileUnitHeader {
 };
 #pragma pack(pop)
 static_assert(sizeof(PackedCompileUnitHeader<ElfEndian::le>) == 12);
-
-// One attribute specification of an abbreviation, per Section 7.5.4.
-// Serialized as a LEB128 pair, so this struct does not appear in the specification.
-struct AttributeSpecification {
-  AttributeNames name;
-  AttributeForms form;
-};
-
-// One abbreviation declaration, per Section 7.5.3.
-// Serialized as a LEB128 pair, so this struct does not appear in the specification.
-struct Abbreviation {
-  u64 code;
-  Tags tag;
-  ChildrenDetermination children;
-  bits::span<const AttributeSpecification> attributes;
-};
-
-// Appends an abbreviations table, ending in a 0 code, and returns its offset in `out`.
-// DW_FORM_implicit_const is not supported, since its specification carries a third part.
-// Per: Section 7.5.3 and 4.
-inline size_t write_abbreviations(AStorage &out, bits::span<const Abbreviation> abbreviations) {
-  const auto ret = out.size();
-  for (const auto &[code, tag, children, attributes] : abbreviations) {
-    // Section 7.5.2: code 0 is reserved for null entries.
-    if (code == 0) throw std::logic_error("write_abbreviations: abbreviation code 0 is reserved");
-    out.append_uleb(code);
-    out.append_uleb(bits::to_underlying(tag));
-    out.append(bits::to_underlying(children));
-    for (const auto &[name, form] : attributes) {
-      if (form == AttributeForms::DW_FORM_implicit_const)
-        throw std::logic_error("write_abbreviations: DW_FORM_implicit_const is not supported");
-      out.append_uleb(bits::to_underlying(name));
-      out.append_uleb(bits::to_underlying(form));
-    }
-    out.append_uleb(0);
-    out.append_uleb(0);
-  }
-  out.append_uleb(0);
-  return ret;
-}
 
 // Streams one compilation unit into .debug_info: the header on construction, entries as they are written, and
 // unit_length when finished. Nothing else may be appended to `out` until finish() returns.
@@ -105,6 +75,36 @@ private:
   AStorage &_out;
   u8 _address_size;
   size_t _unit;
+};
+
+// A decoded compilation unit entry (Section 3.1.1). Strings point into .debug_info.
+struct CompileUnitEntry {
+  Tags tag;
+  std::vector<std::pair<AttributeNames, FormValue>> attributes;
+  // Returns null if the abbreviation does not declare name.
+  const FormValue *find(AttributeNames name) const {
+    for (const auto &[key, value] : attributes)
+      if (key == name) return &value;
+    return nullptr;
+  }
+};
+
+// A forward range over the compilation unit entries of .debug_info, without their children. Each abbreviation table is
+// decoded once.
+// TODO: replace string errors with an error code, as ArchiveError does.
+template <ElfEndian E> class CompileUnitReader : public VarEntryRange<CompileUnitReader<E>> {
+public:
+  using value_type = std::expected<CompileUnitEntry, std::string>;
+  // abbrev must be all of .debug_abbrev, since each unit header holds an offset into it.
+  CompileUnitReader(bits::span<const u8> info, bits::span<const u8> abbrev) noexcept : _info(info), _abbrev(abbrev) {}
+
+  std::optional<value_type> entry_at(size_t offset, size_t &next) const;
+
+private:
+  std::expected<const std::vector<Abbreviation> *, std::string> abbreviations(u32 offset) const;
+  bits::span<const u8> _info, _abbrev;
+  // Keyed by offset in .debug_abbrev.
+  mutable std::map<u32, std::vector<Abbreviation>> _tables;
 };
 
 template <ElfEndian E>
@@ -148,6 +148,59 @@ template <ElfEndian E> size_t CompileUnitWriter<E>::finish() {
   _out.set(_unit + offsetof(PackedCompileUnitHeader<E>, unit_length),
            U32<E>(static_cast<u32>(_out.size() - _unit - length_end)));
   return _unit;
+}
+
+namespace detail {
+// Decode the PackedCompileUnitHeader at offset in info. Returns the header and the unit's size.
+template <ElfEndian E>
+std::expected<std::pair<PackedCompileUnitHeader<E>, size_t>, std::string>
+parse_compile_unit_header(bits::span<const u8> info, size_t offset) {
+  using Packed = PackedCompileUnitHeader<E>;
+  if (offset > info.size()) return std::unexpected("unit offset is past the end of .debug_info");
+  ByteCursor c{info.subspan(offset)};
+  if (const auto header = c.fixed<Packed>(); !c.ok()) return std::unexpected("section too small for a unit header");
+  else if (const auto size = unit_size(header.unit_length, c.data.size()); !size) return std::unexpected(size.error());
+  else if (*size < sizeof(Packed)) return std::unexpected("unit_length is shorter than the unit header");
+  else if (const u16 version = header.version; version != 5)
+    return std::unexpected("unsupported unit version " + std::to_string(version));
+  else if (header.unit_type != bits::to_underlying(UnitTypes::DW_UT_compile))
+    return std::unexpected("unsupported unit type");
+  else return std::pair{header, *size};
+}
+} // namespace detail
+
+template <ElfEndian E>
+auto CompileUnitReader<E>::entry_at(size_t offset, size_t &next) const -> std::optional<value_type> {
+  if (offset >= _info.size()) return std::nullopt;
+  const auto parsed = detail::parse_compile_unit_header<E>(_info, offset);
+  if (!parsed) return std::unexpected(parsed.error());
+  const auto &[header, size] = *parsed;
+  const auto table = abbreviations(header.debug_abbrev_offset);
+  if (!table) return std::unexpected(table.error());
+
+  next = offset + size;
+  // Limit the byte pointer to the sized spanned by the unit, then skip over the header.
+  ByteCursor c{_info.subspan(offset, size).subspan(sizeof(header))};
+  const u64 code = c.uleb();
+  const auto abbreviation = std::ranges::find(**table, code, &Abbreviation::code);
+  if (abbreviation == (*table)->end()) return std::unexpected("no abbreviation declares the entry's code");
+  CompileUnitEntry ret{.tag = abbreviation->tag};
+  for (const auto &[name, form] : abbreviation->attributes) {
+    // read_form cannot decode DW_FORM_addr because it does not know the unit's address_size.
+    if (form == AttributeForms::DW_FORM_addr)
+      ret.attributes.emplace_back(name, FormValue{.number = detail::read_address<E>(c, header.address_size)});
+    else ret.attributes.emplace_back(name, read_form<E>(c, form));
+  }
+  if (!c.ok()) return std::unexpected(c.error);
+  return ret;
+}
+
+template <ElfEndian E>
+std::expected<const std::vector<Abbreviation> *, std::string> CompileUnitReader<E>::abbreviations(u32 offset) const {
+  if (const auto it = _tables.find(offset); it != _tables.end()) return &it->second;
+  auto table = parse_abbreviations(_abbrev, offset);
+  if (!table) return std::unexpected(table.error());
+  return &_tables.emplace(offset, std::move(*table)).first->second;
 }
 
 } // namespace pepp::bts

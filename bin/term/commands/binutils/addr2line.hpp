@@ -22,7 +22,8 @@
 class Addr2LineTask : public Task {
 public:
   struct Options {
-    bool listing_numbers = false;
+    // If non-empty, the file whose line table to search, even if its compile unit has no addresses.
+    std::string listing;
     std::vector<int> addresses;
     std::string elffile;
   };
@@ -41,8 +42,11 @@ void registerAddr2Line(auto &app, task_factory_t &task, detail::SharedFlags &fla
       addr2line->add_flag("-j,--section", opts.section_offsets,
                           "Read offsets relative to the specified section instead of absolute addresses.");*/
   static auto listing_number =
-      addr2line->add_flag("-l,--listing", opts.listing_numbers,
-                          "Use listing line numbers rather than source line numbers when translating addresses.");
+      addr2line
+          ->add_option("-l,--listing", opts.listing,
+                       "Report line numbers from the line table of this file, even if its CU has no "
+                       "addresses. Use this to read a listing's line numbers.")
+          ->option_text("FILE");
   static auto file = addr2line
                          ->add_flag("-e,--exe", opts.elffile,
                                     "Specify the name of the executable for which addresses should be translated.")

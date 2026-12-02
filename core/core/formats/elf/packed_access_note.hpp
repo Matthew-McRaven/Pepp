@@ -17,9 +17,9 @@
 
 #pragma once
 #include <cstddef>
-#include <iterator>
 #include <optional>
 #include "core/formats/elf/packed_elf.hpp"
+#include "core/formats/entry_range.hpp"
 namespace pepp::bts {
 
 // Convenience wrapper to "unpack" note entries for easier access.
@@ -31,8 +31,10 @@ struct NoteEntry {
 };
 
 // Accessor for ELF Note sections .
-template <ElfBits B, ElfEndian E, bool Const> class PackedNoteAccessor {
+template <ElfBits B, ElfEndian E, bool Const>
+class PackedNoteAccessor : public VarEntryRange<PackedNoteAccessor<B, E, Const>> {
 public:
+  using value_type = NoteEntry;
   using Elf = maybe_const_t<Const, PackedElf<B, E>>;
   using Shdr = maybe_const_t<Const, PackedElfShdr<B, E>>;
   using Data = maybe_const_t<Const, std::shared_ptr<AStorage>>;
@@ -43,48 +45,11 @@ public:
   u32 note_count() const noexcept;
   std::optional<NoteEntry> get_note(u32 index) const noexcept;
 
-  // A forward iterator over the notes.
-  class const_iterator {
-  public:
-    using iterator_category = std::forward_iterator_tag;
-    using value_type = NoteEntry;
-    using difference_type = std::ptrdiff_t;
-    using pointer = const NoteEntry *;
-    using reference = const NoteEntry &;
-
-    // The end iterator.
-    const_iterator() = default;
-    reference operator*() const noexcept { return *_note; }
-    pointer operator->() const noexcept { return &*_note; }
-    const_iterator &operator++() noexcept {
-      load(_owner->next_offset(_offset));
-      return *this;
-    }
-    const_iterator operator++(int) noexcept {
-      auto ret = *this;
-      ++*this;
-      return ret;
-    }
-    // Every iterator past the last note equals end().
-    bool operator==(const const_iterator &other) const noexcept {
-      return _note.has_value() == other._note.has_value() && (!_note || _offset == other._offset);
-    }
-
-  private:
-    friend class PackedNoteAccessor;
-    const_iterator(const PackedNoteAccessor *owner, u64 offset) noexcept : _owner(owner) { load(offset); }
-    void load(u64 offset) noexcept {
-      _offset = offset;
-      _note = _owner->note_at(offset);
-    }
-    const PackedNoteAccessor *_owner = nullptr;
-    u64 _offset = 0;
-    std::optional<NoteEntry> _note;
-  };
-  const_iterator begin() const noexcept { return const_iterator(this, 0); }
-  const_iterator end() const noexcept { return const_iterator(); }
-  const_iterator cbegin() const noexcept { return begin(); }
-  const_iterator cend() const noexcept { return end(); }
+  std::optional<NoteEntry> entry_at(size_t offset, size_t &next) const noexcept {
+    auto ret = note_at(offset);
+    if (ret) next = static_cast<size_t>(next_offset(offset));
+    return ret;
+  }
   void add_note(std::string_view name, std::string_view desc, u32 type);
   void add_note(std::span<const char> name, std::span<const char> desc, u32 type);
 

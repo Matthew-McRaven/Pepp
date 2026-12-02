@@ -17,6 +17,8 @@
 
 
 #pragma once
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <variant>
@@ -62,20 +64,19 @@ std::optional<InputSymbolID> undefined_reference(const LinkView<B, E> &link,
   else return id;
 }
 
-// Find a relocation with a particular (offset, type).
+// Find a relocation with a particular (offset, type), other than `at`. Returns reader.end() if there is none.
 template <ElfBits B, ElfEndian E>
-std::optional<u32> find_relocation(const bts::PackedRelocationReader<B, E> &reader, u32 index, RelocationKey key) {
-  const auto matches = [&](u32 it) {
-    const auto rela = reader.get_rela(it);
+typename bts::PackedRelocationReader<B, E>::const_iterator
+find_relocation(const bts::PackedRelocationReader<B, E> &reader,
+                typename bts::PackedRelocationReader<B, E>::const_iterator at, RelocationKey key) {
+  const auto matches = [&](const bts::PackedElfRelA<B, E> &rela) {
     return u64(rela.r_offset) == key.offset && static_cast<u32>(rela.r_type()) == key.type;
   };
-  // Typical a hi/lo pair is emitted sequentially. We are currently in the lo part, searching for the hi.
-  // The best guess is at index-1, but we revert to a linear scan over all relocations.
-  for (u32 it = index; it-- > 0;)
-    if (matches(it)) return it;
-  for (u32 it = index + 1; it < reader.relocation_count(); ++it)
-    if (matches(it)) return it;
-  return std::nullopt;
+  // Typically a hi/lo pair is emitted sequentially. We are currently in the lo part, searching for the hi.
+  // The best guess is just before `at`, so scan backward from there before scanning forward.
+  const auto first = std::make_reverse_iterator(at), last = std::make_reverse_iterator(reader.begin());
+  if (const auto it = std::ranges::find_if(first, last, matches); it != last) return it.base() - 1;
+  return std::ranges::find_if(at + 1, reader.end(), matches);
 }
 
 // Apply relocations to output's copy of the bytes. bytes should be an alias of target's data, just in the output file.
@@ -90,26 +91,26 @@ void apply_relocations(Diagnostics &diagnostics, const LinkView<B, E> &link, Inp
   const auto machine = static_cast<bts::ElfMachineType>(u16(file.header.e_machine));
   const bts::PackedRelocationReader<B, E> reader(file, static_cast<u16>(relocations.index));
   const bts::PackedSymbolReader<B, E> symtab(file, file.section_headers[relocations.index].sh_link);
-  const auto resolve = [&](u32 index) {
-    const auto rela = reader.get_rela(index);
+  const auto resolve = [&](const bts::PackedElfRelA<B, E> &rela) {
     return ResolvedRelocation(rela, relocation_target_address(link, symtab, target.file, u32(rela.r_sym())));
   };
-  const auto undefined = [&](u32 index) {
-    return undefined_reference(link, symtab, target.file, u32(reader.get_rela(index).r_sym()));
+  const auto undefined = [&](const bts::PackedElfRelA<B, E> &rela) {
+    return undefined_reference(link, symtab, target.file, u32(rela.r_sym()));
   };
-  for (u32 it = 0; it < reader.relocation_count(); ++it) {
-    const auto rel = resolve(it);
-    if (const auto symbol = undefined(it)) {
+  for (auto it = reader.begin(); it != reader.end(); ++it) {
+    const auto rela = *it;
+    const auto rel = resolve(rela);
+    if (const auto symbol = undefined(rela)) {
       diagnostics.add({Severity::Error, SymbolCode::Undefined, UndefinedReference{{target, rel.offset}, *symbol}});
       continue;
     }
     std::variant<ResolvedRelocation, PairedRelocation> relocation = rel;
     // Check if rel is the second member of a paired relocation. If so, update the relocation in-place.
     const auto maybe_paired_key = paired_key(machine, address, rel);
-    const auto pair_index = maybe_paired_key ? find_relocation(reader, it, *maybe_paired_key) : std::nullopt;
+    const auto pair = maybe_paired_key ? find_relocation(reader, it, *maybe_paired_key) : reader.end();
     // The first member already reported its undefined symbol.
-    if (pair_index && undefined(*pair_index)) continue;
-    if (pair_index) relocation = PairedRelocation{rel, resolve(*pair_index)};
+    if (pair != reader.end() && undefined(*pair)) continue;
+    if (pair != reader.end()) relocation = PairedRelocation{rel, resolve(*pair)};
     if (const auto code = apply_relocation<B, E>(machine, address, bytes, relocation))
       diagnostics.add({Severity::Error, *code, RelocationSite{target, rel.offset}});
   }

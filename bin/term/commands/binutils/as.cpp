@@ -5,7 +5,7 @@
 #include "core/driver/book_macros.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 
@@ -47,8 +47,8 @@ void AsTask::run() {
   if (_opts.file_sources.size() == 1 && _opts.file_sources[0] != "-") debug_files.source = _opts.file_sources[0];
   if (_opts.listing_enable && _opts.file_listing != "-") debug_files.listing = _opts.file_listing;
   std::visit([&](auto &arch_cfg) { arch_cfg.debug_files = debug_files; }, cfg);
-  const pepp::tc::FormattingConfig fmt_cfg{
-      .listing_config = _opts.listing_config, .source = _opts.format_source_enable, .listing = _opts.listing_enable};
+  pepp::tc::FormattingConfig fmt_cfg{.listing_config = _opts.listing_config, .source = _opts.format_source_enable};
+  if (_opts.listing_enable) fmt_cfg.listings.insert(pepp::tc::ListingKind::Assembler);
 
   // Extract text for all input files...
   std::vector<std::string> sources;
@@ -87,7 +87,7 @@ void AsTask::run() {
 
   auto result = pepp::tc::assemble(cfg, fmt_cfg, std::move(source_contents));
   if (result.formatted_source) write_lines(_opts.file_fmt_source, *result.formatted_source);
-  if (result.unformatted_listing) {
+  if (result.listings.contains(pepp::tc::ListingKind::Assembler)) {
     const auto listing = result.listing();
     if (!listing) {
       write_lines(_opts.file_errs, {"Could not list the program: " + listing.error()}, std::cerr);

@@ -16,6 +16,10 @@
  */
 
 #pragma once
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/listing.hpp"
@@ -44,7 +48,10 @@ std::string format_as_columns(const std::string &col0, const std::string &col1, 
 std::string format_source(const pep::Dialect &dialect, const LinearIR *line);
 std::vector<std::string> format_source(const pep::Dialect &dialect, const IRProgram &program);
 
-// Bytes of object code per listing row. Longer lines continue onto extra rows.
-static constexpr int pep_listing_bytes_per_line = 3;
-inline constexpr ListingStyle pep_listing_style{.address_width = 4, .bytes_per_row = pep_listing_bytes_per_line};
+// Format bytes as a .pepo object file, in uppercase hex pairs separated by spaces and occasional newlines. If
+// terminated, "zz" follows the last byte.
+std::string format_object_code(bits::span<const u8> bytes, u16 bytes_per_line = 16, bool terminated = true);
+
+// Longer lines continue onto extra rows.
+inline constexpr ListingStyle pep_listing_style{.address_width = 4, .address_gap = 2, .bytes_per_row = 3};
 } // namespace pepp::tc

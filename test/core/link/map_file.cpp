@@ -25,7 +25,7 @@
 #include <vector>
 #include <fmt/ranges.h>
 #include "./helpers.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_sections.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/ldscript/parser.hpp"
@@ -50,7 +50,8 @@ TEST_CASE("Link a program with its OS", "[scope:core][scope:core.link][kind:e2e]
 })");
   REQUIRE(diag.count() == 0);
   ExecutableSpec spec;
-  spec.sources.push_back({"program.o", Pep10DriverConfig{}, {.listing = true}, R"(.SECTION ".text","rx"
+  const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
+  spec.sources.push_back({"program.o", Pep10DriverConfig{}, formatting, R"(.SECTION ".text","rx"
 LDBA charIn,d
 STBA charOut,d
 RET

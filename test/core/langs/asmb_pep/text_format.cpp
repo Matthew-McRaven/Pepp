@@ -35,7 +35,8 @@ static auto data = [](std::string str) { return pepp::tc::support::SeekableData{
 // The listing of a Pep/10 `source`, which must assemble without errors.
 std::vector<std::string> listing_of(std::string source) {
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back({"listing.pep", pepp::tc::Pep10DriverConfig{}, {.listing = true}, std::move(source)});
+  const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
+  spec.sources.push_back({"listing.pep", pepp::tc::Pep10DriverConfig{}, formatting, std::move(source)});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -128,22 +129,22 @@ TEST_CASE("Pepp ASM listing formatting",
   SECTION("Comment-only") {
     const auto listing = listing_of(R"(;******* STRO)");
     CHECK(listing.size() == 1);
-    CHECK(listing[0] == "            ;******* STRO");
+    CHECK(listing[0] == "             ;******* STRO");
   }
   SECTION("Monadic and Dyadic Instructions") {
     // Shows that addresses aren't always 0!
     const auto listing = listing_of(R"(this: NOTA ;hi
 ADDA 15,d ;hi)");
     CHECK(listing.size() == 2);
-    CHECK(listing[0] == "0000 1E     this:    NOTA                ;hi");
-    CHECK(listing[1] == "0001 51000F          ADDA    15,d        ;hi");
+    CHECK(listing[0] == "0000  1E     this:    NOTA                ;hi");
+    CHECK(listing[1] == "0001  51000F          ADDA    15,d        ;hi");
   }
   SECTION(".BLOCK") {
     const auto listing = listing_of(R"(execErr:   .BLOCK     7  )");
     CHECK(listing.size() == 3);
-    CHECK(listing[0] == "0000 000000 execErr: .BLOCK  7");
-    CHECK(listing[1] == "     000000");
-    CHECK(listing[2] == "     00");
+    CHECK(listing[0] == "0000  000000 execErr: .BLOCK  7");
+    CHECK(listing[1] == "      000000");
+    CHECK(listing[2] == "      00");
   }
   SECTION(".END") {
     const auto assemble = [](std::string txt) {
@@ -167,7 +168,7 @@ ADDA 15,d ;hi)");
     REQUIRE(with_r.size() == 3);
     const auto listing = listing_of("LDWA 5,i\nRET\n.END ;done");
     REQUIRE(listing.size() == 3);
-    CHECK(listing[2] == "                     .END                ;done");
+    CHECK(listing[2] == "                      .END                ;done");
   }
 }
 
@@ -188,9 +189,9 @@ TEST_CASE("Pepp ASM symbol-only line formatting",
                                                     "end:"};
   CHECK(source == expected_source);
 
-  const auto bare = [](u16 address, const std::string &text) { return fmt::format("{:04X}{:8}{}", address, "", text); };
+  const auto bare = [](u16 address, const std::string &text) { return fmt::format("{:04X}{:9}{}", address, "", text); };
   const std::vector<std::string> expected_listing = {bare(0, expected_source[0]), bare(0, expected_source[1]),
-                                                     "0000 C1000A " + expected_source[2], bare(3, expected_source[3])};
+                                                     "0000  C1000A " + expected_source[2], bare(3, expected_source[3])};
   CHECK(listing_of(txt) == expected_listing);
 }
 
@@ -203,15 +204,30 @@ TEST_CASE("Pepp ASM symbol + value operands", "[scope:core][scope:core.langs][le
                           "end: NOTA";           // 0x0009
   // Expressions format with spaces around the operator, and each row shows the bytes that were generated.
   const auto row = [](u16 address, const char *bytes, const char *source) {
-    return fmt::format("{:04X} {:<6} {}", address, bytes, source);
+    return fmt::format("{:04X}  {:<6} {}", address, bytes, source);
   };
   const std::vector<std::string> expected = {
       row(0x0, "500010", "         ADDA    0xF + 1,i"),
       row(0x3, "240009", "         BR      end"),
-      fmt::format("{:12}{}", "", "val:     .EQUATE 10 + 5"), // Generates no bytes and has no address.
+      fmt::format("{:13}{}", "", "val:     .EQUATE 10 + 5"), // Generates no bytes and has no address.
       row(0x6, "C00010", "         LDWA    val + 1,i"),
       row(0x9, "1E", "end:     NOTA"),
   };
   CHECK(listing_of(txt) == expected);
 }
 
+TEST_CASE("Pepp ASM object code as pepo", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using pepp::tc::format_object_code;
+  const std::vector<u8> short_program{0xC0, 0x00, 0x00, 0xE1, 0x00, 0x00};
+  std::vector<u8> seventeen(17);
+  for (size_t it = 0; it < seventeen.size(); ++it) seventeen[it] = static_cast<u8>(it);
+  const auto sixteen = bits::span<const u8>(seventeen).first(16);
+
+  CHECK(format_object_code(short_program) == "C0 00 00 E1 00 00 zz");
+  CHECK(format_object_code(seventeen) == "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n10 zz");
+  // zz starts a new line when the last line is full.
+  CHECK(format_object_code(sixteen) == "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\nzz");
+  CHECK(format_object_code(short_program, 16, false) == "C0 00 00 E1 00 00");
+  CHECK(format_object_code({}) == "zz");
+  CHECK(format_object_code({}, 16, false).empty());
+}

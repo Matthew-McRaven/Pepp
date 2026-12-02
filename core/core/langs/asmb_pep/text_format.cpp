@@ -17,6 +17,8 @@
 
 #include "core/langs/asmb_pep/text_format.hpp"
 #include <fmt/format.h>
+#include <algorithm>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include "core/compile/ir_linear/attr_comment.hpp"
@@ -33,6 +35,19 @@
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/ranges.h"
+
+std::string pepp::tc::format_object_code(bits::span<const u8> bytes, u16 bytes_per_line, bool terminated) {
+  const bits::SeparatorRule rules[] = {{.skipFirst = true, .separator = '\n', .modulus = bytes_per_line},
+                                       {.skipFirst = false, .separator = ' ', .modulus = 1}};
+  // Each byte takes two digits and a separator. bytesToAsciiHex writes a separator only while room remains.
+  const size_t with_separators = 3 * bytes.size();
+  // If terminated, need space for " zz" at the end. Otherwise, avoid writing a trailing separator.
+  const size_t size = terminated ? with_separators + 2 : (bytes.empty() ? 0 : with_separators - 1);
+  std::string ret(size, '\0');
+  const auto end = bits::bytesToAsciiHex(bits::span<char>(ret.data(), ret.size()), bytes, rules);
+  if (terminated) ret.replace(end, 2, "zz");
+  return ret;
+}
 
 std::string pepp::tc::format_as_columns(const std::string &col0, const std::string &col1, const std::string &col2,
                                         const std::string &col3) {

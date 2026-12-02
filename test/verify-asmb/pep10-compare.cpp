@@ -21,7 +21,7 @@
 #include <memory>
 #include <optional>
 #include "compare-shared.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "pep10-shared.hpp"
 #include "toolchain/pas/ast/generic/attr_sec.hpp"
 #include "toolchain/pas/operations/generic/combine.hpp"

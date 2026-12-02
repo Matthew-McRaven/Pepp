@@ -20,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "core/compile/source/location.hpp"
 #include "core/langs/asmb/ir_program.hpp"
@@ -62,6 +63,7 @@ private:
 struct MacroComments {
   std::function<std::string(const std::string &, const std::string &, const std::string &, const std::string &)> columns;
   char comment_leader;
+  std::string_view argument_separator;
 };
 // Replace each macro instantiation with its lines, and drop macro definitions. An instantiation's symbol is declared on
 // a line of its own before them.

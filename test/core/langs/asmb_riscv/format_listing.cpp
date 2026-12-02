@@ -20,6 +20,7 @@
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/macro/macro_registry.hpp"
+#include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
@@ -46,9 +47,11 @@ std::vector<std::string> listing_of(const std::string &source,
   const auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
   REQUIRE(diag.count() == 0);
   const auto format = [](const pepp::tc::LinearIR &line) { return pepp::tc::riscv_format_source(&line); };
-  const auto layout = pepp::tc::layout_listing(lines, addresses, pepp::tc::riscv_listing_bytes_per_line, format);
-  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, &layout.rows);
-  auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), layout.text, pepp::tc::riscv_listing_style);
+  const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
+                                               "listing", lines, addresses, format);
+  const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
+  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, listings);
+  auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), layout);
   REQUIRE(listing.has_value());
   return *listing;
 }

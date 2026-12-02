@@ -38,8 +38,9 @@ struct RISCVMnemonicAttribute : public AAttribute {
 // I want it stored in a side table
 struct RISCVAddress {
   using Type = u32;
-  RISCVAddress(u32 address, u32 size) : address(address), size(size) {}
+  RISCVAddress(u32 address, u32 size, u16 section) : address(address), size(size), section(section) {}
   u32 address = 0, size = 0;
+  u16 section = 0;
 };
 
 } // namespace pepp::tc

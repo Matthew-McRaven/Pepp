@@ -103,6 +103,7 @@ template <typename OutputIt> OutputIt byteToEscaped(u8 value, OutputIt out) {
 struct SeparatorRule {
   bool skipFirst;
   char separator;
+  // A rule with modulus 0 never applies.
   u16 modulus;
 };
 

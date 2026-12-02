@@ -1,0 +1,97 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+#include <array>
+#include <ranges>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "core/formats/elf/enums_sections.hpp"
+#include "core/formats/elf/packed_access_relocations.hpp"
+#include "core/formats/elf/packed_access_symbol.hpp"
+#include "core/formats/elf/packed_elf.hpp"
+#include "core/formats/elf/packed_ops.hpp"
+#include "core/integers.h"
+
+namespace pepp::tc {
+
+static inline const auto debugAbbrevSection = ".debug_abbrev";
+static inline const auto debugInfoSection = ".debug_info";
+static inline const auto debugLineSection = ".debug_line";
+static inline const auto debugMacroSection = ".debug_macro";
+static inline const auto debugRnglistsSection = ".debug_rnglists";
+// The sections write_debug_info fills. sections_to_elf reserves them before .symtab, so each gets a section symbol for
+// relocations to target.
+static inline const std::array<const char *, 5> debugSections{debugAbbrevSection, debugInfoSection, debugLineSection,
+                                                               debugRnglistsSection, debugMacroSection};
+// The producer named by DW_AT_producer.
+static inline const auto debugProducer = "Pepp";
+
+namespace detail {
+// An address or offset at `offset` in a DWARF section, relocated against the STT_SECTION symbol of `section`.
+struct SectionRelocation {
+  size_t offset;
+  u16 section;
+  u64 addend;
+};
+
+// A unit written into a DWARF section, with the relocations of its fields.
+struct WrittenUnit {
+  size_t offset;
+  std::vector<SectionRelocation> relocations;
+};
+
+// Returns the index of a section in debugSections. Throws if sections_to_elf did not reserve it.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+u16 reserved_section(const pepp::bts::PackedGrowableElfFile<B, E> &elf, const char *name) {
+  if (const auto index = pepp::bts::find_named_section(elf, name); index != 0) return index;
+  throw std::logic_error(std::string("sections_to_elf did not reserve ") + name);
+}
+
+// Writes .rela<name of target>, relocating each entry against its requested section's symbol.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 rel_target_shndx, std::string_view name,
+                               u32 type, const std::vector<SectionRelocation> &relocations) {
+  using namespace pepp::bts;
+  if (relocations.empty()) return;
+  u16 symtab = 0;
+  for (u16 it = 1; it < elf.section_headers.size() && symtab == 0; ++it)
+    if (elf.section_headers[it].sh_type == bits::to_underlying(SectionTypes::SHT_SYMTAB)) symtab = it;
+  if (symtab == 0) throw std::logic_error("write_section_relocations: no .symtab to relocate against");
+  // Collect the symbols before adding a section, since the reader holds references into the section headers.
+  std::vector<u32> section_symbol(elf.section_headers.size(), 0);
+  {
+    PackedSymbolReader<B, E> reader(elf, symtab);
+    const auto symbols = reader | std::views::drop(1);
+    for (auto it = symbols.begin(); it != symbols.end(); ++it)
+      if (const auto symbol = *it; symbol.st_type() == SymbolType::STT_SECTION)
+        section_symbol.at(symbol.st_shndx) = static_cast<u32>(it.index());
+  }
+  const auto rela = add_named_rela(elf, ".rela" + std::string(name), symtab, rel_target_shndx);
+  elf.section_headers[rela].sh_flags = bits::to_underlying(pepp::bts::SectionFlags::SHF_INFO_LINK);
+  elf.section_headers[rela].sh_addralign = sizeof(word<B>);
+  PackedRelocationWriter<B, E> writer(elf, rela);
+  for (const auto &[offset, section, addend] : relocations) {
+    const u32 symbol = section_symbol.at(section);
+    if (symbol == 0) throw std::logic_error("write_section_relocations: section has no STT_SECTION symbol");
+    writer.add_rela(offset, type, symbol, static_cast<sword<B>>(addend));
+  }
+}
+} // namespace detail
+} // namespace pepp::tc

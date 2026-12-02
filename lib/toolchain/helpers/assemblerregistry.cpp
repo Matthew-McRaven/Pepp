@@ -1,12 +1,17 @@
 #include "assemblerregistry.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
 #include "settings/settings.hpp"
 #include "toolchain/helpers/asmb.hpp"
 #include "toolchain/pas/ast/generic/attr_keeepalive.hpp"
 #include "toolchain/pas/operations/pepp/string.hpp"
 
-struct PepAssembler : public pepp::BuiltinRegistry::Assembler {
-  PepAssembler(const pepp::BuiltinRegistry *registry, pepp::Architecture arch) : _registry(registry), _arch(arch) {}
-  std::any operator()(const std::string &os, const std::string &user) override {
+struct PepToolchain : public pepp::BuiltinRegistry::Toolchain {
+  PepToolchain(const pepp::BuiltinRegistry *registry, pepp::Architecture arch) : _registry(registry), _arch(arch) {}
+  std::any build_os(const pepp::Figure &os) override { return os.default_fragment_text(); }
+  std::any build_user(const std::any &built_os, const pepp::Figure &, const pepp::Fragment &source) override {
+    const auto &os = std::any_cast<const std::string &>(built_os);
+    const auto user = source.contents();
     QSharedPointer<macro::Registry> macros;
     if (_arch == pepp::Architecture::PEP10) macros = helpers::cs6e_macros(_registry);
     else if (_arch == pepp::Architecture::PEP9) macros = helpers::cs5e_macros(_registry);
@@ -121,14 +126,14 @@ std::shared_ptr<pepp::BuiltinRegistry> helpers::builtins_registry(bool use_app_s
 
 std::shared_ptr<pepp::BuiltinRegistry> helpers::registry_with_assemblers(bool use_app_settings, QString directory) {
   auto registry = builtins_registry(use_app_settings, directory);
-  registry->add_assembler(pepp::Architecture::PEP10,
-                          std::make_unique<PepAssembler>(&*registry, pepp::Architecture::PEP10));
+  registry->add_toolchain(pepp::Architecture::PEP10,
+                          std::make_unique<PepToolchain>(&*registry, pepp::Architecture::PEP10));
   registry->add_formatter(pepp::Architecture::PEP10, "peph", std::make_unique<Pep10HFormatter>());
   registry->add_formatter(pepp::Architecture::PEP10, "pepb", std::make_unique<Pep10BFormatter>());
   registry->add_formatter(pepp::Architecture::PEP10, "pepl", std::make_unique<Pep10LFormatter>());
   registry->add_formatter(pepp::Architecture::PEP10, "pepo", std::make_unique<Pep10OFormatter>());
-  registry->add_assembler(pepp::Architecture::PEP9,
-                          std::make_unique<PepAssembler>(&*registry, pepp::Architecture::PEP9));
+  registry->add_toolchain(pepp::Architecture::PEP9,
+                          std::make_unique<PepToolchain>(&*registry, pepp::Architecture::PEP9));
   registry->add_formatter(pepp::Architecture::PEP9, "peph", std::make_unique<Pep9HFormatter>());
   registry->add_formatter(pepp::Architecture::PEP9, "pepb", std::make_unique<Pep9BFormatter>());
   registry->add_formatter(pepp::Architecture::PEP9, "pepl", std::make_unique<Pep9LFormatter>());

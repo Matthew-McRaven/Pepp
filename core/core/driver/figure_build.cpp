@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/driver/figure_build.hpp"
+#include "core/driver/book_macros.hpp"
+#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/ldscript/parser.hpp"
+#include "core/link/link_config.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
+
+pepp::tc::LinkedPep10OS pepp::tc::link_pep10_os(const Figure &os, const Book &book) {
+  if (!os.has_fragment("ld")) return {};
+  DiagnosticTable diagnostics;
+  auto script = ldscript::parse(diagnostics, os.find_fragment("ld")->contents());
+  if (diagnostics.count() != 0) return {};
+
+  auto book_macros = std::make_shared<MacroRegistry>();
+  add_book_macros(book, pepp::Architecture::PEP10, *book_macros);
+  // The OS inserts its own definitions, so it gets a child of the book's registry.
+  auto macros = std::make_shared<MacroRegistry>(book_macros);
+  ExecutableSpec spec;
+  const Pep10DriverConfig config{.macros = macros};
+  spec.sources.push_back({os.name_full(), config, {}, os.find_fragment("pep")->contents()});
+  spec.link.inputs.push_back({link::LinkInput::Script{std::move(script)}});
+  return {std::make_shared<ExecutableResult>(assemble_and_link(std::move(spec))), macros};
+}
+
+pepp::tc::ExecutableResult pepp::tc::link_pep10_user(std::string name, std::string source, const LinkedPep10OS &os) {
+  // A fresh registry per program, so that one program's .MACRO cannot leak into the next.
+  const Pep10DriverConfig config{.macros = std::make_shared<MacroRegistry>(os.macros)};
+  const FormattingConfig formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
+  ExecutableSpec spec;
+  spec.sources.push_back({std::move(name), config, formatting, std::move(source)});
+  spec.link.inputs.push_back({link::LinkInput::Script{link::pep10_user_script()}});
+  // Like -R, take the OS's symbols without its sections.
+  spec.link.inputs.push_back({os.executable->open(), true});
+  return assemble_and_link(std::move(spec));
+}

@@ -20,12 +20,14 @@
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 #include "../../integers.h"
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/math/bitmanip/leb128.hpp"
 namespace pepp::bts {
@@ -258,13 +260,9 @@ std::expected<LineProgramUnit, std::string> parse_line_program_unit(bits::span<c
   ByteCursor c{section.subspan(offset)};
   const auto packed = c.fixed<Packed>();
   if (!c.ok()) return std::unexpected("section too small for a line program header");
-  // Section 7.2.2 reserves 0xfffffff0 through 0xffffffff. Section 7.4 item 1 uses 0xffffffff to introduce a 64-bit
-  // length.
-  const u32 unit_length = packed.unit_length;
-  if (unit_length == 0xffffffff) return std::unexpected("64-bit DWARF is not supported");
-  else if (unit_length >= 0xfffffff0) return std::unexpected("reserved unit_length value");
-  const size_t unit_end = line_unit_length_end + unit_length;
-  if (unit_end > c.data.size()) return std::unexpected("unit_length extends past the end of the section");
+  const auto size = detail::unit_size(packed.unit_length, c.data.size());
+  if (!size) return std::unexpected(size.error());
+  const size_t unit_end = *size;
   if (const u16 version = packed.version; version != LineProgramHeader::version())
     return std::unexpected("unsupported line program version " + std::to_string(version));
   const size_t program_start = line_header_length_end + packed.header_length;
@@ -298,5 +296,25 @@ std::expected<LineProgramUnit, std::string> parse_line_program_unit(bits::span<c
   ret.next_unit = offset + unit_end;
   return ret;
 }
+
+// A forward range over the line program units of .debug_line.
+// TODO: replace string errors with an error code, as ArchiveError does.
+template <ElfEndian E> class LineProgramUnitReader : public VarEntryRange<LineProgramUnitReader<E>> {
+public:
+  using value_type = std::expected<LineProgramUnit, std::string>;
+  // line_str is only needed for DW_FORM_line_strp paths.
+  LineProgramUnitReader(bits::span<const u8> line, bits::span<const u8> line_str = {}) noexcept
+      : _line(line), _line_str(line_str) {}
+
+  std::optional<value_type> entry_at(size_t offset, size_t &next) const {
+    if (offset >= _line.size()) return std::nullopt;
+    auto ret = parse_line_program_unit<E>(_line, offset, _line_str);
+    if (ret) next = ret->next_unit;
+    return ret;
+  }
+
+private:
+  bits::span<const u8> _line, _line_str;
+};
 
 } // namespace pepp::bts

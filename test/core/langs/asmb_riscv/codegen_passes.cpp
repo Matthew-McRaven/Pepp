@@ -27,6 +27,7 @@
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb/macros.hpp"
@@ -87,12 +88,12 @@ TEST_CASE("RISCV ASM code generator",
     auto &sections = result.grouped_ir;
     auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
-    // An empty name keeps its default.
-    const pepp::tc::DebugLineFiles files{.source = "prog.s", .listing = "", .directory = "/work"};
+    const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
     const auto no_text = [](const pepp::tc::LinearIR &) { return std::string(); };
-    const auto layout = pepp::tc::layout_listing(results, addresses, pepp::tc::riscv_listing_bytes_per_line, no_text);
-    auto elf_result =
-        pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, &layout.rows);
+    const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
+                                                 "listing", results, addresses, no_text);
+    const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
+    auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, listings);
     REQUIRE(diag.count() == 0);
     const auto bytes = pepp::tc::elf_bytes(elf_result);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
@@ -111,19 +112,18 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(source->header.files[0].path == "prog.s");
     CHECK(source->header.directories == std::vector<std::string>{"/work"});
     std::vector<std::pair<u64, u64>> rows;
-    const auto ran = pepp::bts::run_line_program<pepp::bts::ElfEndian::le>(
-        *source, [&](const auto &row, auto) { rows.emplace_back(row.address, row.end_sequence ? 0 : row.line); });
-    REQUIRE(ran.has_value());
+    for (const auto &row : pepp::bts::LineProgramReader<pepp::bts::ElfEndian::le>(*source)) {
+      REQUIRE(row.has_value());
+      rows.emplace_back(row->address, row->end_sequence ? 0 : row->line);
+    }
     // The sequence ends after the second instruction.
     CHECK(rows == std::vector<std::pair<u64, u64>>{{0, 1}, {4, 2}, {8, 0}});
 
-    CHECK(source->next_unit == encoded.size());
-
-    const auto listing_encoded = bytes_of(pepp::tc::debugListingLineSection);
-    const auto listing = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(listing_encoded, 0);
+    // The listing unit follows the source unit in the same section.
+    const auto listing = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, source->next_unit);
     REQUIRE(listing.has_value());
-    CHECK(listing->header.files[0].path == pepp::tc::debugLineListingFile);
-    CHECK(listing->next_unit == listing_encoded.size());
+    CHECK(listing->header.files[0].path == "listing");
+    CHECK(listing->next_unit == encoded.size());
 
     // The compile unit is named after the source unit's file
     const auto *info = elf.sections[pepp::tc::debugInfoSection];
@@ -133,13 +133,21 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(info_bytes.find("/work") != std::string_view::npos);
 
     const auto input = pepp::tc::to_input_elf(elf_result);
-    const auto mappings = std::visit([](const auto &file) { return pepp::tc::read_line_mappings(*file); }, input);
-    REQUIRE(mappings.has_value());
-    REQUIRE(mappings->size() == 2);
-    CHECK((*mappings)[0].source_line == 1);
-    CHECK((*mappings)[0].listing_line != 0);
-    CHECK((*mappings)[1].source_line == 2);
-    CHECK((*mappings)[1].listing_line > (*mappings)[0].listing_line);
+    const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
+    REQUIRE(tables.has_value());
+    REQUIRE(tables->count("prog.s") == 1);
+    const auto source_ranges = tables->find("prog.s")->second.ranges();
+    REQUIRE(source_ranges.size() == 2);
+    CHECK(source_ranges[0].line == 1);
+    CHECK(source_ranges[1].line == 2);
+    // Each instruction's listing line follows the one before.
+    REQUIRE(tables->count("listing") == 1);
+    const auto &listing_table = tables->find("listing")->second;
+    const auto *first = listing_table.find_address(source_ranges[0].section, source_ranges[0].start);
+    const auto *second = listing_table.find_address(source_ranges[1].section, source_ranges[1].start);
+    REQUIRE(first != nullptr);
+    REQUIRE(second != nullptr);
+    CHECK(second->line > first->line);
   }
 }
 

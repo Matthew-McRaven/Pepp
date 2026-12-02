@@ -17,17 +17,20 @@
 #include "readelf.hpp"
 #include <algorithm>
 #include <charconv>
+#include <fmt/format.h>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
+#include "core/formats/dwarf/line_program.hpp"
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_access_note.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/debug_line.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -163,10 +166,10 @@ bool print_one_symbol_table(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
   std::cout << fmt::format("\nSymbol table '{}' contains {} {}:\n", pepp::bts::section_name(elf, index), count,
                            count == 1 ? "entry" : "entries");
   std::cout << "   Num:    Value  Size Type    Bind   Vis      Ndx Name\n";
-  for (u32 it = 0; it < count; ++it) {
-    const auto symbol = reader.get_symbol(it);
-    const auto name = reader.get_symbol_name(it);
-    std::cout << fmt::format("{:>6}: {:08x} {:>5} {:<7} {:<6} {:<7} {:>4} {}\n", it, u64(symbol.st_value),
+  for (auto it = reader.begin(); it != reader.end(); ++it) {
+    const auto symbol = *it;
+    const auto name = reader.get_symbol_name(symbol);
+    std::cout << fmt::format("{:>6}: {:08x} {:>5} {:<7} {:<6} {:<7} {:>4} {}\n", it.index(), u64(symbol.st_value),
                              u64(symbol.st_size), pepp::bts::to_string(symbol.st_type()),
                              pepp::bts::to_string(symbol.st_bind()), pepp::bts::to_string(symbol.st_visibility()),
                              pepp::bts::section_index_string(symbol.st_shndx),
@@ -252,7 +255,7 @@ bool print_relocation_prefix(const pepp::bts::PackedElf<B, E> &elf, const pepp::
 
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void print_rel(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
-               pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRel<B, E> &entry) {
+               pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRelA<B, E> &entry) {
   print_relocation_prefix(elf, symbols, machine, entry);
   std::cout << "\n";
 }
@@ -299,10 +302,9 @@ bool print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 ind
                            u64(header.sh_offset), count, count == 1 ? "entry" : "entries");
   std::cout << (rela ? " Offset     Info    Type            Sym.Value  Sym. Name + Addend\n"
                      : " Offset     Info    Type            Sym.Value  Sym. Name\n");
-  // REL and RELA entries differ in size, so each must be read as its own kind.
-  for (u32 it = 0; it < count; ++it)
-    if (rela) print_rela(elf, symbols, machine, relocations.get_rela(it));
-    else print_rel(elf, symbols, machine, relocations.get_rel(it));
+  for (const auto &entry : relocations)
+    if (rela) print_rela(elf, symbols, machine, entry);
+    else print_rel(elf, symbols, machine, entry);
   return true;
 }
 
@@ -328,35 +330,47 @@ namespace {
 // section offsets, so a Section column follows.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
-  const auto units = pepp::tc::read_line_table(elf);
-  if (!units) {
-    std::cerr << "Failed to read line table: " << units.error() << std::endl;
+  const pepp::bts::ElfLineSection line(elf);
+  const auto units = line.units();
+  if (units.begin() == units.end()) return true;
+  const auto fail = [](const std::string &why) {
+    std::cerr << "Failed to read line table: " << why << std::endl;
     return false;
-  } else if (units->empty()) return true;
+  };
   const auto absolute = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   std::cout << "Contents of the .debug_line section:\n";
-  for (const auto &unit : *units) {
+  for (const auto &unit : units) {
+    if (!unit) return fail(unit.error());
+    const auto &files = unit->header.files;
     const auto file = [&](u64 index) -> std::string_view {
-      return index < unit.files.size() ? std::string_view(unit.files[index]) : "<unknown>";
+      return index < files.size() ? std::string_view(files[index].path) : "<unknown>";
     };
-    const bool sections = std::ranges::any_of(unit.rows, [&](const auto &row) { return row.section != absolute; });
+    const pepp::bts::LineProgramReader<E> rows(*unit);
+    // Read every row before printing, so that a malformed program prints no rows and the columns fit every row.
+    bool sections = false;
     // Fit the longest name instead of padding to GNU's 32 characters.
     size_t name_width = std::string_view("File name").size();
-    for (const auto &row : unit.rows) name_width = std::max(name_width, file(row.file).size());
-    const auto print = [&](std::string_view name, std::string_view line, std::string_view address,
+    for (auto it = rows.begin(); it != rows.end(); ++it) {
+      if (!*it) return fail(it->error());
+      sections |= line.section_of(*unit, it.address_operand()) != absolute;
+      name_width = std::max(name_width, file((*it)->file).size());
+    }
+    const auto print = [&](std::string_view name, std::string_view line_number, std::string_view address,
                            std::string_view stmt, std::string_view section) {
-      auto text = fmt::format("{:<{}}  {:>11}{:>20}{:>8}", name, name_width, line, address, stmt);
+      auto text = fmt::format("{:<{}}  {:>11}{:>20}{:>8}", name, name_width, line_number, address, stmt);
       if (sections) text += fmt::format("  {}", section);
       while (!text.empty() && text.back() == ' ') text.pop_back();
       std::cout << text << "\n";
     };
     std::cout << fmt::format("\nCU: {}:\n", file(0));
     print("File name", "Line number", "Starting address", "Stmt", "Section");
-    for (const auto &row : unit.rows) {
+    for (auto it = rows.begin(); it != rows.end(); ++it) {
+      const auto &row = **it;
+      const auto index = line.section_of(*unit, it.address_operand());
       const auto address = fmt::format("{:#x}", row.address);
-      const auto line = row.end_sequence ? std::string("-") : std::to_string(row.line);
-      const auto section = row.section == absolute ? std::string_view() : pepp::bts::section_name(elf, row.section);
-      print(file(row.file), line, address, row.is_stmt && !row.end_sequence ? "x" : "", section);
+      const auto line_number = row.end_sequence ? std::string("-") : std::to_string(row.line);
+      const auto section = index == absolute ? std::string_view() : pepp::bts::section_name(elf, index);
+      print(file(row.file), line_number, address, row.is_stmt && !row.end_sequence ? "x" : "", section);
     }
   }
   return true;

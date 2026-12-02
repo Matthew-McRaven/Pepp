@@ -27,7 +27,7 @@
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug_sections.hpp"
 #include "spdlog/spdlog.h"
 
 namespace {
@@ -219,7 +219,7 @@ pepp::tc::ElfResult build(ElfMachineType machine, const Program &prog,
     // Shares the assembler's object code rather than copying it.
     else elf->section_data[index] = std::make_shared<BlockStorage::BlockStorageSlice>(object_code.section_slices[it]);
   }
-  // write_debug_line fills these later, but their section symbols must exist before .symtab is written.
+  // write_debug_info fills these later, but their section symbols must exist before .symtab is written.
   for (const auto *name : pepp::tc::debugSections) {
     const auto index = add_named_section(*elf, name, SectionTypes::SHT_PROGBITS);
     elf->section_headers[index].sh_addralign = 1;

@@ -113,7 +113,7 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
       const bool enable_comments = comments && (!individual_disable || individual_disable->value);
       if (enable_comments) {
         const auto comment = macro->typed_attribute<Comment>();
-        const auto args = fmt::format("{}", fmt::join(macro->arguments, ", "));
+        const auto args = fmt::format("{}", fmt::join(macro->arguments, comments->argument_separator));
         auto start = comments->columns(leader, macro->macro->name, args, comment ? leader + comment->value : "");
         expansion.emplace_back(std::make_shared<CommentLine>(Comment{start.substr(1)}));
       }

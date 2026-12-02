@@ -18,6 +18,7 @@
 
 #pragma once
 #include <algorithm>
+#include <ranges>
 #include <string_view>
 #include <utility>
 #include "core/formats/elf/packed_access_symbol.hpp"
@@ -65,10 +66,10 @@ void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &l
     if (index == 0 || link.files[id] != Liveness::Live) continue;
     const PackedSymbolReader<B, E> symtab(link.group.file(file), index);
     const u32 first_global = std::min<u32>(link.group.file(file).section_headers[index].sh_info, symtab.symbol_count());
-    for (u32 it = 1; it < first_global; ++it) {
-      const auto name = symtab.get_symbol_name(it);
+    for (const auto symbol : symtab | std::views::take(first_global) | std::views::drop(1)) {
+      const auto name = symtab.get_symbol_name(symbol);
       // The output sections' symbols replace input section symbols.
-      if (const auto symbol = symtab.get_symbol(it); symbol.st_type() != SymbolType::STT_SECTION)
+      if (symbol.st_type() != SymbolType::STT_SECTION)
         copy(symbol, {name.data(), name.size()}, input_symbol_definition(link, file, symbol));
     }
   }

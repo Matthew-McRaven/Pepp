@@ -194,9 +194,7 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     CHECK(writer.symbol_count() == 7);
     writer.arrange_local_symbols();
     // Size field holds desired order.
-    for (u32 it = 0; it < writer.symbol_count(); ++it) {
-      CHECK(it == writer.get_symbol(it).st_size);
-    }
+    for (auto it = writer.begin(); it != writer.end(); ++it) CHECK(it.index() == u64((*it).st_size));
     CHECK(writer.find_symbol(u32{0x2000}) != 0);
     CHECK(writer.find_symbol(u32{0x2001}) == 0);
     CHECK(writer.find_symbol("echo") != 0);

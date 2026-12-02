@@ -30,19 +30,10 @@
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/leb128.hpp"
-#include "flat/flat_map.hpp"
+#include "core/math/bitmanip/span.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc {
-
-// Create a lookup data structure that converts IR pointers back to their listing line number.
-using IR2ListingLinePair = std::pair<const LinearIR *, u32>;
-struct IR2ListingLineComparator {
-  bool operator()(const IR2ListingLinePair &lhs, const IR2ListingLinePair &rhs) const { return lhs.first < rhs.first; }
-  bool operator()(LinearIR *const lhs, LinearIR *const rhs) const { return lhs < rhs; }
-  bool operator()(const LinearIR *const lhs, const LinearIR *const rhs) const { return lhs < rhs; }
-};
-using IR2ListingLineMap = fc::flat_map<std::vector<IR2ListingLinePair>, IR2ListingLineComparator>;
 
 // File names for .debug_line's source and listing units, and the directory they are relative to.
 // Replaces the default when a non-empty string.
