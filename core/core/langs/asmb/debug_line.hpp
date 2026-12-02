@@ -61,7 +61,7 @@ std::vector<pepp::bts::LineRange> source_line_rows(const std::vector<std::pair<S
         ret.push_back({.line = number,
                        .section = desc.section_index,
                        .start = it->second.address,
-                       .end = (u32)(it->second.address + it->second.size)});
+                       .end = u64(it->second.address) + it->second.size});
     }
   }
   return ret;
