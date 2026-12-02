@@ -523,12 +523,12 @@ TEST_CASE("Listings are dervied from ELF", "[scope:core][scope:core.langs][kind:
     REQUIRE(ret.has_value());
     return *ret;
   };
-  CHECK(listing() == std::vector<std::string>{"0000 C00001 ", "0003 01     "});
+  CHECK(listing() == std::vector<std::string>{"0000  C00001 ", "0003  01     "});
 
   SECTION("Object code comes from section data") {
     auto text = data_of(".text");
     text->get(0, text->size())[1] = 0xAB;
-    CHECK(listing() == std::vector<std::string>{"0000 C0AB01 ", "0003 01     "});
+    CHECK(listing() == std::vector<std::string>{"0000  C0AB01 ", "0003  01     "});
   }
 }
 

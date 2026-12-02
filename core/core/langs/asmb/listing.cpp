@@ -49,21 +49,22 @@ std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E>
 std::vector<std::string> source_rows(pepp::tc::ListingStyle style, std::optional<u64> start, bits::span<const u8> bytes,
                                      std::string_view source) {
   const int address_width = style.address_width, object_width = 2 * style.bytes_per_row;
+  const std::string gap(style.address_gap, ' ');
   std::vector<char> hex(object_width);
   const auto hex_of = [&](bits::span<const u8> chunk) {
     return std::string(hex.data(), bits::bytesToAsciiHex(hex, chunk, {}));
   };
   std::vector<std::string> ret;
   if (!start) {
-    ret.emplace_back(fmt::format("{:<{}} {:<{}} {}", "", address_width, "", object_width, source));
+    ret.emplace_back(fmt::format("{:<{}}{}{:<{}} {}", "", address_width, gap, "", object_width, source));
     return ret;
   }
   const auto first = bytes.first(std::min<size_t>(style.bytes_per_row, bytes.size()));
   const auto address = fmt::format("{:0{}X}", *start, address_width);
-  ret.emplace_back(fmt::format("{:<{}} {:<{}} {}", address, address_width, hex_of(first), object_width, source));
+  ret.emplace_back(fmt::format("{:<{}}{}{:<{}} {}", address, address_width, gap, hex_of(first), object_width, source));
   for (auto rest = bytes.subspan(first.size()); !rest.empty();) {
     const auto chunk = rest.first(std::min<size_t>(style.bytes_per_row, rest.size()));
-    ret.emplace_back(fmt::format("{:<{}} {}", "", address_width, hex_of(chunk)));
+    ret.emplace_back(fmt::format("{:<{}}{}{}", "", address_width, gap, hex_of(chunk)));
     rest = rest.subspan(chunk.size());
   }
   return ret;

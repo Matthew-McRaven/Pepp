@@ -46,5 +46,5 @@ std::string riscv_format_source(const LinearIR *line);
 std::vector<std::string> riscv_format_source(const IRProgram &program);
 
 // Directives that generate more bytes continue onto extra rows.
-inline constexpr ListingStyle riscv_listing_style{.address_width = 8, .bytes_per_row = 4};
+inline constexpr ListingStyle riscv_listing_style{.address_width = 8, .address_gap = 1, .bytes_per_row = 4};
 } // namespace pepp::tc

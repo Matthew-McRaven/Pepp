@@ -43,6 +43,8 @@ enum class ListingKind : u8 {
 
 struct ListingStyle {
   u8 address_width;
+  // Spaces between the address and object code columns.
+  u8 address_gap;
   u32 bytes_per_row;
 };
 

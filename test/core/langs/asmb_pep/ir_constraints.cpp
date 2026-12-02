@@ -105,6 +105,6 @@ TEST_CASE("Pep/10 codegen errors still produce a listing", "[scope:core][scope:c
   // The bad value is zeroed and later lines keep their addresses.
   REQUIRE(listing.size() >= 3);
   CHECK(listing[0].starts_with("0000 "));
-  CHECK(listing[1].starts_with("0003 00 "));
-  CHECK(listing[2].starts_with("0004 01 "));
+  CHECK(listing[1].starts_with("0003  00 "));
+  CHECK(listing[2].starts_with("0004  01 "));
 }
