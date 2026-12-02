@@ -1,7 +1,7 @@
          .SECTION "stack", "rwz"
 bmRAM:   .BLOCK  2
 ;
-         .SECTION "text", "wx"
+         .SECTION "text", "rx"
 ;
 ;******* Trap Handler
 ;While bare metal mode is not supposed to have a trap handler,
