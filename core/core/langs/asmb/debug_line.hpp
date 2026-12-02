@@ -16,7 +16,6 @@
  */
 
 #pragma once
-#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,9 +31,8 @@
 
 namespace pepp::tc {
 
-// Default file names of the source and listing line program units, which share .debug_line.
+// The file name of the source unit when DebugLineFiles::source is empty.
 static inline const auto debugLineSourceFile = "source";
-static inline const auto debugLineListingFile = "listing";
 
 // Return the file name of a given listing type. files.listing is used for assembler listing if non-empty and other
 // kinds replace the extension on that file. If files.listing is empty, the source file's extension is replaced instead.
@@ -107,13 +105,6 @@ LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 addr
   ret.source = write_unit(source_name, detail::source_line_rows(prog, addrs));
   for (const auto &listing : listings) ret.listings.push_back(write_unit(listing.file, listing.rows));
   return ret;
-}
-
-// Returns the line table of each unit in elf, keyed by file name.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::multimap<std::string, pepp::bts::LineTable>, std::string>
-read_line_tables(const pepp::bts::PackedElf<B, E> &elf) {
-  return pepp::bts::read_line_tables(pepp::bts::ElfLineSection(elf));
 }
 
 } // namespace pepp::tc

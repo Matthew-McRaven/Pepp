@@ -147,7 +147,7 @@ Assembled assemble(const char *source, Options options = {}) {
   REQUIRE(diag.count() == 0);
 
   ret.listing =
-      layout_listing(ListingKind::Assembler, pep_listing_style, debugLineListingFile, ret.code, ret.addresses, no_text);
+      layout_listing(ListingKind::Assembler, pep_listing_style, "listing", ret.code, ret.addresses, no_text);
   const auto listings = options.listing ? bits::span<const Listing>(&ret.listing, 1) : bits::span<const Listing>();
   ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
                         ElfMachineType::EM_PEP10, listings);
@@ -199,10 +199,10 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     const auto listing_unit =
         pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, source_unit->next_unit);
     REQUIRE(listing_unit.has_value());
-    CHECK(listing_unit->header.files[0].path == pepp::tc::debugLineListingFile);
+    CHECK(listing_unit->header.files[0].path == "listing");
     CHECK(listing_unit->next_unit == encoded.size());
     const auto input = pepp::tc::to_input_elf(a.elf);
-    const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
+    const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
     REQUIRE(tables->size() == 2);
     // Each sequence is relocated against its section, so no range is absolute.
@@ -445,7 +445,7 @@ x:       .WORD   5
   const auto listing = result.listing(0);
   REQUIRE(listing.has_value());
   const auto input = result.open();
-  const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
+  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
   REQUIRE(tables.has_value());
   // Find the listing line at the address of source line 6.
   REQUIRE(tables->count(pepp::tc::debugLineSourceFile) == 1);

@@ -17,10 +17,8 @@
 
 #pragma once
 #include <array>
-#include <expected>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -160,22 +158,6 @@ void write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
     relocate(debugMacroSection, offset_relocation, macro.relocations);
   };
   std::visit(f, elf);
-}
-
-// Returns the DW_AT_name of every compile unit with code addresses. Per Section 2.17, those units have
-// DW_AT_low_pc or DW_AT_ranges.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::expected<std::set<std::string>, std::string> files_with_addresses(const pepp::bts::PackedElf<B, E> &elf) {
-  using enum pepp::bts::AttributeNames;
-  const auto info = pepp::bts::section_bytes(elf, pepp::bts::find_named_section(elf, debugInfoSection));
-  const auto abbrev = pepp::bts::section_bytes(elf, pepp::bts::find_named_section(elf, debugAbbrevSection));
-  std::set<std::string> ret;
-  for (const auto &unit : pepp::bts::CompileUnitReader<E>(info, abbrev)) {
-    if (!unit) return std::unexpected(unit.error());
-    const auto *name = unit->find(DW_AT_name);
-    if (name && (unit->find(DW_AT_low_pc) || unit->find(DW_AT_ranges))) ret.emplace(name->string);
-  }
-  return ret;
 }
 
 } // namespace pepp::tc

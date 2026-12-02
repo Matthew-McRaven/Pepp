@@ -91,7 +91,7 @@ TEST_CASE("RISCV ASM code generator",
     const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
     const auto no_text = [](const pepp::tc::LinearIR &) { return std::string(); };
     const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
-                                                 pepp::tc::debugLineListingFile, results, addresses, no_text);
+                                                 "listing", results, addresses, no_text);
     const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
     auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, listings);
     REQUIRE(diag.count() == 0);
@@ -122,7 +122,7 @@ TEST_CASE("RISCV ASM code generator",
     // The listing unit follows the source unit in the same section.
     const auto listing = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, source->next_unit);
     REQUIRE(listing.has_value());
-    CHECK(listing->header.files[0].path == pepp::tc::debugLineListingFile);
+    CHECK(listing->header.files[0].path == "listing");
     CHECK(listing->next_unit == encoded.size());
 
     // The compile unit is named after the source unit's file
@@ -133,7 +133,7 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(info_bytes.find("/work") != std::string_view::npos);
 
     const auto input = pepp::tc::to_input_elf(elf_result);
-    const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, input);
+    const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
     REQUIRE(tables->count("prog.s") == 1);
     const auto source_ranges = tables->find("prog.s")->second.ranges();
@@ -141,8 +141,8 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(source_ranges[0].line == 1);
     CHECK(source_ranges[1].line == 2);
     // Each instruction's listing line follows the one before.
-    REQUIRE(tables->count(pepp::tc::debugLineListingFile) == 1);
-    const auto &listing_table = tables->find(pepp::tc::debugLineListingFile)->second;
+    REQUIRE(tables->count("listing") == 1);
+    const auto &listing_table = tables->find("listing")->second;
     const auto *first = listing_table.find_address(source_ranges[0].section, source_ranges[0].start);
     const auto *second = listing_table.find_address(source_ranges[1].section, source_ranges[1].start);
     REQUIRE(first != nullptr);

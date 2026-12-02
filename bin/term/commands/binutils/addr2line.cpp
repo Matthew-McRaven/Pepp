@@ -15,7 +15,6 @@
  */
 
 #include "addr2line.hpp"
-#include <algorithm>
 #include <fmt/format.h>
 #include <iostream>
 #include <optional>
@@ -24,7 +23,6 @@
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/debug_info.hpp"
 
 Addr2LineTask::Addr2LineTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
 
@@ -35,7 +33,7 @@ void Addr2LineTask::run() {
     std::cerr << "Failed to open elf file: " << _opts.elffile << std::endl;
     return emit finished(1);
   }
-  const auto tables = std::visit([](const auto &file) { return pepp::tc::read_line_tables(*file); }, *elf);
+  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, *elf);
   if (!tables) {
     std::cerr << "Failed to read line tables: " << tables.error() << std::endl;
     return emit finished(1);
@@ -50,7 +48,7 @@ void Addr2LineTask::run() {
     for (auto it = first; it != last; ++it) searched.push_back(&it->second);
   } else {
     // Skip tables whose compile unit has no addresses, so that a listing does not shadow its source.
-    const auto files = std::visit([](const auto &file) { return pepp::tc::files_with_addresses(*file); }, *elf);
+    const auto files = std::visit([](const auto &file) { return pepp::bts::files_with_addresses(*file); }, *elf);
     if (files)
       for (const auto &[name, table] : *tables)
         if (files->contains(name)) searched.push_back(&table);
@@ -59,20 +57,22 @@ void Addr2LineTask::run() {
       for (const auto &[name, table] : *tables) searched.push_back(&table);
   }
 
-  // An ET_REL's addresses are actually section offsets. Only report the first matching address.
-  for (const auto address : _opts.addresses) {
-    const auto at = static_cast<u64>(address);
-    std::optional<u32> line;
+  // A linked file's ranges are absolute. An ET_REL's are offsets in the section that relocates their sequence, so try
+  // every section. Only report the first matching range.
+  const auto section_count = std::visit([](const auto &file) { return file->section_headers.size(); }, *elf);
+  const auto find = [&](u64 address) -> const pepp::bts::LineRange * {
     for (const auto *table : searched) {
-      const auto ranges = table->ranges();
-      const auto range = std::ranges::find_if(ranges, [at](const auto &in) { return in.start <= at && at < in.end; });
-      if (range != ranges.end()) {
-        line = range->line;
-        break;
-      }
+      if (const auto *range = table->find_address(bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS), address))
+        return range;
+      for (u16 section = 1; section < section_count; ++section)
+        if (const auto *range = table->find_address(section, address)) return range;
     }
-    if (!line) std::cout << fmt::format("{:04x} => ??", address) << std::endl;
-    else std::cout << fmt::format("{:04x} => {}", address, *line) << std::endl;
+    return nullptr;
+  };
+  for (const auto address : _opts.addresses) {
+    if (const auto *range = find(static_cast<u64>(address)))
+      std::cout << fmt::format("{:04x} => {}", address, range->line) << std::endl;
+    else std::cout << fmt::format("{:04x} => ??", address) << std::endl;
   }
 
   return emit finished(0);

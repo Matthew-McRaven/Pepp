@@ -20,15 +20,21 @@
 #include <cstddef>
 #include <expected>
 #include <map>
+#include <optional>
 #include <ranges>
+#include <set>
 #include <string>
 #include <vector>
 #include "../../integers.h"
+#include "core/formats/dwarf/info.hpp"
 #include "core/formats/dwarf/line_program.hpp"
+#include "core/formats/elf/packed_access_relocations.hpp"
+#include "core/formats/elf/packed_elf.hpp"
+#include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
 namespace pepp::bts {
 
-// Extract a line number program from a named section of an ELF file.
+// A line number program section of an ELF file, with the relocations targeting its DW_LNE_set_address operands.
 template <ElfBits B, ElfEndian E> class ElfLineSection {
 public:
   // name selects a line program section other than .debug_line.
@@ -79,8 +85,8 @@ private:
   std::vector<size_t> _by_line;
 };
 
-// Returns the line table of each unit, keyed by its primary file. Units sharing a file name (e.g., two objects assembled
-// from stdin, then linked) keep separate tables, in section order.
+// Returns the line table of each unit, keyed by its primary file. Units sharing a file name (e.g., two objects
+// assembled from stdin, then linked) keep separate tables, in section order.
 template <ElfBits B, ElfEndian E>
 std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tables(const ElfLineSection<B, E> &line) {
   std::multimap<std::string, LineTable> ret;
@@ -98,6 +104,28 @@ std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tabl
     }
     const auto &files = (*unit)->header.files;
     ret.emplace(files.empty() ? std::string() : files.front().path, LineTable(std::move(ranges)));
+  }
+  return ret;
+}
+
+// Returns the line table of each unit in elf's .debug_line.
+template <ElfBits B, ElfEndian E>
+std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tables(const PackedElf<B, E> &elf) {
+  return read_line_tables(ElfLineSection(elf));
+}
+
+// Returns the DW_AT_name of every compile unit with code addresses. Per Section 2.17, those units have DW_AT_low_pc or
+// DW_AT_ranges.
+template <ElfBits B, ElfEndian E>
+std::expected<std::set<std::string>, std::string> files_with_addresses(const PackedElf<B, E> &elf) {
+  using enum AttributeNames;
+  const auto info = section_bytes(elf, find_named_section(elf, ".debug_info"));
+  const auto abbrev = section_bytes(elf, find_named_section(elf, ".debug_abbrev"));
+  std::set<std::string> ret;
+  for (const auto &unit : CompileUnitReader<E>(info, abbrev)) {
+    if (!unit) return std::unexpected(unit.error());
+    const auto *name = unit->find(DW_AT_name);
+    if (name && (unit->find(DW_AT_low_pc) || unit->find(DW_AT_ranges))) ret.emplace(name->string);
   }
   return ret;
 }

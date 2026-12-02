@@ -34,7 +34,6 @@ namespace pepp::tc {
 static inline const auto debugAbbrevSection = ".debug_abbrev";
 static inline const auto debugInfoSection = ".debug_info";
 static inline const auto debugLineSection = ".debug_line";
-static inline const auto debugLineStrSection = ".debug_line_str";
 static inline const auto debugMacroSection = ".debug_macro";
 static inline const auto debugRnglistsSection = ".debug_rnglists";
 // The sections write_debug_info fills. sections_to_elf reserves them before .symtab, so each gets a section symbol for
