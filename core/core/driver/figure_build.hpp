@@ -16,10 +16,12 @@
  */
 
 #pragma once
+#include <expected>
 #include <memory>
 #include <string>
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/driver/executable.hpp"
+#include "core/langs/ldscript/ir.hpp"
 
 namespace pepp {
 class Book;
@@ -34,10 +36,15 @@ struct LinkedPep10OS {
   std::shared_ptr<const MacroRegistry> macros;
 };
 
-// Assemble os and link it with its "ld" fragment. Its macros extend book's. Returns a null executable if os has no
-// linker script, or the script does not parse. Otherwise check executable->ok().
+// Assemble os with an assembler listing and link it with its "ld" fragment. Its macros extend book's. Returns a null
+// executable if os has no linker script, or the script does not parse. Otherwise check executable->ok().
 LinkedPep10OS link_pep10_os(const Figure &os, const Book &book);
+// Assemble source with an assembler listing and link it with script. Its macros extend book's.
+LinkedPep10OS link_pep10_os(std::string name, std::string source, ldscript::Script script, const Book &book);
 // Assemble a user program with assembler, hex and binary listings, and link it at address 0 against os, which supplies
 // symbols and macros.
 ExecutableResult link_pep10_user(std::string name, std::string source, const LinkedPep10OS &os);
+// Format the loadable bytes of program as a .pepo file, starting from address 0. If terminated, "zz" follows the last
+// byte. Must be ok(). Returns an error if a segment ends past the 16-bit address space.
+std::expected<std::string, std::string> pep10_object_code(const ExecutableResult &program, bool terminated);
 } // namespace pepp::tc

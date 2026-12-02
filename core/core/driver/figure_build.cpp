@@ -16,8 +16,11 @@
  */
 
 #include "core/driver/figure_build.hpp"
+#include <variant>
 #include "core/driver/book_macros.hpp"
+#include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/link_config.hpp"
 #include "core/resources/figures/figure.hpp"
@@ -28,14 +31,19 @@ pepp::tc::LinkedPep10OS pepp::tc::link_pep10_os(const Figure &os, const Book &bo
   DiagnosticTable diagnostics;
   auto script = ldscript::parse(diagnostics, os.find_fragment("ld")->contents());
   if (diagnostics.count() != 0) return {};
+  return link_pep10_os(os.name_full(), os.find_fragment("pep")->contents(), std::move(script), book);
+}
 
+pepp::tc::LinkedPep10OS pepp::tc::link_pep10_os(std::string name, std::string source, ldscript::Script script,
+                                                const Book &book) {
   auto book_macros = std::make_shared<MacroRegistry>();
   add_book_macros(book, pepp::Architecture::PEP10, *book_macros);
   // The OS inserts its own definitions, so it gets a child of the book's registry.
   auto macros = std::make_shared<MacroRegistry>(book_macros);
   ExecutableSpec spec;
   const Pep10DriverConfig config{.macros = macros};
-  spec.sources.push_back({os.name_full(), config, {}, os.find_fragment("pep")->contents()});
+  const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
+  spec.sources.push_back({std::move(name), config, formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{std::move(script)}});
   return {std::make_shared<ExecutableResult>(assemble_and_link(std::move(spec))), macros};
 }
@@ -50,4 +58,11 @@ pepp::tc::ExecutableResult pepp::tc::link_pep10_user(std::string name, std::stri
   // Like -R, take the OS's symbols without its sections.
   spec.link.inputs.push_back({os.executable->open(), true});
   return assemble_and_link(std::move(spec));
+}
+
+std::expected<std::string, std::string> pepp::tc::pep10_object_code(const ExecutableResult &program,
+                                                                           bool terminated) {
+  const auto bytes = std::visit([](const auto &file) { return bts::flatten_segments(*file, 0x10000); }, program.open());
+  if (!bytes) return std::unexpected(bytes.error());
+  return format_object_code(*bytes, 16, terminated);
 }

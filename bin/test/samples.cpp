@@ -68,8 +68,6 @@ TEST_CASE("Terminal sample applications", "[term][cli]") {
                                "asm",
                                "-s",
                                "in.pep",
-                               "--elf",
-                               "in.elf",
                            });
           wait_return(term, 0);
         }
@@ -77,12 +75,12 @@ TEST_CASE("Terminal sample applications", "[term][cli]") {
           QProcess term;
           term.setWorkingDirectory(dir.path());
           if (in_txt)
-            term.start(path, {"run", "-s", "in.elf", "-o", "out.txt", "-i", "in.txt"});
+            term.start(path, {"run", "-s", "in.pepo", "-o", "out.txt", "-i", "in.txt"});
           else
             term.start(path, {
                                  "run",
                                  "-s",
-                                 "in.elf",
+                                 "in.pepo",
                                  "-o",
                                  "out.txt",
                              });

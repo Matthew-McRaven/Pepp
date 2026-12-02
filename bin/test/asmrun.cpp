@@ -46,14 +46,14 @@ TEST_CASE("Terminal, asmrun", "[term][cli]") {
     }
   }
 
-  SECTION("Bare Metal, elf") {
+  SECTION("Bare Metal, custom OS") {
     QTemporaryDir dir;
 
     // Get OS, user sources
     {
       QProcess term;
       term.setWorkingDirectory(dir.path());
-      term.start(path, {"get", "--ch", "os", "--fig", "pep10baremetal", "--type", "pep"});
+      term.start(path, {"get", "--ch", "os", "--fig", "nubm", "--type", "pep"});
       wait_return(term, 0);
       auto in_os = QFile(dir.filePath("os.pep"));
       REQUIRE(in_os.open(QIODevice::WriteOnly));
@@ -73,7 +73,7 @@ TEST_CASE("Terminal, asmrun", "[term][cli]") {
       term.start(path, {"asm",
                         "-s"
                         "in.pep",
-                        "--os", "os.pep", "-o", "out.pepo", "--elf", "out.elf"});
+                        "--os", "os.pep", "-o", "out.pepo"});
       wait_return(term, 0);
     }
 
@@ -81,7 +81,7 @@ TEST_CASE("Terminal, asmrun", "[term][cli]") {
     {
       QProcess term;
       term.setWorkingDirectory(dir.path());
-      term.start(path, {"run", "-s", "out.elf"});
+      term.start(path, {"run", "--bm", "-s", "out.pepo"});
       wait_return(term, 0);
       CHECK(out(term) == "Cannot use system calls in bare metal mode\n");
     }
