@@ -19,6 +19,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include "core/architectures.hpp"
 #include "core/compile/macro/macro_registry.hpp"
@@ -60,4 +61,6 @@ ExecutableResult link_pep10_user(std::string name, std::string source, const Lin
 // Format the loadable bytes of program as a .pepo file, starting from address 0. If terminated, "zz" follows the last
 // byte. Must be ok(). Returns an error if a segment ends past the 16-bit address space.
 std::expected<std::string, std::string> pep10_object_code(const ExecutableResult &program, bool terminated);
+// Wrap the bytes of a .pepo file in a Pep/10 ET_REL whose only section is a read/write/execute .text.
+bts::AnyInputElf pep10_object_elf(std::span<const u8> bytes);
 } // namespace pepp::tc

@@ -17,7 +17,9 @@
 
 #include "core/driver/figure_build.hpp"
 #include <variant>
+#include "core/compile/ir_linear/attr_section.hpp"
 #include "core/driver/book_macros.hpp"
+#include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -103,4 +105,19 @@ std::expected<std::string, std::string> pepp::tc::pep10_object_code(const Execut
   const auto bytes = std::visit([](const auto &file) { return bts::flatten_segments(*file, 0x10000); }, program.open());
   if (!bytes) return std::unexpected(bytes.error());
   return format_object_code(*bytes, 16, terminated);
+}
+
+pepp::bts::AnyInputElf pepp::tc::pep10_object_elf(std::span<const u8> bytes) {
+  using namespace bts;
+  using namespace bits;
+  using enum pepp::bts::SectionFlags;
+  PackedGrowableElfFile<ElfBits::b32, ElfEndian::be> elf(ElfFileType::ET_REL, ElfMachineType::EM_PEP10,
+                                                         ElfABI::ELFOSABI_NONE);
+  ensure_section_header_table(elf);
+  const auto text = add_named_section(elf, ".text", SectionTypes::SHT_PROGBITS);
+  // Matches the flags the assembler gives an implicit .text.
+  elf.section_headers[text].sh_flags = (u64)(SHF_ALLOC | SHF_WRITE | SHF_EXECINSTR);
+  elf.section_headers[text].sh_addralign = 1;
+  elf.section_data[text]->append(bytes);
+  return to_input_elf(elf);
 }
