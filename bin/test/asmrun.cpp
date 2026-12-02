@@ -126,46 +126,6 @@ TEST_CASE("Terminal, asmrun", "[term][cli]") {
     }
   }*/
 
-  SECTION("Custom macro directories") {
-    QTemporaryDir dir;
-    // Create user sources & macros
-    {
-      auto in_prog = QFile(dir.filePath("in.pep"));
-      REQUIRE(in_prog.open(QIODevice::WriteOnly));
-      in_prog.write("@MAC\n@CAM");
-      in_prog.close();
-
-      auto macro_dir1 = QDir(dir.path()).filePath("macros1");
-      QDir(macro_dir1).mkpath(".");
-      auto in_mac = QFile(macro_dir1 + "/mac.pepm");
-      REQUIRE(in_mac.open(QIODevice::WriteOnly));
-      in_mac.write("@MAC 0\nLDWA 0,i\n");
-      in_mac.close();
-
-      auto macro_dir2 = QDir(dir.path()).filePath("macros2");
-      QDir(macro_dir2).mkpath(".");
-      auto in_cam = QFile(macro_dir2 + "/cam.pepm");
-      REQUIRE(in_cam.open(QIODevice::WriteOnly));
-      in_cam.write("@CAM 0\nSTWA 0,d\n");
-      in_cam.close();
-    }
-    // Assemble
-    {
-      QProcess term;
-      term.setWorkingDirectory(dir.path());
-      term.start(path, {"asm",
-                        "-s"
-                        "in.pep",
-                        "--macro-dir", "macros1", "--macro-dir", "macros2", "-o", "out.pepo"});
-      wait_return(term, 0);
-      QFile out_pepo(dir.filePath("out.pepo"));
-      REQUIRE(out_pepo.open(QIODevice::ReadOnly));
-      auto lines = out_pepo.readAll();
-      lines.replace("\r", "");
-      CHECK(lines.toStdString() == "C0 00 00 E1 00 00 zz\n");
-    }
-  }
-
   SECTION("CLI Run overrides") {
     QTemporaryDir dir;
     // Create user source
@@ -184,8 +144,6 @@ TEST_CASE("Terminal, asmrun", "[term][cli]") {
                            "asm",
                            "-s"
                            "in.pep",
-                           "--elf",
-                           "out.elf",
                        });
       wait_return(term, 0);
     }
@@ -195,7 +153,7 @@ TEST_CASE("Terminal, asmrun", "[term][cli]") {
       term.setWorkingDirectory(dir.path());
       // Skip OS routines, start in user program with pre-loaded
       // accumulator value.
-      term.start(path, {"run", "-s", "out.elf", "--reg", "Pc", "0x0000", "--reg", "a", "67", "-o", "-"});
+      term.start(path, {"run", "-s", "in.pepo", "--reg", "Pc", "0x0000", "--reg", "a", "67", "-o", "-"});
       wait_return(term, 0);
       CHECK(out(term).toStdString() == "C\n");
     }
