@@ -146,6 +146,8 @@ void parseNonGlobal(CmdIterator &it, pepp::debug::types::TypeInfo &info, Command
     // Add stack frame init or deinit ops, since params create/delete a stack frame.
     if (!is_push) packet.ops.emplace_back(StackOp{FrameManagement{Opcodes::REMOVE_FRAME}});
 
+  } else if (cmd == "bp") {
+    return; // Breakpoints produce no stack ops.
   } else {
     qDebug() << "Unhandled debug command:" << it->command;
     return;
