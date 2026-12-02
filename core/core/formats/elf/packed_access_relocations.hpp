@@ -16,14 +16,18 @@
  */
 
 #pragma once
+#include <cstddef>
 #include <map>
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 namespace pepp::bts {
 // Handles both REL and RELA.
 // You just need to know which one you're dealing with and stick to the correct set of functions.
-template <ElfBits B, ElfEndian E, bool Const> class PackedRelocationAccessor {
+template <ElfBits B, ElfEndian E, bool Const>
+class PackedRelocationAccessor : public FixedEntryRange<PackedRelocationAccessor<B, E, Const>> {
 public:
+  using value_type = PackedElfRelA<B, E>;
   using Elf = maybe_const_t<Const, PackedElf<B, E>>;
   using Shdr = maybe_const_t<Const, PackedElfShdr<B, E>>;
   using Data = maybe_const_t<Const, std::shared_ptr<AStorage>>;
@@ -36,6 +40,9 @@ public:
   u32 relocation_count() const noexcept;
   PackedElfRel<B, E> get_rel(u32 index) const noexcept;
   PackedElfRelA<B, E> get_rela(u32 index) const noexcept;
+  size_t entry_count() const noexcept { return relocation_count(); }
+  // Reads an SHT_REL entry with an r_addend of 0, because its addend is stored in the bytes it relocates.
+  PackedElfRelA<B, E> entry_at(size_t index) const noexcept;
 
   void add_rel(PackedElfRel<B, E> &&rel);
   void add_rel(word<B> offset, u32 type, u32 symbol);
@@ -98,6 +105,15 @@ PackedElfRelA<B, E> PackedRelocationAccessor<B, E, Const>::get_rela(u32 index) c
   // relocation_count() depends on sh_size and sh_entsize, which may overrun the actual data size.
   const auto *entry = reloc->template get<PackedElfRelA<B, E>>(index);
   return entry ? *entry : PackedElfRelA<B, E>{};
+}
+
+template <ElfBits B, ElfEndian E, bool Const>
+PackedElfRelA<B, E> PackedRelocationAccessor<B, E, Const>::entry_at(size_t index) const noexcept {
+  if (is_rela()) return get_rela(static_cast<u32>(index));
+  const auto rel = get_rel(static_cast<u32>(index));
+  PackedElfRelA<B, E> ret{};
+  ret.r_offset = rel.r_offset, ret.r_info = rel.r_info;
+  return ret;
 }
 
 template <ElfBits B, ElfEndian E, bool Const>

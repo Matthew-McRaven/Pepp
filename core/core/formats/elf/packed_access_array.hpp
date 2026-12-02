@@ -16,14 +16,18 @@
  */
 
 #pragma once
+#include <cstddef>
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 namespace pepp::bts {
 
 /*
  * Used to access .init_array, .fini_array, etc. These are effectively arrays of function pointers.
  */
-template <ElfBits B, ElfEndian E, bool Const> class PackedArrayAccessor {
+template <ElfBits B, ElfEndian E, bool Const>
+class PackedArrayAccessor : public FixedEntryRange<PackedArrayAccessor<B, E, Const>> {
 public:
+  using value_type = word<B>;
   using Elf = maybe_const_t<Const, PackedElf<B, E>>;
   using Shdr = maybe_const_t<Const, PackedElfShdr<B, E>>;
   using Data = maybe_const_t<Const, std::shared_ptr<AStorage>>;
@@ -32,6 +36,7 @@ public:
 
   u32 entry_count() const noexcept;
   word<B> get_entry(u32 index) const noexcept;
+  word<B> entry_at(size_t index) const noexcept { return get_entry(static_cast<u32>(index)); }
   void add_entry(word<B>);
 
 private:
@@ -57,8 +62,8 @@ template <ElfBits B, ElfEndian E, bool Const> u32 PackedArrayAccessor<B, E, Cons
 
 template <ElfBits B, ElfEndian E, bool Const>
 word<B> PackedArrayAccessor<B, E, Const>::get_entry(u32 index) const noexcept {
-  if (index * sizeof(Word<B, E>) >= data.size()) return 0;
-  return data->template get<Word<B, E>>(index);
+  const auto *entry = data->template get<Word<B, E>>(index);
+  return entry ? word<B>(*entry) : 0;
 }
 
 template <ElfBits B, ElfEndian E, bool Const> void PackedArrayAccessor<B, E, Const>::add_entry(word<B> address) {

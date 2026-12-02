@@ -18,6 +18,7 @@
 #pragma once
 #include <algorithm>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -129,16 +130,18 @@ std::optional<InputSymbols> gather_symbols(Diagnostics &diagnostics, const bts::
       range.first_global = std::max<u32>(shdr.sh_info, 1);
       if (range.first_global > symtab.symbol_count()) return fail(id, BadFirstGlobal, 0);
       // Index 0 is the reserved null symbol.
-      for (u32 it = 1; it < symtab.symbol_count(); ++it) {
-        const auto sym = symtab.get_symbol(it);
+      const auto symbols = symtab | std::views::drop(1);
+      for (auto it = symbols.begin(); it != symbols.end(); ++it) {
+        const auto sym = *it;
+        const u32 index = static_cast<u32>(it.index());
         const bool local = sym.st_bind() == SymbolBinding::STB_LOCAL;
-        if (it < range.first_global) {
-          if (!local) return fail(id, GlobalBeforeFirstGlobal, it);
+        if (index < range.first_global) {
+          if (!local) return fail(id, GlobalBeforeFirstGlobal, index);
           continue;
-        } else if (local) return fail(id, LocalAfterFirstGlobal, it);
+        } else if (local) return fail(id, LocalAfterFirstGlobal, index);
         else if (sym.st_type() == SymbolType::STT_FILE || sym.st_type() == SymbolType::STT_SECTION)
-          return fail(id, LocalOnlyType, it);
-        const auto name = symtab.get_symbol_name(it);
+          return fail(id, LocalOnlyType, index);
+        const auto name = symtab.get_symbol_name(sym);
         ret._names.emplace_back(name.data(), name.size());
         ret._attributes.push_back({.undefined = static_cast<u8>(sym.is_undef()),
                                    .weak = static_cast<u8>(sym.st_bind() == SymbolBinding::STB_WEAK),

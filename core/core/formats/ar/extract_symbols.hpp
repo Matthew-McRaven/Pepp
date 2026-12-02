@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include <ranges>
 #include <string_view>
 #include <vector>
 #include "core/formats/elf/packed_access_headers.hpp"
@@ -33,11 +34,10 @@ template <ElfBits B, ElfEndian E> std::vector<std::string_view> defined_globals(
     // Avoid accessing invalid string table for the symbol table.
     else if (shdr.sh_link >= elf.section_headers.size()) break;
     const PackedSymbolReader<B, E> symtab(elf, sec);
-    for (u32 it = 1; it < symtab.symbol_count(); ++it) {
-      const auto sym = symtab.get_symbol(it);
+    for (const auto sym : symtab | std::views::drop(1)) {
       if (sym.st_bind() == SymbolBinding::STB_LOCAL || sym.is_undef()) continue;
       else if (sym.st_type() == SymbolType::STT_FILE || sym.st_type() == SymbolType::STT_SECTION) continue;
-      const auto name = symtab.get_symbol_name(it);
+      const auto name = symtab.get_symbol_name(sym);
       ret.emplace_back(name.data(), name.size());
     }
     // An object file has at most one SHT_SYMTAB.

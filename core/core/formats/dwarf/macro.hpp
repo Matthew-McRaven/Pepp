@@ -27,7 +27,7 @@
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
-#include "core/formats/dwarf/unit_iterator.hpp"
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -73,20 +73,13 @@ std::expected<MacroUnit, std::string> parse_macro_unit(bits::span<const u8> sect
 
 // A forward range over the macro units of .debug_macro.
 // TODO: replace string errors with an error code, as ArchiveError does.
-template <ElfEndian E> class MacroUnitReader {
+template <ElfEndian E> class MacroUnitReader : public VarEntryRange<MacroUnitReader<E>> {
 public:
   using value_type = std::expected<MacroUnit, std::string>;
   explicit MacroUnitReader(bits::span<const u8> macro) noexcept : _macro(macro) {}
 
-  // After yielding an error, the iterator advances to end().
-  using const_iterator = detail::UnitIterator<MacroUnitReader>;
-  const_iterator begin() const { return const_iterator(this, 0); }
-  const_iterator end() const noexcept { return const_iterator(); }
-  const_iterator cbegin() const { return begin(); }
-  const_iterator cend() const noexcept { return end(); }
-
-  size_t section_size() const noexcept { return _macro.size(); }
-  value_type unit_at(size_t offset, size_t &next) const {
+  std::optional<value_type> entry_at(size_t offset, size_t &next) const {
+    if (offset >= _macro.size()) return std::nullopt;
     auto ret = parse_macro_unit<E>(_macro, offset);
     if (ret) next = ret->next_unit;
     return ret;

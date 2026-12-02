@@ -17,6 +17,7 @@
 
 #pragma once
 #include <array>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -77,10 +78,11 @@ void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 
   // Collect the symbols before adding a section, since the reader holds references into the section headers.
   std::vector<u32> section_symbol(elf.section_headers.size(), 0);
   {
-    PackedSymbolReader<B, E> symbols(elf, symtab);
-    for (u32 it = 1; it < symbols.symbol_count(); ++it)
-      if (const auto symbol = symbols.get_symbol(it); symbol.st_type() == SymbolType::STT_SECTION)
-        section_symbol.at(symbol.st_shndx) = it;
+    PackedSymbolReader<B, E> reader(elf, symtab);
+    const auto symbols = reader | std::views::drop(1);
+    for (auto it = symbols.begin(); it != symbols.end(); ++it)
+      if (const auto symbol = *it; symbol.st_type() == SymbolType::STT_SECTION)
+        section_symbol.at(symbol.st_shndx) = static_cast<u32>(it.index());
   }
   const auto rela = add_named_rela(elf, ".rela" + std::string(name), symtab, rel_target_shndx);
   elf.section_headers[rela].sh_flags = bits::to_underlying(pepp::bts::SectionFlags::SHF_INFO_LINK);

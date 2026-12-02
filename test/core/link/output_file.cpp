@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -78,9 +79,9 @@ template <ElfBits B, ElfEndian E> std::map<std::string, u64> symbol_values(const
   const auto index = find_named_section(elf, ".symtab");
   REQUIRE(index != 0);
   const PackedSymbolReader<B, E> symtab(elf, index);
-  for (u32 it = 1; it < symtab.symbol_count(); ++it) {
-    const auto name = symtab.get_symbol_name(it);
-    if (const auto symbol = symtab.get_symbol(it); symbol.st_type() != SymbolType::STT_SECTION && !name.empty())
+  for (const auto symbol : symtab | std::views::drop(1)) {
+    const auto name = symtab.get_symbol_name(symbol);
+    if (symbol.st_type() != SymbolType::STT_SECTION && !name.empty())
       ret[std::string(name.data(), name.size())] = symbol.st_value;
   }
   return ret;
@@ -137,9 +138,8 @@ TEST_CASE("Executable linker outputs", "[scope:core][scope:core.link][kind:int][
   CHECK(elf.section_headers[index].sh_info == 4);
   const PackedSymbolReader<ElfBits::b32, ElfEndian::le> symtab(elf, index);
   std::vector<Symbol> symbols;
-  for (u32 it = 1; it < symtab.symbol_count(); ++it) {
-    const auto symbol = symtab.get_symbol(it);
-    const auto name = symtab.get_symbol_name(it);
+  for (const auto symbol : symtab | std::views::drop(1)) {
+    const auto name = symtab.get_symbol_name(symbol);
     symbols.emplace_back(std::string_view(name.data(), name.size()), symbol.st_type(), symbol.st_shndx,
                          symbol.st_value);
   }

@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <expected>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -30,7 +31,7 @@
 #include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
-#include "core/formats/dwarf/unit_iterator.hpp"
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -91,21 +92,13 @@ struct CompileUnitEntry {
 // A forward range over the compilation unit entries of .debug_info, without their children. Each abbreviation table is
 // decoded once.
 // TODO: replace string errors with an error code, as ArchiveError does.
-template <ElfEndian E> class CompileUnitReader {
+template <ElfEndian E> class CompileUnitReader : public VarEntryRange<CompileUnitReader<E>> {
 public:
   using value_type = std::expected<CompileUnitEntry, std::string>;
   // abbrev must be all of .debug_abbrev, since each unit header holds an offset into it.
   CompileUnitReader(bits::span<const u8> info, bits::span<const u8> abbrev) noexcept : _info(info), _abbrev(abbrev) {}
 
-  // After yielding an error, the iterator advances to end().
-  using const_iterator = detail::UnitIterator<CompileUnitReader>;
-  const_iterator begin() const { return const_iterator(this, 0); }
-  const_iterator end() const noexcept { return const_iterator(); }
-  const_iterator cbegin() const { return begin(); }
-  const_iterator cend() const noexcept { return end(); }
-
-  size_t section_size() const noexcept { return _info.size(); }
-  value_type unit_at(size_t offset, size_t &next) const;
+  std::optional<value_type> entry_at(size_t offset, size_t &next) const;
 
 private:
   std::expected<const std::vector<Abbreviation> *, std::string> abbreviations(u32 offset) const;
@@ -177,7 +170,8 @@ parse_compile_unit_header(bits::span<const u8> info, size_t offset) {
 } // namespace detail
 
 template <ElfEndian E>
-auto CompileUnitReader<E>::unit_at(size_t offset, size_t &next) const -> value_type {
+auto CompileUnitReader<E>::entry_at(size_t offset, size_t &next) const -> std::optional<value_type> {
+  if (offset >= _info.size()) return std::nullopt;
   const auto parsed = detail::parse_compile_unit_header<E>(_info, offset);
   if (!parsed) return std::unexpected(parsed.error());
   const auto &[header, size] = *parsed;

@@ -16,14 +16,18 @@
  */
 
 #pragma once
+#include <cstddef>
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_access_strings.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_fixup.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 namespace pepp::bts {
 
-template <ElfBits B, ElfEndian E, bool Const> class PackedSymbolAccessor {
+template <ElfBits B, ElfEndian E, bool Const>
+class PackedSymbolAccessor : public FixedEntryRange<PackedSymbolAccessor<B, E, Const>> {
 public:
+  using value_type = PackedElfSymbol<B, E>;
   using Elf = maybe_const_t<Const, PackedElf<B, E>>;
   using Shdr = maybe_const_t<Const, PackedElfShdr<B, E>>;
   using Data = maybe_const_t<Const, std::shared_ptr<AStorage>>;
@@ -33,7 +37,10 @@ public:
   u32 symbol_count() const noexcept;
   PackedElfSymbol<B, E> get_symbol(u32 index) const noexcept;
   PackedElfSymbol<B, E> *get_symbol_ptr(u32 index) const noexcept;
+  size_t entry_count() const noexcept { return symbol_count(); }
+  PackedElfSymbol<B, E> entry_at(size_t index) const noexcept { return get_symbol(static_cast<u32>(index)); }
   bits::span<const char> get_symbol_name(u32 index) const noexcept;
+  bits::span<const char> get_symbol_name(const PackedElfSymbol<B, E> &symbol) const noexcept;
   u32 find_symbol(std::string_view name) const noexcept;
   u32 find_symbol(Word<B, E> value) const noexcept;
 
@@ -252,7 +259,13 @@ PackedElfSymbol<B, E> *PackedSymbolAccessor<B, E, Const>::get_symbol_ptr(u32 ind
 template <ElfBits B, ElfEndian E, bool Const>
 bits::span<const char> PackedSymbolAccessor<B, E, Const>::get_symbol_name(u32 index) const noexcept {
   if (index >= symbol_count()) return {};
-  return strtab.get_string_span(get_symbol(index).st_name);
+  return get_symbol_name(get_symbol(index));
+}
+
+template <ElfBits B, ElfEndian E, bool Const>
+bits::span<const char>
+PackedSymbolAccessor<B, E, Const>::get_symbol_name(const PackedElfSymbol<B, E> &symbol) const noexcept {
+  return strtab.get_string_span(symbol.st_name);
 }
 
 template <ElfBits B, ElfEndian E, bool Const>

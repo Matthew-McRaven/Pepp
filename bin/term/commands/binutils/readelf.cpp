@@ -166,10 +166,10 @@ bool print_one_symbol_table(const pepp::bts::PackedElf<B, E> &elf, u16 index) {
   std::cout << fmt::format("\nSymbol table '{}' contains {} {}:\n", pepp::bts::section_name(elf, index), count,
                            count == 1 ? "entry" : "entries");
   std::cout << "   Num:    Value  Size Type    Bind   Vis      Ndx Name\n";
-  for (u32 it = 0; it < count; ++it) {
-    const auto symbol = reader.get_symbol(it);
-    const auto name = reader.get_symbol_name(it);
-    std::cout << fmt::format("{:>6}: {:08x} {:>5} {:<7} {:<6} {:<7} {:>4} {}\n", it, u64(symbol.st_value),
+  for (auto it = reader.begin(); it != reader.end(); ++it) {
+    const auto symbol = *it;
+    const auto name = reader.get_symbol_name(symbol);
+    std::cout << fmt::format("{:>6}: {:08x} {:>5} {:<7} {:<6} {:<7} {:>4} {}\n", it.index(), u64(symbol.st_value),
                              u64(symbol.st_size), pepp::bts::to_string(symbol.st_type()),
                              pepp::bts::to_string(symbol.st_bind()), pepp::bts::to_string(symbol.st_visibility()),
                              pepp::bts::section_index_string(symbol.st_shndx),
@@ -255,7 +255,7 @@ bool print_relocation_prefix(const pepp::bts::PackedElf<B, E> &elf, const pepp::
 
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void print_rel(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::PackedSymbolReader<B, E> &symbols,
-               pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRel<B, E> &entry) {
+               pepp::bts::ElfMachineType machine, const pepp::bts::PackedElfRelA<B, E> &entry) {
   print_relocation_prefix(elf, symbols, machine, entry);
   std::cout << "\n";
 }
@@ -302,10 +302,9 @@ bool print_one_relocation_section(const pepp::bts::PackedElf<B, E> &elf, u16 ind
                            u64(header.sh_offset), count, count == 1 ? "entry" : "entries");
   std::cout << (rela ? " Offset     Info    Type            Sym.Value  Sym. Name + Addend\n"
                      : " Offset     Info    Type            Sym.Value  Sym. Name\n");
-  // REL and RELA entries differ in size, so each must be read as its own kind.
-  for (u32 it = 0; it < count; ++it)
-    if (rela) print_rela(elf, symbols, machine, relocations.get_rela(it));
-    else print_rel(elf, symbols, machine, relocations.get_rel(it));
+  for (const auto &entry : relocations)
+    if (rela) print_rela(elf, symbols, machine, entry);
+    else print_rel(elf, symbols, machine, entry);
   return true;
 }
 

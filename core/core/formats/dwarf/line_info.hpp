@@ -20,13 +20,14 @@
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 #include "../../integers.h"
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/dwarf/forms.hpp"
-#include "core/formats/dwarf/unit_iterator.hpp"
+#include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/math/bitmanip/leb128.hpp"
 namespace pepp::bts {
@@ -298,22 +299,15 @@ std::expected<LineProgramUnit, std::string> parse_line_program_unit(bits::span<c
 
 // A forward range over the line program units of .debug_line.
 // TODO: replace string errors with an error code, as ArchiveError does.
-template <ElfEndian E> class LineProgramUnitReader {
+template <ElfEndian E> class LineProgramUnitReader : public VarEntryRange<LineProgramUnitReader<E>> {
 public:
   using value_type = std::expected<LineProgramUnit, std::string>;
   // line_str is only needed for DW_FORM_line_strp paths.
   LineProgramUnitReader(bits::span<const u8> line, bits::span<const u8> line_str = {}) noexcept
       : _line(line), _line_str(line_str) {}
 
-  // After yielding an error, the iterator advances to end().
-  using const_iterator = detail::UnitIterator<LineProgramUnitReader>;
-  const_iterator begin() const { return const_iterator(this, 0); }
-  const_iterator end() const noexcept { return const_iterator(); }
-  const_iterator cbegin() const { return begin(); }
-  const_iterator cend() const noexcept { return end(); }
-
-  size_t section_size() const noexcept { return _line.size(); }
-  value_type unit_at(size_t offset, size_t &next) const {
+  std::optional<value_type> entry_at(size_t offset, size_t &next) const {
+    if (offset >= _line.size()) return std::nullopt;
     auto ret = parse_line_program_unit<E>(_line, offset, _line_str);
     if (ret) next = ret->next_unit;
     return ret;
