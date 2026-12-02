@@ -35,6 +35,16 @@ void StaticSymbolModel::setFromElf(ELFIO::elfio *elf) {
       e.value = value;
       e.binding = bindingFromElf(bind);
       e.scope = QString::fromStdString(section->get_name());
+      // A file produced by the new assembler only contains one .symtab. Determine the scope base on the name of the
+      // defining section. SHN_ABS symbols are shown in all scopes.
+      if (section->get_name() == ".symtab") {
+        e.scope.clear();
+        if (section_index != ELFIO::SHN_UNDEF && section_index < ELFIO::SHN_LORESERVE &&
+            section_index < elf->sections.size()) {
+          const auto owner = QString::fromStdString(elf->sections[section_index]->get_name());
+          if (const auto dot = owner.indexOf('.'); dot > 0) e.scope = owner.left(dot) + ".symtab";
+        }
+      }
       //  Find longest key
       _longest = std::max(_longest, e.name.length());
       _entries.append(e);
@@ -138,7 +148,7 @@ bool StaticSymbolFilterModel::filterAcceptsRow(int source_row, const QModelIndex
   auto binding = sm->data(index, StaticSymbolModel::SymbolBindingRole).value<symbol::Binding>();
   if (binding == symbol::Binding::kGlobal) return true;
   auto scope = sm->data(index, StaticSymbolModel::ScopeRole).toString();
-  return scope == _scopeFilter || _scopeFilter.isEmpty();
+  return scope == _scopeFilter || scope.isEmpty() || _scopeFilter.isEmpty();
 }
 
 StaticSymbolReshapeModel::StaticSymbolReshapeModel(QObject *parent) : QAbstractProxyModel(parent) {}
