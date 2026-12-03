@@ -22,7 +22,11 @@
 #include "core/langs/ucode/pep_str.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "core/math/bitmanip/strings.hpp"
+#include "core/resources/figures/book.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
 #include "cpu/formats.hpp"
+#include "help/builtins/figure_wrappers.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"
 #include "sim3/cores/pep/traced_pep10_isa3.hpp"
 #include "sim3/cores/pep/traced_pep9_isa3.hpp"
@@ -33,8 +37,9 @@
 #include "sim3/systems/traced_pep_isa3_system.hpp"
 #include "sim3/trace/buffers/infinite.hpp"
 #include "text/editor/object.hpp"
+#include "settings/settings.hpp"
 #include "toolchain/helpers/asmb.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
+#include "toolchain/macro/declaration.hpp"
 #include "toolchain/link/mmio.hpp"
 #include "toolchain/pas/obj/common.hpp"
 #include "toolchain/pas/operations/pepp/bytes.hpp"
@@ -93,6 +98,42 @@ struct SystemAssembly {
   QSharedPointer<targets::isa::System> system;
 };
 
+QString cs6e_bm(const pepp::BuiltinRegistry *books) {
+  auto book = books->find_book("Computer Systems, 6th Edition");
+  auto os = book->find_figure("os", "pep10baremetal");
+  return QString::fromStdString(os->find_fragment("pep")->contents());
+}
+QString cs6e_os(const pepp::BuiltinRegistry *books) {
+  auto book = books->find_book("Computer Systems, 6th Edition");
+  auto os = book->find_figure("os", "pep10os");
+  return QString::fromStdString(os->find_fragment("pep")->contents());
+}
+
+QString cs5e_os(const pepp::BuiltinRegistry *books) {
+  auto book = books->find_book("Computer Systems, 5th Edition");
+  auto os = book->find_figure("os", "pep9os");
+  return QString::fromStdString(os->find_fragment("pep")->contents());
+}
+
+// Copy the macros of a book into pas's registry.
+QSharedPointer<macro::Registry> book_macros(const pepp::BuiltinRegistry *books, const std::string &name) {
+  auto ret = QSharedPointer<macro::Registry>::create();
+  for (const auto &entry : books->find_book(name)->macros()) {
+    const auto arch = QString::fromStdString(pepp::arch_as_string(entry->arch));
+    auto declaration = QSharedPointer<macro::Declaration>::create(
+        QString::fromStdString(entry->name), entry->argcount, QString::fromStdString(entry->body), arch,
+        QString::fromStdString(entry->family), entry->hidden);
+    ret->registerMacro(macro::types::Core, declaration);
+  }
+  return ret;
+}
+inline QSharedPointer<macro::Registry> cs5e_macros(const pepp::BuiltinRegistry *books) {
+  return book_macros(books, "Computer Systems, 5th Edition");
+}
+inline QSharedPointer<macro::Registry> cs6e_macros(const pepp::BuiltinRegistry *books) {
+  return book_macros(books, "Computer Systems, 6th Edition");
+}
+
 SystemAssembly make_isa_system(project::Environment env, const pepp::BuiltinRegistry *books) {
   using enum pepp::Architecture;
   std::shared_ptr<const pepp::Book> book;
@@ -100,17 +141,13 @@ SystemAssembly make_isa_system(project::Environment env, const pepp::BuiltinRegi
   QString osContents;
   switch (env.arch) {
   case PEP9: {
-    book = helpers::book(5, &*books);
-    auto os = book->find_figure("os", "pep9os");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs5e_macros(&*books);
+    osContents = cs5e_os(books);
+    macroRegistry = nullptr;
     break;
   }
   case PEP10: {
-    book = helpers::book(6, &*books);
-    auto os = book->find_figure("os", "pep10baremetal");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs6e_macros(&*books);
+    osContents = cs6e_bm(books);
+    macroRegistry = cs6e_macros(&*books);
     break;
   }
   default: throw std::logic_error("Unimplemented");
@@ -127,23 +164,6 @@ SystemAssembly make_isa_system(project::Environment env, const pepp::BuiltinRegi
   return ret;
 }
 
-QString cs6e_bm(const pepp::BuiltinRegistry *books) {
-  auto book = helpers::book(6, books);
-  auto os = book->find_figure("os", "pep10baremetal");
-  return QString::fromStdString(os->find_fragment("pep")->contents());
-}
-QString cs6e_os(const pepp::BuiltinRegistry *books) {
-  auto book = helpers::book(6, books);
-  auto os = book->find_figure("os", "pep10os");
-  return QString::fromStdString(os->find_fragment("pep")->contents());
-}
-
-QString cs5e_os(const pepp::BuiltinRegistry *books) {
-  auto book = helpers::book(5, books);
-  auto os = book->find_figure("os", "pep9os");
-  return QString::fromStdString(os->find_fragment("pep")->contents());
-}
-
 // TODO: fix
 SystemAssembly make_asmb_system(project::Environment env, QString os, const pepp::BuiltinRegistry *books) {
   using enum pepp::Architecture;
@@ -152,17 +172,13 @@ SystemAssembly make_asmb_system(project::Environment env, QString os, const pepp
   QString osContents;
   switch (env.arch) {
   case PEP9: {
-    book = helpers::book(5, &*books);
-    auto os = book->find_figure("os", "pep9os");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs5e_macros(&*books);
+    osContents = cs5e_os(books);
+    macroRegistry = nullptr;
     break;
   }
   case PEP10: {
-    book = helpers::book(6, &*books);
-    auto os = book->find_figure("os", "pep10baremetal");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs6e_macros(&*books);
+    osContents = cs6e_bm(books);
+    macroRegistry = cs6e_macros(&*books);
     break;
   }
   default: throw std::logic_error("Unimplemented");
@@ -275,7 +291,8 @@ template <typename CPU, typename ISA> FlagModel *flag_model(targets::isa::System
 
 Pep_ISA::Pep_ISA(project::Environment env, QObject *parent, bool initializeSystem)
     : QObject(parent), _env(env), _tb(QSharedPointer<sim::trace2::InfiniteBuffer>::create()), _memory(nullptr),
-      _registers(nullptr), _flags(nullptr), _books(helpers::builtins_registry(true)) {
+      _registers(nullptr), _flags(nullptr), _books(std::make_shared<pepp::BuiltinRegistry>(
+          builtins::QtFilesystemProvider::create(pepp::settings::AppSettings().general()->figureDirectory()))) {
   _system.clear();
   assert(_system.isNull());
   _dbg = QSharedPointer<pepp::debug::Debugger>::create(this);
@@ -1019,8 +1036,8 @@ bool Pep_ASMB::_onAssemble(bool doLoad) {
   _userList = _osList = "";
   QSharedPointer<macro::Registry> macroRegistry = nullptr;
   switch (_env.arch) {
-  case PEP9: macroRegistry = helpers::cs5e_macros(&*_books); break;
-  case PEP10: macroRegistry = helpers::cs6e_macros(&*_books); break;
+  case PEP9: macroRegistry = cs5e_macros(&*_books); break;
+  case PEP10: macroRegistry = cs6e_macros(&*_books); break;
   default: throw std::logic_error("Unimplemented architecture");
   }
 
@@ -1096,8 +1113,8 @@ bool Pep_ASMB::onAssembleThenFormat() {
   _userList = _osList = "";
   QSharedPointer<macro::Registry> macroRegistry = nullptr;
   switch (_env.arch) {
-  case PEP9: macroRegistry = helpers::cs5e_macros(&*_books); break;
-  case PEP10: macroRegistry = helpers::cs6e_macros(&*_books); break;
+  case PEP9: macroRegistry = cs5e_macros(&*_books); break;
+  case PEP10: macroRegistry = cs6e_macros(&*_books); break;
   default: throw std::logic_error("Unimplemented architecture");
   }
   helpers::AsmHelper helper(macroRegistry, _osAsmText, _env.arch);
