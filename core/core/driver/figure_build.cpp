@@ -17,21 +17,61 @@
 
 #include "core/driver/figure_build.hpp"
 #include <variant>
+#include "core/compile/ir_linear/attr_section.hpp"
 #include "core/driver/book_macros.hpp"
+#include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/link_config.hpp"
+#include "core/resources/figures/book.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
 
-pepp::tc::LinkedPep10OS pepp::tc::link_pep10_os(const Figure &os, const Book &book) {
-  if (!os.has_fragment("ld")) return {};
+namespace {
+struct StandardOS {
+  pepp::Architecture arch;
+  pepp::tc::OSKind kind;
+  // The figure name of the OS built by the old pas assembler, which is replaced by the new one in `os`.
+  std::string legacy_name;
+  std::string current_name;
+};
+// Pep/9 has no bare-metal OS.
+const StandardOS standard_oses[] = {
+    {pepp::Architecture::PEP10, pepp::tc::OSKind::Full, "pep10os", "nuos"},
+    {pepp::Architecture::PEP10, pepp::tc::OSKind::BareMetal, "pep10baremetal", "nubm"},
+    {pepp::Architecture::PEP9, pepp::tc::OSKind::Full, "pep9os", "nu"},
+};
+} // namespace
+
+std::shared_ptr<const pepp::Figure> pepp::tc::find_standard_os(const Book &book, Architecture arch, OSKind kind) {
+  for (const auto &entry : standard_oses)
+    if (entry.arch == arch && entry.kind == kind) return book.find_figure("os", entry.current_name);
+  return nullptr;
+}
+
+std::shared_ptr<const pepp::Figure> pepp::tc::find_replacement_os(const Figure &os) {
+  const auto book = os.book().lock();
+  if (book == nullptr) return nullptr;
+  for (const auto &entry : standard_oses)
+    if (entry.arch == os.arch() && entry.legacy_name == os.name_figure())
+      return find_standard_os(*book, entry.arch, entry.kind);
+  return nullptr;
+}
+
+std::optional<pepp::tc::ldscript::Script> pepp::tc::parse_os_script(const Figure &os) {
+  if (!os.has_fragment("ld")) return std::nullopt;
   DiagnosticTable diagnostics;
   auto script = ldscript::parse(diagnostics, os.find_fragment("ld")->contents());
-  if (diagnostics.count() != 0) return {};
-  return link_pep10_os(os.name_full(), os.find_fragment("pep")->contents(), std::move(script), book);
+  if (diagnostics.count() != 0) return std::nullopt;
+  return script;
+}
+
+pepp::tc::LinkedPep10OS pepp::tc::link_pep10_os(const Figure &os, const Book &book) {
+  auto script = parse_os_script(os);
+  if (!script) return {};
+  return link_pep10_os(os.name_full(), os.find_fragment("pep")->contents(), std::move(*script), book);
 }
 
 pepp::tc::LinkedPep10OS pepp::tc::link_pep10_os(std::string name, std::string source, ldscript::Script script,
@@ -65,4 +105,19 @@ std::expected<std::string, std::string> pepp::tc::pep10_object_code(const Execut
   const auto bytes = std::visit([](const auto &file) { return bts::flatten_segments(*file, 0x10000); }, program.open());
   if (!bytes) return std::unexpected(bytes.error());
   return format_object_code(*bytes, 16, terminated);
+}
+
+pepp::bts::AnyInputElf pepp::tc::pep10_object_elf(std::span<const u8> bytes) {
+  using namespace bts;
+  using namespace bits;
+  using enum pepp::bts::SectionFlags;
+  PackedGrowableElfFile<ElfBits::b32, ElfEndian::be> elf(ElfFileType::ET_REL, ElfMachineType::EM_PEP10,
+                                                         ElfABI::ELFOSABI_NONE);
+  ensure_section_header_table(elf);
+  const auto text = add_named_section(elf, ".text", SectionTypes::SHT_PROGBITS);
+  // Matches the flags the assembler gives an implicit .text.
+  elf.section_headers[text].sh_flags = (u64)(SHF_ALLOC | SHF_WRITE | SHF_EXECINSTR);
+  elf.section_headers[text].sh_addralign = 1;
+  elf.section_data[text]->append(bytes);
+  return to_input_elf(elf);
 }

@@ -15,10 +15,16 @@
  */
 
 #include "run.hpp"
+#include <sstream>
 #include "../basic_lazy_sink.hpp"
 #include "../shared.hpp"
+#include "core/driver/figure_build.hpp"
+#include "core/driver/sim3_image.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
+#include "help/builtins/figure_wrappers.hpp"
+#include "link_os.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"
 #include "sim3/cores/pep/traced_pep10_isa3.hpp"
 #include "sim3/subsystems/bus/simple.hpp"
@@ -28,9 +34,6 @@
 #include "spdlog/sinks/basic_file_sink.h"
 #include "spdlog/sinks/stdout_sinks.h"
 #include "spdlog/spdlog.h"
-#include "toolchain/helpers/asmb.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
-#include "toolchain/link/mmio.hpp"
 
 auto gs = sim::api2::memory::Operation{
     .type = sim::api2::memory::Operation::Type::Application,
@@ -52,46 +55,44 @@ RunTask::RunTask(int ed, std::string fname, QObject *parent) : Task(parent), _ed
 }
 
 bool RunTask::loadToElf() {
+  // An ELF input must already hold the OS.
   auto ret = QSharedPointer<ELFIO::elfio>::create();
   if (ret->load(_objIn)) {
     _elf = ret;
     return true;
   }
+  if (_ed != 6) {
+    _log.error("run only supports Pep/10 object code (--ed 6)");
+    return false;
+  }
   pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
   auto book = books.find_book(pepp::edition_name(_ed));
   if (book == nullptr) return false;
-  QString osContents;
-  if (_forceBm && _ed == 6) {
-    auto os = book->find_figure("os", "pep10baremetal");
-    osContents = QString::fromStdString(os->default_fragment_text());
-  } else if (!_osIn.has_value()) {
-    auto os = book->find_figure("os", "pep10os");
-    osContents = QString::fromStdString(os->default_fragment_text());
-  } else {
-    QFile oIn(QString::fromStdString(*_osIn)); // auto-closes
-    oIn.open(QIODevice::ReadOnly | QIODevice::Text);
-    osContents = oIn.readAll();
-  }
-  auto macroRegistry = helpers::registry(book, {});
-  helpers::AsmHelper helper(macroRegistry, osContents);
-  auto result = helper.assemble();
-  if (!result) {
-    _log.error("OS assembly failed");
+  using pepp::tc::OSKind;
+  const auto os = term::link_os(_log, *book, _forceBm ? OSKind::BareMetal : OSKind::Full, _osIn);
+  if (os.executable == nullptr) return false;
+
+  const auto object_code = term::read_text(_objIn);
+  if (!object_code) {
+    _log.error("Failed to open object code: {}", _objIn);
     return false;
   }
-  QFile objF(QString::fromStdString(_objIn));
-  if (!objF.open(QIODevice::ReadOnly | QIODevice::Text)) {
-    const QFileInfo fi(objF);
-    _log.error("Failed to open object code");
-    _log.error("  path: {}\n  absPath: {}", _objIn, fi.absoluteFilePath().toStdString());
-    _log.error("  erno: {}\n  errpr: {}", (int)objF.error(), objF.errorString().toStdString());
+  const auto bytes = bits::asciiHexToByte({object_code->data(), object_code->size()});
+  if (!bytes) {
+    _log.error("Failed to parse object code: {}", _objIn);
     return false;
   }
-  auto objText = objF.readAll().toStdString();
-  auto bytes = bits::asciiHexToByte({objText.data(), objText.size()});
-  if (!bytes)
+  const auto image = pepp::tc::sim3_image(os.executable->open(), pepp::tc::pep10_object_elf(*bytes));
+  if (!image) {
+    _log.error("Failed to load {} with the OS: {}", _objIn, image.error());
     return false;
-  _elf = helper.elf(&bytes.value());
+  }
+  std::istringstream stream(std::string(image->begin(), image->end()), std::ios::binary);
+  if (!ret->load(stream)) {
+    _log.error("Failed to read the linked image of {}", _objIn);
+    return false;
+  }
+  _elf = ret;
   return true;
 }
 
@@ -129,7 +130,6 @@ void RunTask::run() {
   bool fail = false;
   if (auto charIn = system->input("charIn"); !_charIn.empty() && charIn) {
     auto charInEndpoint = charIn->endpoint();
-    QString buffer;
 
     if (_charIn == "-") {
       QTextStream in(stdin, QIODevice::ReadOnly | QIODevice::Text);
@@ -137,7 +137,7 @@ void RunTask::run() {
         charInEndpoint->append_value(in.read(1).toUtf8()[0]);
     } else {
       QFile f(QString::fromStdString(_charIn));
-      f.open(QIODevice::ReadOnly | QIODevice::Text);
+      (void)f.open(QIODevice::ReadOnly | QIODevice::Text);
       QByteArray buffer = f.readAll();
       for (int it = 0; it < buffer.size(); it++)
         charInEndpoint->append_value(buffer[it]);
@@ -145,7 +145,7 @@ void RunTask::run() {
   }
 
   auto printReg = [&](isa::Pep10::Register reg) {
-    quint16 tmp = 0;
+    quint16 tmp;
     auto cpu = static_cast<targets::pep10::isa::CPU *>(system->cpu());
     targets::isa::readRegister<isa::Pep10>(cpu->regs(), reg, tmp, gs);
     auto regName = isa::Pep10::string(reg);
@@ -187,7 +187,7 @@ void RunTask::run() {
 
     } else {
       QFile f(QString::fromStdString(_charOut));
-      f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
+      (void)f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
       QTextStream out(&f);
       writeOut(out);
       out.flush();
