@@ -25,7 +25,7 @@
 #include "core/resources/figures/fragment.hpp"
 
 namespace {
-struct Pep10Toolchain : public pepp::BuiltinRegistry::Toolchain {
+struct PepToolchain : public pepp::BuiltinRegistry::Toolchain {
   std::any build_os(const pepp::Figure &os) override {
     const auto book = os.book().lock();
     if (book == nullptr) return {};
@@ -53,8 +53,8 @@ pepp::tc::ExecutableResult *built(std::any &assembled) {
 }
 
 // Formats a pepl, or a peph or pepb listing as in CS6E chapter 4.
-struct Pep10ListingFormatter : public pepp::BuiltinRegistry::Formatter {
-  explicit Pep10ListingFormatter(pepp::tc::ListingKind kind) : kind(kind) {}
+struct PepListingFormatter : public pepp::BuiltinRegistry::Formatter {
+  explicit PepListingFormatter(pepp::tc::ListingKind kind) : kind(kind) {}
   std::string operator()(std::any assembled) override {
     auto *user = built(assembled);
     if (user == nullptr) return "";
@@ -67,28 +67,33 @@ struct Pep10ListingFormatter : public pepp::BuiltinRegistry::Formatter {
   pepp::tc::ListingKind kind;
 };
 
-struct Pep10ObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
+struct PepObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
+  // Pep/9 object code in the book ends in zz, and Pep/10's does not.
+  explicit PepObjectCodeFormatter(bool terminated) : terminated(terminated) {}
   std::string operator()(std::any assembled) override {
     auto *user = built(assembled);
     if (user == nullptr) return "";
-    // Pep/10 object code in the book has no zz terminator.
-    const auto object_code = pepp::tc::pep_object_code(*user, false);
+    const auto object_code = pepp::tc::pep_object_code(*user, terminated);
     if (!object_code) {
       SPDLOG_WARN("Could not flatten object code: {}", object_code.error());
       return "";
     }
     return *object_code;
   }
+  bool terminated;
 };
 } // namespace
 
 std::shared_ptr<pepp::BuiltinRegistry>
 pepp::registry_with_toolchains(std::unique_ptr<BuiltinRegistry::FilesystemProvider> fs) {
   auto ret = std::make_shared<BuiltinRegistry>(std::move(fs));
-  ret->add_toolchain(Architecture::PEP10, std::make_unique<Pep10Toolchain>());
-  ret->add_formatter(Architecture::PEP10, "pepl", std::make_unique<Pep10ListingFormatter>(tc::ListingKind::Assembler));
-  ret->add_formatter(Architecture::PEP10, "pepo", std::make_unique<Pep10ObjectCodeFormatter>());
-  ret->add_formatter(Architecture::PEP10, "peph", std::make_unique<Pep10ListingFormatter>(tc::ListingKind::Hex));
-  ret->add_formatter(Architecture::PEP10, "pepb", std::make_unique<Pep10ListingFormatter>(tc::ListingKind::Binary));
+  using tc::ListingKind;
+  for (const auto arch : {Architecture::PEP9, Architecture::PEP10}) {
+    ret->add_toolchain(arch, std::make_unique<PepToolchain>());
+    ret->add_formatter(arch, "pepl", std::make_unique<PepListingFormatter>(ListingKind::Assembler));
+    ret->add_formatter(arch, "pepo", std::make_unique<PepObjectCodeFormatter>(arch == Architecture::PEP9));
+    ret->add_formatter(arch, "peph", std::make_unique<PepListingFormatter>(ListingKind::Hex));
+    ret->add_formatter(arch, "pepb", std::make_unique<PepListingFormatter>(ListingKind::Binary));
+  }
   return ret;
 }

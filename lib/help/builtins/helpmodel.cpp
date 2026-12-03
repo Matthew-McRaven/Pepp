@@ -17,8 +17,9 @@
 #include <deque>
 #include "./registry.hpp"
 #include "helpdata.hpp"
+#include "core/resources/figures/registry_toolchains.hpp"
+#include "figure_wrappers.hpp"
 #include "settings/settings.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
 
 static const bool dbg = false;
 
@@ -34,7 +35,7 @@ void HelpEntry::addChildren(QList<QSharedPointer<HelpEntry>> children) {
 HelpModel::HelpModel(QObject *parent) : QAbstractItemModel{parent} {
   auto set = pepp::settings::AppSettings();
   auto figDirectory = set.general()->figureDirectory();
-  _reg = helpers::registry_with_assemblers(true, figDirectory);
+  _reg = pepp::registry_with_toolchains(builtins::QtFilesystemProvider::create(figDirectory));
 
   // If you update the following array, YOU MUST UPDATE THE INDEX OF VARIABLE TOO!!!
   auto ex = examples_root(*_reg);
