@@ -16,6 +16,8 @@
  */
 
 #include "core/driver/executable.hpp"
+#include <algorithm>
+#include <optional>
 #include <utility>
 #include <variant>
 #include <fmt/format.h>
@@ -62,6 +64,26 @@ std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(s
   const auto rows = linked_listing_rows(*this, index, it->second);
   if (!rows) return std::unexpected(rows.error());
   return format_listing(open(), *rows, it->second);
+}
+
+std::optional<std::pair<std::size_t, u32>> detail::link_source_line(ExecutableResult &result,
+                                                                    const link::Diagnostic &diagnostic) {
+  const link::RelocationSite *site = nullptr;
+  if (const auto *at = std::get_if<link::RelocationSite>(&diagnostic.subject)) site = at;
+  else if (const auto *undefined = std::get_if<link::UndefinedReference>(&diagnostic.subject)) site = &undefined->site;
+  if (site == nullptr) return std::nullopt;
+
+  // File IDs start at 1, and the sources' objects are the first inputs.
+  if (const auto file = site->section.file.value; file == 0 || file > result.assemblies.size()) return std::nullopt;
+  else if (const auto *object = result.assemblies[file - 1].elf(); object == nullptr) return std::nullopt;
+  else if (const auto row = std::ranges::find_if(object->source_lines,
+                                                 [&](const bts::LineRange &row) {
+                                                   return row.section == site->section.index &&
+                                                          row.start <= site->offset && site->offset < row.end;
+                                                 });
+           row != object->source_lines.end())
+    return std::pair<std::size_t, u32>{file - 1, row->line};
+  else return std::nullopt;
 }
 
 ExecutableResult assemble_and_link(ExecutableSpec spec) {
