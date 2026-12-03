@@ -36,11 +36,6 @@ namespace pepp::tc {
 enum class OSKind { Full, BareMetal };
 // Find the figure (including a linker script) representing the standard operating system, or nullopt if none.
 std::shared_ptr<const Figure> find_standard_os(const Book &book, Architecture arch, OSKind kind);
-// There are currently two copies of the OS. The "normal" one, which predates the linker, and the "new" one, which
-// includes a linker script. This method converts from the normal/old one to the new one. Returns nullopt if no
-// replacement exists for the given figure.
-// TODO: remove when the old assembler has been deleted.
-std::shared_ptr<const Figure> find_replacement_os(const Figure &os);
 // Parse the linker script in fragment of os (e.g., "ld", "relink"). Returns nullopt if os has none, or it does not parse.
 std::optional<ldscript::Script> parse_os_script(const Figure &os, const std::string &fragment = "ld");
 

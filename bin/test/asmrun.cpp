@@ -53,7 +53,7 @@ TEST_CASE("Terminal, asmrun", "[term][cli]") {
     {
       QProcess term;
       term.setWorkingDirectory(dir.path());
-      term.start(path, {"get", "--ch", "os", "--fig", "nubm", "--type", "pep"});
+      term.start(path, {"get", "--ch", "os", "--fig", "pep10baremetal", "--type", "pep"});
       wait_return(term, 0);
       auto in_os = QFile(dir.filePath("os.pep"));
       REQUIRE(in_os.open(QIODevice::WriteOnly));

@@ -1,5 +1,6 @@
 ;******* Pep/9 Operating System, 2015/05/17
 ;
+         .SECTION "stack", "rwz"
 TRUE:    .EQUATE 1
 FALSE:   .EQUATE 0
 ;
@@ -9,10 +10,15 @@ wordTemp:.BLOCK  1           ;Temporary word storage
 byteTemp:.BLOCK  1           ;Least significant byte of wordTemp
 addrMask:.BLOCK  2           ;Addressing mode mask
 opAddr:  .BLOCK  2           ;Trap instruction operand address
+         .EXPORT charIn      ;Allow charIn to be referenced in user programs
+         .INPUT  charIn      ;Mark charIn as a memory-mapped input device
 charIn:  .BLOCK  1           ;Memory-mapped input device
+         .EXPORT charOut     ;Allow charOut to be referenced in user programs
+         .OUTPUT charOut     ;Mark charOut as a memory-mapped output device
 charOut: .BLOCK  1           ;Memory-mapped output device
 ;
 ;******* Operating system ROM
+         .SECTION "text", "rx"
          .BURN   0xFFFF
 ;
 ;******* System Loader
@@ -493,6 +499,7 @@ prntMore:LDBA    msgAddr,sfx ;Test next char
 exitPrnt:RET
 ;
 ;******* Vectors for system memory map
+.SECTION "memvec", "rwx"
          .ADDRSS osRAM       ;User stack pointer
          .ADDRSS wordTemp    ;System stack pointer
          .ADDRSS charIn      ;Memory-mapped input device

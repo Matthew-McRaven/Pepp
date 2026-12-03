@@ -136,17 +136,15 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
     DYNAMIC_SECTION(figure->name_full()) {
       const auto *default_os = figure->default_os();
       REQUIRE(default_os != nullptr);
-      const auto replacement = pepp::tc::find_replacement_os(*default_os);
-      const auto &os_figure = replacement ? *replacement : *default_os;
       auto &os = oses[default_os->name_full()];
       if (os.executable == nullptr) {
-        os = pepp::tc::link_pep_os(os_figure, *book);
+        os = pepp::tc::link_pep_os(*default_os, *book);
         REQUIRE(os.executable != nullptr);
         REQUIRE(os.executable->ok());
       }
       auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
       REQUIRE(user.ok());
-      const auto elf = sim3_elf(os, os_figure, user);
+      const auto elf = sim3_elf(os, *default_os, user);
 
       int num = 0;
       for (const auto *io : figure->tests()) {
@@ -163,7 +161,7 @@ TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
   pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
   const auto book = books.find_book("Computer Systems, 5th Edition");
   REQUIRE(book != nullptr);
-  const auto os_figure = book->find_figure("os", "nu");
+  const auto os_figure = book->find_figure("os", "pep9os");
   REQUIRE(os_figure != nullptr);
   // Catch re-enters the test case for each section, so link the OS once.
   static const auto os = pepp::tc::link_pep_os(*os_figure, *book);

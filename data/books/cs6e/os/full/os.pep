@@ -187,9 +187,16 @@ SNOP:    .EQUATE 4
 ESCJT:   .EQUATE 5
 ;
 ;
+;******* SCALL macro
+.MACRO  @SCALL   name
+.MACRO   @\name  opr, addr
+         LDWA    \name,i
+         SCALL   \opr, \addr
+.ENDM
+.ENDM
 ;******* SNOP
 ;The no-operation system call.
-         .SCALL  SNOP
+         @SCALL  SNOP
 _SNOP:   LDWA    0x0001,i    ;Assert i
          STWA    addrMask,d
          CALL    assertAd
@@ -202,7 +209,7 @@ _SNOP:   LDWA    0x0001,i    ;Assert i
 ;after which digits are input until the first nondigit is
 ;encountered. The status flags N,Z and V are set appropriately
 ;by this DECI routine. The C status flag is not affected.
-         .SCALL  DECI
+         @SCALL  DECI
 ;
 oldNZVC: .EQUATE 15          ;Stack address of NZVC on interrupt
 ;
@@ -360,7 +367,7 @@ deciMsg: .ASCII  "ERROR: Invalid DECI input\0"
 ;Output format: If the operand is negative, the algorithm prints
 ;a single '-' followed by the magnitude. Otherwise it prints the
 ;magnitude without a leading '+'. It suppresses leading zeros.
-         .SCALL  DECO
+         @SCALL  DECO
 ;
 _DECO:   LDWA    0x00FF,i    ;Assert i, d, n, s, sf, x, sx, sfx
          STWA    addrMask,d
@@ -438,7 +445,7 @@ printDgt:ORX     0x0030,i    ;Convert decimal to ASCII
 ;******* HEXO
 ;The hexadecimal ouput system call.
 ;Outputs one word as four hex characters from memory.
-         .SCALL  HEXO
+         @SCALL  HEXO
 ;
 _HEXO:   LDWA    0x00FF,i    ;Assert i, d, n, s, sf, x, sx, sfx
          STWA    addrMask,d
@@ -487,7 +494,7 @@ writeHex:STBA    charOut,d   ;Output nybble as hex
 ;******* STRO
 ;The string output system call.
 ;Outputs a null-terminated string from memory.
-         .SCALL  STRO
+         @SCALL  STRO
 ;
 _STRO:   LDWA    0x003E,i    ;Assert d, n, s, sf, x
          STWA    addrMask,d
@@ -523,7 +530,6 @@ exitPrnt:RET
 trpHnd:  .WORD  trap         ;Address of first instruction in trap handler.
 initPC:  .WORD  disp         ;Address of first instruction to execute on boot.
          .SECTION "memvec", "rw"
-         .ORG   0xFFFB
 initSp:  .WORD  wordTemp     ;Initial stack pointer. Must be updated before
                              ; calling main or OS state will be clobbered.
 

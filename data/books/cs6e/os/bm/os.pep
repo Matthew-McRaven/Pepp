@@ -1,7 +1,7 @@
          .SECTION "stack", "rwz"
 bmRAM:   .BLOCK  2
 ;
-         .SECTION "text", "wx"
+         .SECTION "text", "rx"
 ;
 ;******* Trap Handler
 ;While bare metal mode is not supposed to have a trap handler,
@@ -22,7 +22,6 @@ trpHnd:   .WORD  trp
 initPC:  .WORD   0x0000
 ;
          .SECTION "memvec", "rw"
-         .ORG    0xFFFB
 initSP:  .WORD   bmRAM
          .INPUT  charIn
          .EXPORT charIn
