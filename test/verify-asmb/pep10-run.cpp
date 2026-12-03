@@ -161,3 +161,29 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
     }
   }
 }
+
+TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
+  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  const auto book = books.find_book("Computer Systems, 5th Edition");
+  REQUIRE(book != nullptr);
+  const auto os_figure = book->find_figure("os", "nu");
+  REQUIRE(os_figure != nullptr);
+  // Catch re-enters the test case for each section, so link the OS once.
+  static const auto os = pepp::tc::link_pep_os(*os_figure, *book);
+  REQUIRE(os.executable != nullptr);
+  REQUIRE(os.executable->ok());
+
+  for (const auto &figure : book->figures()) {
+    if (figure->is_os() || !figure->has_fragment("pep") || !figure->default_os() || figure->tests().empty()) continue;
+    DYNAMIC_SECTION(figure->name_full()) {
+      const auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
+      REQUIRE(user.ok());
+      const auto elf = sim3_elf(os, *os_figure, user);
+      int num = 0;
+      for (const auto *io : figure->tests()) {
+        INFO("IO " << num++ << " on: " << io->input);
+        CHECK(run_sim3(elf, strip_cr(io->input)) == strip_cr(io->output));
+      }
+    }
+  }
+}
