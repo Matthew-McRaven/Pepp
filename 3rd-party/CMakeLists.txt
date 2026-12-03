@@ -14,8 +14,9 @@ add_subdirectory(fmt)
 add_subdirectory(elfio)
 add_subdirectory(cli)
 add_subdirectory(lru)
-set(SPDLOG_FMT_EXTERNAL ON
-CACHE BOOL "" FORCE)
+set(SPDLOG_FMT_EXTERNAL
+    ON
+    CACHE BOOL "" FORCE)
 add_subdirectory(spdlog)
 
 # Do not build tests while building python bindings. Huge slow down. If you
@@ -39,38 +40,6 @@ if(Python_VERSION VERSION_GREATER_EQUAL "3.12"
   add_subdirectory(nanobind)
 endif()
 if(PEPP_BUILD_GUI)
-  # Disable unit tests for antlr, since it produces many CMake warnings. We
-  # don't use VCPKG, since it ships only x86 binaries for Mac, and we target ARM
-  # plus x86, which means we need to build from the sources.
-  set(ANTLR_BUILD_CPP_TESTS CACHE INTERNAL FALSE FORCE)
-  # On Windows, we ship with MSVC redistributable. Mismatch on static CRT
-  # linkage causes compile errors on Windows.
-  set(WITH_STATIC_CRT CACHE INTERNAL FALSE FORCE)
-  # Build only the antlr4 runtime flavor we actually link. Default builds both,
-  # which wastes compile time.
-  if(BUILD_SHARED_LIBS)
-    set(ANTLR_BUILD_SHARED
-        ON
-        CACHE BOOL "" FORCE)
-    set(ANTLR_BUILD_STATIC
-        OFF
-        CACHE BOOL "" FORCE)
-    set(PEPP_ANTLR4_TARGET antlr4_shared)
-  else()
-    set(ANTLR_BUILD_SHARED
-        OFF
-        CACHE BOOL "" FORCE)
-    set(ANTLR_BUILD_STATIC
-        ON
-        CACHE BOOL "" FORCE)
-    set(PEPP_ANTLR4_TARGET antlr4_static)
-  endif()
-  add_subdirectory(antlr4)
-  # Consumers link ${PEPP_ANTLR4_TARGET} rather than naming a flavor.
-  set(PEPP_ANTLR4_TARGET
-      ${PEPP_ANTLR4_TARGET}
-      PARENT_SCOPE)
-
   add_subdirectory(scintilla)
 
   set(KDDockWidgets_FRONTENDS
@@ -128,10 +97,6 @@ if(PEPP_BUILD_GUI)
         pepp_precompile_headers(${_t} PRIVATE <QtCore>)
       endif()
     endforeach()
-    pepp_precompile_headers(
-      ${PEPP_ANTLR4_TARGET} PRIVATE
-      "${CMAKE_CURRENT_LIST_DIR}/antlr4/runtime/src/antlr4-common.h"
-      "${CMAKE_CURRENT_LIST_DIR}/antlr4/runtime/src/Exceptions.h")
   endif()
 endif()
 

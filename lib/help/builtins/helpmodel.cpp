@@ -15,7 +15,6 @@
  */
 #include "helpmodel.hpp"
 #include <deque>
-#include "./registry.hpp"
 #include "helpdata.hpp"
 #include "core/resources/figures/registry_toolchains.hpp"
 #include "figure_wrappers.hpp"
