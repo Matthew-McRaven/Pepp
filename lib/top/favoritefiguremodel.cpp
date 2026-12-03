@@ -14,14 +14,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "favoritefiguremodel.hpp"
+#include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "textutils.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
 
 #include <QQmlEngine>
 FavoriteFigureModel::FavoriteFigureModel(QObject *parent) : QAbstractListModel(parent) {
-  _registry = helpers::builtins_registry(false);
+  _registry = std::make_shared<pepp::BuiltinRegistry>(builtins::QtFilesystemProvider::create());
   _favoritesCategory = pepp::settings::detail::AppSettingsData::getInstance()->favorites();
   connect(_favoritesCategory, &pepp::settings::FavoriteFigureCategory::favoritesChanged, this,
           &FavoriteFigureModel::onFavoritesChanged);
@@ -74,7 +74,7 @@ void FavoriteFigureModel::onFavoritesChanged() {
   _figures.clear();
   auto favorites = _favoritesCategory->favorites();
   for (const auto &fav : std::as_const(favorites)) {
-    if (auto book = helpers::book(fav.edition(), &*_registry); !book) continue;
+    if (auto book = _registry->find_book(pepp::edition_name(fav.edition())); !book) continue;
     else if (auto f = book->find_figure(fav.chapter().toStdString(), fav.figure().toStdString()); f) {
       auto fw = std::make_unique<builtins::FigureWrapper>(f);
       QQmlEngine::setObjectOwnership(fw.get(), QQmlEngine::CppOwnership);
