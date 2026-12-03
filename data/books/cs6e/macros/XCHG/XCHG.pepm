@@ -1,0 +1,23 @@
+.MACRO @XCHGA opr, mode
+         SUBSP   4,i        ;Allocate temporaries #2h#2h
+         STWA    0,s        ;Save A, Mem[SP] <- A
+         LDWA    \opr,\mode ;A <- Mem[Opr]
+         STWA    2,s        ;Mem[SP+2] <- A;
+         LDWA    0,s        ;A<-Mem[SP]
+         STWA    \opr,\mode ;Mem[Opr]<-Mem[SP]
+         LDWA    2,s        ;A<-Mem[SP+2]
+         ADDSP   4,i        ;Deallocate temporaries #2h#2h
+.ENDM
+
+.MACRO @XCHGX opr, mode
+         SUBSP   6, i        ;Allocate temporaries #2h#2h#2h
+         STWA    2,s         ;Save A, Mem[SP] <- A
+         STWX    0,s         ;Save X, Mem[SP+2] <- X
+         LDWA    \opr,\mode  ;A <- Mem[Opr]
+         STWA    4,s         ;Mem[SP+4] <- A;
+         LDWA    0,s         ;A<-Mem[SP] (which is X)
+         STWA    \opr,\mode  ;Mem[Opr]<-Mem[SP]
+         LDWA    2, s        ;Restore A, A <- Mem[SP+2]
+         LDWX    4,s         ;X<-Mem[SP+4]. Perform last so NZVCS are correct.
+         ADDSP   6, i        ;Deallocate temporaries #2h#2h#2h
+.ENDM

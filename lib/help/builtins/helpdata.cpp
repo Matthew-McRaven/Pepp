@@ -14,8 +14,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "helpdata.hpp"
+#include <spdlog/spdlog.h>
 #include "aproject.hpp"
+#include "core/driver/figure_build.hpp"
 #include "core/math/bitmanip/enums.hpp"
+#include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "fmt/format.h"
@@ -520,29 +523,34 @@ QSharedPointer<HelpEntry> macros_root(const pepp::BuiltinRegistry &reg) {
   };
 
   for (const auto &book : books) {
-    for (const auto &macro : book->macros()) {
+    const auto registry = pepp::tc::pep10_book_macros(*book);
+    if (!registry) {
+      SPDLOG_WARN("Failed to parse macros for {}: {}", book->name(), registry.error());
+      continue;
+    }
+    for (const auto &record : (*registry)->records()) {
       // Skip explicitly hidden macros (like the C library).
-      if (macro->hidden) continue;
-      static const auto pl = QStringLiteral("%1");
-      auto displayTitle = pl.arg(QString::fromStdString(macro->name));
+      if (record.attributes.hidden) continue;
+      auto displayTitle = QString::fromStdString(record.definition->name).removeFirst();
       auto sortTitle = displayTitle;
       auto entry = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Figure, mask, displayTitle,
                                                      "../builtins/Macro.qml");
       entry->sortName = sortTitle;
-      QVariantMap nested = {{"text", QVariant::fromValue(QString::fromStdString(macro->body))}, {"description", ""}};
+      const auto text = QString::fromStdString(pepp::tc::format_macro_definition(*record.definition));
+      QVariantMap nested = {{"text", QVariant::fromValue(text)}, {"description", ""}};
       entry->props = QVariantMap{
           {"title", displayTitle},
           {"payload", nested},
           {"lexerLang", "Pep/10 ASM"},
       };
-      addOrGet(QString::fromStdString(macro->family), mask)->addChild(entry);
+      addOrGet(QString::fromStdString(record.attributes.category), mask)->addChild(entry);
     }
   }
   // Hack to add the default system calls into the macro list.
   // This is not responsive to changes in the default operating system text.
   int it = 0;
   for (const QString &scall : {"DECI", "DECO", "HEXO", "STRO", "SNOP"}) {
-    static const QString pl = "LDWA %1, i\nSCALL $1, $2\n";
+    static const QString pl = ".MACRO @%1 opr, addr\nLDWA %1, i\nSCALL \\opr, \\addr\n.ENDM\n";
     auto displayTitle = scall;
     auto sortTitle = u"%1 %2"_s.arg(it++).arg(scall);
     static const auto scall_mask = bitmask(pepp::Architecture::PEP10, pepp::Abstraction::ASMB5);

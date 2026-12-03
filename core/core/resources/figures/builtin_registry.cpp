@@ -1,7 +1,8 @@
 #include "builtin_registry.hpp"
+#include <algorithm>
 #include <deque>
+#include <optional>
 #include <nlohmann/json.hpp>
-#include <regex>
 #include <spdlog/spdlog.h>
 #include "core/io/json_helpers.hpp"
 #include "core/resources/figures/book.hpp"
@@ -271,49 +272,6 @@ std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &
   return figure;
 }
 
-// TODO: remove this function, which was inlined from the old Pep/10 assembler.
-// Analyze a macro's text body, and attempt to extract header information.
-// Tuple returns 1) is the header well formed, 2) what is the macro's name,
-// 3) how many arguments does the macro require?
-std::tuple<bool, std::string, u8> analyze_macro_definition(std::string macro_text) {
-  static const std::regex macrodecl(R"(^[ \t]*@([a-zA-Z][a-zA-Z0-9_]*)[ \t]+([0-9]|1[0-6])[ \t]*$)");
-  /*
-   * A macro file must begin with with name of the macro, followed by an
-   * arbitrary number of spaces followed by an integer in [0,16] specifying the
-   * number of arguments the macro takes.
-   *
-   * Neither comments nor whitespace may occur before this definition line.
-   *
-   * Below are valid examples:
-   * @DECI 2
-   * @UNOP 0
-   *
-   * Below are invalid examples, with comments descrbing why.
-   *
-   * Whitepace preceding macro definiton:
-   *      @DECI 2
-   * Space between macro name and macro symbol @.
-   * @ deci 2
-   *
-   * Line ends in a comment
-   * @deci 2 ;My comment
-   *
-   */
-
-  // First line: up to the first '\n', or the whole string if none.
-  auto nl = macro_text.find('\n');
-  std::string first_line = (nl == std::string::npos) ? macro_text : macro_text.substr(0, nl);
-
-  // Check if the first line matches the macro declaration regex. If so, extract the name and arg count.
-  std::smatch match;
-  if (!std::regex_match(first_line, match, macrodecl)) return {false, std::string(), 0};
-  std::string name = match[1].str();
-  std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::toupper(c); });
-  // The regex already constrained group 2 to 0..16, so this can't fail/overflow.
-  int arg_count = std::stoi(match[2].str());
-  return {true, name, static_cast<std::uint8_t>(arg_count)};
-}
-
 std::variant<std::monostate, _Figure, _Macro> load_macro(const nlohmann::json &manifest, const std::string &path,
                                                          const pepp::BuiltinRegistry::FilesystemProvider *fs) {
   _Macro ret;
@@ -337,22 +295,12 @@ std::variant<std::monostate, _Figure, _Macro> load_macro(const nlohmann::json &m
     // Load the macro
     const auto macro_file_path = fs->join(path, manifest_dir);
     const auto macro_text = fs->read_file(macro_file_path);
-    auto nl = macro_text.find('\n');
-    const auto macro_body = (nl == std::string::npos) ? std::string{} : macro_text.substr(nl + 1);
-    // TODO: extracting the macro body this way is incorrect -- we will actually need to run the macro through the first
-    // assembler pass to extract the inline macros!
-    auto parsed = analyze_macro_definition(macro_text);
     const bool is_hidden = bool_of(manifest, "isHidden", false);
     const auto family = str_of(manifest, "family");
     const auto arch_str = str_of(manifest, "arch");
     const auto arch = arch_from_str(arch_str).value_or(pepp::Architecture::NO_ARCH);
 
-    if (!std::get<0>(parsed)) {
-      SPDLOG_WARN("Invalid macro definition in file {}", path);
-      return {};
-    }
-    auto macro = std::make_shared<pepp::MacroFile>(std::get<1>(parsed), macro_body, std::get<2>(parsed), family, arch,
-                                                   is_hidden);
+    auto macro = std::make_shared<pepp::MacroFile>(macro_text, family, arch, is_hidden);
 
     ret.push_back(macro);
   }

@@ -2,9 +2,11 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "core/architectures.hpp"
 
 namespace pepp::tc {
 
@@ -26,6 +28,16 @@ struct MacroDefinition {
   bool accepts(std::size_t count) const;
 };
 
+// Metadata for one definition, supplied by its inserter rather than its source (e.g., a book's macro file).
+struct MacroAttributes {
+  // NO_ARCH if the definition applies to any architecture.
+  Architecture arch = Architecture::NO_ARCH;
+  // Groups definitions for display (e.g., a book's macro family). Empty if uncategorized.
+  std::string category;
+  // If true, catalogs such as the help viewer omit the definition.
+  bool hidden = false;
+};
+
 // A collection of macro definitions searchable by name and argument count, so a name may have one definition per arity
 // (e.g., RISC-V's `call sym` and `call rd, sym`). A registry can have a parent which can be searched on misses in
 // this instance. This hierarchy allows for macro definitions to be reused across multiple assembly source files without
@@ -38,6 +50,12 @@ public:
     Local,           // Operation only checks this registry instance.
     Parent,          // Operation only checks this instance's ancestors.
     LocalThenParent, // Operation check this instance before ancestors.
+  };
+  struct MacroRecord {
+    // A tombstone left by purge, indicating that this name should not be search in parents.
+    bool deleted = false;
+    std::shared_ptr<const MacroDefinition> definition;
+    MacroAttributes attributes;
   };
   explicit MacroRegistry(std::shared_ptr<const MacroRegistry> parent = nullptr);
   // True if any definition of name exists, whatever its arity.
@@ -59,7 +77,13 @@ public:
   // false. Otherwise, the macro is inserted into this registry and returns true.
   // To overwrite a macro definition from a parent, insert with SearchMode::Local.
   // To replace an existing definition in this registry, purge(name)+insert(...,SearchMode::Local).
-  bool insert(std::shared_ptr<MacroDefinition> definition, SearchMode mode = SearchMode::LocalThenParent);
+  bool insert(std::shared_ptr<const MacroDefinition> definition, SearchMode mode = SearchMode::LocalThenParent,
+              MacroAttributes attributes = {});
+  // Returns a view of the records inserted into this instance, in no particular order. Omits purge markers and the
+  // parents' records. Inserting or purging invalidates the view.
+  auto records() const {
+    return _macros | std::views::filter([](const MacroRecord &record) { return !record.deleted; });
+  }
 
 private:
   // The first definition of name in the search path which satisfies predicate. A purged name hides its definitions in
@@ -67,14 +91,11 @@ private:
   std::shared_ptr<const MacroDefinition> find_if(const std::string &name, SearchMode mode,
                                                  const std::function<bool(const MacroDefinition &)> &predicate) const;
 
-  struct MacroRecord {
-    // A purge marker, matching every argument count.
-    bool deleted = false;
-    std::shared_ptr<MacroDefinition> definition;
-  };
   struct Hash {
     using is_transparent = void;
-    size_t operator()(const std::shared_ptr<MacroDefinition> &md) const { return std::hash<std::string>{}(md->name); }
+    size_t operator()(const std::shared_ptr<const MacroDefinition> &md) const {
+      return std::hash<std::string>{}(md->name);
+    }
     size_t operator()(const MacroRecord &md) const { return std::hash<std::string>{}(md.definition->name); }
     size_t operator()(std::string_view sv) const { return std::hash<std::string_view>{}(sv); }
   };

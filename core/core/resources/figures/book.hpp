@@ -23,14 +23,9 @@
 #include "core/architectures.hpp"
 
 namespace pepp {
-// TODO: when we port to the new assembler, all of these fields will change.
-// The file on the disk might contain multiple macro defs, so to actually know what macros a file defines you have to
-// parse it. Because Pepp still uses the old assembler, we still have to support files starting with the `@MACRO_NAME #`
-// format.
+// Contains the whole macro file, which may include multiple macro definitions
 struct MacroFile {
-  std::string name;
-  std::string body;
-  u8 argcount;
+  std::string text;
   // Meta-information used to filter & sort macros within the book.
   std::string family;
   pepp::Architecture arch = pepp::Architecture::NO_ARCH;
@@ -66,13 +61,9 @@ public:
   // Register a problem as part of this book, returning false if a problem with the same name already exists.
   bool add_problem(std::shared_ptr<Figure> problem) noexcept;
 
-  // Return a container of all macros within this book.
+  // Return a container of all macro files within this book.
   const std::vector<std::shared_ptr<MacroFile>> &macros() const noexcept;
-  // Return a pointer to the macro with the given name, or a nullptr if no such macro exists.
-  // We do not allow multiple  macros with the same name.
-  std::shared_ptr<const MacroFile> find_macro(std::string name) const noexcept;
-  // Register a macro as part of this book, returning false if a macro with the same name already exists.
-  bool add_macro(std::shared_ptr<MacroFile> macro) noexcept;
+  void add_macro(std::shared_ptr<MacroFile> macro) noexcept;
 
 private:
   std::string _name;

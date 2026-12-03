@@ -74,29 +74,7 @@ bool pepp::Book::add_problem(std::shared_ptr<Figure> problem) noexcept {
 
 const std::vector<std::shared_ptr<pepp::MacroFile>> &pepp::Book::macros() const noexcept { return _macros; }
 
-std::shared_ptr<const pepp::MacroFile> pepp::Book::find_macro(std::string name) const noexcept {
-  u64 count = 0;
-  std::shared_ptr<const MacroFile> result = nullptr;
-  for (const auto &ptr : _macros) {
-    if (ptr->name == name) {
-      result = ptr;
-      count++;
-    }
-  }
-  if (count > 1) {
-    spdlog::warn("More than one copy of macro {} found", name);
-    return nullptr;
-  } else return result;
-}
-
-bool pepp::Book::add_macro(std::shared_ptr<MacroFile> macro) noexcept {
-  // TODO: Adding N macros will take N^2 time because of the calls to find.
-  // Will be necessary to speed this up for large N.
-  if (find_macro(macro->name) == nullptr) {
-    _macros.push_back(macro);
-    return true;
-  } else return false;
-}
+void pepp::Book::add_macro(std::shared_ptr<MacroFile> macro) noexcept { _macros.push_back(std::move(macro)); }
 
 static const std::string _cs4e_name = "Computer Systems, 4th Edition";
 static const std::string _cs5e_name = "Computer Systems, 5th Edition";

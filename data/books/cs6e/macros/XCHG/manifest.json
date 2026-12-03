@@ -4,7 +4,6 @@
   "arch": "pep10",
   "isHidden": true,
   "fragments": {
-    "XCHGA": "{name}.pepm",
-    "XCHGX": "{name}.pepm"
+    "XCHG": "{name}.pepm"
   }
 }

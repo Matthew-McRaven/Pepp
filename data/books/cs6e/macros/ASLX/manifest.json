@@ -4,9 +4,6 @@
   "arch": "pep10",
   "family": "Arithmetic Shift Left",
   "fragments": {
-    "ASLX2": "{name}.pepm",
-    "ASLX3": "{name}.pepm",
-    "ASLX4": "{name}.pepm",
-    "ASLX5": "{name}.pepm"
+    "ASLX": "{name}.pepm"
   }
 }

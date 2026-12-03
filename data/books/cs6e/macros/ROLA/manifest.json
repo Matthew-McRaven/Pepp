@@ -4,9 +4,6 @@
   "arch": "pep10",
   "family": "Rotate Left",
   "fragments": {
-    "ROLA2": "{name}.pepm",
-    "ROLA3": "{name}.pepm",
-    "ROLA4": "{name}.pepm",
-    "ROLA5": "{name}.pepm"
+    "ROLA": "{name}.pepm"
   }
 }

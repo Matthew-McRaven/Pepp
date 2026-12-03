@@ -50,7 +50,8 @@ void pepp::tc::MacroRegistry::purge(const std::string &name) {
   _macros.insert(MacroRecord{.deleted = true, .definition = marker});
 }
 
-bool pepp::tc::MacroRegistry::insert(std::shared_ptr<MacroDefinition> definition, SearchMode mode) {
+bool pepp::tc::MacroRegistry::insert(std::shared_ptr<const MacroDefinition> definition, SearchMode mode,
+                                     MacroAttributes attributes) {
   if (definition == nullptr) return false;
   const auto arity = definition->arguments.size();
   const auto same_arity = [&](const MacroDefinition &md) { return md.arguments.size() == arity; };
@@ -60,6 +61,6 @@ bool pepp::tc::MacroRegistry::insert(std::shared_ptr<MacroDefinition> definition
   std::erase_if(_macros, [&](const MacroRecord &record) {
     return record.definition->name == definition->name && !record.deleted && same_arity(*record.definition);
   });
-  _macros.insert(MacroRecord{.deleted = false, .definition = definition});
+  _macros.insert(MacroRecord{.deleted = false, .definition = definition, .attributes = std::move(attributes)});
   return true;
 }

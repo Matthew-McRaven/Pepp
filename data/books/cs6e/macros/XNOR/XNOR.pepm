@@ -1,0 +1,9 @@
+.MACRO @XNORA opr, mode
+XORA \opr, \mode
+NOTA
+.ENDM
+
+.MACRO @XNORX opr, mode
+XORX \opr, \mode
+NOTX
+.ENDM

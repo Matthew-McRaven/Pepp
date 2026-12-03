@@ -17,6 +17,7 @@
 #include "macro.hpp"
 #include <iostream>
 #include "../../shared.hpp"
+#include "core/driver/figure_build.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "help/builtins/figure_wrappers.hpp"
@@ -25,8 +26,16 @@ GetMacroTask::GetMacroTask(int ed, std::string name, QObject *parent) : Task(par
 
 void GetMacroTask::run() {
   pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
-  if (auto book = books.find_book(pepp::edition_name(ed)); book == nullptr) return emit finished(1);
-  else if (auto macro = book->find_macro(name); macro == nullptr) return emit finished(1);
-  else std::cout << macro->body << std::endl;
+  const auto book = books.find_book(pepp::edition_name(ed));
+  if (book == nullptr) return emit finished(1);
+  const auto macros = pepp::tc::pep10_book_macros(*book);
+  if (!macros) {
+    std::cerr << macros.error() << std::endl;
+    return emit finished(1);
+  }
+  const auto target = name.starts_with("@") ? name : "@" + name;
+  const auto macro = (*macros)->find(target);
+  if (macro == nullptr) return emit finished(1);
+  std::cout << pepp::tc::format_macro_definition(*macro);
   return emit finished(0);
 }

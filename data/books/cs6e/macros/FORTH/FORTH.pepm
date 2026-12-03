@@ -1,0 +1,67 @@
+.MACRO @DC name, link, namelen, codelen
+.ASCII  "\name\0"
+_\name: .WORD \link
+        .BYTE \namelen
+        .BYTE \codelen
+.ENDM
+
+.MACRO @DCSTR string, name, link, namelen, codelen
+.ASCII  \string
+_\name: .WORD \link
+        .BYTE \namelen
+        .BYTE \codelen
+.ENDM
+
+.MACRO @DVAR name, link, namelen
+.ASCII  "\name\0"
+_\name: .WORD \link
+        .BYTE \namelen
+        .BYTE 0x0A
+        LDWA \name,i
+        STWA -2,x
+        SUBX 2,i
+        RET
+.ENDM
+
+.MACRO @DCONST name, link, namelen, value
+\name:  .EQUATE \value
+.ASCII  "\name\0"
+_\name: .WORD \link
+        .BYTE \namelen
+        .BYTE 0x0A
+        LDWA \value,i
+        STWA -2,x
+        SUBX 2,i
+        RET
+.ENDM
+
+.MACRO @POP
+ADDX 2,i
+.ENDM
+
+.MACRO @POPA
+LDWA 0,x
+ADDX 2,i
+.ENDM
+
+.MACRO @POPCA
+LDBA 0,x
+ADDX 1,i
+.ENDM
+
+.MACRO @PUSH opr, mode
+LDWA \opr,\mode
+SUBX 2,i
+STWA 0,x
+.ENDM
+
+.MACRO @PUSHA
+SUBX 2,i
+STWA 0,x
+.ENDM
+
+.MACRO @PUSHC opr, mode
+LDBA \opr,\mode
+SUBX 1,i
+STWA 0,x
+.ENDM
