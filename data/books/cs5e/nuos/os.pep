@@ -10,7 +10,9 @@ wordTemp:.BLOCK  1           ;Temporary word storage
 byteTemp:.BLOCK  1           ;Least significant byte of wordTemp
 addrMask:.BLOCK  2           ;Addressing mode mask
 opAddr:  .BLOCK  2           ;Trap instruction operand address
+         .EXPORT charIn      ;Allow charIn to be referenced in user programs
 charIn:  .BLOCK  1           ;Memory-mapped input device
+         .EXPORT charOut     ;Allow charOut to be referenced in user programs
 charOut: .BLOCK  1           ;Memory-mapped output device
 ;
 ;******* Operating system ROM

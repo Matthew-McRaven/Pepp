@@ -31,8 +31,6 @@
 // OS, while the new assembler links the OS rewritten for linker scripts (os:nu).
 namespace {
 static const auto lf = QRegularExpression("\r");
-// The OS does not export its MMIO ports, so user programs see them as constants from the CS5E memory map.
-const std::vector<std::pair<std::string, u32>> os_ports = {{"charIn", 0xFC15}, {"charOut", 0xFC16}};
 
 QString text_of(const pepp::Figure &figure) {
   return QString::fromStdString(figure.find_fragment("pep")->contents()).replace(lf, "");
@@ -45,15 +43,14 @@ std::map<u32, u8> bytes_of_pas(const QList<quint8> &bytes, u32 offset) {
   return ret;
 }
 
-std::map<u32, u8> bytes_of_core(const std::string &source, const std::vector<std::pair<std::string, u32>> &symdefs,
-                                std::optional<std::string> script) {
+pepp::tc::ExecutableResult link_core(const std::string &source, std::optional<pepp::link::LinkInput> input) {
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back({"source.pep", pepp::tc::Pep9DriverConfig{.symdefs = symdefs}, {}, source});
-  if (script) spec.link.inputs.push_back({pepp::link::LinkInput::Script{parse_script(*script)}});
+  spec.sources.push_back({"source.pep", pepp::tc::Pep9DriverConfig{}, {}, source});
+  if (input) spec.link.inputs.push_back(std::move(*input));
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   report_diagnostics(result);
   REQUIRE(result.ok());
-  return linked_bytes(result);
+  return result;
 }
 } // namespace
 
@@ -64,17 +61,21 @@ TEST_CASE("Pep/9 new assembler matches pas", "[scope:core][scope:core.langs][kin
   // CS5E has no macros.
   auto reg = QSharedPointer<macro::Registry>::create();
 
+  const auto nu = book->find_figure("os", "nu");
+  REQUIRE(nu != nullptr);
+  const auto linked_os =
+      link_core(text_of(*nu).toStdString(),
+                pepp::link::LinkInput{pepp::link::LinkInput::Script{parse_script(nu->find_fragment("ld")->contents())}});
+
   SECTION("CS5E OS") {
     const auto os = book->find_figure("os", "pep9os");
-    const auto nu = book->find_figure("os", "nu");
     REQUIRE(os != nullptr);
-    REQUIRE(nu != nullptr);
     helpers::AsmHelper helper(reg, text_of(*os), pepp::Architecture::PEP9);
     REQUIRE(helper.assemble());
     const auto bytes = helper.bytes(true);
     // The OS ends in .BURN 0xFFFF, so its last byte is at 0xFFFF.
     const auto pas = bytes_of_pas(bytes, 0x1'0000 - bytes.size());
-    const auto core = bytes_of_core(text_of(*nu).toStdString(), {}, nu->find_fragment("ld")->contents());
+    const auto core = linked_bytes(linked_os);
     INFO("first difference " << first_difference(pas, core));
     CHECK(pas == core);
   }
@@ -86,7 +87,9 @@ TEST_CASE("Pep/9 new assembler matches pas", "[scope:core][scope:core.langs][kin
       helper.setUserText(text_of(*figure));
       REQUIRE(helper.assemble());
       const auto pas = bytes_of_pas(helper.bytes(false), 0);
-      const auto core = bytes_of_core(text_of(*figure).toStdString(), os_ports, {});
+      // Like -R, take the OS's symbols without its sections.
+      const auto user = link_core(text_of(*figure).toStdString(), pepp::link::LinkInput{linked_os.open(), true});
+      const auto core = linked_bytes(user);
       INFO("first difference " << first_difference(pas, core));
       CHECK(pas == core);
     }
