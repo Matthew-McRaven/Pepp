@@ -97,10 +97,10 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, st
   return {arch, std::make_shared<ExecutableResult>(assemble_and_link(std::move(spec))), macros};
 }
 
-pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string source, const LinkedOS &os) {
+pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string source, const LinkedOS &os,
+                                                   const FormattingConfig &formatting) {
   // A fresh registry per program, so that one program's .MACRO cannot leak into the next.
   auto macros = os.macros ? std::make_shared<MacroRegistry>(os.macros) : nullptr;
-  const FormattingConfig formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
   ExecutableSpec spec;
   spec.sources.push_back({std::move(name), driver_config(os.arch, macros), formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{link::pep_user_script()}});

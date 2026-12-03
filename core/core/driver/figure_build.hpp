@@ -57,9 +57,12 @@ LinkedOS link_pep_os(const Figure &os, const Book &book);
 // Assemble source for arch with an assembler listing and link it with script. For Pep/10, its macros extend book's.
 LinkedOS link_pep_os(Architecture arch, std::string name, std::string source, ldscript::Script script,
                      const Book &book);
-// Assemble a user program with assembler, hex and binary listings, and link it at address 0 against os, which supplies
-// symbols and macros.
-ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os);
+// The outputs requested for a user program by default.
+inline const FormattingConfig user_formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
+// Assemble a user program, linking it against an os that supplies symbols and macros. The user program is placed at
+// address 0. Specified listings are produced.
+ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os,
+                               const FormattingConfig &formatting = user_formatting);
 // Format the loadable bytes of program as a .pepo file, starting from address 0. If terminated, "zz" follows the last
 // byte. Must be ok(). Returns an error if a segment ends past the 16-bit address space.
 std::expected<std::string, std::string> pep_object_code(const ExecutableResult &program, bool terminated);
