@@ -21,9 +21,8 @@ void pepp::debug::StackTracer::setDebugInfo(pas::obj::common::DebugInfo debug_in
   _stacks.clear();
   _error = Errors::OK;
   using namespace pepp::debug::types;
-  BoxedType u16 = _debug_info.typeInfo->box(types::Primitives::u16);
-  BoxedType i16 = _debug_info.typeInfo->box(types::Primitives::i16);
-  BoxedType u8 = _debug_info.typeInfo->box(types::Primitives::u8);
+  // TODO: Disabled b/c assembler no longer provides boxed type info.
+  /*
   _call = CommandFrame{.packets = {CommandPacket{
                            .modifiers = {}, .ops = {MemoryOp{.op = Opcodes::CALL, .name = "retAddr", .type = u16}}}}};
   _ret = CommandFrame{.packets = {CommandPacket{
@@ -46,6 +45,7 @@ void pepp::debug::StackTracer::setDebugInfo(pas::obj::common::DebugInfo debug_in
                                                          MemoryOp{.op = Opcodes::POP, .name = "SP", .type = u16},
                                                          MemoryOp{.op = Opcodes::POP, .name = "IR", .type = u8},
                                                          FrameManagement{.op = Opcodes::REMOVE_FRAME}}}}};
+*/
 }
 
 void pepp::debug::StackTracer::clearStacks() {
