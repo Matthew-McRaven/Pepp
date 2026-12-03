@@ -41,7 +41,7 @@ outer
 )";
   ExecutableSpec spec;
   spec.sources.push_back({"macros.pep", Pep10DriverConfig{.macros = registry}, {}, source});
-  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
+  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   const auto input = result.open();

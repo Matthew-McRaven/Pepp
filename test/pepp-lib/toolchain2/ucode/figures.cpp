@@ -19,11 +19,12 @@
 #include "core/arch/pep/uarch/pep.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
+#include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
 #include "fmt/ranges.h"
 #include "help/builtins/figure_wrappers.hpp"
 #include "sim3/cores/pep/traced_pep9_mc2.hpp"
 #include "sim3/subsystems/ram/dense.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
 
 namespace {
 const auto lf = QRegularExpression("\r");
@@ -91,8 +92,8 @@ TEST_CASE("Pep/9 Microcode Assembly & Simulation", "[scope:mc2][kind:e2e][arch:p
   using namespace Qt::StringLiterals;
   auto fs = builtins::QtFilesystemProvider::create();
   auto bookReg = pepp::BuiltinRegistry(std::move(fs));
-  auto book5 = helpers::book(5, &bookReg);
-  auto book6 = helpers::book(6, &bookReg);
+  auto book5 = bookReg.find_book(pepp::edition_name(5));
+  auto book6 = bookReg.find_book(pepp::edition_name(6));
   REQUIRE(book5 != nullptr);
   REQUIRE(book6 != nullptr);
   auto figures5 = book5->figures(), figures6 = book6->figures();

@@ -45,16 +45,16 @@ void term::log_diagnostics(spdlog::logger &log, const std::string &name, const p
       log_at(diagnostic.severity, pepp::link::describe(*result.link, diagnostic));
 }
 
-pepp::tc::LinkedPep10OS term::link_os(spdlog::logger &log, const pepp::Book &book, pepp::tc::OSKind kind,
+pepp::tc::LinkedOS term::link_os(spdlog::logger &log, const pepp::Book &book, pepp::tc::OSKind kind,
                                       const std::optional<std::string> &os_path) {
   const auto os_figure = pepp::tc::find_standard_os(book, pepp::Architecture::PEP10, kind);
   if (os_figure == nullptr || !os_figure->has_fragment("ld")) {
     log.error("Book {} has no OS to link against", book.name());
     return {};
   }
-  pepp::tc::LinkedPep10OS os;
+  pepp::tc::LinkedOS os;
   if (!os_path || os_path->empty()) {
-    os = pepp::tc::link_pep10_os(*os_figure, book);
+    os = pepp::tc::link_pep_os(*os_figure, book);
   } else {
     auto os_source = read_text(*os_path);
     if (!os_source) {
@@ -63,7 +63,7 @@ pepp::tc::LinkedPep10OS term::link_os(spdlog::logger &log, const pepp::Book &boo
     }
     // A custom OS links with the default OS's linker script.
     if (auto script = pepp::tc::parse_os_script(*os_figure))
-      os = pepp::tc::link_pep10_os(*os_path, std::move(*os_source), std::move(*script), book);
+      os = pepp::tc::link_pep_os(pepp::Architecture::PEP10, *os_path, std::move(*os_source), std::move(*script), book);
   }
   const auto os_name = os_path && !os_path->empty() ? *os_path : os_figure->name_full();
   if (os.executable == nullptr) {

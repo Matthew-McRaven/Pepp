@@ -22,7 +22,12 @@
 #include "core/langs/ucode/pep_str.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "core/math/bitmanip/strings.hpp"
+#include "core/resources/figures/book.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
 #include "cpu/formats.hpp"
+#include "help/builtins/figure_wrappers.hpp"
+#include "settings/settings.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"
 #include "sim3/cores/pep/traced_pep10_isa3.hpp"
 #include "sim3/cores/pep/traced_pep9_isa3.hpp"
@@ -34,10 +39,7 @@
 #include "sim3/trace/buffers/infinite.hpp"
 #include "text/editor/object.hpp"
 #include "toolchain/helpers/asmb.hpp"
-#include "toolchain/helpers/assemblerregistry.hpp"
 #include "toolchain/link/mmio.hpp"
-#include "toolchain/pas/obj/common.hpp"
-#include "toolchain/pas/operations/pepp/bytes.hpp"
 #include "utils/logging.hpp"
 #include "utils/strings.hpp"
 
@@ -93,89 +95,29 @@ struct SystemAssembly {
   QSharedPointer<targets::isa::System> system;
 };
 
+// Pep/9 has only a full OS.
+std::shared_ptr<const pepp::Figure> standard_os(const pepp::BuiltinRegistry &books, pepp::Architecture arch,
+                                                pepp::tc::OSKind kind) {
+  const auto book = books.find_book(pepp::edition_name(arch == pepp::Architecture::PEP9 ? 5 : 6));
+  return pepp::tc::find_standard_os(*book, arch, arch == pepp::Architecture::PEP9 ? pepp::tc::OSKind::Full : kind);
+}
+
+QString os_text(const pepp::Figure &os) { return QString::fromStdString(os.find_fragment("pep")->contents()); }
+
+// Assemble and link osText with os's linker scripts. Must link, because the system is built from its ELF.
+SystemAssembly make_system(std::shared_ptr<const pepp::Figure> os, QString osText) {
+  helpers::AsmHelper helper(os, std::move(osText), os->book().lock());
+  if (!helper.assemble()) qWarning() << "Default OS assembly failed";
+  SystemAssembly ret;
+  ret.elf = helper.elf();
+  if (ret.elf.isNull()) throw std::logic_error("The default OS did not link");
+  ret.system = targets::isa::systemFromElf(*ret.elf, true);
+  return ret;
+}
+
 SystemAssembly make_isa_system(project::Environment env, const pepp::BuiltinRegistry *books) {
-  using enum pepp::Architecture;
-  std::shared_ptr<const pepp::Book> book;
-  QSharedPointer<macro::Registry> macroRegistry;
-  QString osContents;
-  switch (env.arch) {
-  case PEP9: {
-    book = helpers::book(5, &*books);
-    auto os = book->find_figure("os", "pep9os");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs5e_macros(&*books);
-    break;
-  }
-  case PEP10: {
-    book = helpers::book(6, &*books);
-    auto os = book->find_figure("os", "pep10baremetal");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs6e_macros(&*books);
-    break;
-  }
-  default: throw std::logic_error("Unimplemented");
-  }
-
-  helpers::AsmHelper helper(macroRegistry, osContents, env.arch);
-  auto result = helper.assemble();
-  if (!result) qWarning() << "Default OS assembly failed";
-
-  SystemAssembly ret;
-  // Need to reload to properly compute segment addresses.
-  ret.elf = helper.elf();
-  ret.system = targets::isa::systemFromElf(*ret.elf, true);
-  return ret;
-}
-
-QString cs6e_bm(const pepp::BuiltinRegistry *books) {
-  auto book = helpers::book(6, books);
-  auto os = book->find_figure("os", "pep10baremetal");
-  return QString::fromStdString(os->find_fragment("pep")->contents());
-}
-QString cs6e_os(const pepp::BuiltinRegistry *books) {
-  auto book = helpers::book(6, books);
-  auto os = book->find_figure("os", "pep10os");
-  return QString::fromStdString(os->find_fragment("pep")->contents());
-}
-
-QString cs5e_os(const pepp::BuiltinRegistry *books) {
-  auto book = helpers::book(5, books);
-  auto os = book->find_figure("os", "pep9os");
-  return QString::fromStdString(os->find_fragment("pep")->contents());
-}
-
-// TODO: fix
-SystemAssembly make_asmb_system(project::Environment env, QString os, const pepp::BuiltinRegistry *books) {
-  using enum pepp::Architecture;
-  std::shared_ptr<const pepp::Book> book;
-  QSharedPointer<macro::Registry> macroRegistry;
-  QString osContents;
-  switch (env.arch) {
-  case PEP9: {
-    book = helpers::book(5, &*books);
-    auto os = book->find_figure("os", "pep9os");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs5e_macros(&*books);
-    break;
-  }
-  case PEP10: {
-    book = helpers::book(6, &*books);
-    auto os = book->find_figure("os", "pep10baremetal");
-    osContents = QString::fromStdString(os->find_fragment("pep")->contents());
-    macroRegistry = helpers::cs6e_macros(&*books);
-    break;
-  }
-  default: throw std::logic_error("Unimplemented");
-  }
-  helpers::AsmHelper helper(macroRegistry, os, env.arch);
-  auto result = helper.assemble();
-  if (!result) {
-    qWarning() << "Default OS assembly failed";
-  }
-  SystemAssembly ret;
-  ret.elf = helper.elf();
-  ret.system = targets::isa::systemFromElf(*ret.elf, true);
-  return ret;
+  const auto os = standard_os(*books, env.arch, pepp::tc::OSKind::BareMetal);
+  return make_system(os, os_text(*os));
 }
 
 template <typename CPU, typename ISA>
@@ -275,7 +217,8 @@ template <typename CPU, typename ISA> FlagModel *flag_model(targets::isa::System
 
 Pep_ISA::Pep_ISA(project::Environment env, QObject *parent, bool initializeSystem)
     : QObject(parent), _env(env), _tb(QSharedPointer<sim::trace2::InfiniteBuffer>::create()), _memory(nullptr),
-      _registers(nullptr), _flags(nullptr), _books(helpers::builtins_registry(true)) {
+      _registers(nullptr), _flags(nullptr), _books(std::make_shared<pepp::BuiltinRegistry>(
+          builtins::QtFilesystemProvider::create(pepp::settings::AppSettings().general()->figureDirectory()))) {
   _system.clear();
   assert(_system.isNull());
   _dbg = QSharedPointer<pepp::debug::Debugger>::create(this);
@@ -890,16 +833,11 @@ project::StepEnableFlags::StepEnableFlags(QObject *parent) : QObject(parent) {}
 Pep_ASMB::Pep_ASMB(project::Environment env, QObject *parent) : Pep_ISA(env, parent, false) {
   using enum pepp::Architecture;
   using enum pepp::Abstraction;
-  switch (_env.arch) {
-  case PEP9: _osAsmText = cs5e_os(&*_books); break;
-  case PEP10:
-    if (_env.level == ASMB3) _osAsmText = cs6e_bm(&*_books);
-    else _osAsmText = cs6e_os(&*_books);
-    break;
-  default: throw std::logic_error("Unimplemented architecture");
-  }
+  const auto kind = _env.level == ASMB3 ? pepp::tc::OSKind::BareMetal : pepp::tc::OSKind::Full;
+  _osFigure = standard_os(*_books, _env.arch, kind);
+  _osAsmText = os_text(*_osFigure);
 
-  auto elfsys = make_asmb_system(_env, _osAsmText, &*_books);
+  auto elfsys = make_system(_osFigure, _osAsmText);
   _elf = elfsys.elf;
   _system = elfsys.system;
   _system->bus()->setBuffer(&*_tb);
@@ -926,7 +864,8 @@ Pep_ASMB::Pep_ASMB(project::Environment env, QObject *parent) : Pep_ISA(env, par
   // Scopes must be present to allow adding BPs on source programs before assembly
   _dbg->line_maps->addScope("user");
   _dbg->line_maps->addScope("os");
-  _dbg->stack_trace->setDebugInfo(pas::obj::common::readDebugCommands(*_elf), this);
+  // The new assembler writes no stack debug info, so the stack view stays empty.
+  _dbg->stack_trace->setDebugInfo({}, this);
 }
 
 QString Pep_ASMB::delegatePath() const { return "qrc:/qt/qml/edu/pepp/project/Pep10ASMB.qml"; }
@@ -1015,22 +954,16 @@ bool Pep_ASMB::onAssemble(bool doLoad) {
 }
 
 bool Pep_ASMB::_onAssemble(bool doLoad) {
-  using enum pepp::Architecture;
   _userList = _osList = "";
-  QSharedPointer<macro::Registry> macroRegistry = nullptr;
-  switch (_env.arch) {
-  case PEP9: macroRegistry = helpers::cs5e_macros(&*_books); break;
-  case PEP10: macroRegistry = helpers::cs6e_macros(&*_books); break;
-  default: throw std::logic_error("Unimplemented architecture");
-  }
-
-  helpers::AsmHelper helper(macroRegistry, _osAsmText, _env.arch);
+  helpers::AsmHelper helper(_osFigure, _osAsmText, _osFigure->book().lock());
   helper.setUserText(_userAsmText);
   auto ret = helper.assemble();
   _errors = helper.errorsWithLines();
   emit clearListingBreakpoints();
   emit errorsChanged();
-  if (!ret) {
+  QSharedPointer<ELFIO::elfio> elf;
+  if (ret) elf = helper.elf();
+  if (elf.isNull()) {
     emit message(utils::msg_asm_failed);
     setObjectCodeText("");
     _dbg->static_symbol_model->clearData();
@@ -1038,43 +971,22 @@ bool Pep_ASMB::_onAssemble(bool doLoad) {
     emit listingChanged();
     return false;
   }
-  auto elf = helper.elf();
   _dbg->line_maps->onReset();
-  _dbg->line_maps->addScope("user", std::move(helper.address2Lines(false)));
-  _dbg->line_maps->addScope("os", std::move(helper.address2Lines(true)));
+  _dbg->line_maps->addScope("user", helper.address2Lines(false));
+  _dbg->line_maps->addScope("os", helper.address2Lines(true));
   _dbg->static_symbol_model->setFromElf(elf.get());
-  auto cmds = pas::obj::common::readDebugCommands(*elf);
-  _dbg->stack_trace->setDebugInfo(cmds, this);
-  // Use StringFunc to defer evaluation of the string list unless spdlog is going to accept the message.
-  spdlog::get("debugger")->info("Loading debug info: \n\t\t{}", [&cmds]() {
-    return QStringList(cmds).join("\n\t\t").toStdString();
-  });
+  _dbg->stack_trace->setDebugInfo({}, this);
   auto user = helper.listing(false), os = helper.listing(true);
   _userList = std::accumulate(user.begin(), user.end(), QString(), to_string);
   _osList = std::accumulate(os.begin(), os.end(), QString(), to_string);
 
   emit listingChanged();
 
-  auto userBytes = helper.bytes(false);
-  QString objectCodeText =
-      pas::ops::pepp::bytesToObject(userBytes, 16, architecture() != pepp::Architecture::PEP10);
-
+  auto userBytes = helper.userBytes();
   _system->reconfigure(*elf);
   if (doLoad) _system->bus()->write(0, {userBytes.data(), std::size_t(userBytes.length())}, gs);
 
-  // Hack to help debugger understand callViaRet.
-  auto callViaRet = helper.callViaRets();
-  switch (_env.arch) {
-  case PEP10: {
-    if (auto cpu = dynamic_cast<targets::pep10::isa::CPU *>(_system->cpu()); cpu) cpu->setCallsViaRet(callViaRet);
-    break;
-  }
-  case PEP9: [[fallthrough]];
-  case PEP8: break;
-  default: throw std::logic_error("Unimplemented architecture");
-  }
-
-  setObjectCodeText(objectCodeText);
+  setObjectCodeText(helper.userObjectCode());
   emit requestSourceBreakpoints();
   emit message(utils::msg_asm_success);
   return true;
@@ -1092,15 +1004,8 @@ bool Pep_ASMB::onAssembleThenLoad() {
 
 bool Pep_ASMB::onAssembleThenFormat() {
   emit clearMessages();
-  using enum pepp::Architecture;
   _userList = _osList = "";
-  QSharedPointer<macro::Registry> macroRegistry = nullptr;
-  switch (_env.arch) {
-  case PEP9: macroRegistry = helpers::cs5e_macros(&*_books); break;
-  case PEP10: macroRegistry = helpers::cs6e_macros(&*_books); break;
-  default: throw std::logic_error("Unimplemented architecture");
-  }
-  helpers::AsmHelper helper(macroRegistry, _osAsmText, _env.arch);
+  helpers::AsmHelper helper(_osFigure, _osAsmText, _osFigure->book().lock());
   helper.setUserText(_userAsmText);
   auto ret = helper.assemble();
   _errors = helper.errorsWithLines();
@@ -1113,12 +1018,8 @@ bool Pep_ASMB::onAssembleThenFormat() {
     message(utils::msg_asm_failed);
     emit listingChanged();
   } else {
-    auto source = helper.formattedSource(false);
-    setUserAsmText(source.join("\n"));
-    auto userBytes = helper.bytes(false);
-    QString objectCodeText =
-        pas::ops::pepp::bytesToObject(userBytes, 16, architecture() != pepp::Architecture::PEP10);
-    setObjectCodeText(objectCodeText);
+    setUserAsmText(helper.formattedUserSource().join("\n"));
+    setObjectCodeText(helper.userObjectCode());
   }
   emit requestSourceBreakpoints();
   auto user = helper.listing(false), os = helper.listing(true);

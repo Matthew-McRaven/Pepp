@@ -20,10 +20,14 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include "core/driver/asmb_driver.hpp"
 #include "core/formats/elf/packed_elf.hpp"
+#include "core/link/diagnostics_describe.hpp"
 #include "core/link/link_config.hpp"
 #include "core/link/link_context.hpp"
 
@@ -44,6 +48,24 @@ struct ExecutableSpec {
   link::LinkConfig link;
 };
 
+// An assembler or linker message for the user. If source is set, the message belongs to
+// ExecutableSpec::sources[*source], at a 1-based line. Line 0 means the message has no line in that source.
+struct SourceDiagnostic {
+  std::optional<std::size_t> source;
+  u32 line = 0;
+  Severity severity = Severity::Error;
+  // Valid only during the call to the visitor passed to ExecutableResult::for_each_diagnostic.
+  std::string_view message;
+};
+
+struct ExecutableResult;
+namespace detail {
+// Returns the source index and 1-based line of a link diagnostic's relocation site, or nullopt if it has no site in an
+// assembled source.
+std::optional<std::pair<std::size_t, u32>> link_source_line(ExecutableResult &result,
+                                                            const link::Diagnostic &diagnostic);
+} // namespace detail
+
 struct ExecutableResult {
   // Indexed like ExecutableSpec::sources.
   std::vector<DriverResult> assemblies;
@@ -55,10 +77,32 @@ struct ExecutableResult {
   // Check ok() before trying to load and execute it.
   std::shared_ptr<const bts::AElfSource> executable() const;
   bts::AnyInputElf open() const;
+  // Translate rows of sources[index] (e.g., a listing's rows or ElfResult::source_lines) from section offsets to actual
+  // memory addresses. Returns an error if there is no output or a row is in a discarded section.
+  std::expected<std::vector<bts::LineRange>, std::string> linked_rows(std::size_t index,
+                                                                      std::span<const bts::LineRange> rows) const;
   // Format a requested listing of sources[index] with linked addresses and bytes, even if the link has errors.
   std::expected<std::vector<std::string>, std::string> listing(std::size_t index,
                                                                ListingKind kind = ListingKind::Assembler);
+  // Call visit(const SourceDiagnostic &) for every source's assembler diagnostics in source order, then the link's in
+  // insertion order. A link diagnostic gets the source and line of its relocation site if possible
+  template <typename Visitor> void for_each_diagnostic(Visitor &&visit);
 };
+
+template <typename Visitor> void ExecutableResult::for_each_diagnostic(Visitor &&visit) {
+  for (std::size_t index = 0; index < assemblies.size(); ++index)
+    for (const auto &[location, diagnostic] : assemblies[index].diagnostics) {
+      const auto lower = location.lower();
+      visit(SourceDiagnostic{index, lower.valid() ? lower.row + 1u : 0u, diagnostic.severity, diagnostic.message});
+    }
+  if (!link) return;
+  for (const auto &diagnostic : link->diagnostics) {
+    const auto message = link::describe(*link, diagnostic);
+    SourceDiagnostic entry{std::nullopt, 0, diagnostic.severity, message};
+    if (const auto at = detail::link_source_line(*this, diagnostic)) entry.source = at->first, entry.line = at->second;
+    visit(entry);
+  }
+}
 
 // Assemble every source as ET_REL. If every source assembles, link the objects.
 ExecutableResult assemble_and_link(ExecutableSpec spec);

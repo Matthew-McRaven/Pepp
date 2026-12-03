@@ -535,6 +535,6 @@ pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescript
 
   // RV32 addresses are 4 bytes.
   const auto r_riscv_32 = bits::to_underlying(RelocationsRISCV::R_RISCV_32);
-  write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, listings, files, macros);
+  ret.source_lines = write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, listings, files, macros);
   return ret;
 }

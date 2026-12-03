@@ -49,11 +49,12 @@ std::string strip_cr(std::string text) {
 }
 
 // Relink os and user into the combined image read by sim3's loader, as term run does with a .pepo.
-ELFIO::elfio sim3_elf(const pepp::tc::ExecutableResult &os, const pepp::tc::ExecutableResult &user) {
-  auto bytes = std::visit([](const auto &file) { return pepp::bts::flatten_segments(*file, 0x10000); }, user.open());
-  INFO(bytes.error_or(""));
-  REQUIRE(bytes);
-  const auto image = pepp::tc::sim3_image(os.open(), pepp::tc::pep10_object_elf(*bytes));
+ELFIO::elfio sim3_elf(const pepp::tc::LinkedOS &os, const pepp::Figure &os_figure, pepp::tc::ExecutableResult &user) {
+  auto relink = pepp::tc::parse_os_script(os_figure, "relink");
+  REQUIRE(relink);
+  auto *object = user.assemblies[0].elf();
+  REQUIRE(object != nullptr);
+  const auto image = pepp::tc::sim3_image(os.executable->open(), pepp::tc::to_input_elf(*object), std::move(*relink));
   INFO(image.error_or(""));
   REQUIRE(image);
   ELFIO::elfio elf;
@@ -128,23 +129,24 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
   REQUIRE(book != nullptr);
   // Catch re-enters the test case for each section, so the cache must be static. Keyed by the manifest's default OS
   // figure name.
-  static std::map<std::string, pepp::tc::LinkedPep10OS> oses;
+  static std::map<std::string, pepp::tc::LinkedOS> oses;
 
   for (const auto &figure : book->figures()) {
     if (figure->is_os() || figure->arch() != pepp::Architecture::PEP10 || !figure->has_fragment("pep")) continue;
     DYNAMIC_SECTION(figure->name_full()) {
       const auto *default_os = figure->default_os();
       REQUIRE(default_os != nullptr);
+      const auto replacement = pepp::tc::find_replacement_os(*default_os);
+      const auto &os_figure = replacement ? *replacement : *default_os;
       auto &os = oses[default_os->name_full()];
       if (os.executable == nullptr) {
-        auto os_figure = pepp::tc::find_replacement_os(*default_os);
-        os = pepp::tc::link_pep10_os(os_figure ? *os_figure : *default_os, *book);
+        os = pepp::tc::link_pep_os(os_figure, *book);
         REQUIRE(os.executable != nullptr);
         REQUIRE(os.executable->ok());
       }
-      const auto user = pepp::tc::link_pep10_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
+      auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
       REQUIRE(user.ok());
-      const auto elf = sim3_elf(*os.executable, user);
+      const auto elf = sim3_elf(os, os_figure, user);
 
       int num = 0;
       for (const auto *io : figure->tests()) {
@@ -152,6 +154,32 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
         const auto input = strip_cr(io->input), output = strip_cr(io->output);
         CHECK(run_sim3(elf, input) == output);
         CHECK(run_core(*os.executable, user, input) == output);
+      }
+    }
+  }
+}
+
+TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
+  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  const auto book = books.find_book("Computer Systems, 5th Edition");
+  REQUIRE(book != nullptr);
+  const auto os_figure = book->find_figure("os", "nu");
+  REQUIRE(os_figure != nullptr);
+  // Catch re-enters the test case for each section, so link the OS once.
+  static const auto os = pepp::tc::link_pep_os(*os_figure, *book);
+  REQUIRE(os.executable != nullptr);
+  REQUIRE(os.executable->ok());
+
+  for (const auto &figure : book->figures()) {
+    if (figure->is_os() || !figure->has_fragment("pep") || !figure->default_os()) continue;
+    DYNAMIC_SECTION(figure->name_full()) {
+      auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
+      REQUIRE(user.ok());
+      const auto elf = sim3_elf(os, *os_figure, user);
+      int num = 0;
+      for (const auto *io : figure->tests()) {
+        INFO("IO " << num++ << " on: " << io->input);
+        CHECK(run_sim3(elf, strip_cr(io->input)) == strip_cr(io->output));
       }
     }
   }

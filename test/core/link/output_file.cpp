@@ -274,7 +274,7 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   ExecutableSpec spec;
   const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
   spec.sources.push_back({"user.pep", Pep10DriverConfig{}, formatting, "LDWA missing,i\nLDWA missing,d\n"});
-  spec.link.inputs.push_back({LinkInput::Script{pepp::link::pep10_user_script()}});
+  spec.link.inputs.push_back({LinkInput::Script{pepp::link::pep_user_script()}});
   spec.link.output = output;
   spec.link.noinhibit_exec = true;
   auto result = assemble_and_link(std::move(spec));
@@ -287,9 +287,18 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   for (const auto &diagnostic : result.link->diagnostics) {
     REQUIRE(diagnostic.code == DiagnosticCode{SymbolCode::Undefined});
     offsets.push_back(std::get<UndefinedReference>(diagnostic.subject).site.offset);
-    CHECK(describe(*result.link, diagnostic).ends_with(": undefined reference to `missing'"));
   }
   CHECK(offsets == std::vector<u64>{1, 4});
+  // Each error is reported at its reference's line.
+  u32 count = 0;
+  result.for_each_diagnostic([&](const SourceDiagnostic &diagnostic) {
+    ++count;
+    CHECK(diagnostic.source == std::optional<std::size_t>{0});
+    CHECK(diagnostic.line == count);
+    CHECK(diagnostic.severity == Severity::Error);
+    CHECK(diagnostic.message.ends_with(": undefined reference to `missing'"));
+  });
+  CHECK(count == 2);
   CHECK(fs::exists(output));
   REQUIRE(result.executable());
   CHECK(result.listing(0).has_value());

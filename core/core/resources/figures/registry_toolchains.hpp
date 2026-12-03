@@ -20,8 +20,8 @@
 #include "core/resources/figures/builtin_registry.hpp"
 
 namespace pepp {
-// Creates a registry whose generated fragments come from the new toolchain. Pep/10 figures whose OS has no linker
-// script (os:pep10os, os:pep10baremetal) build against its replacement (os:nuos, os:nubm), since pas still assembles
-// against the originals.
+// Creates a registry whose generated fragments come from the new toolchain. Figures whose OS has no linker script
+// (os:pep9os, os:pep10os, os:pep10baremetal) build against its replacement (os:nu, os:nuos, os:nubm), since pas still
+// assembles against the originals.
 std::shared_ptr<BuiltinRegistry> registry_with_toolchains(std::unique_ptr<BuiltinRegistry::FilesystemProvider> fs);
 } // namespace pepp

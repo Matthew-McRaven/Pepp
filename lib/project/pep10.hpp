@@ -280,6 +280,8 @@ protected:
   // Contains the real logic of onAssemble, but does not emit clearMessages.
   bool _onAssemble(bool doLoad = false);
 
+  // Supplies the linker scripts for _osAsmText.
+  std::shared_ptr<const pepp::Figure> _osFigure;
   QString _userAsmText = {}, _osAsmText = {};
   QString _userList = {}, _osList = {};
   QList<QPair<int, QString>> _errors = {};

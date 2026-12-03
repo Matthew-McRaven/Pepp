@@ -126,9 +126,10 @@ write_compile_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_siz
 }
 
 // Fills the sections of debugSections: the line programs, the source's range list and macros, and a compile unit for
-// each line program. Each listing gets a line program and a compile unit without DW_AT_ranges.
+// each line program. Each listing gets a line program and a compile unit without DW_AT_ranges. Returns the source's
+// line table, in section offsets.
 template <typename Address>
-void write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
+std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                       const IRMemoryAddressTable<Address> &addrs, bits::span<const Listing> listings,
                       const DebugLineFiles &files = {},
@@ -138,12 +139,13 @@ void write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
   };
   const auto source_name = name_or(files.source, debugLineSourceFile);
   const auto directory = name_or(files.directory, ".");
+  auto rows = detail::source_line_rows(prog, addrs);
   auto f = [&](auto &file) {
     if (!file) return;
     using File = std::remove_cvref_t<decltype(*file)>;
     constexpr auto B = File::elf_bits;
     constexpr auto E = File::elf_endian;
-    const auto lines = write_line_units(*file, address_size, directory, source_name, listings, prog, addrs);
+    const auto lines = write_line_units(*file, address_size, directory, source_name, listings, rows);
     const auto ranges = write_range_list(*file, address_size, prog);
     const auto macro = write_macro_unit(*file, lines.source, macros);
     const auto info =
@@ -158,6 +160,7 @@ void write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 addre
     relocate(debugMacroSection, offset_relocation, macro.relocations);
   };
   std::visit(f, elf);
+  return rows;
 }
 
 } // namespace pepp::tc

@@ -333,15 +333,14 @@ void targets::isa::System::reconfigure(pepp::Architecture arch, QList<obj::Memor
 
 void targets::isa::System::appendReloadEntries(QSharedPointer<sim::api2::memory::Target<u16>> mem,
                                                const obj::MemoryRegion &reg, u16 baseOffset) {
-  u16 base = baseOffset + reg.minOffset;
   for (const auto seg : reg.segs) {
     auto fileData = seg->get_data();
     auto size = seg->get_file_size();
     if (fileData == nullptr) continue;
     std::vector<u8> data(size);
     std::copy(fileData, fileData + size, data.data());
+    const u16 base = baseOffset + seg->get_virtual_address();
     _regions.push_back(ReloadHelper{.target = mem, .base = base, .data = std::move(data)});
-    base += size;
   }
 }
 
@@ -387,14 +386,13 @@ bool targets::isa::loadRegion(sim::api2::memory::Target<u16> &mem, const obj::Me
       .kind = sim::api2::memory::Operation::Kind::data,
   };
   auto ret = true;
-  u16 base = baseOffset + reg.minOffset;
   for (const auto seg : reg.segs) {
     auto fileData = seg->get_data();
     auto size = seg->get_file_size();
     if (fileData == nullptr) continue;
     using size_type = bits::span<const u8>::size_type;
+    const u16 base = baseOffset + seg->get_virtual_address();
     mem.write(base, {reinterpret_cast<const u8 *>(fileData), static_cast<size_type>(size)}, gs);
-    base += size;
   }
   return ret;
 }

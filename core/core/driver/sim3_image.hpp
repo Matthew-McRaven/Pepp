@@ -21,11 +21,13 @@
 #include <vector>
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/integers.h"
+#include "core/langs/ldscript/ir.hpp"
 
 namespace pepp::tc {
-// Re-link an executable Pep/10 OS against a reloctable user progra, into a format readable by sim3's loader.
-// OS sections gain the prefix "os.", and all user sections are flattened into a "usr.text". segment[0] contains the
-// user's program.
+// Re-link an executable Pep/9 or Pep/10 OS against a relocatable user program, into a format readable by sim3's loader.
+// OS sections must gain the prefix "os.", and all user sections are flattened into a "usr.text". It must place the
+// user program at 0 so that segment[0] contains it.
 // TODO: remove when lib/sim3 loads the OS and user program as separate ELFs.
-std::expected<std::vector<u8>, std::string> sim3_image(bts::AnyInputElf os, bts::AnyInputElf user);
+std::expected<std::vector<u8>, std::string> sim3_image(bts::AnyInputElf os, bts::AnyInputElf user,
+                                                       ldscript::Script relink);
 } // namespace pepp::tc

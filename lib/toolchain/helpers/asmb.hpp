@@ -1,44 +1,48 @@
 #pragma once
 #include <elfio/elfio.hpp>
+#include <memory>
+#include <optional>
+#include "core/driver/figure_build.hpp"
 #include "project/architectures.hpp"
 #include "project/levels.hpp"
 #include "sim/debug/line_map.hpp"
-#include "toolchain/macro/registry.hpp"
-#include "toolchain/pas/ast/node.hpp"
+
+namespace pepp {
+class Book;
+class Figure;
+} // namespace pepp
 
 namespace helpers {
-void addMacro(macro::Registry &registry, std::string directory, QString arch);
-void addMacros(macro::Registry &registry, const std::list<std::string> &dirs, QString arch);
-
+// An OS and optional user program assembled and linked for the IDE. Line numbers are 0-based.
 class AsmHelper {
 public:
-  AsmHelper(QSharedPointer<macro::Registry> registry, QString os,
-            pepp::Architecture arch = pepp::Architecture::PEP10);
+  // os supplies linker scripts and the architecture. If non-empty, osText replaces replaces that figure's source code.
+  AsmHelper(std::shared_ptr<const pepp::Figure> os, QString osText, std::shared_ptr<const pepp::Book> book);
   void setUserText(QString user);
+  // Returns true if the OS and the user program (if set) assembled and linked.
   bool assemble();
-  QStringList errors();
-  QList<QPair<int, QString>> errorsWithLines();
+  // An error with no line in its program is at line 0. It should be treated as a global error.
+  QList<QPair<int, QString>> errorsWithLines(bool os = false);
+  // Link the OS and the user program into one image for targets::isa::systemFromElf and System::reconfigure.
+  // If userObj is set, it replaces the assembled user program.
   QSharedPointer<ELFIO::elfio> elf(std::optional<std::vector<quint8> *> userObj = std::nullopt);
   QStringList listing(bool os);
-  QList<QPair<QString, QString>> splitListing(bool os);
-  QStringList formattedSource(bool os);
-  QList<quint8> bytes(bool os);
+  QStringList formattedUserSource();
+  QList<quint8> userBytes();
+  // A .pepo file. Pep/9's ends in zz.
+  QString userObjectCode();
   Lines2Addresses address2Lines(bool os);
-  QSet<quint16> callViaRets();
-
-  QSharedPointer<const pas::ast::Node> userRoot() const { return _userRoot; }
 
 private:
-  pepp::Architecture _arch;
-  QSharedPointer<macro::Registry> _reg;
-  QString _os;
+  std::shared_ptr<const pepp::Figure> _os;
+  QString _osText;
+  std::shared_ptr<const pepp::Book> _book;
   std::optional<QString> _user = std::nullopt;
 
-  QSharedPointer<pas::ast::Node> _osRoot, _userRoot;
-  QSharedPointer<ELFIO::elfio> _elf;
-  // RET's that are being abused to act like a CALL via a double push.
-  QSet<quint16> _callViaRets = {};
-  QMap<size_t, QString> lexErrs = {};
+  pepp::tc::LinkedOS _linkedOS;
+  std::optional<pepp::tc::ExecutableResult> _linkedUser;
+  // Error and Fatal diagnostics, collected by assemble().
+  QList<QPair<int, QString>> _osErrors, _userErrors;
 };
 
 } // namespace helpers
