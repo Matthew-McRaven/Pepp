@@ -3,7 +3,6 @@
 #include <QHash>
 #include <QSortFilterProxyModel>
 #include <QtQmlIntegration>
-#include "toolchain/symbol/types.hpp"
 
 namespace ELFIO {
 class elfio;

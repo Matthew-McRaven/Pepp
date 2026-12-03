@@ -3,7 +3,6 @@
 #include <elfio/elfio.hpp>
 #include "sim/debug/expr_rtti.hpp"
 #include "sim/debug/stack_ops.hpp"
-#include "toolchain/symbol/entry.hpp"
 
 namespace pas::obj::common {
 struct DebugInfo {
