@@ -19,12 +19,14 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 #include <zpp_bits.h>
 #include "codegen.hpp"
 #include "core/compile/ir_linear/attr_section.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
@@ -43,6 +45,9 @@ struct DebugLineFiles {
 
 struct ElfResult {
   pepp::bts::AnyGrowableElf elf;
+  // The source line table written to .debug_line, in section offsets. Retained to associate link errors with source
+  // lines.
+  std::vector<pepp::bts::LineRange> source_lines;
 };
 
 // One section per entry of `prog`, written straight into a packed file, then the symbol table once every section a
