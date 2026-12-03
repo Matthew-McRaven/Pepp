@@ -67,7 +67,7 @@ set_target_properties(
              WIN32_EXECUTABLE TRUE
              FOLDER "qtc_runnable")
 # DLL/dylibs/SO we want to copy without copying over their headers too
-set(pepp_vendored_libs ${PEPP_ANTLR4_TARGET} fmt spdlog catch)
+set(pepp_vendored_libs fmt spdlog catch)
 if(WIN32)
   # Non-DLL platforms have empty generator expression, so use more generator
   # magic to only copy DLLs if they exist.
@@ -79,15 +79,14 @@ if(WIN32)
       $<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:pepp>>,copy,true>
       $<TARGET_RUNTIME_DLLS:pepp> $<TARGET_FILE_DIR:pepp>
     COMMAND_EXPAND_LISTS)
-  # Must specify antlr, because we can't easily install 3rd-party deps.
   install(
     TARGETS pepp pepp-lib
     COMPONENT Pepp
     RUNTIME DESTINATION bin
     BUNDLE DESTINATION .)
 elseif(APPLE)
-  # Install our pepp application antlr4 isn't copied by any target since it is a
-  # 3rd-party dependency. we must copy it here in a platform-dependent way.
+  # Install our pepp application. Vendored libraries must be copied in a
+  # platform-dependent way.
   install(
     TARGETS pepp pepp-lib
     COMPONENT Pepp

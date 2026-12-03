@@ -7,12 +7,12 @@
 
 StaticSymbolModel::StaticSymbolModel(QObject *parent) : QAbstractTableModel(parent) {}
 
-symbol::Binding bindingFromElf(unsigned char bind) {
+pepp::core::symbol::Binding bindingFromElf(unsigned char bind) {
+  using enum pepp::core::symbol::Binding;
   switch (bind) {
-  case ELFIO::STB_LOCAL: return symbol::Binding::kLocal;
-  case ELFIO::STB_GLOBAL: return symbol::Binding::kGlobal;
-  case ELFIO::STB_WEAK: return symbol::Binding::kImported;
-  default: return symbol::Binding::kLocal;
+  case ELFIO::STB_GLOBAL: return Global;
+  case ELFIO::STB_WEAK: return Weak;
+  default: return Local;
   }
 }
 
@@ -84,6 +84,7 @@ QVariant StaticSymbolModel::data(const QModelIndex &index, int role) const {
   case ValueRole: return QStringLiteral("%1").arg(entry.value, 4, 16, QLatin1Char('0')).toUpper();
   case IndexRole: return index.row();
   case ScopeRole: return entry.scope;
+  case SymbolBindingRole: return QVariant::fromValue(entry.binding);
   case ValidRole: return true;
   default: break;
   }
@@ -145,8 +146,8 @@ bool StaticSymbolFilterModel::filterAcceptsRow(int source_row, const QModelIndex
   auto sm = sourceModel();
   if (!sm) return false;
   auto index = sm->index(source_row, 0, source_parent);
-  auto binding = sm->data(index, StaticSymbolModel::SymbolBindingRole).value<symbol::Binding>();
-  if (binding == symbol::Binding::kGlobal) return true;
+  auto binding = sm->data(index, StaticSymbolModel::SymbolBindingRole).value<pepp::core::symbol::Binding>();
+  if (binding == pepp::core::symbol::Binding::Global) return true;
   auto scope = sm->data(index, StaticSymbolModel::ScopeRole).toString();
   return scope == _scopeFilter || scope.isEmpty() || _scopeFilter.isEmpty();
 }

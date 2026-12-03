@@ -29,10 +29,8 @@ struct PepToolchain : public pepp::BuiltinRegistry::Toolchain {
   std::any build_os(const pepp::Figure &os) override {
     const auto book = os.book().lock();
     if (book == nullptr) return {};
-    const auto replacement = pepp::tc::find_replacement_os(os);
-    const pepp::Figure *linked = replacement ? replacement.get() : &os;
-    auto ret = pepp::tc::link_pep_os(*linked, *book);
-    if (!ret.executable || !ret.executable->ok()) SPDLOG_WARN("OS {} failed to build", linked->name_full());
+    auto ret = pepp::tc::link_pep_os(os, *book);
+    if (!ret.executable || !ret.executable->ok()) SPDLOG_WARN("OS {} failed to build", os.name_full());
     return ret;
   }
 

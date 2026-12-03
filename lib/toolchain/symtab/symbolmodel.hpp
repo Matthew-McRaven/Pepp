@@ -3,7 +3,7 @@
 #include <QHash>
 #include <QSortFilterProxyModel>
 #include <QtQmlIntegration>
-#include "toolchain/symbol/types.hpp"
+#include "core/compile/symbol/types.hpp"
 
 namespace ELFIO {
 class elfio;
@@ -16,7 +16,7 @@ class StaticSymbolModel : public QAbstractTableModel {
 
   struct Entry {
     // Should the symbol be visible outside its declared scope?
-    symbol::Binding binding = symbol::Binding::kLocal;
+    pepp::core::symbol::Binding binding = pepp::core::symbol::Binding::Local;
     uint64_t value;
     QString name;
     QString scope; // Which symbol table did it come from

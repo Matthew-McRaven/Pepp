@@ -9,10 +9,26 @@
     {
       "name": "pep",
       "format": "pep",
-      "copy": "assembly",
       "isDefault": true,
+      "copy": "assembly",
       "from": {
-        "file": "{fig}.pep"
+        "file": "os.pep"
+      }
+    },
+    {
+      "name": "ld",
+      "format": "ld",
+      "isDefault": false,
+      "from": {
+        "file": "os.ld"
+      }
+    },
+    {
+      "name": "relink",
+      "format": "ld",
+      "isDefault": false,
+      "from": {
+        "file": "relink.ld"
       }
     }
   ]
