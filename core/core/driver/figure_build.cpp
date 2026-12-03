@@ -109,8 +109,12 @@ pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string
   return assemble_and_link(std::move(spec));
 }
 
+std::expected<std::vector<u8>, std::string> pepp::tc::pep_object_bytes(const ExecutableResult &program) {
+  return std::visit([](const auto &file) { return bts::flatten_segments(*file, 0x10000); }, program.open());
+}
+
 std::expected<std::string, std::string> pepp::tc::pep_object_code(const ExecutableResult &program, bool terminated) {
-  const auto bytes = std::visit([](const auto &file) { return bts::flatten_segments(*file, 0x10000); }, program.open());
+  const auto bytes = pep_object_bytes(program);
   if (!bytes) return std::unexpected(bytes.error());
   return format_object_code(*bytes, 16, terminated);
 }

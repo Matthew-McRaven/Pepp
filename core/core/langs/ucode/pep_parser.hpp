@@ -178,7 +178,8 @@ inline bool MicroParser<uarch, registers>::nextLine(ir::Line<uarch, registers> &
       // Used to decide how to parse hex/decimal values.
       using ci_sv = std::basic_string_view<char, bts::ci_char_traits>;
       // Nested logical MUST not call continue/return on success. There is shared book keeping logic between tests
-      if (auto asId = _buf.match<Identifier>(); !asId) return error = "Expected identifier after pre/post unit", false;
+      if (auto asId = _buf.match<lex::Identifier>(); !asId)
+        return error = "Expected identifier after pre/post unit", false;
       else if (auto ci = bts::to_ci_stringview(asId->view()); ci.compare("mem") == 0) { // Match Mem[numeric]=value
         using enum Integer::Format;
         if (!_buf.match_literal("[")) return error = "Expected '[' after 'Mem'", false;
@@ -224,7 +225,7 @@ inline bool MicroParser<uarch, registers>::nextLine(ir::Line<uarch, registers> &
       else return error = "Unexpected comma, newline, or comment after test", false;
     } else if (_buf.count_matched_tokens() == 0 && _buf.match<UnitPre>()) code.type = Line::Type::Pre;
     else if (_buf.count_matched_tokens() == 0 && _buf.match<UnitPost>()) code.type = Line::Type::Post;
-    else if (auto asSym = _buf.match<SymbolDeclaration>(); asSym) {
+    else if (auto asSym = _buf.match<lex::SymbolDeclaration>(); asSym) {
       if (!uarch::allows_symbols()) return error = "Symbols are forbidden", false;
       auto current = asSym->view();
       code.symbolDecl = bits::chopped(current, 1); // Remove trailing :
@@ -233,7 +234,7 @@ inline bool MicroParser<uarch, registers>::nextLine(ir::Line<uarch, registers> &
       current_group++;
       signals_in_group = 0;
       if (current_group >= uarch::max_signal_groups()) return error = "Unexpected semicolon", false;
-    } else if (auto asId = _buf.match<Identifier>(); asId) {
+    } else if (auto asId = _buf.match<lex::Identifier>(); asId) {
       auto maybe_signal = uarch::parse_signal(asId->to_string());
       if (!maybe_signal.has_value()) return error = fmt::format("Unknown signal: {}", asId->view()), false;
       typename uarch::Signals s = *maybe_signal;
@@ -253,7 +254,7 @@ inline bool MicroParser<uarch, registers>::nextLine(ir::Line<uarch, registers> &
         // Nested logical MUST not call continue/return on success, even if at EOL.
         if (code.controls.enabled(s)) return error = "Control signal already defined", false;
         else if (!_buf.match_literal("=")) return error = "Expected '=' after signal", false;
-        else if (auto asId = _buf.match<Identifier>(); asId) {
+        else if (auto asId = _buf.match<lex::Identifier>(); asId) {
           if (uarch::signal_allows_symbolic_argument(s)) {
             code.controls.enable(s); // Ensure that the line is flagged as a code line if this is the only signal.
             code.deferredValues[s] = asId->view();

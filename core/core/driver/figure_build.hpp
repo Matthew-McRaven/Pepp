@@ -21,6 +21,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 #include "core/architectures.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/driver/executable.hpp"
@@ -63,8 +64,10 @@ inline const FormattingConfig user_formatting{.listings = {ListingKind::Assemble
 // address 0. Specified listings are produced.
 ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os,
                                const FormattingConfig &formatting = user_formatting);
-// Format the loadable bytes of program as a .pepo file, starting from address 0. If terminated, "zz" follows the last
-// byte. Must be ok(). Returns an error if a segment ends past the 16-bit address space.
+// Returns the loadable bytes of program, starting from address 0. Must be ok(). Returns an error if a segment ends past
+// the 16-bit address space.
+std::expected<std::vector<u8>, std::string> pep_object_bytes(const ExecutableResult &program);
+// Format the loadable bytes of program as a .pepo file. If terminated, "zz" follows the last byte. Must be ok().
 std::expected<std::string, std::string> pep_object_code(const ExecutableResult &program, bool terminated);
 // Wrap the bytes of a .pepo file in an ET_REL for arch whose only section is a read/write/execute .text.
 bts::AnyInputElf pep_object_elf(Architecture arch, std::span<const u8> bytes);

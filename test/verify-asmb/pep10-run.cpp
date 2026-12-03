@@ -49,15 +49,12 @@ std::string strip_cr(std::string text) {
 }
 
 // Relink os and user into the combined image read by sim3's loader, as term run does with a .pepo.
-ELFIO::elfio sim3_elf(const pepp::tc::LinkedOS &os, const pepp::Figure &os_figure,
-                      const pepp::tc::ExecutableResult &user) {
+ELFIO::elfio sim3_elf(const pepp::tc::LinkedOS &os, const pepp::Figure &os_figure, pepp::tc::ExecutableResult &user) {
   auto relink = pepp::tc::parse_os_script(os_figure, "relink");
   REQUIRE(relink);
-  auto bytes = std::visit([](const auto &file) { return pepp::bts::flatten_segments(*file, 0x10000); }, user.open());
-  INFO(bytes.error_or(""));
-  REQUIRE(bytes);
-  auto object = pepp::tc::pep_object_elf(os.arch, *bytes);
-  const auto image = pepp::tc::sim3_image(os.executable->open(), std::move(object), std::move(*relink));
+  auto *object = user.assemblies[0].elf();
+  REQUIRE(object != nullptr);
+  const auto image = pepp::tc::sim3_image(os.executable->open(), pepp::tc::to_input_elf(*object), std::move(*relink));
   INFO(image.error_or(""));
   REQUIRE(image);
   ELFIO::elfio elf;
@@ -147,7 +144,7 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
         REQUIRE(os.executable != nullptr);
         REQUIRE(os.executable->ok());
       }
-      const auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
+      auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
       REQUIRE(user.ok());
       const auto elf = sim3_elf(os, os_figure, user);
 
@@ -176,7 +173,7 @@ TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
   for (const auto &figure : book->figures()) {
     if (figure->is_os() || !figure->has_fragment("pep") || !figure->default_os()) continue;
     DYNAMIC_SECTION(figure->name_full()) {
-      const auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
+      auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
       REQUIRE(user.ok());
       const auto elf = sim3_elf(os, *os_figure, user);
       int num = 0;
