@@ -69,8 +69,16 @@ bool RunTask::loadToElf() {
   auto book = books.find_book(pepp::edition_name(_ed));
   if (book == nullptr) return false;
   using pepp::tc::OSKind;
-  const auto os = term::link_os(_log, *book, _forceBm ? OSKind::BareMetal : OSKind::Full, _osIn);
+  const auto kind = _forceBm ? OSKind::BareMetal : OSKind::Full;
+  const auto os = term::link_os(_log, *book, kind, _osIn);
   if (os.executable == nullptr) return false;
+  // A custom OS links with the default OS's scripts, so it relinks with them too.
+  const auto default_os = pepp::tc::find_standard_os(*book, pepp::Architecture::PEP10, kind);
+  auto relink = pepp::tc::parse_os_script(*default_os, "relink");
+  if (!relink) {
+    _log.error("The default OS has no relink script for the old simulator");
+    return false;
+  }
 
   const auto object_code = term::read_text(_objIn);
   if (!object_code) {
@@ -83,7 +91,7 @@ bool RunTask::loadToElf() {
     return false;
   }
   auto user = pepp::tc::pep_object_elf(pepp::Architecture::PEP10, *bytes);
-  const auto image = pepp::tc::sim3_image(os.executable->open(), std::move(user));
+  const auto image = pepp::tc::sim3_image(os.executable->open(), std::move(user), std::move(*relink));
   if (!image) {
     _log.error("Failed to load {} with the OS: {}", _objIn, image.error());
     return false;

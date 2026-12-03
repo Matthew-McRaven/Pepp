@@ -60,10 +60,10 @@ std::shared_ptr<const pepp::Figure> pepp::tc::find_replacement_os(const Figure &
   return nullptr;
 }
 
-std::optional<pepp::tc::ldscript::Script> pepp::tc::parse_os_script(const Figure &os) {
-  if (!os.has_fragment("ld")) return std::nullopt;
+std::optional<pepp::tc::ldscript::Script> pepp::tc::parse_os_script(const Figure &os, const std::string &fragment) {
+  if (!os.has_fragment(fragment)) return std::nullopt;
   DiagnosticTable diagnostics;
-  auto script = ldscript::parse(diagnostics, os.find_fragment("ld")->contents());
+  auto script = ldscript::parse(diagnostics, os.find_fragment(fragment)->contents());
   if (diagnostics.count() != 0) return std::nullopt;
   return script;
 }

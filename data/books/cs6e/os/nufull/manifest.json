@@ -22,6 +22,14 @@
       "from": {
         "file": "os.ld"
       }
+    },
+    {
+      "name": "relink",
+      "format": "ld",
+      "isDefault": false,
+      "from": {
+        "file": "relink.ld"
+      }
     }
   ]
 }

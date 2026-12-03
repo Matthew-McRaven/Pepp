@@ -40,8 +40,8 @@ std::shared_ptr<const Figure> find_standard_os(const Book &book, Architecture ar
 // replacement exists for the given figure.
 // TODO: remove when the old assembler has been deleted.
 std::shared_ptr<const Figure> find_replacement_os(const Figure &os);
-// Parse the "ld" fragment of os. Returns nullopt if os has none, or it does not parse.
-std::optional<ldscript::Script> parse_os_script(const Figure &os);
+// Parse the linker script in fragment of os (e.g., "ld", "relink"). Returns nullopt if os has none, or it does not parse.
+std::optional<ldscript::Script> parse_os_script(const Figure &os, const std::string &fragment = "ld");
 
 // A Pep/9 or Pep/10 OS ready for user programs to link against.
 struct LinkedOS {

@@ -19,31 +19,18 @@
 #include <cstring>
 #include <limits>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/langs/ldscript/parser.hpp"
 #include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
 
 namespace {
 using namespace pepp::bts;
 using Image = std::expected<std::vector<u8>, std::string>;
-
-// The layout of os.ld for os:nuos and os:nubm, with "os." on each output section. The user program's sections join
-// usr.text at address 0 in input order, which matches the orphan placement of pep_user_script when they share flags.
-constexpr const char *pep10_script = R"(SECTIONS {
-  /DISCARD/ : { *(.debug*) }
-  usr.text 0 : { user.*(*) }
-  os.memvec 0xFFFB : { os.elf(memvec) }
-  os.text ADDR(os.memvec) - SIZEOF(os.text) : { os.elf(text) }
-  os.stack ADDR(os.text) - SIZEOF(os.stack) : { os.elf(stack) }
-})";
 
 // Returns the lowest load address of an ELF file.
 template <ElfBits B, ElfEndian E> std::optional<u64> lowest_load(const PackedElf<B, E> &elf) {
@@ -74,12 +61,10 @@ template <ElfBits B, ElfEndian E> Image extend_user_ram(std::vector<u8> bytes, u
 
 // Must read os_elf before the link, which may close os.
 template <ElfBits B, ElfEndian E>
-Image relink(AnyInputElf os, AnyInputElf user, const PackedInputElfFile<B, E> &os_elf) {
+Image relink(AnyInputElf os, AnyInputElf user, pepp::tc::ldscript::Script script,
+             const PackedInputElfFile<B, E> &os_elf) {
   const auto os_low = lowest_load(os_elf);
   if (!os_low) return std::unexpected("The OS has no loadable segments");
-  pepp::tc::DiagnosticTable diagnostics;
-  auto script = pepp::tc::ldscript::parse(diagnostics, pep10_script);
-  if (diagnostics.count() != 0) throw std::logic_error("sim3_image: malformed script");
   pepp::link::LinkConfig config;
   config.inputs.push_back({pepp::link::LinkInput::Script{std::move(script)}});
   config.inputs.push_back({pepp::link::LinkInput::Opened{"user.o", OpenedInput{std::move(user)}}});
@@ -99,12 +84,12 @@ Image relink(AnyInputElf os, AnyInputElf user, const PackedInputElfFile<B, E> &o
 }
 } // namespace
 
-Image pepp::tc::sim3_image(bts::AnyInputElf os, bts::AnyInputElf user) {
+Image pepp::tc::sim3_image(bts::AnyInputElf os, bts::AnyInputElf user, ldscript::Script relink_script) {
   auto f = [&](const auto &os_file) -> Image {
     if (!os_file) return std::unexpected("The OS is not an ELF file");
     // Moving os moves only its pointer, so os_elf outlives the move.
     const auto *os_elf = os_file.get();
-    return relink(std::move(os), std::move(user), *os_elf);
+    return relink(std::move(os), std::move(user), std::move(relink_script), *os_elf);
   };
   return std::visit(f, os);
 }

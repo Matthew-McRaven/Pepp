@@ -49,11 +49,15 @@ std::string strip_cr(std::string text) {
 }
 
 // Relink os and user into the combined image read by sim3's loader, as term run does with a .pepo.
-ELFIO::elfio sim3_elf(const pepp::tc::ExecutableResult &os, const pepp::tc::ExecutableResult &user) {
+ELFIO::elfio sim3_elf(const pepp::tc::LinkedOS &os, const pepp::Figure &os_figure,
+                      const pepp::tc::ExecutableResult &user) {
+  auto relink = pepp::tc::parse_os_script(os_figure, "relink");
+  REQUIRE(relink);
   auto bytes = std::visit([](const auto &file) { return pepp::bts::flatten_segments(*file, 0x10000); }, user.open());
   INFO(bytes.error_or(""));
   REQUIRE(bytes);
-  const auto image = pepp::tc::sim3_image(os.open(), pepp::tc::pep_object_elf(pepp::Architecture::PEP10, *bytes));
+  auto object = pepp::tc::pep_object_elf(os.arch, *bytes);
+  const auto image = pepp::tc::sim3_image(os.executable->open(), std::move(object), std::move(*relink));
   INFO(image.error_or(""));
   REQUIRE(image);
   ELFIO::elfio elf;
@@ -135,16 +139,17 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
     DYNAMIC_SECTION(figure->name_full()) {
       const auto *default_os = figure->default_os();
       REQUIRE(default_os != nullptr);
+      const auto replacement = pepp::tc::find_replacement_os(*default_os);
+      const auto &os_figure = replacement ? *replacement : *default_os;
       auto &os = oses[default_os->name_full()];
       if (os.executable == nullptr) {
-        auto os_figure = pepp::tc::find_replacement_os(*default_os);
-        os = pepp::tc::link_pep_os(os_figure ? *os_figure : *default_os, *book);
+        os = pepp::tc::link_pep_os(os_figure, *book);
         REQUIRE(os.executable != nullptr);
         REQUIRE(os.executable->ok());
       }
       const auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
       REQUIRE(user.ok());
-      const auto elf = sim3_elf(*os.executable, user);
+      const auto elf = sim3_elf(os, os_figure, user);
 
       int num = 0;
       for (const auto *io : figure->tests()) {
