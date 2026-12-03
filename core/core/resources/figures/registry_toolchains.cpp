@@ -31,16 +31,16 @@ struct Pep10Toolchain : public pepp::BuiltinRegistry::Toolchain {
     if (book == nullptr) return {};
     const auto replacement = pepp::tc::find_replacement_os(os);
     const pepp::Figure *linked = replacement ? replacement.get() : &os;
-    auto ret = pepp::tc::link_pep10_os(*linked, *book);
+    auto ret = pepp::tc::link_pep_os(*linked, *book);
     if (!ret.executable || !ret.executable->ok()) SPDLOG_WARN("OS {} failed to build", linked->name_full());
     return ret;
   }
 
   std::any build_user(const std::any &os, const pepp::Figure &figure, const pepp::Fragment &source) override {
-    const auto *linked = std::any_cast<pepp::tc::LinkedPep10OS>(&os);
+    const auto *linked = std::any_cast<pepp::tc::LinkedOS>(&os);
     if (linked == nullptr || !linked->executable || !linked->executable->ok()) return {};
     auto user = std::make_shared<pepp::tc::ExecutableResult>(
-        pepp::tc::link_pep10_user(figure.name_full(), source.contents(), *linked));
+        pepp::tc::link_pep_user(figure.name_full(), source.contents(), *linked));
     if (!user->ok()) SPDLOG_WARN("Figure {} failed to build", figure.name_full());
     return user;
   }
@@ -72,7 +72,7 @@ struct Pep10ObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
     auto *user = built(assembled);
     if (user == nullptr) return "";
     // Pep/10 object code in the book has no zz terminator.
-    const auto object_code = pepp::tc::pep10_object_code(*user, false);
+    const auto object_code = pepp::tc::pep_object_code(*user, false);
     if (!object_code) {
       SPDLOG_WARN("Could not flatten object code: {}", object_code.error());
       return "";

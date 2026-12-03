@@ -90,7 +90,7 @@ void AsmTask::run() {
     else if (!write_lines(*osListOut, *listing)) _log.error("Failed to open OS listing for writing: {}", *osListOut);
   }
 
-  auto user = pepp::tc::link_pep10_user(userIn, *user_source, os);
+  auto user = pepp::tc::link_pep_user(userIn, *user_source, os);
   term::log_diagnostics(_log, userIn, user);
   if (!user.ok()) {
     _log.error("Assembly failed for {}", userIn);
@@ -109,7 +109,7 @@ void AsmTask::run() {
   const auto pepo_path =
       pepoOut ? std::filesystem::path(*pepoOut) : std::filesystem::path(userIn).replace_extension(".pepo");
   // Earlier versions of asm terminated object code with zz.
-  if (const auto object_code = pepp::tc::pep10_object_code(user, true); !object_code)
+  if (const auto object_code = pepp::tc::pep_object_code(user, true); !object_code)
     _log.error("Failed to format object code: {}", object_code.error());
   else if (!write_lines(pepo_path, {*object_code}))
     _log.error("Failed to open object code for writing: {}", pepo_path.string());

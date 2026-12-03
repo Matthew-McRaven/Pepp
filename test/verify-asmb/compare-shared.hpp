@@ -51,7 +51,7 @@ std::string first_difference(const std::map<u32, u8> &pas, const std::map<u32, u
 pepp::tc::ExecutableResult link_pep10_os(const pepp::Figure &os_figure,
                                          std::shared_ptr<pepp::tc::MacroRegistry> book_macros);
 
-// Assemble and link a user program against os with pep10_user_script() and -R.
+// Assemble and link a user program against os with pep_user_script() and -R.
 // os_macros must come from os's .debug_macro.
 pepp::tc::ExecutableResult link_pep10_user(const pepp::Figure &figure, const pepp::tc::ExecutableResult &os,
                                            std::shared_ptr<const pepp::tc::MacroRegistry> os_macros);
@@ -125,7 +125,7 @@ inline pepp::tc::ExecutableResult link_pep10_user(const pepp::Figure &figure, co
   ExecutableSpec spec;
   spec.sources.push_back(
       {figure.name_full(), Pep10DriverConfig{.macros = macros}, {}, figure.find_fragment("pep")->contents()});
-  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
+  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   spec.link.inputs.push_back({os.open(), true});
   auto result = assemble_and_link(std::move(spec));
   report_diagnostics(result);

@@ -31,6 +31,6 @@ std::optional<std::string> read_text(const std::string &path);
 void log_diagnostics(spdlog::logger &log, const std::string &name, const pepp::tc::ExecutableResult &result);
 // Assemble and link an OS. If os_path is non-null, pull the source code from it rather the book's figures.
 // Returns a null executable if the OS fails to build.
-pepp::tc::LinkedPep10OS link_os(spdlog::logger &log, const pepp::Book &book, pepp::tc::OSKind kind,
+pepp::tc::LinkedOS link_os(spdlog::logger &log, const pepp::Book &book, pepp::tc::OSKind kind,
                                 const std::optional<std::string> &os_path);
 } // namespace term

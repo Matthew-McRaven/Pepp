@@ -36,7 +36,7 @@ using namespace pepp::bts;
 using Image = std::expected<std::vector<u8>, std::string>;
 
 // The layout of os.ld for os:nuos and os:nubm, with "os." on each output section. The user program's sections join
-// usr.text at address 0 in input order, which matches the orphan placement of pep10_user_script when they share flags.
+// usr.text at address 0 in input order, which matches the orphan placement of pep_user_script when they share flags.
 constexpr const char *pep10_script = R"(SECTIONS {
   /DISCARD/ : { *(.debug*) }
   usr.text 0 : { user.*(*) }

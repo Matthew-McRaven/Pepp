@@ -82,7 +82,8 @@ bool RunTask::loadToElf() {
     _log.error("Failed to parse object code: {}", _objIn);
     return false;
   }
-  const auto image = pepp::tc::sim3_image(os.executable->open(), pepp::tc::pep10_object_elf(*bytes));
+  auto user = pepp::tc::pep_object_elf(pepp::Architecture::PEP10, *bytes);
+  const auto image = pepp::tc::sim3_image(os.executable->open(), std::move(user));
   if (!image) {
     _log.error("Failed to load {} with the OS: {}", _objIn, image.error());
     return false;

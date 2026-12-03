@@ -439,7 +439,7 @@ x:       .WORD   5
   pepp::tc::ExecutableSpec spec;
   spec.sources.push_back(
       {"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
-  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep10_user_script()}});
+  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   const auto listing = result.listing(0);

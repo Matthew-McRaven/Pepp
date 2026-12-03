@@ -43,24 +43,26 @@ std::shared_ptr<const Figure> find_replacement_os(const Figure &os);
 // Parse the "ld" fragment of os. Returns nullopt if os has none, or it does not parse.
 std::optional<ldscript::Script> parse_os_script(const Figure &os);
 
-// An OS ready for user programs to link against.
-struct LinkedPep10OS {
+// A Pep/9 or Pep/10 OS ready for user programs to link against.
+struct LinkedOS {
+  Architecture arch = Architecture::NO_ARCH;
   std::shared_ptr<ExecutableResult> executable;
-  // Parent of each user program's registry.
+  // Parent of each user program's registry. Null for Pep/9, which has no macros.
   std::shared_ptr<const MacroRegistry> macros;
 };
 
-// Assemble os with an assembler listing and link it with its "ld" fragment. Its macros extend book's. Returns a null
-// executable if os has no linker script, or the script does not parse. Otherwise check executable->ok().
-LinkedPep10OS link_pep10_os(const Figure &os, const Book &book);
-// Assemble source with an assembler listing and link it with script. Its macros extend book's.
-LinkedPep10OS link_pep10_os(std::string name, std::string source, ldscript::Script script, const Book &book);
+// Assemble os with an assembler listing and link it with its "ld" fragment. For Pep/10, its macros extend book's.
+// Returns a null executable if os has no linker script, or the script does not parse. Otherwise check executable->ok().
+LinkedOS link_pep_os(const Figure &os, const Book &book);
+// Assemble source for arch with an assembler listing and link it with script. For Pep/10, its macros extend book's.
+LinkedOS link_pep_os(Architecture arch, std::string name, std::string source, ldscript::Script script,
+                     const Book &book);
 // Assemble a user program with assembler, hex and binary listings, and link it at address 0 against os, which supplies
 // symbols and macros.
-ExecutableResult link_pep10_user(std::string name, std::string source, const LinkedPep10OS &os);
+ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os);
 // Format the loadable bytes of program as a .pepo file, starting from address 0. If terminated, "zz" follows the last
 // byte. Must be ok(). Returns an error if a segment ends past the 16-bit address space.
-std::expected<std::string, std::string> pep10_object_code(const ExecutableResult &program, bool terminated);
-// Wrap the bytes of a .pepo file in a Pep/10 ET_REL whose only section is a read/write/execute .text.
-bts::AnyInputElf pep10_object_elf(std::span<const u8> bytes);
+std::expected<std::string, std::string> pep_object_code(const ExecutableResult &program, bool terminated);
+// Wrap the bytes of a .pepo file in an ET_REL for arch whose only section is a read/write/execute .text.
+bts::AnyInputElf pep_object_elf(Architecture arch, std::span<const u8> bytes);
 } // namespace pepp::tc

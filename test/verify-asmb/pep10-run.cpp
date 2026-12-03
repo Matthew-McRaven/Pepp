@@ -53,7 +53,7 @@ ELFIO::elfio sim3_elf(const pepp::tc::ExecutableResult &os, const pepp::tc::Exec
   auto bytes = std::visit([](const auto &file) { return pepp::bts::flatten_segments(*file, 0x10000); }, user.open());
   INFO(bytes.error_or(""));
   REQUIRE(bytes);
-  const auto image = pepp::tc::sim3_image(os.open(), pepp::tc::pep10_object_elf(*bytes));
+  const auto image = pepp::tc::sim3_image(os.open(), pepp::tc::pep_object_elf(pepp::Architecture::PEP10, *bytes));
   INFO(image.error_or(""));
   REQUIRE(image);
   ELFIO::elfio elf;
@@ -128,7 +128,7 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
   REQUIRE(book != nullptr);
   // Catch re-enters the test case for each section, so the cache must be static. Keyed by the manifest's default OS
   // figure name.
-  static std::map<std::string, pepp::tc::LinkedPep10OS> oses;
+  static std::map<std::string, pepp::tc::LinkedOS> oses;
 
   for (const auto &figure : book->figures()) {
     if (figure->is_os() || figure->arch() != pepp::Architecture::PEP10 || !figure->has_fragment("pep")) continue;
@@ -138,11 +138,11 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
       auto &os = oses[default_os->name_full()];
       if (os.executable == nullptr) {
         auto os_figure = pepp::tc::find_replacement_os(*default_os);
-        os = pepp::tc::link_pep10_os(os_figure ? *os_figure : *default_os, *book);
+        os = pepp::tc::link_pep_os(os_figure ? *os_figure : *default_os, *book);
         REQUIRE(os.executable != nullptr);
         REQUIRE(os.executable->ok());
       }
-      const auto user = pepp::tc::link_pep10_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
+      const auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
       REQUIRE(user.ok());
       const auto elf = sim3_elf(*os.executable, user);
 
