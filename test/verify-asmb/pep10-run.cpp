@@ -174,7 +174,7 @@ TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
   REQUIRE(os.executable->ok());
 
   for (const auto &figure : book->figures()) {
-    if (figure->is_os() || !figure->has_fragment("pep") || !figure->default_os() || figure->tests().empty()) continue;
+    if (figure->is_os() || !figure->has_fragment("pep") || !figure->default_os()) continue;
     DYNAMIC_SECTION(figure->name_full()) {
       const auto user = pepp::tc::link_pep_user(figure->name_full(), figure->find_fragment("pep")->contents(), os);
       REQUIRE(user.ok());
