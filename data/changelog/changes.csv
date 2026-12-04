@@ -274,3 +274,8 @@ Added,,0.16.5,1194,"Handle additional non-CALL relocation types in RISC-V assemb
 Added,,0.16.5,1195,"Handle additional CALL relocation types in RISC-V assembler & linker"
 Changed,Major,0.16.5,1198,"Add support for linking user program and operating system using command-line assembler"
 Changed,Major,0.16.5,1202,"Switch over most terminal subcommands to the new assembler and linker"
+Changed,Major,0.17.0,1206,"Switch remaining terminal subcommands to the new assembler and linker"
+Changed,Major,0.17.0,1207,"Use new assembler in IDE, allowing inline macro definitions and simple arithmetic operations in operands"
+Changed,,0.17.0,1211,"Keep Web Assembly releases in-sync with desktop releases"
+Changed,,0.17.0,1158,"Remove .SCALL assembler directive in favor of an inline macro"
+Changed,,0.17.0,1158,"Replace OS symbols of the form `oldIR4` with `oldIR+4`"
