@@ -1,0 +1,14 @@
+name: Prune test pages
+on:
+  # GitHub runs this file from the default branch, whichever branch was deleted.
+  delete:
+
+jobs:
+  rebuild:
+    name: Rebuild test github pages without the deleted branch
+    if: github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run deploy.yml -R Matthew-McRaven/pepp-dev -r main
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_PAT }}
