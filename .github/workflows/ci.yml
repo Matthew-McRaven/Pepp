@@ -231,11 +231,21 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.DEPLOY_PAT }}
   test_wasm_pages:
-    needs: [ deploy_test_pages ]
+    needs: [ build ]
     name: Run WASM UI test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Test this run's build rather than the shared deployment, which another run may have replaced.
+      - name: Get WASM build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: wasm-artifacts
+          path: site
+      - name: Serve WASM build
+        run: |
+          python3 -m http.server 8080 -d site &
+          curl -sf --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8080/ > /dev/null
       - uses: actions/setup-node@v4
         with:
           node-version: 26
@@ -248,6 +258,8 @@ jobs:
       - name: Run Playwright tests
         run: npx playwright test
         working-directory: ./test/web
+        env:
+          CI_TEST_URL: http://localhost:8080
 
   create_changelog:
     name: Create release changelog
