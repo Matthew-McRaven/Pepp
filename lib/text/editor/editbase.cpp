@@ -22,6 +22,8 @@
 #include "core/arch/pep/isa/pep10.hpp"
 #include "core/arch/pep/isa/pep9.hpp"
 #include "core/arch/pep/uarch/pep.hpp"
+#include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/ranges.h"
 #include "settings/palette.hpp"
@@ -145,12 +147,14 @@ std::string pep9_mnemonics() {
   bits::to_lower_inplace(ret);
   return ret;
 }
-std::string pep9_directives() {
-  std::string dirs;
-  for (const auto &dir : isa::Pep9::legalDirectives()) dirs += "." + dir + " ";
+// Returns the dot commands accepted by dialect's assembler.
+std::string directives(const pep::Dialect &dialect) {
+  std::string ret;
+  for (const auto &[directive, name] : pep::directive_names)
+    if (dialect.directives & pep::mask_of(directive)) ret += fmt::format(".{} ", name);
   // lexer seems to lower-case before comparison, so our word list needs to be lower too.
-  bits::to_lower_inplace(dirs);
-  return dirs;
+  bits::to_lower_inplace(ret);
+  return ret;
 }
 
 std::string pep10_mnemonics() {
@@ -158,13 +162,6 @@ std::string pep10_mnemonics() {
   // lexer seems to lower-case before comparison, so our word list needs to be lower too.
   bits::to_lower_inplace(ret);
   return ret;
-}
-std::string pep10_directives() {
-  std::string dirs;
-  for (const auto &dir : isa::Pep10::legalDirectives()) dirs += "." + dir + " ";
-  // lexer seems to lower-case before comparison, so our word list needs to be lower too.
-  bits::to_lower_inplace(dirs);
-  return dirs;
 }
 
 std::string pep9_1_byte_signals() {
@@ -218,14 +215,14 @@ void EditBase::setLexerLanguage(const QString &language) {
   if (language == "Pep/9 ASM") {
     lexer = Lexilla::MakeLexer("Pep9ASM");
     static const auto mn_pep9 = pep9_mnemonics();
-    static const auto dirs_pep9 = pep9_directives();
+    static const auto dirs_pep9 = directives(pep::pep9::dialect());
     lexer->WordListSet(0, mn_pep9.c_str());
     lexer->WordListSet(1, dirs_pep9.c_str());
 
   } else if (language == "Pep/10 ASM") {
     lexer = Lexilla::MakeLexer("Pep10ASM");
     static const auto mn_pep10 = pep10_mnemonics();
-    static const auto dirs_pep10 = pep10_directives();
+    static const auto dirs_pep10 = directives(pep::pep10::dialect());
     lexer->WordListSet(0, mn_pep10.c_str());
     lexer->WordListSet(1, dirs_pep10.c_str());
   } else if (language == "Pep9Micro1") {
