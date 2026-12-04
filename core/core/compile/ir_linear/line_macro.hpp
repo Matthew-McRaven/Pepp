@@ -29,6 +29,8 @@ struct InlineMacroDefinition : public LinearIR {
   std::string name;
   std::vector<std::string> arguments;
   std::string body;
+  // The raw text of the definition, including the .MACRO and .ENDM
+  std::string source;
   std::shared_ptr<const MacroDefinition> macro;
 };
 } // namespace pepp::tc

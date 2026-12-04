@@ -243,7 +243,13 @@ QSharedPointer<HelpEntry> greencard10_root() {
   auto asmb_macros = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1, "Macros", "MDText.qml");
   asmb_macros->props = QVariantMap{{"file", QVariant(u":/help/pep10/asmb_using_macros.md"_s)}};
   asmb_macros->isWIP = true;
+  asmb_macros->slug = "macros";
   asmb_macros->sortName = "0";
+  auto asmb_expr = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1, "Expressions", "MDText.qml");
+  asmb_expr->props = QVariantMap{{"file", QVariant(u":/help/pep10/asmb_expressions.md"_s)}};
+  asmb_expr->isWIP = true;
+  asmb_expr->slug = "expr";
+  asmb_expr->sortName = "0a";
   auto asmb_symbols = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1, "Symbols", "MDText.qml");
   asmb_symbols->props = QVariantMap{{"file", QVariant(u":/help/pep9/asmb_using_symbols.md"_s)}};
   asmb_symbols->isWIP = true;
@@ -260,8 +266,9 @@ QSharedPointer<HelpEntry> greencard10_root() {
   auto asmb = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1, "Assembly Language", "MDText.qml");
   asmb->props = QVariantMap{{"file", QVariant(u":/help/blank.md"_s)}};
   asmb->isWIP = true;
+  asmb->slug = "asmb";
   asmb->sortName = "1";
-  asmb->addChildren({asmb_macros, asmb_symbols, asmb_scalls, asmb_trace});
+  asmb->addChildren({asmb_macros, asmb_expr, asmb_symbols, asmb_scalls, asmb_trace});
 
   auto scalls =
       QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1, "Writing System Calls", "MDText.qml");

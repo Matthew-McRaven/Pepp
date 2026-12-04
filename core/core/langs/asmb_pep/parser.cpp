@@ -660,7 +660,9 @@ void pepp::tc::parser::PepParser::synchronize() {
   while (buf->input_remains() && buf->match(mask));
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, bool macro_comments) {
-  const auto comments = macro_comments ? std::optional(MacroComments{format_as_columns, ';', ","}) : std::nullopt;
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, bool macro_comments,
+                                                     bool definitions) {
+  const auto comments =
+      macro_comments ? std::optional(MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
   return flatten_macros(program, comments);
 }

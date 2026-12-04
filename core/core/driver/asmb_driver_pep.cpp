@@ -58,7 +58,8 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   if (fmtcfg.source) result.formatted_source = format_source(dialect, program);
 
-  auto flattened = parser::flatten_macros(program, !fmtcfg.listings.empty());
+  auto flattened =
+      parser::flatten_macros(program, !fmtcfg.listings.empty(), fmtcfg.listing_config.list_macro_definitions);
   auto split = pepp_split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 

@@ -23,6 +23,7 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include "core/architectures.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/elf_output.hpp"
@@ -34,6 +35,7 @@ struct ListingConfig {
   bool omit_false_conditionals = false;
   bool omit_debugging_directives = false;
   bool include_macro_expansions = false;
+  bool list_macro_definitions = false;
 };
 // The produce outputs besides the ELF.
 struct FormattingConfig {
@@ -43,6 +45,7 @@ struct FormattingConfig {
   // Listings to produce, if assembly succeeds.
   std::set<ListingKind> listings;
 };
+FormattingConfig default_formatting(Architecture arch);
 
 // Per-architecture assembler configuration.
 struct RISCVDriverConfig {

@@ -23,6 +23,10 @@ public:
   bool assemble();
   // An error with no line in its program is at line 0. It should be treated as a global error.
   QList<QPair<int, QString>> errorsWithLines(bool os = false);
+  // Executable output of assemble+link. nullptr on failure or if assemble() has not been called.
+  pepp::tc::ExecutableResult *result(bool os);
+  // TODO: should be coming from the project, not the assembler.
+  std::string sourceName(bool os) const;
   // Link the OS and the user program into one image for targets::isa::systemFromElf and System::reconfigure.
   // If userObj is set, it replaces the assembled user program.
   QSharedPointer<ELFIO::elfio> elf(std::optional<std::vector<quint8> *> userObj = std::nullopt);

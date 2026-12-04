@@ -108,10 +108,21 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, st
     macros = std::make_shared<MacroRegistry>(std::move(*book_macros));
   }
   ExecutableSpec spec;
-  const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
+  auto formatting = default_formatting(arch);
+  formatting.listings = {ListingKind::Assembler};
   spec.sources.push_back({std::move(name), driver_config(arch, macros), formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{std::move(script)}});
   return {arch, std::make_shared<ExecutableResult>(assemble_and_link(std::move(spec))), macros};
+}
+
+pepp::tc::FormattingConfig pepp::tc::user_formatting(Architecture arch) {
+  auto ret = default_formatting(arch);
+  ret.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary};
+  return ret;
+}
+
+pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string source, const LinkedOS &os) {
+  return link_pep_user(std::move(name), std::move(source), os, user_formatting(os.arch));
 }
 
 pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string source, const LinkedOS &os,

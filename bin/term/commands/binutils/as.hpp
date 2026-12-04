@@ -129,16 +129,6 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     opts.format_source_enable = fmt_opts->count() > 0;
     // Use count() rather than a_text.empty(), since a bare "-a"  and an absent "-a" both leave a_text == "".
     opts.listing_enable = a_opts->count() > 0;
-    // Handle listing options.
-    if (!a_text.empty()) {
-      const auto eq_pos = a_text.find('=');
-      const std::string sub_flags = a_text.substr(0, eq_pos);
-      if (sub_flags.find('c') != std::string::npos) opts.listing_config.omit_false_conditionals = true;
-      if (sub_flags.find('d') != std::string::npos) opts.listing_config.omit_debugging_directives = true;
-      if (sub_flags.find('m') != std::string::npos) opts.listing_config.include_macro_expansions = true;
-      if (eq_pos != std::string::npos) opts.file_listing = a_text.substr(eq_pos + 1);
-    }
-
     // Handle -march
     using PA = pepp::Architecture;
     if (march_text.rfind("rv32", 0) == 0) {
@@ -150,6 +140,18 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     if (opts.arch == PA::RISCV) arch_opts = rv_opts;
     else if (opts.arch == PA::PEP9) arch_opts = pep9_opts;
     else arch_opts = pep_opts;
+
+    // -a flags adjust the architecture's default listing.
+    opts.listing_config = pepp::tc::default_formatting(opts.arch).listing_config;
+    // Handle listing options.
+    if (!a_text.empty()) {
+      const auto eq_pos = a_text.find('=');
+      const std::string sub_flags = a_text.substr(0, eq_pos);
+      if (sub_flags.find('c') != std::string::npos) opts.listing_config.omit_false_conditionals = true;
+      if (sub_flags.find('d') != std::string::npos) opts.listing_config.omit_debugging_directives = true;
+      if (sub_flags.find('m') != std::string::npos) opts.listing_config.include_macro_expansions = true;
+      if (eq_pos != std::string::npos) opts.file_listing = a_text.substr(eq_pos + 1);
+    }
 
     flags.kind = detail::SharedFlags::Kind::TERM;
     task = [&](QObject *parent) { return new AsTask(opts, arch_opts, parent); };
