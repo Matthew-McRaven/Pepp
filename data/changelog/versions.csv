@@ -46,3 +46,4 @@ Number,GitRef,Date,Blurb
 0.16.3,,2026-10-13,"This version extends the command-line RISC-V assembler to cover the sample programs of Chapter 12 of Computer Systems, sixth edition"
 0.16.4,,2026-10-27,"This version updates figures in the help system to match Chapter 6 of Computer Systems, 6th edition"
 0.16.5,,2026-11-29,"This version includes a command-line linker for RISC-V and Pep/10 programs. The default assembler for the GUI application is unchanged until the 0.17.0 release"
+0.17.0,,????-??-??,"This version upgrades the assembler to support arithmetic expression (`.WORD 6+8`), inline macro definitions, and reduced assemble times. Please view the `help` system for more information on the new features"
