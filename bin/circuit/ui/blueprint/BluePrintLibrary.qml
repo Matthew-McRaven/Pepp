@@ -76,7 +76,7 @@ Item {
     Component {
         id: displayDelegate
         Rectangle {
-            width: parent.width
+            width: displayDelegate.width
             height: 100
             Column {
                 id: gateParent
