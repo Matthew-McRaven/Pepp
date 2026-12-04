@@ -61,7 +61,7 @@ jobs:
       # Perform shallow clone, which may break some other operations
       # Must exectute before any repo-local actions
       - name: Checkout source code (shallow)
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           # LFS defaults to disabled, but accidental LFS bandwidth would be bad.
@@ -90,7 +90,7 @@ jobs:
       # Windows has an old python which causes aqt to fail at runtime.
       - name: Force update python
         if: inputs.image  == ''
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
       # Must allow breaking system packages on Mac OS runners, else setup fails.
@@ -106,13 +106,13 @@ jobs:
       - name: Install CMake and Ninja
         if: inputs.image  == ''
         # Corresponds to v4.4.2
-        uses: lukka/get-cmake@fffaaafeea488556c2c12dad60690008bc1caacb
+        uses: lukka/get-cmake@v4.4.2
         with:
           cmakeVersion: 4.3.2
       - name: Install Qt
         if: inputs.image  == ''
         # Corresponds to v4.3.1, which is the latest as of 2026-09-02
-        uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
+        uses: jurplel/install-qt-action@v4.3.1
         with:
           version: '6.12.0'
           cache: true
@@ -125,7 +125,7 @@ jobs:
       - name: Enable caching object files between builds
         if: inputs.compiler_launcher == 'ccache'
         # Corresponds to v1.2.23
-        uses: hendrikmuhs/ccache-action@d62db5f07c26379fc4b4e0916f098a92573c3b03
+        uses: hendrikmuhs/ccache-action@v1.2.23
         with:
           verbose: 2
           key: ${{ inputs.cache_name || inputs.name }}
@@ -140,26 +140,26 @@ jobs:
       - name: Enable Developer Command Prompt
         if: inputs.runs-on == 'windows-latest'
         # Pinned to v4.0.0
-        uses: TheMrMilchmann/setup-msvc-dev@79dac248aac9d0059f86eae9d8b5bfab4e95e97c
+        uses: TheMrMilchmann/setup-msvc-dev@v4.0.0
         with:
           arch: x64
 
       # Initializes the CodeQL tools for scanning. Must occur before code is built.
       - name: Initialize CodeQL
         if: inputs.codeql && !env.ACT
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@v4.39.5
         with:
           languages: "c-cpp"
 
       - name: Download converted images and icons
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         if: inputs.images_artifact
         with:
           name: ${{ inputs.images_artifact }}
           path: data
 
       - name: Download RISC-V sample programs
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: riscv_tests
           path: test/riscv/freestanding
@@ -210,7 +210,7 @@ jobs:
 
       - name: Upload compile_commands.json on failure
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: failed_compile_commands
           path: build/compile_commands.json
@@ -231,7 +231,7 @@ jobs:
           mv data/app_icon/icon.ico build/output/favicon.ico
           mv data/app_icon/icon.png build/output/favicon.png
       - name: Gather WASM build artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         if: ${{ contains(inputs.name, 'EMSDK') }}
         with:
            name: wasm-artifacts
@@ -317,7 +317,7 @@ jobs:
 
       - name: Upload assets
         if: ${{ inputs.artifact_key }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ inputs.artifact_key }}
           path: |
@@ -333,7 +333,7 @@ jobs:
       - name: SonarQube Scan
         if: inputs.codecov
         # Corresponds to v8.2.1, which is the latest as of 2026-09-02
-        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f
+        uses: SonarSource/sonarqube-scan-action@v8.2.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
@@ -344,7 +344,7 @@ jobs:
 
       - name: Upload codecov
         if: inputs.codecov
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: llvm-codecov
           path: |
