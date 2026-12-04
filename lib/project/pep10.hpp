@@ -279,6 +279,9 @@ protected:
   void updatePCLine();
   // Contains the real logic of onAssemble, but does not emit clearMessages.
   bool _onAssemble(bool doLoad = false);
+  // Send errors of OS and user program to the GUI.
+  // TODO: Remove once the GUI displays every diagnostic.
+  void messageDiagnostics(helpers::AsmHelper &helper);
 
   // Supplies the linker scripts for _osAsmText.
   std::shared_ptr<const pepp::Figure> _osFigure;

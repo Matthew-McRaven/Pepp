@@ -948,6 +948,25 @@ static constexpr auto to_string = [](const QString &acc, const auto &line) {
   return acc.isEmpty() ? line : acc + "\n" + line;
 };
 
+void Pep_ASMB::messageDiagnostics(helpers::AsmHelper &helper) {
+  using pepp::tc::Severity;
+  for (const bool os : {true, false}) {
+    auto *result = helper.result(os);
+    if (result == nullptr) continue;
+    const auto file = QString::fromStdString(helper.sourceName(os));
+    result->for_each_diagnostic([&](const pepp::tc::SourceDiagnostic &diagnostic) {
+      const auto severity = diagnostic.severity == Severity::Warning ? "Warning"
+                            : diagnostic.severity == Severity::Error ? "Error"
+                                                                     : "Fatal";
+      // A link diagnostic without a relocation site has no source.
+      const auto where = diagnostic.source ? file : QStringLiteral("<link>");
+      const auto line = diagnostic.line == 0 ? QString() : QStringLiteral(":%1").arg(diagnostic.line);
+      const auto text = QString::fromUtf8(diagnostic.message.data(), diagnostic.message.size());
+      emit message(QStringLiteral("%1 %2%3: %4").arg(QString::fromLatin1(severity), where, line, text));
+    });
+  }
+}
+
 bool Pep_ASMB::onAssemble(bool doLoad) {
   emit clearMessages();
   return _onAssemble(doLoad);
@@ -959,6 +978,7 @@ bool Pep_ASMB::_onAssemble(bool doLoad) {
   helper.setUserText(_userAsmText);
   auto ret = helper.assemble();
   _errors = helper.errorsWithLines();
+  messageDiagnostics(helper);
   emit clearListingBreakpoints();
   emit errorsChanged();
   QSharedPointer<ELFIO::elfio> elf;
@@ -1009,6 +1029,7 @@ bool Pep_ASMB::onAssembleThenFormat() {
   helper.setUserText(_userAsmText);
   auto ret = helper.assemble();
   _errors = helper.errorsWithLines();
+  messageDiagnostics(helper);
   _dbg->line_maps->onReset();
   _dbg->line_maps->addScope("user", helper.address2Lines(false));
   _dbg->line_maps->addScope("os", helper.address2Lines(true));

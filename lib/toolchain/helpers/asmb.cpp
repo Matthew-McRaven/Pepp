@@ -23,6 +23,8 @@ void collect_errors(ExecutableResult &result, QList<QPair<int, QString>> &errors
   });
 }
 
+const std::string user_source_name = "user.pep";
+
 // Map the 0-based line of each row to its start address. rows must contain post-link memory addresses.
 std::vector<std::pair<int, u32>> line_addresses(const std::vector<pepp::bts::LineRange> &rows) {
   std::vector<std::pair<int, u32>> ret;
@@ -69,12 +71,19 @@ bool helpers::AsmHelper::assemble() {
   auto formatting = default_formatting(_linkedOS.arch);
   formatting.source = true;
   formatting.listings = {ListingKind::Assembler};
-  _linkedUser = link_pep_user("user.pep", _user->toStdString(), _linkedOS, formatting);
+  _linkedUser = link_pep_user(user_source_name, _user->toStdString(), _linkedOS, formatting);
   collect_errors(*_linkedUser, _userErrors);
   return _linkedUser->ok();
 }
 
 QList<QPair<int, QString>> helpers::AsmHelper::errorsWithLines(bool os) { return os ? _osErrors : _userErrors; }
+
+pepp::tc::ExecutableResult *helpers::AsmHelper::result(bool os) {
+  if (os) return _linkedOS.executable.get();
+  return _linkedUser ? &*_linkedUser : nullptr;
+}
+
+std::string helpers::AsmHelper::sourceName(bool os) const { return os ? _os->name_full() : user_source_name; }
 
 QSharedPointer<ELFIO::elfio> helpers::AsmHelper::elf(std::optional<std::vector<quint8> *> userObj) {
   if (_linkedOS.executable == nullptr || !_linkedOS.executable->ok()) return nullptr;
