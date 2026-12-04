@@ -17,7 +17,7 @@ pepp::tc::MacroRegistry::find_if(const std::string &name, SearchMode mode,
     // here after the purge still match, whatever the order of the records.
     bool purged = false;
     for (auto [it, end] = _macros.equal_range(name); it != end; ++it) {
-      if (it->deleted) purged = true;
+      if (it->attributes.purged) purged = true;
       else if (predicate(*it->definition)) return it->definition;
     }
     if (purged) return nullptr;
@@ -47,10 +47,11 @@ bool pepp::tc::MacroRegistry::contains(const std::string &name, SearchMode mode)
 void pepp::tc::MacroRegistry::purge(const std::string &name) {
   std::erase_if(_macros, [&](const MacroRecord &record) { return record.definition->name == name; });
   const auto marker = std::make_shared<MacroDefinition>(MacroDefinition{name, {}});
-  _macros.insert(MacroRecord{.deleted = true, .definition = marker});
+  _macros.insert(MacroRecord{.definition = marker, .attributes = {.purged = true}});
 }
 
-bool pepp::tc::MacroRegistry::insert(std::shared_ptr<MacroDefinition> definition, SearchMode mode) {
+bool pepp::tc::MacroRegistry::insert(std::shared_ptr<const MacroDefinition> definition, SearchMode mode,
+                                     MacroAttributes attributes) {
   if (definition == nullptr) return false;
   const auto arity = definition->arguments.size();
   const auto same_arity = [&](const MacroDefinition &md) { return md.arguments.size() == arity; };
@@ -58,8 +59,8 @@ bool pepp::tc::MacroRegistry::insert(std::shared_ptr<MacroDefinition> definition
   // Replace a local definition of the same arity. A purge marker is kept, since it still hides the parents' other
   // arities. Only a (TODO) variadic definition could replace the purge marker.
   std::erase_if(_macros, [&](const MacroRecord &record) {
-    return record.definition->name == definition->name && !record.deleted && same_arity(*record.definition);
+    return record.definition->name == definition->name && !record.attributes.purged && same_arity(*record.definition);
   });
-  _macros.insert(MacroRecord{.deleted = false, .definition = definition});
+  _macros.insert(MacroRecord{.definition = definition, .attributes = std::move(attributes)});
   return true;
 }

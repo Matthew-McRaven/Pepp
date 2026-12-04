@@ -4,7 +4,6 @@
   "arch": "pep10",
   "family": "Character Input/Output",
   "fragments": {
-    "CHARI": "{name}.pepm",
-    "CHARO": "{name}.pepm"
+    "CHAR": "{name}.pepm"
   }
 }

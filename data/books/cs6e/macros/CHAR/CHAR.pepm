@@ -1,0 +1,9 @@
+.MACRO @CHARI opr, mode
+LDBA charIn, d
+STBA \opr, \mode
+.ENDM
+
+.MACRO @CHARO opr, mode
+LDBA \opr, \mode
+STBA charOut, d
+.ENDM

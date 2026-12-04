@@ -32,5 +32,5 @@ if(NOT IOS)
     add_test(NAME test-pepplib COMMAND test-pepplib
                                        ${PEPP_TESTS_SKIP_THROWS_ARGS})
   endif()
-  set_tests_properties(test-pepplib PROPERTIES COST 9)
+  set_tests_properties(test-pepplib PROPERTIES COST 40)
 endif()

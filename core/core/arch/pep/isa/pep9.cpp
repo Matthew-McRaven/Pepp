@@ -423,16 +423,6 @@ bool isa::Pep9::canElideAddressingMode(Mnemonic mnemonic, AddressingMode addr) {
   return isAType(mnemonic) && addr == AddressingMode::I;
 }
 
-std::set<std::string> const &isa::Pep9::legalDirectives() {
-  static const auto valid =
-      std::set<std::string>{"ADDRSS", "ALIGN", "ASCII", "BLOCK", "BURN", "BYTE", "END", "EQUATE", "WORD"};
-  return valid;
-}
-
-bool isa::Pep9::isLegalDirective(const std::string &directive) {
-  return legalDirectives().contains(bits::to_upper(directive));
-}
-
 const std::map<isa::Pep9::Mnemonic, std::string> &isa::Pep9::mnemonic_to_string() {
   static const auto r = mnemonic_maps().first;
   return r;

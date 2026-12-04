@@ -3,7 +3,6 @@
   "type": "macro",
   "arch": "pep10",
   "fragments": {
-    "XNORA": "{name}.pepm",
-    "XNORX": "{name}.pepm"
+    "XNOR": "{name}.pepm"
   }
 }

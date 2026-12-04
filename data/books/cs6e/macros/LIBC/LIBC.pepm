@@ -1,4 +1,4 @@
-@LIBC 0
+.MACRO @LIBC
 ;******* printf()
 ;        Precondition: firstVal contains the first variadic argument
 ;        Postcondition: str contains a pointer to a null-terminated string.
@@ -85,3 +85,4 @@ stPlcIdx: STWX     plceIdx,s
           BR       printfRs
 ;
 mBadPlce: .ASCII "Illegal placeholder %\0"
+.ENDM

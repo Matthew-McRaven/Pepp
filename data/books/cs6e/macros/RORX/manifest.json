@@ -4,9 +4,6 @@
   "arch": "pep10",
   "family": "Rotate Right",
   "fragments": {
-    "RORX2": "{name}.pepm",
-    "RORX3": "{name}.pepm",
-    "RORX4": "{name}.pepm",
-    "RORX5": "{name}.pepm"
+    "RORX": "{name}.pepm"
   }
 }

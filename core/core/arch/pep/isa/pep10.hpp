@@ -400,8 +400,6 @@ struct Pep10 {
   static bool canElideAddressingMode(Mnemonic mnemonic, AddressingMode addr);
   constexpr static std::array<Opcode, 256> opcodeLUT = std::get<0>(detail::pep10::initOpcodes());
   constexpr static isa::OpcodePlane opcode_plane = std::get<1>(detail::pep10::initOpcodes());
-  static std::set<std::string> const &legalDirectives();
-  static bool isLegalDirective(const std::string &directive);
 
   static std::unordered_map<std::string, Mnemonic, pepp::bts::ci_hash, pepp::bts::ci_eq> const &string_to_mnemonic();
   static std::map<Mnemonic, std::string> const &mnemonic_to_string();

@@ -27,7 +27,6 @@ namespace builtins {
 class MacroWrapper : public QObject {
   Q_OBJECT
   Q_PROPERTY(int arch READ qml_arch CONSTANT);
-  Q_PROPERTY(QString name READ name CONSTANT);
   Q_PROPERTY(QString text READ text CONSTANT);
 
 public:
@@ -37,8 +36,7 @@ public:
   const pepp::MacroFile *underlying() const { return _wrapper.get(); }
 
   int qml_arch() const { return (int)_wrapper->arch; }
-  QString name() const { return QString::fromStdString(_wrapper->name); }
-  QString text() const { return QString::fromStdString(_wrapper->body); }
+  QString text() const { return QString::fromStdString(_wrapper->text); }
 
 private:
   std::shared_ptr<pepp::MacroFile> _wrapper;

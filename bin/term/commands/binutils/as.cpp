@@ -2,7 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include "core/driver/book_macros.hpp"
+#include "core/driver/figure_build.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
@@ -132,10 +132,12 @@ std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Op
   using pepp::tc::MacroRegistry;
   std::shared_ptr<MacroRegistry> macros = nullptr;
   if (arch.default_macros) {
-    macros = std::make_shared<MacroRegistry>();
     const pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
-    if (const auto book = books.find_book(pepp::edition_name(6)))
-      pepp::tc::add_book_macros(*book, pepp::Architecture::PEP10, *macros);
+    if (const auto book = books.find_book(pepp::edition_name(6))) {
+      auto book_macros = pepp::tc::pep10_book_macros(*book);
+      if (!book_macros) return std::unexpected(book_macros.error());
+      macros = std::move(*book_macros);
+    } else macros = std::make_shared<MacroRegistry>();
   }
   for (const auto &path : arch.macro_files) {
     const auto source = pepp::bts::MappedFileSource::open(path);

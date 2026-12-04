@@ -16,12 +16,13 @@
  */
 
 #include "core/driver/figure_build.hpp"
+#include <fmt/format.h>
 #include <variant>
 #include "core/compile/ir_linear/attr_section.hpp"
-#include "core/driver/book_macros.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/link_config.hpp"
@@ -58,6 +59,32 @@ std::optional<pepp::tc::ldscript::Script> pepp::tc::parse_os_script(const Figure
   return script;
 }
 
+std::expected<std::shared_ptr<pepp::tc::MacroRegistry>, std::string> pepp::tc::pep10_book_macros(const Book &book) {
+  auto ret = std::make_shared<MacroRegistry>();
+  for (const auto &file : book.macros()) {
+    if (file->arch != Architecture::PEP10) continue;
+    // The parser inserts without attributes, so parse into a scratch registry and insert into ret with them.
+    const auto scratch = std::make_shared<MacroRegistry>();
+    DiagnosticTable diagnostics;
+    parser::PepParser pep_parser(support::SeekableData{std::string(file->text)}, scratch);
+    pep_parser.parse(diagnostics);
+    for (const auto &[where, diagnostic] : diagnostics)
+      if (diagnostic.severity >= Severity::Error)
+        return std::unexpected(fmt::format("book macro line {}: {}", where.lower().row + 1, diagnostic.message));
+    const MacroAttributes attributes{file->arch, file->family, file->hidden};
+    for (const auto &record : scratch->records())
+      if (!ret->insert(record.definition, MacroRegistry::SearchMode::LocalThenParent, attributes))
+        return std::unexpected(fmt::format("book macro {} is defined twice", record.definition->name));
+  }
+  return ret;
+}
+
+std::string pepp::tc::format_macro_definition(const MacroDefinition &definition) {
+  std::string arguments;
+  for (const auto &argument : definition.arguments) arguments += (arguments.empty() ? " " : ", ") + argument.name;
+  return fmt::format(".MACRO {}{}\n{}\n.ENDM\n", definition.name, arguments, definition.body);
+}
+
 namespace {
 pepp::tc::DriverConfig driver_config(pepp::Architecture arch, std::shared_ptr<pepp::tc::MacroRegistry> macros) {
   if (arch == pepp::Architecture::PEP9) return pepp::tc::Pep9DriverConfig{};
@@ -75,10 +102,10 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, st
                                          ldscript::Script script, const Book &book) {
   std::shared_ptr<MacroRegistry> macros;
   if (arch == Architecture::PEP10) {
-    auto book_macros = std::make_shared<MacroRegistry>();
-    add_book_macros(book, arch, *book_macros);
+    auto book_macros = pep10_book_macros(book);
+    if (!book_macros) return {};
     // The OS inserts its own definitions, so it gets a child of the book's registry.
-    macros = std::make_shared<MacroRegistry>(book_macros);
+    macros = std::make_shared<MacroRegistry>(std::move(*book_macros));
   }
   ExecutableSpec spec;
   const FormattingConfig formatting{.listings = {ListingKind::Assembler}};

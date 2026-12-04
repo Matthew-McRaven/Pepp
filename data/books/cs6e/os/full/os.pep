@@ -58,6 +58,11 @@ execErr: .ASCII "Main failed with return value \0"
 ;From an OS perspective, these registers are unitialized values,
 ;and must be explicity set to prevent impacts on OS correctness.
 oldA:    .EQUATE 1           ;Stack address of A on trap
+oldX:    .EQUATE 3           ;Stack address of X on trap
+oldPC:   .EQUATE 5           ;Stack address of PC on trap
+oldSP:   .EQUATE 7           ;Stack address of SP on trap
+oldIR:   .EQUATE 9           ;Stack address of IR on trap
+oldOpr:  .EQUATE 10          ;Stack address of OprndSpec on trap
 ;
 trap:    LDWA    0,i
          MOVAFLG             ;Clear user supplied NZVC bits
@@ -89,8 +94,7 @@ i2mask:  .BYTE   0x01        ;Immediate addressing
          .BYTE   0x20        ;Indexed addressing
          .BYTE   0x40        ;Stack-indexed addressing
          .BYTE   0x80        ;Stack-deferred indexed addressing
-oldIR4:  .EQUATE 13          ;oldIR + 4 with two return addresses
-assertAd:LDBX    oldIR4,s    ;X <- OldIR
+assertAd:LDBX    oldIR+4,s    ;X <- OldIR
          ANDX    0x0007,i    ;Keep only the addressing mode bits
          LDBA    i2mask,x    ;A <- addressing mode mask
          ANDA    addrMask, d ;AND legal addressing modes with actual
@@ -107,11 +111,7 @@ addrErr: LDBA    '\n',i
 trapMsg: .ASCII  "ERROR: Invalid trap addressing mode.\0"
 ;
 ;******* Set address of trap operand
-oldX4:   .EQUATE 7           ;oldX + 4 with two return addresses
-oldPC4:  .EQUATE 9           ;oldPC + 4 with two return address
-oldSP4:  .EQUATE 11          ;oldSP + 4 with two return address
-oldOpr4: .EQUATE 14          ;oldOS + 4 with two return address
-setAddr: LDBX    oldIR4,s    ;X <- old instruction register
+setAddr: LDBX    oldIR+4,s    ;X <- old instruction register
          ANDX    0x0007,i    ;Keep only the addressing mode bits
          ASLX                ;Two bytes per address
          BR      addrJT,x
@@ -126,46 +126,46 @@ addrJT:  .WORD addrI       ;Immediate addressing
 ;
 ;We compute the address of operands rather than their values
 ;except for immediate, where we compute its value, which unifies I and D.
-addrI:   LDWX    oldPC4,s    ;Immediate addressing
+addrI:   LDWX    oldPC+4,s    ;Immediate addressing
          SUBX    2,i         ;Oprnd = Address[OprndSpec]
          STWX    opAddr,d
          RET
 ;
-addrD:   LDWX    oldOpr4,s   ;Direct addressing
+addrD:   LDWX    oldOpr+4,s   ;Direct addressing
          STWX    opAddr,d    ;Oprnd = Mem[OprndSpec]
          RET
 ;
-addrN:   LDWX    oldOpr4,s   ;Indirect addressing
+addrN:   LDWX    oldOpr+4,s   ;Indirect addressing
          LDWX    0,x         ;Oprnd = Mem[Mem[OprndSpec]]
          STWX    opAddr,d
          RET
 ;
-addrS:   LDWX    oldOpr4,s   ;Stack-relative addressing
-         ADDX    oldSP4,s    ;Oprnd = Mem[SP + OprndSpec]
+addrS:   LDWX    oldOpr+4,s   ;Stack-relative addressing
+         ADDX    oldSP+4,s    ;Oprnd = Mem[SP + OprndSpec]
          STWX    opAddr,d
          RET
 ;
-addrSF:  LDWX    oldOpr4,s   ;Stack-relative deferred addressing
-         ADDX    oldSP4,s    ;Oprnd = Mem[Mem[SP + OprndSpec]]
+addrSF:  LDWX    oldOpr+4,s   ;Stack-relative deferred addressing
+         ADDX    oldSP+4,s    ;Oprnd = Mem[Mem[SP + OprndSpec]]
          LDWX    0,x
          STWX    opAddr,d
          RET
 ;
-addrX:   LDWX    oldOpr4,s   ;Indexed addressing
-         ADDX    oldX4,s     ;Oprnd = Mem[OprndSpec + X]
+addrX:   LDWX    oldOpr+4,s   ;Indexed addressing
+         ADDX    oldX+4,s     ;Oprnd = Mem[OprndSpec + X]
          STWX    opAddr,d
          RET
 ;
-addrSX:  LDWX    oldOpr4,s   ;Stack-indexed addressing
-         ADDX    oldX4,s     ;Oprnd = Mem[SP + OprndSpec + X]
-         ADDX    oldSP4,s
+addrSX:  LDWX    oldOpr+4,s   ;Stack-indexed addressing
+         ADDX    oldX+4,s     ;Oprnd = Mem[SP + OprndSpec + X]
+         ADDX    oldSP+4,s
          STWX    opAddr,d
          RET
 ;
-addrSFX: LDWX    oldOpr4,s   ;Stack-deferred indexed addressing
-         ADDX    oldSP4,s    ;Oprnd = Mem[Mem[SP + OprndSpec] + X]
+addrSFX: LDWX    oldOpr+4,s   ;Stack-deferred indexed addressing
+         ADDX    oldSP+4,s    ;Oprnd = Mem[Mem[SP + OprndSpec] + X]
          LDWX    0,x
-         ADDX    oldX4,s
+         ADDX    oldX+4,s
          STWX    opAddr,d
          RET
 ;System Call Jump Table
