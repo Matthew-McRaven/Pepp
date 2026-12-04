@@ -26,12 +26,15 @@
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/math/bitmanip/leb128.hpp"
+#include "core/math/bitmanip/span.hpp"
 namespace pepp::bts {
 
 // A value decoded from its attribute form. Which member is meaningful depends on the form's class.
 struct FormValue {
   u64 number = 0;
   std::string_view string;
+  // The bytes of a block/exrloc value, minus the leading length. Shares storage with the underlying section.
+  bits::span<const u8> block;
 };
 
 // Decodes one value of the given form. Fixed-size data is in the ELF's byte order.
@@ -41,7 +44,9 @@ template <ElfEndian E> FormValue read_form(ByteCursor &c, AttributeForms form) {
   FormValue ret;
   switch (form) {
   case DW_FORM_string: ret.string = c.cstr(); break;
-  case DW_FORM_data1: ret.number = c.fixed<u8>(); break;
+  case DW_FORM_data1: [[fallthrough]];
+  // Section 7.5.5: a flag is one byte, and any nonzero value means present.
+  case DW_FORM_flag: ret.number = c.fixed<u8>(); break;
   case DW_FORM_data2: ret.number = c.fixed<U16<E>>(); break;
   case DW_FORM_data4: ret.number = c.fixed<U32<E>>(); break;
   case DW_FORM_data8: ret.number = c.fixed<U64<E>>(); break;
@@ -55,9 +60,11 @@ template <ElfEndian E> FormValue read_form(ByteCursor &c, AttributeForms form) {
   case DW_FORM_ref4: ret.number = c.fixed<U32<E>>(); break;
   // An offset into .debug_line_str, which the caller resolves. Section 6.2.4.1: 4 bytes in the 32-bit DWARF format.
   case DW_FORM_line_strp: ret.number = c.fixed<U32<E>>(); break;
+  // Section 7.5.5: an unsigned LEB128 length, then that many bytes.
+  case DW_FORM_block: [[fallthrough]];
+  case DW_FORM_exprloc: ret.block = c.bytes(c.uleb()); break;
   // Consumed but not currently decoded.
   case DW_FORM_data16: c.bytes(16); break;
-  case DW_FORM_block: c.bytes(c.uleb()); break;
   default: c.fail("unsupported attribute form"); break;
   }
   return ret;
@@ -71,7 +78,8 @@ template <ElfEndian E> void write_form(AStorage &out, AttributeForms form, const
   using enum AttributeForms;
   switch (form) {
   case DW_FORM_string: out.append_cstr(value.string); break;
-  case DW_FORM_data1: out.append(static_cast<u8>(value.number)); break;
+  case DW_FORM_data1: [[fallthrough]];
+  case DW_FORM_flag: out.append(static_cast<u8>(value.number)); break;
   case DW_FORM_data2: out.append(U16<E>(static_cast<u16>(value.number))); break;
   case DW_FORM_data4: out.append(U32<E>(static_cast<u32>(value.number))); break;
   case DW_FORM_data8: out.append(U64<E>(value.number)); break;
@@ -80,6 +88,11 @@ template <ElfEndian E> void write_form(AStorage &out, AttributeForms form, const
   case DW_FORM_flag_present: break;
   case DW_FORM_sec_offset: out.append(U32<E>(static_cast<u32>(value.number))); break;
   case DW_FORM_ref4: out.append(U32<E>(static_cast<u32>(value.number))); break;
+  case DW_FORM_block: [[fallthrough]];
+  case DW_FORM_exprloc:
+    out.append_uleb(value.block.size());
+    out.append(value.block);
+    break;
   default: throw std::logic_error("write_form: unsupported attribute form");
   }
 }
