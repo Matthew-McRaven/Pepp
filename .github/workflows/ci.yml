@@ -199,8 +199,9 @@ jobs:
 
   deploy_prod_pages:
     name: Trigger deployment to production github pages
-    if: startsWith(needs.branch_info.outputs.build_release, 'true')
+    if: startsWith(github.ref, 'refs/tags/')
     permissions:
+      actions: read
       contents: read
       pages: write
       id-token: write
@@ -209,7 +210,7 @@ jobs:
 
   deploy_test_pages:
     name: Trigger deployment to test github pages
-    if: startsWith(needs.branch_info.outputs.build_release, 'false')
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     needs: [ build, branch_info ]
     concurrency:
       group: "pages-test"
@@ -310,6 +311,14 @@ jobs:
           pattern: artifact-*
           merge-multiple: true
           path: build
+      - name: Download WASM artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: wasm-artifacts
+          path: wasm
+      # deploy-prod-pages.yml fetches this asset by name when redeploying a release.
+      - name: Zip WASM artifacts
+        run: cd wasm && zip -r "../build/pepp-wasm-${{ github.ref_name }}.zip" .
       - name: Create release
         # Corresponds to v2.6.1
         uses: softprops/action-gh-release@153bb8e04406b158c6c84fc1615b65b24149a1fe

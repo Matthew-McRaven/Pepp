@@ -2,12 +2,18 @@
 name: Deploy Pepp to Pages
 
 on:
-  # Allows you to run this workflow manually from the Actions tab
+  # Redeploy a published release (e.g., to roll back) from its pepp-wasm-<tag>.zip asset.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to deploy (e.g., v0.16.5)'
+        required: true
+  # Deploys the wasm-artifacts uploaded earlier in the calling run.
   workflow_call:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -27,15 +33,34 @@ jobs:
     steps:
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      # Artifacts outlive their attempt. If artifact already exists, do not upload it again.
+      # Otherwise deploy step will error because multiple assets share the same name
+      - name: Check for a github-pages artifact from an earlier attempt
+        id: existing
+        run: |
+          count=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=github-pages" -q .total_count)
+          echo "found=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Get WASM build artifacts
+        if: steps.existing.outputs.found == 'false' && github.event_name != 'workflow_dispatch'
         uses: actions/download-artifact@v8
         with:
           name: wasm-artifacts
-      - run: ls -lah && (ls -lah build || true)
+          path: site
+      - name: Get WASM release asset
+        if: steps.existing.outputs.found == 'false' && github.event_name == 'workflow_dispatch'
+        run: |
+          gh release download "$TAG" -R "${{ github.repository }}" -p "pepp-wasm-$TAG.zip"
+          unzip "pepp-wasm-$TAG.zip" -d site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
       - name: Upload artifact
+        if: steps.existing.outputs.found == 'false'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
