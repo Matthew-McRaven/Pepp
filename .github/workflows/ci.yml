@@ -209,27 +209,19 @@ jobs:
     uses: $/.github/workflows/deploy-prod-pages.yml
 
   deploy_test_pages:
-    name: Trigger deployment to test github pages
+    name: Rebuild test github pages
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-    needs: [ build, branch_info ]
-    concurrency:
-      group: "pages-test"
-      cancel-in-progress: false
+    needs: [ build ]
     environment:
       name: test
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://test.compsys-pep.com/
     runs-on: ubuntu-latest
     steps:
-    - name: Trigger deployment
-      # Must sleep to allow the job to start before watching it.
-      run: gh -R Matthew-McRaven/pepp-dev workflow run -r main deploy.yml -F workflowID="${{ github.run_id }}" && sleep 5
-      env:
-        GH_TOKEN: ${{ secrets.DEPLOY_PAT }}
-    - name: Await deployment
-      # Get most recent run and wait until it is complete.
-      run: gh -R Matthew-McRaven/pepp-dev run list --workflow=deploy.yml --json databaseId -q .[0].databaseId | xargs gh -R Matthew-McRaven/pepp-dev run watch
-      env:
-        GH_TOKEN: ${{ secrets.DEPLOY_PAT }}
+      # pepp-dev rebuilds the whole site from every live branch, so this run's build lands even if a later dispatch supersedes it.
+      - name: Request a rebuild of the test site
+        run: gh workflow run deploy.yml -R Matthew-McRaven/pepp-dev -r main
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_PAT }}
   test_wasm_pages:
     needs: [ build ]
     name: Run WASM UI test
