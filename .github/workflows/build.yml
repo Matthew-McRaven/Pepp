@@ -247,7 +247,7 @@ jobs:
              build/output/qtlogo.svg
              build/output/favicon.ico
              build/output/favicon.png
-           retention-days: 1
+           retention-days: 10
            if-no-files-found: error
 
       - name: Run cpack
