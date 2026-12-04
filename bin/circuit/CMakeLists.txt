@@ -20,6 +20,7 @@ qt_add_qml_module(
   ui/blueprint/GridLines.qml
   ui/blueprint/BluePrintPopOut.qml
   ui/pins/PinProperties.qml
+  ui/blueprint/PinGridLines.qml
   SOURCES
   ui/blueprintlibrarymodel.hpp
   ui/blueprintlibrarymodel.cpp
