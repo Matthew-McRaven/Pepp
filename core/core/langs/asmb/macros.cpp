@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <deque>
 #include <fmt/ranges.h>
+#include <ranges>
 #include <utility>
 #include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/attr_symbol.hpp"
@@ -60,7 +61,7 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
   const auto definition = std::exchange(_definition, nullptr);
   const auto start = lexer.current_location();
   // Extent of the body's text, if it has any.
-  std::optional<support::Location> first, last;
+  std::optional<support::Location> first, last, end;
   for (int depth = 1; depth > 0;) {
     if (!lexer.input_remains())
       return std::unexpected(Error{Kind::Unterminated, {start, lexer.current_location()}, definition->name});
@@ -69,7 +70,10 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
     else if (token->type() == lex::DotCommand::TYPE) {
       const auto dot = bits::to_upper(token->to_string());
       if (dot == "MACRO") ++depth;
-      else if (dot == "ENDM" && --depth == 0) break;
+      else if (dot == "ENDM" && --depth == 0) {
+        end = token->location().upper();
+        break;
+      }
     }
     if (!first) first = token->location().lower();
     // The body excludes the newline ending its last line.
@@ -85,6 +89,8 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
   for (const auto &argument : definition->arguments)
     macro->arguments.emplace_back(MacroDefinition::Argument{.name = argument, .default_value = std::nullopt});
   if (first && last) definition->body = macro->body = lexer.view({*first, *last});
+  if (const auto header = definition->source_interval.lower(); header.valid() && end)
+    definition->source = lexer.view({support::Location(header.row, 0), *end});
   if (!registry.insert(macro))
     return std::unexpected(Error{Kind::Redefinition, {start, last.value_or(start)}, definition->name});
   definition->macro = macro;
@@ -101,7 +107,19 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
     auto line = work_queue.front();
     work_queue.pop_front();
     switch (line->type()) {
-    case InlineMacroDefinition::TYPE: continue;
+    case InlineMacroDefinition::TYPE: {
+      if (!comments || !comments->list_definition) continue;
+      // A leading space becomes the comment leader. Otherwise, the leader is prepended.
+      const auto definition = std::static_pointer_cast<pepp::tc::InlineMacroDefinition>(line);
+      for (const auto row : std::views::split(std::string_view(definition->source), '\n')) {
+        std::string_view text(row.begin(), row.end());
+        if (text.starts_with(' ')) text.remove_prefix(1);
+        auto comment = std::make_shared<CommentLine>(Comment{std::string(text)});
+        comment->source_interval = definition->source_interval;
+        ret.emplace_back(std::move(comment));
+      }
+      continue;
+    }
     case MacroInstantiation::TYPE: {
       // The symbol, an opening comment, the body, and a closing comment.
       const auto macro = std::static_pointer_cast<pepp::tc::MacroInstantiation>(line);

@@ -22,6 +22,12 @@
 
 namespace pepp::tc {
 
+FormattingConfig default_formatting(Architecture arch) {
+  FormattingConfig ret;
+  if (arch == Architecture::PEP10) ret.listing_config.list_macro_definitions = true;
+  return ret;
+}
+
 DriverResult assemble(const DriverConfig &config, const FormattingConfig &fmt, std::string source) {
   const auto disp = [&](auto &&arch_config) -> DriverResult {
     using Config = std::decay_t<decltype(arch_config)>;

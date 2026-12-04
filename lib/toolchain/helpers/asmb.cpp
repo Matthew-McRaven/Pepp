@@ -66,7 +66,9 @@ bool helpers::AsmHelper::assemble() {
   if (!_linkedOS.executable->ok()) return false;
   else if (!_user) return true;
 
-  const FormattingConfig formatting{.source = true, .listings = {ListingKind::Assembler}};
+  auto formatting = default_formatting(_linkedOS.arch);
+  formatting.source = true;
+  formatting.listings = {ListingKind::Assembler};
   _linkedUser = link_pep_user("user.pep", _user->toStdString(), _linkedOS, formatting);
   collect_errors(*_linkedUser, _userErrors);
   return _linkedUser->ok();

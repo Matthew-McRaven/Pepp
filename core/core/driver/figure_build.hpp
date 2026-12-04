@@ -52,18 +52,20 @@ struct LinkedOS {
   std::shared_ptr<const MacroRegistry> macros;
 };
 
-// Assemble os with an assembler listing and link it with its "ld" fragment. For Pep/10, its macros extend book's.
+// Assemble os with an assembler listing and link it with its "ld" fragment.
 // Returns a null executable if os has no linker script, or the script does not parse. Otherwise check executable->ok().
 LinkedOS link_pep_os(const Figure &os, const Book &book);
-// Assemble source for arch with an assembler listing and link it with script. For Pep/10, its macros extend book's.
+// Assemble source for arch with an assembler listing and link it with script.
 LinkedOS link_pep_os(Architecture arch, std::string name, std::string source, ldscript::Script script,
                      const Book &book);
 // The outputs requested for a user program by default.
-inline const FormattingConfig user_formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
+FormattingConfig user_formatting(Architecture arch);
 // Assemble a user program, linking it against an os that supplies symbols and macros. The user program is placed at
 // address 0. Specified listings are produced.
 ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os,
-                               const FormattingConfig &formatting = user_formatting);
+                               const FormattingConfig &formatting);
+// As above, inferring formatting from the OS's architecture.
+ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os);
 // Returns the loadable bytes of program, starting from address 0. Must be ok(). Returns an error if a segment ends past
 // the 16-bit address space.
 std::expected<std::vector<u8>, std::string> pep_object_bytes(const ExecutableResult &program);

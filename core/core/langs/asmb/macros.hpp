@@ -64,9 +64,10 @@ struct MacroComments {
   std::function<std::string(const std::string &, const std::string &, const std::string &, const std::string &)> columns;
   char comment_leader;
   std::string_view argument_separator;
+  bool list_definition = false;
 };
-// Replace each macro instantiation with its lines, and drop macro definitions. An instantiation's symbol is declared on
-// a line of its own before them.
+// Replace each macro instantiation with its lines, and drop macro definitions unless comments lists them. An
+// instantiation's symbol is declared on a line of its own before them.
 IRProgram flatten_macros(const IRProgram &program, std::optional<MacroComments> comments = std::nullopt);
 // Each .MACRO in an unflattened program, in source order. Once program is flattened, a definition inside an expansion
 // has the source_interval of the expansion's outermost instantiation.
