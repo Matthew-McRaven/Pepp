@@ -36,6 +36,9 @@ struct MacroAttributes {
   std::string category;
   // If true, catalogs such as the help viewer omit the definition.
   bool hidden = false;
+  // If true, the record is a tombstone left by purge. It matches every argument count, so the name is not searched in
+  // parents. Local definitions inserted after the purge still match first.
+  bool purged = false;
 };
 
 // A collection of macro definitions searchable by name and argument count, so a name may have one definition per arity
@@ -52,8 +55,6 @@ public:
     LocalThenParent, // Operation check this instance before ancestors.
   };
   struct MacroRecord {
-    // A tombstone left by purge, indicating that this name should not be search in parents.
-    bool deleted = false;
     std::shared_ptr<const MacroDefinition> definition;
     MacroAttributes attributes;
   };
@@ -73,16 +74,16 @@ public:
   // Existing macros instantiations will continue to use their existing MacroDefinition after a purge.
   void purge(const std::string &name);
 
-  // If a macro of the same name and number of arguments exists in the given search path that is not deleted, return
+  // If a macro of the same name and number of arguments exists in the given search path that is not purged, return
   // false. Otherwise, the macro is inserted into this registry and returns true.
   // To overwrite a macro definition from a parent, insert with SearchMode::Local.
   // To replace an existing definition in this registry, purge(name)+insert(...,SearchMode::Local).
   bool insert(std::shared_ptr<const MacroDefinition> definition, SearchMode mode = SearchMode::LocalThenParent,
               MacroAttributes attributes = {});
-  // Returns a view of the records inserted into this instance, in no particular order. Omits purge markers and the
+  // Returns a view of the records inserted into this instance, in no particular order. Omits purged markers and the
   // parents' records. Inserting or purging invalidates the view.
   auto records() const {
-    return _macros | std::views::filter([](const MacroRecord &record) { return !record.deleted; });
+    return _macros | std::views::filter([](const MacroRecord &record) { return !record.attributes.purged; });
   }
 
 private:
