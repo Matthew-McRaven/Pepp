@@ -132,6 +132,9 @@ public:
   size_t value(AttributeForms form, const FormValue &value);
   // Append a DW_FORM_addr value, which is address_size bytes (Section 7.5.5). Returns its offset in `out`.
   size_t address(u64 address);
+  // Append a DW_FORM_exprloc with an DW_OP_addr value (Section 2.5.1.1). Returns the operand's offset
+  // in out, so that a caller can relocate it.
+  size_t address_location(u64 value);
 
 protected:
   AStorage &_out;
@@ -155,6 +158,12 @@ template <ElfEndian E> size_t DebugInfoEntryWriter<E>::address(u64 address) {
   const auto ret = _out.size();
   detail::write_address<E>(_out, _address_size, address);
   return ret;
+}
+
+template <ElfEndian E> size_t DebugInfoEntryWriter<E>::address_location(u64 value) {
+  _out.append_uleb(1 + _address_size);
+  _out.append(bits::to_underlying(Operations::DW_OP_addr));
+  return address(value);
 }
 
 template <ElfEndian E>

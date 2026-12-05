@@ -64,7 +64,7 @@ TEST_CASE("DWARF debugging information entry trees", "[scope:core][scope:core.fo
   writer.value(DW_FORM_data2, {.number = 4});
   writer.entry(abbreviations[3].code);
   writer.value(DW_FORM_string, {.string = "x"});
-  writer.value(DW_FORM_exprloc, {.block = location});
+  const auto operand = writer.address_location(0x20);
   writer.value(DW_FORM_flag, {.number = 1});
   writer.end_children();
   writer.entry(abbreviations[4].code);
@@ -93,6 +93,7 @@ TEST_CASE("DWARF debugging information entry trees", "[scope:core][scope:core.fo
   const auto variable_it = std::ranges::next(root, 3);
   const auto &variable = variable_it->value();
   CHECK(std::ranges::equal(variable.find(DW_AT_location)->block, location));
+  CHECK(info_bytes[operand] == location[1]);
   CHECK(variable.find(DW_AT_external)->number == 1);
   CHECK(variable.find(DW_AT_low_pc) == nullptr);
   const auto constant = std::ranges::next(root, 4);
