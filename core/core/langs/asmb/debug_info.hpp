@@ -26,7 +26,7 @@
 #include <variant>
 #include <vector>
 #include "core/formats/dwarf/abbrev.hpp"
-#include "core/formats/dwarf/info.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"

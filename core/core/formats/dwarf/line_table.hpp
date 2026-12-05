@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 #include "../../integers.h"
-#include "core/formats/dwarf/info.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_elf.hpp"

@@ -18,7 +18,7 @@
 #include "core/langs/asmb/debug_macro.hpp"
 #include <catch.hpp>
 #include "core/driver/executable.hpp"
-#include "core/formats/dwarf/info.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
 
 TEST_CASE("Pepp ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using namespace pepp::tc;

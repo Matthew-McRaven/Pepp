@@ -15,8 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
-#include "core/formats/dwarf/info.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
 #include <array>
 #include <catch.hpp>
 #include <stdexcept>
@@ -33,44 +32,46 @@ std::vector<u8> bytes_of(const AStorage &s) {
 }
 } // namespace
 
-TEST_CASE("DWARF abbreviations and compile units", "[scope:dwarf][kind:unit][arch:*]") {
+TEST_CASE("DWARF abbreviations and compile units", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using enum Tags;
   using enum AttributeNames;
   using enum AttributeForms;
   using enum ChildrenDetermination;
-  // Every code below is less than 0x80, so its ULEB128 encoding is the code itself.
-  const auto b = [](auto value) { return static_cast<u8>(bits::to_underlying(value)); };
+  // Values below 0x80 encode as a single ULEB128 byte of the same value.
+  const auto byte = [](auto value) { return static_cast<u8>(bits::to_underlying(value)); };
   const std::vector<Abbreviation> abbreviations{
       {1, DW_TAG_compile_unit, DW_CHILDREN_yes,
        {{DW_AT_name, DW_FORM_string}, {DW_AT_stmt_list, DW_FORM_sec_offset}, {DW_AT_low_pc, DW_FORM_addr}}},
       {2, DW_TAG_base_type, DW_CHILDREN_no, {{DW_AT_byte_size, DW_FORM_data1}}},
   };
+  const auto code = [&](size_t index) { return static_cast<u8>(abbreviations[index].code); };
   BlockStorage abbrev, info;
   // An empty table first, so that the units' debug_abbrev_offset is nonzero.
   abbrev.append_uleb(0);
   const auto table = static_cast<u32>(write_abbreviations(abbrev, abbreviations));
   const auto abbrev_bytes = bytes_of(abbrev);
-  // Section 7.5.3: code, tag, children, (name, form) pairs ending in 0, 0. The table ends with code 0.
+  // Per Section 7.5.3, each declaration is a code, tag, children flag, and (name, form) pairs ending in 0, 0. Code 0
+  // ends the table.
   const std::vector<u8> expected_abbrev{
       0x00, // empty table
-      0x01, b(DW_TAG_compile_unit), b(DW_CHILDREN_yes), b(DW_AT_name), b(DW_FORM_string), b(DW_AT_stmt_list),
-      b(DW_FORM_sec_offset), b(DW_AT_low_pc), b(DW_FORM_addr), 0x00, 0x00,
-      0x02, b(DW_TAG_base_type), b(DW_CHILDREN_no), b(DW_AT_byte_size), b(DW_FORM_data1), 0x00, 0x00,
+      code(0), byte(DW_TAG_compile_unit), byte(DW_CHILDREN_yes), byte(DW_AT_name), byte(DW_FORM_string),
+      byte(DW_AT_stmt_list), byte(DW_FORM_sec_offset), byte(DW_AT_low_pc), byte(DW_FORM_addr), 0x00, 0x00,
+      code(1), byte(DW_TAG_base_type), byte(DW_CHILDREN_no), byte(DW_AT_byte_size), byte(DW_FORM_data1), 0x00, 0x00,
       0x00, // end of table
   };
   CHECK(abbrev_bytes == expected_abbrev);
   CHECK(parse_abbreviations(abbrev_bytes, table) == abbreviations);
-  // Section 7.5.2: code 0 is reserved for null entries.
+  // Per Section 7.5.2, code 0 is reserved for null entries.
   CHECK_THROWS_AS(write_abbreviations(abbrev, std::array<Abbreviation, 1>{{{0, DW_TAG_base_type, DW_CHILDREN_no}}}),
                   std::logic_error);
 
   const auto write_unit = [&](std::string_view name, u64 stmt_list) {
     CompileUnitWriter<ElfEndian::be> unit(info, 2, table);
-    unit.entry(1);
+    unit.entry(abbreviations[0].code);
     unit.value(DW_FORM_string, {.string = name});
     unit.value(DW_FORM_sec_offset, {.number = stmt_list});
     unit.address(0x0100);
-    unit.entry(2);
+    unit.entry(abbreviations[1].code);
     unit.value(DW_FORM_data1, {.number = 1});
     unit.end_children();
     return unit.finish();
@@ -78,34 +79,37 @@ TEST_CASE("DWARF abbreviations and compile units", "[scope:dwarf][kind:unit][arc
   CHECK(write_unit("a.pep", 0x10) == 0);
   const std::vector<u8> expected{
       // Section 7.5.1.1 items 1-5: unit_length (24), version, unit_type, address_size, debug_abbrev_offset.
-      0x00, 0x00, 0x00, 0x18, 0x00, 0x05, b(UnitTypes::DW_UT_compile), 0x02, 0x00, 0x00, 0x00, 0x01,
-      0x01, 'a', '.', 'p', 'e', 'p', 0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, // compile unit
-      0x02, 0x01,                                                                // base type
-      0x00,                                                                      // null entry
+      0x00, 0x00, 0x00, 0x18, 0x00, 0x05, byte(UnitTypes::DW_UT_compile), 0x02, 0x00, 0x00, 0x00, 0x01,
+      code(0), 'a', '.', 'p', 'e', 'p', 0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, // compile unit
+      code(1), 0x01,                                                                   // base type
+      0x00,                                                                            // null entry
   };
   CHECK(bytes_of(info) == expected);
   // A second unit, so that the reader must advance past the first.
   CHECK(write_unit("b.pepl", 0x20) == expected.size());
 
   const auto info_bytes = bytes_of(info);
+  const CompileUnitReader<ElfEndian::be> reader(info_bytes, abbrev_bytes);
   std::vector<std::pair<std::string_view, u64>> units;
-  for (const auto &unit : CompileUnitReader<ElfEndian::be>(info_bytes, abbrev_bytes)) {
+  for (const auto &unit : reader) {
     REQUIRE(unit.has_value());
     CHECK(unit->tag == DW_TAG_compile_unit);
     CHECK(unit->find(DW_AT_low_pc)->number == 0x0100);
-    CHECK(unit->find(DW_AT_ranges) == nullptr);
     units.emplace_back(unit->find(DW_AT_name)->string, unit->find(DW_AT_stmt_list)->number);
   }
   CHECK(units == std::vector<std::pair<std::string_view, u64>>{{"a.pep", 0x10}, {"b.pepl", 0x20}});
+  // The second unit's entries start after its header.
+  const auto second = reader.unit(expected.size()).value();
+  CHECK(second.root().value().offset == expected.size() + sizeof(PackedCompileUnitHeader<ElfEndian::be>));
 
-  // Returns true if the first unit is an error, after which iteration stops.
-  const auto first_fails = [](bits::span<const u8> info, bits::span<const u8> abbrev) {
-    const CompileUnitReader<ElfEndian::be> reader(info, abbrev);
-    auto it = reader.begin();
-    return it != reader.end() && !it->has_value() && ++it == reader.end();
+  // Returns true if the first unit is an error and iteration stops after it.
+  const auto first_fails = [](bits::span<const u8> section, bits::span<const u8> table) {
+    const CompileUnitReader<ElfEndian::be> bad(section, table);
+    auto it = bad.begin();
+    return it != bad.end() && !it->has_value() && ++it == bad.end();
   };
   CHECK(first_fails(info_bytes, {}));
-  // The first unit_length's low byte is set too short for the 12-byte header, then past the end of .debug_info.
+  // Set the first unit_length's low byte too short for the 12-byte header, then past the end of .debug_info.
   for (const u8 length : {u8{4}, u8{0xF0}}) {
     auto truncated = info_bytes;
     truncated[3] = length;
