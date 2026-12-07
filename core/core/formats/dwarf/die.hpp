@@ -64,6 +64,7 @@ public:
 
   // Offset in .debug_info of the first byte after the unit.
   size_t end_offset() const noexcept { return _offset + _entries.size(); }
+  u8 address_size() const noexcept { return _address_size; }
   // Decode the unit's root entry (Section 7.5).
   std::expected<DebugInfoEntry, std::string> root() const;
   // Entries in prefix order, decoded on increment.
