@@ -62,6 +62,14 @@ inline const std::array<pepp::bts::Abbreviation, 2> unit_abbreviations{{
      {listing_unit_attributes.begin(), listing_unit_attributes.end()}},
 }};
 
+// Write the attributes shared by every compile unit.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void describe_unit(const DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit, std::string_view name) {
+  unit.value({.string = name});
+  unit.value({.string = out.directory});
+  unit.value({.string = debugProducer});
+  unit.value({.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
+}
 } // namespace detail
 
 // Write a range list into .debug_rnglists with one range per section in prog.
@@ -82,39 +90,30 @@ detail::WrittenUnit write_range_list(const DwarfOutput<B, E> &out,
   return {list, std::move(relocations)};
 }
 
-// Write a compile unit for each line program in lines. abbrev_offset locates the abbreviations in .debug_abbrev. Only
-// the source's unit refers to range_list and macro_unit. Returns the relocations of .debug_info.
+// Write the source's compile unit and append its relocations. abbrev_offset is into .debug_abbrev. line_unit,
+// range_list, and macro_unit are into .debug_line, .debug_rnglists, and .debug_macro.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-std::vector<detail::SectionRelocation>
-write_compile_units(const DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view source_name,
-                    bits::span<const Listing> listings, const LineUnits &lines, size_t range_list, size_t macro_unit) {
-  const auto describe = [&](pepp::bts::DebugInfoEntryWriter<E> &entry, std::string_view name) {
-    entry.value({.string = name});
-    entry.value({.string = out.directory});
-    entry.value({.string = debugProducer});
-    entry.value({.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
-  };
-  std::vector<detail::SectionRelocation> ret;
-  {
-    pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[0], out.address_size,
-                                         static_cast<u32>(abbrev_offset));
-    ret = {
-        {unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset},
-        {unit.value({.number = lines.source}), out.line.index, lines.source},
-        {unit.value({.number = range_list}), out.rnglists.index, range_list},
-        {unit.value({.number = macro_unit}), out.macro.index, macro_unit},
-    };
-    describe(unit, source_name);
-  }
-  for (size_t it = 0; it < listings.size(); ++it) {
-    const auto unit_offset = lines.listings.at(it);
-    pepp::bts::CompileUnitWriter<E> listing_cu(out.info.data, detail::unit_abbreviations[1], out.address_size,
-                                               static_cast<u32>(abbrev_offset));
-    ret.push_back({listing_cu.abbrev_offset_field(), out.abbrev.index, abbrev_offset});
-    ret.push_back({listing_cu.value({.number = unit_offset}), out.line.index, unit_offset});
-    describe(listing_cu, listings[it].file);
-  }
-  return ret;
+void write_source_unit(const DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_unit,
+                       size_t range_list, size_t macro_unit, std::vector<detail::SectionRelocation> &relocations) {
+  pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[0], out.address_size,
+                                       static_cast<u32>(abbrev_offset));
+  relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset});
+  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit});
+  relocations.push_back({unit.value({.number = range_list}), out.rnglists.index, range_list});
+  relocations.push_back({unit.value({.number = macro_unit}), out.macro.index, macro_unit});
+  detail::describe_unit(out, unit, name);
+}
+
+// Write a listing's compile unit and append its relocations. Unlike the source's unit, it has no DW_AT_ranges or
+// DW_AT_macros.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+void write_listing_unit(const DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_unit,
+                        std::vector<detail::SectionRelocation> &relocations) {
+  pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[1], out.address_size,
+                                       static_cast<u32>(abbrev_offset));
+  relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset});
+  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit});
+  detail::describe_unit(out, unit, name);
 }
 
 // Fills the sections of debugSections: the line programs, the source's range list and macros, and a compile unit for
@@ -139,8 +138,10 @@ std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &el
     const auto ranges = write_range_list(out, prog);
     const auto macro = write_macro_unit(out, lines.source, macros);
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
-    const auto info =
-        write_compile_units(out, abbrev_offset, source_name, listings, lines, ranges.offset, macro.offset);
+    std::vector<detail::SectionRelocation> info;
+    write_source_unit(out, abbrev_offset, source_name, lines.source, ranges.offset, macro.offset, info);
+    for (size_t it = 0; it < listings.size(); ++it)
+      write_listing_unit(out, abbrev_offset, listings[it].file, lines.listings.at(it), info);
     out.relocate(out.line, address_relocation, lines.relocations);
     out.relocate(out.rnglists, address_relocation, ranges.relocations);
     out.relocate(out.info, offset_relocation, info);
