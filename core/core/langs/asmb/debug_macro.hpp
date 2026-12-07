@@ -43,12 +43,10 @@ std::expected<std::shared_ptr<MacroDefinition>, std::string> parse_define_string
 // Write a macro unit into .debug_macro, with the source unit's index in .debug_line. The macros are written in the
 // order they appear in the vector.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-detail::WrittenUnit write_macro_unit(pepp::bts::PackedGrowableElfFile<B, E> &file, size_t source_unit,
+detail::WrittenUnit write_macro_unit(const DwarfOutput<B, E> &out, size_t source_unit,
                                      const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros) {
-  const auto line_index = detail::reserved_section(file, debugLineSection);
   // Refer to the source unit, so that DW_MACRO_start_file names the source rather than the listing.
-  pepp::bts::MacroUnitWriter<E> unit(*file.section_data[detail::reserved_section(file, debugMacroSection)],
-                                     static_cast<u32>(source_unit));
+  pepp::bts::MacroUnitWriter<E> unit(out.macro.data, static_cast<u32>(source_unit));
   // Section 6.3.3.1: the primary source file's DW_MACRO_start_file is at line 0. debug_line_header repeats the
   // primary source file as file 1, which GCC also uses here.
   unit.start_file(0, 1);
@@ -57,7 +55,7 @@ detail::WrittenUnit write_macro_unit(pepp::bts::PackedGrowableElfFile<B, E> &fil
     unit.define(detail::source_line(*macro), detail::define_string(*macro->macro));
   }
   unit.end_file();
-  std::vector<detail::SectionRelocation> relocations{{*unit.debug_line_offset_field(), line_index, source_unit}};
+  std::vector<detail::SectionRelocation> relocations{{*unit.debug_line_offset_field(), out.line.index, source_unit}};
   return {unit.finish(), std::move(relocations)};
 }
 

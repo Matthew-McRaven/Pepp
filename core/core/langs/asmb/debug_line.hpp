@@ -80,14 +80,12 @@ struct LineUnits {
 // symbol.
 // Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
-                           std::string_view source_name, bits::span<const Listing> listings,
-                           bits::span<const pepp::bts::LineRange> source_rows) {
-  const auto line_index = detail::reserved_section(file, debugLineSection);
+LineUnits write_line_units(const DwarfOutput<B, E> &out, std::string_view source_name,
+                           bits::span<const Listing> listings, bits::span<const pepp::bts::LineRange> source_rows) {
   LineUnits ret;
   const auto write_unit = [&](std::string_view name, bits::span<const pepp::bts::LineRange> rows) {
-    pepp::bts::LineProgramWriter<E> writer(*file.section_data[line_index],
-                                           detail::debug_line_header(address_size, directory, name));
+    pepp::bts::LineProgramWriter<E> writer(out.line.data,
+                                           detail::debug_line_header(out.address_size, out.directory, name));
     for (size_t first = 0, last = 0; first < rows.size(); first = last) {
       const u16 section = rows[first].section;
       const auto first_operand = writer.address_operands().size();

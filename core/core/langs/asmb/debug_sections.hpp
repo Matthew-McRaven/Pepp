@@ -57,12 +57,11 @@ struct WrittenUnit {
   std::vector<SectionRelocation> relocations;
 };
 
-// Returns the index of a section in debugSections. Throws if sections_to_elf did not reserve it.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-u16 reserved_section(const pepp::bts::PackedGrowableElfFile<B, E> &elf, const char *name) {
-  if (const auto index = pepp::bts::find_named_section(elf, name); index != 0) return index;
-  throw std::logic_error(std::string("sections_to_elf did not reserve ") + name);
-}
+struct DwarfSection {
+  const char *name;
+  u16 index;
+  pepp::bts::AStorage &data;
+};
 
 // Writes .rela<name of target>, relocating each entry against its requested section's symbol.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
@@ -94,4 +93,31 @@ void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 
   }
 }
 } // namespace detail
+
+// The ELF file and DWARF sections written by write_debug_info.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> struct DwarfOutput {
+  // Throws if sections_to_elf did not reserve every section in debugSections.
+  DwarfOutput(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory)
+      : file(file), address_size(address_size), directory(directory), abbrev(reserved(debugAbbrevSection)),
+        info(reserved(debugInfoSection)), line(reserved(debugLineSection)), rnglists(reserved(debugRnglistsSection)),
+        macro(reserved(debugMacroSection)) {}
+
+  void relocate(const detail::DwarfSection &section, u32 type,
+                const std::vector<detail::SectionRelocation> &relocations) const {
+    detail::write_section_relocations<B, E>(file, section.index, section.name, type, relocations);
+  }
+
+  pepp::bts::PackedGrowableElfFile<B, E> &file;
+  u8 address_size;
+  // DW_AT_comp_dir, and the directory of every line program.
+  std::string_view directory;
+  detail::DwarfSection abbrev, info, line, rnglists, macro;
+
+private:
+  detail::DwarfSection reserved(const char *name) const {
+    const auto index = pepp::bts::find_named_section(file, name);
+    if (index == 0) throw std::logic_error(std::string("sections_to_elf did not reserve ") + name);
+    return {name, index, *file.section_data[index]};
+  }
+};
 } // namespace pepp::tc
