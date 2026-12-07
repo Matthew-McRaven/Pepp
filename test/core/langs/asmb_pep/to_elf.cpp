@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -27,6 +28,7 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_line.hpp"
@@ -590,16 +592,32 @@ x:.WORD loop
     // One range per section, each a DW_RLE_start_length after the 12-byte table header.
     CHECK(relocations_of(elf, ".rela.debug_rnglists", symbols) ==
           std::vector<Rela>{{13, ".text", abs16, 0}, {17, ".data", abs16, 0}});
-    // The source unit's abbreviation offset, then DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros. The listing unit
-    // starts at 41, after the source unit's strings, and has only an abbreviation offset and DW_AT_stmt_list.
+    // The source unit's abbreviation offset, DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros, then the addresses of
+    // main, mid, loop, and x. The listing unit follows with only an abbreviation offset and DW_AT_stmt_list.
+    const auto *info_section = elf.sections[debugInfoSection];
+    const auto *abbrev_section = elf.sections[debugAbbrevSection];
+    const auto info_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(info_section->get_data()),
+                                                 static_cast<size_t>(info_section->get_size()));
+    const auto abbrev_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(abbrev_section->get_data()),
+                                                   static_cast<size_t>(abbrev_section->get_size()));
+    const CompileUnitReader<ElfEndian::be> units(info_bytes, abbrev_bytes);
+    const auto listing_unit = std::next(units.begin()).offset();
     using Addend = decltype(Rela::addend);
-    CHECK(relocations_of(elf, ".rela.debug_info", symbols) ==
+    auto info_relocations = relocations_of(elf, ".rela.debug_info", symbols);
+    REQUIRE(info_relocations.size() == 10);
+    // Zero the offsets of the symbol relocations, which depend on the lengths of earlier names.
+    for (size_t it = 4; it < 8; ++it) info_relocations[it].offset = 0;
+    CHECK(info_relocations ==
           std::vector<Rela>{{8, debugAbbrevSection, abs32, 0},
                             {13, debugLineSection, abs32, 0},
                             {17, debugRnglistsSection, abs32, sizeof(PackedRangeListHeader<ElfEndian::be>)},
                             {21, debugMacroSection, abs32, 0},
-                            {49, debugAbbrevSection, abs32, 0},
-                            {54, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
+                            {0, ".text", abs16, 0},
+                            {0, ".text", abs16, 3},
+                            {0, ".text", abs16, 3},
+                            {0, ".data", abs16, 2},
+                            {listing_unit + 8, debugAbbrevSection, abs32, 0},
+                            {listing_unit + 13, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
     // The macro unit's debug_line_offset follows its version and flags.
     CHECK(relocations_of(elf, ".rela.debug_macro", symbols) == std::vector<Rela>{{3, debugLineSection, abs32, 0}});
 
