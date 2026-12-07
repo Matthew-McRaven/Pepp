@@ -30,9 +30,13 @@ Item {
                     Repeater {
                         id: cols
                         model: 6
+
                         PinGridLines {
+                            required property int index
+
                             height: root.height / 3
                             width: root.width / 6
+                            isActive: index === 0 || index === 5
                         }
                     }
                 }
