@@ -17,10 +17,13 @@ Item {
         clip: true
         border.color: "cornflowerblue"
 
+        anchors.topMargin: 7
+        anchors.bottomMargin: 7
+
         Column {
             spacing: 0
-            anchors.fill: parent
-
+            anchors.top: parent.top
+            anchors.left: parent.left
             Repeater {
                 id: rows
                 anchors.fill: parent
