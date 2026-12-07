@@ -8,10 +8,12 @@ Shape {
     implicitHeight: 100
 
     property color lineColor: "cornflowerblue" // "gainsboro", "cornflowerblue", "blue"
+    property color subLineColor: "skyblue" // "gainsboro", "cornflowerblue", "blue"
     property var strokeStyle: ShapePath.SolidLine
     property var subStrokeStyle: ShapePath.DashLine // ShapePath.SolidLine
-    property var dashPattern: [1, 3] // [ 1, 3 ], [1, 6]
+    property var dashPattern: [1, 6] // [ 1, 3 ], [1, 6]
 
+    //  Vertical lines
     ShapePath {
         strokeWidth: 1
         strokeColor: root.lineColor
@@ -21,57 +23,46 @@ Shape {
         startY: 0
         PathLine {
             x: 0
-            y: 100
+            y: root.height          // 100
         }
     }
     ShapePath {
         strokeWidth: 1
-        strokeColor: root.lineColor
+        strokeColor: root.subLineColor
         strokeStyle: root.subStrokeStyle
         dashPattern: root.dashPattern
-        startX: 25
+        startX: root.width / 4      // 25
         startY: 0
         PathLine {
-            x: 25
-            y: 100
+            x: root.width / 4       // 25
+            y: root.height          // 100
         }
     }
     ShapePath {
         strokeWidth: 1
-        strokeColor: root.lineColor
+        strokeColor: root.subLineColor
         strokeStyle: root.subStrokeStyle
         dashPattern: root.dashPattern
-        startX: 50
+        startX: root.width / 2      // 50
         startY: 0
         PathLine {
-            x: 50
-            y: 100
+            x: root.width / 2       // 50
+            y: root.height          // 100
         }
     }
     ShapePath {
         strokeWidth: 1
-        strokeColor: root.lineColor
+        strokeColor: root.subLineColor
         strokeStyle: root.subStrokeStyle
         dashPattern: root.dashPattern
-        startX: 75
+        startX: root.width * .75    // 75
         startY: 0
         PathLine {
-            x: 75
-            y: 100
+            x: root.width * .75     // 75
+            y: root.height          // 100
         }
     }
-    /*ShapePath {
-        strokeWidth: 1
-        strokeColor: root.lineColor
-        strokeStyle: root.strokeStyle
-        dashPattern: root.dashPattern
-        startX: 100
-        startY: 0
-        PathLine {
-            x: 100
-            y: 100
-        }
-    }*/
+    //  Horizontal lines
     ShapePath {
         strokeWidth: 1
         strokeColor: root.lineColor
@@ -80,56 +71,44 @@ Shape {
         startX: 0
         startY: 0
         PathLine {
-            x: 100
+            x: root.width           // 100
             y: 0
         }
     }
     ShapePath {
         strokeWidth: 1
-        strokeColor: root.lineColor
+        strokeColor: root.subLineColor
         strokeStyle: root.subStrokeStyle
         dashPattern: root.dashPattern
         startX: 0
-        startY: 25
+        startY: root.height / 4     // 25
         PathLine {
-            x: 100
-            y: 25
+            x: root.width           // 100
+            y: root.height / 4      // 25
         }
     }
     ShapePath {
         strokeWidth: 1
-        strokeColor: root.lineColor
+        strokeColor: root.subLineColor
         strokeStyle: root.subStrokeStyle
         dashPattern: root.dashPattern
         startX: 0
-        startY: 50
+        startY: root.height / 2 // 50
         PathLine {
-            x: 100
-            y: 50
+            x: root.width // 100
+            y: root.height / 2  // 50
         }
     }
     ShapePath {
         strokeWidth: 1
-        strokeColor: root.lineColor
+        strokeColor: root.subLineColor
         strokeStyle: root.subStrokeStyle
         dashPattern: root.dashPattern
         startX: 0
-        startY: 75
+        startY: root.height * .75   // 75
         PathLine {
-            x: 100
-            y: 75
+            x: root.width // 100
+            y: root.height * .75    // 75
         }
     }
-    /*ShapePath {
-        strokeWidth: 1
-        strokeColor: root.lineColor
-        strokeStyle: root.strokeStyle
-        dashPattern: root.dashPattern
-        startX: 0
-        startY: 100
-        PathLine {
-            x: 100
-            y: 100
-        }
-    }*/
 }

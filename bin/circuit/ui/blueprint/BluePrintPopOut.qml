@@ -12,7 +12,7 @@ Item {
 
     Rectangle {
         anchors.fill: root
-        color: "transparent" //#f0f0f0"
+        color: "transparent"
 
         clip: true
         border.color: "cornflowerblue"
@@ -22,15 +22,18 @@ Item {
             anchors.fill: parent
 
             Repeater {
-                id: columns
+                id: rows
                 anchors.fill: parent
-                model: 6
+                model: 3
                 Row {
                     spacing: 0
                     Repeater {
-                        id: rows
-                        model: 8
-                        PinGridLines {}
+                        id: cols
+                        model: 6
+                        PinGridLines {
+                            height: root.height / 3
+                            width: root.width / 6
+                        }
                     }
                 }
             }
