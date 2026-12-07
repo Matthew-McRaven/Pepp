@@ -53,16 +53,12 @@ struct SectionRelocation {
   u32 type;
 };
 
-// A unit written into a DWARF section, with the relocations of its fields.
-struct WrittenUnit {
-  size_t offset;
-  std::vector<SectionRelocation> relocations;
-};
-
 struct DwarfSection {
   const char *name;
   u16 index;
   pepp::bts::AStorage &data;
+  // Written to .rela<name> by DwarfOutput::relocate.
+  std::vector<SectionRelocation> relocations;
 };
 
 // Writes .rela<name of target>, relocating each entry against its requested section's symbol.
@@ -106,8 +102,10 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> struct DwarfOutput {
         info(reserved(debugInfoSection)), line(reserved(debugLineSection)), rnglists(reserved(debugRnglistsSection)),
         macro(reserved(debugMacroSection)) {}
 
-  void relocate(const detail::DwarfSection &section, const std::vector<detail::SectionRelocation> &relocations) const {
-    detail::write_section_relocations<B, E>(file, section.index, section.name, relocations);
+  // Write the .rela section of each DWARF section that has relocations.
+  void relocate() {
+    for (const auto *section : {&line, &rnglists, &info, &macro})
+      detail::write_section_relocations<B, E>(file, section->index, section->name, section->relocations);
   }
 
   pepp::bts::PackedGrowableElfFile<B, E> &file;

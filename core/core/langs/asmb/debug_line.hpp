@@ -66,13 +66,11 @@ std::vector<pepp::bts::LineRange> source_line_rows(const std::vector<std::pair<S
 }
 } // namespace detail
 
-// The line programs written by write_line_units, as offsets in .debug_line, with the relocations of their
-// DW_LNE_set_address operands.
+// The line programs written by write_line_units, as offsets in .debug_line.
 struct LineUnits {
   size_t source;
   // Indexed like the listings passed to write_line_units.
   std::vector<size_t> listings;
-  std::vector<detail::SectionRelocation> relocations;
 };
 
 // Write the source line program, then one line program per listing, into .debug_line. Within each program, each run of
@@ -80,8 +78,8 @@ struct LineUnits {
 // symbol.
 // Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-LineUnits write_line_units(const DwarfOutput<B, E> &out, std::string_view source_name,
-                           bits::span<const Listing> listings, bits::span<const pepp::bts::LineRange> source_rows) {
+LineUnits write_line_units(DwarfOutput<B, E> &out, std::string_view source_name, bits::span<const Listing> listings,
+                           bits::span<const pepp::bts::LineRange> source_rows) {
   LineUnits ret;
   const auto write_unit = [&](std::string_view name, bits::span<const pepp::bts::LineRange> rows) {
     pepp::bts::LineProgramWriter<E> writer(out.line.data,
@@ -95,7 +93,7 @@ LineUnits write_line_units(const DwarfOutput<B, E> &out, std::string_view source
       writer.end_sequence();
       const auto &operands = writer.address_operands();
       for (auto it = first_operand; it < operands.size(); ++it)
-        ret.relocations.push_back({operands[it].offset, section, operands[it].address, out.address_relocation});
+        out.line.relocations.push_back({operands[it].offset, section, operands[it].address, out.address_relocation});
     }
     return writer.finish();
   };
