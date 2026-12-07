@@ -17,8 +17,8 @@ Item {
         clip: true
         border.color: "cornflowerblue"
 
-        anchors.topMargin: 7
-        anchors.bottomMargin: 7
+        //anchors.topMargin: 7
+        //anchors.bottomMargin: 7
 
         Column {
             spacing: 0
@@ -50,9 +50,11 @@ Item {
     VectorImage {
         id: image
 
-        z: -1
+        //z: -1 //  For gridlines to appear above image
         anchors.fill: parent
         anchors.margins: 0
+        //anchors.topMargin: 7
+        //anchors.bottomMargin: 7
 
         source: "qrc:/or"
         fillMode: Image.PreserveAspectFit

@@ -78,6 +78,7 @@ Shape {
         strokeWidth: root.row1Clicked ? root.pinWidth : 1
         strokeColor: root.row1Clicked ? "black" : root.lineColor
         strokeStyle: root.row1Clicked ? ShapePath.SolidLine : root.strokeStyle
+        capStyle: ShapePath.FlatCap
         startX: 0
         startY: 0
         PathLine {
@@ -91,6 +92,7 @@ Shape {
         strokeColor: root.row2Clicked ? "black" : root.subLineColor
         strokeStyle: root.row2Clicked ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
+        capStyle: ShapePath.FlatCap
         startX: 0
         startY: root.height / 4 // 25
         PathLine {
@@ -104,6 +106,7 @@ Shape {
         strokeColor: root.row3Clicked ? "black" : root.subLineColor
         strokeStyle: root.row3Clicked ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
+        capStyle: ShapePath.FlatCap
         startX: 0
         startY: root.height / 2 // 50
         PathLine {
@@ -117,6 +120,7 @@ Shape {
         strokeColor: root.row4Clicked ? "black" : root.subLineColor
         strokeStyle: root.row4Clicked ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
+        capStyle: ShapePath.FlatCap
         startX: 0
         startY: root.height * .75   // 75
         PathLine {
