@@ -22,10 +22,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/die.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/enums.hpp"
+#include "core/formats/dwarf/expression.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
@@ -45,6 +45,7 @@ struct DebugSymbol {
   bool external = false;
   // From DW_AT_decl_line (Section 2.14). 0 if the entry has none.
   u64 line = 0;
+  bool operator==(const DebugSymbol &) const = default;
 };
 
 // The symbols defined in one compilation unit.
@@ -53,4 +54,61 @@ struct UnitSymbols {
   std::string_view name;
   std::vector<DebugSymbol> symbols;
 };
+
+// Returns the symbols defined in each compilation unit. Omits entries that are, forward-declarations,
+// unnamed, or lack a value (e.g., a label without DW_AT_low_pc).
+template <ElfEndian E>
+std::expected<std::vector<UnitSymbols>, std::string> read_symbols(bits::span<const u8> info,
+                                                                  bits::span<const u8> abbrev) {
+  using enum AttributeNames;
+  const CompileUnitReader<E> units(info, abbrev);
+  std::vector<UnitSymbols> ret;
+  for (auto it = units.begin(); it != units.end(); ++it) {
+    if (!*it) return std::unexpected(it->error());
+    const auto reader = units.unit(it.offset());
+    if (!reader) return std::unexpected(reader.error());
+    const auto *unit_name = (*it)->find(DW_AT_name);
+    auto &unit = ret.emplace_back(UnitSymbols{unit_name ? unit_name->string : std::string_view{}, {}});
+    // Skip the unit's own entry, which is the first one (Section 7.5).
+    for (auto entry_it = std::ranges::next(reader->begin()); entry_it != reader->end(); ++entry_it) {
+      if (!*entry_it) return std::unexpected(entry_it->error());
+      const auto &entry = **entry_it;
+      const auto *name = entry.find(DW_AT_name);
+      if (!name || name->string.empty() || entry.find(DW_AT_declaration)) continue;
+      std::optional<u64> value;
+      switch (entry.tag) {
+      case Tags::DW_TAG_label:
+        if (const auto *low_pc = entry.find(DW_AT_low_pc)) value = low_pc->number;
+        break;
+      case Tags::DW_TAG_constant:
+        if (const auto *constant = entry.find(DW_AT_const_value)) value = constant->number;
+        break;
+      case Tags::DW_TAG_variable:
+        if (const auto *location = entry.find(DW_AT_location)) {
+          const auto result = evaluate_location<E>(location->block, reader->address_size());
+          if (result && result->kind == SimpleLocation::Kind::memory) value = result->value;
+        }
+        break;
+      default: break;
+      }
+      if (!value) continue;
+      const auto *external = entry.find(DW_AT_external);
+      const auto *line = entry.find(DW_AT_decl_line);
+      unit.symbols.push_back({.name = name->string,
+                              .tag = entry.tag,
+                              .value = *value,
+                              .external = external && external->number != 0,
+                              .line = line ? line->number : 0});
+    }
+  }
+  return ret;
+}
+
+// Returns the symbols defined in each compilation unit of elf's .debug_info.
+template <ElfBits B, ElfEndian E>
+std::expected<std::vector<UnitSymbols>, std::string> read_symbols(const PackedElf<B, E> &elf) {
+  return read_symbols<E>(section_bytes(elf, find_named_section(elf, ".debug_info")),
+                         section_bytes(elf, find_named_section(elf, ".debug_abbrev")));
+}
+
 } // namespace pepp::bts
