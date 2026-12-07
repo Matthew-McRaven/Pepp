@@ -83,7 +83,7 @@ detail::WrittenUnit write_range_list(const DwarfOutput<B, E> &out,
     // NOBITS has no data, so its extent comes from its addresses.
     const u64 size = desc.flags.z ? desc.byte_count : out.file.section_data[desc.section_index]->size();
     if (size == 0) continue;
-    relocations.push_back({ranges.start_length(0, size), desc.section_index, 0});
+    relocations.push_back({ranges.start_length(0, size), desc.section_index, 0, out.address_relocation});
   }
   ranges.end_list();
   ranges.finish();
@@ -97,10 +97,10 @@ void write_source_unit(const DwarfOutput<B, E> &out, size_t abbrev_offset, std::
                        size_t range_list, size_t macro_unit, std::vector<detail::SectionRelocation> &relocations) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[0], out.address_size,
                                        static_cast<u32>(abbrev_offset));
-  relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset});
-  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit});
-  relocations.push_back({unit.value({.number = range_list}), out.rnglists.index, range_list});
-  relocations.push_back({unit.value({.number = macro_unit}), out.macro.index, macro_unit});
+  relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset, out.offset_relocation});
+  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit, out.offset_relocation});
+  relocations.push_back({unit.value({.number = range_list}), out.rnglists.index, range_list, out.offset_relocation});
+  relocations.push_back({unit.value({.number = macro_unit}), out.macro.index, macro_unit, out.offset_relocation});
   detail::describe_unit(out, unit, name);
 }
 
@@ -111,8 +111,8 @@ void write_listing_unit(const DwarfOutput<B, E> &out, size_t abbrev_offset, std:
                         std::vector<detail::SectionRelocation> &relocations) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[1], out.address_size,
                                        static_cast<u32>(abbrev_offset));
-  relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset});
-  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit});
+  relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset, out.offset_relocation});
+  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit, out.offset_relocation});
   detail::describe_unit(out, unit, name);
 }
 
@@ -133,7 +133,7 @@ std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &el
   auto rows = detail::source_line_rows(prog, addrs);
   auto f = [&](auto &file) {
     if (!file) return;
-    const DwarfOutput out(*file, address_size, directory);
+    const DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
     const auto lines = write_line_units(out, source_name, listings, rows);
     const auto ranges = write_range_list(out, prog);
     const auto macro = write_macro_unit(out, lines.source, macros);
@@ -142,10 +142,10 @@ std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &el
     write_source_unit(out, abbrev_offset, source_name, lines.source, ranges.offset, macro.offset, info);
     for (size_t it = 0; it < listings.size(); ++it)
       write_listing_unit(out, abbrev_offset, listings[it].file, lines.listings.at(it), info);
-    out.relocate(out.line, address_relocation, lines.relocations);
-    out.relocate(out.rnglists, address_relocation, ranges.relocations);
-    out.relocate(out.info, offset_relocation, info);
-    out.relocate(out.macro, offset_relocation, macro.relocations);
+    out.relocate(out.line, lines.relocations);
+    out.relocate(out.rnglists, ranges.relocations);
+    out.relocate(out.info, info);
+    out.relocate(out.macro, macro.relocations);
   };
   std::visit(f, elf);
   return rows;

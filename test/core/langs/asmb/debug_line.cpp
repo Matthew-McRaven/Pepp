@@ -56,8 +56,10 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
   REQUIRE(operands.size() == 2);
   REQUIRE(second.address_operands().size() == 1);
   pepp::tc::detail::write_section_relocations<ElfBits::b32, ElfEndian::le>(
-      elf, line, debugLineSection, bits::to_underlying(RelocationsRISCV::R_RISCV_32),
-      {{operands[0].offset, text, 0}, {operands[1].offset, data, 0}, {second.address_operands()[0].offset, text, 0}});
+      elf, line, debugLineSection,
+      {{operands[0].offset, text, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)},
+       {operands[1].offset, data, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)},
+       {second.address_operands()[0].offset, text, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)}});
 
   // text and data are at the same address, but are both kept because they have different sections.
   const auto tables = read_line_tables(elf);

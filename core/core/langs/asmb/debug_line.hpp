@@ -95,7 +95,7 @@ LineUnits write_line_units(const DwarfOutput<B, E> &out, std::string_view source
       writer.end_sequence();
       const auto &operands = writer.address_operands();
       for (auto it = first_operand; it < operands.size(); ++it)
-        ret.relocations.push_back({operands[it].offset, section, operands[it].address});
+        ret.relocations.push_back({operands[it].offset, section, operands[it].address, out.address_relocation});
     }
     return writer.finish();
   };

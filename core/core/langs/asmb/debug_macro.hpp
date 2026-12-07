@@ -55,7 +55,8 @@ detail::WrittenUnit write_macro_unit(const DwarfOutput<B, E> &out, size_t source
     unit.define(detail::source_line(*macro), detail::define_string(*macro->macro));
   }
   unit.end_file();
-  std::vector<detail::SectionRelocation> relocations{{*unit.debug_line_offset_field(), out.line.index, source_unit}};
+  std::vector<detail::SectionRelocation> relocations{
+      {*unit.debug_line_offset_field(), out.line.index, source_unit, out.offset_relocation}};
   return {unit.finish(), std::move(relocations)};
 }
 
