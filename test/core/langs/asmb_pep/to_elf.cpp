@@ -436,9 +436,10 @@ x:       .WORD   5
          .SECTION "text", "rx"
          RET
 )";
+  const std::string name = "reopen.pep";
   pepp::tc::ExecutableSpec spec;
   spec.sources.push_back(
-      {"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
+      {name, pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -447,9 +448,9 @@ x:       .WORD   5
   const auto input = result.open();
   const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
   REQUIRE(tables.has_value());
-  // Find the listing line at the address of source line 6.
-  REQUIRE(tables->count(pepp::tc::debugLineSourceFile) == 1);
-  const auto stops = tables->find(pepp::tc::debugLineSourceFile)->second.find_line(6);
+  // The source's line table is keyed by its AssemblySource name.
+  REQUIRE(tables->count(name) == 1);
+  const auto stops = tables->find(name)->second.find_line(6);
   REQUIRE(!stops.empty());
   const auto &stop = *stops.begin();
   const auto &listing_name = result.assemblies[0].listings.at(pepp::tc::ListingKind::Assembler).file;

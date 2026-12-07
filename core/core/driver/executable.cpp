@@ -87,6 +87,8 @@ ExecutableResult assemble_and_link(ExecutableSpec spec) {
   ExecutableResult ret;
   std::vector<link::LinkInput> inputs;
   for (auto &file : spec.sources) {
+    std::visit([&](auto &config) { config.debug_files.source = config.debug_files.source.value_or(file.name); },
+               file.config);
     auto &assembled = ret.assemblies.emplace_back(assemble(file.config, file.formatting, std::move(file.source)));
     if (auto *object = assembled.elf())
       inputs.push_back({link::LinkInput::Opened{file.name, bts::OpenedInput{to_input_elf(*object)}}});
