@@ -68,44 +68,59 @@ private:
   mutable std::map<u32, std::vector<Abbreviation>> _tables;
 };
 
-// Streams one compilation unit into .debug_info.
-template <ElfEndian E> class CompileUnitWriter : public DebugInfoEntryWriter<E> {
+namespace detail {
+// The header of a compilation unit being written. Patches unit_length on destruction.
+template <ElfEndian E> class CompileUnitHeaderWriter {
 public:
-  CompileUnitWriter(AStorage &out, u8 address_size, u32 debug_abbrev_offset);
-
   // Section 7.5.1.1 item 2.
   static constexpr u16 version() noexcept { return 5; }
-  // Offset in `out` of the header's debug_abbrev_offset, so that a caller can relocate it.
-  size_t abbrev_offset_field() const noexcept;
-  // Patches unit_length. Returns the offset of the unit within `out`.
-  size_t finish();
 
-private:
+protected:
+  CompileUnitHeaderWriter(AStorage &out, u8 address_size, u32 debug_abbrev_offset);
+  ~CompileUnitHeaderWriter();
+  CompileUnitHeaderWriter(const CompileUnitHeaderWriter &) = delete;
+  CompileUnitHeaderWriter &operator=(const CompileUnitHeaderWriter &) = delete;
+
+  AStorage &_storage;
   size_t _unit;
+};
+} // namespace detail
+
+// A compilation unit being written into .debug_info, including its root entry (Section 7.5).
+// Destroying it closes the root, and patches unit_length.
+template <ElfEndian E>
+class CompileUnitWriter : private detail::CompileUnitHeaderWriter<E>, public DebugInfoEntryWriter<E> {
+public:
+  CompileUnitWriter(AStorage &out, const Abbreviation &root, u8 address_size, u32 debug_abbrev_offset)
+      : detail::CompileUnitHeaderWriter<E>(out, address_size, debug_abbrev_offset),
+        DebugInfoEntryWriter<E>(out, root, address_size) {}
+
+  using detail::CompileUnitHeaderWriter<E>::version;
+  // Offset in storage to the header's debug_abbrev_offset to allow relocation by callers.
+  size_t abbrev_offset_field() const noexcept {
+    return this->_unit + offsetof(PackedCompileUnitHeader<E>, debug_abbrev_offset);
+  }
+  // Returns the offset of the unit's header underlying storage
+  size_t offset() const noexcept { return this->_unit; }
 };
 
 template <ElfEndian E>
-CompileUnitWriter<E>::CompileUnitWriter(AStorage &out, u8 address_size, u32 debug_abbrev_offset)
-    : DebugInfoEntryWriter<E>(out, address_size) {
+detail::CompileUnitHeaderWriter<E>::CompileUnitHeaderWriter(AStorage &out, u8 address_size, u32 debug_abbrev_offset)
+    : _storage(out) {
   PackedCompileUnitHeader<E> packed{};
   packed.version = version();
   packed.unit_type = bits::to_underlying(UnitTypes::DW_UT_compile);
   packed.address_size = address_size;
   packed.debug_abbrev_offset = debug_abbrev_offset;
-  // unit_length depends on unwritten entries and is patched in finish().
-  _unit = this->_out.append(packed);
+  // unit_length depends on unwritten entries so is patched by dtor.
+  _unit = _storage.append(packed);
 }
 
-template <ElfEndian E> size_t CompileUnitWriter<E>::abbrev_offset_field() const noexcept {
-  return _unit + offsetof(PackedCompileUnitHeader<E>, debug_abbrev_offset);
-}
-
-template <ElfEndian E> size_t CompileUnitWriter<E>::finish() {
+template <ElfEndian E> detail::CompileUnitHeaderWriter<E>::~CompileUnitHeaderWriter() {
   // Per Section 7.5.1.1 item 1, unit_length excludes its own field.
   constexpr auto length_end = offsetof(PackedCompileUnitHeader<E>, version);
-  this->_out.set(_unit + offsetof(PackedCompileUnitHeader<E>, unit_length),
-                 U32<E>(static_cast<u32>(this->_out.size() - _unit - length_end)));
-  return _unit;
+  _storage.set(_unit + offsetof(PackedCompileUnitHeader<E>, unit_length),
+               U32<E>(static_cast<u32>(_storage.size() - _unit - length_end)));
 }
 
 namespace detail {
@@ -119,7 +134,7 @@ parse_compile_unit_header(bits::span<const u8> info, size_t offset) {
   if (const auto header = c.fixed<Packed>(); !c.ok()) return std::unexpected("section too small for a unit header");
   else if (const auto size = unit_size(header.unit_length, c.data.size()); !size) return std::unexpected(size.error());
   else if (*size < sizeof(Packed)) return std::unexpected("unit_length is shorter than the unit header");
-  else if (const u16 version = header.version; version != CompileUnitWriter<E>::version())
+  else if (const u16 version = header.version; version != CompileUnitHeaderWriter<E>::version())
     return std::unexpected("unsupported unit version " + std::to_string(version));
   else if (header.unit_type != bits::to_underlying(UnitTypes::DW_UT_compile))
     return std::unexpected("unsupported unit type");

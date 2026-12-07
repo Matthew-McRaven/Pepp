@@ -53,24 +53,26 @@ TEST_CASE("DWARF debugging information entry trees", "[scope:core][scope:core.fo
   const std::vector<u8> location{0x03, 0x20, 0x00};
 
   BlockStorage info;
-  DebugInfoEntryWriter<E> writer(info, address_size);
-  writer.entry(abbreviations[0].code);
-  writer.value(DW_FORM_string, {.string = "b.pep"});
-  writer.entry(abbreviations[1].code);
-  writer.value(DW_FORM_string, {.string = "start"});
-  writer.address(0x10);
-  writer.entry(abbreviations[2].code);
-  writer.address(0x10);
-  writer.value(DW_FORM_data2, {.number = 4});
-  writer.entry(abbreviations[3].code);
-  writer.value(DW_FORM_string, {.string = "x"});
-  const auto operand = writer.address_location(0x20);
-  writer.value(DW_FORM_flag, {.number = 1});
-  writer.end_children();
-  writer.entry(abbreviations[4].code);
-  writer.value(DW_FORM_string, {.string = "K"});
-  writer.value(DW_FORM_sdata, {.number = static_cast<u64>(-1)});
-  writer.end_children();
+  size_t operand = 0;
+  {
+    DebugInfoEntryWriter<E> root(info, abbreviations[0], address_size);
+    root.value({.string = "b.pep"});
+    auto label = root.child(abbreviations[1]);
+    label.value({.string = "start"});
+    label.value({.number = 0x10});
+    {
+      auto block = root.child(abbreviations[2]);
+      block.value({.number = 0x10});
+      block.value({.number = 4});
+      auto variable = block.child(abbreviations[3]);
+      variable.value({.string = "x"});
+      operand = variable.address_location(0x20);
+      variable.value({.number = 1});
+    }
+    auto constant = root.child(abbreviations[4]);
+    constant.value({.string = "K"});
+    constant.value({.number = static_cast<u64>(-1)});
+  }
   const auto info_bytes = bytes_of(info);
 
   // Nonzero, so that each entry's offset must count from the start of .debug_info.

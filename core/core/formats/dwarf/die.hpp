@@ -50,30 +50,29 @@ struct DebugInfoEntry {
 
 template <ElfEndian E> class DebugInfoEntryIterator;
 
-// Base decoder for a single unit. That unit's header supplies the abbreviations and address
-// size.
+// A decoder of one unit's entries.
 template <ElfEndian E> class DebugInfoEntryReader {
   friend class DebugInfoEntryIterator<E>;
-  // Constructs end iterator.
+  // Needed by the end iterator.
   DebugInfoEntryReader() = default;
 
 public:
-  // entries contains all of the bytes of the unit  in .debug_info. abbreviations must outlive the reader.
+  // entries starts at offset in .debug_info and ends with the unit. abbreviations must outlive the reader.
   DebugInfoEntryReader(size_t offset, bits::span<const u8> entries, const std::vector<Abbreviation> &abbreviations,
                        u8 address_size) noexcept
       : _offset(offset), _entries(entries), _abbreviations(&abbreviations), _address_size(address_size) {}
 
   // Offset in .debug_info of the first byte after the unit.
   size_t end_offset() const noexcept { return _offset + _entries.size(); }
-  // Decode the unit's root entry. Per Section 7.5, a unit header is followed by one unit entry and its children.
+  // Decode the unit's root entry (Section 7.5).
   std::expected<DebugInfoEntry, std::string> root() const;
-  // Iterate over the unit's entries in prefix order, decoding each on increment.
+  // Entries in prefix order, decoded on increment.
   DebugInfoEntryIterator<E> begin() const { return DebugInfoEntryIterator<E>(*this); }
   std::default_sentinel_t end() const noexcept { return {}; }
 
 private:
-  // Decode the entry whose abbreviation code is at c. Returns an error if no abbreviation declares the code or a value
-  // is malformed.
+  // Decode the entry whose start (abbreviation code) is under cursor. Returns for invalid abbreviation or if a value is
+  // malformed.
   std::expected<DebugInfoEntry, std::string> read(ByteCursor &c, u32 depth) const;
   size_t _offset = 0;
   bits::span<const u8> _entries;
@@ -81,12 +80,12 @@ private:
   u8 _address_size = 0;
 };
 
-// A forward iterator over one unit's entries in prefix order. After yielding an error, the iterator reaches the end.
-// References to entries are valid only until the next increment.
+// A forward iterator over one unit's entries in prefix order. An error ends the iteration. References to entries are
+// valid until the next increment.
 template <ElfEndian E> class DebugInfoEntryIterator {
 public:
   using iterator_concept = std::forward_iterator_tag;
-  // operator* returns a class data member, which breaks legacy forward iterators.
+  // operator* returns a reference into the iterator, which legacy forward iterators forbid.
   using iterator_category = std::input_iterator_tag;
   using difference_type = std::ptrdiff_t;
   using value_type = std::expected<DebugInfoEntry, std::string>;
@@ -112,58 +111,71 @@ private:
   void advance();
   DebugInfoEntryReader<E> _reader;
   ByteCursor _cursor;
-  // Depth of the entry after _entry, before null entries close chains.
+  // Depth of the next entry, before null entries close chains.
   u32 _depth = 0;
   std::optional<value_type> _entry;
 };
 
-// Write one unit's entries into .debug_info. The subclass for each unit type (e.g., CompileUnitWriter) writes the
-// header.
+// The writer of one entry into .debug_info. The constructor appends the abbreviation code, and the destructor closes
+// the entry's children (Section 2.3). You likely want to subclass this to specialize it for your unit of interest.
 template <ElfEndian E> class DebugInfoEntryWriter {
 public:
-  DebugInfoEntryWriter(AStorage &out, u8 address_size) noexcept : _out(out), _address_size(address_size) {}
+  DebugInfoEntryWriter(AStorage &out, const Abbreviation &abbreviation, u8 address_size);
+  ~DebugInfoEntryWriter();
+  DebugInfoEntryWriter(const DebugInfoEntryWriter &) = delete;
+  DebugInfoEntryWriter &operator=(const DebugInfoEntryWriter &) = delete;
 
-  // Begin an entry with its abbreviation code. Per Section 7.5.2, its attribute values follow in the abbreviation's
-  // order.
-  void entry(u64 code);
-  // Append a null entry, which ends the current chain of siblings (Section 2.3).
-  void end_children();
-  // Append one attribute value. Returns its offset in `out`, so that a caller can relocate it.
-  size_t value(AttributeForms form, const FormValue &value);
-  // Append a DW_FORM_addr value, which is address_size bytes (Section 7.5.5). Returns its offset in `out`.
-  size_t address(u64 address);
-  // Append a DW_FORM_exprloc with an DW_OP_addr value (Section 2.5.1.1). Returns the operand's offset
-  // in out, so that a caller can relocate it.
+  // Append the next attribute value. Returns the value's offset in storage for relocation.
+  size_t value(const FormValue &value);
+  // Append the next attribute as a DW_OP_addr (Section 2.5.1.1) and return offset for relocation.
   size_t address_location(u64 value);
+  // Begin a child, nested at the current location in the parent.
+  DebugInfoEntryWriter child(const Abbreviation &abbreviation) { return {_out, abbreviation, _address_size}; }
 
-protected:
+private:
+  // Throws when every attribute has already been written.
+  AttributeForms next_form();
   AStorage &_out;
+  const Abbreviation *_abbreviation;
   u8 _address_size;
+  // Index into _abbreviation->attributes of the next value.
+  size_t _next = 0;
 };
 
-template <ElfEndian E> void DebugInfoEntryWriter<E>::entry(u64 code) {
-  if (code == 0) throw std::logic_error("DebugInfoEntryWriter: use end_children() for a null entry");
-  _out.append_uleb(code);
+template <ElfEndian E>
+DebugInfoEntryWriter<E>::DebugInfoEntryWriter(AStorage &out, const Abbreviation &abbreviation, u8 address_size)
+    : _out(out), _abbreviation(&abbreviation), _address_size(address_size) {
+  if (abbreviation.code == 0) throw std::logic_error("DebugInfoEntryWriter: code 0 is reserved for null entries");
+  _out.append_uleb(abbreviation.code);
 }
 
-template <ElfEndian E> void DebugInfoEntryWriter<E>::end_children() { _out.append_uleb(0); }
-
-template <ElfEndian E> size_t DebugInfoEntryWriter<E>::value(AttributeForms form, const FormValue &value) {
-  const auto ret = _out.size();
-  write_form<E>(_out, form, value);
-  return ret;
+template <ElfEndian E> DebugInfoEntryWriter<E>::~DebugInfoEntryWriter() {
+  if (_abbreviation->children == ChildrenDetermination::DW_CHILDREN_yes) _out.append_uleb(0);
 }
 
-template <ElfEndian E> size_t DebugInfoEntryWriter<E>::address(u64 address) {
+template <ElfEndian E> AttributeForms DebugInfoEntryWriter<E>::next_form() {
+  if (_next == _abbreviation->attributes.size())
+    throw std::logic_error("DebugInfoEntryWriter: more values than the abbreviation has attributes");
+  return _abbreviation->attributes[_next++].form;
+}
+
+template <ElfEndian E> size_t DebugInfoEntryWriter<E>::value(const FormValue &value) {
+  const auto form = next_form();
   const auto ret = _out.size();
-  detail::write_address<E>(_out, _address_size, address);
+  // write_form does not know address_size.
+  if (form == AttributeForms::DW_FORM_addr) detail::write_address<E>(_out, _address_size, value.number);
+  else write_form<E>(_out, form, value);
   return ret;
 }
 
 template <ElfEndian E> size_t DebugInfoEntryWriter<E>::address_location(u64 value) {
+  if (next_form() != AttributeForms::DW_FORM_exprloc)
+    throw std::logic_error("DebugInfoEntryWriter: the attribute's form is not DW_FORM_exprloc");
   _out.append_uleb(1 + _address_size);
   _out.append(bits::to_underlying(Operations::DW_OP_addr));
-  return address(value);
+  const auto ret = _out.size();
+  detail::write_address<E>(_out, _address_size, value);
+  return ret;
 }
 
 template <ElfEndian E>
@@ -178,7 +190,7 @@ std::expected<DebugInfoEntry, std::string> DebugInfoEntryReader<E>::read(ByteCur
                      .tag = abbreviation->tag,
                      .has_children = abbreviation->children == ChildrenDetermination::DW_CHILDREN_yes};
   for (const auto &[name, form] : abbreviation->attributes) {
-    // read_form does not know the unit's address_size, so decode DW_FORM_addr here (Section 7.5.5).
+    // read_form does not know address_size.
     if (form == AttributeForms::DW_FORM_addr)
       ret.attributes.emplace_back(name, FormValue{.number = detail::read_address<E>(c, _address_size)});
     else ret.attributes.emplace_back(name, read_form<E>(c, form));
@@ -193,7 +205,7 @@ template <ElfEndian E> std::expected<DebugInfoEntry, std::string> DebugInfoEntry
 }
 
 template <ElfEndian E> void DebugInfoEntryIterator<E>::advance() {
-  // Per Section 2.3, a null entry ends a chain of siblings, so the entry after it is a sibling of the chain's owner.
+  // Per Section 2.3, a null entry ends a chain of siblings.
   for (ByteCursor peek = _cursor; _cursor.remaining() > 0 && peek.uleb() == 0 && peek.ok(); peek = _cursor) {
     if (_depth == 0) {
       _entry = std::unexpected("null entry outside of any children");
@@ -206,7 +218,7 @@ template <ElfEndian E> void DebugInfoEntryIterator<E>::advance() {
     if (_depth == 0) _entry.reset();
     else _entry = std::unexpected("unit ends before the null entry closing its children");
   } else if (_depth == 0 && _cursor.offset != 0) {
-    // Section 7.5 allows one unit entry per unit.
+    // Section 7.5 allows one root per unit.
     _entry = std::unexpected("unit has more than one root entry");
   } else {
     _entry = _reader.read(_cursor, _depth);

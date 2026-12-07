@@ -91,35 +91,33 @@ std::vector<detail::SectionRelocation>
 write_compile_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
                     std::string_view source_name, bits::span<const Listing> listings, const LineUnits &lines,
                     size_t range_list, size_t macro_unit) {
-  using enum pepp::bts::AttributeForms;
   const auto abbrev_index = detail::reserved_section(file, debugAbbrevSection);
   const auto line_index = detail::reserved_section(file, debugLineSection);
   const auto abbrevs = pepp::bts::write_abbreviations(*file.section_data[abbrev_index], detail::unit_abbreviations);
   auto &info = *file.section_data[detail::reserved_section(file, debugInfoSection)];
-  pepp::bts::CompileUnitWriter<E> unit(info, address_size, static_cast<u32>(abbrevs));
-  unit.entry(detail::unit_abbreviations[0].code);
-  std::vector<detail::SectionRelocation> ret{
-      {unit.abbrev_offset_field(), abbrev_index, abbrevs},
-      {unit.value(DW_FORM_sec_offset, {.number = lines.source}), line_index, lines.source},
-      {unit.value(DW_FORM_sec_offset, {.number = range_list}), detail::reserved_section(file, debugRnglistsSection),
-       range_list},
-      {unit.value(DW_FORM_sec_offset, {.number = macro_unit}), detail::reserved_section(file, debugMacroSection),
-       macro_unit},
+  const auto describe = [&](pepp::bts::DebugInfoEntryWriter<E> &entry, std::string_view name) {
+    entry.value({.string = name});
+    entry.value({.string = directory});
+    entry.value({.string = debugProducer});
+    entry.value({.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
   };
-  const auto describe = [&](pepp::bts::CompileUnitWriter<E> &writer, std::string_view name) {
-    writer.value(DW_FORM_string, {.string = name});
-    writer.value(DW_FORM_string, {.string = directory});
-    writer.value(DW_FORM_string, {.string = debugProducer});
-    writer.value(DW_FORM_data2, {.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
-    writer.finish();
-  };
-  describe(unit, source_name);
+  std::vector<detail::SectionRelocation> ret;
+  {
+    pepp::bts::CompileUnitWriter<E> unit(info, detail::unit_abbreviations[0], address_size, static_cast<u32>(abbrevs));
+    ret = {
+        {unit.abbrev_offset_field(), abbrev_index, abbrevs},
+        {unit.value({.number = lines.source}), line_index, lines.source},
+        {unit.value({.number = range_list}), detail::reserved_section(file, debugRnglistsSection), range_list},
+        {unit.value({.number = macro_unit}), detail::reserved_section(file, debugMacroSection), macro_unit},
+    };
+    describe(unit, source_name);
+  }
   for (size_t it = 0; it < listings.size(); ++it) {
     const auto unit_offset = lines.listings.at(it);
-    pepp::bts::CompileUnitWriter<E> listing_cu(info, address_size, static_cast<u32>(abbrevs));
-    listing_cu.entry(detail::unit_abbreviations[1].code);
+    pepp::bts::CompileUnitWriter<E> listing_cu(info, detail::unit_abbreviations[1], address_size,
+                                               static_cast<u32>(abbrevs));
     ret.push_back({listing_cu.abbrev_offset_field(), abbrev_index, abbrevs});
-    ret.push_back({listing_cu.value(DW_FORM_sec_offset, {.number = unit_offset}), line_index, unit_offset});
+    ret.push_back({listing_cu.value({.number = unit_offset}), line_index, unit_offset});
     describe(listing_cu, listings[it].file);
   }
   return ret;

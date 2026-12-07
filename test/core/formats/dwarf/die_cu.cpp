@@ -66,15 +66,12 @@ TEST_CASE("DWARF abbreviations and compile units", "[scope:core][scope:core.form
                   std::logic_error);
 
   const auto write_unit = [&](std::string_view name, u64 stmt_list) {
-    CompileUnitWriter<ElfEndian::be> unit(info, 2, table);
-    unit.entry(abbreviations[0].code);
-    unit.value(DW_FORM_string, {.string = name});
-    unit.value(DW_FORM_sec_offset, {.number = stmt_list});
-    unit.address(0x0100);
-    unit.entry(abbreviations[1].code);
-    unit.value(DW_FORM_data1, {.number = 1});
-    unit.end_children();
-    return unit.finish();
+    CompileUnitWriter<ElfEndian::be> unit(info, abbreviations[0], 2, table);
+    unit.value({.string = name});
+    unit.value({.number = stmt_list});
+    unit.value({.number = 0x0100});
+    unit.child(abbreviations[1]).value({.number = 1});
+    return unit.offset();
   };
   CHECK(write_unit("a.pep", 0x10) == 0);
   const std::vector<u8> expected{
