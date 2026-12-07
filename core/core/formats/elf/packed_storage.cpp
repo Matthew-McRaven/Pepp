@@ -84,8 +84,9 @@ size_t pepp::bts::BlockStorage::calculate_layout(std::vector<LayoutItem> &layout
   return dst_offset + _storage.size();
 }
 
-size_t pepp::bts::BlockStorage::find(bits::span<const u8> needle) const noexcept {
-  auto it = std::search(_storage.begin(), _storage.end(), needle.begin(), needle.end());
+size_t pepp::bts::BlockStorage::find(bits::span<const u8> needle, size_t start) const noexcept {
+  if (start >= _storage.size()) return 0;
+  auto it = std::search(_storage.begin() + start, _storage.end(), needle.begin(), needle.end());
   return (it == _storage.end()) ? 0 : static_cast<std::size_t>(it - _storage.begin());
 }
 
@@ -148,10 +149,11 @@ size_t pepp::bts::BlockStorage::BlockStorageSlice::calculate_layout(std::vector<
   return dst_offset + subspan.size();
 }
 
-size_t pepp::bts::BlockStorage::BlockStorageSlice::find(bits::span<const u8> data) const noexcept {
+size_t pepp::bts::BlockStorage::BlockStorageSlice::find(bits::span<const u8> data, size_t start) const noexcept {
   std::span<const char> span{_parent->_storage};
   auto subspan = span.subspan(_offset, _length);
-  auto it = std::search(subspan.begin(), subspan.end(), data.begin(), data.end());
+  if (start >= subspan.size()) return 0;
+  auto it = std::search(subspan.begin() + start, subspan.end(), data.begin(), data.end());
   return (it == subspan.end()) ? 0 : static_cast<std::size_t>(it - subspan.begin());
 }
 
@@ -202,14 +204,18 @@ size_t pepp::bts::PagedStorage::calculate_layout(std::vector<LayoutItem> &layout
   return dst_offset;
 }
 
-size_t pepp::bts::PagedStorage::find(bits::span<const u8> data) const noexcept {
+size_t pepp::bts::PagedStorage::find(bits::span<const u8> data, size_t start) const noexcept {
   size_t offset = 0;
   for (const auto &page : _allocator.pages()) {
-    auto it = std::search(page.data(), page.data() + page.used_capacity(), data.begin(), data.end());
-    if (it != page.data() + page.used_capacity()) return offset + static_cast<size_t>(it - page.data());
+    const auto end = page.data() + page.used_capacity();
+    if (offset + page.used_capacity() > start) {
+      const auto first = page.data() + (start > offset ? start - offset : 0);
+      auto it = std::search(first, end, data.begin(), data.end());
+      if (it != end) return offset + static_cast<size_t>(it - page.data());
+    }
     offset += page.used_capacity();
   }
-  return offset;
+  return 0;
 }
 
 size_t pepp::bts::PagedStorage::strlen(size_t offset) const noexcept {
@@ -270,9 +276,10 @@ size_t pepp::bts::MemoryMapped::calculate_layout(std::vector<LayoutItem> &layout
   return dst_offset + sp.size();
 }
 
-size_t pepp::bts::MemoryMapped::find(bits::span<const u8> data) const noexcept {
+size_t pepp::bts::MemoryMapped::find(bits::span<const u8> data, size_t start) const noexcept {
   auto sp = _slice->get();
-  auto it = std::search(sp.begin(), sp.end(), data.begin(), data.end());
+  if (start >= sp.size()) return 0;
+  auto it = std::search(sp.begin() + start, sp.end(), data.begin(), data.end());
   if (it == sp.end()) return 0;
   return static_cast<std::size_t>(it - sp.begin());
 }
@@ -303,6 +310,6 @@ size_t pepp::bts::NullStorage::calculate_layout(std::vector<LayoutItem> &, size_
   return dst_offset;
 }
 
-size_t pepp::bts::NullStorage::find(bits::span<const u8>) const noexcept { return 0; }
+size_t pepp::bts::NullStorage::find(bits::span<const u8>, size_t) const noexcept { return 0; }
 
 size_t pepp::bts::NullStorage::strlen(size_t) const noexcept { return 0; }

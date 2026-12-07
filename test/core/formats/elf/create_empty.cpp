@@ -17,6 +17,7 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <functional>
+#include <string_view>
 #include "core/formats/elf/packed_access_array.hpp"
 #include "core/formats/elf/packed_access_dynamic.hpp"
 #include "core/formats/elf/packed_access_hash.hpp"
@@ -64,7 +65,7 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     CHECK(elfio.get_class() == ELFIO::ELFCLASS32);
     CHECK(elfio.sections.size() == 2);
   }
-  SECTION("Empty strings all map to 0") {
+  SECTION("Add and find strings") {
     Packed elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP8, ElfABI::ELFOSABI_NONE);
     ensure_section_header_table(elf);
     const auto strtab = add_named_section(elf, ".strtab", SectionTypes::SHT_STRTAB);
@@ -76,6 +77,14 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     CHECK(elf.section_data[strtab]->size() == 1);
     CHECK(elf.section_headers[strtab].sh_size == 1);
     CHECK(writer.add_string(std::string_view{"x"}) == 1);
+    // "in" shares the tail of "main". "ma" gets its own string, and find skips the copy of "ma" inside "main".
+    const auto main_index = writer.add_string("main");
+    CHECK(writer.add_string("in") == main_index + 2);
+    const auto ma_index = writer.add_string("ma");
+    CHECK(ma_index == main_index + 5);
+    CHECK(writer.find("ma") == ma_index);
+    CHECK(writer.find(std::string_view("main\0", 5)) == main_index);
+    CHECK(writer.find("ai") == 0);
   }
   SECTION("Symbol table containing only symbols wil empty strings") {
     Packed elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP8, ElfABI::ELFOSABI_NONE);
