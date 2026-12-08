@@ -1,5 +1,4 @@
 #include "pep_isa_instructions.hpp"
-#include "core/arch/pepx/isa/pep10.hpp"
 #include "core/sim/cores/cpu/pep/pep_csrbank.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 
@@ -71,6 +70,8 @@ u8 decode_op_value_byte(PepISA3CPU *self, pep::AddrMode addr) { return decode_op
 
 void unimpl_handler(PepISA3CPU *) { throw std::logic_error("Unimplemented instruction encountered"); }
 
+void handle_stop(PepISA3CPU *self) { self->pwroff()->write<u8>(0, 1, self->op_data()); }
+
 void handle_ret(PepISA3CPU *self) {
   self->decrement_call_depth();
   u16 sp = self->read_register<R::SP>();
@@ -80,8 +81,10 @@ void handle_ret(PepISA3CPU *self) {
   // TODO: notify debugger of ret @ PC
 }
 
-void handle_sret(PepISA3CPU *self) {
-  static constexpr u16 sys_sp_vec = static_cast<u16>(pep::pep10::MemoryVectors::SystemStackPtr);
+namespace {
+// Restore the registers saved in a frame_bytes-long trap frame and pop it from the system stack.
+void return_from_trap(PepISA3CPU *self, u8 frame_bytes) {
+  const u16 sys_sp_vec = self->vectors().system_sp;
   auto memory = self->target();
   auto regs = self->registers();
   u16 sp = self->read_register<R::SP>();
@@ -109,7 +112,7 @@ void handle_sret(PepISA3CPU *self) {
   // Update the cached value of PC by reading it directly from the register bank
   self->write_pc(self->read_register_uncached<R::PC>());
 
-  memory->write<u16, bits::host_is_le>(sys_sp_vec, sp + 12, self->op_data());
+  memory->write<u16, bits::host_is_le>(sys_sp_vec, sp + frame_bytes, self->op_data());
 
   self->decrement_call_depth();
   if (false) {
@@ -117,6 +120,11 @@ void handle_sret(PepISA3CPU *self) {
     //_dbg->notifyTrapRet(pc - 1, readReg(Register::SP));
   }
 }
+} // namespace
+
+void handle_sret(PepISA3CPU *self) { return_from_trap(self, 12); }
+
+void handle_rettr(PepISA3CPU *self) { return_from_trap(self, 10); }
 
 void handle_movflga(PepISA3CPU *self) {
   auto nzvc = self->read_packed_csr();
@@ -222,8 +230,7 @@ void handle_rorr(PepISA3CPU *self, pep::Register reg) {
 }
 
 void handle_scall(PepISA3CPU *self) {
-  static constexpr u16 sys_sp_vec = static_cast<u16>(pep::pep10::MemoryVectors::SystemStackPtr);
-  static constexpr u16 trap_pc_vec = static_cast<u16>(pep::pep10::MemoryVectors::TrapHandler);
+  const auto &vectors = self->vectors();
   auto target = self->target();
   u8 bytes[12];
   auto ctx = bits::span<u8>{bytes, 12};
@@ -244,12 +251,12 @@ void handle_scall(PepISA3CPU *self) {
   ctx[10] = os >> 8, ctx[11] = os;
 
   // Read system stack address andallocate ctx frame with -=
-  tmp = target->read<u16, bits::host_is_le>(sys_sp_vec, self->op_data()).second;
+  tmp = target->read<u16, bits::host_is_le>(vectors.system_sp, self->op_data()).second;
   target->write(tmp -= 12, ctx, self->op_data());
   self->write_register<R::SP>(tmp);
 
   // Read trap handler pc
-  tmp = target->read<u16, bits::host_is_le>(trap_pc_vec, self->op_data()).second;
+  tmp = target->read<u16, bits::host_is_le>(vectors.trap_pc, self->op_data()).second;
   self->write_pc(tmp);
 
   self->increment_call_depth();
@@ -258,6 +265,33 @@ void handle_scall(PepISA3CPU *self) {
     //_dbg->notifyTrapCall(pc - 1, readReg(Register::SP));
   }
 }
+
+void handle_trap(PepISA3CPU *self) {
+  const auto &vectors = self->vectors();
+  auto target = self->target();
+  u8 bytes[10];
+  auto ctx = bits::span<u8>{bytes, sizeof(bytes)};
+  u16 tmp, pc = self->read_pc();
+  ctx[0] = self->read_packed_csr();
+  tmp = self->read_register<R::A>();
+  ctx[1] = tmp >> 8, ctx[2] = tmp;
+  tmp = self->read_register<R::X>();
+  ctx[3] = tmp >> 8, ctx[4] = tmp;
+  ctx[5] = pc >> 8, ctx[6] = pc;
+  tmp = self->read_register<R::SP>();
+  ctx[7] = tmp >> 8, ctx[8] = tmp;
+  ctx[9] = self->read_register<R::IS>();
+
+  tmp = target->read<u16, bits::host_is_le>(vectors.system_sp, self->op_data()).second;
+  target->write(tmp -= ctx.size(), ctx, self->op_data());
+  self->write_register<R::SP>(tmp);
+  self->write_pc(target->read<u16, bits::host_is_le>(vectors.trap_pc, self->op_data()).second);
+  // Clear X, because Pep/9's operating system assumes its high byte is zero.
+  self->write_register<R::X>(0);
+
+  self->increment_call_depth();
+}
+
 void handle_branch(PepISA3CPU *self, Op op, BranchCondition cond, u16 op_val) {
   const auto [n, z, v, c] = PepCSRBank::unpack(self->read_packed_csr());
   bool taken;
@@ -320,7 +354,14 @@ void handle_addr(PepISA3CPU *self, Op op, u16 op_val) {
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
 
-void handle_subr(PepISA3CPU *self, Op op, u16 op_val) {
+namespace {
+// Carry out iff tmp_ext[16] == 1, except Pep9 clears C when op_val is 0.
+template <bool Pep9> bool sub_carry(u32 tmp_ext, u16 op_val) {
+  return (tmp_ext & 0x1'0000) && !(Pep9 && op_val == 0);
+}
+} // namespace
+
+template <bool Pep9> void handle_subr(PepISA3CPU *self, Op op, u16 op_val) {
   const auto reg = op.target;
   const u16 src = self->read_register(reg);
   // Perform bitwise negation at u16 to match how the underlying HW adder works.
@@ -336,11 +377,12 @@ void handle_subr(PepISA3CPU *self, Op op, u16 op_val) {
   // >> Shifts in 0's (unsigned shorts), so after shift, only high order
   // bit remain.
   bool v = (~(src ^ (~op_val + 1)) & (src ^ tmp)) >> 15;
-  // Carry out iff tmp[16] == 1
-  bool c = tmp_ext & 0x1'0000;
+  bool c = sub_carry<Pep9>(tmp_ext, op_val);
   self->write_register(reg, tmp);
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
+template void handle_subr<false>(PepISA3CPU *self, Op op, u16 op_val);
+template void handle_subr<true>(PepISA3CPU *self, Op op, u16 op_val);
 
 void handle_bitopr(PepISA3CPU *self, Op op, Bitop bitop, u16 op_val) {
   const auto reg = op.target;
@@ -360,7 +402,7 @@ void handle_bitopr(PepISA3CPU *self, Op op, Bitop bitop, u16 op_val) {
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
 
-void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val) {
+template <bool Pep9> void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val) {
   const auto reg = op.target;
   const u16 src = self->read_register(reg);
   // Perform bitwise negation at u16 to match how the underlying HW adder works.
@@ -377,12 +419,13 @@ void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val) {
   // >> Shifts in 0's (unsigned shorts), so after shift, only high order
   // bit remain.
   bool v = (~(src ^ neg) & (src ^ tmp)) >> 15;
-  // Carry out iff tmp[16] == 1
-  bool c = tmp_ext & 0x1'0000;
+  bool c = sub_carry<Pep9>(tmp_ext, op_val);
   // Invert N bit if there was signed overflow.
   n ^= v;
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
+template void handle_cpwr<false>(PepISA3CPU *self, Op op, u16 op_val);
+template void handle_cpwr<true>(PepISA3CPU *self, Op op, u16 op_val);
 
 void handle_cpbr(PepISA3CPU *self, Op op, u8 op_val) {
   const auto reg = op.target;
@@ -408,16 +451,19 @@ void handle_ldwr(PepISA3CPU *self, Op op, u16 op_val) {
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
 
-void handle_ldbr(PepISA3CPU *self, Op op, u8 op_val) {
+template <bool Pep9> void handle_ldbr(PepISA3CPU *self, Op op, u8 op_val) {
   const auto reg = op.target;
   auto [n, z, v, c] = PepCSRBank::unpack(self->read_packed_csr());
   // LDBr always clears n.
   n = 0;
   z = op_val == 0x0000;
 
-  self->write_register(reg, op_val);
+  if constexpr (Pep9) self->write_register(reg, static_cast<u16>((self->read_register(reg) & 0xFF00) | op_val));
+  else self->write_register(reg, op_val);
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
+template void handle_ldbr<false>(PepISA3CPU *self, Op op, u8 op_val);
+template void handle_ldbr<true>(PepISA3CPU *self, Op op, u8 op_val);
 
 void handle_stwr(PepISA3CPU *self, Op op, u16 op_addr) {
   const auto reg = op.target;

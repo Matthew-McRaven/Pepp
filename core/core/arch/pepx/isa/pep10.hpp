@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <array>
+#include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/arch/pepx/isa/pep_instructions.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
@@ -100,4 +101,13 @@ enum class MemoryVectors : u16 {
   CharOut = 0xFFFE,
   PwrOff = 0xFFFF,
 };
+
+constexpr VectorAddresses vectors(u16) {
+  return {.system_sp = static_cast<u16>(MemoryVectors::SystemStackPtr),
+          .trap_pc = static_cast<u16>(MemoryVectors::TrapHandler),
+          .boot_sp = static_cast<u16>(MemoryVectors::SystemStackPtr),
+          .boot_pc = static_cast<u16>(MemoryVectors::Dispatcher)};
+}
+
+constexpr ISADescription description{.instructions = instructions, .opcodes = &opcode_plane, .vectors = vectors};
 } // namespace pep::pep10

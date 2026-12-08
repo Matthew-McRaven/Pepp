@@ -80,3 +80,55 @@ TEST_CASE("(new) Pep/10, SRET", "[scope:core][scope:core.sim][kind:instr][arch:p
   REQUIRE_NOTHROW(mem->read((u16)pep::pep10::MemoryVectors::SystemStackPtr, {os_sp.data(), os_sp.size()}, rw));
   CHECK((os_sp[0] << 8 | os_sp[1]) == 0x8086);
 }
+
+TEST_CASE("(new) Pep/9, traps and RETTR", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
+  using Register = pep::Register;
+  const Opcodes mn{pep::pep9::instructions};
+  auto [sys, mem, cpu] = make_cpu(PepISA3CPU::ISA::Pep9);
+  // nonunary DECO then unary NOP0
+  const auto program = std::array<u8, 4>{(u8)mn("DECO"), 0xCA, 0xBE, (u8)mn("NOP0")};
+  REQUIRE_NOTHROW(mem->write(0, {program.data(), program.size()}, rw));
+  const auto handler = std::array<u8, 1>{(u8)mn("RETTR")};
+  REQUIRE_NOTHROW(mem->write(0x0100, {handler.data(), handler.size()}, rw));
+  const auto os_sp = std::array<u8, 2>{0x80, 0x86}, trap_pc = std::array<u8, 2>{0x01, 0x00};
+  REQUIRE_NOTHROW(mem->write(cpu->vectors().system_sp, {os_sp.data(), os_sp.size()}, rw));
+  REQUIRE_NOTHROW(mem->write(cpu->vectors().trap_pc, {trap_pc.data(), trap_pc.size()}, rw));
+
+  cpu->registers()->clear(0);
+  cpu->csrs()->clear(0);
+  cpu->write_packed_csr(0b1101);
+  cpu->write_register(Register::A, 0x1122);
+  cpu->write_register(Register::X, 0xBAAD);
+  cpu->write_register(Register::SP, 0xFEED);
+
+  REQUIRE_NOTHROW(cpu->clock_tick(PulseIndex{0}, 0));
+  const auto frame = std::array<u8, 10>{/*NZVC*/ 0b1101,
+                                        /*A*/ 0x11,          0x22,
+                                        /*X*/ 0xBA,          0xAD,
+                                        /*PC*/ 0x00,         0x03,
+                                        /*SP*/ 0xFE,         0xED,
+                                        /*IS*/ (u8)mn("DECO")};
+  CHECK(reg(cpu, Register::SP) + frame.size() == 0x8086);
+  CHECK(reg(cpu, Register::PC) == 0x0100);
+  CHECK(reg(cpu, Register::OS) == 0xCABE);
+  CHECK(reg(cpu, Register::X) == 0);
+  std::array<u8, frame.size()> actual{};
+  REQUIRE_NOTHROW(mem->read(reg(cpu, Register::SP), {actual.data(), actual.size()}, rw));
+  CHECK(actual == frame);
+
+  REQUIRE_NOTHROW(cpu->clock_tick(PulseIndex{0}, 0));
+  CHECK(cpu->read_packed_csr() == 0b1101);
+  CHECK(reg(cpu, Register::A) == 0x1122);
+  CHECK(reg(cpu, Register::X) == 0xBAAD);
+  CHECK(reg(cpu, Register::PC) == 0x0003);
+  CHECK(reg(cpu, Register::SP) == 0xFEED);
+  std::array<u8, 2> restored_sp{};
+  REQUIRE_NOTHROW(mem->read(cpu->vectors().system_sp, {restored_sp.data(), restored_sp.size()}, rw));
+  CHECK(restored_sp == os_sp);
+
+  // A unary trap pushes the PC following its instruction specifier.
+  REQUIRE_NOTHROW(cpu->clock_tick(PulseIndex{0}, 0));
+  REQUIRE_NOTHROW(mem->read(reg(cpu, Register::SP), {actual.data(), actual.size()}, rw));
+  CHECK(actual[6] == 0x04);
+  CHECK(actual[9] == (u8)mn("NOP0"));
+}

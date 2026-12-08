@@ -55,7 +55,9 @@ void inner_cpw(PepISA3CPU::ISA isa, Register target_reg, Register other_reg, Mne
       // false.
       bool signed_overflow = input_sign_match ? input_sign_match != output_sign_match : false;
       CHECK(!!csr(cpu, CSR::V) == signed_overflow);
-      bool set_c = result & 0x1'0000;
+      // Pep/9 takes C from adding the operand's 16-bit negation.
+      const u16 negated = ~opspec + 1;
+      bool set_c = isa == PepISA3CPU::ISA::Pep9 ? endRegVal < init_reg || endRegVal < negated : bool(result & 0x1'0000);
       CHECK(csr(cpu, CSR::C) == set_c);
       CHECK(csr(cpu, CSR::N) == (bool(endRegVal & 0x8000) ^ signed_overflow ? 1 : 0));
     }

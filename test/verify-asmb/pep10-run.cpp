@@ -23,6 +23,7 @@
 #include <variant>
 #include "core/driver/figure_build.hpp"
 #include "core/driver/sim3_image.hpp"
+#include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/resources/figures/book.hpp"
@@ -30,6 +31,7 @@
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
 #include "core/sim/api/loadable.hpp"
+#include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/devicetree.hpp"
 #include "core/sim/loader.hpp"
 #include "core/sim/memory/io/fifo.hpp"
@@ -91,10 +93,20 @@ FIFORegister *find_fifo(System &system, std::string_view name) {
   return fifo;
 }
 
+// Return the value of .BURN, which is needed to locate Pep/9's memory vectors.
+u16 burn_address(const pepp::tc::ExecutableResult &os) {
+  using namespace pepp::bts;
+  const auto elf = os.open();
+  const auto &file = *std::get<std::unique_ptr<PackedInputElfBE32>>(elf);
+  const PackedSymbolReader<ElfBits::b32, ElfEndian::be> symtab(file, find_named_section(file, ".symtab"));
+  const auto index = symtab.find_symbol(".BURN");
+  REQUIRE(index != 0);
+  return static_cast<u16>(u32{symtab.get_symbol(index).st_value});
+}
+
 // Load os and user into a fresh core system and run it until it writes pwrOff. Returns everything written to charOut.
-std::string run_core(const pepp::tc::ExecutableResult &os, const pepp::tc::ExecutableResult &user,
-                     const std::string &input) {
-  auto system = create_standard_pep10_system();
+std::string run_core(std::unique_ptr<System> system, const pepp::tc::ExecutableResult &os,
+                     const pepp::tc::ExecutableResult &user, const std::string &input) {
   REQUIRE(system != nullptr);
   system->initialize();
 
@@ -106,7 +118,7 @@ std::string run_core(const pepp::tc::ExecutableResult &os, const pepp::tc::Execu
   Loader loader(system.get());
   loader.add_group(pepp::bts::to_input_group(os.open()), cpu_id);
   loader.add_group(pepp::bts::to_input_group(user.open()), cpu_id);
-  // Pep/10's core init reads the memory vectors, so it must follow the program load.
+  // Core init reads the memory vectors, so it must follow the program load.
   cpu->register_core_init(loader);
   REQUIRE(loader.run());
 
@@ -151,13 +163,13 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
         INFO("IO " << num++ << " on: " << io->input);
         const auto input = strip_cr(io->input), output = strip_cr(io->output);
         CHECK(run_sim3(elf, input) == output);
-        CHECK(run_core(*os.executable, user, input) == output);
+        CHECK(run_core(create_standard_pep10_system(), *os.executable, user, input) == output);
       }
     }
   }
 }
 
-TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
+TEST_CASE("Pep/9 figures on both simulators", "[scope:asm][kind:e2e][arch:pep9]") {
   pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
   const auto book = books.find_book("Computer Systems, 5th Edition");
   REQUIRE(book != nullptr);
@@ -167,6 +179,7 @@ TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
   static const auto os = pepp::tc::link_pep_os(*os_figure, *book);
   REQUIRE(os.executable != nullptr);
   REQUIRE(os.executable->ok());
+  const auto burn = burn_address(*os.executable);
 
   for (const auto &figure : book->figures()) {
     if (figure->is_os() || !figure->has_fragment("pep") || !figure->default_os()) continue;
@@ -177,7 +190,13 @@ TEST_CASE("Pep/9 figures on sim3", "[scope:asm][kind:e2e][arch:pep9]") {
       int num = 0;
       for (const auto *io : figure->tests()) {
         INFO("IO " << num++ << " on: " << io->input);
-        CHECK(run_sim3(elf, strip_cr(io->input)) == strip_cr(io->output));
+        const auto input = strip_cr(io->input), output = strip_cr(io->output);
+        CHECK(run_sim3(elf, input) == output);
+        auto system = create_standard_pep9_system();
+        auto *cpu = dynamic_cast<PepISA3CPU *>(system->find_absolute("/cpu"));
+        REQUIRE(cpu != nullptr);
+        cpu->set_burn(burn);
+        CHECK(run_core(std::move(system), *os.executable, user, input) == output);
       }
     }
   }

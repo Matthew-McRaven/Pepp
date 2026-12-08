@@ -62,7 +62,17 @@ TEST_CASE("New Pep/9 architecture definition matches old definitions",
         CHECK((old.behavior == B::NONUNARY_TRAP || old.behavior == B::INVALID));
         continue;
       }
-      CHECK(now.opcode == old.behavior);
+      // Adapt between new Pep/9 enums and its equivalent in Pep/10.
+      const auto generic = [](B behavior) {
+        switch (behavior) {
+        case B::RETTR: return B::SRET;
+        case B::SUB_PEP9: return B::SUB;
+        case B::CPW_PEP9: return B::CPW;
+        case B::LDB_PEP9: return B::LDB;
+        default: return behavior;
+        }
+      };
+      CHECK(generic(now.opcode) == old.behavior);
       if (now.opcode == B::INVALID) continue;
       CHECK(now.addr_mode == old.addr);
       if (now.target != pep::Register::INVALID) CHECK(static_cast<u8>(now.target) == old.target);

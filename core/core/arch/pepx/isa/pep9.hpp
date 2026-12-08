@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <array>
+#include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/arch/pepx/isa/pep_instructions.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
@@ -27,7 +28,7 @@ constexpr auto instructions = [] {
   return std::to_array<InstructionDefinition>({
       {"STOP", 0x00, B::STOP},
       {"RET", 0x01, B::RET},
-      {"RETTR", 0x02, B::SRET},
+      {"RETTR", 0x02, B::RETTR},
       {"MOVSPA", 0x03, B::MOVSPA},
       {"MOVFLGA", 0x04, B::MOVFLGA},
       {"MOVAFLG", 0x05, B::MOVAFLG},
@@ -64,20 +65,20 @@ constexpr auto instructions = [] {
       {"SUBSP", 0x58, B::SUBSP, L::AAA, R::SP},
       {"ADDA", 0x60, B::ADD, L::RAAA, R::A},
       {"ADDX", 0x68, B::ADD, L::RAAA, R::X},
-      {"SUBA", 0x70, B::SUB, L::RAAA, R::A},
-      {"SUBX", 0x78, B::SUB, L::RAAA, R::X},
+      {"SUBA", 0x70, B::SUB_PEP9, L::RAAA, R::A},
+      {"SUBX", 0x78, B::SUB_PEP9, L::RAAA, R::X},
       {"ANDA", 0x80, B::AND, L::RAAA, R::A},
       {"ANDX", 0x88, B::AND, L::RAAA, R::X},
       {"ORA", 0x90, B::OR, L::RAAA, R::A},
       {"ORX", 0x98, B::OR, L::RAAA, R::X},
-      {"CPWA", 0xA0, B::CPW, L::RAAA, R::A},
-      {"CPWX", 0xA8, B::CPW, L::RAAA, R::X},
+      {"CPWA", 0xA0, B::CPW_PEP9, L::RAAA, R::A},
+      {"CPWX", 0xA8, B::CPW_PEP9, L::RAAA, R::X},
       {"CPBA", 0xB0, B::CPB, L::RAAA, R::A},
       {"CPBX", 0xB8, B::CPB, L::RAAA, R::X},
       {"LDWA", 0xC0, B::LDW, L::RAAA, R::A},
       {"LDWX", 0xC8, B::LDW, L::RAAA, R::X},
-      {"LDBA", 0xD0, B::LDB, L::RAAA, R::A},
-      {"LDBX", 0xD8, B::LDB, L::RAAA, R::X},
+      {"LDBA", 0xD0, B::LDB_PEP9, L::RAAA, R::A},
+      {"LDBX", 0xD8, B::LDB_PEP9, L::RAAA, R::X},
       {"STWA", 0xE0, B::STW, L::RAAA, R::A},
       {"STWX", 0xE8, B::STW, L::RAAA, R::X},
       {"STBA", 0xF0, B::STB, L::RAAA, R::A},
@@ -88,12 +89,22 @@ constexpr auto instructions = [] {
 // Prebuilt at compile time.
 constexpr OpcodePlane opcode_plane = []() consteval { return make_opcode_plane(instructions); }();
 
-enum class MemoryVectors : u16 {
-  UserStackPtr = 0xFFF4,
-  SystemStackPtr = 0xFFF6,
-  CharIn = 0xFFF8,
-  CharOut = 0xFFFA,
-  Loader = 0xFFFC,
-  TrapHandler = 0xFFFE,
+// The distance of each vector below the .BURN address.
+enum class VectorOffsets : u16 {
+  UserStackPtr = 11,
+  SystemStackPtr = 9,
+  CharIn = 7,
+  CharOut = 5,
+  Loader = 3,
+  TrapHandler = 1,
 };
+
+constexpr VectorAddresses vectors(u16 burn) {
+  const auto below_burn = [burn](VectorOffsets vector) { return static_cast<u16>(burn - static_cast<u16>(vector)); };
+  return {.system_sp = below_burn(VectorOffsets::SystemStackPtr),
+          .trap_pc = below_burn(VectorOffsets::TrapHandler),
+          .boot_sp = below_burn(VectorOffsets::UserStackPtr)};
+}
+
+constexpr ISADescription description{.instructions = instructions, .opcodes = &opcode_plane, .vectors = vectors};
 } // namespace pep::pep9

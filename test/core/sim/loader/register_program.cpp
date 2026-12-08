@@ -23,17 +23,18 @@
 #include "core/sim/api/loadable.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/loader.hpp"
+#include "core/sim/memory/io/state.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/clocktree.hpp"
 #include "core/sim/system.hpp"
 
 namespace {
 
-// A Pep/10 core with one RAM behind it, as make_cpu does elsewhere.
-auto make_cpu() {
+// A Pep core with one RAM behind it, as make_cpu does elsewhere.
+auto make_cpu(PepISA3CPU::ISA isa = PepISA3CPU::ISA::Pep10) {
   PepISA3CPU::Configuration cpu_cfg{
       Device::Configuration{.basename = "cpu", .compatible = PepISA3CPU::compatible},
-      PepISA3CPU::ISA::Pep10,
+      isa,
       "/memory",
       "/clk",
   };
@@ -48,6 +49,9 @@ auto make_cpu() {
   pepp::IdealClock::Configuration clk_cfg{
       Device::Configuration{.basename = "clk", .compatible = pepp::IdealClock::compatible}, 1000};
   system->make_device<pepp::IdealClock>(clk_cfg);
+  // Pep/9 STOP writes pwrOff, while Pep/10 ignores this register.
+  system->make_device<StateRegister>(StateRegister::Configuration{
+      {.basename = "pwrOff", .compatible = StateRegister::compatible}, 0, AddressSpan(0, 0)});
   auto *cpu = system->make_device<PepISA3CPU>(cpu_cfg, system.get());
   system->initialize();
   return std::make_tuple(std::move(system), mem, cpu);
@@ -147,4 +151,22 @@ TEST_CASE("Loader: initial register programming", "[scope:core][scope:core.sim][
     CHECK(scan->read<u16>(pc) == 0x0100);
     CHECK(scan->read<u16>(sp) == 0xFAB0);
   }
+}
+
+TEST_CASE("Loader: Pep/9 vectors depend on .BURN argument", "[scope:core][scope:core.sim][kind:int][arch:pep9]") {
+  auto [sys, mem, cpu] = make_cpu(PepISA3CPU::ISA::Pep9);
+  auto *scan = sys->register_scan();
+  const auto pc = *scan->find("/cpu:PC"), sp = *scan->find("/cpu:SP");
+  cpu->set_burn(0xFBFF);
+  CHECK(cpu->vectors().system_sp == 0xFBF6);
+  CHECK(cpu->vectors().trap_pc == 0xFBFE);
+
+  // The user stack pointer vector.
+  poke_be(mem, 0xFBF4, 0xFAB0);
+  cpu->write_register_uncached(pep::Register::PC, 0xBEEF);
+  Loader loader(sys.get());
+  cpu->register_core_init(loader);
+  REQUIRE(loader.run());
+  CHECK(scan->read<u16>(pc) == 0);
+  CHECK(scan->read<u16>(sp) == 0xFAB0);
 }
