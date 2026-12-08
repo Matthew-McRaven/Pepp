@@ -49,25 +49,22 @@ struct SectionRelocation {
   size_t offset;
   u16 section;
   u64 addend;
+  // The machine's relocation type (e.g., R_RISCV_32).
+  u32 type;
 };
 
-// A unit written into a DWARF section, with the relocations of its fields.
-struct WrittenUnit {
-  size_t offset;
+struct DwarfSection {
+  const char *name;
+  u16 index;
+  pepp::bts::AStorage &data;
+  // Written to .rela<name> by DwarfOutput::relocate.
   std::vector<SectionRelocation> relocations;
 };
-
-// Returns the index of a section in debugSections. Throws if sections_to_elf did not reserve it.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-u16 reserved_section(const pepp::bts::PackedGrowableElfFile<B, E> &elf, const char *name) {
-  if (const auto index = pepp::bts::find_named_section(elf, name); index != 0) return index;
-  throw std::logic_error(std::string("sections_to_elf did not reserve ") + name);
-}
 
 // Writes .rela<name of target>, relocating each entry against its requested section's symbol.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 rel_target_shndx, std::string_view name,
-                               u32 type, const std::vector<SectionRelocation> &relocations) {
+                               const std::vector<SectionRelocation> &relocations) {
   using namespace pepp::bts;
   if (relocations.empty()) return;
   u16 symtab = 0;
@@ -87,11 +84,43 @@ void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 
   elf.section_headers[rela].sh_flags = bits::to_underlying(pepp::bts::SectionFlags::SHF_INFO_LINK);
   elf.section_headers[rela].sh_addralign = sizeof(word<B>);
   PackedRelocationWriter<B, E> writer(elf, rela);
-  for (const auto &[offset, section, addend] : relocations) {
+  for (const auto &[offset, section, addend, type] : relocations) {
     const u32 symbol = section_symbol.at(section);
     if (symbol == 0) throw std::logic_error("write_section_relocations: section has no STT_SECTION symbol");
     writer.add_rela(offset, type, symbol, static_cast<sword<B>>(addend));
   }
 }
 } // namespace detail
+
+// The ELF file and DWARF sections written by write_debug_info.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> struct DwarfOutput {
+  // Throws if sections_to_elf did not reserve every section in debugSections.
+  DwarfOutput(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, u32 address_relocation,
+              u32 offset_relocation, std::string_view directory)
+      : file(file), address_size(address_size), address_relocation(address_relocation),
+        offset_relocation(offset_relocation), directory(directory), abbrev(reserved(debugAbbrevSection)),
+        info(reserved(debugInfoSection)), line(reserved(debugLineSection)), rnglists(reserved(debugRnglistsSection)),
+        macro(reserved(debugMacroSection)) {}
+
+  // Write the .rela section of each DWARF section that has relocations.
+  void relocate() {
+    for (const auto *section : {&line, &rnglists, &info, &macro})
+      detail::write_section_relocations<B, E>(file, section->index, section->name, section->relocations);
+  }
+
+  pepp::bts::PackedGrowableElfFile<B, E> &file;
+  u8 address_size;
+  // The machine's relocation types for address fields and section-offset fields.
+  u32 address_relocation, offset_relocation;
+  // DW_AT_comp_dir, and the directory of every line program.
+  std::string_view directory;
+  detail::DwarfSection abbrev, info, line, rnglists, macro;
+
+private:
+  detail::DwarfSection reserved(const char *name) const {
+    const auto index = pepp::bts::find_named_section(file, name);
+    if (index == 0) throw std::logic_error(std::string("sections_to_elf did not reserve ") + name);
+    return {name, index, *file.section_data[index]};
+  }
+};
 } // namespace pepp::tc

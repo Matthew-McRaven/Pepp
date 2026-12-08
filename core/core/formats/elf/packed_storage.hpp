@@ -59,8 +59,8 @@ struct AStorage {
   virtual size_t size() const noexcept = 0;
   // Clear the underlying storage, optionally reserving space (if supported by the underlying container).
   virtual void clear(size_t reserve = 0) = 0;
-  // Implmenet
-  virtual size_t find(bits::span<const u8> data) const noexcept = 0;
+  // Returns the offset of the first copy of data at or after start, or 0 if there is none.
+  virtual size_t find(bits::span<const u8> data, size_t start) const noexcept = 0;
   virtual size_t strlen(size_t offset) const noexcept = 0;
   /*==================
    *= Input / Output =
@@ -147,7 +147,7 @@ struct BlockStorage : public AStorage {
   size_t size() const noexcept override;
   void clear(size_t reserve = 0) override;
   size_t calculate_layout(std::vector<LayoutItem> &layout, size_t dst_offset) const override;
-  size_t find(bits::span<const u8> data) const noexcept override;
+  size_t find(bits::span<const u8> data, size_t start) const noexcept override;
   size_t strlen(size_t offset) const noexcept override;
 
   struct BlockStorageSlice : public AStorage {
@@ -162,7 +162,7 @@ struct BlockStorage : public AStorage {
     size_t size() const noexcept override;
     void clear(size_t reserve = 0) override;
     size_t calculate_layout(std::vector<LayoutItem> &layout, size_t dst_offset) const override;
-    size_t find(bits::span<const u8> data) const noexcept override;
+    size_t find(bits::span<const u8> data, size_t start) const noexcept override;
     size_t strlen(size_t offset) const noexcept override;
 
   private:
@@ -188,7 +188,7 @@ struct PagedStorage : public AStorage {
   size_t size() const noexcept override;
   void clear(size_t reserve = 0) override;
   size_t calculate_layout(std::vector<LayoutItem> &layout, size_t dst_offset) const override;
-  size_t find(bits::span<const u8> data) const noexcept override;
+  size_t find(bits::span<const u8> data, size_t start) const noexcept override;
   size_t strlen(size_t offset) const noexcept override;
 
 private:
@@ -210,7 +210,7 @@ struct MemoryMapped : public AStorage {
   size_t size() const noexcept override;
   void clear(size_t reserve = 0) override;
   size_t calculate_layout(std::vector<LayoutItem> &layout, size_t dst_offset) const override;
-  size_t find(bits::span<const u8> data) const noexcept override;
+  size_t find(bits::span<const u8> data, size_t start) const noexcept override;
   size_t strlen(size_t offset) const noexcept override;
 
 private:
@@ -229,7 +229,7 @@ struct NullStorage : public AStorage {
   size_t size() const noexcept override;
   void clear(size_t reserve = 0) override;
   size_t calculate_layout(std::vector<LayoutItem> &layout, size_t dst_offset) const override;
-  size_t find(bits::span<const u8> data) const noexcept override;
+  size_t find(bits::span<const u8> data, size_t start) const noexcept override;
   size_t strlen(size_t offset) const noexcept override;
 };
 } // namespace pepp::bts

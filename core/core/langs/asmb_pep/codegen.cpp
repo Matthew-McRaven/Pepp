@@ -417,7 +417,7 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
   // Pep/10 addresses are 2 bytes.
   const auto abs16 = bits::to_underlying(RelocationsPep::R_PEP10_ABS16);
   const auto abs32 = bits::to_underlying(RelocationsPep::R_PEP10_ABS32);
-  ret.source_lines = write_debug_info(ret.elf, 2, abs16, abs32, prog, addrs, listings, files, macros);
+  ret.source_lines = write_debug_info(ret.elf, 2, abs16, abs32, prog, addrs, symbols, listings, files, macros);
 
   if (!mmios.empty()) {
     auto f = [&](auto &file) {

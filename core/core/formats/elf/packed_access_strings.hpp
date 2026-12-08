@@ -28,8 +28,10 @@ public:
   PackedStringAccessor(Shdr &shdr, Data &strtab) noexcept;
   const char *get_string(word<B> index) const noexcept;
   bits::span<const char> get_string_span(word<B> index) const noexcept;
-  word<B> find(std::string_view) const noexcept;
-  // Returns the index to the start of the added string
+  // Returns the index of the first null-terminated copy of needle, possibly the tail of a longer string. needle may end
+  // with a null terminator. Returns 0 if there ae no matches, needle is empty, or if needle is \0.
+  word<B> find(std::string_view needle) const noexcept;
+  // Append str unless a string in the table already ends with it. Returns the index of str.
   word<B> add_string(std::span<const char> str);
   word<B> add_string(const char *str);
   word<B> add_string(std::string_view str);
@@ -67,8 +69,13 @@ bits::span<const char> PackedStringAccessor<B, E, Const>::get_string_span(word<B
 
 template <ElfBits B, ElfEndian E, bool Const>
 word<B> PackedStringAccessor<B, E, Const>::find(std::string_view needle) const noexcept {
-  if (needle.empty()) return 0;
-  return strtab->find(bits::span<const u8>{(const u8 *)needle.data(), needle.size()});
+  if (!needle.empty() && needle.back() == '\0') needle.remove_suffix(1);
+  if (needle.empty() || !strtab) return 0;
+  const bits::span<const u8> bytes{(const u8 *)needle.data(), needle.size()};
+  // Index 0 holds the table's leading null, so no match starts there. Skip matches followed by more of a longer string.
+  for (size_t at = strtab->find(bytes, 1); at != 0; at = strtab->find(bytes, at + 1))
+    if (strtab->strlen(at) == needle.size()) return at;
+  return 0;
 }
 
 template <ElfBits B, ElfEndian E, bool Const>
@@ -80,10 +87,12 @@ word<B> PackedStringAccessor<B, E, Const>::add_string(std::span<const char> str)
   }
   // Short-circuit evaluation to make all null-strings point to byte 0. string_view might have no terminator.
   if (str.empty() || (str.size() == 1 && str[0] == 0)) return 0;
-  const word<B> new_size = str.size() + (str.back() != '\0' ? 1 : 0);
+  const bool terminated = str.back() == '\0';
+  if (const auto existing = find(std::string_view(str.data(), str.size())); existing) return existing;
+  const word<B> new_size = str.size() + !terminated;
   const word<B> ret = strtab->allocate(new_size);
   strtab->set(ret, std::span<const u8>{(const u8 *)str.data(), str.size()});
-  if (str.back() != '\0') strtab->template set<u8>(ret + str.size(), 0);
+  if (!terminated) strtab->template set<u8>(ret + str.size(), 0);
   shdr.sh_size = strtab->size();
   return ret;
 }

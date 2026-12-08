@@ -66,13 +66,11 @@ std::vector<pepp::bts::LineRange> source_line_rows(const std::vector<std::pair<S
 }
 } // namespace detail
 
-// The line programs written by write_line_units, as offsets in .debug_line, with the relocations of their
-// DW_LNE_set_address operands.
+// The line programs written by write_line_units, as offsets in .debug_line.
 struct LineUnits {
   size_t source;
   // Indexed like the listings passed to write_line_units.
   std::vector<size_t> listings;
-  std::vector<detail::SectionRelocation> relocations;
 };
 
 // Write the source line program, then one line program per listing, into .debug_line. Within each program, each run of
@@ -80,14 +78,12 @@ struct LineUnits {
 // symbol.
 // Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, std::string_view directory,
-                           std::string_view source_name, bits::span<const Listing> listings,
+LineUnits write_line_units(DwarfOutput<B, E> &out, std::string_view source_name, bits::span<const Listing> listings,
                            bits::span<const pepp::bts::LineRange> source_rows) {
-  const auto line_index = detail::reserved_section(file, debugLineSection);
   LineUnits ret;
   const auto write_unit = [&](std::string_view name, bits::span<const pepp::bts::LineRange> rows) {
-    pepp::bts::LineProgramWriter<E> writer(*file.section_data[line_index],
-                                           detail::debug_line_header(address_size, directory, name));
+    pepp::bts::LineProgramWriter<E> writer(out.line.data,
+                                           detail::debug_line_header(out.address_size, out.directory, name));
     for (size_t first = 0, last = 0; first < rows.size(); first = last) {
       const u16 section = rows[first].section;
       const auto first_operand = writer.address_operands().size();
@@ -97,7 +93,7 @@ LineUnits write_line_units(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 addr
       writer.end_sequence();
       const auto &operands = writer.address_operands();
       for (auto it = first_operand; it < operands.size(); ++it)
-        ret.relocations.push_back({operands[it].offset, section, operands[it].address});
+        out.line.relocations.push_back({operands[it].offset, section, operands[it].address, out.address_relocation});
     }
     return writer.finish();
   };

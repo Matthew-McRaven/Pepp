@@ -994,7 +994,7 @@ bool Pep_ASMB::_onAssemble(bool doLoad) {
   _dbg->line_maps->onReset();
   _dbg->line_maps->addScope("user", helper.address2Lines(false));
   _dbg->line_maps->addScope("os", helper.address2Lines(true));
-  _dbg->static_symbol_model->setFromElf(elf.get());
+  _dbg->static_symbol_model->setFromDebugInfo(helper.result(true), helper.result(false));
   _dbg->stack_trace->setDebugInfo({}, this);
   auto user = helper.listing(false), os = helper.listing(true);
   _userList = std::accumulate(user.begin(), user.end(), QString(), to_string);

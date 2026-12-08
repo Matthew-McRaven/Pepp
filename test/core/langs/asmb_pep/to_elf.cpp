@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -27,7 +28,9 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
+#include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
@@ -301,6 +304,15 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     CHECK(symbols[named + 2].bind == ELFIO::STB_GLOBAL);
     CHECK(symbols[named + 2].shndx == ELFIO::SHN_UNDEF);
     CHECK(elf.sections[".symtab"]->get_info() == named); // One past the last local.
+    // The source unit declares each undefined symbol, so a debugger can match it to another unit's definition.
+    const auto input = to_input_elf(a.elf);
+    std::visit(
+        [](const auto &file) {
+          const auto units = read_symbols(*file);
+          REQUIRE(units.has_value());
+          CHECK(units->front().declarations == std::vector<std::string_view>{"d", "i"});
+        },
+        input);
 
     using enum pepp::bts::RelocationsPep;
     // Offsets are of the patched operand specifier, not instruction specifier
@@ -436,9 +448,10 @@ x:       .WORD   5
          .SECTION "text", "rx"
          RET
 )";
+  const std::string name = "reopen.pep";
   pepp::tc::ExecutableSpec spec;
   spec.sources.push_back(
-      {"reopen.pep", pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
+      {name, pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -447,9 +460,9 @@ x:       .WORD   5
   const auto input = result.open();
   const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
   REQUIRE(tables.has_value());
-  // Find the listing line at the address of source line 6.
-  REQUIRE(tables->count(pepp::tc::debugLineSourceFile) == 1);
-  const auto stops = tables->find(pepp::tc::debugLineSourceFile)->second.find_line(6);
+  // The source's line table is keyed by its AssemblySource name.
+  REQUIRE(tables->count(name) == 1);
+  const auto stops = tables->find(name)->second.find_line(6);
   REQUIRE(!stops.empty());
   const auto &stop = *stops.begin();
   const auto &listing_name = result.assemblies[0].listings.at(pepp::tc::ListingKind::Assembler).file;
@@ -589,16 +602,32 @@ x:.WORD loop
     // One range per section, each a DW_RLE_start_length after the 12-byte table header.
     CHECK(relocations_of(elf, ".rela.debug_rnglists", symbols) ==
           std::vector<Rela>{{13, ".text", abs16, 0}, {17, ".data", abs16, 0}});
-    // The source unit's abbreviation offset, then DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros. The listing unit
-    // starts at 41, after the source unit's strings, and has only an abbreviation offset and DW_AT_stmt_list.
+    // The source unit's abbreviation offset, DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros, then the addresses of
+    // main, mid, loop, and x. The listing unit follows with only an abbreviation offset and DW_AT_stmt_list.
+    const auto *info_section = elf.sections[debugInfoSection];
+    const auto *abbrev_section = elf.sections[debugAbbrevSection];
+    const auto info_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(info_section->get_data()),
+                                                 static_cast<size_t>(info_section->get_size()));
+    const auto abbrev_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(abbrev_section->get_data()),
+                                                   static_cast<size_t>(abbrev_section->get_size()));
+    const CompileUnitReader<ElfEndian::be> units(info_bytes, abbrev_bytes);
+    const auto listing_unit = std::next(units.begin()).offset();
     using Addend = decltype(Rela::addend);
-    CHECK(relocations_of(elf, ".rela.debug_info", symbols) ==
+    auto info_relocations = relocations_of(elf, ".rela.debug_info", symbols);
+    REQUIRE(info_relocations.size() == 10);
+    // Zero the offsets of the symbol relocations, which depend on the lengths of earlier names.
+    for (size_t it = 4; it < 8; ++it) info_relocations[it].offset = 0;
+    CHECK(info_relocations ==
           std::vector<Rela>{{8, debugAbbrevSection, abs32, 0},
                             {13, debugLineSection, abs32, 0},
                             {17, debugRnglistsSection, abs32, sizeof(PackedRangeListHeader<ElfEndian::be>)},
                             {21, debugMacroSection, abs32, 0},
-                            {49, debugAbbrevSection, abs32, 0},
-                            {54, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
+                            {0, ".text", abs16, 0},
+                            {0, ".text", abs16, 3},
+                            {0, ".text", abs16, 3},
+                            {0, ".data", abs16, 2},
+                            {listing_unit + 8, debugAbbrevSection, abs32, 0},
+                            {listing_unit + 13, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
     // The macro unit's debug_line_offset follows its version and flags.
     CHECK(relocations_of(elf, ".rela.debug_macro", symbols) == std::vector<Rela>{{3, debugLineSection, abs32, 0}});
 

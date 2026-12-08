@@ -21,7 +21,8 @@ size_t pepp::bts::form_size(AttributeForms form, const FormValue &value) {
   using enum AttributeForms;
   switch (form) {
   case DW_FORM_string: return value.string.size() + 1;
-  case DW_FORM_data1: return 1;
+  case DW_FORM_data1: [[fallthrough]];
+  case DW_FORM_flag: return 1;
   case DW_FORM_data2: return 2;
   case DW_FORM_data4: return 4;
   case DW_FORM_data8: return 8;
@@ -30,6 +31,8 @@ size_t pepp::bts::form_size(AttributeForms form, const FormValue &value) {
   case DW_FORM_flag_present: return 0;
   case DW_FORM_sec_offset: return 4;
   case DW_FORM_ref4: return 4;
+  case DW_FORM_block: [[fallthrough]];
+  case DW_FORM_exprloc: return bits::getULEB128Size(value.block.size()) + value.block.size();
   default: throw std::logic_error("form_size: unsupported attribute form");
   }
 }

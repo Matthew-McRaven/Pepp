@@ -35,7 +35,7 @@ namespace pepp::tc {
 
 // A source file assembled into an ET_REL object.
 struct AssemblySource {
-  // Appears in link diagnostics and the link map.
+  // Used in link diagnostics, the link map, and as the debug source name unless DebugLineFiles::source is set.
   std::string name;
   DriverConfig config;
   FormattingConfig formatting;
