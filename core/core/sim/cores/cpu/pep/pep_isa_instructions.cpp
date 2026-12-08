@@ -352,7 +352,14 @@ void handle_addr(PepISA3CPU *self, Op op, u16 op_val) {
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
 
-void handle_subr(PepISA3CPU *self, Op op, u16 op_val) {
+namespace {
+// Carry out iff tmp_ext[16] == 1, except Pep9 clears C when op_val is 0.
+template <bool Pep9> bool sub_carry(u32 tmp_ext, u16 op_val) {
+  return (tmp_ext & 0x1'0000) && !(Pep9 && op_val == 0);
+}
+} // namespace
+
+template <bool Pep9> void handle_subr(PepISA3CPU *self, Op op, u16 op_val) {
   const auto reg = op.target;
   const u16 src = self->read_register(reg);
   // Perform bitwise negation at u16 to match how the underlying HW adder works.
@@ -368,11 +375,12 @@ void handle_subr(PepISA3CPU *self, Op op, u16 op_val) {
   // >> Shifts in 0's (unsigned shorts), so after shift, only high order
   // bit remain.
   bool v = (~(src ^ (~op_val + 1)) & (src ^ tmp)) >> 15;
-  // Carry out iff tmp[16] == 1
-  bool c = tmp_ext & 0x1'0000;
+  bool c = sub_carry<Pep9>(tmp_ext, op_val);
   self->write_register(reg, tmp);
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
+template void handle_subr<false>(PepISA3CPU *self, Op op, u16 op_val);
+template void handle_subr<true>(PepISA3CPU *self, Op op, u16 op_val);
 
 void handle_bitopr(PepISA3CPU *self, Op op, Bitop bitop, u16 op_val) {
   const auto reg = op.target;
@@ -392,7 +400,7 @@ void handle_bitopr(PepISA3CPU *self, Op op, Bitop bitop, u16 op_val) {
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
 
-void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val) {
+template <bool Pep9> void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val) {
   const auto reg = op.target;
   const u16 src = self->read_register(reg);
   // Perform bitwise negation at u16 to match how the underlying HW adder works.
@@ -409,12 +417,13 @@ void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val) {
   // >> Shifts in 0's (unsigned shorts), so after shift, only high order
   // bit remain.
   bool v = (~(src ^ neg) & (src ^ tmp)) >> 15;
-  // Carry out iff tmp[16] == 1
-  bool c = tmp_ext & 0x1'0000;
+  bool c = sub_carry<Pep9>(tmp_ext, op_val);
   // Invert N bit if there was signed overflow.
   n ^= v;
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
+template void handle_cpwr<false>(PepISA3CPU *self, Op op, u16 op_val);
+template void handle_cpwr<true>(PepISA3CPU *self, Op op, u16 op_val);
 
 void handle_cpbr(PepISA3CPU *self, Op op, u8 op_val) {
   const auto reg = op.target;
@@ -440,16 +449,19 @@ void handle_ldwr(PepISA3CPU *self, Op op, u16 op_val) {
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
 
-void handle_ldbr(PepISA3CPU *self, Op op, u8 op_val) {
+template <bool Pep9> void handle_ldbr(PepISA3CPU *self, Op op, u8 op_val) {
   const auto reg = op.target;
   auto [n, z, v, c] = PepCSRBank::unpack(self->read_packed_csr());
   // LDBr always clears n.
   n = 0;
   z = op_val == 0x0000;
 
-  self->write_register(reg, op_val);
+  if constexpr (Pep9) self->write_register(reg, static_cast<u16>((self->read_register(reg) & 0xFF00) | op_val));
+  else self->write_register(reg, op_val);
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
 }
+template void handle_ldbr<false>(PepISA3CPU *self, Op op, u8 op_val);
+template void handle_ldbr<true>(PepISA3CPU *self, Op op, u8 op_val);
 
 void handle_stwr(PepISA3CPU *self, Op op, u16 op_addr) {
   const auto reg = op.target;

@@ -59,13 +59,19 @@ enum class SharedOpBehavior : u8 {
   SUBSP,
   ADD,
   SUB,
+  // Like SUB, except C is the carry out of adding the operand's 16-bit negation, so subtracting 0 clears C.
+  SUB_PEP9,
   AND,
   OR,
   XOR,
   CPW,
+  // Like CPW, except C is computed as for SUB_PEP9.
+  CPW_PEP9,
   CPB,
   LDW,
   LDB,
+  // Like LDB, except the register's high byte is kept.
+  LDB_PEP9,
   STW,
   STB,
   // Must be last, by convention!
@@ -121,6 +127,7 @@ constexpr u8 operand_width(Operation op) {
   if (is_unary(op)) return 0;
   switch (op.opcode) {
   case SharedOpBehavior::LDB:
+  case SharedOpBehavior::LDB_PEP9:
   case SharedOpBehavior::CPB: return 1;
   default: return 2;
   }

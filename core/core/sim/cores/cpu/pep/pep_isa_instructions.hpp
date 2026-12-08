@@ -50,7 +50,8 @@ void handle_call(PepISA3CPU *self, Op op, u16 op_val);
 void handle_addsp(PepISA3CPU *self, Op op, u16 op_val);
 void handle_subsp(PepISA3CPU *self, Op op, u16 op_val);
 void handle_addr(PepISA3CPU *self, Op op, u16 op_val);
-void handle_subr(PepISA3CPU *self, Op op, u16 op_val);
+// If Pep9, C bit is inverted for operand value of 0.
+template <bool Pep9> void handle_subr(PepISA3CPU *self, Op op, u16 op_val);
 
 enum class Bitop {
   AND,
@@ -59,10 +60,12 @@ enum class Bitop {
 };
 
 void handle_bitopr(PepISA3CPU *self, Op op, Bitop bitop, u16 op_val);
-void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val);
+// If Pep9, C is computed as for handle_subr.
+template <bool Pep9> void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val);
 void handle_cpbr(PepISA3CPU *self, Op op, u8 u16);
 
 void handle_ldwr(PepISA3CPU *self, Op op, u16 u16);
-void handle_ldbr(PepISA3CPU *self, Op op, u8 u16);
+// If Pep9, the register keeps its high byte.
+template <bool Pep9> void handle_ldbr(PepISA3CPU *self, Op op, u8 op_val);
 void handle_stwr(PepISA3CPU *self, Op op, u16 op_addr);
 void handle_stbr(PepISA3CPU *self, Op op, u16 op_addr);
