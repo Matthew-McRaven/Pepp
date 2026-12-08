@@ -17,29 +17,32 @@ Item {
         clip: true
         border.color: "cornflowerblue"
 
-        //anchors.topMargin: 7
-        //anchors.bottomMargin: 7
-
         Column {
             spacing: 0
             anchors.top: parent.top
             anchors.left: parent.left
             Repeater {
-                id: rows
                 anchors.fill: parent
                 model: 3
                 Row {
+                    id: rows
+                    required property int index
                     spacing: 0
                     Repeater {
                         id: cols
                         model: 6
 
                         PinGridLines {
+                            id: pins
                             required property int index
 
                             height: root.height / 3
                             width: root.width / 6
-                            isActive: index === 0 || index === 5
+                            //  Applies to first and last column. Note, output has limited pin lines
+                            isActive: pins.index === 0 || (pins.index === 5 && rows.index === 1)
+
+                            //  Only applies to top row
+                            ignorePin: rows.index === 0 || (pins.index === 5 && rows.index === 1)
                         }
                     }
                 }
@@ -53,12 +56,9 @@ Item {
         //z: -1 //  For gridlines to appear above image
         anchors.fill: parent
         anchors.margins: 0
-        //anchors.topMargin: 7
-        //anchors.bottomMargin: 7
 
         source: "qrc:/or"
         fillMode: Image.PreserveAspectFit
         preferredRendererType: VectorImage.CurveRenderer
     }
-    //}   //  Pane
 }   //  Item

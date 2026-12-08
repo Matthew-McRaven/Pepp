@@ -14,6 +14,13 @@ Shape {
     property bool row4Clicked: false
     property bool isActive: false
 
+    /*  Pins cannot be set at very top or bottom (corners) of gate. It is ambigious which
+        side the pin relates too. If pins must be in these locations, remove logic related
+        to ignorePin, and add logic to trigger bottom edge line. There is no mouse area for
+        very bottom row since mouse areas are shifted up to be centered on line coordiate.
+    */
+    property bool ignorePin: false
+
     //  Grid properties
     property color lineColor: "cornflowerblue" // "gainsboro", "cornflowerblue", "blue"
     property color subLineColor: "skyblue" // "gainsboro", "cornflowerblue", "blue"
@@ -132,7 +139,7 @@ Shape {
     //  Mouse areas
     MouseArea {
         id: m1
-        enabled: root.isActive
+        enabled: root.isActive && !root.ignorePin
 
         height: root.height / 4
 
@@ -142,7 +149,8 @@ Shape {
 
         onClicked: {
             root.row1Clicked = !root.row1Clicked;
-            console.log("Row1 clicked:", root.row1Clicked, m1.height);
+            //console.log("Row1 clicked:", root.row1Clicked, m1.height, root.ignorePin);
+            console.log("Row1 clicked:", root.row1Clicked, "ignorePin:", root.ignorePin);
         }
     }
     MouseArea {
