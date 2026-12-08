@@ -1,6 +1,8 @@
 #include "systemparser.hpp"
+#include <algorithm>
 #include <array>
 #include <optional>
+#include <span>
 #include <nlohmann/json.hpp>
 #include "core/ds/string_compare.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
@@ -227,52 +229,10 @@ pepp::IdealClock::Configuration make_standard_clock() {
                                          1000,
                                          E::Configuration{.source = "/bus/pwrOff", .mode = E::DisableOnWrite{}}};
 }
-} // namespace
 
-std::unique_ptr<System> create_standard_pep10_system() {
+// Map each MMIO register and cover the rest of ram_span with RAM. mmios must be sorted by address.
+void map_ram_around(SimpleBus::Configuration &bus_cfg, AddressSpan ram_span, std::span<const MMIO> mmios) {
   using Mapping = SimpleBus::Configuration::Mapping;
-
-  const auto ram_span = AddressSpan(0x0000, 0xFFFC);
-  const std::array<MMIO, 3> mmios{{{"charIn", 0xFFFD, Dir::Input},
-                                   {"charOut", 0xFFFE, Dir::Output},
-                                   {"pwrOff", 0xFFFF, std::nullopt}}};
-
-  auto sys = std::make_unique<System>();
-  // Devices are identity-mapped so that their addresses match what the CPU sees.
-  SimpleBus::Configuration bus_cfg{
-      {.basename = "bus", .compatible = SimpleBus::compatible}, 0, AddressSpan(0x0000, 0xFFFF)};
-  bus_cfg.mappings.push_back(Mapping{.target = "ram", .source = {.span = ram_span}, .target_offset = ram_span.lower()});
-  for (const auto &mmio : mmios)
-    bus_cfg.mappings.push_back(
-        Mapping{.target = mmio.name, .source = {.span = AddressSpan(mmio.address, mmio.address)}, .target_offset = 0});
-  auto bus = sys->make_device<SimpleBus>(bus_cfg);
-
-  sys->make_device<Sparse>(bus,
-                           Sparse::Configuration{{.basename = "ram", .compatible = Sparse::compatible}, 0, ram_span});
-
-  for (const auto &mmio : mmios) make_mmio(sys.get(), bus, mmio.name, mmio.direction);
-
-  sys->make_device<pepp::IdealClock>(make_standard_clock());
-
-  PepISA3CPU::Configuration cpu_cfg{
-      {.basename = "cpu", .compatible = PepISA3CPU::compatible}, PepISA3CPU::ISA::Pep10, "/bus", "/clk"};
-  sys->make_device<PepISA3CPU>(cpu_cfg, sys.get());
-  return sys;
-}
-
-std::unique_ptr<System> create_standard_rv32_system() {
-  using Mapping = SimpleBus::Configuration::Mapping;
-
-  // One-byte registers plaed with 4-byte alignment.
-  static constexpr Address MMIO_BASE = 0x80860000;
-  const auto ram_span = AddressSpan(0x00000000, 0xFFFFFFFF);
-  const std::array<MMIO, 3> mmios{{{"charIn", MMIO_BASE + 0, Dir::Input},
-                                   {"charOut", MMIO_BASE + 4, Dir::Output},
-                                   {"pwrOff", MMIO_BASE + 8, std::nullopt}}};
-
-  auto sys = std::make_unique<System>();
-  SimpleBus::Configuration bus_cfg{{.basename = "bus", .compatible = SimpleBus::compatible}, 0, ram_span};
-  // RAM covers everything the MMIO registers do not.
   auto map_ram = [&](AddressSpan span) {
     bus_cfg.mappings.push_back(Mapping{.target = "ram", .source = {.span = span}, .target_offset = span.lower()});
   };
@@ -283,7 +243,59 @@ std::unique_ptr<System> create_standard_rv32_system() {
         Mapping{.target = mmio.name, .source = {.span = AddressSpan(mmio.address, mmio.address)}, .target_offset = 0});
     cursor = mmio.address + 1;
   }
-  map_ram(AddressSpan(cursor, ram_span.upper()));
+  if (cursor <= ram_span.upper()) map_ram(AddressSpan(cursor, ram_span.upper()));
+}
+
+std::unique_ptr<System> create_standard_pep_system(PepISA3CPU::ISA isa, AddressSpan ram_span,
+                                                   std::span<const MMIO> mmios) {
+  auto sys = std::make_unique<System>();
+  // Devices are identity-mapped so that their addresses match what the CPU sees.
+  SimpleBus::Configuration bus_cfg{
+      {.basename = "bus", .compatible = SimpleBus::compatible}, 0, AddressSpan(0x0000, 0xFFFF)};
+  map_ram_around(bus_cfg, ram_span, mmios);
+  auto bus = sys->make_device<SimpleBus>(bus_cfg);
+
+  sys->make_device<Sparse>(bus,
+                           Sparse::Configuration{{.basename = "ram", .compatible = Sparse::compatible}, 0, ram_span});
+
+  for (const auto &mmio : mmios) make_mmio(sys.get(), bus, mmio.name, mmio.direction);
+  // pwrOff is mandatory for Pep8..10. /8 and /9 do not create one automatically, because it it not a full memory-mapped
+  // register on those arches. Ensure that it exists, creating it if not.
+  if (std::ranges::none_of(mmios, [](const MMIO &mmio) { return mmio.name == "pwrOff"; }))
+    make_mmio(sys.get(), bus, "pwrOff", std::nullopt);
+
+  sys->make_device<pepp::IdealClock>(make_standard_clock());
+
+  PepISA3CPU::Configuration cpu_cfg{{.basename = "cpu", .compatible = PepISA3CPU::compatible}, isa, "/bus", "/clk"};
+  sys->make_device<PepISA3CPU>(cpu_cfg, sys.get());
+  return sys;
+}
+} // namespace
+
+std::unique_ptr<System> create_standard_pep10_system() {
+  const std::array<MMIO, 3> mmios{{{"charIn", 0xFFFD, Dir::Input},
+                                   {"charOut", 0xFFFE, Dir::Output},
+                                   {"pwrOff", 0xFFFF, std::nullopt}}};
+  return create_standard_pep_system(PepISA3CPU::ISA::Pep10, AddressSpan(0x0000, 0xFFFC), mmios);
+}
+
+std::unique_ptr<System> create_standard_pep9_system() {
+  // charIn and charOut sit where the Computer Systems, 5th edition OS expects them.
+  const std::array<MMIO, 2> mmios{{{"charIn", 0xFC15, Dir::Input}, {"charOut", 0xFC16, Dir::Output}}};
+  return create_standard_pep_system(PepISA3CPU::ISA::Pep9, AddressSpan(0x0000, 0xFFFF), mmios);
+}
+
+std::unique_ptr<System> create_standard_rv32_system() {
+  // One-byte registers placed with 4-byte alignment.
+  static constexpr Address MMIO_BASE = 0x80860000;
+  const auto ram_span = AddressSpan(0x00000000, 0xFFFFFFFF);
+  const std::array<MMIO, 3> mmios{{{"charIn", MMIO_BASE + 0, Dir::Input},
+                                   {"charOut", MMIO_BASE + 4, Dir::Output},
+                                   {"pwrOff", MMIO_BASE + 8, std::nullopt}}};
+
+  auto sys = std::make_unique<System>();
+  SimpleBus::Configuration bus_cfg{{.basename = "bus", .compatible = SimpleBus::compatible}, 0, ram_span};
+  map_ram_around(bus_cfg, ram_span, mmios);
   auto bus = sys->make_device<SimpleBus>(bus_cfg);
 
   auto sc = Sparse::Configuration{{.basename = "ram", .compatible = Sparse::compatible}, 0, ram_span};
