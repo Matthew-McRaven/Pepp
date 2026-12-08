@@ -3,6 +3,7 @@
 #include <array>
 #include <nlohmann/json.hpp>
 #include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/arch/pepx/isa/pep9.hpp"
 #include "core/ds/string_compare.hpp"
@@ -26,6 +27,16 @@ std::string isa_to_string(PepISA3CPU::ISA isa) {
   for (const auto &[key, value] : map_str_to_isa)
     if (value == isa) return key;
   throw std::runtime_error("Unknown ISA enum value");
+}
+
+// Returns nullptr if the ISA has no tables yet.
+const pep::ISADescription *description_of(PepISA3CPU::ISA isa) {
+  switch (isa) {
+  case PepISA3CPU::ISA::Pep9: return &pep::pep9::description;
+  case PepISA3CPU::ISA::Pep10: return &pep::pep10::description;
+  case PepISA3CPU::ISA::Pep8: return nullptr;
+  }
+  return nullptr;
 }
 
 Device *create_pepisacpu(const nlohmann::json &self, System *sys, Device *par) {
@@ -101,11 +112,10 @@ void PepISA3CPU::initialize(System *sys) {
   auto *clk = clk_dev->capability<ClockSource>();
   if (!clk) throw std::runtime_error("PepISA3CPU: device " + _config.clock + " is not a clock source");
   set_clock_source(clk);
-  switch (_config.isa) {
-  case ISA::Pep8: throw std::logic_error("PepISA3CPU: ISA " + isa_to_string(_config.isa) + " not implemented");
-  case ISA::Pep9: _opcodes = pep::pep9::opcode_plane; break;
-  case ISA::Pep10: _opcodes = pep::pep10::opcode_plane; break;
-  }
+  _isa = description_of(_config.isa);
+  if (!_isa) throw std::logic_error("PepISA3CPU: ISA " + isa_to_string(_config.isa) + " not implemented");
+  _opcodes = *_isa->opcodes;
+  _vectors = _isa->vectors(_burn);
 
   auto scan = sys->register_scan();
   using SR = RegisterScan::Register;
@@ -230,8 +240,13 @@ void PepISA3CPU::trace(bool enabled) {
 }
 
 pepp::bts::ElfMachineType PepISA3CPU::core_type() const noexcept {
-  // TODO: when configuration gains a p8/p9/p10 distinction, this should be updated.
-  return pepp::bts::ElfMachineType::EM_PEP10;
+  using enum pepp::bts::ElfMachineType;
+  switch (_config.isa) {
+  case ISA::Pep8: return EM_PEP8;
+  case ISA::Pep9: return EM_PEP9;
+  case ISA::Pep10: return EM_PEP10;
+  }
+  return EM_PEP10;
 }
 
 pepp::bts::ElfBits PepISA3CPU::core_bits() const noexcept {
@@ -243,8 +258,7 @@ pepp::bts::ElfBits PepISA3CPU::core_bits() const noexcept {
 pepp::bts::ElfEndian PepISA3CPU::core_endian() const noexcept { return pepp::bts::ElfEndian::be; }
 
 std::string PepISA3CPU::stringize_next_instruction() const {
-  // TODO: only Pep/10's tables are wired up so far.
-  if (_config.isa != ISA::Pep10 || _target == nullptr) return {};
+  if (_isa == nullptr || _target == nullptr) return {};
   using B = pep::SharedOpBehavior;
   // Access with debugger permissions to avoid mmio side effects.
   static const Operation peek(Operation::Type::BufferInternal, Operation::Kind::instruction);
@@ -252,7 +266,7 @@ std::string PepISA3CPU::stringize_next_instruction() const {
   const u16 pc = _regbank->read_pc();
   const u8 is = _target->read<u8, false>(pc, peek).second;
   // Very slow linear-scan over instruction set. Since stringiz-ing is already slow, we are ignoring the consequences
-  const auto *row = pep::row_of(pep::pep10::instructions, is);
+  const auto *row = pep::row_of(_isa->instructions, is);
   const auto &op = _opcodes[is];
   if (!row || op.opcode == B::INVALID || op.opcode == B::UNIMPL)
     return fmt::format("{:04X}  {:02X}      <illegal>", pc, is);
@@ -261,19 +275,23 @@ std::string PepISA3CPU::stringize_next_instruction() const {
   const u16 os = _target->read<u16, bits::host_is_le>(static_cast<u16>(pc + 1), peek).second;
   // Convert the low-order bits to an addressing mode string.
   const auto mode = pep::low_bit_mode(row->low_bits, static_cast<u8>(is - row->base));
-  return fmt::format("{:04X}  {:02X}{:04X}  {:<6} 0x{:04X},{}", pc, is, os, row->mnemonic, os,
-                     pep::pep10::dialect().name(mode));
+  const auto &dialect = _config.isa == ISA::Pep9 ? pep::pep9::dialect() : pep::pep10::dialect();
+  return fmt::format("{:04X}  {:02X}{:04X}  {:<6} 0x{:04X},{}", pc, is, os, row->mnemonic, os, dialect.name(mode));
 }
 
 void PepISA3CPU::register_core_init(Loader &loader) {
-  using MV = pep::pep10::MemoryVectors;
   auto mem = dynamic_cast<Device *>(_target);
   if (!mem) throw std::logic_error("PepISA3CPU: target must be a device");
   auto sp = _regbank->ref(pep::Register::SP);
   auto pc = _regbank->ref(pep::Register::PC);
-  // TODO: replace constants depending on the memory size / version of Pep.
-  loader.copy_word(sp, mem->id(), static_cast<u16>(MV::SystemStackPtr), bits::Order::BigEndian);
-  loader.copy_word(pc, mem->id(), static_cast<u16>(MV::Dispatcher), bits::Order::BigEndian);
+  loader.copy_word(sp, mem->id(), _vectors.boot_sp, bits::Order::BigEndian);
+  if (_vectors.boot_pc) loader.copy_word(pc, mem->id(), *_vectors.boot_pc, bits::Order::BigEndian);
+  else loader.set_register(pc, 0);
+}
+
+void PepISA3CPU::set_burn(u16 address) {
+  _burn = address;
+  if (_isa) _vectors = _isa->vectors(_burn);
 }
 
 void PepISA3CPU::increment_call_depth() {

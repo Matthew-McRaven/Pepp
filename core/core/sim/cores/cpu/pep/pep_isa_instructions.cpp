@@ -1,5 +1,4 @@
 #include "pep_isa_instructions.hpp"
-#include "core/arch/pepx/isa/pep10.hpp"
 #include "core/sim/cores/cpu/pep/pep_csrbank.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 
@@ -81,7 +80,7 @@ void handle_ret(PepISA3CPU *self) {
 }
 
 void handle_sret(PepISA3CPU *self) {
-  static constexpr u16 sys_sp_vec = static_cast<u16>(pep::pep10::MemoryVectors::SystemStackPtr);
+  const u16 sys_sp_vec = self->vectors().system_sp;
   auto memory = self->target();
   auto regs = self->registers();
   u16 sp = self->read_register<R::SP>();
@@ -222,8 +221,7 @@ void handle_rorr(PepISA3CPU *self, pep::Register reg) {
 }
 
 void handle_scall(PepISA3CPU *self) {
-  static constexpr u16 sys_sp_vec = static_cast<u16>(pep::pep10::MemoryVectors::SystemStackPtr);
-  static constexpr u16 trap_pc_vec = static_cast<u16>(pep::pep10::MemoryVectors::TrapHandler);
+  const auto &vectors = self->vectors();
   auto target = self->target();
   u8 bytes[12];
   auto ctx = bits::span<u8>{bytes, 12};
@@ -244,12 +242,12 @@ void handle_scall(PepISA3CPU *self) {
   ctx[10] = os >> 8, ctx[11] = os;
 
   // Read system stack address andallocate ctx frame with -=
-  tmp = target->read<u16, bits::host_is_le>(sys_sp_vec, self->op_data()).second;
+  tmp = target->read<u16, bits::host_is_le>(vectors.system_sp, self->op_data()).second;
   target->write(tmp -= 12, ctx, self->op_data());
   self->write_register<R::SP>(tmp);
 
   // Read trap handler pc
-  tmp = target->read<u16, bits::host_is_le>(trap_pc_vec, self->op_data()).second;
+  tmp = target->read<u16, bits::host_is_le>(vectors.trap_pc, self->op_data()).second;
   self->write_pc(tmp);
 
   self->increment_call_depth();

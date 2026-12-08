@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
 #include "core/ds/bloom.hpp"
@@ -105,6 +106,10 @@ public:
   PepRegisterBank *registers() const { return _regbank; }
   PepCSRBank *csrs() const { return _csrs; }
 
+  // Sets the OS's .BURN address, which locates the Pep/9 vectors. Defaults to 0xFFFF.
+  void set_burn(u16 address);
+  const pep::VectorAddresses &vectors() const { return _vectors; }
+
   Operation op_data() const { return _op_data; }
 
   // While an instruction is in flight, this contains the active PC.
@@ -135,6 +140,10 @@ private:
   // Mirror of the buffer's traced bit, pushed by TraceBuffer::trace. Read several times per instruction, and the
   // reason the trace hooks below cost a branch rather than a call when tracing is off.
   bool _may_trace = true;
+  // Null until initialize() runs.
+  const pep::ISADescription *_isa = nullptr;
+  u16 _burn = 0xFFFF;
+  pep::VectorAddresses _vectors = {};
   pep::OpcodePlane _opcodes;
   // Bloom filter used to rule out
   pepp::SplitBlockBloom<u16, 256> _bp_filter;

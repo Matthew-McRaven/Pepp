@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <array>
+#include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/arch/pepx/isa/pep_instructions.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
@@ -88,12 +89,22 @@ constexpr auto instructions = [] {
 // Prebuilt at compile time.
 constexpr OpcodePlane opcode_plane = []() consteval { return make_opcode_plane(instructions); }();
 
-enum class MemoryVectors : u16 {
-  UserStackPtr = 0xFFF4,
-  SystemStackPtr = 0xFFF6,
-  CharIn = 0xFFF8,
-  CharOut = 0xFFFA,
-  Loader = 0xFFFC,
-  TrapHandler = 0xFFFE,
+// The distance of each vector below the .BURN address.
+enum class VectorOffsets : u16 {
+  UserStackPtr = 11,
+  SystemStackPtr = 9,
+  CharIn = 7,
+  CharOut = 5,
+  Loader = 3,
+  TrapHandler = 1,
 };
+
+constexpr VectorAddresses vectors(u16 burn) {
+  const auto below_burn = [burn](VectorOffsets vector) { return static_cast<u16>(burn - static_cast<u16>(vector)); };
+  return {.system_sp = below_burn(VectorOffsets::SystemStackPtr),
+          .trap_pc = below_burn(VectorOffsets::TrapHandler),
+          .boot_sp = below_burn(VectorOffsets::UserStackPtr)};
+}
+
+constexpr ISADescription description{.instructions = instructions, .opcodes = &opcode_plane, .vectors = vectors};
 } // namespace pep::pep9

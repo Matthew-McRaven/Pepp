@@ -29,11 +29,11 @@
 
 namespace {
 
-// A Pep/10 core with one RAM behind it, as make_cpu does elsewhere.
-auto make_cpu() {
+// A Pep core with one RAM behind it, as make_cpu does elsewhere.
+auto make_cpu(PepISA3CPU::ISA isa = PepISA3CPU::ISA::Pep10) {
   PepISA3CPU::Configuration cpu_cfg{
       Device::Configuration{.basename = "cpu", .compatible = PepISA3CPU::compatible},
-      PepISA3CPU::ISA::Pep10,
+      isa,
       "/memory",
       "/clk",
   };
@@ -147,4 +147,22 @@ TEST_CASE("Loader: initial register programming", "[scope:core][scope:core.sim][
     CHECK(scan->read<u16>(pc) == 0x0100);
     CHECK(scan->read<u16>(sp) == 0xFAB0);
   }
+}
+
+TEST_CASE("Loader: Pep/9 vectors depend on .BURN argument", "[scope:core][scope:core.sim][kind:int][arch:pep9]") {
+  auto [sys, mem, cpu] = make_cpu(PepISA3CPU::ISA::Pep9);
+  auto *scan = sys->register_scan();
+  const auto pc = *scan->find("/cpu:PC"), sp = *scan->find("/cpu:SP");
+  cpu->set_burn(0xFBFF);
+  CHECK(cpu->vectors().system_sp == 0xFBF6);
+  CHECK(cpu->vectors().trap_pc == 0xFBFE);
+
+  // The user stack pointer vector.
+  poke_be(mem, 0xFBF4, 0xFAB0);
+  cpu->write_register_uncached(pep::Register::PC, 0xBEEF);
+  Loader loader(sys.get());
+  cpu->register_core_init(loader);
+  REQUIRE(loader.run());
+  CHECK(scan->read<u16>(pc) == 0);
+  CHECK(scan->read<u16>(sp) == 0xFAB0);
 }
