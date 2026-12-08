@@ -70,6 +70,8 @@ u8 decode_op_value_byte(PepISA3CPU *self, pep::AddrMode addr) { return decode_op
 
 void unimpl_handler(PepISA3CPU *) { throw std::logic_error("Unimplemented instruction encountered"); }
 
+void handle_stop(PepISA3CPU *self) { self->pwroff()->write<u8>(0, 1, self->op_data()); }
+
 void handle_ret(PepISA3CPU *self) {
   self->decrement_call_depth();
   u16 sp = self->read_register<R::SP>();

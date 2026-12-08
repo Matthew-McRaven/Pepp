@@ -105,6 +105,8 @@ public:
 
   PepRegisterBank *registers() const { return _regbank; }
   PepCSRBank *csrs() const { return _csrs; }
+  // Processors with a STOP instruction write to this output device, while Pep/10 would use MMIO.
+  Target *pwroff() const { return _pwroff; }
 
   // Sets the OS's .BURN address, which locates the Pep/9 vectors. Defaults to 0xFFFF.
   void set_burn(u16 address);
@@ -136,6 +138,7 @@ private:
   trace::Recorder _trace;
   PepRegisterBank *_regbank = nullptr;
   PepCSRBank *_csrs = nullptr;
+  Target *_pwroff = nullptr;
   Target *_target = nullptr;
   // Mirror of the buffer's traced bit, pushed by TraceBuffer::trace. Read several times per instruction, and the
   // reason the trace hooks below cost a branch rather than a call when tracing is off.

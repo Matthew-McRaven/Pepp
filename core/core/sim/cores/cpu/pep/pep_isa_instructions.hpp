@@ -21,6 +21,7 @@ u8 decode_op_value_byte(PepISA3CPU *self, pep::AddrMode addr);
 
 void unimpl_handler(PepISA3CPU *);
 
+void handle_stop(PepISA3CPU *self);
 void handle_ret(PepISA3CPU *self);
 void handle_sret(PepISA3CPU *self);
 void handle_rettr(PepISA3CPU *self);
