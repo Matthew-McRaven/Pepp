@@ -26,7 +26,9 @@ enum class SharedOpBehavior : u8 {
   UNIMPL,
   RET,
   RETN,
-  SRET, // Covers RETTR and SRET
+  SRET,
+  // Like SRET, except the trap frame lacks OS.
+  RETTR,
   MOVFLGA,
   MOVAFLG,
   MOVSPA,

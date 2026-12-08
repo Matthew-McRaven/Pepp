@@ -23,6 +23,7 @@ void unimpl_handler(PepISA3CPU *);
 
 void handle_ret(PepISA3CPU *self);
 void handle_sret(PepISA3CPU *self);
+void handle_rettr(PepISA3CPU *self);
 void handle_movflga(PepISA3CPU *self);
 void handle_movaflg(PepISA3CPU *self);
 void handle_movspa(PepISA3CPU *self);
@@ -39,6 +40,8 @@ void handle_rorr(PepISA3CPU *self, pep::Register reg);
 enum class BranchCondition { UNCONDITIONAL, LE, LT, EQ, NE, GE, GT, V, C };
 
 void handle_scall(PepISA3CPU *self);
+// Push Pep/9's 10-byte trap frame and jump to the trap handler. A non-unary trap must first read its operand specifier.
+void handle_trap(PepISA3CPU *self);
 void handle_branch(PepISA3CPU *self, Op op, BranchCondition cond, u16 op_val);
 // Specialization of handle_branch() which executes more efficiently.
 void handle_unconditional_branch(PepISA3CPU *self, Op op, u16 op_val);

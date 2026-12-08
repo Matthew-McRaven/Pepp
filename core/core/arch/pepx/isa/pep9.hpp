@@ -28,7 +28,7 @@ constexpr auto instructions = [] {
   return std::to_array<InstructionDefinition>({
       {"STOP", 0x00, B::STOP},
       {"RET", 0x01, B::RET},
-      {"RETTR", 0x02, B::SRET},
+      {"RETTR", 0x02, B::RETTR},
       {"MOVSPA", 0x03, B::MOVSPA},
       {"MOVFLGA", 0x04, B::MOVFLGA},
       {"MOVAFLG", 0x05, B::MOVAFLG},

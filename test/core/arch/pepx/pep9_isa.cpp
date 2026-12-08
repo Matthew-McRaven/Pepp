@@ -62,7 +62,8 @@ TEST_CASE("New Pep/9 architecture definition matches old definitions",
         CHECK((old.behavior == B::NONUNARY_TRAP || old.behavior == B::INVALID));
         continue;
       }
-      CHECK(now.opcode == old.behavior);
+      // The old definition gives RETTR the SRET behavior.
+      CHECK((now.opcode == B::RETTR ? B::SRET : now.opcode) == old.behavior);
       if (now.opcode == B::INVALID) continue;
       CHECK(now.addr_mode == old.addr);
       if (now.target != pep::Register::INVALID) CHECK(static_cast<u8>(now.target) == old.target);

@@ -79,7 +79,9 @@ void handle_ret(PepISA3CPU *self) {
   // TODO: notify debugger of ret @ PC
 }
 
-void handle_sret(PepISA3CPU *self) {
+namespace {
+// Restore the registers saved in a frame_bytes-long trap frame and pop it from the system stack.
+void return_from_trap(PepISA3CPU *self, u8 frame_bytes) {
   const u16 sys_sp_vec = self->vectors().system_sp;
   auto memory = self->target();
   auto regs = self->registers();
@@ -108,7 +110,7 @@ void handle_sret(PepISA3CPU *self) {
   // Update the cached value of PC by reading it directly from the register bank
   self->write_pc(self->read_register_uncached<R::PC>());
 
-  memory->write<u16, bits::host_is_le>(sys_sp_vec, sp + 12, self->op_data());
+  memory->write<u16, bits::host_is_le>(sys_sp_vec, sp + frame_bytes, self->op_data());
 
   self->decrement_call_depth();
   if (false) {
@@ -116,6 +118,11 @@ void handle_sret(PepISA3CPU *self) {
     //_dbg->notifyTrapRet(pc - 1, readReg(Register::SP));
   }
 }
+} // namespace
+
+void handle_sret(PepISA3CPU *self) { return_from_trap(self, 12); }
+
+void handle_rettr(PepISA3CPU *self) { return_from_trap(self, 10); }
 
 void handle_movflga(PepISA3CPU *self) {
   auto nzvc = self->read_packed_csr();
@@ -256,6 +263,33 @@ void handle_scall(PepISA3CPU *self) {
     //_dbg->notifyTrapCall(pc - 1, readReg(Register::SP));
   }
 }
+
+void handle_trap(PepISA3CPU *self) {
+  const auto &vectors = self->vectors();
+  auto target = self->target();
+  u8 bytes[10];
+  auto ctx = bits::span<u8>{bytes, sizeof(bytes)};
+  u16 tmp, pc = self->read_pc();
+  ctx[0] = self->read_packed_csr();
+  tmp = self->read_register<R::A>();
+  ctx[1] = tmp >> 8, ctx[2] = tmp;
+  tmp = self->read_register<R::X>();
+  ctx[3] = tmp >> 8, ctx[4] = tmp;
+  ctx[5] = pc >> 8, ctx[6] = pc;
+  tmp = self->read_register<R::SP>();
+  ctx[7] = tmp >> 8, ctx[8] = tmp;
+  ctx[9] = self->read_register<R::IS>();
+
+  tmp = target->read<u16, bits::host_is_le>(vectors.system_sp, self->op_data()).second;
+  target->write(tmp -= ctx.size(), ctx, self->op_data());
+  self->write_register<R::SP>(tmp);
+  self->write_pc(target->read<u16, bits::host_is_le>(vectors.trap_pc, self->op_data()).second);
+  // Clear X, because Pep/9's operating system assumes its high byte is zero.
+  self->write_register<R::X>(0);
+
+  self->increment_call_depth();
+}
+
 void handle_branch(PepISA3CPU *self, Op op, BranchCondition cond, u16 op_val) {
   const auto [n, z, v, c] = PepCSRBank::unpack(self->read_packed_csr());
   bool taken;

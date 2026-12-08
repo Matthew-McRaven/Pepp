@@ -323,6 +323,7 @@ void PepISA3CPU::handle(Op opcode) {
   case STOP: throw std::logic_error("Unimplemented instruction: STOP");
   case RET: return handle_ret(this);
   case SRET: return handle_sret(this);
+  case RETTR: return handle_rettr(this);
   case MOVFLGA: return handle_movflga(this);
   case MOVAFLG: return handle_movaflg(this);
   case MOVSPA: return handle_movspa(this);
@@ -335,8 +336,9 @@ void PepISA3CPU::handle(Op opcode) {
   case ROL: return handle_rolr(this, opcode.target);
   case ROR: return handle_rorr(this, opcode.target);
   case SCALL: return handle_scall(this);
-  case NONUNARY_TRAP: throw std::logic_error("Unimplemented instruction: NONUNARY_TRAP");
-  case UNARY_TRAP: throw std::logic_error("Unimplemented instruction: UNARY_TRAP");
+  // A non-unary first reads OS. PC then points to first byte of subsequent instruction.
+  case NONUNARY_TRAP: operand_value_word(); [[fallthrough]];
+  case UNARY_TRAP: return handle_trap(this);
   case BR: return handle_unconditional_branch(this, opcode, operand_value_word());
   case BRLE: return handle_branch(this, opcode, BC::LE, operand_value_word());
   case BRLT: return handle_branch(this, opcode, BC::LT, operand_value_word());
