@@ -18,6 +18,7 @@
 #include "core/formats/dwarf/symbols.hpp"
 #include <catch.hpp>
 #include <initializer_list>
+#include <string_view>
 #include <vector>
 
 using namespace pepp::bts;
@@ -62,7 +63,7 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
       auto block = unit.child(abbreviations[4]);
       entry(block, abbreviations[1], {{.string = "inner"}, {.number = 0x0506}});
     }
-    // A declaration omits the label, even though it has an address.
+    // Has an address, yet appears in declarations and not symbols.
     entry(unit, abbreviations[5], {{.string = "declared"}, {.number = 0x0708}});
   }
   {
@@ -76,6 +77,7 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
   CHECK((*units)[0].name == "os.pep");
   CHECK((*units)[1].name == "user.pep");
   CHECK((*units)[1].symbols.empty());
+  CHECK((*units)[0].declarations == std::vector<std::string_view>{"declared"});
   CHECK((*units)[0].symbols == std::vector<DebugSymbol>{
                                    {.name = "main", .tag = DW_TAG_label, .value = 0x0102},
                                    {.name = "buffer", .tag = DW_TAG_variable, .value = 0x0304, .line = 7},

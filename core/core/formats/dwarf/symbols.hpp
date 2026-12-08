@@ -48,15 +48,17 @@ struct DebugSymbol {
   bool operator==(const DebugSymbol &) const = default;
 };
 
-// The symbols defined in one compilation unit.
+// The symbols defined and declared in one compilation unit.
 struct UnitSymbols {
   // Points into .debug_info.
   std::string_view name;
   std::vector<DebugSymbol> symbols;
+  // Names of non-defining declarations (Section 4.1 item 3). Points into .debug_info.
+  std::vector<std::string_view> declarations;
 };
 
-// Returns the symbols defined in each compilation unit. Omits entries that are, forward-declarations,
-// unnamed, or lack a value (e.g., a label without DW_AT_low_pc).
+// Returns the symbols defined and declared in each compilation unit. Omits unnamed entries and definitions without a
+// value (e.g., a label without DW_AT_low_pc).
 template <ElfEndian E>
 std::expected<std::vector<UnitSymbols>, std::string> read_symbols(bits::span<const u8> info,
                                                                   bits::span<const u8> abbrev) {
@@ -74,7 +76,12 @@ std::expected<std::vector<UnitSymbols>, std::string> read_symbols(bits::span<con
       if (!*entry_it) return std::unexpected(entry_it->error());
       const auto &entry = **entry_it;
       const auto *name = entry.find(DW_AT_name);
-      if (!name || name->string.empty() || entry.find(DW_AT_declaration)) continue;
+      if (!name || name->string.empty()) continue;
+      // A DW_FORM_flag of 0 means absent (Section 7.5.5).
+      if (const auto *declaration = entry.find(DW_AT_declaration); declaration && declaration->number != 0) {
+        unit.declarations.push_back(name->string);
+        continue;
+      }
       std::optional<u64> value;
       switch (entry.tag) {
       case Tags::DW_TAG_label:
@@ -104,7 +111,7 @@ std::expected<std::vector<UnitSymbols>, std::string> read_symbols(bits::span<con
   return ret;
 }
 
-// Returns the symbols defined in each compilation unit of elf's .debug_info.
+// Returns the symbols defined and declared in each compilation unit of elf's .debug_info.
 template <ElfBits B, ElfEndian E>
 std::expected<std::vector<UnitSymbols>, std::string> read_symbols(const PackedElf<B, E> &elf) {
   return read_symbols<E>(section_bytes(elf, find_named_section(elf, ".debug_info")),

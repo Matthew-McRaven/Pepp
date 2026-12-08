@@ -17,11 +17,14 @@
 #include "core/langs/asmb/debug_info.hpp"
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <set>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_linear/attr_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 
 namespace {
@@ -69,6 +72,11 @@ const auto abbreviations = std::to_array<pepp::bts::Abbreviation>({
     // Section 4.1 item 10. Section 7.5.5 recommends DW_FORM_udata over DW_FORM_data<n> for integers.
     {5, pepp::bts::Tags::DW_TAG_constant, pepp::bts::ChildrenDetermination::DW_CHILDREN_no,
      symbol_attributes(pepp::bts::AttributeNames::DW_AT_const_value, pepp::bts::AttributeForms::DW_FORM_udata)},
+    // Section 4.1 item 3. A global definition with DW_AT_external in this or another unit supplies the value.
+    {6, pepp::bts::Tags::DW_TAG_variable, pepp::bts::ChildrenDetermination::DW_CHILDREN_no,
+     {{pepp::bts::AttributeNames::DW_AT_name, pepp::bts::AttributeForms::DW_FORM_string},
+      {pepp::bts::AttributeNames::DW_AT_external, pepp::bts::AttributeForms::DW_FORM_flag_present},
+      {pepp::bts::AttributeNames::DW_AT_declaration, pepp::bts::AttributeForms::DW_FORM_flag_present}}},
 });
 } // namespace
 
@@ -107,5 +115,15 @@ pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor,
                    .section = entry->section_index,
                    .external = entry->binding != Binding::Local});
   }
+  return ret;
+}
+
+std::vector<std::string_view> pepp::tc::detail::undefined_symbols(const pepp::core::symbol::LeafTable &table) {
+  std::vector<std::shared_ptr<pepp::core::symbol::Entry>> entries;
+  pepp::core::symbol::enumerate(table, entries);
+  std::vector<std::string_view> ret;
+  for (const auto &entry : entries)
+    if (entry->is_undefined()) ret.push_back(entry->name);
+  std::ranges::sort(ret);
   return ret;
 }

@@ -30,6 +30,7 @@
 #include "core/driver/executable.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
+#include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/diagnostic_table.hpp"
@@ -303,6 +304,15 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     CHECK(symbols[named + 2].bind == ELFIO::STB_GLOBAL);
     CHECK(symbols[named + 2].shndx == ELFIO::SHN_UNDEF);
     CHECK(elf.sections[".symtab"]->get_info() == named); // One past the last local.
+    // The source unit declares each undefined symbol, so a debugger can match it to another unit's definition.
+    const auto input = to_input_elf(a.elf);
+    std::visit(
+        [](const auto &file) {
+          const auto units = read_symbols(*file);
+          REQUIRE(units.has_value());
+          CHECK(units->front().declarations == std::vector<std::string_view>{"d", "i"});
+        },
+        input);
 
     using enum pepp::bts::RelocationsPep;
     // Offsets are of the patched operand specifier, not instruction specifier

@@ -36,9 +36,14 @@
 #include "core/langs/asmb/debug_sections.hpp"
 #include "core/math/bitmanip/span.hpp"
 
+namespace pepp::core::symbol {
+class LeafTable;
+}
+
 namespace pepp::tc {
 namespace detail {
-// The source unit, listing unit, label, variable, and constant abbreviations, in that order.
+// The source unit, listing unit, label, variable, constant, and declaration abbreviations, in that order. The
+// variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a symbol's tag.
 extern const bits::span<const pepp::bts::Abbreviation> unit_abbreviations;
 
 // A symbol defined by a source line.
@@ -56,6 +61,8 @@ struct DefinedSymbol {
 };
 // Returns the defined symbols of prog, ordered by line. Omits local ".L" symbols.
 std::vector<DefinedSymbol> defined_symbols(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+// Returns all undefined symbols of a table.
+std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::LeafTable &table);
 
 // Write the attributes shared by every compile unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
@@ -105,10 +112,12 @@ size_t write_range_list(DwarfOutput<B, E> &out, const std::vector<std::pair<Sect
 }
 
 // Write the source's compile unit. abbrev_offset, line_unit, range_list, and macro_unit are offsets into .debug_abbrev,
-// .debug_line, .debug_rnglists, and .debug_macro. Write each of symbols as a child of the unit.
+// .debug_line, .debug_rnglists, and .debug_macro. Write symbols, then a declaration for each name in declarations, as
+// children of the unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_unit,
-                       size_t range_list, size_t macro_unit, bits::span<const detail::DefinedSymbol> symbols) {
+                       size_t range_list, size_t macro_unit, bits::span<const detail::DefinedSymbol> symbols,
+                       bits::span<const std::string_view> declarations) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[0], out.address_size,
                                        static_cast<u32>(abbrev_offset));
   auto &relocations = out.info.relocations;
@@ -118,6 +127,8 @@ void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string
   relocations.push_back({unit.value({.number = macro_unit}), out.macro.index, macro_unit, out.offset_relocation});
   detail::describe_unit(out, unit, name);
   for (const auto &symbol : symbols) detail::write_symbol_entry(out, unit, symbol);
+  // Write only the name, since DW_FORM_flag_present encodes no value.
+  for (const auto declaration : declarations) unit.child(detail::unit_abbreviations[5]).value({.string = declaration});
 }
 
 // Write a listing's compile unit. Unlike the source's unit, it has no DW_AT_ranges or DW_AT_macros.
@@ -137,7 +148,8 @@ void write_listing_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::strin
 template <typename Address>
 std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                       const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                      const IRMemoryAddressTable<Address> &addrs, bits::span<const Listing> listings,
+                      const IRMemoryAddressTable<Address> &addrs, const pepp::core::symbol::LeafTable &table,
+                      bits::span<const Listing> listings,
                       const DebugLineFiles &files = {},
                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {}) {
   const auto name_or = [](const std::optional<std::string> &name, const char *fallback) -> std::string_view {
@@ -154,7 +166,8 @@ std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &el
     const auto macro_unit = write_macro_unit(out, lines.source, macros);
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
     const auto symbols = detail::defined_symbols(prog);
-    write_source_unit(out, abbrev_offset, source_name, lines.source, range_list, macro_unit, symbols);
+    const auto declarations = detail::undefined_symbols(table);
+    write_source_unit(out, abbrev_offset, source_name, lines.source, range_list, macro_unit, symbols, declarations);
     for (size_t it = 0; it < listings.size(); ++it)
       write_listing_unit(out, abbrev_offset, listings[it].file, lines.listings.at(it));
     out.relocate();
