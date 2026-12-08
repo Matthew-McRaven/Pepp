@@ -3,54 +3,53 @@
 #include <QGuiApplication>
 #include <QItemSelection>
 #include <QItemSelectionModel>
-#include "elfio/elfio.hpp"
+#include <QSet>
+#include "core/driver/executable.hpp"
+#include "core/formats/dwarf/symbols.hpp"
 
 StaticSymbolModel::StaticSymbolModel(QObject *parent) : QAbstractTableModel(parent) {}
 
-pepp::core::symbol::Binding bindingFromElf(unsigned char bind) {
+// Must match the scopeFilter values in Pep10ASMB.qml.
+static const QString os_scope = QStringLiteral("os"), user_scope = QStringLiteral("user");
+
+void StaticSymbolModel::setFromDebugInfo(pepp::tc::ExecutableResult *os, pepp::tc::ExecutableResult *user) {
   using enum pepp::core::symbol::Binding;
-  switch (bind) {
-  case ELFIO::STB_GLOBAL: return Global;
-  case ELFIO::STB_WEAK: return Weak;
-  default: return Local;
-  }
-}
-
-void StaticSymbolModel::setFromElf(ELFIO::elfio *elf) {
-  std::string name;
-  ELFIO::Elf64_Addr value;
-  ELFIO::Elf_Xword size;
-  unsigned char bind, type, other;
-  ELFIO::Elf_Half section_index;
-
   beginResetModel();
+
   _entries.clear();
-  for (const auto &section : elf->sections) {
-    if (section->get_type() != ELFIO::SHT_SYMTAB) continue;
-    ELFIO::symbol_section_accessor sym_access(*elf, section.get());
-    for (ELFIO::Elf_Xword index = 1; index < sym_access.get_symbols_num(); index++) {
-      sym_access.get_symbol(index, name, value, size, bind, type, section_index, other);
-      Entry e;
-      e.name = QString::fromStdString(name);
-      e.value = value;
-      e.binding = bindingFromElf(bind);
-      e.scope = QString::fromStdString(section->get_name());
-      // A file produced by the new assembler only contains one .symtab. Determine the scope base on the name of the
-      // defining section. SHN_ABS symbols are shown in all scopes.
-      if (section->get_name() == ".symtab") {
-        e.scope.clear();
-        if (section_index != ELFIO::SHN_UNDEF && section_index < ELFIO::SHN_LORESERVE &&
-            section_index < elf->sections.size()) {
-          const auto owner = QString::fromStdString(elf->sections[section_index]->get_name());
-          if (const auto dot = owner.indexOf('.'); dot > 0) e.scope = owner.left(dot) + ".symtab";
+  _longest = 0;
+  QSet<QString> used;
+  for (const auto &[program, scope] : {std::pair{os, os_scope}, std::pair{user, user_scope}}) {
+    if (program == nullptr) continue;
+    const auto f = [&](const auto &file) {
+      const auto units = pepp::bts::read_symbols(*file);
+      if (!units) return;
+      for (const auto &unit : *units) {
+        for (const auto &symbol : unit.symbols) {
+          Entry e{.binding = symbol.external ? Global : Local,
+                  .value = symbol.value,
+                  .name = QString::fromUtf8(symbol.name.data(), symbol.name.size()),
+                  .scope = scope};
+          _longest = std::max(_longest, e.name.length());
+          _entries.append(e);
+        }
+        if (scope == user_scope) {
+          for (const auto declaration : unit.declarations)
+            used.insert(QString::fromUtf8(declaration.data(), declaration.size()));
         }
       }
-      //  Find longest key
-      _longest = std::max(_longest, e.name.length());
-      _entries.append(e);
-    }
+    };
+    // Take names by copy to avoid dangling pointers into debug info.
+    std::visit(f, program->open());
   }
-  //  Sort list, case insensitive
+
+  for (qsizetype index = 0, end = _entries.size(); index < end; ++index) {
+    const auto &entry = _entries[index];
+    if (entry.scope != os_scope || entry.binding != Global || !used.contains(entry.name)) continue;
+    auto copy = entry;
+    copy.scope = user_scope;
+    _entries.append(copy);
+  }
   std::sort(_entries.begin(), _entries.end(), [&](const Entry &s1, const Entry &s2) {
     return QString::compare(s1.name, s2.name, Qt::CaseInsensitive) < 0;
   });
@@ -146,10 +145,7 @@ bool StaticSymbolFilterModel::filterAcceptsRow(int source_row, const QModelIndex
   auto sm = sourceModel();
   if (!sm) return false;
   auto index = sm->index(source_row, 0, source_parent);
-  auto binding = sm->data(index, StaticSymbolModel::SymbolBindingRole).value<pepp::core::symbol::Binding>();
-  if (binding == pepp::core::symbol::Binding::Global) return true;
-  auto scope = sm->data(index, StaticSymbolModel::ScopeRole).toString();
-  return scope == _scopeFilter || scope.isEmpty() || _scopeFilter.isEmpty();
+  return _scopeFilter.isEmpty() || sm->data(index, StaticSymbolModel::ScopeRole).toString() == _scopeFilter;
 }
 
 StaticSymbolReshapeModel::StaticSymbolReshapeModel(QObject *parent) : QAbstractProxyModel(parent) {}

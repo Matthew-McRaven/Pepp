@@ -422,7 +422,7 @@ FocusScope {
                 id: symTab
                 anchors.fill: parent
                 model: project?.staticSymbolModel ?? null
-                scopeFilter: sourceSelector.currentIndex === 0 ? "usr.symtab" : "os.symtab"
+                scopeFilter: sourceSelector.currentIndex === 0 ? "user" : "os"
             }
         }
         KDDW.DockWidget {

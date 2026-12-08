@@ -5,8 +5,8 @@
 #include <QtQmlIntegration>
 #include "core/compile/symbol/types.hpp"
 
-namespace ELFIO {
-class elfio;
+namespace pepp::tc {
+struct ExecutableResult;
 }
 class QItemSelectionModel;
 class StaticSymbolModel : public QAbstractTableModel {
@@ -19,7 +19,8 @@ class StaticSymbolModel : public QAbstractTableModel {
     pepp::core::symbol::Binding binding = pepp::core::symbol::Binding::Local;
     uint64_t value;
     QString name;
-    QString scope; // Which symbol table did it come from
+    // The view listing the symbol, either "os" or "user".
+    QString scope;
   };
   QList<Entry> _entries;
   qsizetype _longest{0};
@@ -37,7 +38,8 @@ public:
   Q_ENUM(RoleNames)
 
   explicit StaticSymbolModel(QObject *parent = nullptr);
-  void setFromElf(ELFIO::elfio *elf);
+  // List all symbol definitions and declarations for each program's CUs. Either program may be nullptr.
+  void setFromDebugInfo(pepp::tc::ExecutableResult *os, pepp::tc::ExecutableResult *user);
   void clearData();
   // QAbstractItemModel interface
   int rowCount(const QModelIndex &parent) const override;
