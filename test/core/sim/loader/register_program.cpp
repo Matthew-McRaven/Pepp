@@ -23,6 +23,7 @@
 #include "core/sim/api/loadable.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/loader.hpp"
+#include "core/sim/memory/io/state.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/clocktree.hpp"
 #include "core/sim/system.hpp"
@@ -48,6 +49,9 @@ auto make_cpu(PepISA3CPU::ISA isa = PepISA3CPU::ISA::Pep10) {
   pepp::IdealClock::Configuration clk_cfg{
       Device::Configuration{.basename = "clk", .compatible = pepp::IdealClock::compatible}, 1000};
   system->make_device<pepp::IdealClock>(clk_cfg);
+  // Pep/9 STOP writes pwrOff, while Pep/10 ignores this register.
+  system->make_device<StateRegister>(StateRegister::Configuration{
+      {.basename = "pwrOff", .compatible = StateRegister::compatible}, 0, AddressSpan(0, 0)});
   auto *cpu = system->make_device<PepISA3CPU>(cpu_cfg, system.get());
   system->initialize();
   return std::make_tuple(std::move(system), mem, cpu);

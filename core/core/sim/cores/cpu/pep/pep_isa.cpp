@@ -10,7 +10,6 @@
 #include "core/sim/cores/cpu/pep/pep_isa_instructions.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/loader.hpp"
-#include "core/sim/memory/io/state.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
 #include "core/sim/systemparser.hpp"
@@ -100,23 +99,14 @@ PepISA3CPU::PepISA3CPU(Configuration cfg, System *sys) : _config(cfg) {
   };
   sys->make_deferred(DeferredDevice{.parent = _config.id, .ctor = make_csrs});
   // Pep/9 and Pep/8 need a direct connection to pwrOff to implement the STOP instruction.
-  // Search for an existing pwrOff device to allow multiple CPUs to co-exist. Otherwise, create one.
+  // Must find exactly one pwrOff built by the system, so that STOP writes the register watched by the clock.
   if (_config.isa != ISA::Pep10) {
     auto make_pwroff = [](System *sys, Device::ID parent) {
       auto self = dynamic_cast<PepISA3CPU *>(sys->find_by_id(parent));
       const auto existing = sys->find_all("pwrOff");
-      if (existing.size() > 1) throw std::logic_error("PepISA3CPU: more than one pwrOff device");
-      else if (existing.size() == 1) {
-        self->_pwroff = existing.front()->capability<Target>();
-        if (!self->_pwroff) throw std::logic_error("PepISA3CPU: pwrOff is not a memory target");
-      } else { // Create the system's first pwrOff
-        StateRegister::Configuration cfg;
-        cfg.basename = "pwrOff";
-        cfg.compatible = StateRegister::compatible;
-        cfg.skip_serialize = true;
-        cfg.span = AddressSpan(0, 0);
-        self->_pwroff = sys->make_device<StateRegister>(parent, cfg);
-      }
+      if (existing.size() != 1) throw std::logic_error("PepISA3CPU: STOP needs exactly one pwrOff device");
+      self->_pwroff = existing.front()->capability<Target>();
+      if (!self->_pwroff) throw std::logic_error("PepISA3CPU: pwrOff is not a memory target");
     };
     sys->make_deferred(DeferredDevice{.parent = _config.id, .ctor = make_pwroff});
   }

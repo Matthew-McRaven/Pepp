@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <catch.hpp>
 #include <memory>
+#include <stdexcept>
 #include <tuple>
 #include "core/arch/pepx/isa/pep9.hpp"
 #include "core/sim/clocktree.hpp"
@@ -25,14 +26,13 @@
 #include "core/sim/system.hpp"
 
 namespace {
-// Build a Pep/9 system with pwrOff at top level (shared) or under the CPU.
-auto make_system(bool shared) {
+auto make_system(bool has_pwroff) {
   auto sys = std::make_unique<System>(System::Configuration{{.basename = "/", .compatible = System::compatible}});
 
   auto *mem = sys->make_device<Dense>(
       Dense::Configuration{{.basename = "memory", .compatible = Dense::compatible}, 0x00, AddressSpan(0x0000, 0xFFFF)});
 
-  if (shared)
+  if (has_pwroff)
     sys->make_device<StateRegister>(StateRegister::Configuration{
         {.basename = "pwrOff", .compatible = StateRegister::compatible}, 0, AddressSpan(0, 0)});
 
@@ -50,17 +50,16 @@ auto make_system(bool shared) {
 } // namespace
 
 TEST_CASE("Pep/9 executing STOP affects pwrOff", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
+  CHECK_THROWS_AS(make_system(false), std::logic_error);
+
   const auto stop = std::ranges::find(pep::pep9::instructions, "STOP", &pep::InstructionDefinition::mnemonic);
   REQUIRE(stop != pep::pep9::instructions.end());
-  for (const bool shared : {false, true}) {
-    INFO("shared pwrOff: " << shared);
-    auto [sys, mem, cpu] = make_system(shared);
-    const auto pwroff = sys->find_all("pwrOff");
-    REQUIRE(pwroff.size() == 1);
-    CHECK(cpu->pwroff() == pwroff.front()->capability<Target>());
+  auto [sys, mem, cpu] = make_system(true);
+  const auto pwroff = sys->find_all("pwrOff");
+  REQUIRE(pwroff.size() == 1);
+  CHECK(cpu->pwroff() == pwroff.front()->capability<Target>());
 
-    mem->write<u8>(0, stop->base, Operation{Operation::Type::Standard, Operation::Kind::data});
-    cpu->clock_tick(PulseIndex{0}, 0);
-    CHECK(dynamic_cast<StateRegister *>(pwroff.front())->changed());
-  }
+  mem->write<u8>(0, stop->base, Operation{Operation::Type::Standard, Operation::Kind::data});
+  cpu->clock_tick(PulseIndex{0}, 0);
+  CHECK(dynamic_cast<StateRegister *>(pwroff.front())->changed());
 }
