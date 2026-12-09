@@ -19,7 +19,7 @@
 #include <QStringListModel>
 #include <qabstractitemmodel.h>
 #include "aproject.hpp"
-#include "core/langs/ucode/ir_variant.hpp"
+#include "core/langs/ucode/pep_ir.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "cpu/ma2/dataflow.hpp"
 #include "cpu/registermodel.hpp"
@@ -427,23 +427,21 @@ protected:
   void updatePC();
   QSharedPointer<pepp::debug::Debugger> _dbg{};
   QList<QPair<int, QString>> _errors = {};
-  pepp::MicrocodeChoice _microcode = std::monostate{};
-  pepp::MicrocodeLineChoice _activeLine = std::monostate{};
-  pepp::TestChoice _testsPre = std::monostate{}, _testsPost = std::monostate{};
+  std::vector<pep::uarch::ControlWord> _microcode = {};
+  pep::uarch::ControlWord _activeLine = {};
+  std::vector<pep::ucode::Test> _testsPre = {}, _testsPost = {};
   pepp::Line2Address _line2addr;
   // TODO: at some point this type info needs to be extracted from the assembler + loader.
   pepp::debug::types::TypeInfo _typeInfo;
   QMap<QString, std::function<QVariant()>> _paint_key;
   pepp::ConnectionsHolder _holder;
   void load_common_vars();
-  void load_onebyte_vars();
-  void load_twobyte_vars();
+  void load_datapath_vars();
   // Dispatch between the handlers for each of the languages.
   // If override_source_text is true, _microcodeText will be updated on successful assembly.
   bool _microassemble(bool override_source_text);
   bool _microassemble8(bool override_source_text);
-  bool _microassemble9_10_1(bool override_source_text);
-  bool _microassemble9_10_2(bool override_source_text);
+  bool _microassemble9_10(bool override_source_text);
   void _clearCPU();
   void _clearMemory();
   // Update the number of tests rows and set the test names.

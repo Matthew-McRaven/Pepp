@@ -14,7 +14,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "microasm.hpp"
-#include "core/arch/pep/uarch/pep.hpp"
+#include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
 
@@ -26,9 +26,6 @@ void MicroAsmTask::setErrName(std::string fname) { errOut = fname; }
 void MicroAsmTask::setOutCPUName(std::string fname) { pepcpuOut = fname; }
 
 void MicroAsmTask::run() {
-  using uarch1 = pepp::tc::arch::Pep9ByteBus;
-  using uarch2 = pepp::tc::arch::Pep9WordBus;
-  using regs = pepp::tc::arch::Pep9Registers;
   QString source;
   {
     QFile sIn(QString::fromStdString(this->in)); // auto-closes
@@ -41,23 +38,18 @@ void MicroAsmTask::run() {
     sIn.close();
   }
 
-  pepp::tc::parse::Errors errors;
-  std::vector<std::string> formatted;
-  if (busWidth == 1) {
-    auto result = pepp::tc::parse::MicroParser<uarch1, regs>(source.toStdString()).parse();
-    if (!result.errors.empty()) errors = result.errors;
-    else
-      for (const auto &line : result.program) formatted.emplace_back(pepp::tc::ir::format<uarch1, regs>(line));
-  } else if (busWidth == 2) {
-    auto result = pepp::tc::parse::MicroParser<uarch2, regs>(source.toStdString()).parse();
-    if (!result.errors.empty()) errors = result.errors;
-    else
-      for (const auto &line : result.program) formatted.emplace_back(pepp::tc::ir::format<uarch2, regs>(line));
-
-  } else {
+  const pep::uarch::Description *datapath = nullptr;
+  if (busWidth == 1) datapath = &pep::pep9::one_byte_datapath;
+  else if (busWidth == 2) datapath = &pep::pep9::two_byte_datapath;
+  else {
     std::cerr << "Invalid bus width :" << busWidth << std::endl;
     return emit finished(4);
   }
+  const auto result = pep::ucode::parse(source.toStdString(), *datapath);
+  const auto &errors = result.errors;
+  std::vector<std::string> formatted;
+  if (errors.empty())
+    for (const auto &line : result.lines) formatted.emplace_back(pep::ucode::format(line, *datapath));
 
   if (!errors.empty()) {
     std::cerr << "Assembly failed, check error log" << std::endl;

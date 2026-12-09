@@ -21,9 +21,9 @@
 #include "ScintillaEditBase/PlatQt.h"
 #include "core/arch/pep/isa/pep10.hpp"
 #include "core/arch/pep/isa/pep9.hpp"
-#include "core/arch/pep/uarch/pep.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
+#include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/ranges.h"
 #include "settings/palette.hpp"
@@ -166,7 +166,7 @@ std::string pep10_mnemonics() {
 
 std::string pep9_1_byte_signals() {
   std::string ret;
-  for (const auto &it : pepp::tc::arch::Pep9ByteBus::string_to_signal()) ret += it.first + " ";
+  for (const auto &def : pep::pep9::one_byte_datapath.controls) ret += std::string(def.name) + " ";
 
   bits::to_lower_inplace(ret);
   return ret;
@@ -174,7 +174,7 @@ std::string pep9_1_byte_signals() {
 
 std::string pep9_2_byte_signals() {
   std::string ret;
-  for (const auto &it : pepp::tc::arch::Pep9WordBus::string_to_signal()) ret += it.first + " ";
+  for (const auto &def : pep::pep9::two_byte_datapath.controls) ret += std::string(def.name) + " ";
 
   bits::to_lower_inplace(ret);
   return ret;
@@ -182,7 +182,7 @@ std::string pep9_2_byte_signals() {
 
 std::string pep9_regs() {
   std::string ret;
-  for (const auto &it : pepp::tc::arch::Pep9Registers::string_to_namedregister()) ret += it.first + " ";
+  for (const auto &reg : pep::pep9::bank_registers) ret += std::string(reg.name) + " ";
 
   bits::to_lower_inplace(ret);
   return ret;
@@ -190,7 +190,7 @@ std::string pep9_regs() {
 
 std::string pep9_csrs() {
   std::string ret;
-  for (const auto &it : pepp::tc::arch::Pep9Registers::string_to_csr()) ret += it.first + " ";
+  for (const auto &bit : pep::uarch::status_bits_with_s) ret += std::string(bit) + " ";
 
   bits::to_lower_inplace(ret);
   return ret;

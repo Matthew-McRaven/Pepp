@@ -17,7 +17,6 @@
 #include <QQmlEngine>
 #include <elfio/elfio.hpp>
 #include "core/arch/pep/isa/pep10.hpp"
-#include "core/arch/pep/uarch/pep.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
 #include "core/math/bitmanip/enums.hpp"
@@ -1244,11 +1243,7 @@ Pep_MA::Pep_MA(project::Environment env, QObject *parent)
   bindToSystem();
   connect(this, &Pep_MA::deferredExecution, this, &Pep_MA::onDeferredExecution, Qt::QueuedConnection);
   _testResults = new PostModel(this);
-  if (std::holds_alternative<pepp::OneByteMC9Line>(_activeLine)) {
-    pepp::connections_for(_holder.c, std::get<pepp::OneByteMC9Line>(_activeLine), 0);
-  } else if (std::holds_alternative<pepp::TwoByteMC9Line>(_activeLine)) {
-    pepp::connections_for(_holder.c, std::get<pepp::TwoByteMC9Line>(_activeLine), 0);
-  }
+  pepp::connections_for(_holder.c, _system->cpu()->datapath(), _activeLine, 0);
 }
 
 project::Environment Pep_MA::env() const { return _env; }
@@ -1310,14 +1305,12 @@ void Pep_MA::setMicrocodeText(const QString &microcodeText) {
 }
 
 Microcode *Pep_MA::microcode() const {
-  if (_microcode.index() == 0) return nullptr;
-  auto ret = new Microcode(_microcode, _line2addr);
+  auto ret = new Microcode(_system->cpu()->datapath(), _microcode, _line2addr);
   QQmlEngine::setObjectOwnership(ret, QQmlEngine::JavaScriptOwnership);
   return ret;
 }
 
 pepp::LineNumbers *Pep_MA::line2addr() const {
-  if (_microcode.index() == 0) return nullptr;
   auto ret = new pepp::LineNumbers(_line2addr);
   QQmlEngine::setObjectOwnership(ret, QQmlEngine::JavaScriptOwnership);
   return ret;
@@ -1500,62 +1493,27 @@ void Pep_MA::onEditorAction(int line, Action action) {
 }
 
 void Pep_MA::onCopyToMicrocode() {
-  if (std::holds_alternative<pepp::OneByteMC9Line>(_activeLine)) {
-    const auto &line = std::get<pepp::OneByteMC9Line>(_activeLine);
-    const auto as_string = QString::fromStdString(line.toString()).trimmed();
-    if (as_string.isEmpty()) return;
-    else if (!_microcodeText.isEmpty()) _microcodeText.append("\n" + as_string);
-    else _microcodeText = as_string;
-    emit markDirty();
-    emit microcodeTextChanged();
-  } else if (std::holds_alternative<pepp::TwoByteMC9Line>(_activeLine)) {
-    const auto &line = std::get<pepp::TwoByteMC9Line>(_activeLine);
-    const auto as_string = QString::fromStdString(line.toString()).trimmed();
-    if (as_string.isEmpty()) return;
-    else if (!_microcodeText.isEmpty()) _microcodeText.append("\n" + as_string);
-    else _microcodeText = as_string;
-    emit markDirty();
-    emit microcodeTextChanged();
-  }
+  const auto as_string = QString::fromStdString(pep::ucode::format(_activeLine)).trimmed();
+  if (as_string.isEmpty()) return;
+  else if (!_microcodeText.isEmpty()) _microcodeText.append("\n" + as_string);
+  else _microcodeText = as_string;
+  emit markDirty();
+  emit microcodeTextChanged();
 }
 
 void Pep_MA::onClock() {
   auto from = _tb->cend();
   const auto memory_cycle = _system->cpu()->memoryCycle();
-  if (std::holds_alternative<pepp::OneByteMC9Line>(_activeLine)) {
-    const auto &line = std::get<pepp::OneByteMC9Line>(_activeLine);
-    auto cpu = dynamic_cast<targets::pep9::mc2 ::CPUByteBus *>(_system->cpu());
-    if (!cpu) {
-      qWarning() << "failed to cast 1-byte cpu";
-      return;
-    }
-    cpu->step(line.code);
-    _activeLine = pepp::OneByteMC9Line{};
-    pepp::connections_for(_holder.c, std::get<pepp::OneByteMC9Line>(_activeLine), memory_cycle);
-
-  } else if (std::holds_alternative<pepp::TwoByteMC9Line>(_activeLine)) {
-    const auto &line = std::get<pepp::TwoByteMC9Line>(_activeLine);
-    auto cpu = dynamic_cast<targets::pep9::mc2 ::CPUWordBus *>(_system->cpu());
-    if (!cpu) {
-      qWarning() << "failed to cast 2-byte cpu";
-      return;
-    }
-    cpu->step(line.code);
-    _activeLine = pepp::TwoByteMC9Line{};
-    pepp::connections_for(_holder.c, std::get<pepp::TwoByteMC9Line>(_activeLine), memory_cycle);
-  }
+  _system->cpu()->step(_activeLine);
+  _activeLine = {};
+  pepp::connections_for(_holder.c, _system->cpu()->datapath(), _activeLine, memory_cycle);
   updateGUI(from);
 }
 
 void Pep_MA::onResetActiveLine() {
   const auto memory_cycle = _system->cpu()->memoryCycle();
-  if (std::holds_alternative<pepp::OneByteMC9Line>(_activeLine)) {
-    _activeLine = pepp::OneByteMC9Line{};
-    pepp::connections_for(_holder.c, std::get<pepp::OneByteMC9Line>(_activeLine), memory_cycle);
-  } else if (std::holds_alternative<pepp::TwoByteMC9Line>(_activeLine)) {
-    _activeLine = pepp::TwoByteMC9Line{};
-    pepp::connections_for(_holder.c, std::get<pepp::TwoByteMC9Line>(_activeLine), memory_cycle);
-  }
+  _activeLine = {};
+  pepp::connections_for(_holder.c, _system->cpu()->datapath(), _activeLine, memory_cycle);
   emit updateGUI(_tb->cend());
 }
 
@@ -1569,8 +1527,7 @@ void Pep_MA::bindToSystem() {
   case PEP10: break;
   default: throw std::logic_error("Unimplemented");
   }
-  if (any(_env.features & pepp::Features::TwoByte)) load_twobyte_vars();
-  else load_onebyte_vars();
+  load_datapath_vars();
 
   using TMAS = sim::trace2::TranslatingModifiedAddressSink<quint16>;
   auto sink = QSharedPointer<TMAS>::create(_system->pathManager(), _system->bus());
@@ -1582,7 +1539,6 @@ void Pep_MA::bindToSystem() {
 }
 
 void Pep_MA::prepareSim() {
-  if (_microcode.index() == 0) return;
   _system->init();
   _clearCPU();
   _clearMemory();
@@ -1590,7 +1546,7 @@ void Pep_MA::prepareSim() {
   _tb->clear();
   _system->cpu()->trace(true);
   _system->bus()->trace(true);
-  if (_testsPre.index() != 0) {
+  if (_errors.empty()) {
     // Must emit frame start/end else iterators will not work as expected.
     _tb->emitFrameStart();
     _system->cpu()->applyPreconditions(_testsPre);
@@ -1605,26 +1561,8 @@ void Pep_MA::prepareGUIUpdate(sim::api2::trace::FrameIterator from) {
   auto passedTests = updatePostTestValues();
   const auto memory_cycle = _system->cpu()->memoryCycle();
   const auto upc = _system->cpu()->microPC();
-  // If holding 1-byte microcode
-  if (std::holds_alternative<pepp::OneByteMC9>(this->_microcode)) {
-    const auto &microcode = std::get<pepp::OneByteMC9>(this->_microcode);
-    if (upc < microcode.size()) {
-      pepp::connections_for(_holder.c, microcode[upc], memory_cycle);
-      _activeLine = microcode[upc];
-    } else {
-      _activeLine = pepp::OneByteMC9Line{};
-      pepp::connections_for(_holder.c, std::get<pepp::OneByteMC9Line>(_activeLine), memory_cycle);
-    }
-  } else if (std::holds_alternative<pepp::TwoByteMC9>(this->_microcode)) {
-    const auto &microcode = std::get<pepp::TwoByteMC9>(this->_microcode);
-    if (upc < microcode.size()) {
-      pepp::connections_for(_holder.c, microcode[upc], memory_cycle);
-      _activeLine = microcode[upc];
-    } else {
-      _activeLine = pepp::TwoByteMC9Line{};
-      pepp::connections_for(_holder.c, std::get<pepp::TwoByteMC9Line>(_activeLine), memory_cycle);
-    }
-  }
+  _activeLine = upc < _microcode.size() ? _microcode[upc] : pep::uarch::ControlWord{};
+  pepp::connections_for(_holder.c, _system->cpu()->datapath(), _activeLine, memory_cycle);
   emit updateGUI(from);
   using Status = targets::pep9::mc2::BaseCPU::Status;
   // Must be after updateGUI, else highlightFailed will always be false.
@@ -1688,69 +1626,37 @@ void Pep_MA::load_common_vars() {
     _paint_key[name] = fn;
   }
   // CSRs
-  for (const auto &[reg, name] : pepp::tc::arch::Pep9Registers::csr_to_string()) {
-    _paint_key["csr_" + QString::fromStdString(name).toLower()] = [this, reg]() {
+  const auto &status_bits = _system->cpu()->datapath().status_bits;
+  for (u8 bit = 0; bit < status_bits.size(); bit++) {
+    const auto name = QString::fromUtf8(status_bits[bit].data(), status_bits[bit].size()).toLower();
+    _paint_key["csr_" + name] = [this, bit]() {
       quint8 ret = 0;
-      _system->cpu()->csrs()->read((int)reg, {&ret, 1}, gs);
+      _system->cpu()->csrs()->read(bit, {&ret, 1}, gs);
       return QString::number((bool)ret, 16).toUpper();
     };
   }
 }
 
-void Pep_MA::load_onebyte_vars() {
-  // Iterate over 1-byte control signals
-  for (const auto &[signal, name] : pepp::tc::arch::Pep9ByteBus::signal_to_string()) {
-    _paint_key[QString::fromStdString(name).toLower()] = [this, signal]() {
-      if (!std::holds_alternative<pepp::OneByteMC9Line>(this->_activeLine)) return QVariant{};
-      const auto &line = std::get<pepp::OneByteMC9Line>(this->_activeLine);
-      if (!line.enabled(signal)) return QVariant{};
-      else return QVariant{line.get(signal)};
+void Pep_MA::load_datapath_vars() {
+  const auto &datapath = _system->cpu()->datapath();
+  for (const auto &def : datapath.controls) {
+    _paint_key[QString::fromUtf8(def.name.data(), def.name.size()).toLower()] = [this, signal = def.signal]() {
+      if (!_activeLine.is_enabled(signal)) return QVariant{};
+      else return QVariant{_activeLine.get(signal)};
     };
   }
-  for (const auto &[reg, name] : pepp::tc::arch::Pep9ByteBus::hiddenregister_to_string()) {
-    _paint_key[QString::fromStdString(name).toLower()] = [this, reg]() {
+  for (const auto &reg : datapath.hidden) {
+    _paint_key[QString::fromUtf8(reg.name.data(), reg.name.size()).toLower()] = [this, offset = reg.offset]() {
       quint8 ret = 0;
-      _system->cpu()->hiddenRegs()->read((int)reg, {&ret, 1}, gs);
+      _system->cpu()->hiddenRegs()->read(offset, {&ret, 1}, gs);
       return QString::number(ret, 16).toUpper().rightJustified(2, '0');
     };
   }
   _paint_key["fn_alu"] = [this]() {
-    const auto signal = pepp::tc::arch::Pep9ByteBus::Signals::ALU;
-    if (!std::holds_alternative<pepp::OneByteMC9Line>(this->_activeLine)) return QVariant{};
-    const auto &line = std::get<pepp::OneByteMC9Line>(this->_activeLine);
-    if (!line.enabled(signal)) return QVariant{};
-    auto v = line.get(signal);
-    return QVariant{text_from_alu_sel(v)};
+    if (!_activeLine.is_enabled(pep::uarch::Signal::ALU)) return QVariant{};
+    return QVariant{text_from_alu_sel(_activeLine.get(pep::uarch::Signal::ALU))};
   };
-  _activeLine = pepp::OneByteMC9Line{};
-}
-
-void Pep_MA::load_twobyte_vars() {
-  // Iterate over 2-byte control signals
-  for (const auto &[signal, name] : pepp::tc::arch::Pep9WordBus::signal_to_string()) {
-    _paint_key[QString::fromStdString(name).toLower()] = [this, signal]() {
-      if (!std::holds_alternative<pepp::TwoByteMC9Line>(this->_activeLine)) return QVariant{};
-      const auto &line = std::get<pepp::TwoByteMC9Line>(this->_activeLine);
-      if (!line.enabled(signal)) return QVariant{};
-      else return QVariant{line.get(signal)};
-    };
-  }
-  for (const auto &[reg, name] : pepp::tc::arch::Pep9WordBus::hiddenregister_to_string()) {
-    _paint_key[QString::fromStdString(name).toLower()] = [this, reg]() {
-      quint8 ret = 0;
-      _system->cpu()->hiddenRegs()->read((int)reg, {&ret, 1}, gs);
-      return QString::number(ret, 16).toUpper().rightJustified(2, '0');
-    };
-  }
-  _paint_key["fn_alu"] = [this]() {
-    const auto signal = pepp::tc::arch::Pep9WordBus::Signals::ALU;
-    if (!std::holds_alternative<pepp::TwoByteMC9Line>(this->_activeLine)) return QVariant{};
-    const auto &line = std::get<pepp::TwoByteMC9Line>(this->_activeLine);
-    if (!line.enabled(signal)) return QVariant{};
-    auto v = line.get(signal);
-    return QVariant{text_from_alu_sel(v)};
-  };
-  _activeLine = pepp::TwoByteMC9Line{};
+  _activeLine = {};
 }
 
 bool Pep_MA::_microassemble(bool override_source_text) {
@@ -1760,60 +1666,29 @@ bool Pep_MA::_microassemble(bool override_source_text) {
   case PEP8: return _microassemble8(override_source_text);
   case PEP9: [[fallthrough]];
   case PEP10:
-    if (any(_env.features & pepp::Features::TwoByte)) return _microassemble9_10_2(override_source_text);
-    else return _microassemble9_10_1(override_source_text);
+    return _microassemble9_10(override_source_text);
   default: return false;
   }
 }
 
 bool Pep_MA::_microassemble8(bool override_source_text) { return false; }
 
-bool Pep_MA::_microassemble9_10_1(bool override_source_text) {
-  using regs = pepp::tc::arch::Pep9Registers;
-  auto text = _microcodeText.toStdString();
-  auto parsed = pepp::tc::parse::MicroParser<pepp::tc::arch::Pep9ByteBus, regs>(std::move(text)).parse();
+bool Pep_MA::_microassemble9_10(bool override_source_text) {
+  const auto &datapath = _system->cpu()->datapath();
+  const auto parsed = pep::ucode::parse(_microcodeText.toStdString(), datapath);
   _errors.clear();
   _errors.reserve(parsed.errors.size());
-  for (const auto &[line, msg] : parsed.errors) _errors.push_back({line, QString::fromStdString(msg)});
-  _microcode = pepp::tc::parse::microcodeEnableFor<pepp::tc::arch::Pep9ByteBus, regs>(parsed);
+  for (const auto &[line, msg] : parsed.errors)
+    _errors.push_back({static_cast<int>(line), QString::fromStdString(msg)});
+  _microcode = pep::ucode::microcode(parsed);
   if (_errors.empty()) {
-    if (override_source_text) {
-      auto source = pepp::tc::ir::format(parsed);
-      setMicrocodeText(QString::fromStdString(source));
-    }
+    if (override_source_text) setMicrocodeText(QString::fromStdString(pep::ucode::format(parsed, datapath)));
     _system->cpu()->setMicrocode(_microcode);
-    auto tests = pepp::tc::parse::tests<pepp::tc::arch::Pep9ByteBus, regs>(parsed);
-    _testsPre = tests.pre, _testsPost = tests.post;
-    _line2addr = pepp::tc::parse::addressesForProgram<pepp::tc::arch::Pep9ByteBus, regs>(parsed);
+    auto tests = pep::ucode::collect_tests(parsed);
+    _testsPre = std::move(tests.pre), _testsPost = std::move(tests.post);
+    _line2addr = pep::ucode::addresses(parsed);
   } else {
-    _testsPre = _testsPost = std::monostate{};
-    _line2addr = {};
-  }
-  reloadPostTests();
-  emit errorsChanged();
-  emit microcodeChanged();
-  return true;
-}
-
-bool Pep_MA::_microassemble9_10_2(bool override_source_text) {
-  using regs = pepp::tc::arch::Pep9Registers;
-  auto text = _microcodeText.toStdString();
-  auto parsed = pepp::tc::parse::MicroParser<pepp::tc::arch::Pep9WordBus, regs>(std::move(text)).parse();
-  _errors.clear();
-  _errors.resize(parsed.errors.size());
-  for (const auto &[line, msg] : parsed.errors) _errors.push_back({line, QString::fromStdString(msg)});
-  _microcode = pepp::tc::parse::microcodeEnableFor<pepp::tc::arch::Pep9WordBus, regs>(parsed);
-  if (_errors.empty()) {
-    if (override_source_text) {
-      auto source = pepp::tc::ir::format(parsed);
-      setMicrocodeText(QString::fromStdString(source));
-    }
-    _system->cpu()->setMicrocode(_microcode);
-    auto tests = pepp::tc::parse::tests<pepp::tc::arch::Pep9WordBus, regs>(parsed);
-    _testsPre = tests.pre, _testsPost = tests.post;
-    _line2addr = pepp::tc::parse::addressesForProgram<pepp::tc::arch::Pep9WordBus, regs>(parsed);
-  } else {
-    _testsPre = _testsPost = std::monostate{};
+    _testsPre.clear(), _testsPost.clear();
     _line2addr = {};
   }
   reloadPostTests();
@@ -1838,28 +1713,17 @@ void Pep_MA::_clearMemory() {
   _tb->clear();
 }
 
-namespace {
-struct ReloadVisitor {
-  PostModel *model;
-  void operator()(std::monostate) { model->removeRows(0, model->rowCount({})); }
-  void operator()(const pepp::P9Tests &r) {
-    QStringList names;
-    for (const auto &test : r) {
-      auto name_str = pepp::tc::ir::to_string(test);
-      names.push_back(QString::fromStdString(name_str));
-    }
-    model->resetFromVector(names);
-  }
-};
-} // namespace
 void Pep_MA::reloadPostTests() {
-  ReloadVisitor visitor{_testResults};
-  std::visit(visitor, _testsPost);
+  QStringList names;
+  for (const auto &test : _testsPost)
+    names.push_back(QString::fromStdString(pep::ucode::format(test, _system->cpu()->datapath())));
+  if (names.isEmpty()) _testResults->removeRows(0, _testResults->rowCount({}));
+  else _testResults->resetFromVector(names);
   updatePostTestValues();
 }
 
 bool Pep_MA::updatePostTestValues() {
-  if (std::holds_alternative<std::monostate>(_testsPost)) return true;
+  if (_testsPost.empty()) return true;
   auto values = _system->cpu()->testPostconditions(_testsPost);
   _testResults->updateValuesFromVector(values);
   return std::all_of(values.cbegin(), values.cend(), [](const bool v) { return v; });
@@ -1904,30 +1768,15 @@ void Pep_MA::update_painter_key(QString name, QVariant value) {
   const auto as_lower = name.toLower();
   const int8_t value_i8 = value.toInt();
   const auto memory_cycle = _system->cpu()->memoryCycle();
-  if (std::holds_alternative<pepp::OneByteMC9Line>(this->_activeLine)) {
-    using Signals = pepp::tc::arch::Pep9ByteBus::Signals;
-    auto &line = std::get<pepp::OneByteMC9Line>(this->_activeLine);
-    const auto _signals = pepp::tc::arch::Pep9ByteBus::string_to_signal();
-    if (auto it = _signals.find(as_lower.toStdString()); it != _signals.end()) {
-      if (value_i8 >= 0) line.set(it->second, value_i8);
-      else line.clear(it->second);
-      // Enforce mutual exclusion between MemRead and MemWrite.
-      if (it->second == Signals::MemRead) line.clear(Signals::MemWrite);
-      else if (it->second == Signals::MemWrite) line.clear(Signals::MemRead);
-      pepp::connections_for(_holder.c, line, memory_cycle);
-    }
-  } else if (std::holds_alternative<pepp::TwoByteMC9Line>(this->_activeLine)) {
-    using Signals = pepp::tc::arch::Pep9WordBus::Signals;
-    auto &line = std::get<pepp::TwoByteMC9Line>(this->_activeLine);
-    const auto _signals = pepp::tc::arch::Pep9WordBus::string_to_signal();
-    if (auto it = _signals.find(as_lower.toStdString()); it != _signals.end()) {
-      if (value_i8 >= 0) line.set(it->second, value_i8);
-      else line.clear(it->second);
-      // Enforce mutual exclusion between MemRead and MemWrite.
-      if (it->second == Signals::MemRead) line.clear(Signals::MemWrite);
-      else if (it->second == Signals::MemWrite) line.clear(Signals::MemRead);
-      pepp::connections_for(_holder.c, line, memory_cycle);
-    }
-  } else return; // Early return, skip GUI update.
+  const auto &datapath = _system->cpu()->datapath();
+  if (const auto def = pep::uarch::find_signal(datapath, as_lower.toStdString()); def) {
+    using pep::uarch::Signal;
+    if (value_i8 >= 0) _activeLine.set(def->signal, value_i8);
+    else _activeLine.clear(def->signal);
+    // Enforce mutual exclusion between MemRead and MemWrite.
+    if (def->signal == Signal::MemRead) _activeLine.clear(Signal::MemWrite);
+    else if (def->signal == Signal::MemWrite) _activeLine.clear(Signal::MemRead);
+    pepp::connections_for(_holder.c, datapath, _activeLine, memory_cycle);
+  }
   emit updateGUI(_tb->cend());
 }

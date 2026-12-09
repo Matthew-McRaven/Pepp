@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025 J. Stanley Warford, Matthew McRaven
+ * Copyright (c) 2023-2026 J. Stanley Warford, Matthew McRaven
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -14,301 +14,82 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <catch/catch.hpp>
-
-#include "core/arch/pep/uarch/pep.hpp"
+#include "core/arch/pepx/uarch/pep10.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
 
-TEST_CASE("Microassemble 1-byte bus", "[scope:core][scope:core.langs][level:mc2][kind:unit][arch:*][tc2]") {
-  using uarch = pepp::tc::arch::Pep9ByteBus;
-  using uarch2c = pepp::tc::arch::Pep9WordBusControl;
-  using regs = pepp::tc::arch::Pep9Registers;
-  using Parser = pepp::tc::parse::MicroParser<uarch, regs>;
-  using Parser2c = pepp::tc::parse::MicroParser<uarch2c, regs>;
-  SECTION("Integer signals") {
-    // Play with spacing on =
-    std::string source = "A\t= 1, B = 2, MemRead,    AMux=0, ALU = 1\n";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.empty());
-    REQUIRE(result.program.size() == 1);
+namespace {
+using pep::uarch::Signal;
+using pep::ucode::Line;
+} // namespace
 
-    auto &line = result.program[0];
-    CHECK(line.controls.enables.count() == 5);
-    CHECK(line.controls.get(uarch::Signals::A) == 1);
-    CHECK(line.controls.get(uarch::Signals::B) == 2);
-    CHECK(line.controls.get(uarch::Signals::MemRead) == 1);
-    CHECK(line.controls.get(uarch::Signals::AMux) == 0);
-    CHECK(line.controls.get(uarch::Signals::ALU) == 1);
-  }
-  SECTION("Now with clocks") {
-    std::string source = "C=3;CCk";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.empty());
-    REQUIRE(result.program.size() == 1);
+TEST_CASE("Microassemble against a datapath description", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
+  const auto &one_byte = pep::pep10::one_byte_datapath;
+  const auto &two_byte = pep::pep10::two_byte_datapath;
 
-    auto &line = result.program[0];
-    CHECK(line.controls.enables.count() == 2);
-    CHECK(line.controls.get(uarch::Signals::C) == 3);
-    CHECK(line.controls.get(uarch::Signals::CCk) == 1);
+  SECTION("Formatter normalizes code lines") {
+    // The formatter normalizes spacing, case, signal order, and skipped groups.
+    const auto program =
+        pep::ucode::parse("C  =    2, a\t= 1, MemRead;sck,nCk\n//comment\n\nLoadCk\nC=31;CCk//done", one_byte);
+    CHECK(program.errors.empty());
+    REQUIRE(program.lines.size() == 5);
+    CHECK(program.lines[0].controls.get(Signal::A) == 1);
+    CHECK(program.lines[0].controls.is_enabled(Signal::MemRead));
+    CHECK_FALSE(program.lines[1].address.has_value());
+    CHECK(program.lines[4].address == 2);
+    CHECK(pep::ucode::microcode(program).size() == 3);
+    CHECK(pep::ucode::format(program, one_byte, pep::ucode::FormatStyle::Listing) ==
+          "1. MemRead, A=1, C=2; NCk, SCk\n//comment\n\n2. LoadCk\n3. C=31; CCk//done\n");
   }
 
-  SECTION("Microcoded control section") {
-    std::string source = "x:C=3;CCk;BR=7, TrueT=6, FalseT=x";
-    auto result = Parser2c(std::move(source)).parse();
-    CHECK(result.errors.empty());
-    REQUIRE(result.program.size() == 1);
-
-    auto &line = result.program[0];
-    CHECK(line.controls.enables.count() == 5);
-    CHECK(line.controls.get(uarch2c::Signals::C) == 3);
-    CHECK(line.controls.get(uarch2c::Signals::CCk) == 1);
-    CHECK(line.controls.get(uarch2c::Signals::BR) == 7);
-    CHECK(line.controls.get(uarch2c::Signals::TrueT) == 6);
-    CHECK(line.symbolDecl.has_value());
-    CHECK(result.symbols.at("x") == 0);
-  }
-  SECTION("Does not need trailing newline") {
-    std::string source = "C=3;CCk\nA=15;CCk";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.empty());
-    REQUIRE(result.program.size() == 2);
-
-    auto &line = result.program[0];
-    CHECK(line.controls.enables.count() == 2);
-    CHECK(line.controls.get(uarch::Signals::C) == 3);
-    CHECK(line.controls.get(uarch::Signals::CCk) == 1);
-
-    line = result.program[1];
-    CHECK(line.controls.enables.count() == 2);
-    CHECK(line.controls.get(uarch::Signals::A) == 15);
-    CHECK(line.controls.get(uarch::Signals::CCk) == 1);
-  }
-  SECTION("No duplicate signals") {
-    std::string source = "C=3;C=3";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("Clocks do not accept values") {
-    std::string source = "C=1;CCk=1";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("Enforce max values for signals (1 bit)") {
-    std::string source = "AMux=2";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("Enforce max values for signals (5 bits)") {
-    {
-      std::string source = "C=31";
-      auto result = Parser(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-    }
-    {
-      std::string source = "C=32";
-      auto result = Parser(std::move(source)).parse();
-      CHECK(result.errors.size() == 1);
-    }
-  }
-  SECTION("No symbol declarations") {
-    std::string source = "x:C=0";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("No symbol arguments") {
-    std::string source = "C=x";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("No trailing ;") {
-    std::string source = "C=0;CCk;";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("Needs , between signals") {
-    std::string source = "C=0 A=1";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("No unknown signals") {
-    std::string source = "cat=1";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("Signals require value") {
-    std::string source = "C=,A=5";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("Disallow undefined symbols") {
-    std::string source = "a=5;CCk;TrueT=x";
-    auto result = Parser2c(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-  }
-  SECTION("Yay formatting") {
-    {
-      std::string source = "C  =    2, A=1;sck,nCk";
-      auto result = Parser(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      auto text = pepp::tc::ir::format<uarch, regs>(line);
-      CHECK(text == "A=1, C=2; NCk, SCk");
-    }
-    {
-      std::string source = "x:C  =    2, A=1;;BR=5";
-      auto result = Parser2c(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      auto text = pepp::tc::ir::format<uarch2c, regs>(line);
-      CHECK(text == "x: A=1, C=2; BR=5");
-    }
-    {
-      std::string source = "A=1    //comments";
-      auto result = Parser(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      auto text = pepp::tc::ir::format<uarch, regs>(line);
-      CHECK(text == "A=1//comments");
-    }
-  }
-  SECTION("Allow skipping groups") {
-    {
-      std::string source = "CCk";
-      auto result = Parser(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      CHECK(line.controls.enables.count() == 1);
-      CHECK(line.controls.get(uarch::Signals::CCk) == 1);
-    }
-    {
-      std::string source = "CCk; Br=5";
-      auto result = Parser2c(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      CHECK(line.controls.enables.count() == 2);
-      CHECK(line.controls.get(uarch2c::Signals::CCk) == 1);
-      CHECK(line.controls.get(uarch2c::Signals::BR) == 5);
-    }
-    {
-      std::string source = "Br=5";
-      auto result = Parser2c(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      CHECK(line.controls.enables.count() == 1);
-      CHECK(line.controls.get(uarch2c::Signals::BR) == 5);
-    }
-  }
-  SECTION("Valid pre/post") {
-    {
-      std::string source = "UnitPost: X=5, Mem[0x1]=27";
-      auto result = Parser(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      CHECK(line.controls.enables.count() == 0);
-      CHECK(line.type == pepp::tc::ir::Line<uarch, regs>::Type::Post);
-      CHECK(line.tests.size() == 2);
-    }
-    {
-      std::string source = "UnitPre: IR=0x123456, Mem[0x1]=0xFE";
-      auto result = Parser(std::move(source)).parse();
-      CHECK(result.errors.size() == 0);
-      REQUIRE(result.program.size() == 1);
-      auto &line = result.program[0];
-      CHECK(line.controls.enables.count() == 0);
-      CHECK(line.type == pepp::tc::ir::Line<uarch, regs>::Type::Pre);
-      CHECK(line.tests.size() == 2);
-    }
-  }
-  SECTION("Extract microcode lines") {
-    std::string source = "UnitPost: X=5, Mem[0x1]=27\n//test comment\nA=7\n\nB=3";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 0);
-    CHECK(result.program.size() == 5);
-    auto code = pepp::tc::parse::microcodeFor<uarch, regs>(result);
-    REQUIRE(code.size() == 2);
-    CHECK(code[0].A == 7);
-    CHECK(code[1].B == 3);
+  SECTION("Formatter normalizes tests") {
+    const auto program = pep::ucode::parse("UnitPre: IR=0x123456, Mem[0x1]=0xFE, s=1\nUnitPost: X=5, Mem[0x10]=0x102",
+                                           one_byte);
+    CHECK(program.errors.empty());
+    REQUIRE(program.lines.size() == 2);
+    CHECK(program.lines[0].type == Line::Type::Pre);
+    const auto tests = pep::ucode::collect_tests(program);
+    CHECK(tests.pre.size() == 3);
+    CHECK(tests.post.size() == 2);
+    CHECK(pep::ucode::format(program, one_byte) ==
+          "UnitPre: IR=0x123456, Mem[0x0001]=0xFE, S=1\nUnitPost: X=0x0005, Mem[0x0010]=0x0102\n");
   }
 
-  SECTION("Test missing ,") {
-    std::string source = "UnitPost: X=5 Mem[0x1]=27";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-    CHECK(result.program.size() == 0);
+  SECTION("Signals outside the datapath are rejected") {
+    CHECK(pep::ucode::parse("MDROCk", one_byte).errors.size() == 1);
+    CHECK(pep::ucode::parse("MDRCk", two_byte).errors.size() == 1);
+    CHECK(pep::ucode::parse("MDROCk, MDRECk", two_byte).errors.empty());
   }
-  SECTION("Test missing =") {
-    std::string source = "UnitPost: X 5";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-    CHECK(result.program.size() == 0);
+
+  SECTION("Errors report the 0-based source line") {
+    const auto program = pep::ucode::parse("A=1\nMemRead, MemWrite\n", one_byte);
+    REQUIRE(program.errors.size() == 1);
+    CHECK(program.errors[0].line == 1);
   }
-  SECTION("Test no symbols") {
-    std::string source = "UnitPost: x:X=5";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-    CHECK(result.program.size() == 0);
-  }
-  SECTION("Test missing number") {
-    std::string source = "UnitPost: X=X";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-    CHECK(result.program.size() == 0);
-  }
-  SECTION("Test memory address out-of-range") {
-    std::string source = "UnitPost: Mem[0x10000]=0";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-    CHECK(result.program.size() == 0);
-  }
-  SECTION("Test memory value out-of-range") {
-    std::string source = "UnitPost: Mem[0xFFFF]=0x10000";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-    CHECK(result.program.size() == 0);
-  }
-  SECTION("Test register value out-of-range") {
-    {
-      std::string good_source = "UnitPost: T1=0xFF";
-      auto result = Parser(std::move(good_source)).parse();
-      CHECK(result.errors.size() == 0);
-      CHECK(result.program.size() == 1);
-      std::string bad_source = "UnitPost: T1=0x100";
-      result = Parser(std::move(bad_source)).parse();
-      CHECK(result.errors.size() == 1);
-      CHECK(result.program.size() == 0);
-    }
-    {
-      std::string good_source = "UnitPost: X=0xFFFF";
-      auto result = Parser(std::move(good_source)).parse();
-      CHECK(result.errors.size() == 0);
-      CHECK(result.program.size() == 1);
-      std::string bad_source = "UnitPost: X=0x10000";
-      result = Parser(std::move(bad_source)).parse();
-      CHECK(result.errors.size() == 1);
-      CHECK(result.program.size() == 0);
-    }
-    {
-      std::string good_source = "UnitPost: IR=0xFFFFFF";
-      auto result = Parser(std::move(good_source)).parse();
-      CHECK(result.errors.size() == 0);
-      CHECK(result.program.size() == 1);
-      std::string bad_source = "UnitPost: IR=0x1000000";
-      result = Parser(std::move(bad_source)).parse();
-      CHECK(result.errors.size() == 1);
-      CHECK(result.program.size() == 0);
-    }
-  }
-  SECTION("Enforce MemRead/MemWrite excluison") {
-    std::string source = "MemRead, MemWrite";
-    auto result = Parser(std::move(source)).parse();
-    CHECK(result.errors.size() == 1);
-    CHECK(result.program.size() == 0);
+
+  SECTION("Malformed lines produce one error each") {
+    const auto source = GENERATE(as<std::string>{},
+                                 "C=3;C=3",                    // Duplicate signal
+                                 "C=1;CCk=1",                  // Clock with a value
+                                 "AMux=2",                     // Exceeds 1 bit
+                                 "C=32",                       // Exceeds 5 bits
+                                 "x:C=0",                      // Symbol declaration
+                                 "C=x",                        // Symbolic value
+                                 "C=0;CCk;",                   // Trailing semicolon
+                                 "C=0 A=1",                    // Missing comma
+                                 "cat=1",                      // Unknown signal
+                                 "C=,A=5",                     // Missing value
+                                 "MemRead, MemWrite",          // Both memory signals
+                                 "UnitPost: X=5 Mem[0x1]=27",  // Missing comma
+                                 "UnitPost: X 5",              // Missing =
+                                 "UnitPost: X=X",              // Missing number
+                                 "UnitPost: Mem[0x10000]=0",   // Address out of range
+                                 "UnitPost: Mem[0xFFFF]=0x10000", // Value out of range
+                                 "UnitPost: T1=0x100",         // Exceeds 1-byte register
+                                 "UnitPost: IR=0x1000000",     // Exceeds 3-byte register
+                                 "UnitPost: S=2");             // Exceeds status bit
+    const auto program = pep::ucode::parse(source, one_byte);
+    CHECK(program.errors.size() == 1);
+    CHECK(program.lines.empty());
   }
 }

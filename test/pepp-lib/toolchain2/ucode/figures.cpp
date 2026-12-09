@@ -16,7 +16,6 @@
 
 #include <catch.hpp>
 #include <ranges>
-#include "core/arch/pep/uarch/pep.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
 #include "core/resources/figures/book.hpp"
@@ -47,48 +46,45 @@ template <typename T> quint8 read(sim::api2::memory::Target<T> &mem, T addr) {
   auto result = mem.read(addr, {&value, 1}, op);
   return value;
 }
-template <typename CPU, typename uarch, typename regs>
-void execute(CPU &cpu, auto &mem, std::string name, auto assembledFig, auto figure) {
-  using namespace Qt::StringLiterals;
-  auto microcode = pepp::tc::parse::microcodeFor<uarch, regs>(assembledFig);
+// Joins the error messages of a program with commas.
+std::string join_errors(const pep::ucode::Program &program) {
+  std::vector<std::string> errors;
+  for (const auto &[line, error] : program.errors) errors.push_back(fmt::format("{}: {}", line, error));
+  return fmt::format("{}", fmt::join(errors, ", "));
+}
+
+void execute(targets::pep9::mc2::BaseCPU &cpu, auto &mem, std::string name, const pep::ucode::Program &assembledFig,
+             auto figure) {
+  const auto &datapath = cpu.datapath();
+  auto microcode = pep::ucode::microcode(assembledFig);
   REQUIRE(microcode.size() > 0);
   cpu.setMicrocode(std::move(microcode));
-  int num = 0;
   for (auto io : figure->tests()) {
     QString input = QString::fromStdString(io->input).replace(lf, "");
     DYNAMIC_SECTION(name << " on: " << input.toStdString()) {
-      auto assembledTest = pepp::tc::parse::MicroParser<uarch, regs>(input.toStdString()).parse();
-      if (assembledTest.errors.size() > 0) {
-        QStringList errors;
-        for (const auto &[line, error] : assembledTest.errors) errors.append(u"%1: %2"_s.arg(line).arg(error));
-        FAIL("Errors in tests assembly: " + errors.join(", ").toStdString());
-      }
-      auto tests = pepp::tc::parse::tests<uarch, regs>(assembledTest);
+      const auto assembledTest = pep::ucode::parse(input.toStdString(), datapath);
+      if (!assembledTest.errors.empty()) FAIL("Errors in tests assembly: " + join_errors(assembledTest));
+      const auto tests = pep::ucode::collect_tests(assembledTest);
       mem.clear(0);
       cpu.setConstantRegisters(figure->arch());
       cpu.applyPreconditions(tests.pre);
-      for (int cycle = 0; cpu.status() == targets::pep9::mc2::CPUByteBus::Status::Ok; cycle++) cpu.clock(cycle);
-      CHECK(cpu.status() == targets::pep9::mc2::CPUByteBus::Status::Halted);
+      for (int cycle = 0; cpu.status() == targets::pep9::mc2::BaseCPU::Status::Ok; cycle++) cpu.clock(cycle);
+      CHECK(cpu.status() == targets::pep9::mc2::BaseCPU::Status::Halted);
       auto results = cpu.testPostconditions(tests.post);
       auto passed = std::all_of(results.cbegin(), results.cend(), [](const bool &test) { return test; });
       if (!passed) {
         std::vector<std::string> faileds;
         for (int it = 0; it < results.size(); it++)
-          if (!results[it]) faileds.emplace_back(to_string(tests.post[it]));
-        auto joined = fmt::format("{}", fmt::join(faileds, ", "));
-        FAIL("Unit tests failed: " + joined);
+          if (!results[it]) faileds.emplace_back(pep::ucode::format(tests.post[it], datapath));
+        FAIL("Unit tests failed: " + fmt::format("{}", fmt::join(faileds, ", ")));
       }
     }
-    num++;
   }
 }
 
 } // namespace
 
 TEST_CASE("Pep/9 Microcode Assembly & Simulation", "[scope:mc2][kind:e2e][arch:pep10][arch:pep9][tc2]") {
-  using uarch1 = pepp::tc::arch::Pep9ByteBus;
-  using uarch2 = pepp::tc::arch::Pep9WordBus;
-  using regs = pepp::tc::arch::Pep9Registers;
   using namespace Qt::StringLiterals;
   auto fs = builtins::QtFilesystemProvider::create();
   auto bookReg = pepp::BuiltinRegistry(std::move(fs));
@@ -114,45 +110,22 @@ TEST_CASE("Pep/9 Microcode Assembly & Simulation", "[scope:mc2][kind:e2e][arch:p
       auto source = frags.at("pepcpu");
       CHECK(figure->tests().size() > 0);
       REQUIRE(source != nullptr);
-      if (source->language == "pepcpu1") {
-        auto assembledFig = pepp::tc::parse::MicroParser<uarch1, regs>(source->contents()).parse();
-        if (assembledFig.errors.size() > 0) {
-          QStringList errors;
-          for (const auto &[line, error] : assembledFig.errors) errors.append(u"%1: %2"_s.arg(line).arg(error));
-          FAIL("Errors in " + nameAsStd + " microassembly: " + errors.join(", ").toStdString());
-        }
-        // Check that all tests assemble too
-        for (auto io : figure->tests()) {
-          QString input = QString::fromStdString(io->input).replace(lf, "");
-          auto assembledTest = pepp::tc::parse::MicroParser<uarch1, regs>(input.toStdString()).parse();
-          if (assembledTest.errors.size() > 0) {
-            QStringList errors;
-            for (const auto &[line, error] : assembledTest.errors) errors.append(u"%1: %2"_s.arg(line).arg(error));
-            FAIL("Errors in tests assembly: " + errors.join(", ").toStdString());
-          }
-        }
-        if (figure->is_problem()) continue;
-        execute<targets::pep9::mc2::CPUByteBus, uarch1, regs>(cpu1, mem1, nameAsStd, assembledFig, figure);
-      } else if (source->language == "pepcpu2") {
-        auto assembledFig = pepp::tc::parse::MicroParser<uarch2, regs>(source->contents()).parse();
-        if (assembledFig.errors.size() > 0) {
-          QStringList errors;
-          for (const auto &[line, error] : assembledFig.errors) errors.append(u"%1: %2"_s.arg(line).arg(error));
-          FAIL("Errors in " + nameAsStd + " microassembly: " + errors.join(", ").toStdString());
-        }
-        // Check that all tests assemble too
-        for (auto io : figure->tests()) {
-          QString input = QString::fromStdString(io->input).replace(lf, "");
-          auto assembledTest = pepp::tc::parse::MicroParser<uarch2, regs>(input.toStdString()).parse();
-          if (assembledTest.errors.size() > 0) {
-            QStringList errors;
-            for (const auto &[line, error] : assembledTest.errors) errors.append(u"%1: %2"_s.arg(line).arg(error));
-            FAIL("Errors in tests assembly: " + errors.join(", ").toStdString());
-          }
-        }
-        if (figure->is_problem()) continue;
-        execute<targets::pep9::mc2::CPUWordBus, uarch2, regs>(cpu2, mem2, nameAsStd, assembledFig, figure);
-      } else FAIL("Unrecognized microcode format: " << source->language);
+      targets::pep9::mc2::BaseCPU *cpu = nullptr;
+      sim::memory::Dense<quint16> *mem = nullptr;
+      if (source->language == "pepcpu1") cpu = &cpu1, mem = &mem1;
+      else if (source->language == "pepcpu2") cpu = &cpu2, mem = &mem2;
+      else FAIL("Unrecognized microcode format: " << source->language);
+      const auto assembledFig = pep::ucode::parse(source->contents(), cpu->datapath());
+      if (!assembledFig.errors.empty())
+        FAIL("Errors in " + nameAsStd + " microassembly: " + join_errors(assembledFig));
+      // Check that all tests assemble too
+      for (auto io : figure->tests()) {
+        QString input = QString::fromStdString(io->input).replace(lf, "");
+        const auto assembledTest = pep::ucode::parse(input.toStdString(), cpu->datapath());
+        if (!assembledTest.errors.empty()) FAIL("Errors in tests assembly: " + join_errors(assembledTest));
+      }
+      if (figure->is_problem()) continue;
+      execute(*cpu, *mem, nameAsStd, assembledFig, figure);
     }
   }
 }
