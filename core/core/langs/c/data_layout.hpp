@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <bit>
+#include "core/integers.h"
+
+namespace pepp::tc::c {
+
+enum class IntKind : u8 {
+  SChar,
+  UChar,
+  Short,
+  UShort,
+  Int,
+  UInt,
+  Long,
+  ULong,
+  LLong,
+  ULLong,
+};
+
+// The size and alignment of a scalar type, in bytes.
+struct TypeSpec {
+  u8 size;
+  u8 align;
+  bool operator==(const TypeSpec &) const = default;
+};
+
+// The ABI layout for one C target.
+struct DataLayout {
+  std::endian byte_order;
+  bool char_is_signed;
+  bool has_atomics;
+  u8 max_align;
+
+  TypeSpec bool_t;
+  TypeSpec char_t;
+  TypeSpec short_t;
+  TypeSpec int_t;
+  TypeSpec long_t;
+  TypeSpec llong_t;
+  TypeSpec float_t;
+  TypeSpec double_t;
+  TypeSpec ldouble_t;
+  // Segmented targets (e.g., Pep/X) will replace ptr_t with MemoryModel, AddrSpace, and PointerSpec.
+  TypeSpec ptr_t;
+
+  IntKind size_type;
+  IntKind ptrdiff_type;
+  IntKind intmax_type;
+  IntKind uintmax_type;
+  IntKind wchar_type;
+
+  TypeSpec int_spec(IntKind kind) const noexcept;
+  static bool is_signed(IntKind kind) noexcept;
+
+  static DataLayout pep10() noexcept;
+  static DataLayout rv32() noexcept;
+};
+
+} // namespace pepp::tc::c
