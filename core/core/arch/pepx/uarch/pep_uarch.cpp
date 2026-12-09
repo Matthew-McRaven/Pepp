@@ -18,13 +18,13 @@
 #include "core/ds/string_compare.hpp"
 
 const pep::uarch::SignalDefinition *pep::uarch::find_signal(const Description &desc, std::string_view name) {
-  for (const auto &row : desc.signals)
+  for (const auto &row : desc.controls)
     if (pepp::bts::ci_eq{}(row.name, name)) return &row;
   return nullptr;
 }
 
 const pep::uarch::SignalDefinition *pep::uarch::find_signal(const Description &desc, Signal signal) {
-  for (const auto &row : desc.signals)
+  for (const auto &row : desc.controls)
     if (row.signal == signal) return &row;
   return nullptr;
 }

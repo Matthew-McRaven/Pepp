@@ -103,7 +103,7 @@ struct BankRegister {
 };
 
 struct Description {
-  std::span<const SignalDefinition> signals;
+  std::span<const SignalDefinition> controls;
   // Architecturally-visible regs, directly accesible via A/B/C
   std::span<const BankRegister> registers;
   // Microarchitecture-only regs, not directly accessible via A/B/C
@@ -158,9 +158,9 @@ static_assert([] {
 }());
 
 // Create the valid set of signals for a given microarchitecture.
-template <std::size_t N> constexpr std::array<SignalDefinition, N> select_signals(std::array<Signal, N> signals) {
+template <std::size_t N> constexpr std::array<SignalDefinition, N> select_signals(std::array<Signal, N> selected) {
   std::array<SignalDefinition, N> ret{};
-  for (std::size_t index = 0; index < N; index++) ret[index] = signal_definitions[std::to_underlying(signals[index])];
+  for (std::size_t index = 0; index < N; index++) ret[index] = signal_definitions[std::to_underlying(selected[index])];
   return ret;
 }
 
@@ -218,7 +218,7 @@ inline constexpr auto status_bits_with_s = std::to_array<std::string_view>({"N",
 // Select the signals and hidden registers for a bus of data_bus_bytes bytes.
 constexpr Description make_datapath(std::span<const BankRegister> registers, u8 data_bus_bytes) {
   const bool one_byte = data_bus_bytes == 1;
-  return {.signals = one_byte ? std::span<const SignalDefinition>(one_byte_signals) : two_byte_signals,
+  return {.controls = one_byte ? std::span<const SignalDefinition>(one_byte_signals) : two_byte_signals,
           .registers = registers,
           .hidden = one_byte ? std::span<const BankRegister>(one_byte_hidden) : two_byte_hidden,
           .status_bits = status_bits_with_s,

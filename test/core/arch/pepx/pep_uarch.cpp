@@ -23,8 +23,8 @@
 namespace {
 // Check a datapath's signals against an old uarch class (e.g., Pep9ByteBus).
 template <typename Old> void check_signals(const pep::uarch::Description &desc) {
-  CHECK(desc.signals.size() == Old::signal_to_string().size());
-  for (const auto &row : desc.signals) {
+  CHECK(desc.controls.size() == Old::signal_to_string().size());
+  for (const auto &row : desc.controls) {
     INFO(std::string{row.name});
     const auto old = Old::parse_signal(row.name);
     REQUIRE(old.has_value());
@@ -77,7 +77,7 @@ TEST_CASE("Pep microarchitecture lookups", "[scope:core][scope:core.arch][kind:u
   using namespace pep::uarch;
   const auto &datapath = pep::pep10::two_byte_datapath;
   // Names match case-insensitively, and only within their own datapath.
-  CHECK(find_signal(datapath, "mdreck") == &datapath.signals.back());
+  CHECK(find_signal(datapath, "mdreck") == &datapath.controls.back());
   CHECK(find_signal(pep::pep10::one_byte_datapath, "MDRECk") == nullptr);
   CHECK(find_signal(pep::pep10::one_byte_datapath, Signal::EOMux) == nullptr);
   CHECK(find_register(datapath.hidden, "mdro") == &datapath.hidden.back());
