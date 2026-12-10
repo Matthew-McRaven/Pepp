@@ -36,7 +36,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
   SECTION("reset clears per-run state while preserving layout, options, and virtual files") {
     CompileContext ctx(DataLayout::pep10());
     ctx.vfs().add_file("/sys/stdbool.h", "#define bool _Bool\n");
-    (void)ctx.sources().add("main.c", std::make_shared<const std::string>("int main(void) { return 0; }"));
+    ctx.sources().set_contents(ctx.sources().find_or_add("main.c"), "int main(void) { return 0; }");
     ctx.report({}, Severity::Error, "bad token");
     CHECK(ctx.next_counter() == 0);
     CHECK(ctx.next_counter() == 1);

@@ -465,20 +465,30 @@ TokenList Preprocessor::preprocess(support::SourceFileID file_id) {
 
 TokenList Preprocessor::preprocess_file(std::string_view path) {
   const std::string normalized = VirtualFS::normalize_path(path);
-  auto contents = _ctx.vfs().read(normalized);
-  if (!contents) {
+  auto id = load_file(normalized);
+  if (!id) {
     _ctx.report({}, Severity::Error, fmt::format("cannot open source file '{}'", path));
     Token *eof = _ctx.arena().make<Token>();
     eof->category = TokenCategory::Eof;
     eof->set_flag(lex::token_flag::AtBol);
     return {eof, nullptr};
   }
-  auto id = _ctx.sources().add(normalized, std::move(contents));
   return preprocess(id);
 }
 
+support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
+  auto &sources = _ctx.sources();
+  if (auto id = sources.find(normalized); id && sources.has_contents(id)) return id;
+  auto contents = _ctx.vfs().read(normalized);
+  if (!contents) return {};
+  auto id = sources.find_or_add(normalized);
+  sources.set_contents(id, *contents);
+  return id;
+}
+
 TokenList Preprocessor::preprocess_string(std::string name, std::string contents) {
-  auto id = _ctx.sources().add(std::move(name), std::make_shared<const std::string>(std::move(contents)));
+  auto id = _ctx.sources().append(std::move(name));
+  _ctx.sources().set_contents(id, contents);
   return preprocess(id);
 }
 
@@ -1141,13 +1151,11 @@ Token *Preprocessor::include_file(Token *directive_tok, const VirtualFS::Include
     return new_eof(directive_tok);
   }
 
-  auto contents = _ctx.vfs().read(normalized);
-  if (!contents) {
+  const auto id = load_file(normalized);
+  if (!id) {
     _ctx.report(directive_tok->location, Severity::Error, fmt::format("cannot open included file '{}'", path));
     return new_eof(directive_tok);
   }
-
-  auto id = _ctx.sources().add(normalized, std::move(contents));
   const i64 saved_delta = _line_delta;
   const auto saved_display = _display_file_override;
   const auto saved_search_index = _search_index;
@@ -1185,7 +1193,7 @@ Token *Preprocessor::handle_line_directive(Token *tok) {
   _line_delta = static_cast<i64>(value) - next_line;
   const Token *file = line->next;
   if (file && file->category == TokenCategory::String && file->encoding() == LiteralEncoding::None)
-    _display_file_override = _ctx.sources().add(std::string(file->decoded_str), std::make_shared<const std::string>());
+    _display_file_override = _ctx.sources().find_or_add(std::string(file->decoded_str));
   return next;
 }
 

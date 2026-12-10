@@ -17,41 +17,53 @@
 
 #include "core/compile/source/source_table.hpp"
 #include <catch/catch.hpp>
+#include <string>
 
 TEST_CASE("Source file table", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::support;
-  SECTION("an added file is retrievable by ID and name") {
+  SECTION("retrieve files by ID and name") {
     SourceFileTable table;
-    auto text = std::make_shared<const std::string>("int x;");
-    auto id = table.add("a.c", text);
+    auto id = table.find_or_add("a.c");
     CHECK(id);
     CHECK(table.name(id) == "a.c");
-    CHECK(table.contents(id) == text);
     CHECK(table.find("a.c") == id);
     CHECK(!table.find("b.c"));
+    CHECK(!table.has_contents(id));
+    CHECK(table.contents(id).empty());
+    table.set_contents(id, "int x;");
+    CHECK(table.has_contents(id));
+    CHECK(table.contents(id) == "int x;");
   }
-  SECTION("adding a name twice returns the first ID") {
+  SECTION("files begin without content") {
     SourceFileTable table;
-    auto first = table.add("a.h", std::make_shared<const std::string>("one"));
-    auto second = table.add("a.h", std::make_shared<const std::string>("two"));
-    CHECK(first == second);
-    CHECK(*table.contents(first) == "one");
+    auto id = table.find_or_add("a.h");
+    table.set_contents(id, "");
+    CHECK(table.has_contents(id));
+  }
+  SECTION("setting contents twice keeps the first text") {
+    SourceFileTable table;
+    auto id = table.find_or_add("a.h");
+    CHECK(table.set_contents(id, "one"));
+    CHECK(!table.set_contents(id, "two"));
+    CHECK(table.contents(id) == "one");
+  }
+  SECTION("find_or_add adds return the same ID") {
+    SourceFileTable table;
+    auto first = table.find_or_add("a.h");
+    table.set_contents(first, "one");
+    CHECK(table.find_or_add("a.h") == first);
+    CHECK(table.contents(first) == "one");
     CHECK(table.size() == 1);
   }
-  SECTION("appending a held name keeps both contents and find still returns the first ID") {
+  SECTION("append uncoditionally creates a new ID") {
     SourceFileTable table;
-    auto first = table.add("<paste>", std::make_shared<const std::string>("one"));
-    auto second = table.append("<paste>", std::make_shared<const std::string>("two"));
+    auto first = table.find_or_add("<paste>");
+    auto second = table.append("<paste>");
+    table.set_contents(first, "one");
+    table.set_contents(second, "two");
     CHECK(first != second);
-    CHECK(*table.contents(first) == "one");
-    CHECK(*table.contents(second) == "two");
+    CHECK(table.contents(first) == "one");
+    CHECK(table.contents(second) == "two");
     CHECK(table.find("<paste>") == first);
-  }
-  SECTION("distinct files get distinct valid IDs") {
-    SourceFileTable table;
-    auto a = table.add("a.c", std::make_shared<const std::string>());
-    auto b = table.add("b.c", std::make_shared<const std::string>());
-    CHECK(a != b);
-    CHECK(!SourceFileID());
   }
 }

@@ -233,12 +233,13 @@ Lexer::Lexer(CompileContext &ctx) : _ctx(ctx) {}
 
 TokenList Lexer::tokenize(support::SourceFileID file_id) {
   _in = Input{.file = file_id};
-  prepare_source(*_ctx.sources().contents(file_id));
+  prepare_source(_ctx.sources().contents(file_id));
   return run();
 }
 
 TokenList Lexer::tokenize_string(std::string name, std::string contents) {
-  auto id = _ctx.sources().append(std::move(name), std::make_shared<const std::string>(std::move(contents)));
+  auto id = _ctx.sources().append(std::move(name));
+  _ctx.sources().set_contents(id, contents);
   return tokenize(id);
 }
 

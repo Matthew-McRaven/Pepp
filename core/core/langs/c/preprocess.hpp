@@ -188,6 +188,8 @@ private:
   // otherwise 0.
   BuiltinExpansion has_include(Token *tok, bool is_next);
   Token *include_file(Token *directive_tok, const VirtualFS::IncludeMatch &match);
+  // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
+  support::SourceFileID load_file(const std::string &normalized);
   // Returns the first token of the next line.
   Token *handle_line_directive(Token *tok);
 

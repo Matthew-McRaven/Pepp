@@ -16,12 +16,11 @@
  */
 #pragma once
 
-#include <memory>
+#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <vector>
 #include "core/compile/source/location.hpp"
 #include "core/ds/opaque_handle.hpp"
 
@@ -36,29 +35,37 @@ struct SourceLocation {
   bool operator==(const SourceLocation &) const = default;
 };
 
-// The files seen while translating one program. e.g., a translation unit and its included headers
+// Files and generated text read while translating a single program.
 class SourceFileTable {
 public:
-  // Return the existing handle if the table already holds name, ignoring contents.
-  // Allows repeated includes to share an ID.
-  SourceFileID add(std::string name, std::shared_ptr<const std::string> contents);
-  // Return a new handle even if the table already holds name. find() never returns that handle.
-  // Needed for generated text (e.g., a ## result), which may reuse a name with different contents.
-  SourceFileID append(std::string name, std::shared_ptr<const std::string> contents);
-  std::optional<SourceFileID> find(std::string_view name) const;
+  // Return the existing id for a name, only inserting if no such file exists. Inserted files begin without contents.
+  SourceFileID find_or_add(std::string name);
+  // Unconditionally create a new handle which cannot be looked up via find().
+  SourceFileID append(std::string name);
+  // Copy text into the file and return true. Reject a file that already has contents, so contents() views stay valid.
+  bool set_contents(SourceFileID id, std::string_view text);
+  // Returns true once set_contents() runs, even if the text is empty.
+  bool has_contents(SourceFileID id) const;
+  // Returns the invalid handle if the table does not hold name.
+  SourceFileID find(std::string_view name) const;
   // ID must be from this table.
   std::string_view name(SourceFileID id) const;
-  std::shared_ptr<const std::string> contents(SourceFileID id) const;
+  // Returns an empty view until set_contents(). The text stays valid until the table is destroyed.
+  std::string_view contents(SourceFileID id) const;
   std::size_t size() const;
 
 private:
   struct File {
     std::string name;
-    std::shared_ptr<const std::string> contents;
+    std::optional<std::string> contents;
   };
   const File &at(SourceFileID id) const;
+  File &at(SourceFileID id);
 
-  std::vector<File> _files;
+  // A deque keeps File addresses stable. Due to short-string optimization, small names are stored within the File
+  // object. Since contents() is a view over a subrange of _files, an append could cause previous entries to be
+  // re-allocated.
+  std::deque<File> _files;
   std::unordered_map<std::string, SourceFileID> _by_name;
 };
 } // namespace pepp::tc::support

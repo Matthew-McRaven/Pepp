@@ -25,8 +25,8 @@ TEST_CASE("Diagnostic table", "[scope:core][scope:core.compile][kind:unit][arch:
   using namespace pepp::tc;
   using namespace pepp::tc::support;
   SourceFileTable files;
-  const auto a = files.add("a.c", std::make_shared<const std::string>());
-  const auto b = files.add("b.h", std::make_shared<const std::string>());
+  const auto a = files.find_or_add("a.c");
+  const auto b = files.find_or_add("b.h");
 
   DiagnosticTable table;
   table.add_message(SourceLocation{b, Location(1, 0)}, "b1", Severity::Error);
