@@ -17,6 +17,7 @@
 #include <catch.hpp>
 #include <format>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -27,6 +28,7 @@
 #include "core/sim/memory/io/state.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
+#include "core/sim/systemparser.hpp"
 
 namespace {
 using pep::uarch::CycleStatus;
@@ -206,4 +208,20 @@ TEST_CASE("Pep microcode CPU exposes its banks to the debugger",
   CHECK(scan->read<u16>(ref("MicroPC")) == 2);
   CHECK(scan->read<u8>(ref("MemoryCycle")) == 0);
   CHECK_THROWS(scan->write<u16>(ref("M4"), 0));
+}
+
+TEST_CASE("Standard Pep microcode systems", "[scope:core][scope:core.sim][kind:int][arch:pep9][arch:pep10]") {
+  const auto isa = GENERATE(PepMicroCPU::ISA::Pep9, PepMicroCPU::ISA::Pep10);
+  const u8 bytes = GENERATE(1, 2);
+  // A round trip through JSON checks the CPU's parser and serializer.
+  nlohmann::json json;
+  serialize_system(create_standard_pep_microcode_system(isa, bytes).get(), json);
+  auto sys = parse_system(json.dump());
+  sys->initialize();
+  sys->reset();
+  auto *cpu = dynamic_cast<PepMicroCPU *>(sys->find_absolute("/cpu"));
+  REQUIRE(cpu);
+  CHECK(cpu->casted_config().isa == isa);
+  CHECK(cpu->casted_config().data_bus_bytes == bytes);
+  CHECK(run(*sys, *cpu, "A=0") == CycleStatus::Ok);
 }
