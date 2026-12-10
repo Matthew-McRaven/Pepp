@@ -237,7 +237,18 @@ inline constexpr auto two_byte_hidden = std::to_array<BankRegister>({
     {"MDRO", std::to_underlying(Hidden::MDRO)},
 });
 
-// S is the shadow carry bit.
+// Bit positions with the status byte with the low nibble retaining ISA CPU's NZVC layout.
+enum class StatusPosition : u8 {
+  C = 0,
+  V = 1,
+  Z = 2,
+  N = 3,
+  // Shadow carry.
+  S = 4,
+};
+constexpr u8 csr_mask(StatusPosition bit) { return static_cast<u8>(1 << std::to_underlying(bit)); }
+inline constexpr u8 nzvc_mask = 0x0F;
+
 inline constexpr auto status_bits_with_s = std::to_array<std::string_view>({"N", "Z", "V", "C", "S"});
 
 // Select the signals and hidden registers for a bus of data_bus_bytes bytes.

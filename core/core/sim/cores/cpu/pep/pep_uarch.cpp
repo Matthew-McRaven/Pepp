@@ -35,13 +35,9 @@
 namespace {
 using namespace pep::uarch;
 
-consteval u8 status_bit(std::string_view name) {
-  for (u8 index = 0; index < status_bits_with_s.size(); index++)
-    if (status_bits_with_s[index] == name) return index;
-  throw "Unknown status bit";
+constexpr u8 set_csr(u8 status, StatusPosition bit, bool value) {
+  return static_cast<u8>(value ? status | csr_mask(bit) : status & ~csr_mask(bit));
 }
-constexpr u8 n_bit = status_bit("N"), z_bit = status_bit("Z"), v_bit = status_bit("V"), c_bit = status_bit("C"),
-             s_bit = status_bit("S");
 
 // Returns nullptr if no datapath matches.
 const Description *select_description(PepMicroCPU::ISA isa, u8 data_bus_bytes) {
@@ -136,7 +132,7 @@ PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg
 
   const std::array<std::tuple<const char *, u8, Dense *PepMicroCPU::*>, 3> banks{{
       {"regs", bank_size(_desc->registers), &PepMicroCPU::_regs},
-      {"csrs", static_cast<u8>(_desc->status_bits.size()), &PepMicroCPU::_csrs},
+      {"csrs", 1, &PepMicroCPU::_csrs},
       {"hidden", hidden_bank_bytes, &PepMicroCPU::_hidden},
   }};
   for (const auto &[basename, size, bank] : banks) {
@@ -210,16 +206,13 @@ u8 PepMicroCPU::read_register(u8 offset) const {
   return ret;
 }
 
-bool PepMicroCPU::read_csr(u8 bit) const {
+u8 PepMicroCPU::read_packed_csr() const {
   u8 ret = 0;
-  (void)_csrs->read(bit, {&ret, 1}, _op_data);
-  return ret != 0;
+  (void)_csrs->read(0, {&ret, 1}, _op_data);
+  return ret;
 }
 
-void PepMicroCPU::write_csr(u8 bit, bool value) {
-  const u8 byte = value ? 1 : 0;
-  (void)_csrs->write(bit, {&byte, 1}, _op_data);
-}
+void PepMicroCPU::write_packed_csr(u8 value) { (void)_csrs->write(0, {&value, 1}, _op_data); }
 
 void PepMicroCPU::clock_tick(PulseIndex, u64) {
   if (_status != CycleStatus::Ok) return;
@@ -235,26 +228,25 @@ void PepMicroCPU::clock_tick(PulseIndex, u64) {
 
   // Every input below is read before any state changes.
   const u8 a = read_register(word->get(Signal::A)), b = read_register(word->get(Signal::B));
-  const bool old_n = read_csr(n_bit), old_z = read_csr(z_bit), old_v = read_csr(v_bit), old_c = read_csr(c_bit);
-  const bool carry_in = word->get(Signal::CSMux) == 0 ? old_c : read_csr(s_bit);
+  const u8 csr = read_packed_csr();
+  const bool carry_in = csr & csr_mask(word->get(Signal::CSMux) == 0 ? StatusPosition::C : StatusPosition::S);
   const u8 a_in = word->get(Signal::AMux) == 1 ? a : _port->amux_input(*word, *_hidden);
   const auto alu = evaluate_alu(static_cast<AluFunction>(word->get(Signal::ALU)), a_in, b, carry_in);
 
-  u8 c_bus = alu.value;
-  if (word->get(Signal::CMux) == 0) {
-    c_bus = old_n ? 0x8 : 0;
-    c_bus |= old_z ? 0x4 : 0;
-    c_bus |= old_v ? 0x2 : 0;
-    c_bus |= old_c ? 0x1 : 0;
-  }
+  const u8 c_bus = word->get(Signal::CMux) == 0 ? csr & nzvc_mask : alu.value;
 
   _status = _port->clock(*word, a, b, c_bus, *_hidden, *_target);
 
-  if (word->get(Signal::NCk)) write_csr(n_bit, alu.n);
-  if (word->get(Signal::ZCk)) write_csr(z_bit, alu.z && (word->get(Signal::AndZ) == 0 || old_z));
-  if (word->get(Signal::VCk)) write_csr(v_bit, alu.v);
-  if (word->get(Signal::CCk)) write_csr(c_bit, alu.c);
-  if (word->get(Signal::SCk)) write_csr(s_bit, alu.c);
+  u8 next_csr = csr;
+  if (word->get(Signal::NCk)) next_csr = set_csr(next_csr, StatusPosition::N, alu.n);
+  if (word->get(Signal::ZCk)) {
+    const bool old_z = csr & csr_mask(StatusPosition::Z);
+    next_csr = set_csr(next_csr, StatusPosition::Z, alu.z && (word->get(Signal::AndZ) == 0 || old_z));
+  }
+  if (word->get(Signal::VCk)) next_csr = set_csr(next_csr, StatusPosition::V, alu.v);
+  if (word->get(Signal::CCk)) next_csr = set_csr(next_csr, StatusPosition::C, alu.c);
+  if (word->get(Signal::SCk)) next_csr = set_csr(next_csr, StatusPosition::S, alu.c);
+  if (next_csr != csr) write_packed_csr(next_csr);
 
   if (const u8 dest = word->get(Signal::C); word->get(Signal::LoadCk) && dest < _first_constant_offset)
     (void)_regs->write(dest, {&c_bus, 1}, _op_data);

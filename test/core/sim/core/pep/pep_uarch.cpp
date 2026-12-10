@@ -14,7 +14,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/sim/cores/cpu/pep/pep_uarch.hpp"
-#include <algorithm>
 #include <catch.hpp>
 #include <format>
 #include <memory>
@@ -64,10 +63,6 @@ CycleStatus run(PepMicroCPU &cpu, const std::string &source) {
 
 u8 read_byte(const Dense &bank, u8 offset) { return bank.read<u8, false>(offset, rw).second; }
 
-u8 status_bit(std::string_view name) {
-  return static_cast<u8>(std::ranges::find(pep::uarch::status_bits_with_s, name) -
-                         pep::uarch::status_bits_with_s.begin());
-}
 
 const pep::uarch::BankRegister &find(PepMicroCPU::ISA isa, std::string_view name) {
   const auto &bank = isa == PepMicroCPU::ISA::Pep9 ? pep::pep9::bank_registers : pep::pep10::bank_registers;
@@ -82,7 +77,8 @@ TEST_CASE("Pep microcode CPU runs ALU operations", "[scope:core][scope:core.sim]
   const u8 bytes = GENERATE(1, 2);
   auto [sys, mem, cpu] = make_system(isa, bytes);
   const auto &a = find(isa, "A"), &m1 = find(isa, "M1"), &m4 = find(isa, "M4");
-  const u8 n = status_bit("N"), c = status_bit("C");
+  using pep::uarch::StatusPosition, pep::uarch::csr_mask;
+  const u8 n_mask = csr_mask(StatusPosition::N), c_mask = csr_mask(StatusPosition::C);
 
   SECTION("Reset loads constant registers") {
     CHECK(read_byte(*cpu->registers(), m4.offset) == (*m4.constant >> 8));
@@ -93,7 +89,7 @@ TEST_CASE("Pep microcode CPU runs ALU operations", "[scope:core][scope:core.sim]
         std::format("A={}, B={}, AMux=1, ALU=1, CMux=1, C={}; NCk, LoadCk", m4.offset, m1.offset, a.offset);
     CHECK(run(*cpu, source) == CycleStatus::Halted);
     CHECK(read_byte(*cpu->registers(), a.offset) == ((*m4.constant >> 8) + (*m1.constant >> 8)));
-    CHECK(read_byte(*cpu->csrs(), n) == 1);
+    CHECK((read_byte(*cpu->csrs(), 0) & n_mask) == n_mask);
   }
   SECTION("LoadCk does not overwrite constant registers") {
     const auto source = std::format("A={}, AMux=1, ALU=0, CMux=1, C={}; LoadCk", a.offset, m4.offset);
@@ -101,14 +97,13 @@ TEST_CASE("Pep microcode CPU runs ALU operations", "[scope:core][scope:core.sim]
     CHECK(read_byte(*cpu->registers(), m4.offset) == (*m4.constant >> 8));
   }
   SECTION("CMux=0 puts the pre-edge NZVC on the C bus") {
-    // N and C start set. NCk with a zero ALU result clears N, so a post-edge bus would drop the 0x8 bit.
+    // NCk clears N on a zero result, so CMux=0 must sample the pre-edge status. S is outside the low nibble.
     load(*cpu, std::format("A={}, AMux=1, ALU=0, CMux=0, C={}; NCk, LoadCk", a.offset, a.offset + 1));
-    const u8 one = 1;
-    (void)cpu->csrs()->write(n, {&one, 1}, rw);
-    (void)cpu->csrs()->write(c, {&one, 1}, rw);
+    const u8 status = n_mask | c_mask | csr_mask(StatusPosition::S);
+    (void)cpu->csrs()->write(0, {&status, 1}, rw);
     cpu->clock_tick(PulseIndex{0}, 0);
-    CHECK(read_byte(*cpu->registers(), a.offset + 1) == 0x9);
-    CHECK(read_byte(*cpu->csrs(), n) == 0);
+    CHECK(read_byte(*cpu->registers(), a.offset + 1) == (n_mask | c_mask));
+    CHECK(read_byte(*cpu->csrs(), 0) == (status & ~n_mask));
     CHECK(cpu->status() == CycleStatus::Halted);
   }
 }

@@ -87,7 +87,7 @@ public:
   pep::uarch::CycleStatus status() const { return _status; }
   // One byte per Description::registers offset. Null until the system builds its children.
   Dense *registers() const { return _regs; }
-  // One byte per Description::status_bits entry, holding 0 or 1.
+  // Packed into a single byte according to pep::uarch::StatusBit.
   Dense *csrs() const { return _csrs; }
   // MAR, MDRs, micro-PC, and memory cycle, laid out by pep::uarch::Hidden.
   Dense *hidden() const { return _hidden; }
@@ -95,8 +95,8 @@ public:
 
 private:
   u8 read_register(u8 offset) const;
-  bool read_csr(u8 bit) const;
-  void write_csr(u8 bit, bool value);
+  u8 read_packed_csr() const;
+  void write_packed_csr(u8 value);
 
   Configuration _config;
   const pep::uarch::Description *_desc = nullptr;
