@@ -42,7 +42,8 @@ namespace pepp::tc::expr {
 // expression becomes one ParsedExpression token in buf, standing in for its text. It is an error if any token is
 // already buffered, since the expression parser reads the lexer's text from after it. options, location_counter, and
 // constant_of are as for parse.
-std::expected<std::shared_ptr<const Parsed>, Error>
-parse_nested(lex::Buffer &buf, lex::ALexer &lexer, std::shared_ptr<IdentifierPool> pool, const Options &options = {},
-             const NameLocationCounter &location_counter = {}, const ValueOf &constant_of = {});
+std::expected<std::shared_ptr<const Parsed>, Error> parse_nested(lex::Buffer &buf, lex::ALexer &lexer,
+                                                                 const Options &options = {},
+                                                                 const NameLocationCounter &location_counter = {},
+                                                                 const ValueOf &constant_of = {});
 } // namespace pepp::tc::expr

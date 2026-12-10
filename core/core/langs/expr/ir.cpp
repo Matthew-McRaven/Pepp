@@ -53,14 +53,6 @@ std::string_view pepp::tc::expr::to_string(UnaryOp op) {
   return "?";
 }
 
-std::optional<pepp::tc::expr::UnaryOp> pepp::tc::expr::unary_op(std::string_view text) {
-  if (text == "+") return UnaryOp::Plus;
-  else if (text == "-") return UnaryOp::Minus;
-  else if (text == "~") return UnaryOp::BitNot;
-  else if (text == "!") return UnaryOp::LogicalNot;
-  return std::nullopt;
-}
-
 std::string_view pepp::tc::expr::to_string(BinaryOp op) {
   switch (op) {
   case BinaryOp::Multiply: return "*";

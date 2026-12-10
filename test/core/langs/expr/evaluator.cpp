@@ -159,7 +159,7 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
       return {};
     };
     const auto call = [&](const char *source) {
-      auto result = parse(source, pepp::tc::support::Location(0, 0), nullptr,
+      auto result = parse(source, pepp::tc::support::Location(0, 0),
                           Options{.percent_identifiers = true, .functions = functions}, {}, defined_so_far);
       REQUIRE(std::holds_alternative<Parsed>(result));
       return std::get<Parsed>(std::move(result)).tree;

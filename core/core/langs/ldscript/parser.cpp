@@ -169,7 +169,6 @@ private:
   void synchronize(Cursor::Marker start);
 
   pepp::tc::DiagnosticTable &_diag;
-  std::shared_ptr<expr::IdentifierPool> _pool = std::make_shared<expr::IdentifierPool>();
   Uncommented _lexer;
   Cursor _cursor;
   const expr::Options _options = expression_options();
@@ -397,7 +396,7 @@ Token Parser::parenthesized_name() {
 std::optional<expr::Tree> Parser::expression() {
   const expr::NameLocationCounter dot = [] { return std::string("."); };
   _lexer.skip_comments();
-  auto result = expr::parse(_lexer.cursor(), _pool, _options, dot);
+  auto result = expr::parse(_lexer.cursor(), _options, dot);
   if (const auto *error = std::get_if<expr::Error>(&result))
     throw ParserError(UnaryError::Expression_Invalid, error->message(), error->location);
   auto *parsed = std::get_if<expr::Parsed>(&result);

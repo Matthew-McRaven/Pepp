@@ -171,7 +171,7 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     const Options leading_dot{.identifiers = Options::Identifiers::LeadingDot};
     int named = 0;
     const NameLocationCounter name = [&] { return "<." + std::to_string(named++) + ">"; };
-    const auto result = parse(". + 4 - .", Location(0, 0), nullptr, leading_dot, name);
+    const auto result = parse(". + 4 - .", Location(0, 0), leading_dot, name);
     const auto &tree = parsed(result).tree;
     CHECK(to_postfix(tree) == ". 4 + . -");
     CHECK(to_infix(tree) == ". + 4 - .");
@@ -182,13 +182,13 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
 
     // . is conditionally enabled in the grammar
     CHECK(std::holds_alternative<NoExpression>(parse(".")));
-    const auto unnamed = parse(".", Location(0, 0), nullptr, leading_dot);
+    const auto unnamed = parse(".", Location(0, 0), leading_dot);
     REQUIRE(std::holds_alternative<Error>(unnamed));
     CHECK(std::get<Error>(unnamed).matches(NullaryError::LocationCounter_Unavailable));
   }
   SECTION("Function calls") {
     const Options options{.percent_identifiers = true, .functions = functions};
-    const auto call = [&](const char *source) { return parse(source, Location(0, 0), nullptr, options); };
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options); };
     const auto &tree = parsed(call("%twice(1 + 2) * 3")).tree;
     CHECK(to_postfix(tree) == "1 2 + %twice 3 *");
     CHECK(to_infix(tree) == "%twice(1 + 2) * 3");
@@ -215,9 +215,7 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
       if (id.name == "k") return {DefinitionState::Single, Value{5, {32, Signedness::Bits}}};
       return {};
     };
-    const auto call = [&](const char *source) {
-      return parse(source, Location(0, 0), nullptr, options, {}, constant_of);
-    };
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options, {}, constant_of); };
     // ConstEval calls evaluated as they are parsed
     const auto symbols = parsed(call("%defined(k) + %defined(m)"));
     CHECK(symbols.tree.kinds() == std::vector<Kind>{Kind::FoldedConstant, Kind::FoldedConstant, Kind::Add});
@@ -244,7 +242,7 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     }
     CHECK(error("%twice_now(m)").matches(UnaryError::Symbol_NoValue, "m"));
     // No constant_of means all symbols are treated as undefined.
-    const auto unavailable = parse("%defined(k)", Location(0, 0), nullptr, options);
+    const auto unavailable = parse("%defined(k)", Location(0, 0), options);
     REQUIRE(std::holds_alternative<Error>(unavailable));
     CHECK(std::get<Error>(unavailable).matches(UnaryError::Function_Unavailable, "%defined"));
   }

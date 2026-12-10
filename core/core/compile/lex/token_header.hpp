@@ -37,6 +37,7 @@ enum class TokenCategory : u8 {
   Comment,
   Directive,
   Marker,
+  Newline,
   Custom,
 };
 

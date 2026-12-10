@@ -28,15 +28,14 @@ std::string pepp::tc::lex::ParsedExpression::type_name() const { return "ParsedE
 std::string pepp::tc::lex::ParsedExpression::to_string() const { return pepp::tc::expr::to_infix(operand->tree); }
 
 std::expected<std::shared_ptr<const pepp::tc::expr::Parsed>, pepp::tc::expr::Error>
-pepp::tc::expr::parse_nested(lex::Buffer &buf, lex::ALexer &lexer, std::shared_ptr<IdentifierPool> pool,
-                             const Options &options, const NameLocationCounter &location_counter,
-                             const ValueOf &constant_of) {
+pepp::tc::expr::parse_nested(lex::Buffer &buf, lex::ALexer &lexer, const Options &options,
+                             const NameLocationCounter &location_counter, const ValueOf &constant_of) {
   // The expression parser reads the lexer's text, which is past any buffered token. This is a bug in the caller, but
   // is reported as an error in the source rather than ending the program.
   if (const auto buffered = buf.buffered_tokens(); !buffered.empty())
     return std::unexpected(Error{buffered.front()->location(), NullaryError::Syntax_BufferedToken});
 
-  auto result = parse(lexer.cursor(), std::move(pool), options, location_counter, constant_of);
+  auto result = parse(lexer.cursor(), options, location_counter, constant_of);
   if (const auto *error = std::get_if<Error>(&result)) return std::unexpected(*error);
   auto *parsed = std::get_if<Parsed>(&result);
   if (!parsed) return nullptr;
