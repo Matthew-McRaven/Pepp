@@ -1,0 +1,285 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/sim/cores/cpu/pep/pep_uarch.hpp"
+#include <algorithm>
+#include <array>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include "core/arch/pepx/uarch/pep10.hpp"
+#include "core/arch/pepx/uarch/pep9.hpp"
+#include "core/math/bitmanip/copy.hpp"
+#include "core/sim/cores/cpu/pep/pep_alu.hpp"
+#include "core/sim/cores/cpu/pep/pep_hidden.hpp"
+#include "core/sim/system.hpp"
+#include "core/sim/systemparser.hpp"
+
+namespace {
+using namespace pep::uarch;
+
+consteval u8 status_bit(std::string_view name) {
+  for (u8 index = 0; index < status_bits_with_s.size(); index++)
+    if (status_bits_with_s[index] == name) return index;
+  throw "Unknown status bit";
+}
+constexpr u8 n_bit = status_bit("N"), z_bit = status_bit("Z"), v_bit = status_bit("V"), c_bit = status_bit("C"),
+             s_bit = status_bit("S");
+
+// Returns nullptr if no datapath matches.
+const Description *select_description(PepMicroCPU::ISA isa, u8 data_bus_bytes) {
+  if (data_bus_bytes != 1 && data_bus_bytes != 2) return nullptr;
+  const bool one_byte = data_bus_bytes == 1;
+  switch (isa) {
+  case PepMicroCPU::ISA::Pep9: return one_byte ? &pep::pep9::one_byte_datapath : &pep::pep9::two_byte_datapath;
+  case PepMicroCPU::ISA::Pep10: return one_byte ? &pep::pep10::one_byte_datapath : &pep::pep10::two_byte_datapath;
+  case PepMicroCPU::ISA::Pep8: return nullptr;
+  }
+  return nullptr;
+}
+
+// Bytes spanned by a bank of registers.
+u8 bank_size(std::span<const BankRegister> registers) {
+  u8 ret = 0;
+  for (const auto &reg : registers) ret = std::max<u8>(ret, reg.offset + reg.byte_width);
+  return ret;
+}
+
+u8 first_constant_offset(std::span<const BankRegister> registers) {
+  for (const auto &reg : registers)
+    if (reg.constant) return reg.offset;
+  return bank_size(registers);
+}
+
+// Used inside callback to System::make_deferred() to create a bank of registers or CSRs.
+// Must use out-param so overwrite the data member of the CPU for that bank.
+void make_bank(System *sys, Device::ID parent, const char *basename, u8 size, Dense *&out) {
+  Dense::Configuration cfg;
+  cfg.basename = basename;
+  cfg.compatible = Dense::compatible;
+  cfg.skip_serialize = true;
+  cfg.span = AddressSpan(0, size - 1);
+  out = sys->make_device<Dense>(parent, cfg);
+}
+
+Device *create_pepucode(const nlohmann::json &self, System *sys, Device *par) {
+  PepMicroCPU::Configuration cfg;
+  try {
+    parse_standard_fields(self, cfg);
+    if (cfg.basename.empty()) throw ParsingError("PepMicroCPU must have a basename");
+    if (!self.contains("target") || self["target"].is_null()) throw ParsingError("PepMicroCPU must have a target");
+    cfg.target = self["target"].get<std::string>();
+    if (!self.contains("clock") || self["clock"].is_null()) throw ParsingError("PepMicroCPU must have a clock");
+    cfg.clock = self["clock"].get<std::string>();
+    if (self.contains("isa") && !self["isa"].is_null()) {
+      auto isa_str = self["isa"].get<std::string>();
+      auto isa_opt = pep::isa_from_string(isa_str);
+      if (!isa_opt || *isa_opt == PepMicroCPU::ISA::Pep8) throw ParsingError("PepMicroCPU: unsupported ISA " + isa_str);
+      cfg.isa = *isa_opt;
+    }
+    if (self.contains("data_bus_bytes") && !self["data_bus_bytes"].is_null()) {
+      const auto bytes = as_u8(self["data_bus_bytes"]);
+      if (bytes != 1 && bytes != 2) throw ParsingError("PepMicroCPU: data_bus_bytes must be 1 or 2");
+      cfg.data_bus_bytes = bytes;
+    }
+  } catch (const nlohmann::json::type_error &e) {
+    throw ParsingError("Failed to parse PepMicroCPU: " + std::string(e.what()));
+  }
+  return sys->make_device<PepMicroCPU>(par, cfg, sys);
+}
+
+void prefill_pepucode(nlohmann::json &obj) {
+  obj["compatible"] = PepMicroCPU::compatible;
+  obj["basename"];
+  obj["target"];
+  obj["clock"];
+  obj["isa"] = std::string(pep::to_string(PepMicroCPU::ISA::Pep10));
+  obj["data_bus_bytes"] = 1;
+}
+
+void serialize_pepucode(nlohmann::json &obj, const System *sys, const Device *self) {
+  auto casted = dynamic_cast<const PepMicroCPU *>(self);
+  if (!casted) throw std::logic_error("serialize_pepucode called on non-PepMicroCPU device");
+  obj["compatible"] = PepMicroCPU::compatible;
+  obj["basename"] = casted->config().basename;
+  obj["target"] = casted->casted_config().target;
+  obj["clock"] = casted->casted_config().clock;
+  obj["isa"] = std::string(pep::to_string(casted->casted_config().isa));
+  obj["data_bus_bytes"] = casted->casted_config().data_bus_bytes;
+}
+} // namespace
+
+PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg)) {
+  _desc = select_description(_config.isa, _config.data_bus_bytes);
+  if (!_desc) throw std::logic_error("PepMicroCPU: unsupported ISA or data bus width");
+  _port = make_memory_port(*_desc);
+  _control = std::make_unique<IncrementingControl>();
+  _first_constant_offset = first_constant_offset(_desc->registers);
+  _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, _config.id);
+
+  const std::array<std::tuple<const char *, u8, Dense *PepMicroCPU::*>, 3> banks{{
+      {"regs", bank_size(_desc->registers), &PepMicroCPU::_regs},
+      {"csrs", static_cast<u8>(_desc->status_bits.size()), &PepMicroCPU::_csrs},
+      {"hidden", hidden_bank_bytes, &PepMicroCPU::_hidden},
+  }};
+  for (const auto &[basename, size, bank] : banks) {
+    auto ctor = [basename, size, bank](System *system, Device::ID parent) {
+      auto self = dynamic_cast<PepMicroCPU *>(system->find_by_id(parent));
+      make_bank(system, parent, basename, size, self->*bank);
+    };
+    sys->make_deferred(DeferredDevice{.parent = _config.id, .ctor = ctor});
+  }
+}
+
+void PepMicroCPU::initialize(System *sys) {
+  _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, id());
+
+  auto dev = sys->find_relative(_config.target, _config.fullname);
+  if (!dev) throw std::runtime_error("PepMicroCPU: could not find target device " + _config.target);
+  _target = dev->capability<Target>();
+  if (!_target) throw std::runtime_error("PepMicroCPU: device " + _config.target + " is not a memory target");
+  auto clk_dev = sys->find_relative(_config.clock, _config.fullname);
+  if (!clk_dev) throw std::runtime_error("PepMicroCPU: could not find clock device " + _config.clock);
+  auto *clk = clk_dev->capability<ClockSource>();
+  if (!clk) throw std::runtime_error("PepMicroCPU: device " + _config.clock + " is not a clock source");
+  set_clock_source(clk);
+}
+
+void PepMicroCPU::set_control_store(std::vector<ControlWord> words) {
+  _control->set_control_store(std::move(words));
+  write_micro_pc(*_hidden, 0);
+}
+
+u16 PepMicroCPU::micro_pc() const { return read_micro_pc(*_hidden); }
+
+void PepMicroCPU::reset() {
+  _status = CycleStatus::Ok;
+  _regs->clear(0);
+  _csrs->clear(0);
+  _hidden->clear(0);
+  for (const auto &reg : _desc->registers) {
+    if (!reg.constant) continue;
+    std::array<u8, 4> bytes{};
+    bits::memcpy_endian({bytes.data(), reg.byte_width}, bits::Order::BigEndian, *reg.constant);
+    (void)_regs->write(reg.offset, {bytes.data(), reg.byte_width}, _op_data);
+  }
+}
+
+const Device::Configuration &PepMicroCPU::config() const { return _config; }
+
+const PepMicroCPU::Configuration &PepMicroCPU::casted_config() const { return _config; }
+
+const Device::ID PepMicroCPU::id() const { return _config.id; }
+
+Device::Type PepMicroCPU::type() const {
+  using namespace bits;
+  using T = Device::Type;
+  return T::ClockSink | T::Traceable | T::MemoryInitiator;
+}
+
+std::unique_ptr<DeviceSerializer> PepMicroCPU::serializer() const { return make_serializer(); }
+
+std::unique_ptr<DeviceSerializer> PepMicroCPU::make_serializer() {
+  DeviceSerializer s{.parser = create_pepucode,
+                     .prefill = prefill_pepucode,
+                     .serialize = serialize_pepucode,
+                     .compatible = PepMicroCPU::compatible};
+  return std::make_unique<DeviceSerializer>(std::move(s));
+}
+
+u8 PepMicroCPU::read_register(u8 offset) const {
+  u8 ret = 0;
+  (void)_regs->read(offset, {&ret, 1}, _op_data);
+  return ret;
+}
+
+bool PepMicroCPU::read_csr(u8 bit) const {
+  u8 ret = 0;
+  (void)_csrs->read(bit, {&ret, 1}, _op_data);
+  return ret != 0;
+}
+
+void PepMicroCPU::write_csr(u8 bit, bool value) {
+  const u8 byte = value ? 1 : 0;
+  (void)_csrs->write(bit, {&byte, 1}, _op_data);
+}
+
+void PepMicroCPU::clock_tick(PulseIndex, u64) {
+  if (_status != CycleStatus::Ok) return;
+  const auto *word = _control->current(*_hidden);
+  if (!word) {
+    _status = CycleStatus::Halted;
+    return;
+  }
+  // Create a single record for the entire cycle
+  trace::Recorder::Instruction record(_trace, _may_trace);
+  // TODO: when function signature changes, use that tick offset instead of this placeholder.
+  record.tick(1);
+
+  // Every input below is read before any state changes.
+  const u8 a = read_register(word->get(Signal::A)), b = read_register(word->get(Signal::B));
+  const bool old_n = read_csr(n_bit), old_z = read_csr(z_bit), old_v = read_csr(v_bit), old_c = read_csr(c_bit);
+  const bool carry_in = word->get(Signal::CSMux) == 0 ? old_c : read_csr(s_bit);
+  const u8 a_in = word->get(Signal::AMux) == 1 ? a : _port->amux_input(*word, *_hidden);
+  const auto alu = evaluate_alu(static_cast<AluFunction>(word->get(Signal::ALU)), a_in, b, carry_in);
+
+  u8 c_bus = alu.value;
+  if (word->get(Signal::CMux) == 0) {
+    c_bus = old_n ? 0x8 : 0;
+    c_bus |= old_z ? 0x4 : 0;
+    c_bus |= old_v ? 0x2 : 0;
+    c_bus |= old_c ? 0x1 : 0;
+  }
+
+  _status = _port->clock(*word, a, b, c_bus, *_hidden, *_target);
+
+  if (word->get(Signal::NCk)) write_csr(n_bit, alu.n);
+  if (word->get(Signal::ZCk)) write_csr(z_bit, alu.z && (word->get(Signal::AndZ) == 0 || old_z));
+  if (word->get(Signal::VCk)) write_csr(v_bit, alu.v);
+  if (word->get(Signal::CCk)) write_csr(c_bit, alu.c);
+  if (word->get(Signal::SCk)) write_csr(s_bit, alu.c);
+
+  if (const u8 dest = word->get(Signal::C); word->get(Signal::LoadCk) && dest < _first_constant_offset)
+    (void)_regs->write(dest, {&c_bus, 1}, _op_data);
+
+  _control->advance(*_hidden);
+  if (_status == CycleStatus::Ok && !_control->current(*_hidden)) _status = CycleStatus::Halted;
+  record.commit();
+}
+
+void PepMicroCPU::set_clock_source(const ClockSource *src) { _clk = src; }
+
+const ClockSource *PepMicroCPU::clock_source() const { return _clk; }
+
+void PepMicroCPU::set_recorder(const trace::Recorder &recorder) { _trace = recorder; }
+
+bool PepMicroCPU::can_generate_traces() const { return true; }
+
+bool PepMicroCPU::traced() const { return _may_trace; }
+
+void PepMicroCPU::on_traced_changed(bool enabled) { _may_trace = enabled; }
+
+void PepMicroCPU::trace(bool enabled) {
+  // The CPU is not itself a Target and it holds no state to record, so delegate to the child devices.
+  _trace.set_traced(enabled);
+  if (_regs) _regs->trace(enabled);
+  if (_csrs) _csrs->trace(enabled);
+  if (_hidden) _hidden->trace(enabled);
+}
