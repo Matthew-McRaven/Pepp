@@ -86,7 +86,7 @@ public:
   Dense *registers() const { return _regs.dense; }
   // Packed into a single byte according to pep::uarch::StatusPosition.
   Dense *csrs() const { return _csrs.dense; }
-  // MAR, MDRs, micro-PC, and memory cycle, laid out by pep::uarch::Hidden.
+  // MAR, MDRs, micro-PC, and memory cycle, laid out by pep::uarch::HiddenRegister.
   Dense *hidden() const { return _hidden.dense; }
   Target *target() const { return _target; }
 

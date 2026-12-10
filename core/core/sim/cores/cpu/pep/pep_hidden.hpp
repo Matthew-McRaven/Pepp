@@ -23,24 +23,24 @@
 // All inlined because they are on the critical path for simulation speed.
 // Compiler ought to be able to optimize out the actual calls.
 namespace pep::uarch {
-inline u8 read_hidden(const Dense &bank, Hidden reg, const Operation &op) {
+inline u8 read_hidden(const Dense &bank, HiddenRegister reg, const Operation &op) {
   u8 ret = 0;
   (void)bank.read(std::to_underlying(reg), {&ret, 1}, op);
   return ret;
 }
 
-inline void write_hidden(Dense &bank, Hidden reg, u8 value, const Operation &op) {
+inline void write_hidden(Dense &bank, HiddenRegister reg, u8 value, const Operation &op) {
   (void)bank.write(std::to_underlying(reg), {&value, 1}, op);
 }
 
 inline u16 read_micro_pc(const Dense &bank, const Operation &op) {
   u8 bytes[2] = {};
-  (void)bank.read(std::to_underlying(Hidden::MicroPC), {bytes, 2}, op);
+  (void)bank.read(std::to_underlying(HiddenRegister::MicroPC), {bytes, 2}, op);
   return (bytes[0] << 8) | bytes[1];
 }
 
 inline void write_micro_pc(Dense &bank, u16 value, const Operation &op) {
   const u8 bytes[2] = {static_cast<u8>(value >> 8), static_cast<u8>(value)};
-  (void)bank.write(std::to_underlying(Hidden::MicroPC), {bytes, 2}, op);
+  (void)bank.write(std::to_underlying(HiddenRegister::MicroPC), {bytes, 2}, op);
 }
 } // namespace pep::uarch

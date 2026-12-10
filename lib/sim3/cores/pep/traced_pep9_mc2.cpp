@@ -42,10 +42,12 @@ consteval u8 status_bit(std::string_view name) {
 constexpr u8 n_bit = status_bit("N"), z_bit = status_bit("Z"), v_bit = status_bit("V"), c_bit = status_bit("C"),
              s_bit = status_bit("S");
 
-using pep::uarch::Hidden;
-constexpr u8 mara_offset = std::to_underlying(Hidden::MARA), marb_offset = std::to_underlying(Hidden::MARB);
-constexpr u8 mdr_offset = std::to_underlying(Hidden::MDR);
-constexpr u8 mdre_offset = std::to_underlying(Hidden::MDRE), mdro_offset = std::to_underlying(Hidden::MDRO);
+using pep::uarch::HiddenRegister;
+constexpr u8 mara_offset = std::to_underlying(HiddenRegister::MARA);
+constexpr u8 marb_offset = std::to_underlying(HiddenRegister::MARB);
+constexpr u8 mdr_offset = std::to_underlying(HiddenRegister::MDR);
+constexpr u8 mdre_offset = std::to_underlying(HiddenRegister::MDRE);
+constexpr u8 mdro_offset = std::to_underlying(HiddenRegister::MDRO);
 
 
 // Advance to the next memory cycle, wrapping the last cycle to 1.

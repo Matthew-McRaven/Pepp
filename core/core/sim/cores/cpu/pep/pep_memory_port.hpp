@@ -43,7 +43,7 @@ protected:
   // action. Advance the transaction. Access memory through buffer on the cycle before the last memory cycle.
   void run_transaction(const ControlWord &code, u16 mar, std::span<u8> buffer, Dense &hidden, Target &memory);
   // Latch an MDR from c_bus if mux is 1, otherwise from memory_byte. On a premature latch, set status.
-  void latch_mdr(Hidden mdr, u8 mux, u8 c_bus, u8 memory_byte, Dense &hidden, CycleStatus &status);
+  void latch_mdr(HiddenRegister mdr, u8 mux, u8 c_bus, u8 memory_byte, Dense &hidden, CycleStatus &status);
   // Total cycles required to complete a single memory transaction.
   u8 _memory_cycles;
   Operation _op;

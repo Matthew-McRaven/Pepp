@@ -45,10 +45,10 @@ std::vector<RegisterScan::Register> bank_rows() {
 
 std::vector<RegisterScan::Register> hidden_rows(u8 data_bus_bytes) {
   std::vector<SR> ret;
-  for (const auto regs : {hidden_registers(data_bus_bytes), std::span<const Hidden>(hidden_state)}) {
+  for (const auto regs : {hidden_registers(data_bus_bytes), std::span<const HiddenRegister>(hidden_state)}) {
     for (const auto reg : regs) {
       using enum SR::Visibility;
-      const auto visibility = reg == Hidden::MemoryCycle ? Internal : Microarchitectural;
+      const auto visibility = reg == HiddenRegister::MemoryCycle ? Internal : Microarchitectural;
       ret.push_back(make_row(name_of(reg, data_bus_bytes), std::to_underlying(reg), byte_width(reg), visibility));
     }
   }

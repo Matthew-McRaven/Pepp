@@ -149,12 +149,12 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
     if (wide) CHECK(read_byte(*cpu->registers(), a) == 0x67);
     CHECK(read_byte(*cpu->registers(), a + (wide ? 1 : 0)) == 0x17);
     // After the last line, MAR holds the address, no transaction is in progress, and the micro-PC is past the store.
-    using pep::uarch::Hidden;
+    using pep::uarch::HiddenRegister;
     const auto &hidden = *cpu->hidden();
-    CHECK(read_byte(hidden, std::to_underlying(Hidden::MARA)) == (address >> 8));
-    CHECK(read_byte(hidden, std::to_underlying(Hidden::MARB)) == (address & 0xFF));
-    CHECK(read_byte(hidden, std::to_underlying(Hidden::MDRO)) == (wide ? 0x17 : 0));
-    CHECK(read_byte(hidden, std::to_underlying(Hidden::MemoryCycle)) == 0);
+    CHECK(read_byte(hidden, std::to_underlying(HiddenRegister::MARA)) == (address >> 8));
+    CHECK(read_byte(hidden, std::to_underlying(HiddenRegister::MARB)) == (address & 0xFF));
+    CHECK(read_byte(hidden, std::to_underlying(HiddenRegister::MDRO)) == (wide ? 0x17 : 0));
+    CHECK(read_byte(hidden, std::to_underlying(HiddenRegister::MemoryCycle)) == 0);
     CHECK(cpu->micro_pc() == cpu->control_section().control_store().size());
   }
   SECTION("Write") {

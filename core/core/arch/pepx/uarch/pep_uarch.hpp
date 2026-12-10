@@ -259,32 +259,38 @@ constexpr std::optional<u8> initial_value_for(ISA isa, u8 offset) {
 
 // Byte offsets in the hidden bank. MDR and MDRE share offset 2, since they are mutually exclusive.
 // MicroPC is two bytes, big-endian.
-enum class Hidden : u8 { MARA = 0, MARB = 1, MDR = 2, MDRE = 2, MDRO = 3, MicroPC = 4, MemoryCycle = 6 };
+enum class HiddenRegister : u8 { MARA = 0, MARB = 1, MDR = 2, MDRE = 2, MDRO = 3, MicroPC = 4, MemoryCycle = 6 };
 
-inline constexpr auto one_byte_hidden = std::to_array<Hidden>({Hidden::MARA, Hidden::MARB, Hidden::MDR});
-inline constexpr auto two_byte_hidden =
-    std::to_array<Hidden>({Hidden::MARA, Hidden::MARB, Hidden::MDRE, Hidden::MDRO});
+inline constexpr auto one_byte_hidden = [] {
+  using enum HiddenRegister;
+  return std::to_array<HiddenRegister>({MARA, MARB, MDR});
+}();
+inline constexpr auto two_byte_hidden = [] {
+  using enum HiddenRegister;
+  return std::to_array<HiddenRegister>({MARA, MARB, MDRE, MDRO});
+}();
 
 // Return hidden registers which depend on the bus width.
-constexpr std::span<const Hidden> hidden_registers(u8 data_bus_bytes) {
-  return data_bus_bytes == 1 ? std::span<const Hidden>(one_byte_hidden) : two_byte_hidden;
+constexpr std::span<const HiddenRegister> hidden_registers(u8 data_bus_bytes) {
+  return data_bus_bytes == 1 ? std::span<const HiddenRegister>(one_byte_hidden) : two_byte_hidden;
 }
 
 // Registers not directly writable by microcode.
-inline constexpr auto hidden_state = std::to_array<Hidden>({Hidden::MicroPC, Hidden::MemoryCycle});
-inline constexpr u8 hidden_bytes = std::to_underlying(Hidden::MemoryCycle) + 1;
+inline constexpr auto hidden_state =
+    std::to_array<HiddenRegister>({HiddenRegister::MicroPC, HiddenRegister::MemoryCycle});
+inline constexpr u8 hidden_bytes = std::to_underlying(HiddenRegister::MemoryCycle) + 1;
 
-constexpr u8 byte_width(Hidden reg) { return reg == Hidden::MicroPC ? 2 : 1; }
+constexpr u8 byte_width(HiddenRegister reg) { return reg == HiddenRegister::MicroPC ? 2 : 1; }
 
 // MDR and MDRE share an offset, so the bus width selects between their names.
-constexpr std::string_view name_of(Hidden reg, u8 data_bus_bytes) {
+constexpr std::string_view name_of(HiddenRegister reg, u8 data_bus_bytes) {
   switch (reg) {
-  case Hidden::MARA: return "MARA";
-  case Hidden::MARB: return "MARB";
-  case Hidden::MDR: return data_bus_bytes == 1 ? "MDR" : "MDRE";
-  case Hidden::MDRO: return "MDRO";
-  case Hidden::MicroPC: return "MicroPC";
-  case Hidden::MemoryCycle: return "MemoryCycle";
+  case HiddenRegister::MARA: return "MARA";
+  case HiddenRegister::MARB: return "MARB";
+  case HiddenRegister::MDR: return data_bus_bytes == 1 ? "MDR" : "MDRE";
+  case HiddenRegister::MDRO: return "MDRO";
+  case HiddenRegister::MicroPC: return "MicroPC";
+  case HiddenRegister::MemoryCycle: return "MemoryCycle";
   }
   return "";
 }
