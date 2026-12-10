@@ -14,42 +14,39 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
-#include "core/compile/lex/lexer.hpp"
-#include "core/compile/lex/tokens.hpp"
+#include <type_traits>
+#include "core/compile/lex/token_header.hpp"
+
 namespace pepp::tc::lex {
 
-enum class MicrocodeTokenType {
-  LineNumber = static_cast<int>(CommonTokenType::_FirstUser) << 0,
-  UnitPre = static_cast<int>(CommonTokenType::_FirstUser) << 1,
-  UnitPost = static_cast<int>(CommonTokenType::_FirstUser) << 2,
+enum class MicroPunct : u16 {
+  LBracket,
+  RBracket,
+  Eq,
+  Comma,
+  Semicolon,
 };
 
-struct LineNumber : public Token {
-  LineNumber(support::LocationInterval loc, int lineNo);
-  static constexpr int TYPE = static_cast<int>(MicrocodeTokenType::LineNumber);
-  int type() const override;
-  std::string type_name() const override;
-  std::string to_string() const override;
-  std::string repr() const override;
+enum class MicroCustom : u16 {
+  // A line number (e.g., 12.), stored in value.
+  LineNumber,
+  UnitPre,
+  UnitPost,
+  SymbolDeclaration,
+};
 
-  int line = 0;
+// A token of microcode. A symbol declaration omits its colon, and a comment keeps its //.
+struct MicroToken : TokenHeader {
+  constexpr bool is_punct(MicroPunct p) const noexcept {
+    return category == TokenCategory::Punct && subcategory<MicroPunct>() == p;
+  }
+  constexpr bool is_custom(MicroCustom kind) const noexcept {
+    return category == TokenCategory::Custom && subcategory<MicroCustom>() == kind;
+  }
+  constexpr Radix radix() const noexcept { return subcategory<Radix>(); }
 };
-struct UnitPre : public Token {
-  UnitPre(support::LocationInterval loc);
-  static constexpr int TYPE = static_cast<int>(MicrocodeTokenType::UnitPre);
-  int type() const override;
-  std::string type_name() const override;
-  std::string to_string() const override;
-  std::string repr() const override;
-};
-struct UnitPost : public Token {
-  UnitPost(support::LocationInterval loc);
-  static constexpr int TYPE = static_cast<int>(MicrocodeTokenType::UnitPost);
-  int type() const override;
-  std::string type_name() const override;
-  std::string to_string() const override;
-  std::string repr() const override;
-};
+
+static_assert(std::is_trivially_destructible_v<MicroToken>);
+
 } // namespace pepp::tc::lex

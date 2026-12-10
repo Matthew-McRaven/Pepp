@@ -35,11 +35,6 @@ enum class AsmbCustom : u16 {
   Expression,
 };
 
-enum class Radix : u16 {
-  Decimal,
-  Hexadecimal,
-};
-
 // A token of assembly text. The text of a directive, symbol declaration, macro argument, comment, character, or string
 // excludes its delimiters (e.g., the . of .BYTE).
 struct AsmbToken : TokenHeader {

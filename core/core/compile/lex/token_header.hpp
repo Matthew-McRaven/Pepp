@@ -41,6 +41,12 @@ enum class TokenCategory : u8 {
   Custom,
 };
 
+// The subcategory of an Int token, for languages with only decimal and hexadecimal integers.
+enum class Radix : u16 {
+  Decimal,
+  Hexadecimal,
+};
+
 // Shared token flag bits. Bits 2..7 are free for language-specific flags.
 namespace token_flag {
 inline constexpr u8 AtBol = 1u << 0;

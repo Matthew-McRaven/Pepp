@@ -16,21 +16,16 @@
  */
 #include "core/langs/ucode/pep_parser.hpp"
 #include <fmt/format.h>
-#include <memory>
-#include <unordered_set>
+#include <optional>
 #include <utility>
 #include <vector>
-#include "core/compile/lex/buffer.hpp"
+#include "core/compile/lex/token_cursor.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/langs/ucode/pep_lexer.hpp"
-#include "core/langs/ucode/pep_tokens.hpp"
 
 namespace {
 using namespace pepp::tc::lex;
-// Must hide the Integer template from core/integers.h.
-using pepp::tc::lex::Integer;
 using pep::uarch::SignalKind;
-using Format = Integer::Format;
 
 // Signals before the semicolon form group 0, and clocks after it form group 1.
 constexpr int group_of(SignalKind kind) { return kind == SignalKind::Clock ? 1 : 0; }
@@ -39,12 +34,19 @@ constexpr int group_count = 2;
 class Parser {
 public:
   Parser(std::string &&source, const pep::uarch::Description &desc)
-      : _desc(desc),
-        _lexer(std::make_shared<std::unordered_set<std::string>>(), pepp::tc::support::SeekableData{std::move(source)}),
-        _buf(&_lexer) {}
+      : _desc(desc), _lexer(pepp::tc::support::SeekableData{std::move(source)}), _cursor(_lexer) {}
   pep::ucode::Program parse();
 
 private:
+  using Cursor = TokenCursor<MicroLexer, MicroToken>;
+  // Consume and return the next token if it has the given category, punctuation, or custom kind.
+  std::optional<MicroToken> match(TokenCategory c);
+  std::optional<MicroToken> match(MicroPunct p);
+  std::optional<MicroToken> match(MicroCustom kind);
+  bool input_remains() { return _cursor.peek().category != TokenCategory::Eof; }
+  // Consume tokens through the end of the line.
+  void synchronize();
+
   // Returns false and sets error if the line is malformed.
   bool parse_line(pep::ucode::Line &line, std::string &error);
   // Parse one item of a UnitPre or UnitPost line.
@@ -54,7 +56,7 @@ private:
 
   const pep::uarch::Description &_desc;
   MicroLexer _lexer;
-  Buffer _buf;
+  Cursor _cursor;
   int _group = 0, _signals_in_group = 0;
 };
 
@@ -62,12 +64,13 @@ pep::ucode::Program Parser::parse() {
   using pep::uarch::Signal;
   pep::ucode::Program ret;
   u16 address = 0;
-  while (_buf.input_remains()) {
+  while (input_remains()) {
     pep::ucode::Line line;
     std::string error;
-    const u32 row = _lexer.current_location().row;
+    const u32 row = _cursor.peek().location.span.lower().row;
     if (!parse_line(line, error)) {
-      ret.errors.push_back({_lexer.synchronize().lower().row, error});
+      synchronize();
+      ret.errors.push_back({row, error});
       continue;
     } else if (line.controls.is_enabled(Signal::MemRead) && line.controls.is_enabled(Signal::MemWrite)) {
       ret.errors.push_back({row, "Cannot set both MemRead and MemWrite"});
@@ -79,37 +82,59 @@ pep::ucode::Program Parser::parse() {
   return ret;
 }
 
+std::optional<MicroToken> Parser::match(TokenCategory c) {
+  if (_cursor.peek().category != c) return std::nullopt;
+  return _cursor.advance();
+}
+
+std::optional<MicroToken> Parser::match(MicroPunct p) {
+  if (!_cursor.peek().is_punct(p)) return std::nullopt;
+  return _cursor.advance();
+}
+
+std::optional<MicroToken> Parser::match(MicroCustom kind) {
+  if (!_cursor.peek().is_custom(kind)) return std::nullopt;
+  return _cursor.advance();
+}
+
+void Parser::synchronize() {
+  while (input_remains() && !match(TokenCategory::Newline)) _cursor.advance();
+}
+
 bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
   using Type = pep::ucode::Line::Type;
   _group = _signals_in_group = 0;
-  Checkpoint cp(_buf);
-  while (_buf.input_remains()) {
-    if (_buf.count_matched_tokens() == 0 && _buf.match<LineNumber>()) continue;
+  // Hold a checkpoint so that matched() lists only the tokens of this line.
+  Cursor::Checkpoint cp(_cursor);
+  const auto at_line_start = [this] { return _cursor.matched().empty(); };
+  while (input_remains()) {
+    if (at_line_start() && match(MicroCustom::LineNumber)) continue;
     else if (line.type != Type::Code) {
       if (!parse_test(line, error)) return false;
       // Require a comma, comment, or end of line after each test (e.g., Mem[0x1]=7 X=2 is an error).
-      if (_buf.match_literal(",") || !_buf.input_remains()) continue;
-      else if (_buf.match<Empty>()) return true;
-      else if (auto comment = _buf.match<InlineComment>(); comment) line.comment = std::string{comment->view()};
+      if (match(MicroPunct::Comma) || !input_remains()) continue;
+      else if (match(TokenCategory::Newline)) return true;
+      else if (auto comment = match(TokenCategory::Comment); comment) line.comment = std::string{comment->text};
       else return error = "Expected comma, comment, or end of line after test", false;
-    } else if (_buf.count_matched_tokens() == 0 && _buf.match<UnitPre>()) line.type = Type::Pre;
-    else if (_buf.count_matched_tokens() == 0 && _buf.match<UnitPost>()) line.type = Type::Post;
-    else if (_buf.match<SymbolDeclaration>()) return error = "Symbols are forbidden", false;
-    else if (_buf.match_literal(";")) {
+    } else if (at_line_start() && match(MicroCustom::UnitPre)) line.type = Type::Pre;
+    else if (at_line_start() && match(MicroCustom::UnitPost)) line.type = Type::Post;
+    else if (match(MicroCustom::SymbolDeclaration)) return error = "Symbols are forbidden", false;
+    else if (match(MicroPunct::Semicolon)) {
       _signals_in_group = 0;
       if (++_group >= group_count) return error = "Unexpected semicolon", false;
-    } else if (auto id = _buf.match<Identifier>(); id) {
-      const auto def = pep::uarch::find_signal(_desc, id->view());
-      if (!def) return error = fmt::format("Unknown signal: {}", id->view()), false;
+    } else if (auto id = match(TokenCategory::Ident); id) {
+      const auto def = pep::uarch::find_signal(_desc, id->text);
+      if (!def) return error = fmt::format("Unknown signal: {}", id->text), false;
       else if (!parse_signal(line, *def, error)) return false;
       // Require a separator, comment, or end of line after each signal (e.g., A=7 B=2 is an error).
-      if (auto comment = _buf.match<InlineComment>(); comment) line.comment = std::string{comment->view()};
-      else if (_buf.peek_literal(";") || _buf.match_literal(",") || _buf.peek<Empty>() || !_buf.input_remains())
+      if (auto comment = match(TokenCategory::Comment); comment) line.comment = std::string{comment->text};
+      else if (_cursor.peek().is_punct(MicroPunct::Semicolon) || match(MicroPunct::Comma) ||
+               _cursor.peek().category == TokenCategory::Newline || !input_remains())
         continue;
       else return error = "Expected comma, semicolon, comment, or end of line after signal", false;
-    } else if (auto comment = _buf.match<InlineComment>(); comment) line.comment = std::string{comment->view()};
-    else if (_buf.match<Empty>()) return true;
-    else return error = fmt::format("Unexpected token: {}", _buf.peek()->to_string()), false;
+    } else if (auto comment = match(TokenCategory::Comment); comment) line.comment = std::string{comment->text};
+    else if (match(TokenCategory::Newline)) return true;
+    else return error = fmt::format("Unexpected token: {}", _cursor.peek().text), false;
   }
   return true;
 }
@@ -127,30 +152,29 @@ bool Parser::parse_signal(pep::ucode::Line &line, const pep::uarch::SignalDefini
     return true;
   }
 
-  if (!_buf.match_literal("=")) return error = "Expected '=' after signal", false;
-  else if (_buf.match<Identifier>()) return error = "Signal does not allow symbolic argument", false;
-  const auto value = _buf.match<Integer>();
-  if (!value || value->format != Format::UnsignedDec) return error = "Expected value for signal", false;
+  if (!match(MicroPunct::Eq)) return error = "Expected '=' after signal", false;
+  else if (match(TokenCategory::Ident)) return error = "Signal does not allow symbolic argument", false;
+  const auto value = match(TokenCategory::Int);
+  if (!value || value->radix() != Radix::Decimal) return error = "Expected value for signal", false;
   else if (value->value >= (1u << def.bit_width)) return error = "Signal value too large", false;
   line.controls.set(def.signal, static_cast<u8>(value->value));
   return true;
 }
 
 bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
-  const auto id = _buf.match<Identifier>();
+  const auto id = match(TokenCategory::Ident);
   if (!id) return error = "Expected identifier after pre/post unit", false;
   // Mem[address]=value
-  if (pepp::bts::ci_eq{}(id->view(), "mem")) {
-    if (!_buf.match_literal("[")) return error = "Expected '[' after 'Mem'", false;
-    const auto address = _buf.match<Integer>();
+  if (pepp::bts::ci_eq{}(id->text, "mem")) {
+    if (!match(MicroPunct::LBracket)) return error = "Expected '[' after 'Mem'", false;
+    const auto address = match(TokenCategory::Int);
     if (!address) return error = "Expected address after '['", false;
-    else if (address->format != Format::Hex) return error = "Address must be hexadecimal", false;
+    else if (address->radix() != Radix::Hexadecimal) return error = "Address must be hexadecimal", false;
     else if (address->value > 0xFFFF) return error = "Address out of range", false;
-    else if (!_buf.match_literal("]")) return error = "Expected ']' after address", false;
-    else if (!_buf.match_literal("=")) return error = "Expected '=' after Mem", false;
-    const auto value = _buf.match<Integer>();
+    else if (!match(MicroPunct::RBracket)) return error = "Expected ']' after address", false;
+    else if (!match(MicroPunct::Eq)) return error = "Expected '=' after Mem", false;
+    const auto value = match(TokenCategory::Int);
     if (!value) return error = "Expected value after '='", false;
-    else if (value->format == Format::Bin) return error = "Value must not be binary", false;
     else if (value->value > 0xFFFF) return error = "Value too large", false;
     // Infer the size from the value, not its digits.
     const u8 size = value->value < 0x100 ? 1 : 2;
@@ -160,18 +184,18 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   }
 
   // register=value or status_bit=value
-  const auto reg = pep::uarch::find_bank_register(id->view());
-  const std::optional<u8> bit = reg ? std::nullopt : pep::uarch::find_status_bit(_desc, id->view());
-  if (!reg && !bit) return error = fmt::format("Unknown register: {}", id->view()), false;
-  else if (!_buf.match_literal("=")) return error = "Expected '=' after register", false;
-  const auto value = _buf.match<Integer>();
+  const auto reg = pep::uarch::find_bank_register(id->text);
+  const std::optional<u8> bit = reg ? std::nullopt : pep::uarch::find_status_bit(_desc, id->text);
+  if (!reg && !bit) return error = fmt::format("Unknown register: {}", id->text), false;
+  else if (!match(MicroPunct::Eq)) return error = "Expected '=' after register", false;
+  const auto value = match(TokenCategory::Int);
   if (!value) return error = "Expected value after '='", false;
   else if (bit) {
-    if (value->format != Format::UnsignedDec || value->value > 1) return error = "Status bit must be 0 or 1", false;
+    if (value->radix() != Radix::Decimal || value->value > 1) return error = "Status bit must be 0 or 1", false;
     line.tests.emplace_back(pep::ucode::StatusTest{*bit, value->value == 1});
     return true;
-  } else if (value->format == Format::Bin) return error = "Value must not be binary", false;
-  else if (value->value >= (u64{1} << (8 * pep::uarch::byte_width(*reg)))) return error = "Register value too large", false;
+  } else if (value->value >= (u64{1} << (8 * pep::uarch::byte_width(*reg))))
+    return error = "Register value too large", false;
   line.tests.emplace_back(pep::ucode::RegisterTest{*reg, static_cast<u32>(value->value)});
   return true;
 }
