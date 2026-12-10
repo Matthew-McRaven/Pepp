@@ -28,6 +28,22 @@
 #include "fmt/format.h"
 
 namespace bits {
+
+constexpr bool is_ascii_alpha(char c) noexcept { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+constexpr bool is_ascii_digit(char c) noexcept { return c >= '0' && c <= '9'; }
+constexpr bool is_ascii_ident(char c) noexcept { return is_ascii_alpha(c) || is_ascii_digit(c) || c == '_'; }
+constexpr bool is_ascii_xdigit(char c) noexcept {
+  return is_ascii_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+// Returns the numeric value (0..15) of a hex digit, or nullopt if c is not hexadecimal.
+constexpr std::optional<u8> from_hex(char c) noexcept {
+  if (c >= '0' && c <= '9') return static_cast<u8>(c - '0');
+  if (c >= 'a' && c <= 'f') return static_cast<u8>(c - 'a' + 10);
+  if (c >= 'A' && c <= 'F') return static_cast<u8>(c - 'A' + 10);
+  return std::nullopt;
+}
+
 template <typename Iterator> bool charactersToByte(Iterator &start, Iterator end, u8 &value) {
   // If start == end, then there are no characters to parse!
   if (start == end) {
@@ -59,16 +75,10 @@ template <typename Iterator> bool charactersToByte(Iterator &start, Iterator end
       value = 0;
     } else if (head == 'x' || head == 'X') { // hex strings!
       // Exactly two hex digits
-      const auto hex = [](char c) -> int {
-        if (c >= '0' && c <= '9') return c - '0';
-        else if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        else if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-        else return -1;
-      };
       if (end - start < 2) return false;
-      const int hi = hex(*start++), lo = hex(*start++);
-      if (hi < 0 || lo < 0) return false;
-      value = static_cast<u8>(hi * 16 + lo);
+      const auto hi = from_hex(*start++), lo = from_hex(*start++);
+      if (!hi || !lo) return false;
+      value = static_cast<u8>(*hi * 16 + *lo);
     } else return false; // Unknown escape sequence.
   } else {
     value = head;
