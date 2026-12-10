@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -41,10 +42,17 @@ public:
   // Returns nullptr if path does not exist in memory or via the fallback reader.
   std::shared_ptr<const std::string> read(std::string_view path) const;
 
-  // Resolve a #include taget
-  std::optional<std::string> resolve_include(std::string_view header, std::string_view includer_path,
-                                             std::span<const std::string> quote_dirs,
-                                             std::span<const std::string> system_dirs, bool is_angled) const;
+  // A header found by resolve_include.
+  struct IncludeMatch {
+    std::string path;
+    // Index into quote_dirs followed by system_dirs, or nullopt if the header path is absolute or beside the includer.
+    std::optional<std::size_t> search_index;
+  };
+  // Searches from first_search_index if set, else the includer's directory and quote_dirs if quoted, then system_dirs.
+  std::optional<IncludeMatch> resolve_include(std::string_view header, std::string_view includer_path,
+                                              std::span<const std::string> quote_dirs,
+                                              std::span<const std::string> system_dirs, bool is_angled,
+                                              std::optional<std::size_t> first_search_index = std::nullopt) const;
 
   // Collapse '.', '..', backslashes, and duplicate slashes into a canonical POSIX path.
   static std::string normalize_path(std::string_view path);

@@ -53,6 +53,7 @@ bool DataLayout::is_signed(IntKind kind) noexcept {
 
 DataLayout DataLayout::pep10() noexcept {
   return DataLayout{
+      .arch = Architecture::PEP10,
       .byte_order = std::endian::big,
       .char_is_signed = true,
       .has_atomics = false,
@@ -77,6 +78,7 @@ DataLayout DataLayout::pep10() noexcept {
 
 DataLayout DataLayout::rv32() noexcept {
   return DataLayout{
+      .arch = Architecture::RISCV,
       .byte_order = std::endian::little,
       .char_is_signed = false,
       .has_atomics = true,

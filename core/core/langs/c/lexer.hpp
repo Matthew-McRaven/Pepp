@@ -82,6 +82,16 @@ enum class IntLiteralError : u8 {
 struct TokenList {
   Token *head = nullptr;
   Token *tail = nullptr;
+
+  void push_back(Token *tok) noexcept {
+    (tail ? tail->next : head) = tok;
+    tail = tok;
+  }
+  // Links eof after the tail, leaves tail unchanged, and returns the head.
+  Token *end_with(Token *eof) noexcept {
+    (tail ? tail->next : head) = eof;
+    return head;
+  }
 };
 
 // Parses a preprocessing number as an integer constant whose type fits layout under options.std.

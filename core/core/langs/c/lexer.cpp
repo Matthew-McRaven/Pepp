@@ -285,8 +285,7 @@ void Lexer::prepare_source(std::string_view raw) {
 }
 
 TokenList Lexer::run() {
-  Token head{};
-  Token *cur = &head;
+  TokenList out;
 
   while (_in.pos < _in.text.size()) {
     const char c = _in.text[_in.pos];
@@ -323,36 +322,35 @@ TokenList Lexer::run() {
     }
 
     if (bits::is_ascii_digit(c) || (c == '.' && bits::is_ascii_digit(peek(1)))) {
-      cur = cur->next = read_pp_number();
+      out.push_back(read_pp_number());
       continue;
     }
 
     // Match string and char encoding prefixes before identifiers so u8, u, L, and U do not scan as names.
     if (auto *literal = try_read_literal()) {
-      cur = cur->next = literal;
+      out.push_back(literal);
       continue;
     }
 
     // Match identifiers before punctuators so a leading \u or \U UCN does not scan as a bare backslash.
     if (auto *ident = try_read_ident()) {
-      cur = cur->next = ident;
+      out.push_back(ident);
       continue;
     }
 
     if (auto *punct = try_read_punct()) {
-      cur = cur->next = punct;
+      out.push_back(punct);
       continue;
     }
 
     const std::size_t start = _in.pos++;
-    cur = cur->next = make_invalid(LexError::StrayCharacter, start, _in.pos);
+    out.push_back(make_invalid(LexError::StrayCharacter, start, _in.pos));
   }
 
-  Token *tail = (cur != &head) ? cur : nullptr;
   Token *eof = make_token(lex::TokenCategory::Eof, _in.pos, _in.pos);
   eof->set_flag(lex::token_flag::AtBol);
-  cur->next = eof;
-  return {head.next, tail};
+  out.end_with(eof);
+  return out;
 }
 
 char Lexer::peek(std::size_t delta) const noexcept {

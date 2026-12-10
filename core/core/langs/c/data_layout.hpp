@@ -17,6 +17,7 @@
 #pragma once
 
 #include <bit>
+#include "core/architectures.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::c {
@@ -43,6 +44,7 @@ struct TypeSpec {
 
 // The ABI layout for one C target.
 struct DataLayout {
+  Architecture arch;
   std::endian byte_order;
   bool char_is_signed;
   bool has_atomics;

@@ -42,14 +42,16 @@ std::shared_ptr<const std::string> VirtualFS::read(std::string_view path) const 
   return nullptr;
 }
 
-std::optional<std::string> VirtualFS::resolve_include(std::string_view header, std::string_view includer_path,
-                                                      std::span<const std::string> quote_dirs,
-                                                      std::span<const std::string> system_dirs, bool is_angled) const {
+std::optional<VirtualFS::IncludeMatch>
+VirtualFS::resolve_include(std::string_view header, std::string_view includer_path,
+                           std::span<const std::string> quote_dirs, std::span<const std::string> system_dirs,
+                           bool is_angled, std::optional<std::size_t> first_search_index) const {
   if (header.empty()) return std::nullopt;
   const std::filesystem::path header_path(normalize_path(header));
   if (header_path.is_absolute()) {
     auto normalized = header_path.generic_string();
-    return exists(normalized) ? std::optional<std::string>(std::move(normalized)) : std::nullopt;
+    if (!exists(normalized)) return std::nullopt;
+    return IncludeMatch{std::move(normalized), std::nullopt};
   }
 
   auto try_dir = [&](const std::filesystem::path &dir) -> std::optional<std::string> {
@@ -57,14 +59,15 @@ std::optional<std::string> VirtualFS::resolve_include(std::string_view header, s
     return exists(candidate) ? std::optional<std::string>(std::move(candidate)) : std::nullopt;
   };
 
-  if (!is_angled) {
+  if (!is_angled && !first_search_index) {
     const auto includer_dir = std::filesystem::path(normalize_path(includer_path)).parent_path();
-    if (auto found = try_dir(includer_dir)) return found;
-    for (const auto &dir : quote_dirs)
-      if (auto found = try_dir(normalize_path(dir))) return found;
+    if (auto found = try_dir(includer_dir)) return IncludeMatch{std::move(*found), std::nullopt};
   }
-  for (const auto &dir : system_dirs)
-    if (auto found = try_dir(normalize_path(dir))) return found;
+  const std::size_t start = first_search_index.value_or(is_angled ? quote_dirs.size() : 0);
+  for (std::size_t i = start; i < quote_dirs.size() + system_dirs.size(); ++i) {
+    const auto &dir = i < quote_dirs.size() ? quote_dirs[i] : system_dirs[i - quote_dirs.size()];
+    if (auto found = try_dir(normalize_path(dir))) return IncludeMatch{std::move(*found), i};
+  }
   return std::nullopt;
 }
 

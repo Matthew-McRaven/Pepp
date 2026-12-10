@@ -40,11 +40,24 @@ TEST_CASE("C VirtualFS", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
     const std::vector<std::string> quote_dirs{"/proj/inc"};
     const std::vector<std::string> sys_dirs{"/sys"};
 
-    CHECK(vfs.resolve_include("local.h", "/proj/src/main.c", quote_dirs, sys_dirs, false) == "/proj/src/local.h");
-    CHECK(vfs.resolve_include("shared.h", "/proj/src/main.c", quote_dirs, sys_dirs, false) == "/proj/inc/shared.h");
-    CHECK(vfs.resolve_include("shared.h", "/proj/src/main.c", quote_dirs, sys_dirs, true) == "/sys/shared.h");
-    CHECK(vfs.resolve_include("stdint.h", "/proj/src/main.c", quote_dirs, sys_dirs, true) == "/sys/stdint.h");
+    const auto local = vfs.resolve_include("local.h", "/proj/src/main.c", quote_dirs, sys_dirs, false);
+    REQUIRE(local);
+    CHECK(local->path == "/proj/src/local.h");
+    CHECK(!local->search_index);
+    const auto quoted = vfs.resolve_include("shared.h", "/proj/src/main.c", quote_dirs, sys_dirs, false);
+    REQUIRE(quoted);
+    CHECK(quoted->path == "/proj/inc/shared.h");
+    CHECK(quoted->search_index == 0);
+    const auto angled = vfs.resolve_include("shared.h", "/proj/src/main.c", quote_dirs, sys_dirs, true);
+    REQUIRE(angled);
+    CHECK(angled->path == "/sys/shared.h");
+    CHECK(angled->search_index == 1);
+    // A set first_search_index skips the includer's directory and any earlier search directory.
+    const auto next = vfs.resolve_include("shared.h", "/proj/inc/shared.h", quote_dirs, sys_dirs, false, 1);
+    REQUIRE(next);
+    CHECK(next->path == "/sys/shared.h");
     CHECK(!vfs.resolve_include("local.h", "/proj/src/main.c", quote_dirs, sys_dirs, true));
+    CHECK(!vfs.resolve_include("local.h", "/proj/src/main.c", quote_dirs, sys_dirs, false, 0));
     CHECK(!vfs.resolve_include("missing.h", "/proj/src/main.c", quote_dirs, sys_dirs, false));
   }
 
