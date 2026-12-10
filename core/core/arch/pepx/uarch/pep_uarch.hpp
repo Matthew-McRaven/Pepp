@@ -94,21 +94,8 @@ struct ControlWord {
   constexpr bool operator==(const ControlWord &) const = default;
 };
 
-// A contiguous, named range of 1-byte registers within the datapath.
-struct BankRegister {
-  std::string_view name;
-  u8 offset = 0;
-  u8 byte_width = 1;
-  // If a read-only register, its big-endian value. Empty for RW regs.
-  std::optional<u32> constant = std::nullopt;
-};
-
 struct Description {
   std::span<const SignalDefinition> controls;
-  // Architecturally-visible regs, directly accesible via A/B/C
-  std::span<const BankRegister> registers;
-  // Microarchitecture-only regs, not directly accessible via A/B/C
-  std::span<const BankRegister> hidden;
   // Collection of single-bit control/status regs.
   std::span<const std::string_view> status_bits;
   u8 data_bus_bytes = 1;
@@ -119,15 +106,9 @@ struct Description {
 // Return nullptr or nullopt if no row matches. Names match case-insensitively.
 const SignalDefinition *find_signal(const Description &desc, std::string_view name);
 const SignalDefinition *find_signal(const Description &desc, Signal signal);
-const BankRegister *find_register(std::span<const BankRegister> registers, std::string_view name);
 std::optional<u8> find_status_bit(const Description &desc, std::string_view name);
 // Returns nullptr if the ISA has no datapath or data_bus_bytes is not 1 or 2.
 const Description *datapath_of(ISA isa, u8 data_bus_bytes);
-// Returns the bytes spanned by a bank of registers.
-u8 bank_bytes(std::span<const BankRegister> registers);
-// Returns the offset of the first constant register, which LoadCk must not overwrite. If none is constant, returns
-// bank_bytes(registers).
-u8 first_constant_offset(std::span<const BankRegister> registers);
 
 enum class AluFunction : u8 {
   A = 0,
@@ -205,44 +186,108 @@ inline constexpr auto two_byte_signals = select_signals(std::to_array<Signal>({
     Signal::SCk,     Signal::MARCk,    Signal::LoadCk, Signal::MDROCk, Signal::MDRECk,
 }));
 
-// Shared registers across all versions of Pep. Only the value of one constant register (m4) varies between arches.
-constexpr std::array<BankRegister, 16> make_bank_registers(u16 m4) {
-  return {{
-      {"A", 0, 2},
-      {"X", 2, 2},
-      {"SP", 4, 2},
-      {"PC", 6, 2},
-      {"IR", 8, 3},
-      {"T1", 11, 1},
-      {"T2", 12, 2},
-      {"T3", 14, 2},
-      {"T4", 16, 2},
-      {"T5", 18, 2},
-      {"T6", 20, 2},
-      {"M1", 22, 2, 0x0001},
-      {"M2", 24, 2, 0x0203},
-      {"M3", 26, 2, 0x0408},
-      {"M4", 28, 2, m4},
-      {"M5", 30, 2, 0xFEFF},
-  }};
+// Named positions within Pep/N register bank
+enum class NamedRegister : u8 {
+  A = 0, X = 2, SP = 4, PC = 6, IR = 8, T1 = 11, T2 = 12, T3 = 14,
+  T4 = 16, T5 = 18, T6 = 20, M1 = 22, M2 = 24, M3 = 26, M4 = 28, M5 = 30,
+};
+
+// Expose registers as a flat array.
+inline constexpr auto bank_registers = [] {
+  using enum NamedRegister;
+  return std::to_array<NamedRegister>({A, X, SP, PC, IR, T1, T2, T3, T4, T5, T6, M1, M2, M3, M4, M5});
+}();
+
+constexpr u8 byte_width(NamedRegister reg) {
+  using enum NamedRegister;
+  switch (reg) {
+  case IR: return 3;
+  case T1: return 1;
+  default: return 2;
+  }
+}
+
+constexpr std::string_view name_of(NamedRegister reg) {
+  using enum NamedRegister;
+  switch (reg) {
+  case A: return "A";
+  case X: return "X";
+  case SP: return "SP";
+  case PC: return "PC";
+  case IR: return "IR";
+  case T1: return "T1";
+  case T2: return "T2";
+  case T3: return "T3";
+  case T4: return "T4";
+  case T5: return "T5";
+  case T6: return "T6";
+  case M1: return "M1";
+  case M2: return "M2";
+  case M3: return "M3";
+  case M4: return "M4";
+  case M5: return "M5";
+  }
+  return "";
+}
+
+// Names match case-insensitively.
+std::optional<NamedRegister> find_bank_register(std::string_view name);
+
+inline constexpr u8 bank_bytes = std::to_underlying(NamedRegister::M5) + byte_width(NamedRegister::M5);
+// M1 through M5 hold constants, which LoadCk must not overwrite.
+inline constexpr u8 first_constant_offset = std::to_underlying(NamedRegister::M1);
+
+// Returns the reset value of the bank byte at offset. Returns nullopt for bytes without one and for Pep/8.
+constexpr std::optional<u8> initial_value_for(ISA isa, u8 offset) {
+  if (isa == ISA::Pep8) return std::nullopt;
+  using enum NamedRegister;
+  constexpr auto at = [](NamedRegister reg, u8 byte = 0) { return static_cast<u8>(std::to_underlying(reg) + byte); };
+  switch (offset) {
+  case at(M1): return 0x00;
+  case at(M1, 1): return 0x01;
+  case at(M2): return 0x02;
+  case at(M2, 1): return 0x03;
+  case at(M3): return 0x04;
+  case at(M3, 1): return 0x08;
+  case at(M4): return isa == ISA::Pep9 ? 0xF7 : 0xF0;
+  case at(M4, 1): return isa == ISA::Pep9 ? 0xFB : 0xF6;
+  case at(M5): return 0xFE;
+  case at(M5, 1): return 0xFF;
+  default: return std::nullopt;
+  }
 }
 
 // Byte offsets in the hidden bank. MDR and MDRE share offset 2, since they are mutually exclusive.
 // MicroPC is two bytes, big-endian.
 enum class Hidden : u8 { MARA = 0, MARB = 1, MDR = 2, MDRE = 2, MDRO = 3, MicroPC = 4, MemoryCycle = 6 };
 
-inline constexpr auto one_byte_hidden = std::to_array<BankRegister>({
-    {"MARA", std::to_underlying(Hidden::MARA)},
-    {"MARB", std::to_underlying(Hidden::MARB)},
-    {"MDR", std::to_underlying(Hidden::MDR)},
-});
+inline constexpr auto one_byte_hidden = std::to_array<Hidden>({Hidden::MARA, Hidden::MARB, Hidden::MDR});
+inline constexpr auto two_byte_hidden =
+    std::to_array<Hidden>({Hidden::MARA, Hidden::MARB, Hidden::MDRE, Hidden::MDRO});
 
-inline constexpr auto two_byte_hidden = std::to_array<BankRegister>({
-    {"MARA", std::to_underlying(Hidden::MARA)},
-    {"MARB", std::to_underlying(Hidden::MARB)},
-    {"MDRE", std::to_underlying(Hidden::MDRE)},
-    {"MDRO", std::to_underlying(Hidden::MDRO)},
-});
+// Return hidden registers which depend on the bus width.
+constexpr std::span<const Hidden> hidden_registers(u8 data_bus_bytes) {
+  return data_bus_bytes == 1 ? std::span<const Hidden>(one_byte_hidden) : two_byte_hidden;
+}
+
+// Registers not directly writable by microcode.
+inline constexpr auto hidden_state = std::to_array<Hidden>({Hidden::MicroPC, Hidden::MemoryCycle});
+inline constexpr u8 hidden_bytes = std::to_underlying(Hidden::MemoryCycle) + 1;
+
+constexpr u8 byte_width(Hidden reg) { return reg == Hidden::MicroPC ? 2 : 1; }
+
+// MDR and MDRE share an offset, so the bus width selects between their names.
+constexpr std::string_view name_of(Hidden reg, u8 data_bus_bytes) {
+  switch (reg) {
+  case Hidden::MARA: return "MARA";
+  case Hidden::MARB: return "MARB";
+  case Hidden::MDR: return data_bus_bytes == 1 ? "MDR" : "MDRE";
+  case Hidden::MDRO: return "MDRO";
+  case Hidden::MicroPC: return "MicroPC";
+  case Hidden::MemoryCycle: return "MemoryCycle";
+  }
+  return "";
+}
 
 // Bit positions with the status byte with the low nibble retaining ISA CPU's NZVC layout.
 enum class StatusPosition : u8 {
@@ -256,15 +301,32 @@ enum class StatusPosition : u8 {
 constexpr u8 csr_mask(StatusPosition bit) { return static_cast<u8>(1 << std::to_underlying(bit)); }
 inline constexpr u8 nzvc_mask = 0x0F;
 
-inline constexpr auto status_bits_with_s = std::to_array<std::string_view>({"N", "Z", "V", "C", "S"});
+struct StatusBitDefinition {
+  std::string_view name;
+  StatusPosition position;
+};
 
-// Select the signals and hidden registers for a bus of data_bus_bytes bytes.
-constexpr Description make_datapath(std::span<const BankRegister> registers, u8 data_bus_bytes) {
+inline constexpr auto status_bit_definitions = std::to_array<StatusBitDefinition>({
+    {"N", StatusPosition::N},
+    {"Z", StatusPosition::Z},
+    {"V", StatusPosition::V},
+    {"C", StatusPosition::C},
+    {"S", StatusPosition::S},
+});
+
+inline constexpr auto status_bits_with_s = [] {
+  std::array<std::string_view, status_bit_definitions.size()> ret{};
+  for (std::size_t index = 0; index < ret.size(); index++) ret[index] = status_bit_definitions[index].name;
+  return ret;
+}();
+
+// Returns the datapath for a given bus size. Shared across all ISAs.
+constexpr Description make_datapath(u8 data_bus_bytes) {
   const bool one_byte = data_bus_bytes == 1;
   return {.controls = one_byte ? std::span<const SignalDefinition>(one_byte_signals) : two_byte_signals,
-          .registers = registers,
-          .hidden = one_byte ? std::span<const BankRegister>(one_byte_hidden) : two_byte_hidden,
           .status_bits = status_bits_with_s,
           .data_bus_bytes = data_bus_bytes};
 }
+inline constexpr Description one_byte_datapath = make_datapath(1);
+inline constexpr Description two_byte_datapath = make_datapath(2);
 } // namespace pep::uarch

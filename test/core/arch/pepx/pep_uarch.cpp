@@ -24,7 +24,15 @@ TEST_CASE("Pep microarchitecture lookups", "[scope:core][scope:core.arch][kind:u
   CHECK(find_signal(datapath, "mdreck") == &datapath.controls.back());
   CHECK(find_signal(pep::pep10::one_byte_datapath, "MDRECk") == nullptr);
   CHECK(find_signal(pep::pep10::one_byte_datapath, Signal::EOMux) == nullptr);
-  CHECK(find_register(datapath.hidden, "mdro") == &datapath.hidden.back());
+  CHECK(find_bank_register("m4") == NamedRegister::M4);
+  CHECK(name_of(Hidden::MDR, 1) == "MDR");
+  CHECK(name_of(Hidden::MDRE, 2) == "MDRE");
+  // Only M4 differs between ISAs.
+  for (u8 offset = 0; offset < bank_bytes; offset++) {
+    const bool in_m4 = offset >= std::to_underlying(NamedRegister::M4) &&
+                       offset < std::to_underlying(NamedRegister::M4) + byte_width(NamedRegister::M4);
+    CHECK((initial_value_for(pep::ISA::Pep9, offset) != initial_value_for(pep::ISA::Pep10, offset)) == in_m4);
+  }
   CHECK(find_status_bit(datapath, "s") == static_cast<u8>(datapath.status_bits.size() - 1));
 
   ControlWord word;

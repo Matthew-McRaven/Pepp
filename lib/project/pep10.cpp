@@ -1645,8 +1645,9 @@ void Pep_MA::load_datapath_vars() {
       else return QVariant{_activeLine.get(signal)};
     };
   }
-  for (const auto &reg : datapath.hidden) {
-    _paint_key[QString::fromUtf8(reg.name.data(), reg.name.size()).toLower()] = [this, offset = reg.offset]() {
+  for (const auto reg : pep::uarch::hidden_registers(datapath.data_bus_bytes)) {
+    const auto name = pep::uarch::name_of(reg, datapath.data_bus_bytes);
+    _paint_key[QString::fromUtf8(name.data(), name.size()).toLower()] = [this, offset = std::to_underlying(reg)]() {
       quint8 ret = 0;
       _system->cpu()->hiddenRegs()->read(offset, {&ret, 1}, gs);
       return QString::number(ret, 16).toUpper().rightJustified(2, '0');

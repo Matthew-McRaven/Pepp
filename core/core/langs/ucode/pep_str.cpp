@@ -37,7 +37,7 @@ std::string pep::ucode::format(const Test &test, const uarch::Description &desc)
   if (const auto mem = std::get_if<MemoryTest>(&test))
     return fmt::format("Mem[0x{:04X}]=0x{:0{}X}", mem->address, mem->value, 2 * mem->size);
   else if (const auto reg = std::get_if<RegisterTest>(&test))
-    return fmt::format("{}=0x{:0{}X}", reg->reg->name, reg->value, 2 * reg->reg->byte_width);
+    return fmt::format("{}=0x{:0{}X}", uarch::name_of(reg->reg), reg->value, 2 * uarch::byte_width(reg->reg));
   const auto &status = std::get<StatusTest>(test);
   return fmt::format("{}={}", desc.status_bits[status.bit], status.value ? 1 : 0);
 }

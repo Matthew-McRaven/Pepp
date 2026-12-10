@@ -15,10 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/sim/cores/cpu/pep/pep_register_rows.hpp"
-#include <algorithm>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <utility>
 
 namespace pep::uarch {
@@ -34,40 +32,36 @@ SR make_row(std::string_view name, u8 offset, u8 byte_width, SR::Visibility visi
 }
 } // namespace
 
-u8 bank_bytes(std::span<const RegisterScan::Register> rows) {
-  u8 ret = 0;
-  for (const auto &row : rows)
-    ret = std::max<u8>(ret, static_cast<u8>(std::get<Address>(row.loc) + row.byte_width));
-  return ret;
-}
-
-std::vector<RegisterScan::Register> bank_rows(std::span<const BankRegister> registers) {
+std::vector<RegisterScan::Register> bank_rows() {
   std::vector<SR> ret;
-  for (const auto &reg : registers) {
-    auto row = make_row(reg.name, reg.offset, reg.byte_width, SR::Visibility::Architectural);
-    if (reg.constant) row.guest_access = row.host_access = SR::Access::Read;
+  for (const auto reg : bank_registers) {
+    const u8 offset = std::to_underlying(reg);
+    auto row = make_row(name_of(reg), offset, byte_width(reg), SR::Visibility::Architectural);
+    if (offset >= first_constant_offset) row.guest_access = row.host_access = SR::Access::Read;
     ret.push_back(std::move(row));
   }
   return ret;
 }
 
-std::vector<RegisterScan::Register> csr_rows() {
-  using F = SR::Field;
-  auto row = make_row("NZVCS", 0, 1, SR::Visibility::Architectural);
-  for (const auto &[bit, name] : {std::pair{StatusPosition::N, "N"}, std::pair{StatusPosition::Z, "Z"},
-                                  std::pair{StatusPosition::V, "V"}, std::pair{StatusPosition::C, "C"},
-                                  std::pair{StatusPosition::S, "S"}})
-    row.fields.push_back(F{.bit_offset = std::to_underlying(bit), .bit_width = 1, .name = name});
-  return {std::move(row)};
+std::vector<RegisterScan::Register> hidden_rows(u8 data_bus_bytes) {
+  std::vector<SR> ret;
+  for (const auto regs : {hidden_registers(data_bus_bytes), std::span<const Hidden>(hidden_state)}) {
+    for (const auto reg : regs) {
+      using enum SR::Visibility;
+      const auto visibility = reg == Hidden::MemoryCycle ? Internal : Microarchitectural;
+      ret.push_back(make_row(name_of(reg, data_bus_bytes), std::to_underlying(reg), byte_width(reg), visibility));
+    }
+  }
+  return ret;
 }
 
-std::vector<RegisterScan::Register> hidden_rows(std::span<const BankRegister> hidden) {
-  std::vector<SR> ret;
-  for (const auto &reg : hidden)
-    ret.push_back(make_row(reg.name, reg.offset, reg.byte_width, SR::Visibility::Microarchitectural));
-  ret.push_back(
-      make_row("MicroPC", std::to_underlying(Hidden::MicroPC), sizeof(u16), SR::Visibility::Microarchitectural));
-  ret.push_back(make_row("MemoryCycle", std::to_underlying(Hidden::MemoryCycle), 1, SR::Visibility::Internal));
-  return ret;
+RegisterScan::Register status_row() {
+  std::string name;
+  for (const auto &bit : status_bit_definitions) name += bit.name;
+  auto row = make_row(name, 0, 1, SR::Visibility::Architectural);
+  for (const auto &bit : status_bit_definitions)
+    row.fields.push_back(
+        SR::Field{.bit_offset = std::to_underlying(bit.position), .bit_width = 1, .name = std::string(bit.name)});
+  return row;
 }
 } // namespace pep::uarch

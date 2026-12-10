@@ -99,21 +99,20 @@ PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg
   if (!_desc) throw std::logic_error("PepMicroCPU: unsupported ISA or data bus width");
   _port = make_memory_port(*_desc);
   _control = std::make_unique<IncrementingControl>();
-  _first_constant_offset = first_constant_offset(_desc->registers);
   _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, _config.id);
 
-  _regs.rows = bank_rows(_desc->registers);
-  _csrs.rows = csr_rows();
-  _hidden.rows = hidden_rows(_desc->hidden);
-  const std::array<std::pair<const char *, Bank PepMicroCPU::*>, 3> banks{{
-      {"regs", &PepMicroCPU::_regs},
-      {"csrs", &PepMicroCPU::_csrs},
-      {"hidden", &PepMicroCPU::_hidden},
+  _regs.rows = bank_rows();
+  _csrs.rows = {status_row()};
+  _hidden.rows = hidden_rows(_config.data_bus_bytes);
+  const std::array<std::tuple<const char *, u8, Bank PepMicroCPU::*>, 3> banks{{
+      {"regs", bank_bytes, &PepMicroCPU::_regs},
+      {"csrs", 1, &PepMicroCPU::_csrs},
+      {"hidden", hidden_bytes, &PepMicroCPU::_hidden},
   }};
-  for (const auto &[basename, member] : banks) {
-    auto ctor = [basename, member](System *system, Device::ID parent) {
+  for (const auto &[basename, size, member] : banks) {
+    auto ctor = [basename, size, member](System *system, Device::ID parent) {
       auto &bank = dynamic_cast<PepMicroCPU *>(system->find_by_id(parent))->*member;
-      bank.dense = make_bank(system, parent, basename, bank_bytes(bank.rows));
+      bank.dense = make_bank(system, parent, basename, size);
     };
     sys->make_deferred(DeferredDevice{.parent = _config.id, .ctor = ctor});
   }
@@ -154,12 +153,9 @@ void PepMicroCPU::reset() {
   _regs.dense->clear(0);
   _csrs.dense->clear(0);
   _hidden.dense->clear(0);
-  for (const auto &reg : _desc->registers) {
-    if (!reg.constant) continue;
-    std::array<u8, 4> bytes{};
-    bits::memcpy_endian({bytes.data(), reg.byte_width}, bits::Order::BigEndian, *reg.constant);
-    (void)_regs.dense->write(reg.offset, {bytes.data(), reg.byte_width}, _op_data);
-  }
+  for (u8 offset = 0; offset < bank_bytes; offset++)
+    if (const auto value = initial_value_for(_config.isa, offset))
+      (void)_regs.dense->write(offset, {&*value, 1}, _op_data);
 }
 
 const Device::Configuration &PepMicroCPU::config() const { return _config; }
@@ -232,7 +228,7 @@ void PepMicroCPU::clock_tick(PulseIndex, u64) {
   if (word->get(Signal::SCk)) next_csr = set_csr(next_csr, StatusPosition::S, alu.c);
   if (next_csr != csr) write_packed_csr(next_csr);
 
-  if (const u8 dest = word->get(Signal::C); word->get(Signal::LoadCk) && dest < _first_constant_offset)
+  if (const u8 dest = word->get(Signal::C); word->get(Signal::LoadCk) && dest < first_constant_offset)
     (void)_regs.dense->write(dest, {&c_bus, 1}, _op_data);
 
   _control->advance(*_hidden.dense);

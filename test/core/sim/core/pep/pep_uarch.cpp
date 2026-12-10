@@ -63,12 +63,18 @@ CycleStatus run(PepMicroCPU &cpu, const std::string &source) {
 
 u8 read_byte(const Dense &bank, u8 offset) { return bank.read<u8, false>(offset, rw).second; }
 
+using pep::uarch::NamedRegister;
 
-const pep::uarch::BankRegister &find(PepMicroCPU::ISA isa, std::string_view name) {
-  const auto &bank = isa == PepMicroCPU::ISA::Pep9 ? pep::pep9::bank_registers : pep::pep10::bank_registers;
-  const auto *reg = pep::uarch::find_register(bank, name);
-  REQUIRE(reg);
-  return *reg;
+u8 offset(NamedRegister reg) { return std::to_underlying(reg); }
+
+u8 initial_byte(PepMicroCPU::ISA isa, u8 offset) {
+  const auto value = pep::uarch::initial_value_for(isa, offset);
+  REQUIRE(value);
+  return *value;
+}
+
+u16 initial_word(PepMicroCPU::ISA isa, u8 offset) {
+  return (initial_byte(isa, offset) << 8) | initial_byte(isa, offset + 1);
 }
 } // namespace
 
@@ -76,33 +82,33 @@ TEST_CASE("Pep microcode CPU runs ALU operations", "[scope:core][scope:core.sim]
   const auto isa = GENERATE(PepMicroCPU::ISA::Pep9, PepMicroCPU::ISA::Pep10);
   const u8 bytes = GENERATE(1, 2);
   auto [sys, mem, cpu] = make_system(isa, bytes);
-  const auto &a = find(isa, "A"), &m1 = find(isa, "M1"), &m4 = find(isa, "M4");
+  const u8 a = offset(NamedRegister::A), m1 = offset(NamedRegister::M1), m4 = offset(NamedRegister::M4);
   using pep::uarch::StatusPosition, pep::uarch::csr_mask;
   const u8 n_mask = csr_mask(StatusPosition::N), c_mask = csr_mask(StatusPosition::C);
 
   SECTION("Reset loads constant registers") {
-    CHECK(read_byte(*cpu->registers(), m4.offset) == (*m4.constant >> 8));
-    CHECK(read_byte(*cpu->registers(), m4.offset + 1) == (*m4.constant & 0xFF));
+    CHECK(read_byte(*cpu->registers(), m4) == initial_byte(isa, m4));
+    CHECK(read_byte(*cpu->registers(), m4 + 1) == initial_byte(isa, m4 + 1));
   }
   SECTION("ALU addition sets status and the C register") {
     const auto source =
-        std::format("A={}, B={}, AMux=1, ALU=1, CMux=1, C={}; NCk, LoadCk", m4.offset, m1.offset, a.offset);
+        std::format("A={}, B={}, AMux=1, ALU=1, CMux=1, C={}; NCk, LoadCk", m4, m1, a);
     CHECK(run(*cpu, source) == CycleStatus::Halted);
-    CHECK(read_byte(*cpu->registers(), a.offset) == ((*m4.constant >> 8) + (*m1.constant >> 8)));
+    CHECK(read_byte(*cpu->registers(), a) == (initial_byte(isa, m4) + initial_byte(isa, m1)));
     CHECK((read_byte(*cpu->csrs(), 0) & n_mask) == n_mask);
   }
   SECTION("LoadCk does not overwrite constant registers") {
-    const auto source = std::format("A={}, AMux=1, ALU=0, CMux=1, C={}; LoadCk", a.offset, m4.offset);
+    const auto source = std::format("A={}, AMux=1, ALU=0, CMux=1, C={}; LoadCk", a, m4);
     CHECK(run(*cpu, source) == CycleStatus::Halted);
-    CHECK(read_byte(*cpu->registers(), m4.offset) == (*m4.constant >> 8));
+    CHECK(read_byte(*cpu->registers(), m4) == initial_byte(isa, m4));
   }
   SECTION("CMux=0 puts the pre-edge NZVC on the C bus") {
     // NCk clears N on a zero result, so CMux=0 must sample the pre-edge status. S is outside the low nibble.
-    load(*cpu, std::format("A={}, AMux=1, ALU=0, CMux=0, C={}; NCk, LoadCk", a.offset, a.offset + 1));
+    load(*cpu, std::format("A={}, AMux=1, ALU=0, CMux=0, C={}; NCk, LoadCk", a, a + 1));
     const u8 status = n_mask | c_mask | csr_mask(StatusPosition::S);
     (void)cpu->csrs()->write(0, {&status, 1}, rw);
     cpu->clock_tick(PulseIndex{0}, 0);
-    CHECK(read_byte(*cpu->registers(), a.offset + 1) == (n_mask | c_mask));
+    CHECK(read_byte(*cpu->registers(), a + 1) == (n_mask | c_mask));
     CHECK(read_byte(*cpu->csrs(), 0) == (status & ~n_mask));
     CHECK(cpu->status() == CycleStatus::Halted);
   }
@@ -112,12 +118,12 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
   const auto isa = PepMicroCPU::ISA::Pep10;
   const u8 bytes = GENERATE(1, 2);
   auto [sys, mem, cpu] = make_system(isa, bytes);
-  const auto &a = find(isa, "A"), &m5 = find(isa, "M5");
-  const u16 address = *m5.constant;
+  const u8 a = offset(NamedRegister::A), m5 = offset(NamedRegister::M5);
+  const u16 address = initial_word(isa, m5);
   // A word bus aligns the address down to an even one.
   const bool wide = bytes == 2;
-  const auto mar = std::format("A={}, B={}{}; MARCk\n", m5.offset, m5.offset + 1, wide ? ", MARMux=1" : "");
-  const u8 high = m5.offset, low = m5.offset + 1_u8;
+  const auto mar = std::format("A={}, B={}{}; MARCk\n", m5, m5 + 1, wide ? ", MARMux=1" : "");
+  const u8 high = m5, low = m5 + 1_u8;
 
   SECTION("Read") {
     mem->write<u8>(address, 0x17, rw);
@@ -127,11 +133,11 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
     if (wide)
       source += std::format("EOMux=0, AMux=0, ALU=0, CMux=1, C={}; LoadCk\n"
                             "EOMux=1, AMux=0, ALU=0, CMux=1, C={}; LoadCk",
-                            a.offset, a.offset + 1);
-    else source += std::format("AMux=0, ALU=0, CMux=1, C={}; LoadCk", a.offset);
+                            a, a + 1);
+    else source += std::format("AMux=0, ALU=0, CMux=1, C={}; LoadCk", a);
     CHECK(run(*cpu, source) == CycleStatus::Halted);
-    if (wide) CHECK(read_byte(*cpu->registers(), a.offset) == 0x67);
-    CHECK(read_byte(*cpu->registers(), a.offset + (wide ? 1 : 0)) == 0x17);
+    if (wide) CHECK(read_byte(*cpu->registers(), a) == 0x67);
+    CHECK(read_byte(*cpu->registers(), a + (wide ? 1 : 0)) == 0x17);
     // After the last line, MAR holds the address, no transaction is in progress, and the micro-PC is past the store.
     using pep::uarch::Hidden;
     const auto &hidden = *cpu->hidden();
@@ -171,7 +177,7 @@ TEST_CASE("Pep microcode CPU exposes its banks to the debugger",
   const auto isa = PepMicroCPU::ISA::Pep10;
   const u8 bytes = GENERATE(1, 2);
   auto [sys, mem, cpu] = make_system(isa, bytes);
-  const auto &a = find(isa, "A"), &m1 = find(isa, "M1"), &m4 = find(isa, "M4");
+  const u8 a = offset(NamedRegister::A), m1 = offset(NamedRegister::M1), m4 = offset(NamedRegister::M4);
   auto *scan = sys->register_scan();
   const auto ref = [&](std::string_view name) {
     const auto found = scan->find(name);
@@ -181,14 +187,14 @@ TEST_CASE("Pep microcode CPU exposes its banks to the debugger",
 
   // A word bus latches MAR from the MDRs unless MARMux=1.
   const auto source = std::format("A={}, B={}{}; MARCk\nA={}, B={}, AMux=1, ALU=1, CMux=1, C={}; NCk, LoadCk",
-                                  m4.offset, m4.offset + 1, bytes == 2 ? ", MARMux=1" : "", m4.offset, m1.offset,
-                                  a.offset);
+                                  m4, m4 + 1, bytes == 2 ? ", MARMux=1" : "", m4, m1,
+                                  a);
   CHECK(run(*cpu, source) == CycleStatus::Halted);
-  CHECK(scan->read<u16>(ref("M4")) == *m4.constant);
-  CHECK((scan->read<u16>(ref("A")) >> 8) == (((*m4.constant >> 8) + (*m1.constant >> 8)) & 0xFF));
+  CHECK(scan->read<u16>(ref("M4")) == initial_word(isa, m4));
+  CHECK((scan->read<u16>(ref("A")) >> 8) == ((initial_byte(isa, m4) + initial_byte(isa, m1)) & 0xFF));
   CHECK(scan->read<u8>(ref("N")) == 1);
-  CHECK(scan->read<u8>(ref("MARA")) == (*m4.constant >> 8));
-  CHECK(scan->read<u8>(ref("MARB")) == (*m4.constant & 0xFF));
+  CHECK(scan->read<u8>(ref("MARA")) == initial_byte(isa, m4));
+  CHECK(scan->read<u8>(ref("MARB")) == initial_byte(isa, m4 + 1));
   CHECK(scan->read<u16>(ref("MicroPC")) == 2);
   CHECK(scan->read<u8>(ref("MemoryCycle")) == 0);
   CHECK_THROWS(scan->write<u16>(ref("M4"), 0));

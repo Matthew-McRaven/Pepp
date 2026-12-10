@@ -160,7 +160,7 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   }
 
   // register=value or status_bit=value
-  const auto reg = pep::uarch::find_register(_desc.registers, id->view());
+  const auto reg = pep::uarch::find_bank_register(id->view());
   const std::optional<u8> bit = reg ? std::nullopt : pep::uarch::find_status_bit(_desc, id->view());
   if (!reg && !bit) return error = fmt::format("Unknown register: {}", id->view()), false;
   else if (!_buf.match_literal("=")) return error = "Expected '=' after register", false;
@@ -171,8 +171,8 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
     line.tests.emplace_back(pep::ucode::StatusTest{*bit, value->value == 1});
     return true;
   } else if (value->format == Format::Bin) return error = "Value must not be binary", false;
-  else if (value->value >= (u64{1} << (8 * reg->byte_width))) return error = "Register value too large", false;
-  line.tests.emplace_back(pep::ucode::RegisterTest{reg, static_cast<u32>(value->value)});
+  else if (value->value >= (u64{1} << (8 * pep::uarch::byte_width(*reg)))) return error = "Register value too large", false;
+  line.tests.emplace_back(pep::ucode::RegisterTest{*reg, static_cast<u32>(value->value)});
   return true;
 }
 } // namespace

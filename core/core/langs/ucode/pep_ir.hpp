@@ -36,8 +36,7 @@ struct MemoryTest {
 
 // A condition on a register of the datapath's bank (e.g., IR=0xAB0000).
 struct RegisterTest {
-  // Non-owning pointer to the register-under-test.
-  const uarch::BankRegister *reg = nullptr;
+  uarch::NamedRegister reg = uarch::NamedRegister::A;
   u32 value = 0;
 };
 

@@ -18,7 +18,6 @@
 #include "core/arch/pepx/uarch/pep_uarch.hpp"
 
 namespace pep::pep10 {
-inline constexpr auto bank_registers = uarch::make_bank_registers(0xF0F6);
-inline constexpr uarch::Description one_byte_datapath = uarch::make_datapath(bank_registers, 1);
-inline constexpr uarch::Description two_byte_datapath = uarch::make_datapath(bank_registers, 2);
+inline constexpr const uarch::Description &one_byte_datapath = uarch::one_byte_datapath;
+inline constexpr const uarch::Description &two_byte_datapath = uarch::two_byte_datapath;
 } // namespace pep::pep10

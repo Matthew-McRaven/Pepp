@@ -22,13 +22,10 @@
 #include "core/sim/debugger/register_scanner.hpp"
 
 namespace pep::uarch {
-// Returns the bytes needed to hold every row. Each row's loc must be an Address.
-u8 bank_bytes(std::span<const RegisterScan::Register> rows);
-
-// Returns a row for each register in the main register bank.
-std::vector<RegisterScan::Register> bank_rows(std::span<const BankRegister> registers);
-// Returns one row for the csr byte, with a field per flag within it.
-std::vector<RegisterScan::Register> csr_rows();
-// Returns rows for MAR, the MDRs, the micro-PC, and the memory cycle.
-std::vector<RegisterScan::Register> hidden_rows(std::span<const BankRegister> hidden);
+// Return one register definition per named register in the regbank. Constant registers are read-only.
+std::vector<RegisterScan::Register> bank_rows();
+// Returns the named micro-architectural registers for a given bus size.
+std::vector<RegisterScan::Register> hidden_rows(u8 data_bus_bytes);
+// Returns one row for the status byte, with a one-bit field per flag.
+RegisterScan::Register status_row();
 } // namespace pep::uarch

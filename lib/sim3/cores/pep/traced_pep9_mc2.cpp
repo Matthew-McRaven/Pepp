@@ -42,13 +42,20 @@ consteval u8 status_bit(std::string_view name) {
 constexpr u8 n_bit = status_bit("N"), z_bit = status_bit("Z"), v_bit = status_bit("V"), c_bit = status_bit("C"),
              s_bit = status_bit("S");
 
-constexpr u8 mara_offset = pep::uarch::one_byte_hidden[0].offset, marb_offset = pep::uarch::one_byte_hidden[1].offset;
-constexpr u8 mdr_offset = pep::uarch::one_byte_hidden[2].offset;
-constexpr u8 mdre_offset = pep::uarch::two_byte_hidden[2].offset, mdro_offset = pep::uarch::two_byte_hidden[3].offset;
+using pep::uarch::Hidden;
+constexpr u8 mara_offset = std::to_underlying(Hidden::MARA), marb_offset = std::to_underlying(Hidden::MARB);
+constexpr u8 mdr_offset = std::to_underlying(Hidden::MDR);
+constexpr u8 mdre_offset = std::to_underlying(Hidden::MDRE), mdro_offset = std::to_underlying(Hidden::MDRO);
 
 
 // Advance to the next memory cycle, wrapping the last cycle to 1.
 u8 next_memory_cycle(u8 cycle, u8 memory_cycles) { return (cycle % memory_cycles) + 1; }
+
+// Returns the bytes spanned by the MAR and MDRs.
+u8 hidden_end(u8 data_bus_bytes) {
+  const auto last = pep::uarch::hidden_registers(data_bus_bytes).back();
+  return std::to_underlying(last) + pep::uarch::byte_width(last);
+}
 
 } // namespace
 
@@ -56,9 +63,9 @@ targets::pep9::mc2::BaseCPU::BaseCPU(sim::api2::device::Descriptor device, sim::
                                      const pep::uarch::Description &datapath)
     : _datapath(&datapath), _device(device),
       _bankRegs({.id = gen(), .baseName = "regs", .fullName = _device.fullName + "/regs"},
-                sim::api2::memory::AddressSpan<u8>(0, pep::uarch::bank_bytes(datapath.registers) - 1)),
+                sim::api2::memory::AddressSpan<u8>(0, pep::uarch::bank_bytes - 1)),
       _hiddenRegs({.id = gen(), .baseName = "hidden", .fullName = _device.fullName + "/hidden"},
-                  sim::api2::memory::AddressSpan<u8>(0, pep::uarch::bank_bytes(datapath.hidden) - 1)),
+                  sim::api2::memory::AddressSpan<u8>(0, hidden_end(datapath.data_bus_bytes) - 1)),
       _csrs({.id = gen(), .baseName = "csrs", .fullName = _device.fullName + "/csrs"},
             sim::api2::memory::AddressSpan<u8>(0, static_cast<u8>(datapath.status_bits.size() - 1))) {}
 
@@ -77,18 +84,15 @@ const pep::uarch::Description &targets::pep9::mc2::BaseCPU::datapath() const { r
 void targets::pep9::mc2::BaseCPU::init() { _status = Status::Ok; }
 
 void targets::pep9::mc2::BaseCPU::setConstantRegisters(pepp::Architecture which) {
-  std::span<const pep::uarch::BankRegister> registers;
+  pep::ISA isa;
   switch (which) {
-  case pepp::Architecture::PEP9: registers = pep::pep9::bank_registers; break;
-  case pepp::Architecture::PEP10: registers = pep::pep10::bank_registers; break;
+  case pepp::Architecture::PEP9: isa = pep::ISA::Pep9; break;
+  case pepp::Architecture::PEP10: isa = pep::ISA::Pep10; break;
   default: return;
   }
-  for (const auto &reg : registers) {
-    if (!reg.constant) continue;
-    std::array<u8, 4> bytes{};
-    bits::memcpy_endian({bytes.data(), reg.byte_width}, bits::Order::BigEndian, *reg.constant);
-    (void)_bankRegs.write(reg.offset, {bytes.data(), reg.byte_width}, rw_d);
-  }
+  for (u8 offset = 0; offset < pep::uarch::bank_bytes; offset++)
+    if (const auto value = pep::uarch::initial_value_for(isa, offset))
+      (void)_bankRegs.write(offset, {&*value, 1}, rw_d);
 }
 
 targets::pep9::mc2::BaseCPU::Status targets::pep9::mc2::BaseCPU::status() const { return _status; }
@@ -112,8 +116,9 @@ void targets::pep9::mc2::BaseCPU::applyPreconditions(std::span<const pep::ucode:
       bits::memcpy_endian({bytes.data(), mem->size}, bits::Order::BigEndian, mem->value);
       (void)_memory->write(mem->address, {bytes.data(), mem->size}, gs_d);
     } else if (const auto reg = std::get_if<pep::ucode::RegisterTest>(&test)) {
-      bits::memcpy_endian({bytes.data(), reg->reg->byte_width}, bits::Order::BigEndian, reg->value);
-      (void)_bankRegs.write(reg->reg->offset, {bytes.data(), reg->reg->byte_width}, gs_d);
+      const u8 width = pep::uarch::byte_width(reg->reg);
+      bits::memcpy_endian({bytes.data(), width}, bits::Order::BigEndian, reg->value);
+      (void)_bankRegs.write(std::to_underlying(reg->reg), {bytes.data(), width}, gs_d);
     } else if (const auto status = std::get_if<pep::ucode::StatusTest>(&test)) {
       const u8 value = status->value ? 1 : 0;
       (void)_csrs.write(status->bit, {&value, 1}, gs_d);
@@ -131,9 +136,10 @@ std::vector<bool> targets::pep9::mc2::BaseCPU::testPostconditions(std::span<cons
       (void)_memory->read(mem->address, {actual.data(), mem->size}, gs_d);
       ret.push_back(std::equal(actual.begin(), actual.begin() + mem->size, expected.begin()));
     } else if (const auto reg = std::get_if<pep::ucode::RegisterTest>(&test)) {
-      bits::memcpy_endian({expected.data(), reg->reg->byte_width}, bits::Order::BigEndian, reg->value);
-      (void)_bankRegs.read(reg->reg->offset, {actual.data(), reg->reg->byte_width}, gs_d);
-      ret.push_back(std::equal(actual.begin(), actual.begin() + reg->reg->byte_width, expected.begin()));
+      const u8 width = pep::uarch::byte_width(reg->reg);
+      bits::memcpy_endian({expected.data(), width}, bits::Order::BigEndian, reg->value);
+      (void)_bankRegs.read(std::to_underlying(reg->reg), {actual.data(), width}, gs_d);
+      ret.push_back(std::equal(actual.begin(), actual.begin() + width, expected.begin()));
     } else if (const auto status = std::get_if<pep::ucode::StatusTest>(&test)) {
       (void)_csrs.read(status->bit, {actual.data(), 1}, gs_d);
       ret.push_back((actual[0] != 0) == status->value);
@@ -257,7 +263,7 @@ void targets::pep9::mc2::CPUByteBus::step(const pep::uarch::ControlWord &code) {
     if (memStatus.onCycle == _datapath->memory_cycles) writeHidden(mdr_offset, memtemp[0]);
     else _status = Status::MemoryTooSoon;
   }
-  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset(_datapath->registers))
+  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset)
     writeReg(code.get(Signal::C), c_out);
 }
 
@@ -319,6 +325,6 @@ void targets::pep9::mc2::CPUWordBus::step(const pep::uarch::ControlWord &code) {
     else _status = Status::MemoryTooSoon;
   }
 
-  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset(_datapath->registers))
+  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset)
     writeReg(code.get(Signal::C), c_out);
 }

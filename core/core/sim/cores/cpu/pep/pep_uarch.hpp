@@ -103,8 +103,6 @@ private:
   const pep::uarch::Description *_desc = nullptr;
   std::unique_ptr<pep::uarch::MemoryPort> _port;
   std::unique_ptr<pep::uarch::ControlSection> _control;
-  // Offset of the first constant register. LoadCk skips it and every register above it.
-  u8 _first_constant_offset = 0;
   pep::uarch::CycleStatus _status = pep::uarch::CycleStatus::Ok;
   trace::Recorder _trace;
   // The Dense storage of one bank and the rows exposed over it. dense is null until the deferred constructor runs.

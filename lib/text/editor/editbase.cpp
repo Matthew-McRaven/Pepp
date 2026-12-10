@@ -182,7 +182,7 @@ std::string pep9_2_byte_signals() {
 
 std::string pep9_regs() {
   std::string ret;
-  for (const auto &reg : pep::pep9::bank_registers) ret += std::string(reg.name) + " ";
+  for (const auto reg : pep::uarch::bank_registers) ret += std::string(pep::uarch::name_of(reg)) + " ";
 
   bits::to_lower_inplace(ret);
   return ret;
