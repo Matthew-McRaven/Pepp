@@ -176,8 +176,8 @@ void PepMicroCPU::clock_tick(PulseIndex, u64) {
   // TODO: when function signature changes, use that tick offset instead of this placeholder.
   record.tick(1);
   if (const auto *word = _control->current(*_hidden.dense)) execute(*word);
-  // Running past the end of the control store powers off the CPU, as STOP does.
-  if (_status == CycleStatus::Ok && !_control->current(*_hidden.dense)) (void)_pwroff->write<u8>(0, 1, _op_data);
+  // An error or running past the end of the control store powers off the CPU, as STOP does.
+  if (_status != CycleStatus::Ok || !_control->current(*_hidden.dense)) (void)_pwroff->write<u8>(0, 1, _op_data);
   record.commit();
 }
 

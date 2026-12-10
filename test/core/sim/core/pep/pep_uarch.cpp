@@ -62,11 +62,10 @@ void load(PepMicroCPU &cpu, const std::string &source) {
   cpu.set_control_store(pep::ucode::microcode(program));
 }
 
-// Runs source until the CPU fails or powers off, returning the final status. Ok means the CPU powered off.
+// Runs source until the CPU powers off, returning the final status. Must run once per system, since pwrOff stays set.
 CycleStatus run(System &sys, PepMicroCPU &cpu, const std::string &source) {
   load(cpu, source);
-  for (int guard = 0; cpu.status() == CycleStatus::Ok && std::get<0>(sys.tick()) != Device::ID{}; guard++)
-    REQUIRE(guard < 1000);
+  for (int guard = 0; std::get<0>(sys.tick()) != Device::ID{}; guard++) REQUIRE(guard < 1000);
   return cpu.status();
 }
 
@@ -175,8 +174,10 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
     CHECK(mem->read<u8, false>(address, rw).second == 0);
     CHECK(mem->read<u8, false>(address - 1, rw).second == 0);
   }
-  SECTION("Errors stop the CPU") {
+  SECTION("Changing MAR mid-read stops the CPU") {
     CHECK(run(*sys, *cpu, mar + "MemRead; MARCk\nMemRead") == CycleStatus::ChangedAddress);
+  }
+  SECTION("Latching MDR before the read completes stops the CPU") {
     const char *early = wide ? "MemRead, MDREMux=0; MDRECk\nMemRead" : "MemRead, MDRMux=0; MDRCk\nMemRead";
     CHECK(run(*sys, *cpu, early) == CycleStatus::MemoryTooSoon);
   }
