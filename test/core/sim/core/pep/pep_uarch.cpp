@@ -165,3 +165,31 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
     CHECK(run(*cpu, early) == CycleStatus::MemoryTooSoon);
   }
 }
+
+TEST_CASE("Pep microcode CPU exposes its banks to the debugger",
+          "[scope:core][scope:core.sim][kind:unit][arch:pep10][!throws]") {
+  const auto isa = PepMicroCPU::ISA::Pep10;
+  const u8 bytes = GENERATE(1, 2);
+  auto [sys, mem, cpu] = make_system(isa, bytes);
+  const auto &a = find(isa, "A"), &m1 = find(isa, "M1"), &m4 = find(isa, "M4");
+  auto *scan = sys->register_scan();
+  const auto ref = [&](std::string_view name) {
+    const auto found = scan->find(name);
+    REQUIRE(found);
+    return *found;
+  };
+
+  // A word bus latches MAR from the MDRs unless MARMux=1.
+  const auto source = std::format("A={}, B={}{}; MARCk\nA={}, B={}, AMux=1, ALU=1, CMux=1, C={}; NCk, LoadCk",
+                                  m4.offset, m4.offset + 1, bytes == 2 ? ", MARMux=1" : "", m4.offset, m1.offset,
+                                  a.offset);
+  CHECK(run(*cpu, source) == CycleStatus::Halted);
+  CHECK(scan->read<u16>(ref("M4")) == *m4.constant);
+  CHECK((scan->read<u16>(ref("A")) >> 8) == (((*m4.constant >> 8) + (*m1.constant >> 8)) & 0xFF));
+  CHECK(scan->read<u8>(ref("N")) == 1);
+  CHECK(scan->read<u8>(ref("MARA")) == (*m4.constant >> 8));
+  CHECK(scan->read<u8>(ref("MARB")) == (*m4.constant & 0xFF));
+  CHECK(scan->read<u16>(ref("MicroPC")) == 2);
+  CHECK(scan->read<u8>(ref("MemoryCycle")) == 0);
+  CHECK_THROWS(scan->write<u16>(ref("M4"), 0));
+}

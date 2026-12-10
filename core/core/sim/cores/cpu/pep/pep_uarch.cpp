@@ -29,6 +29,7 @@
 #include "core/math/bitmanip/copy.hpp"
 #include "core/sim/cores/cpu/pep/pep_alu.hpp"
 #include "core/sim/cores/cpu/pep/pep_hidden.hpp"
+#include "core/sim/cores/cpu/pep/pep_register_rows.hpp"
 #include "core/sim/system.hpp"
 #include "core/sim/systemparser.hpp"
 
@@ -65,14 +66,13 @@ u8 first_constant_offset(std::span<const BankRegister> registers) {
 }
 
 // Used inside callback to System::make_deferred() to create a bank of registers or CSRs.
-// Must use out-param so overwrite the data member of the CPU for that bank.
-void make_bank(System *sys, Device::ID parent, const char *basename, u8 size, Dense *&out) {
+Dense *make_bank(System *sys, Device::ID parent, const char *basename, u8 size) {
   Dense::Configuration cfg;
   cfg.basename = basename;
   cfg.compatible = Dense::compatible;
   cfg.skip_serialize = true;
   cfg.span = AddressSpan(0, size - 1);
-  out = sys->make_device<Dense>(parent, cfg);
+  return sys->make_device<Dense>(parent, cfg);
 }
 
 Device *create_pepucode(const nlohmann::json &self, System *sys, Device *par) {
@@ -130,15 +130,18 @@ PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg
   _first_constant_offset = first_constant_offset(_desc->registers);
   _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, _config.id);
 
-  const std::array<std::tuple<const char *, u8, Dense *PepMicroCPU::*>, 3> banks{{
-      {"regs", bank_size(_desc->registers), &PepMicroCPU::_regs},
-      {"csrs", 1, &PepMicroCPU::_csrs},
-      {"hidden", hidden_bank_bytes, &PepMicroCPU::_hidden},
+  _regs.rows = bank_rows(_desc->registers);
+  _csrs.rows = csr_rows();
+  _hidden.rows = hidden_rows(_desc->hidden);
+  const std::array<std::pair<const char *, Bank PepMicroCPU::*>, 3> banks{{
+      {"regs", &PepMicroCPU::_regs},
+      {"csrs", &PepMicroCPU::_csrs},
+      {"hidden", &PepMicroCPU::_hidden},
   }};
-  for (const auto &[basename, size, bank] : banks) {
-    auto ctor = [basename, size, bank](System *system, Device::ID parent) {
-      auto self = dynamic_cast<PepMicroCPU *>(system->find_by_id(parent));
-      make_bank(system, parent, basename, size, self->*bank);
+  for (const auto &[basename, member] : banks) {
+    auto ctor = [basename, member](System *system, Device::ID parent) {
+      auto &bank = dynamic_cast<PepMicroCPU *>(system->find_by_id(parent))->*member;
+      bank.dense = make_bank(system, parent, basename, bank_bytes(bank.rows));
     };
     sys->make_deferred(DeferredDevice{.parent = _config.id, .ctor = ctor});
   }
@@ -156,25 +159,34 @@ void PepMicroCPU::initialize(System *sys) {
   auto *clk = clk_dev->capability<ClockSource>();
   if (!clk) throw std::runtime_error("PepMicroCPU: device " + _config.clock + " is not a clock source");
   set_clock_source(clk);
+
+  auto *scan = sys->register_scan();
+  for (auto *bank : {&_regs, &_csrs, &_hidden}) {
+    bank->refs.clear();
+    for (auto &row : bank->rows) {
+      row.target = bank->dense->id();
+      bank->refs.push_back(scan->expose(row));
+    }
+  }
 }
 
 void PepMicroCPU::set_control_store(std::vector<ControlWord> words) {
   _control->set_control_store(std::move(words));
-  write_micro_pc(*_hidden, 0);
+  write_micro_pc(*_hidden.dense, 0);
 }
 
-u16 PepMicroCPU::micro_pc() const { return read_micro_pc(*_hidden); }
+u16 PepMicroCPU::micro_pc() const { return read_micro_pc(*_hidden.dense); }
 
 void PepMicroCPU::reset() {
   _status = CycleStatus::Ok;
-  _regs->clear(0);
-  _csrs->clear(0);
-  _hidden->clear(0);
+  _regs.dense->clear(0);
+  _csrs.dense->clear(0);
+  _hidden.dense->clear(0);
   for (const auto &reg : _desc->registers) {
     if (!reg.constant) continue;
     std::array<u8, 4> bytes{};
     bits::memcpy_endian({bytes.data(), reg.byte_width}, bits::Order::BigEndian, *reg.constant);
-    (void)_regs->write(reg.offset, {bytes.data(), reg.byte_width}, _op_data);
+    (void)_regs.dense->write(reg.offset, {bytes.data(), reg.byte_width}, _op_data);
   }
 }
 
@@ -202,21 +214,21 @@ std::unique_ptr<DeviceSerializer> PepMicroCPU::make_serializer() {
 
 u8 PepMicroCPU::read_register(u8 offset) const {
   u8 ret = 0;
-  (void)_regs->read(offset, {&ret, 1}, _op_data);
+  (void)_regs.dense->read(offset, {&ret, 1}, _op_data);
   return ret;
 }
 
 u8 PepMicroCPU::read_packed_csr() const {
   u8 ret = 0;
-  (void)_csrs->read(0, {&ret, 1}, _op_data);
+  (void)_csrs.dense->read(0, {&ret, 1}, _op_data);
   return ret;
 }
 
-void PepMicroCPU::write_packed_csr(u8 value) { (void)_csrs->write(0, {&value, 1}, _op_data); }
+void PepMicroCPU::write_packed_csr(u8 value) { (void)_csrs.dense->write(0, {&value, 1}, _op_data); }
 
 void PepMicroCPU::clock_tick(PulseIndex, u64) {
   if (_status != CycleStatus::Ok) return;
-  const auto *word = _control->current(*_hidden);
+  const auto *word = _control->current(*_hidden.dense);
   if (!word) {
     _status = CycleStatus::Halted;
     return;
@@ -230,12 +242,12 @@ void PepMicroCPU::clock_tick(PulseIndex, u64) {
   const u8 a = read_register(word->get(Signal::A)), b = read_register(word->get(Signal::B));
   const u8 csr = read_packed_csr();
   const bool carry_in = csr & csr_mask(word->get(Signal::CSMux) == 0 ? StatusPosition::C : StatusPosition::S);
-  const u8 a_in = word->get(Signal::AMux) == 1 ? a : _port->amux_input(*word, *_hidden);
+  const u8 a_in = word->get(Signal::AMux) == 1 ? a : _port->amux_input(*word, *_hidden.dense);
   const auto alu = evaluate_alu(static_cast<AluFunction>(word->get(Signal::ALU)), a_in, b, carry_in);
 
   const u8 c_bus = word->get(Signal::CMux) == 0 ? csr & nzvc_mask : alu.value;
 
-  _status = _port->clock(*word, a, b, c_bus, *_hidden, *_target);
+  _status = _port->clock(*word, a, b, c_bus, *_hidden.dense, *_target);
 
   u8 next_csr = csr;
   if (word->get(Signal::NCk)) next_csr = set_csr(next_csr, StatusPosition::N, alu.n);
@@ -249,10 +261,10 @@ void PepMicroCPU::clock_tick(PulseIndex, u64) {
   if (next_csr != csr) write_packed_csr(next_csr);
 
   if (const u8 dest = word->get(Signal::C); word->get(Signal::LoadCk) && dest < _first_constant_offset)
-    (void)_regs->write(dest, {&c_bus, 1}, _op_data);
+    (void)_regs.dense->write(dest, {&c_bus, 1}, _op_data);
 
-  _control->advance(*_hidden);
-  if (_status == CycleStatus::Ok && !_control->current(*_hidden)) _status = CycleStatus::Halted;
+  _control->advance(*_hidden.dense);
+  if (_status == CycleStatus::Ok && !_control->current(*_hidden.dense)) _status = CycleStatus::Halted;
   record.commit();
 }
 
@@ -271,7 +283,7 @@ void PepMicroCPU::on_traced_changed(bool enabled) { _may_trace = enabled; }
 void PepMicroCPU::trace(bool enabled) {
   // The CPU is not itself a Target and it holds no state to record, so delegate to the child devices.
   _trace.set_traced(enabled);
-  if (_regs) _regs->trace(enabled);
-  if (_csrs) _csrs->trace(enabled);
-  if (_hidden) _hidden->trace(enabled);
+  if (_regs.dense) _regs.dense->trace(enabled);
+  if (_csrs.dense) _csrs.dense->trace(enabled);
+  if (_hidden.dense) _hidden.dense->trace(enabled);
 }

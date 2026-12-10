@@ -26,6 +26,7 @@
 #include "core/sim/api/trace.hpp"
 #include "core/sim/cores/cpu/pep/pep_control.hpp"
 #include "core/sim/cores/cpu/pep/pep_memory_port.hpp"
+#include "core/sim/cores/cpu/pep/pep_register_rows.hpp"
 #include "core/sim/debugger/trace_recorder.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 
@@ -86,11 +87,11 @@ public:
 
   pep::uarch::CycleStatus status() const { return _status; }
   // One byte per Description::registers offset. Null until the system builds its children.
-  Dense *registers() const { return _regs; }
-  // Packed into a single byte according to pep::uarch::StatusBit.
-  Dense *csrs() const { return _csrs; }
+  Dense *registers() const { return _regs.dense; }
+  // Packed into a single byte according to pep::uarch::StatusPosition.
+  Dense *csrs() const { return _csrs.dense; }
   // MAR, MDRs, micro-PC, and memory cycle, laid out by pep::uarch::Hidden.
-  Dense *hidden() const { return _hidden; }
+  Dense *hidden() const { return _hidden.dense; }
   Target *target() const { return _target; }
 
 private:
@@ -106,9 +107,13 @@ private:
   u8 _first_constant_offset = 0;
   pep::uarch::CycleStatus _status = pep::uarch::CycleStatus::Ok;
   trace::Recorder _trace;
-  Dense *_regs = nullptr;
-  Dense *_csrs = nullptr;
-  Dense *_hidden = nullptr;
+  // The Dense storage of one bank and the rows exposed over it. dense is null until the deferred constructor runs.
+  struct Bank {
+    std::vector<RegisterScan::Register> rows;
+    std::vector<RegisterScan::RegisterRef> refs;
+    Dense *dense = nullptr;
+  };
+  Bank _regs, _csrs, _hidden;
   Target *_target = nullptr;
   const ClockSource *_clk = nullptr;
   // Mirror of the buffer's traced bit, pushed by TraceBuffer::trace.
