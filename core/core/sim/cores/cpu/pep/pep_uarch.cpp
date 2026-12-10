@@ -97,9 +97,9 @@ void serialize_pepucode(nlohmann::json &obj, const System *sys, const Device *se
 PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg)) {
   _desc = datapath_of(_config.isa, _config.data_bus_bytes);
   if (!_desc) throw std::logic_error("PepMicroCPU: unsupported ISA or data bus width");
-  _port = make_memory_port(*_desc);
-  _control = std::make_unique<IncrementingControl>();
   _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, _config.id);
+  _port = make_memory_port(*_desc, _op_data);
+  _control = std::make_unique<IncrementingControl>(_op_data);
 
   _regs.rows = bank_rows();
   _csrs.rows = {status_row()};
@@ -119,8 +119,6 @@ PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg
 }
 
 void PepMicroCPU::initialize(System *sys) {
-  _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, id());
-
   auto dev = sys->find_relative(_config.target, _config.fullname);
   if (!dev) throw std::runtime_error("PepMicroCPU: could not find target device " + _config.target);
   _target = dev->capability<Target>();
@@ -143,10 +141,10 @@ void PepMicroCPU::initialize(System *sys) {
 
 void PepMicroCPU::set_control_store(std::vector<ControlWord> words) {
   _control->set_control_store(std::move(words));
-  write_micro_pc(*_hidden.dense, 0);
+  write_micro_pc(*_hidden.dense, 0, _op_data);
 }
 
-u16 PepMicroCPU::micro_pc() const { return read_micro_pc(*_hidden.dense); }
+u16 PepMicroCPU::micro_pc() const { return read_micro_pc(*_hidden.dense, _op_data); }
 
 void PepMicroCPU::reset() {
   _status = CycleStatus::Ok;

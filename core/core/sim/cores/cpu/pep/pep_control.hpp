@@ -27,6 +27,8 @@ namespace pep::uarch {
 // bank.
 class ControlSection {
 public:
+  // Micro-PC accesses use op, so that the trace records them for the CPU.
+  explicit ControlSection(const Operation &op) : _op(op) {}
   virtual ~ControlSection() = default;
   void set_control_store(std::vector<ControlWord> words) { _store = std::move(words); }
   std::span<const ControlWord> control_store() const { return _store; }
@@ -37,17 +39,20 @@ public:
 
 protected:
   std::vector<ControlWord> _store;
+  Operation _op;
 };
 
 // Steps through the control store from index 0, one word per cycle.
 class IncrementingControl final : public ControlSection {
 public:
+  using ControlSection::ControlSection;
   void advance(Dense &hidden) override;
 };
 
 // TODO: implement the branch functions in FullControl.
 class FullControl final : public ControlSection {
 public:
+  using ControlSection::ControlSection;
   void advance(Dense &hidden) override;
 };
 } // namespace pep::uarch

@@ -37,7 +37,8 @@ public:
   virtual CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) = 0;
 
 protected:
-  explicit MemoryPort(const Description &desc);
+  // Memory and hidden-bank accesses use op, so that the trace records them for the CPU.
+  MemoryPort(const Description &desc, const Operation &op);
   // Advance the bus' FSM by once cycle. Buffer points to data registers which are read or written, depending on bus
   // action. Advance the transaction. Access memory through buffer on the cycle before the last memory cycle.
   void run_transaction(const ControlWord &code, u16 mar, std::span<u8> buffer, Dense &hidden, Target &memory);
@@ -45,22 +46,23 @@ protected:
   void latch_mdr(Hidden mdr, u8 mux, u8 c_bus, u8 memory_byte, Dense &hidden, CycleStatus &status);
   // Total cycles required to complete a single memory transaction.
   u8 _memory_cycles;
+  Operation _op;
 };
 
 class OneBytePort final : public MemoryPort {
 public:
-  explicit OneBytePort(const Description &desc);
+  OneBytePort(const Description &desc, const Operation &op);
   u8 amux_input(const ControlWord &code, const Dense &hidden) const override;
   CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) override;
 };
 
 class TwoBytePort final : public MemoryPort {
 public:
-  explicit TwoBytePort(const Description &desc);
+  TwoBytePort(const Description &desc, const Operation &op);
   u8 amux_input(const ControlWord &code, const Dense &hidden) const override;
   CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) override;
 };
 
 // Returns nullptr if no port matches desc.data_bus_bytes.
-std::unique_ptr<MemoryPort> make_memory_port(const Description &desc);
+std::unique_ptr<MemoryPort> make_memory_port(const Description &desc, const Operation &op);
 } // namespace pep::uarch

@@ -18,10 +18,12 @@
 #include "core/sim/cores/cpu/pep/pep_hidden.hpp"
 
 const pep::uarch::ControlWord *pep::uarch::ControlSection::current(const Dense &hidden) const {
-  const u16 micro_pc = read_micro_pc(hidden);
+  const u16 micro_pc = read_micro_pc(hidden, _op);
   return micro_pc < _store.size() ? &_store[micro_pc] : nullptr;
 }
 
-void pep::uarch::IncrementingControl::advance(Dense &hidden) { write_micro_pc(hidden, read_micro_pc(hidden) + 1); }
+void pep::uarch::IncrementingControl::advance(Dense &hidden) {
+  write_micro_pc(hidden, read_micro_pc(hidden, _op) + 1, _op);
+}
 
 void pep::uarch::FullControl::advance(Dense &) {}
