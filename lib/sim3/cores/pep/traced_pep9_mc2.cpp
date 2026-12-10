@@ -17,11 +17,11 @@
 #include "traced_pep9_mc2.hpp"
 #include <algorithm>
 #include <array>
-#include "core/arch/pep/uarch/pep.hpp"
 #include "core/arch/pepx/uarch/pep10.hpp"
 #include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/span.hpp"
+#include "core/sim/cores/cpu/pep/pep_alu.hpp"
 
 namespace {
 using pep::uarch::Signal;
@@ -64,10 +64,6 @@ u8 first_constant_offset(std::span<const pep::uarch::BankRegister> registers) {
 // Advance to the next memory cycle, wrapping the last cycle to 1.
 u8 next_memory_cycle(u8 cycle, u8 memory_cycles) { return (cycle % memory_cycles) + 1; }
 
-struct alu_result {
-  bool n = false, z = false, v = false, c = false;
-  u8 value = 0;
-};
 } // namespace
 
 targets::pep9::mc2::BaseCPU::BaseCPU(sim::api2::device::Descriptor device, sim::api2::device::IDGenerator gen,
@@ -240,9 +236,7 @@ void targets::pep9::mc2::CPUByteBus::step(const pep::uarch::ControlWord &code) {
   u8 memtemp[1] = {0};
 
   const u8 a_in = code.get(Signal::AMux) == 0 ? MDR : A;
-  alu_result alu;
-  alu.value =
-      pepp::tc::arch::detail::pep9_1byte::computeALU(code.get(Signal::ALU), a_in, B, c_in, alu.n, alu.z, alu.v, alu.c);
+  const auto alu = pep::uarch::evaluate_alu(static_cast<pep::uarch::AluFunction>(code.get(Signal::ALU)), a_in, B, c_in);
 
   if (code.get(Signal::MemWrite)) {
     memtemp[0] = MDR;
@@ -293,9 +287,7 @@ void targets::pep9::mc2::CPUWordBus::step(const pep::uarch::ControlWord &code) {
 
   if (code.get(Signal::AMux) == 0) a_in = code.get(Signal::EOMux) == 0 ? MDRE : MDRO;
   else a_in = A;
-  alu_result alu;
-  alu.value =
-      pepp::tc::arch::detail::pep9_1byte::computeALU(code.get(Signal::ALU), a_in, B, c_in, alu.n, alu.z, alu.v, alu.c);
+  const auto alu = pep::uarch::evaluate_alu(static_cast<pep::uarch::AluFunction>(code.get(Signal::ALU)), a_in, B, c_in);
 
   if (code.get(Signal::MemWrite)) {
     memtemp[0] = MDRE, memtemp[1] = MDRO;

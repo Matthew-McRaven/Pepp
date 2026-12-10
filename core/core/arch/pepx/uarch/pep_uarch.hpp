@@ -121,6 +121,26 @@ const SignalDefinition *find_signal(const Description &desc, Signal signal);
 const BankRegister *find_register(std::span<const BankRegister> registers, std::string_view name);
 std::optional<u8> find_status_bit(const Description &desc, std::string_view name);
 
+enum class AluFunction : u8 {
+  A = 0,
+  APlusB,
+  APlusBPlusCin,
+  APlusNotBPlus1,
+  APlusNotBPlusCin,
+  AAndB,
+  ANandB,
+  AOrB,
+  ANorB,
+  AXorB,
+  NotA,
+  AslA,
+  RolA,
+  AsrA,
+  RorA,
+  // Output 0 from ALU and extract low nibble of A as NZVC.
+  Zero,
+};
+
 // Indexed by Signal.
 inline constexpr auto signal_definitions = std::to_array<SignalDefinition>({
     {"MemRead", Signal::MemRead, SignalKind::Flag},
