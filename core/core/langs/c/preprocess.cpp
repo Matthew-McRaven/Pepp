@@ -758,6 +758,22 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
   };
 
   TokenList out;
+  // Empty parameters and __VA_OPT__ pass their leading space to the next token, as slimcc's placemarkers do.
+  bool pending_space = false;
+  auto place = [&](Token *tok) {
+    if (pending_space) tok->set_flag(lex::token_flag::HasSpace);
+    pending_space = false;
+    out.push_back(tok);
+  };
+  // Place the expansion of origin, a parameter or __VA_OPT__, whose leading space goes to the first token placed.
+  auto place_expansion = [&](Token *expanded, const Token *origin) {
+    if (!expanded || expanded->category == TokenCategory::Eof) pending_space |= origin->has_space();
+    for (Token *e = expanded; e && e->category != TokenCategory::Eof; e = e->next) {
+      Token *c = clone_token(e);
+      if (e == expanded) c->set_flag(lex::token_flag::HasSpace, origin->has_space());
+      place(c);
+    }
+  };
   for (const Token *t = body; t && t->category != TokenCategory::Eof;) {
     // C23 __VA_OPT__(...) expands its body only when __VA_ARGS__ is non-empty.
     if (macro.is_variadic() && is_ident(t, "__VA_OPT__") && t->next && t->next->is_punct(Punct::LParen)) {
@@ -771,10 +787,7 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
         inner = inner->next;
       }
       va_opt.end_with(new_eof(t));
-      if (!va_is_empty()) {
-        Token *expanded = subst_macro(macro, va_opt.head, args, call_site);
-        for (Token *e = expanded; e && e->category != TokenCategory::Eof; e = e->next) out.push_back(clone_token(e));
-      }
+      place_expansion(va_is_empty() ? nullptr : subst_macro(macro, va_opt.head, args, call_site), t);
       t = (inner && inner->is_punct(Punct::RParen)) ? inner->next : inner;
       continue;
     }
@@ -784,9 +797,8 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
         is_ident(t->next->next, macro.va_args_name)) {
       const auto *va = find_arg(macro.va_args_name);
       if (va && va->tokens && va->tokens->category != TokenCategory::Eof) {
-        out.push_back(clone_token(t));
-        for (Token *v = va->tokens; v && v->category != TokenCategory::Eof; v = v->next)
-          out.push_back(clone_token(v));
+        place(clone_token(t));
+        place_expansion(va->tokens, t->next->next);
       }
       t = t->next->next->next;
       continue;
@@ -797,7 +809,15 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
     if (t->is_punct(Punct::Hash) && t->next && t->next->category == TokenCategory::Ident && find_arg(t->next->text))
       operand_end = t->next;
     if (operand_end->next && operand_end->next->is_punct(Punct::Hash2)) {
+      // Like a parameter, an operand's first token takes the space before the operand, and an empty operand passes
+      // that space on.
+      auto take_space = [&](Token *operand, const Token *origin) {
+        if (!operand || operand->category == TokenCategory::Eof) pending_space |= origin->has_space();
+        else operand->set_flag(lex::token_flag::HasSpace, origin->has_space());
+      };
+      const Token *operand_start = t;
       Token *acc = read_operand(t);
+      take_space(acc, operand_start);
 
       while (t->next && t->next->is_punct(Punct::Hash2)) {
         const Token *rhs_tok = t->next->next;
@@ -811,7 +831,8 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
         const bool acc_empty = !acc || acc->category == TokenCategory::Eof;
         const bool rhs_empty = !rhs_list || rhs_list->category == TokenCategory::Eof;
 
-        if (acc_empty && !rhs_empty) {
+        if (acc_empty) {
+          take_space(rhs_list, rhs_tok);
           acc = rhs_list;
         } else if (!acc_empty && !rhs_empty) {
           Token *prev_lhs = nullptr;
@@ -827,7 +848,7 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
         }
       }
 
-      for (Token *a = acc; a && a->category != TokenCategory::Eof; a = a->next) out.push_back(clone_token(a));
+      for (Token *a = acc; a && a->category != TokenCategory::Eof; a = a->next) place(clone_token(a));
       t = t->next;
       continue;
     }
@@ -835,7 +856,7 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
     // Stringizing operator: #param
     if (t->is_punct(Punct::Hash) && t->next && t->next->category == TokenCategory::Ident) {
       if (const auto *arg = find_arg(t->next->text)) {
-        out.push_back(stringize(t, arg->tokens));
+        place(stringize(t, arg->tokens));
         t = t->next->next;
         continue;
       }
@@ -844,18 +865,13 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
     // Ordinary parameter substitution: prescan (macro-expand) the argument first.
     if (t->category == TokenCategory::Ident) {
       if (auto *arg = find_arg(t->text)) {
-        Token *expanded = expand_arg(*arg);
-        for (Token *e = expanded; e && e->category != TokenCategory::Eof; e = e->next) {
-          Token *c = clone_token(e);
-          if (e == expanded) c->set_flag(lex::token_flag::HasSpace, t->has_space());
-          out.push_back(c);
-        }
+        place_expansion(expand_arg(*arg), t);
         t = t->next;
         continue;
       }
     }
 
-    out.push_back(clone_token(t));
+    place(clone_token(t));
     t = t->next;
   }
 
@@ -1441,9 +1457,8 @@ std::string format_preprocessed(const Token *head, const CompileContext &ctx, bo
       out.push_back('\n');
       ++cur_line;
       at_line_start = true;
-    } else if (!at_line_start && (tok->has_space() || would_paste(prev, tok))) {
-      out.push_back(' ');
     }
+    if (tok->has_space() || (!at_line_start && would_paste(prev, tok))) out.push_back(' ');
 
     out.append(tok->text);
     at_line_start = false;
