@@ -38,6 +38,15 @@ TEST_CASE("Source file table", "[scope:core][scope:core.compile][kind:unit][arch
     CHECK(*table.contents(first) == "one");
     CHECK(table.size() == 1);
   }
+  SECTION("appending a held name keeps both contents and find still returns the first ID") {
+    SourceFileTable table;
+    auto first = table.add("<paste>", std::make_shared<const std::string>("one"));
+    auto second = table.append("<paste>", std::make_shared<const std::string>("two"));
+    CHECK(first != second);
+    CHECK(*table.contents(first) == "one");
+    CHECK(*table.contents(second) == "two");
+    CHECK(table.find("<paste>") == first);
+  }
   SECTION("distinct files get distinct valid IDs") {
     SourceFileTable table;
     auto a = table.add("a.c", std::make_shared<const std::string>());

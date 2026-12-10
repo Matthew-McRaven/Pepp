@@ -40,6 +40,9 @@ public:
   // Return the existing handle if the table already holds name, ignoring contents.
   // Allows repeated includes to share an ID.
   SourceFileID add(std::string name, std::shared_ptr<const std::string> contents);
+  // Return a new handle even if the table already holds name. find() never returns that handle.
+  // Needed for generated text (e.g., a ## result), which may reuse a name with different contents.
+  SourceFileID append(std::string name, std::shared_ptr<const std::string> contents);
   std::optional<SourceFileID> find(std::string_view name) const;
   // ID must be from this table.
   std::string_view name(SourceFileID id) const;
