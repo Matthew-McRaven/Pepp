@@ -15,37 +15,24 @@
  */
 
 #include <catch.hpp>
+#include <optional>
 #include <ranges>
+#include <string>
+#include <vector>
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/sim/cores/cpu/pep/pep_uarch.hpp"
+#include "core/sim/cores/cpu/pep/pep_unit_tests.hpp"
+#include "core/sim/system.hpp"
+#include "core/sim/systemparser.hpp"
 #include "fmt/ranges.h"
 #include "help/builtins/figure_wrappers.hpp"
-#include "sim3/cores/pep/traced_pep9_mc2.hpp"
-#include "sim3/subsystems/ram/dense.hpp"
 
 namespace {
 const auto lf = QRegularExpression("\r");
-template <typename CPU> std::pair<sim::memory::Dense<quint16>, CPU> make() {
-  sim::api2::device::ID id = 0;
-  auto nextID = [&id]() { return id++; };
-  auto desc_mem =
-      sim::api2::device::Descriptor{.id = nextID(), .compatible = nullptr, .baseName = "dev", .fullName = "/dev"};
-  auto span = sim::api2::memory::AddressSpan<quint16>(0, 0xffff);
-  sim::memory::Dense<quint16> mem(desc_mem, span, 0);
-  auto desc_cpu =
-      sim::api2::device::Descriptor{.id = nextID(), .compatible = nullptr, .baseName = "cpu", .fullName = "/cpu"};
-  CPU cpu(desc_cpu, nextID);
-  return {std::move(mem), std::move(cpu)};
-}
-template <typename T> quint8 read(sim::api2::memory::Target<T> &mem, T addr) {
-  quint8 value = 0;
-  auto op = sim::api2::memory::Operation{.type = sim::api2::memory::Operation::Type::Application,
-                                         .kind = sim::api2::memory::Operation::Kind::data};
-  auto result = mem.read(addr, {&value, 1}, op);
-  return value;
-}
+
 // Joins the error messages of a program with commas.
 std::string join_errors(const pep::ucode::Program &program) {
   std::vector<std::string> errors;
@@ -53,30 +40,43 @@ std::string join_errors(const pep::ucode::Program &program) {
   return fmt::format("{}", fmt::join(errors, ", "));
 }
 
-void execute(targets::pep9::mc2::BaseCPU &cpu, auto &mem, std::string name, const pep::ucode::Program &assembledFig,
-             auto figure) {
-  const auto &datapath = cpu.datapath();
-  auto microcode = pep::ucode::microcode(assembledFig);
+std::optional<pep::ISA> isa_of(pepp::Architecture arch) {
+  switch (arch) {
+  case pepp::Architecture::PEP9: return pep::ISA::Pep9;
+  case pepp::Architecture::PEP10: return pep::ISA::Pep10;
+  default: return std::nullopt;
+  }
+}
+
+// Runs each of figure's tests on a fresh system, so that memory, registers, and pwrOff start from reset.
+void execute(pep::ISA isa, u8 data_bus_bytes, const std::string &name, const pep::ucode::Program &assembled_figure,
+             const pepp::Figure &figure) {
+  const auto microcode = pep::ucode::microcode(assembled_figure);
   REQUIRE(microcode.size() > 0);
-  cpu.setMicrocode(std::move(microcode));
-  for (auto io : figure->tests()) {
-    QString input = QString::fromStdString(io->input).replace(lf, "");
-    DYNAMIC_SECTION(name << " on: " << input.toStdString()) {
-      const auto assembledTest = pep::ucode::parse(input.toStdString(), datapath);
-      if (!assembledTest.errors.empty()) FAIL("Errors in tests assembly: " + join_errors(assembledTest));
-      const auto tests = pep::ucode::collect_tests(assembledTest);
-      mem.clear(0);
-      cpu.setConstantRegisters(figure->arch());
-      cpu.applyPreconditions(tests.pre);
-      for (int cycle = 0; cpu.status() == targets::pep9::mc2::BaseCPU::Status::Ok; cycle++) cpu.clock(cycle);
-      CHECK(cpu.status() == targets::pep9::mc2::BaseCPU::Status::Halted);
-      auto results = cpu.testPostconditions(tests.post);
-      auto passed = std::all_of(results.cbegin(), results.cend(), [](const bool &test) { return test; });
-      if (!passed) {
-        std::vector<std::string> faileds;
-        for (int it = 0; it < results.size(); it++)
-          if (!results[it]) faileds.emplace_back(pep::ucode::format(tests.post[it], datapath));
-        FAIL("Unit tests failed: " + fmt::format("{}", fmt::join(faileds, ", ")));
+  for (const auto &io : figure.tests()) {
+    const auto input = QString::fromStdString(io->input).replace(lf, "").toStdString();
+    DYNAMIC_SECTION(name << " on: " << input) {
+      auto sys = create_standard_pep_microcode_system(isa, data_bus_bytes);
+      sys->initialize();
+      sys->reset();
+      auto *cpu = dynamic_cast<PepMicroCPU *>(sys->find_absolute("/cpu"));
+      REQUIRE(cpu != nullptr);
+      const auto &datapath = cpu->description();
+      const auto assembled_test = pep::ucode::parse(input, datapath);
+      if (!assembled_test.errors.empty()) FAIL("Errors in tests assembly: " + join_errors(assembled_test));
+      cpu->set_control_store(microcode);
+      PepUnitTests tests(*sys, *cpu);
+      tests.compile(assembled_test);
+
+      CHECK(tests.run_preconditions().empty());
+      for (int guard = 0; std::get<0>(sys->tick()) != Device::ID{}; guard++) REQUIRE(guard < 100'000);
+      CHECK(cpu->status() == pep::uarch::CycleStatus::Ok);
+      const auto failures = tests.run_postconditions();
+      if (!failures.empty()) {
+        std::vector<std::string> failed;
+        for (const auto &failure : failures)
+          failed.emplace_back(pep::ucode::format(assembled_test.lines[failure.line].tests[failure.test], datapath));
+        FAIL("Unit tests failed: " + fmt::format("{}", fmt::join(failed, ", ")));
       }
     }
   }
@@ -95,10 +95,6 @@ TEST_CASE("Pep/9 Microcode Assembly & Simulation", "[scope:mc2][kind:e2e][arch:p
   auto figures5 = book5->figures(), figures6 = book6->figures();
   auto probs5 = book5->problems(), probs6 = book6->problems();
   std::vector<std::vector<std::shared_ptr<pepp::Figure>>> _combined = {figures5, probs5, figures6, probs6};
-  auto [mem1, cpu1] = make<targets::pep9::mc2::CPUByteBus>();
-  auto [mem2, cpu2] = make<targets::pep9::mc2::CPUWordBus>();
-  cpu1.setTarget(&mem1, nullptr);
-  cpu2.setTarget(&mem2, nullptr);
   auto combined = std::views::join(_combined);
   for (auto &figure : combined) {
     const auto &frags = figure->named_fragments();
@@ -110,22 +106,24 @@ TEST_CASE("Pep/9 Microcode Assembly & Simulation", "[scope:mc2][kind:e2e][arch:p
       auto source = frags.at("pepcpu");
       CHECK(figure->tests().size() > 0);
       REQUIRE(source != nullptr);
-      targets::pep9::mc2::BaseCPU *cpu = nullptr;
-      sim::memory::Dense<quint16> *mem = nullptr;
-      if (source->language == "pepcpu1") cpu = &cpu1, mem = &mem1;
-      else if (source->language == "pepcpu2") cpu = &cpu2, mem = &mem2;
+      const auto isa = isa_of(figure->arch());
+      if (!isa) FAIL("Unsupported microcode architecture: " << pepp::arch_as_string(figure->arch()));
+      u8 data_bus_bytes = 0;
+      if (source->language == "pepcpu1") data_bus_bytes = 1;
+      else if (source->language == "pepcpu2") data_bus_bytes = 2;
       else FAIL("Unrecognized microcode format: " << source->language);
-      const auto assembledFig = pep::ucode::parse(source->contents(), cpu->datapath());
-      if (!assembledFig.errors.empty())
-        FAIL("Errors in " + nameAsStd + " microassembly: " + join_errors(assembledFig));
+      const auto &datapath = *pep::uarch::datapath_of(*isa, data_bus_bytes);
+      const auto assembled_figure = pep::ucode::parse(source->contents(), datapath);
+      if (!assembled_figure.errors.empty())
+        FAIL("Errors in " + nameAsStd + " microassembly: " + join_errors(assembled_figure));
       // Check that all tests assemble too
       for (auto io : figure->tests()) {
         QString input = QString::fromStdString(io->input).replace(lf, "");
-        const auto assembledTest = pep::ucode::parse(input.toStdString(), cpu->datapath());
-        if (!assembledTest.errors.empty()) FAIL("Errors in tests assembly: " + join_errors(assembledTest));
+        const auto assembled_test = pep::ucode::parse(input.toStdString(), datapath);
+        if (!assembled_test.errors.empty()) FAIL("Errors in tests assembly: " + join_errors(assembled_test));
       }
       if (figure->is_problem()) continue;
-      execute(*cpu, *mem, nameAsStd, assembledFig, figure);
+      execute(*isa, data_bus_bytes, nameAsStd, assembled_figure, *figure);
     }
   }
 }

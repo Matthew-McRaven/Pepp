@@ -131,6 +131,13 @@ void PepMicroCPU::reset() {
   _regs.dense->clear(0);
   _csrs.dense->clear(0);
   _hidden.dense->clear(0);
+  load_constants();
+}
+
+// System::reset resets the banks after this CPU, which would clear constants written by reset().
+void PepMicroCPU::settle() { load_constants(); }
+
+void PepMicroCPU::load_constants() {
   for (u8 offset = 0; offset < bank_bytes; offset++)
     if (const auto value = initial_value_for(_config.isa, offset))
       (void)_regs.dense->write(offset, {&*value, 1}, _op_data);

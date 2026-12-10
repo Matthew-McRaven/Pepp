@@ -52,6 +52,7 @@ public:
   void initialize(System *) override;
   // Clears the registers and status, then reloads the constant registers.
   void reset() override;
+  void settle() override;
   const Device::Configuration &config() const override;
   const Configuration &casted_config() const;
   const Device::ID id() const override;
@@ -91,6 +92,7 @@ public:
   Target *target() const { return _target; }
 
 private:
+  void load_constants();
   u8 read_register(u8 offset) const;
   u8 read_packed_csr() const;
   void write_packed_csr(u8 value);
