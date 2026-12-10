@@ -37,7 +37,7 @@ std::vector<Token> lex_all(ExpressionLexer &lexer) {
 
 // The token_repr() of each token, so a whole token stream can be compared at once.
 std::vector<std::string> reprs(std::string text, pepp::tc::expr::Options options = {}) {
-  ExpressionLexer lexer(SeekableData(std::move(text)), options);
+  ExpressionLexer lexer(SeekableData(text), options);
   std::vector<std::string> ret;
   for (const auto &token : lex_all(lexer)) ret.push_back(pepp::tc::expr::token_repr(token));
   return ret;

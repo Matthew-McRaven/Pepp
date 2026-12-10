@@ -16,10 +16,12 @@
  */
 
 #pragma once
+#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stack>
+#include <string>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_value/symbolic.hpp"
@@ -112,6 +114,8 @@ private:
   pepp::langs::RISCVLexer &active_lexer() { return *_lexer_stack.top().first; }
   std::stack<std::pair<std::shared_ptr<pepp::langs::RISCVLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
   std::shared_ptr<pepp::langs::RISCVLexer> _root_lexer;
+  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
+  std::deque<std::string> _expansion_text;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   std::shared_ptr<MacroRegistry> _macros;
   MacroCounters _counters;

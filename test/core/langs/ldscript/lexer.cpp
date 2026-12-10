@@ -25,7 +25,7 @@ using pepp::tc::support::SeekableData;
 
 // Return the token_repr() of each token up to EoF.
 std::vector<std::string> reprs(std::string text) {
-  Lexer lexer(SeekableData(std::move(text)));
+  Lexer lexer{SeekableData(text)};
   std::vector<std::string> ret;
   do {
     ret.push_back(token_repr(lexer.next_token()));

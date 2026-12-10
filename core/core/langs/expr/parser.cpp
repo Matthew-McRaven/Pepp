@@ -209,5 +209,5 @@ pepp::tc::expr::ParseResult pepp::tc::expr::parse(support::SeekableData cursor, 
 pepp::tc::expr::ParseResult pepp::tc::expr::parse(std::string_view text, support::Location origin,
                                                   const Options &options, const NameLocationCounter &location_counter,
                                                   const ValueOf &constant_of) {
-  return parse(support::SeekableData(std::string(text), origin), options, location_counter, constant_of);
+  return parse(support::SeekableData(text, origin), options, location_counter, constant_of);
 }

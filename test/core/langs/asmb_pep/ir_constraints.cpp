@@ -27,7 +27,7 @@
 namespace {
 using pepp::tc::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
-auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

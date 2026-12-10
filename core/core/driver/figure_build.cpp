@@ -66,7 +66,7 @@ std::expected<std::shared_ptr<pepp::tc::MacroRegistry>, std::string> pepp::tc::p
     // The parser inserts without attributes, so parse into a scratch registry and insert into ret with them.
     const auto scratch = std::make_shared<MacroRegistry>();
     DiagnosticTable diagnostics;
-    parser::PepParser pep_parser(support::SeekableData{std::string(file->text)}, scratch);
+    parser::PepParser pep_parser(support::SeekableData{file->text}, scratch);
     pep_parser.parse(diagnostics);
     for (const auto &[where, diagnostic] : diagnostics)
       if (diagnostic.severity >= Severity::Error)

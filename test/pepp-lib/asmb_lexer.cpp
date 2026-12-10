@@ -28,7 +28,7 @@ using pepp::tc::lex::AsmbOptions;
 
 // The token_repr() of each token up to and including EoF.
 std::vector<std::string> reprs(std::string text, AsmbOptions options = {}) {
-  AsmbLexer lexer(pepp::tc::support::SeekableData(std::move(text)), std::move(options));
+  AsmbLexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
   std::vector<std::string> ret;
   do {
     ret.push_back(pepp::tc::lex::token_repr(lexer.next_token()));
@@ -110,7 +110,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
   SECTION("Locations and resuming after an expression") {
     using pepp::tc::lex::TokenCategory;
     using pepp::tc::support::Location;
-    AsmbLexer lexer(pepp::tc::support::SeekableData(std::string("a: LDWA 1+2,i\n")), p10);
+    AsmbLexer lexer(pepp::tc::support::SeekableData("a: LDWA 1+2,i\n"), p10);
     CHECK(lexer.next_token().location.span.lower() == Location(0, 0));
     CHECK(lexer.next_token().location.span.lower() == Location(0, 3));
     auto result = pepp::tc::expr::parse(lexer.cursor());

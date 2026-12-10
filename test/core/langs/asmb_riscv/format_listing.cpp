@@ -28,7 +28,7 @@
 #include "core/langs/asmb_riscv/text_format.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{std::string(str)}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 
 // Assemble a program, then list it from its ELF. Addresses are offsets in its only section.
 // Failure to assemble terminates test.

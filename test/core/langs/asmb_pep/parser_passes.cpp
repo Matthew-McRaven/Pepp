@@ -35,7 +35,7 @@
 #include "spdlog/spdlog.h"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {

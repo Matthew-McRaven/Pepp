@@ -687,8 +687,9 @@ pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag, std::shared_ptr<con
     replacements["\\" + argument.name] = it < args.size() ? args[it] : argument.default_value.value_or("");
   }
 
-  auto new_body = bits::rtrimmed(replace_macro_arguments(definition->body, replacements));
-  auto new_lexer = std::make_shared<langs::RISCVLexer>(support::SeekableData{std::move(new_body)});
+  const auto &body =
+      _expansion_text.emplace_back(bits::rtrimmed(replace_macro_arguments(definition->body, replacements)));
+  auto new_lexer = std::make_shared<langs::RISCVLexer>(support::SeekableData{body});
   _lexer_stack.emplace(new_lexer, std::make_shared<lex::AsmbCursor>(*new_lexer));
 
   auto ret = std::make_shared<MacroInstantiation>(definition, std::move(args));

@@ -33,8 +33,8 @@ constexpr int group_count = 2;
 
 class Parser {
 public:
-  Parser(std::string &&source, const pep::uarch::Description &desc)
-      : _desc(desc), _lexer(pepp::tc::support::SeekableData{std::move(source)}), _cursor(_lexer) {}
+  Parser(std::string_view source, const pep::uarch::Description &desc)
+      : _desc(desc), _lexer(pepp::tc::support::SeekableData{source}), _cursor(_lexer) {}
   pep::ucode::Program parse();
 
 private:
@@ -227,5 +227,5 @@ pepp::Line2Address addresses(const Program &program) {
   return pepp::Line2Address(mapping);
 }
 
-Program parse(std::string source, const uarch::Description &desc) { return Parser(std::move(source), desc).parse(); }
+Program parse(std::string_view source, const uarch::Description &desc) { return Parser(source, desc).parse(); }
 } // namespace pep::ucode

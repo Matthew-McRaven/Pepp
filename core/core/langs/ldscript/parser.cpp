@@ -445,5 +445,5 @@ void Parser::synchronize(Cursor::Marker start) {
 
 pepp::tc::ldscript::Script pepp::tc::ldscript::parse(DiagnosticTable &diag, std::string_view text,
                                                      support::Location origin) {
-  return Parser(diag, support::SeekableData(std::string(text), origin)).script();
+  return Parser(diag, support::SeekableData(text, origin)).script();
 }

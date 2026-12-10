@@ -28,7 +28,7 @@
 #include "spdlog/spdlog.h"
 
 namespace {
-static auto data = [](std::string str) { return pepp::tc::support::SeekableData{std::move(str)}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 
 // The listing of a Pep/10 `source`, which must assemble without errors.
 std::vector<std::string> listing_of(std::string source) {

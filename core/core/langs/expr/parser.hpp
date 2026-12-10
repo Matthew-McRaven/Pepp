@@ -44,6 +44,7 @@ struct Parsed {
   // Source span of each node, indexed by NodeId. An operator's span covers its whole subexpression, excluding parens.
   std::vector<support::LocationInterval> locations;
   size_t length = 0;
+  // Views the text passed to parse(), which must outlive it.
   support::SeekableData after;
 };
 

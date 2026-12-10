@@ -25,7 +25,7 @@
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Pepp ASM codegen .ORG pads to an offset", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {

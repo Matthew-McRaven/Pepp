@@ -40,15 +40,14 @@ class SourceFileTable {
 public:
   // Return the existing id for a name, only inserting if no such file exists. Inserted files begin without contents.
   SourceFileID find_or_add(std::string name);
-  // Copy text into the file and return true. Reject a file that already has contents, so contents() views stay valid.
+  // Copy text into the file and return true. If the file already has contents, do not modify them and return false.
   bool set_contents(SourceFileID id, std::string_view text);
-  // Returns true once set_contents() runs, even if the text is empty.
+  // True once set_contents has been called for a given file.
   bool has_contents(SourceFileID id) const;
-  // Returns the invalid handle if the table does not hold name.
+  // Returns an invalid ID if the table does not contain the named file.
   SourceFileID find(std::string_view name) const;
-  // ID must be from this table.
   std::string_view name(SourceFileID id) const;
-  // Returns an empty view until set_contents(). The text stays valid until the table is destroyed.
+  // Returns an empty view until set_contents(). Views are valid until SourceFileTable is destroyed.
   std::string_view contents(SourceFileID id) const;
   std::size_t size() const;
 

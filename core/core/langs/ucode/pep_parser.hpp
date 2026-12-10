@@ -16,10 +16,11 @@
  */
 #pragma once
 #include <string>
+#include <string_view>
 #include "core/arch/pepx/uarch/pep_uarch.hpp"
 #include "core/langs/ucode/pep_ir.hpp"
 
 namespace pep::ucode {
 // Parse microcode source for a datapath.
-Program parse(std::string source, const uarch::Description &desc);
+Program parse(std::string_view source, const uarch::Description &desc);
 } // namespace pep::ucode

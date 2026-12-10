@@ -65,7 +65,7 @@ std::vector<Reported> reported(const pepp::tc::DiagnosticTable &diag) {
 
 // Return the token_repr() of each token that the expression lexer produces up to EoF.
 std::vector<std::string> reprs(std::string text) {
-  expr::ExpressionLexer lexer(SeekableData(std::move(text)), expression_options());
+  expr::ExpressionLexer lexer(SeekableData(text), expression_options());
   std::vector<std::string> ret;
   do {
     ret.push_back(expr::token_repr(lexer.next_token()));

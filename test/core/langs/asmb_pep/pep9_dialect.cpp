@@ -33,7 +33,7 @@
 #include "core/math/bitmanip/enums.hpp"
 
 namespace {
-auto data = [](std::string str) { return pepp::tc::support::SeekableData{std::move(str)}; };
+auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {

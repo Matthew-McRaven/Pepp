@@ -33,7 +33,7 @@
 #include "core/langs/asmb_riscv/parser_error.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
@@ -539,7 +539,8 @@ TEST_CASE("RISCV ASM parser dot commands",
          }) {
       CAPTURE(expression);
       DiagnosticTable diag;
-      auto p = Parser(pepp::tc::support::SeekableData{"k: .equ 6\nl: .byte 0\nr: .equ " + expression + "\nm:"});
+      const std::string source = "k: .equ 6\nl: .byte 0\nr: .equ " + expression + "\nm:";
+      auto p = Parser(pepp::tc::support::SeekableData{source});
       (void)p.parse(diag);
       REQUIRE(diag.count() == 0);
       CHECK(p.symbol_table()->get("r").value()->value->value()() == expected);
@@ -558,7 +559,8 @@ TEST_CASE("RISCV ASM parser dot commands",
          }) {
       CAPTURE(expression);
       DiagnosticTable diag;
-      auto p = Parser(pepp::tc::support::SeekableData{"r: .equ " + expression});
+      const std::string source = "r: .equ " + expression;
+      auto p = Parser(pepp::tc::support::SeekableData{source});
       (void)p.parse(diag);
       REQUIRE(diag.count() == 0);
       CHECK(p.symbol_table()->get("r").value()->value->value()() == expected);

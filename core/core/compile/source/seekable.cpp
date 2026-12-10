@@ -16,25 +16,13 @@
 
 #include "./seekable.hpp"
 
-namespace {
-// Default-constructed cursors share a single copy of the same string to avoid null derefs.
-std::shared_ptr<const std::string> default_data() {
-  static const auto ret = std::make_shared<const std::string>("\n");
-  return ret;
-}
-} // namespace
+pepp::tc::support::SeekableData::SeekableData() : _data("\n") {}
 
-pepp::tc::support::SeekableData::SeekableData() : _data(default_data()) {}
-
-pepp::tc::support::SeekableData::SeekableData(std::string &&d, support::Location loc)
-    : _data(std::make_shared<const std::string>(std::move(d))), _loc(loc) {}
-
-pepp::tc::support::SeekableData::SeekableData(std::shared_ptr<const std::string> d, support::Location loc)
-    : _data(d ? std::move(d) : default_data()), _loc(loc) {}
+pepp::tc::support::SeekableData::SeekableData(std::string_view d, support::Location loc) : _data(d), _loc(loc) {}
 
 char pepp::tc::support::SeekableData::peek() {
   if (!input_remains()) return '\0';
-  return (*_data)[_end];
+  return _data[_end];
 }
 
 std::string_view pepp::tc::support::SeekableData::select() const {
@@ -44,7 +32,7 @@ std::string_view pepp::tc::support::SeekableData::select() const {
 
 std::string_view pepp::tc::support::SeekableData::rest() const { return text().substr(_end); }
 
-bool pepp::tc::support::SeekableData::input_remains() const { return _end < _data->size(); }
+bool pepp::tc::support::SeekableData::input_remains() const { return _end < _data.size(); }
 
 void pepp::tc::support::SeekableData::advance(size_t n) {
   _end += n;

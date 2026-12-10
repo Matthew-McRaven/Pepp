@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
@@ -97,6 +98,8 @@ private:
   lex::PepLexer &active_lexer() { return *_lexer_stack.top().first; }
   std::stack<std::pair<std::shared_ptr<lex::PepLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
   std::shared_ptr<lex::PepLexer> _root_lexer;
+  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
+  std::deque<std::string> _expansion_text;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;
