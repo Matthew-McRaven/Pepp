@@ -1,4 +1,5 @@
-# Expected output comes from slimcc's -E, so cpp is checked against a reference preprocessor.
+# Expected output comes from slimcc's -E, so cpp is checked against a reference preprocessor. ../clang holds inputs
+# copied from Clang's tests.
 SLIMCC_SRC := $(abspath ../../../../3rd-party/slimcc)
 SRCS := alloc.c bitint.c codegen.c hashmap.c main.c parse.c preprocess.c strings.c tokenize.c type.c unicode.c
 PYTHON ?= python3
@@ -13,7 +14,7 @@ all:
 	$(CC) $(SLIMCC_CFLAGS) -I$(SLIMCC_SRC) -o "$$build/slimcc" $(addprefix $(SLIMCC_SRC)/,$(SRCS)) platform.c -lm && \
 	printf '#!/bin/sh\nexec "%s" -E -nostdinc -std=c17 "$$@"\n' "$$build/slimcc" > "$$build/cpp" && \
 	chmod +x "$$build/cpp" && \
-	for test in *.d; do $(PYTHON) -I ../../../run_dump_test.py --redirect cpp "$$build/cpp" --record $$test || exit 1; done && \
+	for test in *.d ../clang/*.d; do $(PYTHON) -I ../../../run_dump_test.py --redirect cpp "$$build/cpp" --record $$test || exit 1; done && \
 	git -C $(SLIMCC_SRC) rev-parse HEAD > slimcc.rev
 
 .PHONY: all
