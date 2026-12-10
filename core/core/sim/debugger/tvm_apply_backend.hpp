@@ -1,5 +1,6 @@
 #pragma once
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <vector>
 #include "core/ds/alloc/pagechain.hpp"
@@ -58,6 +59,19 @@ protected:
   RegisterScan *_scan = nullptr;
   // Scratch for read-xor-write and for compare reads. Grows with widest access and is reused.
   std::vector<u8> _tmp;
+};
+
+// A backend that collects the callbacks raised by failed CCB assertions (e.g., microcode postconditions).
+class AssertBackend : public ApplyBackend {
+public:
+  using ApplyBackend::ApplyBackend;
+  // Callback indices in the order their assertions failed.
+  std::span<const u32> failures() const { return _failures; }
+  void clear_failures() { _failures.clear(); }
+  void on_callback(MachineState &state, u32 index) override { _failures.push_back(index); }
+
+private:
+  std::vector<u32> _failures;
 };
 
 // A backend intend for replaying traces, whose data chains span more than a single buffer.

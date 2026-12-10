@@ -224,10 +224,10 @@ enum class Opcode : u16 {
   // Packet registers: increment for DP.lo, DS
   INCDP = 0x001B,
 
-  // Conditional call back
-  // MOD1.lo contains a condition code, MOD2.hi/lo contains the index of a callback function.
-  // Callback is invoked in condition code DOES NOT match the current condition code. Useful for checking if register
-  // assertions fail.
+  // Conditional callback, which asserts that a condition holds (e.g., after a CMPREG for a postcondition). If the
+  // condition does not hold, the backend invokes the callback whose index is in MOD2. Condition codes are treated the
+  // same was as in branches.
+  // Packet registers: MOD1.lo (condition), MOD2.hi, MOD2.lo
   CCB = 0x001C,
   // Return from an INVCALL, restoring the caller's replay direction. Distinct from RET so that unwinding an invertible
   // subroutine is explicit: RET is used by ordinary calls nested inside one, and must not end the suspension.
@@ -352,6 +352,7 @@ constexpr int fixed_words(Opcode op) {
   case Opcode::SETREGX: [[fallthrough]];
   case Opcode::STEPREG: [[fallthrough]];
   case Opcode::CMPMEM: [[fallthrough]];
+  case Opcode::CCB: [[fallthrough]];
   case Opcode::LDP: [[fallthrough]];
   case Opcode::MMIO: return 3;
   case Opcode::SETMEM: [[fallthrough]];

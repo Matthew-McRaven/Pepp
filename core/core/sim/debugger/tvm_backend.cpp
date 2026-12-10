@@ -22,6 +22,7 @@ struct Dispatch {
   void operator()(const tvm::DecodedOp::ISyn &op) const { self->on_isyn(*state, op); }
   void operator()(const tvm::DecodedOp::LMR &op) const { self->on_lmr(*state, op); }
   void operator()(const tvm::DecodedOp::BR &op) const { self->on_br(*state, op); }
+  void operator()(const tvm::DecodedOp::CCB &op) const { self->on_ccb(*state, op); }
   void operator()(const tvm::DecodedOp::DeltaMem &op) const { self->on_deltamem(*state, op); }
   void operator()(const tvm::DecodedOp::CmpMem &op) const { self->on_cmpmem(*state, op); }
   void operator()(const tvm::DecodedOp::ClrMem &op) const { self->on_clrmem(*state, op); }
@@ -140,19 +141,30 @@ void Backend::on_lmr(MachineState &state, const tvm::DecodedOp::LMR &op) {
   }
 }
 
-void Backend::on_br(MachineState &state, const tvm::DecodedOp::BR &op) {
+bool Backend::condition_holds(const tvm::Flags &flags, tvm::ConditionCode condition) {
   using CC = tvm::ConditionCode;
-  const u16 cc = ((u16)op.condition) & (u16)CC::MASK;
-  const bool pass_e = state.csrs.Z && (cc & (u16)CC::E);
-  const bool pass_l = state.csrs.N && (cc & (u16)CC::L);
-  const bool pass_g = !state.csrs.N && !state.csrs.Z && (cc & (u16)CC::G);
-  const bool pass_f = state.csrs.F && (cc & (u16)CC::F);
-  const bool taken = pass_e | pass_l | pass_g | pass_f;
-  if (taken) {
+  const u16 cc = ((u16)condition) & (u16)CC::MASK;
+  const bool pass_e = flags.Z && (cc & (u16)CC::E);
+  const bool pass_l = flags.N && (cc & (u16)CC::L);
+  const bool pass_g = !flags.N && !flags.Z && (cc & (u16)CC::G);
+  const bool pass_f = flags.F && (cc & (u16)CC::F);
+  return pass_e | pass_l | pass_g | pass_f;
+}
+
+void Backend::on_br(MachineState &state, const tvm::DecodedOp::BR &op) {
+  if (condition_holds(state.csrs, op.condition)) {
     state.regs.IP.hi = op.displacement.hi;
     state.regs.IP.lo = (state.regs.IP.lo + op.displacement.lo) & 0xFFFE;
   }
 }
+
+void Backend::on_ccb(MachineState &state, const tvm::DecodedOp::CCB &op) {
+  const bool holds = state.csrs.F ? (((u16)op.condition) & (u16)tvm::ConditionCode::F) != 0
+                                  : condition_holds(state.csrs, op.condition);
+  if (!holds) on_callback(state, op.index);
+}
+
+void Backend::on_callback(MachineState &state, u32) { state.hard_stop(StopCause::Unimplemented); }
 
 void Backend::on_ldp(MachineState &, const tvm::DecodedOp::LDP &) {
   // No-op, since this is just a stupid register copy.

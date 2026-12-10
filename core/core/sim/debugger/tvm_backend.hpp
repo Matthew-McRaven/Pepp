@@ -74,6 +74,10 @@ public:
   virtual void on_isyn(MachineState &state, const tvm::DecodedOp::ISyn &op);
   virtual void on_lmr(MachineState &state, const tvm::DecodedOp::LMR &op);
   virtual void on_br(MachineState &state, const tvm::DecodedOp::BR &op);
+  // Calls on_callback(op.index) unless op.condition holds.
+  virtual void on_ccb(MachineState &state, const tvm::DecodedOp::CCB &op);
+  // Hard-stops with Unimplemented, since only a backend that collects results knows what a callback means.
+  virtual void on_callback(MachineState &state, u32 index);
   virtual void on_ldp(MachineState &state, const tvm::DecodedOp::LDP &op);
   // If DP increments past the end of the buffer, hardstops with InvalidDBuffer.
   virtual void on_dpincr(MachineState &state, const tvm::DecodedOp::DPIncr &op);
@@ -91,6 +95,8 @@ public:
   virtual void on_loadsegment(MachineState &state, const tvm::DecodedOp::LoadSegment &op) = 0;
 
 protected:
+  // Returns true if any condition in cc holds for the flags.
+  static bool condition_holds(const tvm::Flags &flags, tvm::ConditionCode cc);
   Operation effective_access(const Operation &recorded) const {
     if (_access_mode == AccessMode::AsTraced) return recorded;
     return Operation(Operation::Type::BufferInternal, recorded.kind, recorded.initiator);

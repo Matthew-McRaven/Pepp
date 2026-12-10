@@ -67,6 +67,7 @@ void Decoder::decode() {
   case Opcode::BRLE: [[fallthrough]];
   case Opcode::BRNE: [[fallthrough]];
   case Opcode::BR: _decoded = decode_br(ibp, iop); break;
+  case Opcode::CCB: _decoded = decode_ccb(ibp, iop); break;
   case Opcode::SETMEM: [[fallthrough]]; // Difference between SETMEM/X is in execution, not decoding
   case Opcode::SETMEMX: [[fallthrough]];
   case Opcode::SETMEMI: [[fallthrough]];
@@ -227,6 +228,16 @@ tvm::DecodedOp::BR Decoder::decode_br(pepp::bts::Buffer::ID ibp, u16 iop) {
   // A near branch stays in this buffer.
   ret.displacement.hi = ((u16)op & NEAR_MASK) ? regs.IP.hi : read(ibp, iop + 2);
   regs.MOD2 = ret.displacement, _state.csrs.M2 = 1;
+  return ret;
+}
+
+tvm::DecodedOp::CCB Decoder::decode_ccb(pepp::bts::Buffer::ID ibp, u16 iop) {
+  tvm::DecodedOp::CCB ret;
+  auto &regs = _state.regs;
+  regs.MOD1.lo = read(ibp, iop + 0), _state.csrs.M1 = 1;
+  regs.MOD2.hi = read(ibp, iop + 2), regs.MOD2.lo = read(ibp, iop + 4), _state.csrs.M2 = 1;
+  ret.condition = (tvm::ConditionCode)regs.MOD1.lo;
+  ret.index = regs.MOD2.as_u32();
   return ret;
 }
 

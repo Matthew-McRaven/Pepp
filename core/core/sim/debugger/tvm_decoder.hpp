@@ -50,6 +50,7 @@ private:
   // This is because the shift/extract logic is somewhat complex -- and really belongs in the execute stage.
   tvm::DecodedOp::LMR decode_lmr(pepp::bts::Buffer::ID ibp, u16 iop);
   tvm::DecodedOp::BR decode_br(pepp::bts::Buffer::ID ibp, u16 iop);
+  tvm::DecodedOp::CCB decode_ccb(pepp::bts::Buffer::ID ibp, u16 iop);
   // Shared by every immediate form. Reads the size word after the base opcode's full packet into MOD1.lo and
   // points MOD2 at the payload that follows it. Returns false after hard-stopping when the packet has no size word.
   bool decode_immediate(pepp::bts::Buffer::ID ibp, u16 iop, u8 packet_words, tvm::SegmentPair &data, u16 &size);
