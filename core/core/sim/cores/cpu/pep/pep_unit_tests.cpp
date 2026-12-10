@@ -31,7 +31,7 @@ using CC = tvm::ConditionCode;
 
 // Writes made on the user's behalf, which must not raise events (e.g., a write to pwrOff).
 const Operation debugger_write{Operation::Type::Application, Operation::Kind::data};
-// True after every compare, unless F is set due to refused access.
+// G holds when N and Z are clear, so a CCB on this fails only when F reports a refused access.
 constexpr auto accessed = static_cast<CC>(static_cast<u16>(CC::E) | static_cast<u16>(CC::G) | static_cast<u16>(CC::L));
 
 template <typename Encoded> void emit_op(pepp::bts::Buffer &code, const Encoded &encoded) {
