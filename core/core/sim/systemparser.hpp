@@ -4,6 +4,7 @@
 #include <map>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
+#include "core/arch/pepx/pep_arch.hpp"
 #include "core/sim/devicetree.hpp"
 
 class System;
@@ -56,5 +57,7 @@ u64 as_u64(const nlohmann::json &node);
 std::unique_ptr<System> create_standard_pep10_system();
 // Create the canonical machine of Computer System, 5th edition.
 std::unique_ptr<System> create_standard_pep9_system();
+// The canonical microcoded CPU from CS5E and C6E.
+std::unique_ptr<System> create_standard_pep_microcode_system(pep::ISA isa, u8 data_bus_bytes);
 // The rv32i counterpart used in Computer Systems, 6th edition figures.
 std::unique_ptr<System> create_standard_rv32_system();

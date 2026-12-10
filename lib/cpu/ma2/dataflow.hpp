@@ -3,7 +3,7 @@
 #include <array>
 #include <qqmlintegration.h>
 #include <stdint.h>
-#include "core/arch/pep/uarch/pep.hpp"
+#include "core/arch/pepx/uarch/pep_uarch.hpp"
 
 namespace pepp {
 enum class Connections {
@@ -65,11 +65,9 @@ enum class Connections {
   Total
 };
 using ConnectionArray = std::array<int, static_cast<size_t>(Connections::Total)>;
-using one_bye_mc = tc::arch::Pep9ByteBus::CodeWithEnables;
-using two_bye_mc = tc::arch::Pep9WordBus::CodeWithEnables;
 
-void connections_for(ConnectionArray &arr, const one_bye_mc &mc, quint8 memory_cycle);
-void connections_for(ConnectionArray &arr, const two_bye_mc &mc, quint8 memory_cycle);
+void connections_for(ConnectionArray &arr, const pep::uarch::Description &datapath, const pep::uarch::ControlWord &mc,
+                     quint8 memory_cycle);
 
 class ConnectionsHolder : public QObject {
   Q_OBJECT

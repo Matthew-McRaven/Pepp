@@ -196,28 +196,13 @@ void ApplyBackend::on_cmpreg(MachineState &state, const tvm::DecodedOp::CmpReg &
   // If size mismatch, then we would have to do a partial comparison.
   // That sounds annoying, so skip.
   else if (reg->byte_width != op.size) return state.hard_stop(StopCause::RegisterSizeMismatch);
+  else if (reg->byte_width == 0 || reg->byte_width > sizeof(u64))
+    return state.hard_stop(StopCause::RegisterWidthIllegal);
 
-  const auto dat = (pepp::bts::Buffer::ID)op.data.hi;
-  u64 expected = 0;
-  switch (reg->byte_width) {
-  case 1: expected = read16(*_mgr, state, dat, op.data.lo) & 0xff; break;
-  case 2: expected = read16(*_mgr, state, dat, op.data.lo); break;
-  case 4:
-    expected = ((u32)read16(*_mgr, state, dat, op.data.lo + 2) << 16) | read16(*_mgr, state, dat, op.data.lo);
-    break;
-  default: return state.hard_stop(StopCause::RegisterWidthIllegal);
-  }
-
+  // Immediates are little-endian throughout this ISA.
+  u64 expected = bits::memcpy_endian<u64>(dbuff->span().subspan(op.data.lo, op.size), bits::Order::LittleEndian);
   u64 actual = 0;
-  const bool ok = try_access([&] {
-    switch (reg->byte_width) {
-    case 1: actual = _scan->read<u8>(op.reg, RegisterScan::Level::Host); break;
-    case 2: actual = _scan->read<u16>(op.reg, RegisterScan::Level::Host); break;
-    case 4: actual = _scan->read<u32>(op.reg, RegisterScan::Level::Host); break;
-    default: break;
-    }
-  });
-  if (!ok) {
+  if (!try_access([&] { actual = _scan->read<u64>(op.reg, RegisterScan::Level::Host); })) {
     state.csrs.F = 1;
     return;
   }

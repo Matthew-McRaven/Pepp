@@ -4,9 +4,7 @@
 #include <nlohmann/json.hpp>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
-#include "core/arch/pepx/isa/pep10.hpp"
-#include "core/arch/pepx/isa/pep9.hpp"
-#include "core/ds/string_compare.hpp"
+#include "core/sim/cores/cpu/pep/pep_cpu_config.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa_instructions.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/loader.hpp"
@@ -16,66 +14,22 @@
 
 namespace {
 
-static const std::unordered_map<std::string, PepISA3CPU::ISA, pepp::bts::ci_hash, pepp::bts::ci_eq> map_str_to_isa = {
-    {"pep8", PepISA3CPU::ISA::Pep8}, {"pep9", PepISA3CPU::ISA::Pep9}, {"pep10", PepISA3CPU::ISA::Pep10}};
-std::optional<PepISA3CPU::ISA> string_to_isa(std::string_view str) {
-  auto it = map_str_to_isa.find(std::string(str));
-  if (it != map_str_to_isa.end()) return it->second;
-  return std::nullopt;
-}
-std::string isa_to_string(PepISA3CPU::ISA isa) {
-  for (const auto &[key, value] : map_str_to_isa)
-    if (value == isa) return key;
-  throw std::runtime_error("Unknown ISA enum value");
-}
-
-// Returns nullptr if the ISA has no tables yet.
-const pep::ISADescription *description_of(PepISA3CPU::ISA isa) {
-  switch (isa) {
-  case PepISA3CPU::ISA::Pep9: return &pep::pep9::description;
-  case PepISA3CPU::ISA::Pep10: return &pep::pep10::description;
-  case PepISA3CPU::ISA::Pep8: return nullptr;
-  }
-  return nullptr;
-}
-
 Device *create_pepisacpu(const nlohmann::json &self, System *sys, Device *par) {
   PepISA3CPU::Configuration cfg;
   try {
-    parse_standard_fields(self, cfg);
-    if (cfg.basename.empty()) throw ParsingError("PepISA3CPU must have a basename");
-    if (!self.contains("target") || self["target"].is_null()) throw ParsingError("PepISA3CPU must have a target");
-    cfg.target = self["target"].get<std::string>();
-    if (!self.contains("clock") || self["clock"].is_null()) throw ParsingError("PepISA3CPU must have a clock");
-    cfg.clock = self["clock"].get<std::string>();
-    if (self.contains("isa") && !self["isa"].is_null()) {
-      auto isa_str = self["isa"].get<std::string>();
-      auto isa_opt = string_to_isa(isa_str);
-      if (!isa_opt) throw ParsingError("PepISA3CPU: unknown ISA " + isa_str);
-      cfg.isa = *isa_opt;
-    }
+    parse_pep_cpu_fields(self, cfg, "PepISA3CPU");
   } catch (const nlohmann::json::type_error &e) {
     throw ParsingError("Failed to parse PepISA3CPU: " + std::string(e.what()));
   }
   return sys->make_device<PepISA3CPU>(par, cfg, sys);
 }
 
-void prefill_pepisacpu(nlohmann::json &obj) {
-  obj["compatible"] = PepISA3CPU::compatible;
-  obj["basename"];
-  obj["target"];
-  obj["clock"];
-  obj["isa"] = isa_to_string(PepISA3CPU::ISA::Pep10);
-}
+void prefill_pepisacpu(nlohmann::json &obj) { prefill_pep_cpu_fields(obj, PepISA3CPU::compatible); }
 
 void serialize_pepisacpu(nlohmann::json &obj, const System *sys, const Device *self) {
   auto casted = dynamic_cast<const PepISA3CPU *>(self);
   if (!casted) throw std::logic_error("serialize_pepisacpu called on non-PepISA3CPU device");
-  obj["compatible"] = PepISA3CPU::compatible;
-  obj["basename"] = casted->config().basename;
-  obj["target"] = casted->casted_config().target;
-  obj["clock"] = casted->casted_config().clock;
-  obj["isa"] = isa_to_string(casted->casted_config().isa);
+  serialize_pep_cpu_fields(obj, casted->casted_config(), PepISA3CPU::compatible);
 }
 } // namespace
 
@@ -99,14 +53,9 @@ PepISA3CPU::PepISA3CPU(Configuration cfg, System *sys) : _config(cfg) {
   };
   sys->make_deferred(DeferredDevice{.parent = _config.id, .ctor = make_csrs});
   // Pep/9 and Pep/8 need a direct connection to pwrOff to implement the STOP instruction.
-  // Must find exactly one pwrOff built by the system, so that STOP writes the register watched by the clock.
   if (_config.isa != ISA::Pep10) {
     auto make_pwroff = [](System *sys, Device::ID parent) {
-      auto self = dynamic_cast<PepISA3CPU *>(sys->find_by_id(parent));
-      const auto existing = sys->find_all("pwrOff");
-      if (existing.size() != 1) throw std::logic_error("PepISA3CPU: STOP needs exactly one pwrOff device");
-      self->_pwroff = existing.front()->capability<Target>();
-      if (!self->_pwroff) throw std::logic_error("PepISA3CPU: pwrOff is not a memory target");
+      dynamic_cast<PepISA3CPU *>(sys->find_by_id(parent))->_pwroff = find_pwroff(sys, "PepISA3CPU");
     };
     sys->make_deferred(DeferredDevice{.parent = _config.id, .ctor = make_pwroff});
   }
@@ -115,17 +64,11 @@ PepISA3CPU::PepISA3CPU(Configuration cfg, System *sys) : _config(cfg) {
 void PepISA3CPU::initialize(System *sys) {
   _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, id());
 
-  auto dev = sys->find_relative(_config.target, _config.fullname);
-  if (!dev) throw std::runtime_error("PepISA3CPU: could not find target device " + _config.target);
-  _target = dev->capability<Target>();
-  if (!_target) throw std::runtime_error("PepISA3CPU: device " + _config.target + " is not a memory target");
-  auto clk_dev = sys->find_relative(_config.clock, _config.fullname);
-  if (!clk_dev) throw std::runtime_error("PepISA3CPU: could not find clock device " + _config.clock);
-  auto *clk = clk_dev->capability<ClockSource>();
-  if (!clk) throw std::runtime_error("PepISA3CPU: device " + _config.clock + " is not a clock source");
-  set_clock_source(clk);
-  _isa = description_of(_config.isa);
-  if (!_isa) throw std::logic_error("PepISA3CPU: ISA " + isa_to_string(_config.isa) + " not implemented");
+  _target = resolve_target(sys, _config, "PepISA3CPU");
+  set_clock_source(resolve_clock(sys, _config, "PepISA3CPU"));
+  _isa = pep::description_of(_config.isa);
+  if (!_isa)
+    throw std::logic_error("PepISA3CPU: ISA " + std::string(pep::to_string(_config.isa)) + " not implemented");
   _opcodes = *_isa->opcodes;
   _vectors = _isa->vectors(_burn);
 

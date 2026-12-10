@@ -16,6 +16,7 @@
 
 #include "microrun.hpp"
 #include <QtCore>
+#include <memory>
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
 #include "sim3/api/device.hpp"
@@ -32,9 +33,6 @@ void MicroRunTask::setErrName(std::string fname) { _errName = fname; }
 
 void MicroRunTask::run() {
   using namespace Qt::StringLiterals;
-  using uarch1 = pepp::tc::arch::Pep9ByteBus;
-  using uarch2 = pepp::tc::arch::Pep9WordBus;
-  using regs = pepp::tc::arch::Pep9Registers;
 
   sim::api2::device::ID id = 0;
   auto nextID = [&id]() { return id++; };
@@ -75,77 +73,46 @@ void MicroRunTask::run() {
   default: std::cerr << "Invalid edition: " << _ed << std::endl; return emit finished(4);
   }
 
-  if (_busWidth == 1) {
-    auto cpu = targets::pep9::mc2::CPUByteBus(desc_cpu, nextID);
-    cpu.setTarget(&mem, nullptr);
-    cpu.setConstantRegisters(arch);
-    auto code_asm = pepp::tc::parse::MicroParser<uarch1, regs>(source_text.toStdString()).parse();
-    auto test_asm = pepp::tc::parse::MicroParser<uarch1, regs>(unit_test_text.toStdString()).parse();
-    if (!code_asm.errors.empty()) {
-      std::cerr << "Assembly failed, check error log" << std::endl;
-      errors.append("Source assembly failed with errors:");
-      for (auto const &[line, message] : code_asm.errors)
-        errors.append(u"%1: %2"_s.arg(line).arg(QString::fromStdString(message).trimmed()));
-    } else if (!test_asm.errors.empty()) {
-      std::cerr << "Assembly failed, check error log" << std::endl;
-      errors.append("Test assembly failed with errors:");
-      for (auto const &[line, message] : test_asm.errors)
-        errors.append(u"%1: %2"_s.arg(line).arg(QString::fromStdString(message).trimmed()));
-    } else {
-      auto mc = pepp::tc::parse::microcodeFor<uarch1, regs>(code_asm);
-      auto test = pepp::tc::parse::tests<uarch1, regs>(test_asm);
-      cpu.setMicrocode(std::move(mc));
-      cpu.applyPreconditions(test.pre);
-      for (int cycle = 1; cpu.status() != targets::pep9::mc2::CPUByteBus::Status::Halted;) cpu.clock(cycle++);
-      if (cpu.status() != targets::pep9::mc2::CPUByteBus::Status::Halted) {
-        std::cerr << "CPU did not halt after running unit tests." << std::endl;
-        errors.append("Step failed with error code: " + QString::number((int)cpu.status()));
-      }
-      auto success = cpu.testPostconditions(test.post);
-      auto passed = std::all_of(success.cbegin(), success.cend(), [](const bool &test) { return test; });
-      if (!passed) {
-        std::cerr << "Postconditions violated, check error log" << std::endl;
-        for (int it = 0; it < success.size(); it++)
-          if (!success[it]) errors.append("Failed test: " + QString::fromStdString(to_string(test.post[it])));
-      }
-    }
-  } else if (_busWidth == 2) {
-    auto cpu = targets::pep9::mc2::CPUWordBus(desc_cpu, nextID);
-    cpu.setTarget(&mem, nullptr);
-    cpu.setConstantRegisters(arch);
-    auto code_asm = pepp::tc::parse::MicroParser<uarch2, regs>(source_text.toStdString()).parse();
-    auto test_asm = pepp::tc::parse::MicroParser<uarch2, regs>(unit_test_text.toStdString()).parse();
-    if (!code_asm.errors.empty()) {
-      std::cerr << "Assembly failed, check error log" << std::endl;
-      errors.append("Source assembly failed with errors:");
-      for (auto const &[line, message] : code_asm.errors)
-        errors.append(u"%1: %2"_s.arg(line).arg(QString::fromStdString(message).trimmed()));
-    } else if (!test_asm.errors.empty()) {
-      std::cerr << "Assembly failed, check error log" << std::endl;
-      errors.append("Test assembly failed with errors:");
-      for (auto const &[line, message] : test_asm.errors)
-        errors.append(u"%1: %2"_s.arg(line).arg(QString::fromStdString(message).trimmed()));
-    } else {
-      auto mc = pepp::tc::parse::microcodeFor<uarch2, regs>(code_asm);
-      auto test = pepp::tc::parse::tests<uarch2, regs>(test_asm);
-      cpu.setMicrocode(std::move(mc));
-      cpu.applyPreconditions(test.pre);
-      for (int cycle = 1; cpu.status() != targets::pep9::mc2::CPUWordBus::Status::Halted;) cpu.clock(cycle++);
-      if (cpu.status() != targets::pep9::mc2::CPUWordBus::Status::Halted) {
-        std::cerr << "CPU did not halt after running unit tests." << std::endl;
-        errors.append("Step failed with error code: " + QString::number((int)cpu.status()));
-      }
-      auto success = cpu.testPostconditions(test.post);
-      auto passed = std::all_of(success.cbegin(), success.cend(), [](const bool &test) { return test; });
-      if (!passed) {
-        std::cerr << "Postconditions violated, check error log" << std::endl;
-        for (int it = 0; it < success.size(); it++)
-          if (!success[it]) errors.append("Failed test: " + QString::fromStdString(to_string(test.post[it])));
-      }
-    }
-  } else {
+  std::unique_ptr<targets::pep9::mc2::BaseCPU> cpu;
+  if (_busWidth == 1) cpu = std::make_unique<targets::pep9::mc2::CPUByteBus>(desc_cpu, nextID);
+  else if (_busWidth == 2) cpu = std::make_unique<targets::pep9::mc2::CPUWordBus>(desc_cpu, nextID);
+  else {
     std::cerr << "Invalid bus width :" << _busWidth << std::endl;
     return emit finished(4);
+  }
+  cpu->setTarget(&mem, nullptr);
+  cpu->setConstantRegisters(arch);
+  const auto &datapath = cpu->datapath();
+  const auto code_asm = pep::ucode::parse(source_text.toStdString(), datapath);
+  const auto test_asm = pep::ucode::parse(unit_test_text.toStdString(), datapath);
+  if (!code_asm.errors.empty()) {
+    std::cerr << "Assembly failed, check error log" << std::endl;
+    errors.append("Source assembly failed with errors:");
+    for (auto const &[line, message] : code_asm.errors)
+      errors.append(u"%1: %2"_s.arg(line).arg(QString::fromStdString(message).trimmed()));
+  } else if (!test_asm.errors.empty()) {
+    std::cerr << "Assembly failed, check error log" << std::endl;
+    errors.append("Test assembly failed with errors:");
+    for (auto const &[line, message] : test_asm.errors)
+      errors.append(u"%1: %2"_s.arg(line).arg(QString::fromStdString(message).trimmed()));
+  } else {
+    using Status = targets::pep9::mc2::BaseCPU::Status;
+    const auto test = pep::ucode::collect_tests(test_asm);
+    cpu->setMicrocode(pep::ucode::microcode(code_asm));
+    cpu->applyPreconditions(test.pre);
+    for (int cycle = 1; cpu->status() == Status::Ok;) cpu->clock(cycle++);
+    if (cpu->status() != Status::Halted) {
+      std::cerr << "CPU did not halt after running unit tests." << std::endl;
+      errors.append("Step failed with error code: " + QString::number((int)cpu->status()));
+    }
+    auto success = cpu->testPostconditions(test.post);
+    auto passed = std::all_of(success.cbegin(), success.cend(), [](const bool &test) { return test; });
+    if (!passed) {
+      std::cerr << "Postconditions violated, check error log" << std::endl;
+      for (int it = 0; it < success.size(); it++)
+        if (!success[it])
+          errors.append("Failed test: " + QString::fromStdString(pep::ucode::format(test.post[it], datapath)));
+    }
   }
 
   if (!errors.empty()) {

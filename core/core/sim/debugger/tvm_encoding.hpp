@@ -215,6 +215,18 @@ template <std::size_t N> using BRNE = detail::BR<Opcode::BRNE, N>;
 template <std::size_t N> using BR = detail::BR<Opcode::BR, N>;
 template <std::size_t N> using BRF = detail::BR<Opcode::BRF, N>;
 
+// Invoke callback index unless condition holds. See Opcode::CCB.
+struct CCB {
+  ConditionCode condition;
+  u32 index;
+  constexpr auto encode() const {
+    const u16 condition = static_cast<u16>(this->condition);
+    const u16 index_hi = static_cast<u16>(this->index >> 16);
+    const u16 index_lo = static_cast<u16>(this->index & 0xFFFF);
+    return encode_op<Opcode::CCB, true>(condition, index_hi, index_lo);
+  }
+};
+
 template <std::size_t> struct CmpMem;
 template <> struct CmpMem<3> {
   u16 dev;
@@ -455,6 +467,10 @@ struct DeltaReg {
   SegmentPair data{};
   u16 size = 0;
 };
+struct CCB {
+  tvm::ConditionCode condition = (tvm::ConditionCode)0;
+  u32 index = 0;
+};
 struct CmpMem {
   Device::ID target{};
   u32 offset = 0;
@@ -509,7 +525,7 @@ struct LoadSegment {
   SegmentHandle src{};
 };
 
-using OpChoice = std::variant<Halt, Ret, Call, CallHalt, STCALL, InvCall, InvRet, ASyn, ISyn, LMR, BR, DeltaMem,
+using OpChoice = std::variant<Halt, Ret, Call, CallHalt, STCALL, InvCall, InvRet, ASyn, ISyn, LMR, BR, CCB, DeltaMem,
                               CmpMem, ClrMem, DeltaReg, CmpReg, ClrReg, TRADDR, LDP, DPIncr, MMIO, MovMem2Reg,
                               LoadSegment>;
 } // namespace DecodedOp

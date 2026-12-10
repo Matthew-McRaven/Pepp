@@ -2,16 +2,20 @@
 
 #include <QAbstractTableModel>
 #include <qqmlintegration.h>
+#include <vector>
 #include "core/ds/linenumbers.hpp"
-#include "core/langs/ucode/ir_variant.hpp"
+#include "core/arch/pepx/uarch/pep_uarch.hpp"
 
 class Microcode : public QObject {
   Q_OBJECT
   QML_UNCREATABLE("Only create from C++");
 
 public:
-  explicit Microcode(pepp::MicrocodeChoice mc, pepp::Line2Address l2a, QObject *parent = nullptr);
-  const pepp::MicrocodeChoice choice;
+  // datapath must outlive this object.
+  explicit Microcode(const pep::uarch::Description &datapath, std::vector<pep::uarch::ControlWord> mc,
+                     pepp::Line2Address l2a, QObject *parent = nullptr);
+  const pep::uarch::Description &datapath;
+  const std::vector<pep::uarch::ControlWord> microcode;
   const pepp::Line2Address line2addr;
 };
 

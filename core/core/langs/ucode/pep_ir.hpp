@@ -16,64 +16,74 @@
  */
 
 #pragma once
-#include <fmt/format.h>
-#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
+#include "core/arch/pepx/uarch/pep_uarch.hpp"
+#include "core/ds/linenumbers.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::ir {
-// A test condition which gets/sets a memory address
-struct MemTest {
-  MemTest() = default;
-  MemTest(u16 addr, u16 value);
-  MemTest(u16 addr, u8 value);
-  ~MemTest() = default;
-  MemTest(const MemTest &) = default;
-  MemTest(MemTest &&) = default;
-  MemTest &operator=(const MemTest &) = default;
-  MemTest &operator=(MemTest &&) = default;
-  u8 value[2] = {0, 0};
+namespace pep::ucode {
+// A condition on one or two bytes of memory (e.g., Mem[0x00FF]=0xAB).
+struct MemoryTest {
   u16 address = 0;
-  u8 size = 1; // Either 1 or 2 bytes.
-  operator std::string() const;
+  // Big-endian when size is 2.
+  u16 value = 0;
+  u8 size = 1;
 };
-// A test condition which gets/sets a variable-sized register
-template <typename registers> struct RegisterTest {
-  typename registers::NamedRegisters reg;
-  // Based on the size of the register, you MUST mask this down to [1-3] bytes.
-  // You will also need to byteswap and shift depending on the architecture
+
+// A condition on a register of the datapath's bank (e.g., IR=0xAB0000).
+struct RegisterTest {
+  uarch::NamedRegister reg = uarch::NamedRegister::A;
   u32 value = 0;
-  operator std::string() const {
-    const auto size = registers::register_byte_size(reg);
-    static const u32 masks[4] = {0, 0xFF, 0xFF'FF, 0xFF'FF'FF'FF};
-    return fmt::format("{}=0x{:0{}X}", registers::register_name(reg), value & masks[size], 2 * size);
-  }
 };
-// A test condition which gets/sets a variable-sized register
-template <typename registers> struct CSRTest {
-  typename registers::CSRs reg;
+
+// A condition on a status bit (e.g., S=1).
+struct StatusTest {
+  // Indexes into a Description::status_bits.
+  u8 bit = 0;
   bool value = false;
-  operator std::string() const { return fmt::format("{}={}", registers::csr_name(reg), (int)value); };
 };
 
-// A UnitPre or UnitPost is a comma-delimited set of memory tests or register tests
-template <typename registers> using Test = std::variant<MemTest, RegisterTest<registers>, CSRTest<registers>>;
+using Test = std::variant<MemoryTest, RegisterTest, StatusTest>;
 
-// Wrap control signals (e.g., our object code) with some assembler IR
-template <typename uarch, typename registers> struct Line {
-  typename uarch::CodeWithEnables controls;
-  std::optional<std::string> comment, symbolDecl;
-  u16 address = -1; // Needed to compute branch targets in control section
-  // Some signals allow symbolic values, whose values are only known after parsing completes.
-  // This records which signals must be updated after all lines have been parsed.
-  std::map<typename uarch::Signals, std::string> deferredValues;
-  // Will always be code unless this is a UnitPre or UnitPost.
-  enum class Type { Code, Pre, Post } type = Type::Code;
-  // List of all tests defined in UnitPre/UnitPost. See type to determine which.
-  std::vector<Test<registers>> tests;
+// One line of microcode source.
+struct Line {
+  enum class Type { Code, Pre, Post };
+  Type type = Type::Code;
+  uarch::ControlWord controls;
+  // 0-based cycle number. Empty if the line asserts no signal.
+  std::optional<u16> address = std::nullopt;
+  // Includes the leading //.
+  std::optional<std::string> comment = std::nullopt;
+  // Empty unless type is Pre or Post.
+  std::vector<Test> tests;
 };
 
-} // namespace pepp::tc::ir
+struct Error {
+  // 0-based.
+  u32 line = 0;
+  std::string message;
+};
+
+// The result of parsing one source file.
+struct Program {
+  std::vector<Line> lines;
+  std::vector<Error> errors;
+};
+
+// The tests of UnitPre and UnitPost lines, in source order.
+struct Tests {
+  std::vector<Test> pre, post;
+};
+
+// Returns true if line asserts at least one signal.
+bool is_code_line(const Line &line);
+// The control words of the code lines, in source order.
+std::vector<uarch::ControlWord> microcode(const Program &program);
+Tests collect_tests(const Program &program);
+// Map each code line's 0-based source line to its address.
+pepp::Line2Address addresses(const Program &program);
+} // namespace pep::ucode

@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include "core/ds/string_compare.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
+#include "core/sim/cores/cpu/pep/pep_uarch.hpp"
 #include "core/sim/clocktree.hpp"
 #include "core/sim/cores/cpu/rv32/rv_isa.hpp"
 #include "core/sim/memory/bus/simplebus.hpp"
@@ -105,6 +106,7 @@ static const std::unordered_map<std::string, std::unique_ptr<DeviceSerializer>, 
       m.emplace(FIFORegister::compatible, FIFORegister::make_serializer());
       m.emplace(StateRegister::compatible, StateRegister::make_serializer());
       m.emplace(PepISA3CPU::compatible, PepISA3CPU::make_serializer());
+      m.emplace(PepMicroCPU::compatible, PepMicroCPU::make_serializer());
       m.emplace(RV32CPU::compatible, RV32CPU::make_serializer());
       m.emplace(pepp::IdealClock::compatible, pepp::IdealClock::make_serializer());
       m.emplace(pepp::JitteryClock::compatible, pepp::JitteryClock::make_serializer());
@@ -246,8 +248,9 @@ void map_ram_around(SimpleBus::Configuration &bus_cfg, AddressSpan ram_span, std
   if (cursor <= ram_span.upper()) map_ram(AddressSpan(cursor, ram_span.upper()));
 }
 
-std::unique_ptr<System> create_standard_pep_system(PepISA3CPU::ISA isa, AddressSpan ram_span,
-                                                   std::span<const MMIO> mmios) {
+// Build the bus, RAM, MMIO registers, and clock of a standard Pep machine.
+// The system's single CPU must still be installed by the caller.
+std::unique_ptr<System> create_standard_pep_board(AddressSpan ram_span, std::span<const MMIO> mmios) {
   auto sys = std::make_unique<System>();
   // Devices are identity-mapped so that their addresses match what the CPU sees.
   SimpleBus::Configuration bus_cfg{
@@ -265,24 +268,45 @@ std::unique_ptr<System> create_standard_pep_system(PepISA3CPU::ISA isa, AddressS
     make_mmio(sys.get(), bus, "pwrOff", std::nullopt);
 
   sys->make_device<pepp::IdealClock>(make_standard_clock());
+  return sys;
+}
 
+// As above, but inserts memory-mapped registers at the correct locations.
+std::unique_ptr<System> create_standard_pep_board(pep::ISA isa) {
+  switch (isa) {
+  case pep::ISA::Pep10: {
+    const std::array<MMIO, 3> mmios{{{"charIn", 0xFFFD, Dir::Input},
+                                     {"charOut", 0xFFFE, Dir::Output},
+                                     {"pwrOff", 0xFFFF, std::nullopt}}};
+    return create_standard_pep_board(AddressSpan(0x0000, 0xFFFC), mmios);
+  }
+  case pep::ISA::Pep9: {
+    // charIn and charOut sit where the Computer Systems, 5th edition OS expects them.
+    const std::array<MMIO, 2> mmios{{{"charIn", 0xFC15, Dir::Input}, {"charOut", 0xFC16, Dir::Output}}};
+    return create_standard_pep_board(AddressSpan(0x0000, 0xFFFF), mmios);
+  }
+  default: throw std::logic_error("No standard system for " + std::string(pep::to_string(isa)));
+  }
+}
+
+std::unique_ptr<System> create_standard_pep_isa_system(pep::ISA isa) {
+  auto sys = create_standard_pep_board(isa);
   PepISA3CPU::Configuration cpu_cfg{{.basename = "cpu", .compatible = PepISA3CPU::compatible}, isa, "/bus", "/clk"};
   sys->make_device<PepISA3CPU>(cpu_cfg, sys.get());
   return sys;
 }
 } // namespace
 
-std::unique_ptr<System> create_standard_pep10_system() {
-  const std::array<MMIO, 3> mmios{{{"charIn", 0xFFFD, Dir::Input},
-                                   {"charOut", 0xFFFE, Dir::Output},
-                                   {"pwrOff", 0xFFFF, std::nullopt}}};
-  return create_standard_pep_system(PepISA3CPU::ISA::Pep10, AddressSpan(0x0000, 0xFFFC), mmios);
-}
+std::unique_ptr<System> create_standard_pep10_system() { return create_standard_pep_isa_system(pep::ISA::Pep10); }
 
-std::unique_ptr<System> create_standard_pep9_system() {
-  // charIn and charOut sit where the Computer Systems, 5th edition OS expects them.
-  const std::array<MMIO, 2> mmios{{{"charIn", 0xFC15, Dir::Input}, {"charOut", 0xFC16, Dir::Output}}};
-  return create_standard_pep_system(PepISA3CPU::ISA::Pep9, AddressSpan(0x0000, 0xFFFF), mmios);
+std::unique_ptr<System> create_standard_pep9_system() { return create_standard_pep_isa_system(pep::ISA::Pep9); }
+
+std::unique_ptr<System> create_standard_pep_microcode_system(pep::ISA isa, u8 data_bus_bytes) {
+  auto sys = create_standard_pep_board(isa);
+  PepMicroCPU::Configuration cpu_cfg{
+      {{.basename = "cpu", .compatible = PepMicroCPU::compatible}, isa, "/bus", "/clk"}, data_bus_bytes};
+  sys->make_device<PepMicroCPU>(cpu_cfg, sys.get());
+  return sys;
 }
 
 std::unique_ptr<System> create_standard_rv32_system() {

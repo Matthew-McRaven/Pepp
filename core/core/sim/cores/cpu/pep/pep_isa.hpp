@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/arch/pepx/pep_arch.hpp"
 #include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
@@ -9,6 +10,7 @@
 #include "core/sim/api/loadable.hpp"
 #include "core/sim/api/memory.hpp"
 #include "core/sim/api/trace.hpp"
+#include "core/sim/cores/cpu/pep/pep_cpu_config.hpp"
 #include "core/sim/cores/cpu/pep/pep_csrbank.hpp"
 #include "core/sim/cores/cpu/pep/pep_regbank.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
@@ -25,19 +27,9 @@
 class PepISA3CPU final : public Device, public ClockSink, public Traceable, public Initiator, public Loadable {
 public:
   static const inline std::string compatible = "cpu,pep,isa3";
-  enum class ISA {
-    Pep8 = 1,
-    Pep9 = 2,
-    Pep10 = 3,
-  };
+  using ISA = pep::ISA;
 
-  struct Configuration : public Device::Configuration {
-    ISA isa = ISA::Pep10;
-    // Name of device to use as the target for memory access. Resolved to Target* during initialize().
-    std::string target;
-    // Name of the clock driving this CPU. Resolved to ClockSource* during initialize().
-    std::string clock;
-  };
+  using Configuration = PepCPUConfiguration;
   PepISA3CPU(Configuration cfg, System *sys);
   ~PepISA3CPU() = default;
   PepISA3CPU(PepISA3CPU &&other) noexcept = default;

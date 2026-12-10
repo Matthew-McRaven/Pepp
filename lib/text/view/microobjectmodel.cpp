@@ -1,9 +1,8 @@
 #include "microobjectmodel.hpp"
-#include "core/arch/pep/uarch/pep.hpp"
-#include "core/langs/ucode/pep_parser.hpp"
 
-Microcode::Microcode(pepp::MicrocodeChoice mc, pepp::Line2Address l2a, QObject *parent)
-    : QObject(parent), choice(mc), line2addr(l2a) {}
+Microcode::Microcode(const pep::uarch::Description &datapath, std::vector<pep::uarch::ControlWord> mc,
+                     pepp::Line2Address l2a, QObject *parent)
+    : QObject(parent), datapath(datapath), microcode(std::move(mc)), line2addr(l2a) {}
 
 pepp::MicroObjectModel::MicroObjectModel(QObject *parent) : QAbstractTableModel(parent) {}
 
@@ -25,63 +24,23 @@ QVariant pepp::MicroObjectModel::data(const QModelIndex &index, int role) const 
   } else return {};
 }
 
-namespace {
-struct Decomposer {
-  const pepp::Line2Address &lines;
-  QStringList &_headers;
-  QList<QList<int>> &_values;
-  void operator()(const std::monostate &) {}
-  void operator()(const pepp::OneByteMC9 &mc) {
-    const auto line_count = mc.size();
-    const auto size = pepp::tc::arch::Pep9ByteBus::signal_to_string().size();
-    _headers.append("Line Number");
-    _headers.append("Cycle Number");
-    for (unsigned int it = 0; it < size; it++) {
-      _headers.append(QString::fromStdString(
-          pepp::tc::arch::Pep9ByteBus::signal_to_string().at(static_cast<pepp::tc::arch::Pep9ByteBus::Signals>(it))));
-    }
-    for (u32 addr = 0; addr < line_count; addr++) {
-      const auto &line = mc[addr];
-      QList<int> temp;
-      temp.append(lines.line(addr).value_or(-2) + 1);
-      temp.append(addr + 1);
-      for (unsigned int it = 0; it < size; it++) {
-        if (auto s = static_cast<pepp::tc::arch::Pep9ByteBus::Signals>(it); line.enabled(s)) temp.append(line.get(s));
-        else temp.append(-1);
-      }
-      _values.append(std::move(temp));
-    }
-  }
-  void operator()(const pepp::TwoByteMC9 &mc) {
-    const auto line_count = mc.size();
-    const auto size = pepp::tc::arch::Pep9WordBus::signal_to_string().size();
-    _headers.append("Line Number");
-    _headers.append("Cycle Number");
-    for (unsigned int it = 0; it < size; it++) {
-      _headers.append(QString::fromStdString(
-          pepp::tc::arch::Pep9WordBus::signal_to_string().at(static_cast<pepp::tc::arch::Pep9WordBus::Signals>(it))));
-    }
-    for (u32 addr = 0; addr < line_count; addr++) {
-      const auto &line = mc[addr];
-      QList<int> temp;
-      temp.append(lines.line(addr).value_or(-2) + 1);
-      temp.append(addr + 1);
-      for (unsigned int it = 0; it < size; it++) {
-        if (auto s = static_cast<pepp::tc::arch::Pep9WordBus::Signals>(it); line.enabled(s)) temp.append(line.get(s));
-        else temp.append(-1);
-      }
-      _values.append(std::move(temp));
-    }
-  }
-};
-} // namespace
 void pepp::MicroObjectModel::setMicrocode(Microcode *microcode) {
   beginResetModel();
   _headers = {};
   _values = {};
   if (microcode != nullptr) {
-    Decomposer decompose{.lines = microcode->line2addr, ._headers = _headers, ._values = _values};
-    std::visit(decompose, microcode->choice);
+    const auto &definitions = microcode->datapath.controls;
+    _headers.append("Line Number");
+    _headers.append("Cycle Number");
+    for (const auto &def : definitions) _headers.append(QString::fromUtf8(def.name.data(), def.name.size()));
+    for (u32 addr = 0; addr < microcode->microcode.size(); addr++) {
+      const auto &line = microcode->microcode[addr];
+      QList<int> row;
+      row.append(microcode->line2addr.line(addr).value_or(-2) + 1);
+      row.append(addr + 1);
+      for (const auto &def : definitions) row.append(line.is_enabled(def.signal) ? line.get(def.signal) : -1);
+      _values.append(std::move(row));
+    }
   }
   endResetModel();
 }

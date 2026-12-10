@@ -1,24 +1,30 @@
 /*
- * /Copyright (c) 2025. Stanley Warford, Matthew McRaven
- *  This program is free software: you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation, either version 3 of the License, or
- *  (at your option) any later version.
+ * Copyright (c) 2023-2026 J. Stanley Warford, Matthew McRaven
  *
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
  *
- *  You should have received a copy of the GNU General Public License
- *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #include "traced_pep9_mc2.hpp"
+#include <algorithm>
+#include <array>
+#include "core/arch/pepx/uarch/pep10.hpp"
+#include "core/arch/pepx/uarch/pep9.hpp"
+#include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/span.hpp"
-#include "core/math/bitmanip/swap.hpp"
+#include "core/sim/cores/cpu/pep/pep_alu.hpp"
 
 namespace {
+using pep::uarch::Signal;
 sim::api2::memory::Operation gs_d = {
     .type = sim::api2::memory::Operation::Type::Application,
     .kind = sim::api2::memory::Operation::Kind::data,
@@ -27,17 +33,43 @@ sim::api2::memory::Operation rw_d = {
     .type = sim::api2::memory::Operation::Type::Standard,
     .kind = sim::api2::memory::Operation::Kind::data,
 };
+
+consteval u8 status_bit(std::string_view name) {
+  for (u8 index = 0; index < pep::uarch::status_bits_with_s.size(); index++)
+    if (pep::uarch::status_bits_with_s[index] == name) return index;
+  throw "Unknown status bit";
+}
+constexpr u8 n_bit = status_bit("N"), z_bit = status_bit("Z"), v_bit = status_bit("V"), c_bit = status_bit("C"),
+             s_bit = status_bit("S");
+
+using pep::uarch::HiddenRegister;
+constexpr u8 mara_offset = std::to_underlying(HiddenRegister::MARA);
+constexpr u8 marb_offset = std::to_underlying(HiddenRegister::MARB);
+constexpr u8 mdr_offset = std::to_underlying(HiddenRegister::MDR);
+constexpr u8 mdre_offset = std::to_underlying(HiddenRegister::MDRE);
+constexpr u8 mdro_offset = std::to_underlying(HiddenRegister::MDRO);
+
+
+// Advance to the next memory cycle, wrapping the last cycle to 1.
+u8 next_memory_cycle(u8 cycle, u8 memory_cycles) { return (cycle % memory_cycles) + 1; }
+
+// Returns the bytes spanned by the MAR and MDRs.
+u8 hidden_end(u8 data_bus_bytes) {
+  const auto last = pep::uarch::hidden_registers(data_bus_bytes).back();
+  return std::to_underlying(last) + pep::uarch::byte_width(last);
+}
+
 } // namespace
 
 targets::pep9::mc2::BaseCPU::BaseCPU(sim::api2::device::Descriptor device, sim::api2::device::IDGenerator gen,
-                                     u8 hiddenRegCount)
-    : _device(device), _bankRegs({.id = gen(), .baseName = "regs", .fullName = _device.fullName + "/regs"},
-                                 sim::api2::memory::AddressSpan<u8>(
-                                     0, u8(::pepp::tc::arch::Pep9Registers::register_count() - 1))),
+                                     const pep::uarch::Description &datapath)
+    : _datapath(&datapath), _device(device),
+      _bankRegs({.id = gen(), .baseName = "regs", .fullName = _device.fullName + "/regs"},
+                sim::api2::memory::AddressSpan<u8>(0, pep::uarch::bank_bytes - 1)),
       _hiddenRegs({.id = gen(), .baseName = "hidden", .fullName = _device.fullName + "/hidden"},
-                  sim::api2::memory::AddressSpan<u8>(0, hiddenRegCount - 1)),
+                  sim::api2::memory::AddressSpan<u8>(0, hidden_end(datapath.data_bus_bytes) - 1)),
       _csrs({.id = gen(), .baseName = "csrs", .fullName = _device.fullName + "/csrs"},
-            sim::api2::memory::AddressSpan<u8>(0, u8(::pepp::tc::arch::Pep9Registers::csr_count() - 1))) {}
+            sim::api2::memory::AddressSpan<u8>(0, static_cast<u8>(datapath.status_bits.size() - 1))) {}
 
 targets::pep9::mc2::BaseCPU::~BaseCPU() = default;
 
@@ -49,28 +81,20 @@ sim::api2::memory::Target<u8> *targets::pep9::mc2::BaseCPU::csrs() { return &_cs
 
 sim::api2::device::Descriptor targets::pep9::mc2::BaseCPU::device() const { return _device; }
 
+const pep::uarch::Description &targets::pep9::mc2::BaseCPU::datapath() const { return *_datapath; }
+
 void targets::pep9::mc2::BaseCPU::init() { _status = Status::Ok; }
 
 void targets::pep9::mc2::BaseCPU::setConstantRegisters(pepp::Architecture which) {
-  writeReg(22, 0x00);
-  writeReg(23, 0x01);
-  writeReg(24, 0x02);
-  writeReg(25, 0x03);
-  writeReg(26, 0x04);
-  writeReg(27, 0x08);
-  writeReg(30, 0xFE);
-  writeReg(31, 0xFF);
+  pep::ISA isa;
   switch (which) {
-  case pepp::Architecture::PEP9:
-    writeReg(28, 0xF7);
-    writeReg(29, 0xFB);
-    break;
-  case pepp::Architecture::PEP10:
-    writeReg(28, 0xF0);
-    writeReg(29, 0xF6);
-    break;
-  default: break;
+  case pepp::Architecture::PEP9: isa = pep::ISA::Pep9; break;
+  case pepp::Architecture::PEP10: isa = pep::ISA::Pep10; break;
+  default: return;
   }
+  for (u8 offset = 0; offset < pep::uarch::bank_bytes; offset++)
+    if (const auto value = pep::uarch::initial_value_for(isa, offset))
+      (void)_bankRegs.write(offset, {&*value, 1}, rw_d);
 }
 
 targets::pep9::mc2::BaseCPU::Status targets::pep9::mc2::BaseCPU::status() const { return _status; }
@@ -81,9 +105,68 @@ u16 targets::pep9::mc2::BaseCPU::microPC() const noexcept { return _microPC; }
 
 u8 targets::pep9::mc2::BaseCPU::memoryCycle() const noexcept { return memStatus.onCycle; }
 
+void targets::pep9::mc2::BaseCPU::setMicrocode(std::vector<pep::uarch::ControlWord> code) {
+  _microcode = std::move(code);
+}
+
+std::span<const pep::uarch::ControlWord> targets::pep9::mc2::BaseCPU::microcode() const { return _microcode; }
+
+void targets::pep9::mc2::BaseCPU::applyPreconditions(std::span<const pep::ucode::Test> tests) {
+  std::array<u8, 4> bytes{};
+  for (const auto &test : tests) {
+    if (const auto mem = std::get_if<pep::ucode::MemoryTest>(&test)) {
+      bits::memcpy_endian({bytes.data(), mem->size}, bits::Order::BigEndian, mem->value);
+      (void)_memory->write(mem->address, {bytes.data(), mem->size}, gs_d);
+    } else if (const auto reg = std::get_if<pep::ucode::RegisterTest>(&test)) {
+      const u8 width = pep::uarch::byte_width(reg->reg);
+      bits::memcpy_endian({bytes.data(), width}, bits::Order::BigEndian, reg->value);
+      (void)_bankRegs.write(std::to_underlying(reg->reg), {bytes.data(), width}, gs_d);
+    } else if (const auto status = std::get_if<pep::ucode::StatusTest>(&test)) {
+      const u8 value = status->value ? 1 : 0;
+      (void)_csrs.write(status->bit, {&value, 1}, gs_d);
+    }
+  }
+}
+
+std::vector<bool> targets::pep9::mc2::BaseCPU::testPostconditions(std::span<const pep::ucode::Test> tests) {
+  std::vector<bool> ret;
+  ret.reserve(tests.size());
+  std::array<u8, 4> actual{}, expected{};
+  for (const auto &test : tests) {
+    if (const auto mem = std::get_if<pep::ucode::MemoryTest>(&test)) {
+      bits::memcpy_endian({expected.data(), mem->size}, bits::Order::BigEndian, mem->value);
+      (void)_memory->read(mem->address, {actual.data(), mem->size}, gs_d);
+      ret.push_back(std::equal(actual.begin(), actual.begin() + mem->size, expected.begin()));
+    } else if (const auto reg = std::get_if<pep::ucode::RegisterTest>(&test)) {
+      const u8 width = pep::uarch::byte_width(reg->reg);
+      bits::memcpy_endian({expected.data(), width}, bits::Order::BigEndian, reg->value);
+      (void)_bankRegs.read(std::to_underlying(reg->reg), {actual.data(), width}, gs_d);
+      ret.push_back(std::equal(actual.begin(), actual.begin() + width, expected.begin()));
+    } else if (const auto status = std::get_if<pep::ucode::StatusTest>(&test)) {
+      (void)_csrs.read(status->bit, {actual.data(), 1}, gs_d);
+      ret.push_back((actual[0] != 0) == status->value);
+    }
+  }
+  return ret;
+}
+
 const sim::api2::tick::Source *targets::pep9::mc2::BaseCPU::getSource() { return _clock; }
 
 void targets::pep9::mc2::BaseCPU::setSource(sim::api2::tick::Source *clock) { _clock = clock; }
+
+sim::api2::tick::Result targets::pep9::mc2::BaseCPU::clock(sim::api2::tick::Type) {
+  sim::api2::tick::Result ret;
+  if (_microPC >= _microcode.size()) {
+    _status = Status::Halted;
+    ret.pause = true;
+    return ret;
+  }
+  step(_microcode[_microPC++]);
+  if (_microPC == _microcode.size()) _status = Status::Halted;
+  else if (_dbg) _dbg->bps->notifyPCChanged(_microPC);
+  ret.pause = _status != Status::Ok;
+  return ret;
+}
 
 void targets::pep9::mc2::BaseCPU::trace(bool enabled) {
   if (_tb) _tb->trace(_device.id, enabled);
@@ -99,9 +182,12 @@ void targets::pep9::mc2::BaseCPU::setBuffer(sim::api2::trace::Buffer *tb) {
   _csrs.setBuffer(tb);
 }
 
-void targets::pep9::mc2::BaseCPU::setTarget(sim::api2::memory::Target<u16> *target, void *port) {
-  _memory = target;
+bool targets::pep9::mc2::BaseCPU::analyze(sim::api2::trace::PacketIterator, sim::api2::trace::Direction) {
+  // TODO: update micropc
+  return false;
 }
+
+void targets::pep9::mc2::BaseCPU::setTarget(sim::api2::memory::Target<u16> *target, void *) { _memory = target; }
 
 void targets::pep9::mc2::BaseCPU::setDebugger(pepp::debug::Debugger *debugger) { _dbg = debugger; }
 
@@ -115,375 +201,132 @@ u8 targets::pep9::mc2::BaseCPU::readReg(u8 reg) {
 
 void targets::pep9::mc2::BaseCPU::writeReg(u8 reg, u8 val) { (void)_bankRegs.write(reg, {&val, 1}, rw_d); }
 
-bool targets::pep9::mc2::BaseCPU::readCSR(CSRs reg) {
+u8 targets::pep9::mc2::BaseCPU::readHidden(u8 reg) {
   u8 ret = 0;
-  (void)_csrs.read(static_cast<u8>(reg), {&ret, 1}, rw_d);
+  (void)_hiddenRegs.read(reg, {&ret, 1}, rw_d);
   return ret;
 }
 
-void targets::pep9::mc2::BaseCPU::writeCSR(CSRs reg, bool val) {
+void targets::pep9::mc2::BaseCPU::writeHidden(u8 reg, u8 val) { (void)_hiddenRegs.write(reg, {&val, 1}, rw_d); }
+
+bool targets::pep9::mc2::BaseCPU::readCSR(u8 bit) {
+  u8 ret = 0;
+  (void)_csrs.read(bit, {&ret, 1}, rw_d);
+  return ret;
+}
+
+void targets::pep9::mc2::BaseCPU::writeCSR(u8 bit, bool val) {
   u8 tmp = val ? 1 : 0;
-  (void)_csrs.write(static_cast<u8>(reg), {&tmp, 1}, rw_d);
+  (void)_csrs.write(bit, {&tmp, 1}, rw_d);
 }
 
 targets::pep9::mc2::CPUByteBus::CPUByteBus(sim::api2::device::Descriptor device, sim::api2::device::IDGenerator gen)
-    : BaseCPU(device, gen, ::pepp::tc::arch::Pep9ByteBus::hidden_register_count()) {}
+    : BaseCPU(device, gen, pep::pep9::one_byte_datapath) {}
 
-void targets::pep9::mc2::CPUByteBus::setMicrocode(std::vector<pepp::tc::arch::Pep9ByteBus::Code> &&code) {
-  _microcode = std::move(code);
-}
-
-void targets::pep9::mc2::CPUByteBus::setMicrocode(const pepp::MicrocodeChoice &mc) {
-  if (std::holds_alternative<pepp::OneByteMC9>(mc)) {
-    auto extracted = std::get<pepp::OneByteMC9>(mc);
-    std::vector<pepp::tc::arch::Pep9ByteBus::Code> code;
-    code.reserve(extracted.size());
-    for (const auto &line : extracted) code.push_back(line.code);
-    setMicrocode(std::move(code));
-  } else {
-    throw std::logic_error("Invalid microcode type for CPUByteBus");
-  }
-}
-
-const std::span<const pepp::tc::arch::Pep9ByteBus::Code> targets::pep9::mc2::CPUByteBus::microcode() {
-  return _microcode;
-}
-
-void targets::pep9::mc2::CPUByteBus::applyPreconditions(
-    const std::vector<pepp::tc::ir::Test<pepp::tc::arch::Pep9Registers>> &tests) {
-  for (const auto &test : tests) {
-    if (std::holds_alternative<pepp::tc::ir::MemTest>(test)) {
-      auto memTest = std::get<pepp::tc::ir::MemTest>(test);
-      _memory->write(memTest.address, {memTest.value, memTest.size}, gs_d);
-    } else if (std::holds_alternative<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto regTest = std::get<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test);
-      const u8 size = pepp::tc::arch::Pep9Registers::register_byte_size(regTest.reg);
-      u32 regValue = regTest.value;
-      if (bits::hostOrder() != bits::Order::BigEndian) {
-        regValue = bits::byteswap(regTest.value);
-        regValue >>= (8 * (4 - size)); // Must move bytes around since we are only using part of regValue.
-      };
-      _bankRegs.write(static_cast<u8>(regTest.reg), {reinterpret_cast<u8 *>(&regValue), size}, gs_d);
-    } else if (std::holds_alternative<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto csrTest = std::get<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test);
-      u8 value = csrTest.value ? 1 : 0;
-      _csrs.write(static_cast<u8>(csrTest.reg), {reinterpret_cast<u8 *>(&value), 1}, gs_d);
-    }
-  }
-}
-
-void targets::pep9::mc2::CPUByteBus::applyPreconditions(const pepp::TestChoice &tests) {
-  if (std::holds_alternative<pepp::P9Tests>(tests)) {
-    return applyPreconditions(std::get<pepp::P9Tests>(tests));
-  } else {
-    throw std::logic_error("Invalid test type for CPUWordBus");
-  }
-}
-
-std::vector<bool> targets::pep9::mc2::CPUByteBus::testPostconditions(
-    const std::vector<pepp::tc::ir::Test<pepp::tc::arch::Pep9Registers>> &tests) {
-  std::vector<bool> ret(tests.size(), true);
-  u8 temp[4] = {0, 0, 0, 0};
-  int num = 0;
-  for (const auto &test : tests) {
-    if (std::holds_alternative<pepp::tc::ir::MemTest>(test)) {
-      auto memTest = std::get<pepp::tc::ir::MemTest>(test);
-      _memory->read(memTest.address, {&temp[0], memTest.size}, gs_d);
-      bool match = true;
-      for (int it = 0; it < memTest.size; it++) match &= temp[it] == memTest.value[it];
-      ret[num++] = match;
-    } else if (std::holds_alternative<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto regTest = std::get<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test);
-      const u8 size = pepp::tc::arch::Pep9Registers::register_byte_size(regTest.reg);
-      u32 regValue = regTest.value;
-      if (bits::hostOrder() != bits::Order::BigEndian) {
-        regValue = bits::byteswap(regTest.value);
-        regValue >>= (8 * (4 - size)); // Must move bytes around since we are only using part of regValue.
-      };
-      _bankRegs.read(static_cast<u8>(regTest.reg), {temp, size}, gs_d);
-      ret[num++] = std::memcmp(temp, reinterpret_cast<const u8 *>(&regValue), size) == 0;
-    } else if (std::holds_alternative<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto csrTest = std::get<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test);
-      _csrs.read(static_cast<u8>(csrTest.reg), {temp, 1}, gs_d);
-      ret[num++] = (temp[0] != 0) == csrTest.value;
-    }
-  }
-  return ret;
-}
-
-std::vector<bool> targets::pep9::mc2::CPUByteBus::testPostconditions(const pepp::TestChoice &tests) {
-  if (std::holds_alternative<pepp::P9Tests>(tests)) {
-    return testPostconditions(std::get<pepp::P9Tests>(tests));
-  } else {
-    throw std::logic_error("Invalid test type for CPUWordBus");
-  }
-}
-
-struct alu_result {
-  bool n = false, z = false, v = false, c = false;
-  u8 value = 0;
-};
-
-sim::api2::tick::Result targets::pep9::mc2::CPUByteBus::clock(sim::api2::tick::Type currentTick) {
-  sim::api2::tick::Result ret;
-  if (_microPC >= _microcode.size()) {
-    _status = Status::Halted;
-    ret.pause = true;
-    return ret;
-  }
-  const auto &code = _microcode[_microPC++];
-  step(code);
-  if (_microPC == _microcode.size()) _status = Status::Halted;
-  else if (_dbg) _dbg->bps->notifyPCChanged(_microPC);
-  ret.pause = _status != Status::Ok;
-  return ret;
-}
-
-bool targets::pep9::mc2::CPUByteBus::analyze(sim::api2::trace::PacketIterator iter, sim::api2::trace::Direction) {
-  // TODO: update micropc
-  return false;
-}
-
-void targets::pep9::mc2::CPUByteBus::step(const pepp::tc::arch::Pep9ByteBus::Code &code) {
-
-  u8 A = readReg(code.A), B = readReg(code.B), MDR = readHidden(HiddenRegisters::MDR), c_out = 0, a_in = 0;
-  bool c_in = code.CSMux == 0 ? readCSR(CSRs::C) : readCSR(CSRs::S);
-  u16 MAR = (readHidden(HiddenRegisters::MARA) << 8) | readHidden(HiddenRegisters::MARB);
+void targets::pep9::mc2::CPUByteBus::step(const pep::uarch::ControlWord &code) {
+  u8 A = readReg(code.get(Signal::A)), B = readReg(code.get(Signal::B)), MDR = readHidden(mdr_offset), c_out = 0;
+  bool c_in = code.get(Signal::CSMux) == 0 ? readCSR(c_bit) : readCSR(s_bit);
+  u16 MAR = (readHidden(mara_offset) << 8) | readHidden(marb_offset);
   u8 memtemp[1] = {0};
 
-  a_in = code.AMux == 0 ? MDR : A;
-  alu_result alu;
-  alu.value = pepp::tc::arch::detail::pep9_1byte::computeALU(code.ALU, a_in, B, c_in, alu.n, alu.z, alu.v, alu.c);
+  const u8 a_in = code.get(Signal::AMux) == 0 ? MDR : A;
+  const auto alu = pep::uarch::evaluate_alu(static_cast<pep::uarch::AluFunction>(code.get(Signal::ALU)), a_in, B, c_in);
 
-  if (code.MemWrite) {
+  if (code.get(Signal::MemWrite)) {
     memtemp[0] = MDR;
     // Done pre-increment to avoid dealing with wrapping.
-    if (memStatus.onCycle == 2) _memory->write(MAR, {reinterpret_cast<u8 *>(&memtemp), 1}, rw_d);
-    memStatus.onCycle = (memStatus.onCycle % 3) + 1; // increments and wraps cycle 3 to 1.
-  } else if (code.MemRead) {
-    if (memStatus.onCycle == 2) _memory->read(MAR, {reinterpret_cast<u8 *>(&memtemp), 1}, rw_d);
-    memStatus.onCycle = (memStatus.onCycle % 3) + 1; // increments and wraps cycle 3 to 1.
+    if (memStatus.onCycle == _datapath->memory_cycles - 1) _memory->write(MAR, {memtemp, 1}, rw_d);
+    memStatus.onCycle = next_memory_cycle(memStatus.onCycle, _datapath->memory_cycles);
+  } else if (code.get(Signal::MemRead)) {
+    if (memStatus.onCycle == _datapath->memory_cycles - 1) _memory->read(MAR, {memtemp, 1}, rw_d);
+    memStatus.onCycle = next_memory_cycle(memStatus.onCycle, _datapath->memory_cycles);
   } else memStatus.onCycle = 0;
 
-  if (code.MARCk) {
+  if (code.get(Signal::MARCk)) {
     if (memStatus.onCycle != 0) _status = Status::ChangedAddress;
-    else writeHidden(HiddenRegisters::MARA, A), writeHidden(HiddenRegisters::MARB, B);
+    else writeHidden(mara_offset, A), writeHidden(marb_offset, B);
   }
-  if (code.NCk) writeCSR(CSRs::N, alu.n);
-  if (code.ZCk) writeCSR(CSRs::Z, alu.z && ((code.AndZ == 1 && readCSR(CSRs::Z)) || code.AndZ == 0));
-  if (code.VCk) writeCSR(CSRs::V, alu.v);
-  if (code.CCk) writeCSR(CSRs::C, alu.c);
-  if (code.SCk) writeCSR(CSRs::S, alu.c);
-  if (code.CMux == 0) {
-    c_out = readCSR(CSRs::N) ? 0x8 : 0;
-    c_out |= readCSR(CSRs::Z) ? 0x4 : 0;
-    c_out |= readCSR(CSRs::V) ? 0x2 : 0;
-    c_out |= readCSR(CSRs::C) ? 0x1 : 0;
+  if (code.get(Signal::NCk)) writeCSR(n_bit, alu.n);
+  if (code.get(Signal::ZCk)) writeCSR(z_bit, alu.z && (code.get(Signal::AndZ) == 0 || readCSR(z_bit)));
+  if (code.get(Signal::VCk)) writeCSR(v_bit, alu.v);
+  if (code.get(Signal::CCk)) writeCSR(c_bit, alu.c);
+  if (code.get(Signal::SCk)) writeCSR(s_bit, alu.c);
+  if (code.get(Signal::CMux) == 0) {
+    c_out = readCSR(n_bit) ? 0x8 : 0;
+    c_out |= readCSR(z_bit) ? 0x4 : 0;
+    c_out |= readCSR(v_bit) ? 0x2 : 0;
+    c_out |= readCSR(c_bit) ? 0x1 : 0;
   } else c_out = alu.value;
-  if (code.MDRCk && code.MDRMux == 1) {
+  if (code.get(Signal::MDRCk) && code.get(Signal::MDRMux) == 1) {
     // TODO: validate that I chose the right cycle number
     if (memStatus.onCycle > 1) _status = Status::ChangedData;
-    writeHidden(HiddenRegisters::MDR, c_out);
-  } else if (code.MDRCk) {
-    if (memStatus.onCycle == 3) writeHidden(HiddenRegisters::MDR, memtemp[0]);
+    writeHidden(mdr_offset, c_out);
+  } else if (code.get(Signal::MDRCk)) {
+    if (memStatus.onCycle == _datapath->memory_cycles) writeHidden(mdr_offset, memtemp[0]);
     else _status = Status::MemoryTooSoon;
   }
-  // Prevent writing to "read only" registers
-  if (code.LoadCk && code.C < 22) writeReg(code.C, c_out);
-}
-
-u8 targets::pep9::mc2::CPUByteBus::readHidden(HiddenRegisters reg) {
-  u8 ret = 0;
-  (void)_hiddenRegs.read(static_cast<u8>(reg), {&ret, 1}, rw_d);
-  return ret;
-}
-
-void targets::pep9::mc2::CPUByteBus::writeHidden(HiddenRegisters reg, u8 val) {
-  (void)_hiddenRegs.write(static_cast<u8>(reg), {&val, 1}, rw_d);
+  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset)
+    writeReg(code.get(Signal::C), c_out);
 }
 
 targets::pep9::mc2::CPUWordBus::CPUWordBus(sim::api2::device::Descriptor device, sim::api2::device::IDGenerator gen)
-    : BaseCPU(device, gen, ::pepp::tc::arch::Pep9WordBus::hidden_register_count()) {}
+    : BaseCPU(device, gen, pep::pep9::two_byte_datapath) {}
 
-void targets::pep9::mc2::CPUWordBus::setMicrocode(std::vector<pepp::tc::arch::Pep9WordBus::Code> &&code) {
-  _microcode = std::move(code);
-}
-
-void targets::pep9::mc2::CPUWordBus::setMicrocode(const pepp::MicrocodeChoice &mc) {
-  if (std::holds_alternative<pepp::TwoByteMC9>(mc)) {
-    auto extracted = std::get<pepp::TwoByteMC9>(mc);
-    std::vector<pepp::tc::arch::Pep9WordBus::Code> code;
-    code.reserve(extracted.size());
-    for (const auto &line : extracted) code.push_back(line.code);
-    setMicrocode(std::move(code));
-  } else {
-    throw std::logic_error("Invalid microcode type for CPUByteBus");
-  }
-}
-
-const std::span<const pepp::tc::arch::Pep9WordBus::Code> targets::pep9::mc2::CPUWordBus::microcode() {
-  return _microcode;
-}
-
-void targets::pep9::mc2::CPUWordBus::applyPreconditions(
-    const std::vector<pepp::tc::ir::Test<pepp::tc::arch::Pep9Registers>> &tests) {
-  for (const auto &test : tests) {
-    if (std::holds_alternative<pepp::tc::ir::MemTest>(test)) {
-      auto memTest = std::get<pepp::tc::ir::MemTest>(test);
-      _memory->write(memTest.address, {memTest.value, memTest.size}, gs_d);
-    } else if (std::holds_alternative<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto regTest = std::get<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test);
-      const u8 size = pepp::tc::arch::Pep9Registers::register_byte_size(regTest.reg);
-      u32 regValue = regTest.value;
-      if (bits::hostOrder() != bits::Order::BigEndian) {
-        regValue = bits::byteswap(regTest.value);
-        regValue >>= (8 * (4 - size)); // Must move bytes around since we are only using part of regValue.
-      };
-      _bankRegs.write(static_cast<u8>(regTest.reg), {reinterpret_cast<u8 *>(&regValue), size}, gs_d);
-    } else if (std::holds_alternative<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto csrTest = std::get<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test);
-      u8 value = csrTest.value ? 1 : 0;
-      _csrs.write(static_cast<u8>(csrTest.reg), {reinterpret_cast<u8 *>(&value), 1}, gs_d);
-    }
-  }
-}
-
-void targets::pep9::mc2::CPUWordBus::applyPreconditions(const pepp::TestChoice &tests) {
-  if (std::holds_alternative<pepp::P9Tests>(tests)) {
-    return applyPreconditions(std::get<pepp::P9Tests>(tests));
-  } else {
-    throw std::logic_error("Invalid test type for CPUWordBus");
-  }
-}
-
-std::vector<bool> targets::pep9::mc2::CPUWordBus::testPostconditions(
-    const std::vector<pepp::tc::ir::Test<pepp::tc::arch::Pep9Registers>> &tests) {
-  std::vector<bool> ret(tests.size(), true);
-  u8 temp[4] = {0, 0, 0, 0};
-  int num = 0;
-  for (const auto &test : tests) {
-    if (std::holds_alternative<pepp::tc::ir::MemTest>(test)) {
-      auto memTest = std::get<pepp::tc::ir::MemTest>(test);
-      _memory->read(memTest.address, {&temp[0], memTest.size}, gs_d);
-      bool match = true;
-      for (int it = 0; it < memTest.size; it++) match &= temp[it] != memTest.value[it];
-      ret[num++] = match;
-    } else if (std::holds_alternative<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto regTest = std::get<pepp::tc::ir::RegisterTest<pepp::tc::arch::Pep9Registers>>(test);
-      const u8 size = pepp::tc::arch::Pep9Registers::register_byte_size(regTest.reg);
-      u32 regValue = regTest.value;
-      if (bits::hostOrder() != bits::Order::BigEndian) {
-        regValue = bits::byteswap(regTest.value);
-        regValue >>= (8 * (4 - size)); // Must move bytes around since we are only using part of regValue.
-      };
-      _bankRegs.read(static_cast<u8>(regTest.reg), {temp, size}, gs_d);
-      ret[num++] = std::memcmp(temp, reinterpret_cast<const u8 *>(&regValue), size) == 0;
-    } else if (std::holds_alternative<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test)) {
-      auto csrTest = std::get<pepp::tc::ir::CSRTest<pepp::tc::arch::Pep9Registers>>(test);
-      _csrs.read(static_cast<u8>(csrTest.reg), {temp, 1}, gs_d);
-      ret[num++] = (temp[0] != 0) == csrTest.value;
-    }
-  }
-  return ret;
-}
-
-std::vector<bool> targets::pep9::mc2::CPUWordBus::testPostconditions(const pepp::TestChoice &tests) {
-  if (std::holds_alternative<pepp::P9Tests>(tests)) {
-    return testPostconditions(std::get<pepp::P9Tests>(tests));
-  } else {
-    throw std::logic_error("Invalid test type for CPUWordBus");
-  }
-}
-
-sim::api2::tick::Result targets::pep9::mc2::CPUWordBus::clock(sim::api2::tick::Type currentTick) {
-  sim::api2::tick::Result ret;
-  if (_microPC >= _microcode.size()) {
-    _status = Status::Halted;
-    ret.pause = true;
-    return ret;
-  }
-  const auto &code = _microcode[_microPC++];
-  step(code);
-  if (_microPC == _microcode.size()) _status = Status::Halted;
-  ret.pause = _status != Status::Ok;
-  return ret;
-}
-
-void targets::pep9::mc2::CPUWordBus::step(const pepp::tc::arch::Pep9WordBus::Code &code) {
-  u8 A = readReg(code.A), B = readReg(code.B), MDRE = readHidden(HiddenRegisters::MDRE),
-         MDRO = readHidden(HiddenRegisters::MDRO), c_out = 0, a_in = 0;
-  bool c_in = code.CSMux == 0 ? readCSR(CSRs::C) : readCSR(CSRs::S);
-  u16 MAR =
-      ((readHidden(HiddenRegisters::MARA) << 8) | readHidden(HiddenRegisters::MARB)) & ~0x01; // Mask to even address
+void targets::pep9::mc2::CPUWordBus::step(const pep::uarch::ControlWord &code) {
+  u8 A = readReg(code.get(Signal::A)), B = readReg(code.get(Signal::B)), MDRE = readHidden(mdre_offset),
+     MDRO = readHidden(mdro_offset), c_out = 0, a_in = 0;
+  bool c_in = code.get(Signal::CSMux) == 0 ? readCSR(c_bit) : readCSR(s_bit);
+  u16 MAR = ((readHidden(mara_offset) << 8) | readHidden(marb_offset)) & ~0x01; // Mask to even address
   u8 memtemp[2] = {0, 0};
 
-  if (code.AMux == 0) {
-    if (code.EOMux == 0) a_in = MDRE;
-    else a_in = MDRO;
-  } else a_in = A;
-  alu_result alu;
-  alu.value = pepp::tc::arch::detail::pep9_1byte::computeALU(code.ALU, a_in, B, c_in, alu.n, alu.z, alu.v, alu.c);
+  if (code.get(Signal::AMux) == 0) a_in = code.get(Signal::EOMux) == 0 ? MDRE : MDRO;
+  else a_in = A;
+  const auto alu = pep::uarch::evaluate_alu(static_cast<pep::uarch::AluFunction>(code.get(Signal::ALU)), a_in, B, c_in);
 
-  if (code.MemWrite) {
+  if (code.get(Signal::MemWrite)) {
     memtemp[0] = MDRE, memtemp[1] = MDRO;
     // Done pre-increment to avoid dealing with wrapping.
-    if (memStatus.onCycle == 2) _memory->write(MAR, {reinterpret_cast<u8 *>(&memtemp), 2}, rw_d);
-    memStatus.onCycle = (memStatus.onCycle % 3) + 1; // increments and wraps cycle 3 to 1.
-  } else if (code.MemRead) {
-    if (memStatus.onCycle == 2) _memory->read(MAR, {reinterpret_cast<u8 *>(&memtemp), 2}, rw_d);
-    memStatus.onCycle = (memStatus.onCycle % 3) + 1; // increments and wraps cycle 3 to 1.
+    if (memStatus.onCycle == _datapath->memory_cycles - 1) _memory->write(MAR, {memtemp, 2}, rw_d);
+    memStatus.onCycle = next_memory_cycle(memStatus.onCycle, _datapath->memory_cycles);
+  } else if (code.get(Signal::MemRead)) {
+    if (memStatus.onCycle == _datapath->memory_cycles - 1) _memory->read(MAR, {memtemp, 2}, rw_d);
+    memStatus.onCycle = next_memory_cycle(memStatus.onCycle, _datapath->memory_cycles);
   } else memStatus.onCycle = 0;
 
-  if (code.MARCk) {
+  if (code.get(Signal::MARCk)) {
     if (memStatus.onCycle != 0) _status = Status::ChangedAddress;
-    else if (code.MARMux == 0) writeHidden(HiddenRegisters::MARA, MDRE), writeHidden(HiddenRegisters::MARB, MDRO);
-    else writeHidden(HiddenRegisters::MARA, A), writeHidden(HiddenRegisters::MARB, B);
+    else if (code.get(Signal::MARMux) == 0) writeHidden(mara_offset, MDRE), writeHidden(marb_offset, MDRO);
+    else writeHidden(mara_offset, A), writeHidden(marb_offset, B);
   }
-  if (code.NCk) writeCSR(CSRs::N, alu.n);
-  if (code.ZCk) writeCSR(CSRs::Z, alu.z && ((code.AndZ == 1 && readCSR(CSRs::Z)) || code.AndZ == 0));
-  if (code.VCk) writeCSR(CSRs::V, alu.v);
-  if (code.CCk) writeCSR(CSRs::C, alu.c);
-  if (code.SCk) writeCSR(CSRs::S, alu.c);
-  if (code.CMux == 0) {
-    c_out = readCSR(CSRs::N) ? 0x8 : 0;
-    c_out |= readCSR(CSRs::Z) ? 0x4 : 0;
-    c_out |= readCSR(CSRs::V) ? 0x2 : 0;
-    c_out |= readCSR(CSRs::C) ? 0x1 : 0;
+  if (code.get(Signal::NCk)) writeCSR(n_bit, alu.n);
+  if (code.get(Signal::ZCk)) writeCSR(z_bit, alu.z && (code.get(Signal::AndZ) == 0 || readCSR(z_bit)));
+  if (code.get(Signal::VCk)) writeCSR(v_bit, alu.v);
+  if (code.get(Signal::CCk)) writeCSR(c_bit, alu.c);
+  if (code.get(Signal::SCk)) writeCSR(s_bit, alu.c);
+  if (code.get(Signal::CMux) == 0) {
+    c_out = readCSR(n_bit) ? 0x8 : 0;
+    c_out |= readCSR(z_bit) ? 0x4 : 0;
+    c_out |= readCSR(v_bit) ? 0x2 : 0;
+    c_out |= readCSR(c_bit) ? 0x1 : 0;
   } else c_out = alu.value;
 
-  if (code.MDRECk && code.MDREMux == 1) {
+  if (code.get(Signal::MDRECk) && code.get(Signal::MDREMux) == 1) {
     // TODO: validate that I chose the right cycle number
     if (memStatus.onCycle > 1) _status = Status::ChangedData;
-    writeHidden(HiddenRegisters::MDRE, c_out);
-  } else if (code.MDRECk) {
-    if (memStatus.onCycle == 3) writeHidden(HiddenRegisters::MDRE, memtemp[0]);
+    writeHidden(mdre_offset, c_out);
+  } else if (code.get(Signal::MDRECk)) {
+    if (memStatus.onCycle == _datapath->memory_cycles) writeHidden(mdre_offset, memtemp[0]);
     else _status = Status::MemoryTooSoon;
   }
-  if (code.MDROCk && code.MDROMux == 1) {
+  if (code.get(Signal::MDROCk) && code.get(Signal::MDROMux) == 1) {
     // TODO: validate that I chose the right cycle number
     if (memStatus.onCycle > 1) _status = Status::ChangedData;
-    writeHidden(HiddenRegisters::MDRO, c_out);
-  } else if (code.MDROCk) {
-    if (memStatus.onCycle == 3) writeHidden(HiddenRegisters::MDRO, memtemp[1]);
+    writeHidden(mdro_offset, c_out);
+  } else if (code.get(Signal::MDROCk)) {
+    if (memStatus.onCycle == _datapath->memory_cycles) writeHidden(mdro_offset, memtemp[1]);
     else _status = Status::MemoryTooSoon;
   }
 
-  // Prevent writing to "read only" registers
-  if (code.LoadCk && code.C < 22) writeReg(code.C, c_out);
-}
-
-bool targets::pep9::mc2::CPUWordBus::analyze(sim::api2::trace::PacketIterator iter, sim::api2::trace::Direction) {
-  // TODO: update micropc
-  return false;
-}
-
-
-u8 targets::pep9::mc2::CPUWordBus::readHidden(HiddenRegisters reg) {
-  u8 ret = 0;
-  (void)_hiddenRegs.read(static_cast<u8>(reg), {&ret, 1}, rw_d);
-  return ret;
-}
-
-void targets::pep9::mc2::CPUWordBus::writeHidden(HiddenRegisters reg, u8 val) {
-  (void)_hiddenRegs.write(static_cast<u8>(reg), {&val, 1}, rw_d);
+  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset)
+    writeReg(code.get(Signal::C), c_out);
 }
