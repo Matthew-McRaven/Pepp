@@ -19,9 +19,9 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/lex/token_cursor.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/expr/parser.hpp"
 #include "core/langs/ldscript/expression.hpp"
 #include "core/langs/ldscript/lexer.hpp"

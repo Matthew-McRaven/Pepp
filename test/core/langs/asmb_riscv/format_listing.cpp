@@ -19,9 +19,9 @@
 #include <string>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb/debug_line.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"

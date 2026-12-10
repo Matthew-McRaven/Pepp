@@ -17,9 +17,9 @@
 #include <optional>
 #include <utility>
 #include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"

@@ -18,9 +18,9 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <sstream>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "toolchain/link/mmio.hpp"
 

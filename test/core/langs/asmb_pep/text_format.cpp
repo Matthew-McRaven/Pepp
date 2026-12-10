@@ -19,10 +19,10 @@
 #include <catch.hpp>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include <fmt/format.h>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/lex/buffer.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"

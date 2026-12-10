@@ -20,6 +20,7 @@
 #include <expected>
 #include <utility>
 #include "core/arch/riscv/isa/rv_instruction_list.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/attr_symbol.hpp"
 #include "core/compile/ir_linear/line_comment.hpp"
@@ -35,7 +36,6 @@
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_riscv/parser_error.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"

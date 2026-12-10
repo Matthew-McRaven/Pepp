@@ -29,8 +29,8 @@
 #include <tuple>
 #include <vector>
 #include "./helpers.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/ldscript/parser.hpp"
 
 namespace {

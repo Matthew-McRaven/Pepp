@@ -20,7 +20,7 @@
 #include <map>
 #include <string>
 #include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/source/location.hpp"
+#include "core/compile/source/source_table.hpp"
 namespace pepp::tc {
 
 // Any part of compilation / assembly / linking that can fail should take a DiagnosticTable& as their first argument.
@@ -32,18 +32,22 @@ struct Diagnostic {
   Severity severity;
 };
 
+// Diagnostics sorted by file, then by position within it.
 class DiagnosticTable {
 public:
-  void add_message(pepp::tc::support::LocationInterval, std::string, Severity);
+  void add_message(support::SourceLocation where, std::string message, Severity severity);
+  // Adds a diagnostic with no file, for inputs that have only one (e.g., an assembly).
+  void add_message(support::LocationInterval where, std::string message, Severity severity);
   auto begin() { return _raw.cbegin(); }
   auto end() { return _raw.cend(); }
   auto begin() const { return _raw.cbegin(); }
   auto end() const { return _raw.cend(); }
   auto cbegin() const { return _raw.cbegin(); }
   auto cend() const { return _raw.cend(); }
+  // Finds the diagnostics without a file that lie within i.
   auto overlapping_interval(support::LocationInterval i) const {
-    auto lb = i.lower().valid() ? _raw.lower_bound(i.lower()) : _raw.cbegin();
-    auto ub = i.upper().valid() ? _raw.upper_bound(i.upper()) : _raw.cend();
+    auto lb = i.lower().valid() ? _raw.lower_bound({{}, i.lower()}) : _raw.cbegin();
+    auto ub = i.upper().valid() ? _raw.upper_bound({{}, i.upper()}) : _raw.cend();
     return std::pair{lb, ub};
   }
   size_t count() const;
@@ -51,6 +55,6 @@ public:
   size_t count(Severity minimum) const;
 
 private:
-  std::multimap<pepp::tc::support::LocationInterval, Diagnostic> _raw;
+  std::multimap<support::SourceLocation, Diagnostic> _raw;
 };
 } // namespace pepp::tc

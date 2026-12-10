@@ -61,11 +61,11 @@ std::optional<std::string> read_host_file(std::string_view path) {
 }
 
 void print_diagnostics(const CompileContext &ctx) {
-  for (const auto &diag : ctx.diagnostics()) {
-    if (diag.location.file) {
-      std::cerr << ctx.sources().name(diag.location.file);
-      if (diag.location.span.valid()) {
-        const auto pos = diag.location.span.lower();
+  for (const auto &[where, diag] : ctx.diagnostics()) {
+    if (where.file) {
+      std::cerr << ctx.sources().name(where.file);
+      if (where.span.valid()) {
+        const auto pos = where.span.lower();
         std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
       }
       std::cerr << ": ";

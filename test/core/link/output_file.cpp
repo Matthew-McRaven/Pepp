@@ -27,8 +27,8 @@
 #include <utility>
 #include <vector>
 #include "./helpers.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/ldscript/parser.hpp"

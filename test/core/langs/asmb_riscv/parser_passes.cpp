@@ -16,6 +16,7 @@
 
 #include <catch.hpp>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_comment.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
@@ -27,7 +28,6 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 #include "core/langs/asmb_riscv/parser_error.hpp"

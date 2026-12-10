@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
@@ -47,12 +48,6 @@ struct CompileOptions {
   std::vector<std::string> system_include_dirs;
 };
 
-struct Diagnostic {
-  support::SourceLocation location;
-  Severity severity;
-  std::string message;
-};
-
 // The exception thrown when a fatal diagnostic aborts translation.
 class CompileAbort : public std::runtime_error {
 public:
@@ -78,7 +73,7 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   VirtualFS &vfs() noexcept;
   const VirtualFS &vfs() const noexcept;
-  const std::vector<Diagnostic> &diagnostics() const noexcept;
+  const DiagnosticTable &diagnostics() const noexcept;
 
   // Record a diagnostic, promoting Warning to Error when warnings_as_errors is enabled.
   void report(support::SourceLocation location, Severity severity, std::string message);
@@ -103,7 +98,7 @@ private:
   std::shared_ptr<bts::StringPool> _strings;
   support::SourceFileTable _sources;
   VirtualFS _vfs;
-  std::vector<Diagnostic> _diagnostics;
+  DiagnosticTable _diagnostics;
   u32 _counter = 0, _anon_id = 0;
 };
 

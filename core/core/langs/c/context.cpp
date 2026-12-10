@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/c/context.hpp"
-#include <algorithm>
 
 namespace pepp::tc::c {
 
@@ -32,25 +31,21 @@ support::SourceFileTable &CompileContext::sources() noexcept { return _sources; 
 const support::SourceFileTable &CompileContext::sources() const noexcept { return _sources; }
 VirtualFS &CompileContext::vfs() noexcept { return _vfs; }
 const VirtualFS &CompileContext::vfs() const noexcept { return _vfs; }
-const std::vector<Diagnostic> &CompileContext::diagnostics() const noexcept { return _diagnostics; }
+const DiagnosticTable &CompileContext::diagnostics() const noexcept { return _diagnostics; }
 
 void CompileContext::report(support::SourceLocation location, Severity severity, std::string message) {
   if (severity == Severity::Warning && _options.warnings_as_errors) severity = Severity::Error;
-  _diagnostics.push_back(Diagnostic{location, severity, std::move(message)});
+  _diagnostics.add_message(location, std::move(message), severity);
 }
 
 void CompileContext::fatal(support::SourceLocation location, std::string message) {
-  _diagnostics.push_back(Diagnostic{location, Severity::Fatal, message});
+  _diagnostics.add_message(location, message, Severity::Fatal);
   throw CompileAbort(std::move(message));
 }
 
 bool CompileContext::has_errors() const noexcept { return error_count() > 0; }
 
-std::size_t CompileContext::error_count() const noexcept {
-  return static_cast<std::size_t>(std::count_if(_diagnostics.begin(), _diagnostics.end(), [](const Diagnostic &diag) {
-    return diag.severity >= Severity::Error;
-  }));
-}
+std::size_t CompileContext::error_count() const noexcept { return _diagnostics.count(Severity::Error); }
 
 u32 CompileContext::next_counter() noexcept { return _counter++; }
 
@@ -60,7 +55,7 @@ void CompileContext::reset() {
   _arena.reset();
   _strings = std::make_shared<bts::StringPool>();
   _sources = support::SourceFileTable{};
-  _diagnostics.clear();
+  _diagnostics = DiagnosticTable{};
   _counter = 0;
   _anon_id = 0;
 }

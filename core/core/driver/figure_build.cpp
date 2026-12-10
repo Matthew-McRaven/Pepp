@@ -18,10 +18,10 @@
 #include "core/driver/figure_build.hpp"
 #include <fmt/format.h>
 #include <variant>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/attr_section.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/ldscript/parser.hpp"
@@ -70,7 +70,7 @@ std::expected<std::shared_ptr<pepp::tc::MacroRegistry>, std::string> pepp::tc::p
     pep_parser.parse(diagnostics);
     for (const auto &[where, diagnostic] : diagnostics)
       if (diagnostic.severity >= Severity::Error)
-        return std::unexpected(fmt::format("book macro line {}: {}", where.lower().row + 1, diagnostic.message));
+        return std::unexpected(fmt::format("book macro line {}: {}", where.span.lower().row + 1, diagnostic.message));
     const MacroAttributes attributes{file->arch, file->family, file->hidden};
     for (const auto &record : scratch->records())
       if (!ret->insert(record.definition, MacroRegistry::SearchMode::LocalThenParent, attributes))

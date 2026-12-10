@@ -55,7 +55,8 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   std::vector<Listing> listings;
   for (const auto kind : fmtcfg.listings) {
     if (kind != ListingKind::Assembler)
-      result.diagnostics.add_message({}, "RISC-V lacks a requested listing, so it was skipped", Severity::Warning);
+      result.diagnostics.add_message(support::LocationInterval{}, "RISC-V lacks a requested listing, so it was skipped",
+                                     Severity::Warning);
     else
       listings.push_back(layout_listing(kind, riscv_listing_style, listing_file(cfg.debug_files, kind, ".lst"), flattened,
                                         addresses, format));

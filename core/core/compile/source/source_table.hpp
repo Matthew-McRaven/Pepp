@@ -32,6 +32,8 @@ using SourceFileID = pepp::OpaqueHandle<struct SourceFileTag, u32>;
 struct SourceLocation {
   SourceFileID file;
   LocationInterval span;
+  auto operator<=>(const SourceLocation &) const = default;
+  bool operator==(const SourceLocation &) const = default;
 };
 
 // The files seen while translating one program. e.g., a translation unit and its included headers

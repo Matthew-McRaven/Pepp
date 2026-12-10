@@ -19,6 +19,7 @@
 #include <list>
 #include <numeric>
 #include <ranges>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_comment.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
@@ -32,7 +33,6 @@
 #include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/debug_info.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -393,7 +393,7 @@ ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemor
   if (total > pep_address_space_size) {
     // No one line is at fault, so the error covers the whole file.
     using support::Location;
-    diag.add_message({Location(0, 0), Location(Location::MAX, Location::MAX)},
+    diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
                      fmt::format("Object code must fit within {} bytes.", pep_address_space_size), Severity::Fatal);
     return {};
   }

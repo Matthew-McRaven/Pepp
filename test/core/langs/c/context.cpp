@@ -30,7 +30,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     ctx.report({}, Severity::Warning, "unused variable");
     CHECK(ctx.has_errors());
     CHECK(ctx.error_count() == 1);
-    CHECK(ctx.diagnostics().front().severity == Severity::Error);
+    CHECK(ctx.diagnostics().begin()->second.severity == Severity::Error);
   }
 
   SECTION("reset clears per-run state while preserving layout, options, and virtual files") {
@@ -46,7 +46,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     ctx.reset();
 
     CHECK(ctx.sources().size() == 0);
-    CHECK(ctx.diagnostics().empty());
+    CHECK(ctx.diagnostics().count() == 0);
     CHECK(!ctx.has_errors());
     CHECK(ctx.next_counter() == 0);
     CHECK(ctx.next_anon_id() == 0);
@@ -62,6 +62,6 @@ TEST_CASE("C CompileContext fatal unwinds via CompileAbort", "[scope:core][scope
   CompileContext ctx(DataLayout::rv32());
   CHECK_THROWS_AS(ctx.fatal({}, "unterminated comment"), CompileAbort);
   CHECK(ctx.has_errors());
-  REQUIRE(ctx.diagnostics().size() == 1);
-  CHECK(ctx.diagnostics().front().severity == Severity::Fatal);
+  REQUIRE(ctx.diagnostics().count() == 1);
+  CHECK(ctx.diagnostics().begin()->second.severity == Severity::Fatal);
 }

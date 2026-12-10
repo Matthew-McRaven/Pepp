@@ -22,8 +22,8 @@
 #include <unordered_set>
 #include <variant>
 #include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/lex/tokens.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/expr/lexer.hpp"
 #include "core/langs/expr/parser.hpp"
 #include "core/langs/ldscript/expression.hpp"
@@ -41,7 +41,7 @@ Script require_parse(std::string_view text) {
   pepp::tc::DiagnosticTable diag;
   auto ret = parse(diag, text);
   for (auto it = diag.cbegin(); it != diag.cend(); ++it)
-    UNSCOPED_INFO(it->second.message << " at " << it->first.lower().row << ":" << it->first.lower().column);
+    UNSCOPED_INFO(it->second.message << " at " << it->first.span.lower().row << ":" << it->first.span.lower().column);
   REQUIRE(diag.count() == 0);
   return ret;
 }
@@ -61,7 +61,7 @@ struct Reported {
 // Returns the diagnostics in diag, in source order.
 std::vector<Reported> reported(const pepp::tc::DiagnosticTable &diag) {
   std::vector<Reported> ret;
-  for (auto it = diag.cbegin(); it != diag.cend(); ++it) ret.emplace_back(it->first.lower(), it->second.message);
+  for (auto it = diag.cbegin(); it != diag.cend(); ++it) ret.emplace_back(it->first.span.lower(), it->second.message);
   return ret;
 }
 

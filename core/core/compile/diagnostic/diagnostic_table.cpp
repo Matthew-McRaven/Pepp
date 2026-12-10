@@ -15,12 +15,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include <algorithm>
 #include <string>
 
-void pepp::tc::DiagnosticTable::add_message(support::LocationInterval i, std::string msg, Severity severity) {
-  _raw.emplace(i, Diagnostic{std::move(msg), severity});
+void pepp::tc::DiagnosticTable::add_message(support::SourceLocation where, std::string message, Severity severity) {
+  _raw.emplace(where, Diagnostic{std::move(message), severity});
+}
+
+void pepp::tc::DiagnosticTable::add_message(support::LocationInterval where, std::string message, Severity severity) {
+  add_message(support::SourceLocation{{}, where}, std::move(message), severity);
 }
 
 size_t pepp::tc::DiagnosticTable::count() const { return _raw.size(); }

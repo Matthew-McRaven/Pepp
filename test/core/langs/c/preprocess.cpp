@@ -26,6 +26,13 @@ namespace {
 using namespace pepp::tc;
 using namespace pepp::tc::c;
 
+// Returns the diagnostics of ctx sorted by file, then position.
+std::vector<Diagnostic> diagnostics_of(const CompileContext &ctx) {
+  std::vector<Diagnostic> out;
+  for (const auto &[where, diagnostic] : ctx.diagnostics()) out.push_back(diagnostic);
+  return out;
+}
+
 std::vector<std::string> token_texts(const Token *head) {
   std::vector<std::string> out;
   for (const Token *t = head; t && t->category != lex::TokenCategory::Eof; t = t->next) out.emplace_back(t->text);
@@ -190,11 +197,12 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     (void)pp.preprocess_string("diag.c",
                                "#warning check this\n"
                                "#error stop now\n");
-    REQUIRE(ctx.diagnostics().size() == 2);
-    CHECK(ctx.diagnostics()[0].severity == Severity::Warning);
-    CHECK(ctx.diagnostics()[0].message == "check this");
-    CHECK(ctx.diagnostics()[1].severity == Severity::Error);
-    CHECK(ctx.diagnostics()[1].message == "stop now");
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 2);
+    CHECK(diagnostics[0].severity == Severity::Warning);
+    CHECK(diagnostics[0].message == "check this");
+    CHECK(diagnostics[1].severity == Severity::Error);
+    CHECK(diagnostics[1].message == "stop now");
   }
 
   SECTION("invalid tokens are reported only if they survive preprocessing") {
@@ -206,13 +214,15 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
                                      "#endif\n"
                                      "#warning don't\n"
                                      "'\\x' @\n");
-    REQUIRE(ctx.diagnostics().size() == 1);
-    CHECK(ctx.diagnostics()[0].message == "don't");
+    const auto directives = diagnostics_of(ctx);
+    REQUIRE(directives.size() == 1);
+    CHECK(directives[0].message == "don't");
 
     report_invalid_tokens(list.head, ctx);
-    REQUIRE(ctx.diagnostics().size() == 3);
-    CHECK(ctx.diagnostics()[1].message == to_string(LexError::InvalidChar));
-    CHECK(ctx.diagnostics()[2].message == "stray '@' in program");
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 3);
+    CHECK(diagnostics[1].message == to_string(LexError::InvalidChar));
+    CHECK(diagnostics[2].message == "stray '@' in program");
   }
 }
 
@@ -407,7 +417,10 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     CompileContext ctx(DataLayout::rv32());
     Preprocessor pp(ctx);
     (void)pp.preprocess_string("open.c", "#define F(a) a\nF(\n#warning w\n");
-    REQUIRE(ctx.diagnostics().size() == 2);
-    CHECK(ctx.diagnostics()[0].message == "w");
+    // Diagnostics sort by position, so the invocation on line 2 precedes the #warning on line 3.
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 2);
+    CHECK(diagnostics[0].message == "unterminated invocation of macro 'F'");
+    CHECK(diagnostics[1].message == "w");
   }
 }
