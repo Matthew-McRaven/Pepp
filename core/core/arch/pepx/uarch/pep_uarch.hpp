@@ -219,17 +219,22 @@ constexpr std::array<BankRegister, 16> make_bank_registers(u16 m4) {
   }};
 }
 
+// Byte offsets in the hidden bank. MDR and MDRE share offset 2, since they are mutually exclusive.
+// MicroPC is two bytes, big-endian.
+enum class Hidden : u8 { MARA = 0, MARB = 1, MDR = 2, MDRE = 2, MDRO = 3, MicroPC = 4, MemoryCycle = 6 };
+inline constexpr u8 hidden_bank_bytes = std::to_underlying(Hidden::MemoryCycle) + 1;
+
 inline constexpr auto one_byte_hidden = std::to_array<BankRegister>({
-    {"MARA", 0},
-    {"MARB", 1},
-    {"MDR", 2},
+    {"MARA", std::to_underlying(Hidden::MARA)},
+    {"MARB", std::to_underlying(Hidden::MARB)},
+    {"MDR", std::to_underlying(Hidden::MDR)},
 });
 
 inline constexpr auto two_byte_hidden = std::to_array<BankRegister>({
-    {"MARA", 0},
-    {"MARB", 1},
-    {"MDRE", 2},
-    {"MDRO", 3},
+    {"MARA", std::to_underlying(Hidden::MARA)},
+    {"MARB", std::to_underlying(Hidden::MARB)},
+    {"MDRE", std::to_underlying(Hidden::MDRE)},
+    {"MDRO", std::to_underlying(Hidden::MDRO)},
 });
 
 // S is the shadow carry bit.

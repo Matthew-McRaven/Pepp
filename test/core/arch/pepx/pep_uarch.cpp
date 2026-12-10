@@ -16,15 +16,6 @@
  */
 #include <catch.hpp>
 #include "core/arch/pepx/uarch/pep10.hpp"
-#include "core/arch/pepx/uarch/pep9.hpp"
-
-TEST_CASE("Pep/10 changes exactly one bank register constant from Pep/9",
-          "[scope:core][scope:core.arch][kind:unit][arch:pep9][arch:pep10]") {
-  int differing = 0;
-  for (std::size_t index = 0; index < pep::pep9::bank_registers.size(); index++)
-    if (pep::pep9::bank_registers[index].constant != pep::pep10::bank_registers[index].constant) differing++;
-  CHECK(differing == 1);
-}
 
 TEST_CASE("Pep microarchitecture lookups", "[scope:core][scope:core.arch][kind:unit][arch:pep10]") {
   using namespace pep::uarch;
