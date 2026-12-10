@@ -55,15 +55,4 @@ TEST_CASE("Source file table", "[scope:core][scope:core.compile][kind:unit][arch
     CHECK(table.contents(first) == "one");
     CHECK(table.size() == 1);
   }
-  SECTION("append uncoditionally creates a new ID") {
-    SourceFileTable table;
-    auto first = table.find_or_add("<paste>");
-    auto second = table.append("<paste>");
-    table.set_contents(first, "one");
-    table.set_contents(second, "two");
-    CHECK(first != second);
-    CHECK(table.contents(first) == "one");
-    CHECK(table.contents(second) == "two");
-    CHECK(table.find("<paste>") == first);
-  }
 }

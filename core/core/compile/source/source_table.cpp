@@ -19,13 +19,10 @@
 
 pepp::tc::support::SourceFileID pepp::tc::support::SourceFileTable::find_or_add(std::string name) {
   if (auto id = find(name)) return id;
-  auto id = append(name);
+  _files.push_back({name, std::nullopt});
+  const SourceFileID id(static_cast<u32>(_files.size()));
   _by_name.emplace(std::move(name), id);
   return id;
-}
-pepp::tc::support::SourceFileID pepp::tc::support::SourceFileTable::append(std::string name) {
-  _files.push_back({std::move(name), std::nullopt});
-  return SourceFileID(static_cast<u32>(_files.size()));
 }
 bool pepp::tc::support::SourceFileTable::set_contents(SourceFileID id, std::string_view text) {
   auto &file = at(id);

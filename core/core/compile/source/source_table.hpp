@@ -35,13 +35,11 @@ struct SourceLocation {
   bool operator==(const SourceLocation &) const = default;
 };
 
-// Files and generated text read while translating a single program.
+// Files read while translating a single program.
 class SourceFileTable {
 public:
   // Return the existing id for a name, only inserting if no such file exists. Inserted files begin without contents.
   SourceFileID find_or_add(std::string name);
-  // Unconditionally create a new handle which cannot be looked up via find().
-  SourceFileID append(std::string name);
   // Copy text into the file and return true. Reject a file that already has contents, so contents() views stay valid.
   bool set_contents(SourceFileID id, std::string_view text);
   // Returns true once set_contents() runs, even if the text is empty.
@@ -63,8 +61,7 @@ private:
   File &at(SourceFileID id);
 
   // A deque keeps File addresses stable. Due to short-string optimization, small names are stored within the File
-  // object. Since contents() is a view over a subrange of _files, an append could cause previous entries to be
-  // re-allocated.
+  // object. Since contents() is a view over a subrange of _files, a vector would invalidate it when growing.
   std::deque<File> _files;
   std::unordered_map<std::string, SourceFileID> _by_name;
 };

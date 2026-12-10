@@ -231,16 +231,14 @@ u8 unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
 
 Lexer::Lexer(CompileContext &ctx) : _ctx(ctx) {}
 
-TokenList Lexer::tokenize(support::SourceFileID file_id) {
-  _in = Input{.file = file_id};
-  prepare_source(_ctx.sources().contents(file_id));
-  return run();
-}
+TokenList Lexer::tokenize(support::SourceFileID file_id) { return lex(file_id, _ctx.sources().contents(file_id)); }
 
-TokenList Lexer::tokenize_string(std::string name, std::string contents) {
-  auto id = _ctx.sources().append(std::move(name));
-  _ctx.sources().set_contents(id, contents);
-  return tokenize(id);
+TokenList Lexer::tokenize(std::string_view text) { return lex({}, text); }
+
+TokenList Lexer::lex(support::SourceFileID file_id, std::string_view text) {
+  _in = Input{.file = file_id};
+  prepare_source(text);
+  return run();
 }
 
 void Lexer::prepare_source(std::string_view raw) {

@@ -109,8 +109,8 @@ public:
   // Lexes file_id into an arena-allocated TokenList ending in TokenCategory::Eof.
   TokenList tokenize(support::SourceFileID file_id);
 
-  // Lexes contents under a new source ID, even if name already has one.
-  TokenList tokenize_string(std::string name, std::string contents);
+  // Lexes text that has no file. Its tokens carry the default, invalid SourceFileID.
+  TokenList tokenize(std::string_view text);
 
 private:
   // Maps an offset in a spliced buffer to its physical row and column.
@@ -129,7 +129,7 @@ private:
     std::vector<std::size_t> _starts;
   };
 
-  // The state of one tokenize call.
+  // The state of one lex call.
   struct Input {
     support::SourceFileID file;
     // Arena memory sliced by Token::text. Valid until CompileContext::reset().
@@ -139,6 +139,7 @@ private:
     bool has_space = false;
   };
 
+  TokenList lex(support::SourceFileID file_id, std::string_view text);
   void prepare_source(std::string_view raw);
   TokenList run();
   char peek(std::size_t delta) const noexcept;

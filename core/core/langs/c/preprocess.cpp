@@ -434,7 +434,7 @@ void Preprocessor::define_cli(std::string_view spec) {
 }
 
 void Preprocessor::define(std::string_view name, std::string_view body) {
-  auto list = _lexer.tokenize_string("<built-in>", std::string(body));
+  auto list = _lexer.tokenize(body);
   Macro m;
   m.body = list.head;
   add_macro(std::string(name), std::move(m));
@@ -468,12 +468,16 @@ TokenList Preprocessor::preprocess_file(std::string_view path) {
   auto id = load_file(normalized);
   if (!id) {
     _ctx.report({}, Severity::Error, fmt::format("cannot open source file '{}'", path));
-    Token *eof = _ctx.arena().make<Token>();
-    eof->category = TokenCategory::Eof;
-    eof->set_flag(lex::token_flag::AtBol);
-    return {eof, nullptr};
+    return empty_list();
   }
   return preprocess(id);
+}
+
+TokenList Preprocessor::empty_list() {
+  Token *eof = _ctx.arena().make<Token>();
+  eof->category = TokenCategory::Eof;
+  eof->set_flag(lex::token_flag::AtBol);
+  return {eof, nullptr};
 }
 
 support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
@@ -487,8 +491,11 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
 }
 
 TokenList Preprocessor::preprocess_string(std::string name, std::string contents) {
-  auto id = _ctx.sources().append(std::move(name));
-  _ctx.sources().set_contents(id, contents);
+  auto id = _ctx.sources().find_or_add(std::move(name));
+  if (!_ctx.sources().set_contents(id, contents)) {
+    _ctx.report({}, Severity::Error, fmt::format("source '{}' was already read", _ctx.sources().name(id)));
+    return empty_list();
+  }
   return preprocess(id);
 }
 
@@ -704,7 +711,7 @@ bool Preprocessor::check_macro_body(const Macro &macro) {
 }
 
 Token *Preprocessor::stringize(const Token *hash_tok, const Token *arg) {
-  Token *tok = _lexer.tokenize_string("<stringize>", stringize_text(arg)).head;
+  Token *tok = _lexer.tokenize(stringize_text(arg)).head;
   tok->next = nullptr;
   tok->location = hash_tok->location;
   tok->display_line = hash_tok->display_line;
@@ -719,7 +726,7 @@ Token *Preprocessor::paste_tokens(const Token *lhs, const Token *rhs) {
   combined.reserve(lhs->text.size() + rhs->text.size());
   combined.append(lhs->text);
   combined.append(rhs->text);
-  auto list = _lexer.tokenize_string("<paste>", std::move(combined));
+  auto list = _lexer.tokenize(combined);
   Token *tok = list.head;
   if (!tok || tok->category == TokenCategory::Eof || tok->category == TokenCategory::Invalid ||
       (tok->next && tok->next->category != TokenCategory::Eof)) {
@@ -1222,7 +1229,7 @@ Token *Preprocessor::read_pragma_operator(Token *tok) {
   }
 
   Token *site = tok->origin ? tok->origin : tok;
-  Token *head = _lexer.tokenize_string("<_Pragma>", std::move(text)).head;
+  Token *head = _lexer.tokenize(text).head;
   Token *last = head;
   for (Token *t = head; t->category != TokenCategory::Eof; t = t->next) {
     t->location = tok->location;

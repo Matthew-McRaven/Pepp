@@ -34,7 +34,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("preserves at_bol, has_space, comments, and backslash-newline line numbers") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto toks = collect(lexer.tokenize_string("t.c", "int /* c */ x\\\n+1;\n// line\nreturn x;\n").head);
+    auto toks = collect(lexer.tokenize("int /* c */ x\\\n+1;\n// line\nreturn x;\n").head);
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 9);
 
@@ -68,7 +68,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("recognizes multi-char punctuators, digraphs, and keywords by standard") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto toks = collect(lexer.tokenize_string("p.c", "<<= >>= ... :: <: :> <% %> %: %:%:\n").head);
+    auto toks = collect(lexer.tokenize("<<= >>= ... :: <: :> <% %> %: %:%:\n").head);
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 11);
     CHECK(toks[0]->is_punct(Punct::LAngle2Eq));
@@ -102,7 +102,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("decodes Unicode and UCN identifiers") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto toks = collect(lexer.tokenize_string("u.c", "foo\\u03B1 \xCF\x80\n").head);
+    auto toks = collect(lexer.tokenize("foo\\u03B1 \xCF\x80\n").head);
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 3);
     CHECK(toks[0]->category == TokenCategory::Ident);
@@ -115,7 +115,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("encodes wide and UTF-16 strings in target endianness") {
     CompileContext pep_ctx(DataLayout::pep10());
     Lexer pep_lexer(pep_ctx);
-    auto *pep_tok = pep_lexer.tokenize_string("be.c", "u\"A\" U\"A\"\n").head;
+    auto *pep_tok = pep_lexer.tokenize("u\"A\" U\"A\"\n").head;
     REQUIRE(!pep_ctx.has_errors());
     CHECK(pep_tok->category == TokenCategory::String);
     CHECK(pep_tok->encoding() == LiteralEncoding::Utf16);
@@ -125,7 +125,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
 
     CompileContext rv_ctx(DataLayout::rv32());
     Lexer rv_lexer(rv_ctx);
-    auto *rv_tok = rv_lexer.tokenize_string("le.c", "u\"A\" U\"A\"\n").head;
+    auto *rv_tok = rv_lexer.tokenize("u\"A\" U\"A\"\n").head;
     REQUIRE(!rv_ctx.has_errors());
     CHECK(rv_tok->decoded_str == std::string_view("\x41\x00", 2));
     CHECK(rv_tok->next->decoded_str == std::string_view("\x41\x00\x00\x00", 4));
@@ -134,14 +134,14 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("sign-extends char literals to target int width") {
     CompileContext pep_ctx(DataLayout::pep10());
     Lexer pep_lexer(pep_ctx);
-    auto *pep_ch = pep_lexer.tokenize_string("c.c", "'\\x80'\n").head;
+    auto *pep_ch = pep_lexer.tokenize("'\\x80'\n").head;
     REQUIRE(!pep_ctx.has_errors());
     CHECK(pep_ch->category == TokenCategory::Char);
     CHECK(pep_ch->value == 0xFF80);
 
     CompileContext rv_ctx(DataLayout::rv32());
     Lexer rv_lexer(rv_ctx);
-    auto *rv_ch = rv_lexer.tokenize_string("c.c", "'\\x80'\n").head;
+    auto *rv_ch = rv_lexer.tokenize("'\\x80'\n").head;
     REQUIRE(!rv_ctx.has_errors());
     CHECK(rv_ch->category == TokenCategory::Char);
     CHECK(rv_ch->value == 0x80);
@@ -150,11 +150,11 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("reports unclosed comments and marks unclosed strings invalid") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    (void)lexer.tokenize_string("bad.c", "/* unclosed");
+    (void)lexer.tokenize("/* unclosed");
     CHECK(ctx.has_errors());
 
     ctx.reset();
-    auto *str = lexer.tokenize_string("bad2.c", "\"unclosed\nint\n").head;
+    auto *str = lexer.tokenize("\"unclosed\nint\n").head;
     CHECK(!ctx.has_errors());
     CHECK(str->category == TokenCategory::Invalid);
     CHECK(str->lex_error() == LexError::UnclosedString);
@@ -236,19 +236,19 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   SECTION("identifiers accept $ and absorb non-XID code points into one invalid token") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto dollar = collect(lexer.tokenize_string("d.c", "a$b\n").head);
+    auto dollar = collect(lexer.tokenize("a$b\n").head);
     CHECK(dollar.size() == 2);
     CHECK(dollar[0]->category == TokenCategory::Ident);
     CHECK(dollar[0]->text == "a$b");
 
     // U+2192 is neither XID_Start nor XID_Continue.
-    auto leading_invalid = collect(lexer.tokenize_string("l.c", "\xE2\x86\x92x\n").head);
+    auto leading_invalid = collect(lexer.tokenize("\xE2\x86\x92x\n").head);
     CHECK(leading_invalid.size() == 2);
     CHECK(leading_invalid[0]->category == TokenCategory::Invalid);
     CHECK(leading_invalid[0]->text == "\xE2\x86\x92x");
     CHECK(leading_invalid[0]->lex_error() == LexError::InvalidIdentifier);
 
-    auto trailing_invalid = collect(lexer.tokenize_string("t.c", "x\xE2\x86\x92\n").head);
+    auto trailing_invalid = collect(lexer.tokenize("x\xE2\x86\x92\n").head);
     CHECK(trailing_invalid.size() == 2);
     CHECK(trailing_invalid[0]->category == TokenCategory::Invalid);
     CHECK(trailing_invalid[0]->text == "x\xE2\x86\x92");
@@ -258,7 +258,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     // The token may sit in a skipped #if group.
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto toks = collect(lexer.tokenize_string("e.c", "\"\\x\" '\\x'\n").head);
+    auto toks = collect(lexer.tokenize("\"\\x\" '\\x'\n").head);
     REQUIRE(toks.size() == 3);
     CHECK(toks[0]->category == TokenCategory::Invalid);
     CHECK(toks[1]->category == TokenCategory::Invalid);
@@ -268,14 +268,14 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   SECTION("pp-numbers absorb identifier characters and exponent signs") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto utf8 = collect(lexer.tokenize_string("n.c", "1\xCF\x80\n").head);
+    auto utf8 = collect(lexer.tokenize("1\xCF\x80\n").head);
     CHECK(utf8.size() == 2);
     CHECK(utf8[0]->category == TokenCategory::PPNum);
     CHECK(utf8[0]->text == "1\xCF\x80");
-    auto *ucn = lexer.tokenize_string("u.c", "1\\u00E9\n").head;
+    auto *ucn = lexer.tokenize("1\\u00E9\n").head;
     CHECK(ucn->text == "1\\u00E9");
 
-    auto signs = collect(lexer.tokenize_string("s.c", "1e+2 0x1p-3 1+2\n").head);
+    auto signs = collect(lexer.tokenize("1e+2 0x1p-3 1+2\n").head);
     REQUIRE(signs.size() == 6);
     CHECK(signs[0]->text == "1e+2");
     CHECK(signs[1]->text == "0x1p-3");
@@ -283,7 +283,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(signs[3]->is_punct(Punct::Plus));
 
     // slimcc requires an alphanumeric after the digit separator, but C23 6.4.8 also allows _.
-    auto separated = collect(lexer.tokenize_string("q.c", "1'_a\n").head);
+    auto separated = collect(lexer.tokenize("1'_a\n").head);
     REQUIRE(separated.size() == 2);
     CHECK(separated[0]->text == "1'_a");
   }
@@ -292,40 +292,40 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CompileContext rv_ctx(DataLayout::rv32());
     Lexer rv_lexer(rv_ctx);
     // slimcc rejects a non-ASCII source character in a plain character literal.
-    auto *plain = rv_lexer.tokenize_string("a.c", "'\xC3\xA9'\n").head;
+    auto *plain = rv_lexer.tokenize("'\xC3\xA9'\n").head;
     CHECK(plain->category == TokenCategory::Invalid);
     // C23 6.4.4.4 requires one UTF-8 code unit, and U+00E9 needs two code units.
-    auto *utf8_char = rv_lexer.tokenize_string("b.c", "u8'\xC3\xA9'\n").head;
+    auto *utf8_char = rv_lexer.tokenize("u8'\xC3\xA9'\n").head;
     CHECK(utf8_char->category == TokenCategory::Invalid);
-    auto *utf16_char = rv_lexer.tokenize_string("c.c", "u'\\U0001F600'\n").head;
+    auto *utf16_char = rv_lexer.tokenize("u'\\U0001F600'\n").head;
     CHECK(utf16_char->category == TokenCategory::Invalid);
-    auto *multi = rv_lexer.tokenize_string("d.c", "'ab'\n").head;
+    auto *multi = rv_lexer.tokenize("'ab'\n").head;
     CHECK(multi->category == TokenCategory::Char);
     CHECK(multi->value == 0x6162);
-    auto *too_long = rv_lexer.tokenize_string("e.c", "'abcde'\n").head;
+    auto *too_long = rv_lexer.tokenize("'abcde'\n").head;
     CHECK(too_long->category == TokenCategory::Invalid);
 
     CompileContext pep_ctx(DataLayout::pep10());
     Lexer pep_lexer(pep_ctx);
-    auto *pep_multi = pep_lexer.tokenize_string("f.c", "'abc'\n").head;
+    auto *pep_multi = pep_lexer.tokenize("'abc'\n").head;
     CHECK(pep_multi->category == TokenCategory::Invalid);
   }
 
   SECTION("string literals") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto *ucn = lexer.tokenize_string("a.c", "\"\\u00E9\" u\"\\U0001F600\"\n").head;
+    auto *ucn = lexer.tokenize("\"\\u00E9\" u\"\\U0001F600\"\n").head;
     REQUIRE(ucn->category == TokenCategory::String);
     CHECK(ucn->decoded_str == "\xC3\xA9");
     REQUIRE(ucn->next->category == TokenCategory::String);
     CHECK(ucn->next->decoded_str == std::string_view("\x3D\xD8\x00\xDE", 4));
 
-    auto *escapes = lexer.tokenize_string("f.c", "\"\\o{101}\\x{42}\\103\\u{E9}\"\n").head;
+    auto *escapes = lexer.tokenize("\"\\o{101}\\x{42}\\103\\u{E9}\"\n").head;
     REQUIRE(escapes->category == TokenCategory::String);
     CHECK(escapes->decoded_str == "ABC\xC3\xA9");
 
     // A hex escape gives one code unit, so a value past 0xFFFF cannot fit char16_t.
-    auto *hex = lexer.tokenize_string("b.c", "u\"\\x10000\"\n").head;
+    auto *hex = lexer.tokenize("u\"\\x10000\"\n").head;
     CHECK(hex->category == TokenCategory::Invalid);
   }
 
@@ -378,28 +378,28 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   SECTION("splices and byte-order marks keep physical rows and columns") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    auto toks = collect(lexer.tokenize_string("s.c", "int x\\\n+1;\n").head);
+    auto toks = collect(lexer.tokenize("int x\\\n+1;\n").head);
     REQUIRE(toks.size() == 6);
     CHECK(toks[2]->location.span.lower().row == 1);
     CHECK(toks[2]->location.span.lower().column == 0);
     CHECK(toks[1]->location.span.upper() == pepp::tc::support::Location(0, 5));
 
-    auto *spanning = lexer.tokenize_string("a.c", "\\\nab\\\nc\n").head;
+    auto *spanning = lexer.tokenize("\\\nab\\\nc\n").head;
     CHECK(spanning->text == "abc");
     CHECK(spanning->location.span.lower() == pepp::tc::support::Location(1, 0));
     CHECK(spanning->location.span.upper() == pepp::tc::support::Location(2, 1));
 
-    auto *bom = lexer.tokenize_string("b.c", "\xEF\xBB\xBFint\n").head;
+    auto *bom = lexer.tokenize("\xEF\xBB\xBFint\n").head;
     CHECK(bom->text == "int");
     CHECK(bom->has_space());
     CHECK(bom->location.span.lower().column == 3);
   }
 
-  SECTION("lexing a reused name reads the new contents") {
+  SECTION("lexing again reads the new text") {
     CompileContext ctx(DataLayout::rv32());
     Lexer lexer(ctx);
-    (void)lexer.tokenize_string("t.c", "a\n");
-    auto *tok = lexer.tokenize_string("t.c", "b\n").head;
+    (void)lexer.tokenize("a\n");
+    auto *tok = lexer.tokenize("b\n").head;
     CHECK(tok->text == "b");
   }
 
@@ -408,7 +408,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     c89.std = CStd::C89;
     CompileContext ctx(DataLayout::rv32(), c89);
     Lexer lexer(ctx);
-    auto toks = collect(lexer.tokenize_string("g.c", "<: @ \\ \n").head);
+    auto toks = collect(lexer.tokenize("<: @ \\ \n").head);
     REQUIRE(toks.size() == 5);
     CHECK(toks[0]->is_punct(Punct::LAngle));
     CHECK(toks[1]->is_punct(Punct::Colon));

@@ -131,6 +131,8 @@ private:
   Token *make_synthetic_int(const Token *origin, i64 value);
   Token *make_synthetic_string(const Token *origin, std::string_view text);
   Token *new_eof(const Token *origin);
+  // Returns a list holding only the Eof token.
+  TokenList empty_list();
 
   // Applies #line to a token read from the current file.
   void apply_line_map(Token *tok);
