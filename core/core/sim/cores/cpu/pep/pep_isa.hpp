@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/arch/pepx/pep_arch.hpp"
 #include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
@@ -25,11 +26,7 @@
 class PepISA3CPU final : public Device, public ClockSink, public Traceable, public Initiator, public Loadable {
 public:
   static const inline std::string compatible = "cpu,pep,isa3";
-  enum class ISA {
-    Pep8 = 1,
-    Pep9 = 2,
-    Pep10 = 3,
-  };
+  using ISA = pep::ISA;
 
   struct Configuration : public Device::Configuration {
     ISA isa = ISA::Pep10;

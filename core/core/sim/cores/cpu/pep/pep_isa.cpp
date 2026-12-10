@@ -6,7 +6,6 @@
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/arch/pepx/isa/pep9.hpp"
-#include "core/ds/string_compare.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa_instructions.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/loader.hpp"
@@ -15,19 +14,6 @@
 #include "core/sim/systemparser.hpp"
 
 namespace {
-
-static const std::unordered_map<std::string, PepISA3CPU::ISA, pepp::bts::ci_hash, pepp::bts::ci_eq> map_str_to_isa = {
-    {"pep8", PepISA3CPU::ISA::Pep8}, {"pep9", PepISA3CPU::ISA::Pep9}, {"pep10", PepISA3CPU::ISA::Pep10}};
-std::optional<PepISA3CPU::ISA> string_to_isa(std::string_view str) {
-  auto it = map_str_to_isa.find(std::string(str));
-  if (it != map_str_to_isa.end()) return it->second;
-  return std::nullopt;
-}
-std::string isa_to_string(PepISA3CPU::ISA isa) {
-  for (const auto &[key, value] : map_str_to_isa)
-    if (value == isa) return key;
-  throw std::runtime_error("Unknown ISA enum value");
-}
 
 // Returns nullptr if the ISA has no tables yet.
 const pep::ISADescription *description_of(PepISA3CPU::ISA isa) {
@@ -50,7 +36,7 @@ Device *create_pepisacpu(const nlohmann::json &self, System *sys, Device *par) {
     cfg.clock = self["clock"].get<std::string>();
     if (self.contains("isa") && !self["isa"].is_null()) {
       auto isa_str = self["isa"].get<std::string>();
-      auto isa_opt = string_to_isa(isa_str);
+      auto isa_opt = pep::isa_from_string(isa_str);
       if (!isa_opt) throw ParsingError("PepISA3CPU: unknown ISA " + isa_str);
       cfg.isa = *isa_opt;
     }
@@ -65,7 +51,7 @@ void prefill_pepisacpu(nlohmann::json &obj) {
   obj["basename"];
   obj["target"];
   obj["clock"];
-  obj["isa"] = isa_to_string(PepISA3CPU::ISA::Pep10);
+  obj["isa"] = std::string(pep::to_string(PepISA3CPU::ISA::Pep10));
 }
 
 void serialize_pepisacpu(nlohmann::json &obj, const System *sys, const Device *self) {
@@ -75,7 +61,7 @@ void serialize_pepisacpu(nlohmann::json &obj, const System *sys, const Device *s
   obj["basename"] = casted->config().basename;
   obj["target"] = casted->casted_config().target;
   obj["clock"] = casted->casted_config().clock;
-  obj["isa"] = isa_to_string(casted->casted_config().isa);
+  obj["isa"] = std::string(pep::to_string(casted->casted_config().isa));
 }
 } // namespace
 
@@ -125,7 +111,8 @@ void PepISA3CPU::initialize(System *sys) {
   if (!clk) throw std::runtime_error("PepISA3CPU: device " + _config.clock + " is not a clock source");
   set_clock_source(clk);
   _isa = description_of(_config.isa);
-  if (!_isa) throw std::logic_error("PepISA3CPU: ISA " + isa_to_string(_config.isa) + " not implemented");
+  if (!_isa)
+    throw std::logic_error("PepISA3CPU: ISA " + std::string(pep::to_string(_config.isa)) + " not implemented");
   _opcodes = *_isa->opcodes;
   _vectors = _isa->vectors(_burn);
 
