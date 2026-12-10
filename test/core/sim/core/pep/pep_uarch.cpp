@@ -174,8 +174,10 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
     CHECK(mem->read<u8, false>(address, rw).second == 0);
     CHECK(mem->read<u8, false>(address - 1, rw).second == 0);
   }
-  SECTION("Changing MAR mid-read stops the CPU") {
+  SECTION("Changing MAR mid-read stops the CPU until reset") {
     CHECK(run(*sys, *cpu, mar + "MemRead; MARCk\nMemRead") == CycleStatus::ChangedAddress);
+    cpu->reset();
+    CHECK(cpu->status() == CycleStatus::Ok);
   }
   SECTION("Latching MDR before the read completes stops the CPU") {
     const char *early = wide ? "MemRead, MDREMux=0; MDRECk\nMemRead" : "MemRead, MDRMux=0; MDRCk\nMemRead";

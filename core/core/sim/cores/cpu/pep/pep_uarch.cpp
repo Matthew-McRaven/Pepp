@@ -121,10 +121,13 @@ void PepMicroCPU::set_control_store(std::vector<ControlWord> words) {
   write_micro_pc(*_hidden.dense, 0, _op_data);
 }
 
+CycleStatus PepMicroCPU::status() const {
+  return static_cast<CycleStatus>(read_hidden(*_hidden.dense, HiddenRegister::CycleStatus, _op_data));
+}
+
 u16 PepMicroCPU::micro_pc() const { return read_micro_pc(*_hidden.dense, _op_data); }
 
 void PepMicroCPU::reset() {
-  _status = CycleStatus::Ok;
   _regs.dense->clear(0);
   _csrs.dense->clear(0);
   _hidden.dense->clear(0);
@@ -170,14 +173,14 @@ u8 PepMicroCPU::read_packed_csr() const {
 void PepMicroCPU::write_packed_csr(u8 value) { (void)_csrs.dense->write(0, {&value, 1}, _op_data); }
 
 void PepMicroCPU::clock_tick(PulseIndex, u64) {
-  if (_status != CycleStatus::Ok) return;
+  if (status() != CycleStatus::Ok) return;
   // Create a single record for the entire cycle
   trace::Recorder::Instruction record(_trace, _may_trace);
   // TODO: when function signature changes, use that tick offset instead of this placeholder.
   record.tick(1);
   if (const auto *word = _control->current(*_hidden.dense)) execute(*word);
   // An error or running past the end of the control store powers off the CPU, as STOP does.
-  if (_status != CycleStatus::Ok || !_control->current(*_hidden.dense)) (void)_pwroff->write<u8>(0, 1, _op_data);
+  if (status() != CycleStatus::Ok || !_control->current(*_hidden.dense)) (void)_pwroff->write<u8>(0, 1, _op_data);
   record.commit();
 }
 
@@ -191,7 +194,8 @@ void PepMicroCPU::execute(const ControlWord &word) {
 
   const u8 c_bus = word.get(Signal::CMux) == 0 ? csr & nzvc_mask : alu.value;
 
-  _status = _port->clock(word, a, b, c_bus, *_hidden.dense, *_target);
+  if (const auto status = _port->clock(word, a, b, c_bus, *_hidden.dense, *_target); status != CycleStatus::Ok)
+    write_hidden(*_hidden.dense, HiddenRegister::CycleStatus, std::to_underlying(status), _op_data);
 
   u8 next_csr = csr;
   if (word.get(Signal::NCk)) next_csr = set_csr(next_csr, StatusPosition::N, alu.n);

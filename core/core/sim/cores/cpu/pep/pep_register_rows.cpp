@@ -48,7 +48,8 @@ std::vector<RegisterScan::Register> hidden_rows(u8 data_bus_bytes) {
   for (const auto regs : {hidden_registers(data_bus_bytes), std::span<const HiddenRegister>(hidden_state)}) {
     for (const auto reg : regs) {
       using enum SR::Visibility;
-      const auto visibility = reg == HiddenRegister::MemoryCycle ? Internal : Microarchitectural;
+      const bool internal = reg == HiddenRegister::MemoryCycle || reg == HiddenRegister::CycleStatus;
+      const auto visibility = internal ? Internal : Microarchitectural;
       ret.push_back(make_row(name_of(reg, data_bus_bytes), std::to_underlying(reg), byte_width(reg), visibility));
     }
   }

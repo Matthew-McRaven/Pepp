@@ -258,8 +258,17 @@ constexpr std::optional<u8> initial_value_for(ISA isa, u8 offset) {
 }
 
 // Byte offsets in the hidden bank. MDR and MDRE share offset 2, since they are mutually exclusive.
-// MicroPC is two bytes, big-endian.
-enum class HiddenRegister : u8 { MARA = 0, MARB = 1, MDR = 2, MDRE = 2, MDRO = 3, MicroPC = 4, MemoryCycle = 6 };
+// MicroPC is two bytes, big-endian. CycleStatus holds the simulator's error code, where 0 means none.
+enum class HiddenRegister : u8 {
+  MARA = 0,
+  MARB = 1,
+  MDR = 2,
+  MDRE = 2,
+  MDRO = 3,
+  MicroPC = 4,
+  MemoryCycle = 6,
+  CycleStatus = 7,
+};
 
 inline constexpr auto one_byte_hidden = [] {
   using enum HiddenRegister;
@@ -276,9 +285,11 @@ constexpr std::span<const HiddenRegister> hidden_registers(u8 data_bus_bytes) {
 }
 
 // Registers not directly writable by microcode.
-inline constexpr auto hidden_state =
-    std::to_array<HiddenRegister>({HiddenRegister::MicroPC, HiddenRegister::MemoryCycle});
-inline constexpr u8 hidden_bytes = std::to_underlying(HiddenRegister::MemoryCycle) + 1;
+inline constexpr auto hidden_state = [] {
+  using enum HiddenRegister;
+  return std::to_array<HiddenRegister>({MicroPC, MemoryCycle, CycleStatus});
+}();
+inline constexpr u8 hidden_bytes = std::to_underlying(HiddenRegister::CycleStatus) + 1;
 
 constexpr u8 byte_width(HiddenRegister reg) { return reg == HiddenRegister::MicroPC ? 2 : 1; }
 
@@ -291,6 +302,7 @@ constexpr std::string_view name_of(HiddenRegister reg, u8 data_bus_bytes) {
   case HiddenRegister::MDRO: return "MDRO";
   case HiddenRegister::MicroPC: return "MicroPC";
   case HiddenRegister::MemoryCycle: return "MemoryCycle";
+  case HiddenRegister::CycleStatus: return "CycleStatus";
   }
   return "";
 }

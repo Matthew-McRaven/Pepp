@@ -81,12 +81,12 @@ public:
   pep::uarch::ControlSection &control_section() { return *_control; }
   const pep::uarch::ControlSection &control_section() const { return *_control; }
 
-  pep::uarch::CycleStatus status() const { return _status; }
+  pep::uarch::CycleStatus status() const;
   // One byte per Description::registers offset. Null until the system builds its children.
   Dense *registers() const { return _regs.dense; }
   // Packed into a single byte according to pep::uarch::StatusPosition.
   Dense *csrs() const { return _csrs.dense; }
-  // MAR, MDRs, micro-PC, and memory cycle, laid out by pep::uarch::HiddenRegister.
+  // MAR, MDRs, micro-PC, memory cycle, and cycle status, laid out by pep::uarch::HiddenRegister.
   Dense *hidden() const { return _hidden.dense; }
   Target *target() const { return _target; }
 
@@ -101,7 +101,6 @@ private:
   const pep::uarch::Description *_desc = nullptr;
   std::unique_ptr<pep::uarch::MemoryPort> _port;
   std::unique_ptr<pep::uarch::ControlSection> _control;
-  pep::uarch::CycleStatus _status = pep::uarch::CycleStatus::Ok;
   trace::Recorder _trace;
   // The Dense storage of one bank and the rows exposed over it. dense is null until the deferred constructor runs.
   struct Bank {

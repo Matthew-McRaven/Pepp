@@ -23,8 +23,8 @@
 #include "core/sim/memory/ram/dense.hpp"
 
 namespace pep::uarch {
-// Outcome of one microcode cycle. Values after Ok stop the CPU.
-enum class CycleStatus { Ok, ChangedAddress, ChangedData, MemoryTooSoon };
+// Outcome of one microcode cycle, stored in HiddenRegister::CycleStatus. Values after Ok stop the CPU.
+enum class CycleStatus : u8 { Ok = 0, ChangedAddress, ChangedData, MemoryTooSoon };
 
 // The memory interface for the datapath to the data bus. MAR, the MDRs, and the memory cycle are stored in the hidden
 // bank.
