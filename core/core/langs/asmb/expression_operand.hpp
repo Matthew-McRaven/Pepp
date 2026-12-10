@@ -19,6 +19,7 @@
 #include <optional>
 #include "core/compile/ir_value/base.hpp"
 #include "core/compile/source/location.hpp"
+#include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/parser.hpp"
@@ -33,6 +34,14 @@ namespace pepp::tc::parser {
 // An operand parsed as an expression, but not yet given a meaning. lower() converts it to an IRValue for use in the
 // assembler.
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
+
+// Parse an expression from lexer's text, which must start at cursor's next token. Returns nullptr if none starts there,
+// otherwise consumes one token standing in for the expression's text. Returns an error if cursor holds lookahead, since
+// lexer's text is past it. options, location_counter, and constant_of are as for expr::parse.
+std::expected<ExpressionResult, expr::Error> parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer,
+                                                              const expr::Options &options,
+                                                              const expr::NameLocationCounter &location_counter = {},
+                                                              const expr::ValueOf &constant_of = {});
 
 // Convert a parsed expression to an IRValue, prefering the most specfic IRValue possible. Only if no specific pattern
 // matches is an Expression IRValue created. Identifiers are referenced into the symbol table at this time. Symbol-free

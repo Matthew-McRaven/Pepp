@@ -50,9 +50,9 @@ bool pepp::tc::parser::Conditionals::skipping() const {
   return std::ranges::any_of(_levels, [](const Level &level) { return !level.matched_this; });
 }
 
-bool pepp::tc::parser::Conditionals::resumes_at(const lex::Token &token, std::size_t depth) {
-  if (token.type() != lex::DotCommand::TYPE) return false;
-  const auto dot = bits::to_upper(token.to_string());
+bool pepp::tc::parser::Conditionals::resumes_at(const lex::AsmbToken &token, std::size_t depth) {
+  if (token.category != lex::TokenCategory::Directive) return false;
+  const auto dot = bits::to_upper(token.text);
   // A nested conditional inside a skipped branch is skipped entirely but still needs to be counted due to endif.
   if (dot == "IF") _levels.emplace_back(Level{.matched_any = false, .matched_this = false, .matched_else = false});
   else if (dot == "ELSEIF" || dot == "ELSE") return depth == _levels.size() && !_levels.back().matched_any;

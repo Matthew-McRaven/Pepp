@@ -25,18 +25,14 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/lex/tokens.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-std::vector<std::string> pepp::tc::parser::split_arguments(std::span<const std::shared_ptr<lex::Token>> tokens,
+std::vector<std::string> pepp::tc::parser::split_arguments(std::span<const lex::AsmbToken> tokens,
                                                            const lex::AsmbLexer &lexer) {
-  const auto is_comma = [](const std::shared_ptr<lex::Token> &token) {
-    return token->type() == lex::Literal::TYPE && std::static_pointer_cast<lex::Literal>(token)->literal == ",";
-  };
+  const auto is_comma = [](const lex::AsmbToken &token) { return token.is_punct(lex::AsmbPunct::Comma); };
   std::vector<std::string> ret;
   if (tokens.empty()) return ret;
   // Each argument is the text from its first token to its last excluding the ,. An empty argument has no tokens.
@@ -44,7 +40,7 @@ std::vector<std::string> pepp::tc::parser::split_arguments(std::span<const std::
   while (true) {
     const auto tail = std::find_if(head, tokens.end(), is_comma);
     if (head == tail) ret.emplace_back();
-    else ret.emplace_back(lexer.view({(*head)->location().lower(), (*(tail - 1))->location().upper()}));
+    else ret.emplace_back(lexer.view({head->location.span.lower(), (tail - 1)->location.span.upper()}));
     if (tail == tokens.end()) break;
     head = tail + 1;
   }
@@ -59,30 +55,30 @@ std::expected<void, pepp::tc::parser::MacroCapture::Error>
 pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &registry) {
   using Kind = Error::Kind;
   const auto definition = std::exchange(_definition, nullptr);
-  const auto start = lexer.current_location();
+  const auto start = lexer.cursor().location();
   // Extent of the body's text, if it has any.
   std::optional<support::Location> first, last, end;
   for (int depth = 1; depth > 0;) {
     if (!lexer.input_remains())
-      return std::unexpected(Error{Kind::Unterminated, {start, lexer.current_location()}, definition->name});
+      return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, definition->name});
     const auto token = lexer.next_token();
-    if (!token) continue;
-    else if (token->type() == lex::DotCommand::TYPE) {
-      const auto dot = bits::to_upper(token->to_string());
+    const auto location = token.location.span;
+    if (token.category == lex::TokenCategory::Directive) {
+      const auto dot = bits::to_upper(token.text);
       if (dot == "MACRO") ++depth;
       else if (dot == "ENDM" && --depth == 0) {
-        end = token->location().upper();
+        end = location.upper();
         break;
       }
     }
-    if (!first) first = token->location().lower();
+    if (!first) first = location.lower();
     // The body excludes the newline ending its last line.
-    if (token->type() != lex::Empty::TYPE) last = token->location().upper();
+    if (!token.ends_line()) last = location.upper();
   }
   // Nothing may follow .ENDM on its line.
   if (lexer.input_remains())
-    if (const auto newline = lexer.next_token(); newline && newline->type() != lex::Empty::TYPE)
-      return std::unexpected(Error{Kind::MissingNewline, newline->location(), definition->name});
+    if (const auto newline = lexer.next_token(); !newline.ends_line())
+      return std::unexpected(Error{Kind::MissingNewline, newline.location.span, definition->name});
 
   auto macro = std::make_shared<MacroDefinition>();
   macro->name = definition->name;

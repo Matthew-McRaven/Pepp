@@ -14,30 +14,50 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
-#include <memory>
-#include "core/compile/lex/tokens.hpp"
+#include <string>
+#include <type_traits>
+#include "core/compile/lex/token_header.hpp"
+
 namespace pepp::tc::lex {
 
-enum class AsmTokenType {
-  DotCommand = static_cast<int>(CommonTokenType::_FirstUser) << 0,
-  MacroPlaceholder = static_cast<int>(CommonTokenType::_FirstUser) << 1,
+enum class AsmbPunct : u16 {
+  Comma,
+  LParen,
+  RParen,
 };
 
-struct DotCommand : public Identifier {
-  DotCommand(support::LocationInterval loc, std::string const *v);
-  static constexpr int TYPE = static_cast<int>(AsmTokenType::DotCommand);
-  int type() const override;
+// Subcategories of Custom tokens.
+enum class AsmbCustom : u16 {
+  SymbolDeclaration,
+  MacroArgument,
+  // A token standing in for expression text read from the lexer by the expression parser.
+  Expression,
 };
 
-struct MacroPlaceholder : public Identifier {
-  MacroPlaceholder(support::LocationInterval loc, std::string const *v);
-  static constexpr int TYPE = static_cast<int>(AsmTokenType::MacroPlaceholder);
-  int type() const override;
-  std::string type_name() const override;
-  std::string to_string() const override;
-  std::string repr() const override;
+enum class Radix : u16 {
+  Decimal,
+  Hexadecimal,
 };
+
+// A token of assembly text. The text of a directive, symbol declaration, macro argument, comment, character, or string
+// excludes its delimiters (e.g., the . of .BYTE).
+struct AsmbToken : TokenHeader {
+  constexpr bool is_punct(AsmbPunct p) const noexcept {
+    return category == TokenCategory::Punct && subcategory<AsmbPunct>() == p;
+  }
+  constexpr bool is_custom(AsmbCustom kind) const noexcept {
+    return category == TokenCategory::Custom && subcategory<AsmbCustom>() == kind;
+  }
+  constexpr Radix radix() const noexcept { return subcategory<Radix>(); }
+  constexpr bool ends_line() const noexcept {
+    return category == TokenCategory::Newline || category == TokenCategory::Eof;
+  }
+};
+
+static_assert(std::is_trivially_destructible_v<AsmbToken>);
+
+// Returns tok as Name(text), for errors about an unexpected token.
+std::string token_repr(const AsmbToken &tok);
 
 } // namespace pepp::tc::lex

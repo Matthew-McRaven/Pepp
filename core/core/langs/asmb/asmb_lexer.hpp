@@ -14,10 +14,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
 #include <map>
-#include "core/compile/lex/lexer.hpp"
+#include <optional>
+#include <string>
+#include "core/compile/lex/scanner.hpp"
+#include "core/compile/lex/token_cursor.hpp"
+#include "core/langs/asmb/asmb_tokens.hpp"
+
 namespace pepp::tc::lex {
 struct AsmbOptions {
   bool allow_dot_in_ident = true;
@@ -27,28 +31,44 @@ struct AsmbOptions {
   bool allow_local_labels = false;    // Declare a GNU local label, .L<name>:, rather than lexing a dot command.
   std::string line_comment_leader = ";";
 };
-struct AsmbLexer : public ALexer {
 
-  AsmbLexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool, support::SeekableData &&data,
-            AsmbOptions options = AsmbOptions{});
-  ~AsmbLexer() override = default;
-  AsmbLexer(const AsmbLexer &) = delete;
-  AsmbLexer &operator=(const AsmbLexer &) = delete;
-  AsmbLexer(AsmbLexer &&) noexcept = default;
-  AsmbLexer &operator=(AsmbLexer &&) = default;
+class AsmbLexer : public Scanner {
+public:
+  explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{});
 
-  bool input_remains() const override;
-  std::shared_ptr<Token> next_token() override;
+  AsmbToken next_token();
   // Provide a string view between two locations.
   // Only works for already-parsed locations. If interval outside of parsed text, will return empty stringview.
   std::string_view view(support::LocationInterval loc) const;
+  // Resume lexing at after, the end of the text a sub-parser read from start. Returns a token standing in for that
+  // text.
+  AsmbToken resume_after(support::SeekableData after, support::Location start);
 
 private:
+  AsmbToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
+  template <typename Kind>
+  AsmbToken make_token(Kind kind, support::Location start, std::string_view text) const noexcept;
+  // Length of the identifier at the start of rest, or 0 if there is none.
+  std::size_t identifier_length(std::string_view rest) const noexcept;
+
   AsmbOptions _opts;
-  std::unique_ptr<std::regex> _lineCommentRegex = nullptr;
   // Not needed in base lexer since we only need it to support macros/conditionals.
   std::map<decltype(support::Location::row), size_t> _row_to_streampos;
-  std::unordered_set<char> _literals;
 };
+
+using AsmbCursor = TokenCursor<AsmbLexer, AsmbToken>;
+
+// Consumes and returns the next token if it has category c.
+std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);
+std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p);
+std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCustom kind);
+// Consume a newline or the end of input. Returns false, consuming nothing, if neither is next.
+bool match_line_end(AsmbCursor &cursor);
+// Consumes tokens up to the end of the line. If before_comment, also stops at a comment.
+void skip_to_line_end(AsmbCursor &cursor, bool before_comment);
+// True if the cursor holds unread tokens or the lexer holds unread text.
+bool input_remains(const AsmbCursor &cursor, const AsmbLexer &lexer);
+// The interval spanned by the tokens consumed since the cursor last reclaimed them.
+support::LocationInterval matched_interval(const AsmbCursor &cursor);
 
 } // namespace pepp::tc::lex

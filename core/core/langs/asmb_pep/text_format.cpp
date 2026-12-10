@@ -29,7 +29,6 @@
 #include "core/compile/ir_value/base.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"

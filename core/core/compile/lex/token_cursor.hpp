@@ -70,6 +70,12 @@ public:
   void advance_to(support::Location upper) noexcept;
   support::Location last_upper() const noexcept;
   std::span<const Token> matched_after(Marker m) const noexcept;
+  // Tokens consumed since the cursor last reclaimed them.
+  std::span<const Token> matched() const noexcept;
+  // Tokens peeked but not yet consumed.
+  std::span<const Token> lookahead() const noexcept;
+  // Append tok after any lookahead (e.g., a token standing in for text read from the lexer by a sub-parser).
+  void push(const Token &tok);
   std::size_t buffered_count() const noexcept;
 
 private:
@@ -162,6 +168,24 @@ template <typename Lexer, typename Token>
 std::span<const Token> TokenCursor<Lexer, Token>::matched_after(Marker m) const noexcept {
   if (m.index >= _pos) return {};
   return std::span<const Token>(_tokens).subspan(m.index, _pos - m.index);
+}
+
+template <typename Lexer, typename Token>
+  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+std::span<const Token> TokenCursor<Lexer, Token>::matched() const noexcept {
+  return std::span<const Token>(_tokens).first(_pos);
+}
+
+template <typename Lexer, typename Token>
+  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+std::span<const Token> TokenCursor<Lexer, Token>::lookahead() const noexcept {
+  return std::span<const Token>(_tokens).subspan(_pos);
+}
+
+template <typename Lexer, typename Token>
+  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+void TokenCursor<Lexer, Token>::push(const Token &tok) {
+  _tokens.push_back(tok);
 }
 
 template <typename Lexer, typename Token>

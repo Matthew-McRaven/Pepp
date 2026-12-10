@@ -20,9 +20,7 @@
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include <fmt/format.h>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/lex/buffer.hpp"
 #include "core/compile/source/seekable.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
@@ -120,8 +118,6 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
 TEST_CASE("Pepp ASM listing formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Lexer = pepp::tc::lex::PepLexer;
-  using Buffer = pepp::tc::lex::Buffer;
-  using Checkpoint = pepp::tc::lex::Checkpoint;
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc::lex;

@@ -14,33 +14,58 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
-#include "./asmb_lexer.hpp"
-#include <charconv>
-#include <regex>
-#include <spdlog/spdlog.h>
-#include "core/compile/lex/tokens.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
+#include <cctype>
+#include <charconv>
 #include "core/math/bitmanip/strings.hpp"
 
-// Operators and signs no longer part of our basic character set.
-static std::unordered_set<char> literals_for(pepp::tc::lex::AsmbOptions opts) {
-  static const std::unordered_set<char> with_parens{'(', ')', ','};
-  static const std::unordered_set<char> comma_only{','};
-  return opts.allow_parens ? with_parens : comma_only;
+namespace pepp::tc::lex {
+namespace {
+// Length of the directive at the start of rest, whose . must be followed by a letter, or 0 if there is none.
+std::size_t directive_length(std::string_view rest) noexcept {
+  if (rest.size() < 2 || rest[0] != '.' || !bits::is_ascii_alpha(rest[1])) return 0;
+  std::size_t len = 2;
+  while (len < rest.size() && bits::is_ascii_ident(rest[len])) ++len;
+  return len;
 }
 
-pepp::tc::lex::AsmbLexer::AsmbLexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool,
-                                    support::SeekableData &&data, AsmbOptions options)
-    : ALexer(identifier_pool, std::move(data)), _opts(options) {
-  _lineCommentRegex = std::make_unique<std::regex>(options.line_comment_leader + "[^\n]*");
-  _literals = literals_for(options);
+// Length of the symbol declaration at the start of rest, including its trailing :, or 0 if there is none. If local,
+// also match a local label, which starts with .L.
+std::size_t symbol_length(std::string_view rest, bool local) noexcept {
+  std::size_t len = 0;
+  if (local && rest.starts_with(".L")) len = 2;
+  else if (!rest.empty() && (bits::is_ascii_alpha(rest[0]) || rest[0] == '_')) len = 1;
+  else return 0;
+  while (len < rest.size() && bits::is_ascii_ident(rest[len])) ++len;
+  return len < rest.size() && rest[len] == ':' ? len + 1 : 0;
 }
 
-bool pepp::tc::lex::AsmbLexer::input_remains() const { return _cursor.input_remains(); }
+// Length of the macro argument at the start of rest, including its leading \, or 0 if there is none. \() is the empty
+// argument.
+std::size_t macro_argument_length(std::string_view rest) noexcept {
+  if (rest.size() < 2 || rest[0] != '\\') return 0;
+  if (rest.starts_with("\\()")) return 3;
+  const char head = rest[1];
+  if (!(bits::is_ascii_alpha(head) || head == '_' || head == '@' || head == '+')) return 0;
+  std::size_t len = 2;
+  while (len < rest.size() && (bits::is_ascii_ident(rest[len]) || rest[len] == '.')) ++len;
+  return len;
+}
 
-std::string_view pepp::tc::lex::AsmbLexer::view(support::LocationInterval loc) const {
+// Length of the unsigned decimal integer at the start of rest, or of the 0x-prefixed hexadecimal integer if radix is
+// Hexadecimal.
+std::size_t integer_length(std::string_view rest, Radix radix) noexcept {
+  std::size_t len = radix == Radix::Hexadecimal ? 2 : 0;
+  const auto digit = radix == Radix::Hexadecimal ? bits::is_ascii_xdigit : bits::is_ascii_digit;
+  while (len < rest.size() && digit(rest[len])) ++len;
+  return len;
+}
+} // namespace
+
+AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options)
+    : Scanner(std::move(data)), _opts(std::move(options)) {}
+
+std::string_view AsmbLexer::view(support::LocationInterval loc) const {
   const auto start_row = loc.lower().row, end_row = loc.upper().row;
   const auto maybe_start = _row_to_streampos.find(start_row), maybe_end = _row_to_streampos.find(end_row);
   if (maybe_start == _row_to_streampos.end() || maybe_end == _row_to_streampos.end()) return std::string_view{};
@@ -48,168 +73,123 @@ std::string_view pepp::tc::lex::AsmbLexer::view(support::LocationInterval loc) c
   return _cursor.view_between(start_pos, end_pos);
 }
 
-static const std::string identifier_dot_at_str = R"([@a-zA-Z_][a-zA-Z0-9_.]*)";
-static const std::string identifier_nodot_at_str = R"([@a-zA-Z_][a-zA-Z0-9_]*)";
-static const std::string identifier_dot_noat_str = R"([a-zA-Z_][a-zA-Z0-9_.]*)";
-static const std::string identifier_nodot_noat_str = R"([a-zA-Z_][a-zA-Z0-9_]*)";
-
-std::shared_ptr<pepp::tc::lex::Token> pepp::tc::lex::AsmbLexer::next_token() {
-  using LocationInterval = support::LocationInterval;
-  static const std::regex identifier_dot_at(identifier_dot_at_str);
-  static const std::regex identifier_nodot_at(identifier_nodot_at_str);
-  static const std::regex identifier_dot_noat(identifier_dot_noat_str);
-  static const std::regex identifier_nodot_noat(identifier_nodot_noat_str);
-  const std::regex &identifier = _opts.allow_dot_in_ident
-                                     ? (_opts.allow_at_in_ident ? identifier_dot_at : identifier_dot_noat)
-                                     : (_opts.allow_at_in_ident ? identifier_nodot_at : identifier_nodot_noat);
-  static const std::regex macroarg(R"(\\([@a-zA-Z_+][a-zA-Z0-9_.]*|\(\)))");
-  static const std::regex directive("\\.[a-zA-Z][a-zA-Z0-9_]*");
-  static const std::regex symbol("[a-zA-Z_][a-zA-Z0-9_]*:");
-  // Only declarations are lexed here, since operands are lexed by the expression parser.
-  static const std::regex local_symbol(R"(\.L[a-zA-Z0-9_]*:)");
-  static const std::regex decimal("[0-9]+");
-  static const std::regex hexadecimal("0[xX][0-9a-fA-F]+");
-  static const std::regex badHex("0[xX]");
-  static const std::regex charConstant(R"('([^'\\]|\\[bfvnrt\\0'"]|\\[xX][0-9a-fA-F]{2})')");
-  static const std::regex strConstant(R"("([^"\\]|\\[bvnrt\\0"]|\\[xX][0-9a-fA-F]{2})*\")");
-  std::shared_ptr<pepp::tc::lex::Token> current_token = nullptr;
-  auto loc_start = _cursor.location();
-  // Ensure when a token starts a newline that we update row:location mapping.
-  if (loc_start.column == 0 && !_row_to_streampos.contains(loc_start.row))
-    _row_to_streampos[loc_start.row] = _cursor.end();
-
-  while (input_remains()) {
-    auto next = _cursor.peek();
-    if (next == '\n') {
-      _cursor.advance(1);
-      _cursor.newline();
-      current_token = std::make_shared<Empty>(LocationInterval{loc_start, _cursor.location()});
-      break;
-    } else if (next == '\r') {
-      _cursor.skip(1);
-      loc_start = _cursor.location();
-      current_token = std::make_shared<Empty>(LocationInterval{loc_start, _cursor.location()});
-      continue;
-    } else if (std::isspace(next)) {
-      _cursor.skip(1);
-      loc_start = _cursor.location();
-      continue;
-    } else if (_literals.contains(next)) {
-      _cursor.advance(1);
-      current_token = std::make_shared<Literal>(LocationInterval{loc_start, _cursor.location()}, std::string{next});
-      break;
-    } else if (auto maybeMacroArg = _cursor.matchView(macroarg); !maybeMacroArg.empty()) {
-      auto match = maybeMacroArg.str(0);
-      _cursor.advance(match.size());
-      auto const *id = &*_pool->emplace(match.substr(1)).first; // Drop leading backslash
-      if (_opts.allow_macro_arguments)
-        current_token = std::make_shared<MacroPlaceholder>(LocationInterval{loc_start, _cursor.location()}, id);
-      else
-        current_token =
-            std::make_shared<Invalid>(LocationInterval{loc_start, _cursor.location()}, std::string{_cursor.select()});
-      break;
-    } else if (auto maybeSymbol = _cursor.matchView(symbol); !maybeSymbol.empty()) {
-      auto match = maybeSymbol.str(0);
-      _cursor.advance(match.size());
-      auto const *id = &*_pool->emplace(bits::chopped(match, 1)).first; // Drop trailing :
-      current_token = std::make_shared<SymbolDeclaration>(LocationInterval{loc_start, _cursor.location()}, id);
-      break;
-    } else if (auto maybeLocal =
-                   _opts.allow_local_labels ? _cursor.matchView(local_symbol) : support::SeekableData::match{};
-               !maybeLocal.empty()) {
-      auto match = maybeLocal.str(0);
-      _cursor.advance(match.size());
-      auto const *id = &*_pool->emplace(bits::chopped(match, 1)).first; // Drop trailing :
-      current_token = std::make_shared<SymbolDeclaration>(LocationInterval{loc_start, _cursor.location()}, id);
-      break;
-    } else if (auto maybeIdent = _cursor.matchView(identifier); !maybeIdent.empty()) {
-      auto match = maybeIdent.str(0);
-      _cursor.advance(match.size());
-      auto const *id = &*_pool->emplace(match).first;
-      current_token = std::make_shared<Identifier>(LocationInterval{loc_start, _cursor.location()}, id);
-      break;
-    } else if (auto maybeDot = _cursor.matchView(directive); !maybeDot.empty()) {
-      auto match = maybeDot.str(0);
-      _cursor.advance(match.size());
-      auto const *id = &*_pool->emplace(match.substr(1)).first; // Drop leading .
-      current_token = std::make_shared<DotCommand>(LocationInterval{loc_start, _cursor.location()}, id);
-      break;
-    } else if (next == '.') { // Bad dot command!
-      _cursor.advance(1);
-      current_token =
-          std::make_shared<Invalid>(LocationInterval{loc_start, _cursor.location()}, std::string{_cursor.select()});
-      break;
-    } else if (auto maybeHex = _cursor.matchView(hexadecimal); !maybeHex.empty()) {
-      auto match = maybeHex.str(0);
-      using Format = Integer::Format;
-      _cursor.advance(match.size());
-      match = match.substr(2); // drop leading 0x.
-      int val = 0;
-      (void)std::from_chars(match.data(), match.data() + match.size(), val, 16);
-      current_token = std::make_shared<Integer>(LocationInterval{loc_start, _cursor.location()}, val, Format::Hex);
-      break;
-    } else if (auto maybeBadHex = _cursor.matchView(badHex); !maybeBadHex.empty()) {
-      auto match = maybeBadHex.str(0);
-      _cursor.advance(match.size());
-      current_token =
-          std::make_shared<Invalid>(LocationInterval{loc_start, _cursor.location()}, std::string{_cursor.select()});
-      break;
-    } else if (auto maybeDec = _cursor.matchView(decimal); !maybeDec.empty()) {
-      using Format = Integer::Format;
-      auto match = maybeDec.str(0);
-      _cursor.advance(match.size());
-      int val = 0;
-      (void)std::from_chars(match.data(), match.data() + match.size(), val, 10);
-      current_token =
-          std::make_shared<Integer>(LocationInterval{loc_start, _cursor.location()}, val, Format::UnsignedDec);
-      break;
-    } else if (auto maybeComment = _cursor.matchView(*_lineCommentRegex); !maybeComment.empty()) {
-      auto match = maybeComment.str(0);
-      _cursor.advance(match.size());
-      auto const *id = &*_pool->emplace(match.substr(1)).first; // Drop leading ;
-      current_token = std::make_shared<InlineComment>(LocationInterval{loc_start, _cursor.location()}, id);
-      break;
-    } else if (next == '\'') {
-      if (auto maybeChar = _cursor.matchView(charConstant); !maybeChar.empty()) {
-        auto match = maybeChar.str(0);
-        _cursor.advance(match.size());
-        // Omit open and close quotes.
-        match = bits::chopped(match.substr(1), 1);
-        current_token =
-            std::make_shared<CharacterConstant>(LocationInterval{loc_start, _cursor.location()}, std::string{match});
-        break;
-      } else {
-        _cursor.advance(1);
-        current_token =
-            std::make_shared<Invalid>(LocationInterval{loc_start, _cursor.location()}, std::string{_cursor.select()});
-        break;
-      }
-    } else if (next == '"') {
-      if (auto maybeStr = _cursor.matchView(strConstant); !maybeStr.empty()) {
-        auto match = maybeStr.str(0);
-        _cursor.advance(match.size());
-        // Omit open and close quotes.
-        match = bits::chopped(match.substr(1), 1);
-        auto const *id = &*_pool->emplace(match).first;
-        current_token = std::make_shared<StringConstant>(LocationInterval{loc_start, _cursor.location()}, id);
-        break;
-      } else {
-        _cursor.advance(1);
-        current_token =
-            std::make_shared<Invalid>(LocationInterval{loc_start, _cursor.location()}, std::string{_cursor.select()});
-        break;
-      }
-    } else {
-      _cursor.advance(1);
-      current_token =
-          std::make_shared<Invalid>(LocationInterval{loc_start, _cursor.location()}, std::string{_cursor.select()});
-      break;
-    }
-  }
-  // End must have been all whitespace, treat as empty token.
-  if (current_token == nullptr)
-    current_token = std::make_shared<Empty>(LocationInterval{loc_start, _cursor.location()});
-  if (print_tokens && current_token) SPDLOG_TRACE("Token: {}", current_token->repr());
-  _cursor.skip(0);
-  return current_token;
+AsmbToken AsmbLexer::make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept {
+  AsmbToken tok;
+  static_cast<TokenHeader &>(tok) = make_header(category, start, text);
+  return tok;
 }
+
+template <typename Kind>
+AsmbToken AsmbLexer::make_token(Kind kind, support::Location start, std::string_view text) const noexcept {
+  constexpr auto category = std::is_same_v<Kind, AsmbPunct> ? TokenCategory::Punct : TokenCategory::Custom;
+  AsmbToken tok = make_token(category, start, text);
+  tok.set_subcategory(kind);
+  return tok;
+}
+
+AsmbToken AsmbLexer::resume_after(support::SeekableData after, support::Location start) {
+  resume_at(std::move(after));
+  return make_token(AsmbCustom::Expression, start, view(since(start)));
+}
+
+std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
+  const auto head = [&](char c) {
+    return bits::is_ascii_alpha(c) || c == '_' || (_opts.allow_at_in_ident && c == '@');
+  };
+  const auto tail = [&](char c) { return bits::is_ascii_ident(c) || (_opts.allow_dot_in_ident && c == '.'); };
+  if (rest.empty() || !head(rest[0])) return 0;
+  std::size_t len = 1;
+  while (len < rest.size() && tail(rest[len])) ++len;
+  return len;
+}
+
+AsmbToken AsmbLexer::next_token() {
+  auto start = _cursor.location();
+  // Ensure when a token starts a newline that we update row:location mapping.
+  if (start.column == 0 && !_row_to_streampos.contains(start.row)) _row_to_streampos[start.row] = _cursor.end();
+
+  while (input_remains() && _cursor.peek() != '\n' && std::isspace(static_cast<unsigned char>(_cursor.peek())))
+    _cursor.skip(1);
+  start = _cursor.location();
+  const auto rest = _cursor.rest();
+  const auto token = [&](auto kind, std::size_t len, std::size_t drop_front = 0, std::size_t drop_back = 0) {
+    _cursor.advance(len);
+    const auto text = _cursor.select();
+    return make_token(kind, start, text.substr(drop_front, text.size() - drop_front - drop_back));
+  };
+
+  AsmbToken ret;
+  std::size_t len = 0;
+  if (rest.empty()) ret = make_token(TokenCategory::Eof, start, {});
+  else if (rest[0] == '\n') {
+    _cursor.advance(1);
+    _cursor.newline();
+    ret = make_token(TokenCategory::Newline, start, _cursor.select());
+  } else if (rest[0] == ',') ret = token(AsmbPunct::Comma, 1);
+  else if (_opts.allow_parens && rest[0] == '(') ret = token(AsmbPunct::LParen, 1);
+  else if (_opts.allow_parens && rest[0] == ')') ret = token(AsmbPunct::RParen, 1);
+  else if ((len = macro_argument_length(rest)))
+    ret = _opts.allow_macro_arguments ? token(AsmbCustom::MacroArgument, len, 1) : token(TokenCategory::Invalid, len);
+  else if ((len = symbol_length(rest, _opts.allow_local_labels))) ret = token(AsmbCustom::SymbolDeclaration, len, 0, 1);
+  else if ((len = identifier_length(rest))) ret = token(TokenCategory::Ident, len);
+  else if ((len = directive_length(rest))) ret = token(TokenCategory::Directive, len, 1);
+  else if (rest[0] == '.') ret = token(TokenCategory::Invalid, 1);
+  else if (rest.starts_with("0x") || rest.starts_with("0X")) {
+    // 0x without digits is invalid.
+    if ((len = integer_length(rest, Radix::Hexadecimal)) == 2) ret = token(TokenCategory::Invalid, len);
+    else {
+      ret = token(TokenCategory::Int, len);
+      (void)std::from_chars(ret.text.data() + 2, ret.text.data() + ret.text.size(), ret.value, 16);
+      ret.set_subcategory(Radix::Hexadecimal);
+    }
+  } else if (bits::is_ascii_digit(rest[0])) {
+    ret = token(TokenCategory::Int, integer_length(rest, Radix::Decimal));
+    (void)std::from_chars(ret.text.data(), ret.text.data() + ret.text.size(), ret.value, 10);
+    ret.set_subcategory(Radix::Decimal);
+  } else if (rest.starts_with(_opts.line_comment_leader)) {
+    const auto newline = rest.find('\n');
+    ret = token(TokenCategory::Comment, newline == rest.npos ? rest.size() : newline, _opts.line_comment_leader.size());
+  } else if ((len = char_constant_length(rest))) ret = token(TokenCategory::Char, len, 1, 1);
+  else if ((len = string_constant_length(rest))) ret = token(TokenCategory::String, len, 1, 1);
+  else ret = token(TokenCategory::Invalid, 1);
+  _cursor.skip(0);
+  return ret;
+}
+
+std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c) {
+  if (cursor.peek().category != c) return std::nullopt;
+  return cursor.advance();
+}
+
+std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p) {
+  if (!cursor.peek().is_punct(p)) return std::nullopt;
+  return cursor.advance();
+}
+
+std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCustom kind) {
+  if (!cursor.peek().is_custom(kind)) return std::nullopt;
+  return cursor.advance();
+}
+
+bool match_line_end(AsmbCursor &cursor) {
+  if (!cursor.peek().ends_line()) return false;
+  cursor.advance();
+  return true;
+}
+
+void skip_to_line_end(AsmbCursor &cursor, bool before_comment) {
+  while (!cursor.peek().ends_line() && !(before_comment && cursor.peek().category == TokenCategory::Comment))
+    cursor.advance();
+}
+
+bool input_remains(const AsmbCursor &cursor, const AsmbLexer &lexer) {
+  return !cursor.lookahead().empty() || lexer.input_remains();
+}
+
+support::LocationInterval matched_interval(const AsmbCursor &cursor) {
+  const auto tokens = cursor.matched();
+  if (tokens.empty()) return {};
+  return {tokens.front().location.span.lower(), tokens.back().location.span.upper()};
+}
+
+} // namespace pepp::tc::lex

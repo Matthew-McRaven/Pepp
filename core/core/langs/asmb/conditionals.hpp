@@ -20,7 +20,7 @@
 #include <vector>
 
 namespace pepp::tc::lex {
-struct Token;
+struct AsmbToken;
 }
 
 namespace pepp::tc::parser {
@@ -40,7 +40,7 @@ public:
   std::size_t depth() const { return _levels.size(); }
   // Track nesting for a token read while skipping from depth. Returns true if the token may end the skip: an .ELSEIF or
   // .ELSE at depth when no branch has been taken yet, or the .ENDIF closing depth. That token must then be parsed.
-  bool resumes_at(const lex::Token &token, std::size_t depth);
+  bool resumes_at(const lex::AsmbToken &token, std::size_t depth);
 
 private:
   struct Level {

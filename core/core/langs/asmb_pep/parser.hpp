@@ -21,12 +21,10 @@
 #include <span>
 #include <stack>
 #include <string>
-#include <unordered_set>
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/lex/buffer.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/langs/asmb/conditionals.hpp"
@@ -68,8 +66,6 @@ struct PepParser {
   IRProgram parse(DiagnosticTable &);
   std::shared_ptr<pepp::core::symbol::LeafTable> symbol_table() const;
 
-  void debug_print_tokens(bool debug);
-
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   std::shared_ptr<pepp::ast::IRValue> argument();
@@ -97,10 +93,9 @@ private:
 
   void synchronize();
 
-  std::shared_ptr<std::unordered_set<std::string>> _pool;
-  lex::Buffer *active_buffer() { return _lexer_stack.top().second.get(); }
-  lex::PepLexer *active_lexer() { return _lexer_stack.top().first.get(); }
-  std::stack<std::pair<std::shared_ptr<lex::PepLexer>, std::shared_ptr<lex::Buffer>>> _lexer_stack;
+  lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
+  lex::PepLexer &active_lexer() { return *_lexer_stack.top().first; }
+  std::stack<std::pair<std::shared_ptr<lex::PepLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
   std::shared_ptr<lex::PepLexer> _root_lexer;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;

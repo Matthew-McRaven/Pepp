@@ -40,6 +40,11 @@ protected:
   void skip_whitespace(bool skip_newlines = true);
   // Advance past a /* ... */ block comment, returning the interior text or nullopt if unclosed (consuming to EOF).
   std::optional<std::string_view> scan_block_comment();
+  // Returns the length of the quoted character constant at the start of rest, or 0 if there is none.
+  static std::size_t char_constant_length(std::string_view rest) noexcept;
+  // Returns the length of the quoted string constant at the start of rest, or 0 if there is none. The constant may span
+  // lines.
+  static std::size_t string_constant_length(std::string_view rest) noexcept;
   support::LocationInterval since(support::Location start) const noexcept;
   TokenHeader make_header(TokenCategory category, support::Location start, std::string_view text) const noexcept;
 

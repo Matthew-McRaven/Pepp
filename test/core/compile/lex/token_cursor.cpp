@@ -80,4 +80,21 @@ TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.com
     CHECK(cursor.buffered_count() == 0);
     CHECK(cursor.peek().value == 40);
   }
+
+  SECTION("replays a pushed token after a rollback") {
+    TokenCursor<StubLexer, TokenHeader>::Checkpoint cp(cursor);
+    CHECK(cursor.advance().value == 10);
+    CHECK(cursor.lookahead().empty());
+    TokenHeader pushed;
+    pushed.category = TokenCategory::Custom;
+    cursor.push(pushed);
+    CHECK(cursor.lookahead().size() == 1);
+    CHECK(cursor.advance().category == TokenCategory::Custom);
+    CHECK(cursor.matched().size() == 2);
+    cp.rollback();
+    CHECK(cursor.matched().empty());
+    CHECK(cursor.advance().value == 10);
+    CHECK(cursor.advance().category == TokenCategory::Custom);
+    CHECK(cursor.advance().value == 20);
+  }
 }

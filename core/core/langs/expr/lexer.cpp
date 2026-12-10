@@ -69,20 +69,6 @@ std::optional<bits::ParsedInteger> parse_integer(std::string_view word, Integers
   return std::nullopt;
 }
 
-// Returns the length of the character constant at the start of rest, or 0 if there is none.
-std::size_t character_length(std::string_view rest) noexcept {
-  if (rest.size() < 3 || rest[0] != '\'') return 0;
-  std::size_t len = 2;
-  if (rest[1] == '\\') {
-    if (std::string_view("bfvnrt\\0'\"").contains(rest[2])) len = 3;
-    else if ((rest[2] == 'x' || rest[2] == 'X') && rest.size() >= 5 && bits::is_ascii_xdigit(rest[3]) &&
-             bits::is_ascii_xdigit(rest[4]))
-      len = 5;
-    else return 0;
-  } else if (rest[1] == '\'') return 0;
-  return len < rest.size() && rest[len] == '\'' ? len + 1 : 0;
-}
-
 struct PunctText {
   std::string_view text;
   Punct kind;
@@ -192,7 +178,7 @@ Token ExpressionLexer::next_token() {
   } else if (bits::is_ascii_digit(rest[0])) {
     _cursor.advance(number_length(rest, _options.integers));
     ret = integer(start);
-  } else if (_options.character_constants && (len = character_length(rest))) {
+  } else if (_options.character_constants && (len = char_constant_length(rest))) {
     _cursor.advance(len);
     // Omit open and close quotes.
     ret = make_token(TokenCategory::Char, start, _cursor.select().substr(1, len - 2));

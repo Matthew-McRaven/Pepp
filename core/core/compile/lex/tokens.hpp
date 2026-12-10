@@ -17,7 +17,7 @@ enum class CommonTokenType {
   Literal = 1 << 8,
   CharacterConstant = 1 << 9,
   StringConstant = 1 << 10,
-  ParsedExpression = 1 << 11, // See core/langs/expr/nested.hpp
+  ParsedExpression = 1 << 11,
   _FirstUser = 1 << 12,
 };
 
