@@ -18,6 +18,7 @@
 #include <span>
 #include "core/arch/pepx/isa/pep_instructions.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
+#include "core/arch/pepx/pep_arch.hpp"
 #include "core/integers.h"
 
 namespace pep {
@@ -38,4 +39,7 @@ struct ISADescription {
   // Locates the vectors of an OS burned at address burn. ISAs with fixed vectors ignore it.
   VectorAddresses (*vectors)(u16 burn) = nullptr;
 };
+
+// Returns nullptr for Pep/8, which has no ISA tables.
+const ISADescription *description_of(ISA isa);
 } // namespace pep

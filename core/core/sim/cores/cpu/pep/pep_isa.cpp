@@ -4,8 +4,6 @@
 #include <nlohmann/json.hpp>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
-#include "core/arch/pepx/isa/pep10.hpp"
-#include "core/arch/pepx/isa/pep9.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa_instructions.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/loader.hpp"
@@ -14,16 +12,6 @@
 #include "core/sim/systemparser.hpp"
 
 namespace {
-
-// Returns nullptr if the ISA has no tables yet.
-const pep::ISADescription *description_of(PepISA3CPU::ISA isa) {
-  switch (isa) {
-  case PepISA3CPU::ISA::Pep9: return &pep::pep9::description;
-  case PepISA3CPU::ISA::Pep10: return &pep::pep10::description;
-  case PepISA3CPU::ISA::Pep8: return nullptr;
-  }
-  return nullptr;
-}
 
 Device *create_pepisacpu(const nlohmann::json &self, System *sys, Device *par) {
   PepISA3CPU::Configuration cfg;
@@ -110,7 +98,7 @@ void PepISA3CPU::initialize(System *sys) {
   auto *clk = clk_dev->capability<ClockSource>();
   if (!clk) throw std::runtime_error("PepISA3CPU: device " + _config.clock + " is not a clock source");
   set_clock_source(clk);
-  _isa = description_of(_config.isa);
+  _isa = pep::description_of(_config.isa);
   if (!_isa)
     throw std::logic_error("PepISA3CPU: ISA " + std::string(pep::to_string(_config.isa)) + " not implemented");
   _opcodes = *_isa->opcodes;

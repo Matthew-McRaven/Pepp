@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/sim/cores/cpu/pep/pep_uarch.hpp"
-#include <algorithm>
 #include <array>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -24,8 +23,6 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
-#include "core/arch/pepx/uarch/pep10.hpp"
-#include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/sim/cores/cpu/pep/pep_alu.hpp"
 #include "core/sim/cores/cpu/pep/pep_hidden.hpp"
@@ -38,31 +35,6 @@ using namespace pep::uarch;
 
 constexpr u8 set_csr(u8 status, StatusPosition bit, bool value) {
   return static_cast<u8>(value ? status | csr_mask(bit) : status & ~csr_mask(bit));
-}
-
-// Returns nullptr if no datapath matches.
-const Description *select_description(PepMicroCPU::ISA isa, u8 data_bus_bytes) {
-  if (data_bus_bytes != 1 && data_bus_bytes != 2) return nullptr;
-  const bool one_byte = data_bus_bytes == 1;
-  switch (isa) {
-  case PepMicroCPU::ISA::Pep9: return one_byte ? &pep::pep9::one_byte_datapath : &pep::pep9::two_byte_datapath;
-  case PepMicroCPU::ISA::Pep10: return one_byte ? &pep::pep10::one_byte_datapath : &pep::pep10::two_byte_datapath;
-  case PepMicroCPU::ISA::Pep8: return nullptr;
-  }
-  return nullptr;
-}
-
-// Bytes spanned by a bank of registers.
-u8 bank_size(std::span<const BankRegister> registers) {
-  u8 ret = 0;
-  for (const auto &reg : registers) ret = std::max<u8>(ret, reg.offset + reg.byte_width);
-  return ret;
-}
-
-u8 first_constant_offset(std::span<const BankRegister> registers) {
-  for (const auto &reg : registers)
-    if (reg.constant) return reg.offset;
-  return bank_size(registers);
 }
 
 // Used inside callback to System::make_deferred() to create a bank of registers or CSRs.
@@ -123,7 +95,7 @@ void serialize_pepucode(nlohmann::json &obj, const System *sys, const Device *se
 } // namespace
 
 PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg)) {
-  _desc = select_description(_config.isa, _config.data_bus_bytes);
+  _desc = datapath_of(_config.isa, _config.data_bus_bytes);
   if (!_desc) throw std::logic_error("PepMicroCPU: unsupported ISA or data bus width");
   _port = make_memory_port(*_desc);
   _control = std::make_unique<IncrementingControl>();

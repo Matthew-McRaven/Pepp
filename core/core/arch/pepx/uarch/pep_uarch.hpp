@@ -22,6 +22,7 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include "core/arch/pepx/pep_arch.hpp"
 #include "core/integers.h"
 
 namespace pep::uarch {
@@ -120,6 +121,13 @@ const SignalDefinition *find_signal(const Description &desc, std::string_view na
 const SignalDefinition *find_signal(const Description &desc, Signal signal);
 const BankRegister *find_register(std::span<const BankRegister> registers, std::string_view name);
 std::optional<u8> find_status_bit(const Description &desc, std::string_view name);
+// Returns nullptr if the ISA has no datapath or data_bus_bytes is not 1 or 2.
+const Description *datapath_of(ISA isa, u8 data_bus_bytes);
+// Returns the bytes spanned by a bank of registers.
+u8 bank_bytes(std::span<const BankRegister> registers);
+// Returns the offset of the first constant register, which LoadCk must not overwrite. If none is constant, returns
+// bank_bytes(registers).
+u8 first_constant_offset(std::span<const BankRegister> registers);
 
 enum class AluFunction : u8 {
   A = 0,

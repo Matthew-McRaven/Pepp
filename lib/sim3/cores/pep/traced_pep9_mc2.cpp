@@ -47,20 +47,6 @@ constexpr u8 mdr_offset = pep::uarch::one_byte_hidden[2].offset;
 constexpr u8 mdre_offset = pep::uarch::two_byte_hidden[2].offset, mdro_offset = pep::uarch::two_byte_hidden[3].offset;
 
 
-// Bytes spanned by a bank of registers.
-u8 bank_size(std::span<const pep::uarch::BankRegister> registers) {
-  u8 ret = 0;
-  for (const auto &reg : registers) ret = std::max<u8>(ret, reg.offset + reg.byte_width);
-  return ret;
-}
-
-// The offset of the first read-only register, which LoadCk must not overwrite.
-u8 first_constant_offset(std::span<const pep::uarch::BankRegister> registers) {
-  for (const auto &reg : registers)
-    if (reg.constant) return reg.offset;
-  return bank_size(registers);
-}
-
 // Advance to the next memory cycle, wrapping the last cycle to 1.
 u8 next_memory_cycle(u8 cycle, u8 memory_cycles) { return (cycle % memory_cycles) + 1; }
 
@@ -70,9 +56,9 @@ targets::pep9::mc2::BaseCPU::BaseCPU(sim::api2::device::Descriptor device, sim::
                                      const pep::uarch::Description &datapath)
     : _datapath(&datapath), _device(device),
       _bankRegs({.id = gen(), .baseName = "regs", .fullName = _device.fullName + "/regs"},
-                sim::api2::memory::AddressSpan<u8>(0, bank_size(datapath.registers) - 1)),
+                sim::api2::memory::AddressSpan<u8>(0, pep::uarch::bank_bytes(datapath.registers) - 1)),
       _hiddenRegs({.id = gen(), .baseName = "hidden", .fullName = _device.fullName + "/hidden"},
-                  sim::api2::memory::AddressSpan<u8>(0, bank_size(datapath.hidden) - 1)),
+                  sim::api2::memory::AddressSpan<u8>(0, pep::uarch::bank_bytes(datapath.hidden) - 1)),
       _csrs({.id = gen(), .baseName = "csrs", .fullName = _device.fullName + "/csrs"},
             sim::api2::memory::AddressSpan<u8>(0, static_cast<u8>(datapath.status_bits.size() - 1))) {}
 
@@ -271,7 +257,7 @@ void targets::pep9::mc2::CPUByteBus::step(const pep::uarch::ControlWord &code) {
     if (memStatus.onCycle == _datapath->memory_cycles) writeHidden(mdr_offset, memtemp[0]);
     else _status = Status::MemoryTooSoon;
   }
-  if (code.get(Signal::LoadCk) && code.get(Signal::C) < first_constant_offset(_datapath->registers))
+  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset(_datapath->registers))
     writeReg(code.get(Signal::C), c_out);
 }
 
@@ -333,6 +319,6 @@ void targets::pep9::mc2::CPUWordBus::step(const pep::uarch::ControlWord &code) {
     else _status = Status::MemoryTooSoon;
   }
 
-  if (code.get(Signal::LoadCk) && code.get(Signal::C) < first_constant_offset(_datapath->registers))
+  if (code.get(Signal::LoadCk) && code.get(Signal::C) < pep::uarch::first_constant_offset(_datapath->registers))
     writeReg(code.get(Signal::C), c_out);
 }
