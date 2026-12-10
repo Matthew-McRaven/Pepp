@@ -21,10 +21,12 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 #include "core/arch/pepx/uarch/pep10.hpp"
 #include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/sim/clocktree.hpp"
+#include "core/sim/cores/cpu/pep/pep_unit_tests.hpp"
 #include "core/sim/memory/io/state.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
@@ -227,4 +229,27 @@ TEST_CASE("Standard Pep microcode systems", "[scope:core][scope:core.sim][kind:i
   CHECK(cpu->casted_config().isa == isa);
   CHECK(cpu->casted_config().data_bus_bytes == bytes);
   CHECK(run(*sys, *cpu, "A=0") == CycleStatus::Ok);
+}
+
+TEST_CASE("Pep microcode unit tests", "[scope:core][scope:core.sim][kind:int][arch:pep10]") {
+  auto [sys, mem, cpu] = make_system(PepMicroCPU::ISA::Pep10, 1);
+  const u8 a = offset(NamedRegister::A), x = offset(NamedRegister::X);
+  // Copies X to A. IR is 3 bytes wide, and M1 is read-only.
+  const auto source = std::format("UnitPre: X=0x1234, IR=0x123456, Mem[0x0010]=0xABCD, S=1, M1=0x0002\n"
+                                  "A={}, AMux=1, ALU=0, CMux=1, C={}; LoadCk\n"
+                                  "A={}, AMux=1, ALU=0, CMux=1, C={}; LoadCk\n"
+                                  "UnitPost: A=0x1234, IR=0x123456, Mem[0x0010]=0xABCD, S=1\n"
+                                  "UnitPost: A=0x4321, M1=0x0001, S=0, Mem[0x0011]=0xAB\n",
+                                  x, a, x + 1, a + 1);
+  const auto program = pep::ucode::parse(source, cpu->description());
+  REQUIRE(program.errors.empty());
+  PepUnitTests tests(*sys, *cpu);
+  tests.compile(program);
+  cpu->set_control_store(pep::ucode::microcode(program));
+
+  CHECK(tests.run_preconditions() == std::vector<ConditionFailure>{{.line = 0, .test = 4}});
+  for (int guard = 0; std::get<0>(sys->tick()) != Device::ID{}; guard++) REQUIRE(guard < 1000);
+  REQUIRE(cpu->status() == CycleStatus::Ok);
+  CHECK(tests.run_postconditions() ==
+        std::vector<ConditionFailure>{{.line = 4, .test = 0}, {.line = 4, .test = 2}, {.line = 4, .test = 3}});
 }
