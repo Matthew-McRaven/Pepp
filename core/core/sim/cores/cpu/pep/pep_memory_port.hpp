@@ -26,48 +26,39 @@ namespace pep::uarch {
 // Outcome of one microcode cycle. Values after Ok stop the CPU.
 enum class CycleStatus { Ok, Halted, ChangedAddress, ChangedData, MemoryTooSoon };
 
-// The memory interface for the datapath to the data bus.
+// The memory interface for the datapath to the data bus. MAR, the MDRs, and the memory cycle are stored in the hidden
+// bank.
 class MemoryPort {
 public:
   virtual ~MemoryPort() = default;
   // The byte on AMux's 0 input.
-  virtual u8 amux_input(const ControlWord &code) const = 0;
+  virtual u8 amux_input(const ControlWord &code, const Dense &hidden) const = 0;
   // Run this cycle's share of a memory transaction, then latch MAR and the MDRs from pre-edge values.
-  virtual CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Target &memory) = 0;
-  // Memory cycles completed by the current transaction or 0 when none is in progress.
-  u8 memory_cycle() const { return _cycle; }
-  virtual void reset();
-  // The MAR and MDRs, in the order of Description::hidden.
-  Dense &hidden() { return _hidden; }
-  const Dense &hidden() const { return _hidden; }
+  virtual CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) = 0;
 
 protected:
   explicit MemoryPort(const Description &desc);
-  u8 read_hidden(u8 offset) const;
-  void write_hidden(u8 offset, u8 value);
-  u16 read_mar() const;
-  // Advance the transaction. Access memory through buffer on the cycle before the last memory cycle.
-  void run_transaction(const ControlWord &code, u16 mar, std::span<u8> buffer, Target &memory);
+  // Advance the bus' FSM by once cycle. Buffer points to data registers which are read or written, depending on bus
+  // action. Advance the transaction. Access memory through buffer on the cycle before the last memory cycle.
+  void run_transaction(const ControlWord &code, u16 mar, std::span<u8> buffer, Dense &hidden, Target &memory);
   // Latch an MDR from c_bus if mux is 1, otherwise from memory_byte. On a premature latch, set status.
-  void latch_mdr(u8 offset, u8 mux, u8 c_bus, u8 memory_byte, CycleStatus &status);
-
+  void latch_mdr(Hidden mdr, u8 mux, u8 c_bus, u8 memory_byte, Dense &hidden, CycleStatus &status);
+  // Total cycles required to complete a single memory transaction.
   u8 _memory_cycles;
-  u8 _cycle = 0;
-  Dense _hidden;
 };
 
 class OneBytePort final : public MemoryPort {
 public:
   explicit OneBytePort(const Description &desc);
-  u8 amux_input(const ControlWord &code) const override;
-  CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Target &memory) override;
+  u8 amux_input(const ControlWord &code, const Dense &hidden) const override;
+  CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) override;
 };
 
 class TwoBytePort final : public MemoryPort {
 public:
   explicit TwoBytePort(const Description &desc);
-  u8 amux_input(const ControlWord &code) const override;
-  CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Target &memory) override;
+  u8 amux_input(const ControlWord &code, const Dense &hidden) const override;
+  CycleStatus clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) override;
 };
 
 // Returns nullptr if no port matches desc.data_bus_bytes.

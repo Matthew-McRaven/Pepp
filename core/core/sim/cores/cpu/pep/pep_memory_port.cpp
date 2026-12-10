@@ -15,111 +15,89 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/sim/cores/cpu/pep/pep_memory_port.hpp"
-#include <algorithm>
+#include "core/sim/cores/cpu/pep/pep_hidden.hpp"
 
 namespace pep::uarch {
 namespace {
-const Operation data_op{Operation::Type::Standard, Operation::Kind::data};
+const Operation memory_op{Operation::Type::Standard, Operation::Kind::data};
 
-constexpr u8 mara_offset = one_byte_hidden[0].offset, marb_offset = one_byte_hidden[1].offset;
-constexpr u8 mdr_offset = one_byte_hidden[2].offset;
-constexpr u8 mdre_offset = two_byte_hidden[2].offset, mdro_offset = two_byte_hidden[3].offset;
-// MemoryPort::read_mar serves both widths.
-static_assert(mara_offset == two_byte_hidden[0].offset && marb_offset == two_byte_hidden[1].offset);
-
-u8 hidden_size(std::span<const BankRegister> registers) {
-  u8 ret = 0;
-  for (const auto &reg : registers) ret = std::max<u8>(ret, reg.offset + reg.byte_width);
-  return ret;
-}
-
-Dense make_hidden(const Description &desc) {
-  auto cfg = Dense::Configuration{Device::Configuration{.basename = "hidden", .fullname = "/hidden"}};
-  cfg.span = AddressSpan(0, hidden_size(desc.hidden) - 1), cfg.fill = 0, cfg.id = {};
-  return Dense(cfg);
+u16 read_mar(const Dense &hidden) {
+  return (read_hidden(hidden, Hidden::MARA) << 8) | read_hidden(hidden, Hidden::MARB);
 }
 
 // Advance to the next memory cycle, wrapping the last cycle to 1.
 u8 next_memory_cycle(u8 cycle, u8 memory_cycles) { return (cycle % memory_cycles) + 1; }
 } // namespace
 
-MemoryPort::MemoryPort(const Description &desc) : _memory_cycles(desc.memory_cycles), _hidden(make_hidden(desc)) {}
+MemoryPort::MemoryPort(const Description &desc) : _memory_cycles(desc.memory_cycles) {}
 
-void MemoryPort::reset() {
-  _cycle = 0;
-  _hidden.clear(0);
-}
-
-u8 MemoryPort::read_hidden(u8 offset) const {
-  u8 ret = 0;
-  (void)_hidden.read(offset, {&ret, 1}, data_op);
-  return ret;
-}
-
-void MemoryPort::write_hidden(u8 offset, u8 value) { (void)_hidden.write(offset, {&value, 1}, data_op); }
-
-u16 MemoryPort::read_mar() const { return (read_hidden(mara_offset) << 8) | read_hidden(marb_offset); }
-
-void MemoryPort::run_transaction(const ControlWord &code, u16 mar, std::span<u8> buffer, Target &memory) {
+void MemoryPort::run_transaction(const ControlWord &code, u16 mar, std::span<u8> buffer, Dense &hidden,
+                                 Target &memory) {
   const bool write = code.get(Signal::MemWrite), read = code.get(Signal::MemRead);
   if (!write && !read) {
-    _cycle = 0;
+    write_hidden(hidden, Hidden::MemoryCycle, 0);
     return;
   }
-  if (_cycle == _memory_cycles - 1) {
-    if (write) (void)memory.write(mar, bits::span<const u8>(buffer.data(), buffer.size()), data_op);
-    else (void)memory.read(mar, bits::span<u8>(buffer.data(), buffer.size()), data_op);
+  const u8 cycle = read_hidden(hidden, Hidden::MemoryCycle);
+  if (cycle == _memory_cycles - 1) {
+    if (write) (void)memory.write(mar, bits::span<const u8>(buffer.data(), buffer.size()), memory_op);
+    else (void)memory.read(mar, bits::span<u8>(buffer.data(), buffer.size()), memory_op);
   }
-  _cycle = next_memory_cycle(_cycle, _memory_cycles);
+  write_hidden(hidden, Hidden::MemoryCycle, next_memory_cycle(cycle, _memory_cycles));
 }
 
-void MemoryPort::latch_mdr(u8 offset, u8 mux, u8 c_bus, u8 memory_byte, CycleStatus &status) {
+void MemoryPort::latch_mdr(Hidden mdr, u8 mux, u8 c_bus, u8 memory_byte, Dense &hidden, CycleStatus &status) {
+  const u8 cycle = read_hidden(hidden, Hidden::MemoryCycle);
   if (mux == 1) {
     // TODO: confirm that ChangedData applies after the first memory cycle.
-    if (_cycle > 1) status = CycleStatus::ChangedData;
-    write_hidden(offset, c_bus);
-  } else if (_cycle == _memory_cycles) write_hidden(offset, memory_byte);
+    if (cycle > 1) status = CycleStatus::ChangedData;
+    write_hidden(hidden, mdr, c_bus);
+  } else if (cycle == _memory_cycles) write_hidden(hidden, mdr, memory_byte);
   else status = CycleStatus::MemoryTooSoon;
 }
 
 OneBytePort::OneBytePort(const Description &desc) : MemoryPort(desc) {}
 
-u8 OneBytePort::amux_input(const ControlWord &) const { return read_hidden(mdr_offset); }
+u8 OneBytePort::amux_input(const ControlWord &, const Dense &hidden) const { return read_hidden(hidden, Hidden::MDR); }
 
-CycleStatus OneBytePort::clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Target &memory) {
+CycleStatus OneBytePort::clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) {
   auto status = CycleStatus::Ok;
-  u8 buffer[1] = {read_hidden(mdr_offset)};
-  run_transaction(code, read_mar(), buffer, memory);
+  u8 buffer[1] = {read_hidden(hidden, Hidden::MDR)};
+  run_transaction(code, read_mar(hidden), buffer, hidden, memory);
 
   if (code.get(Signal::MARCk)) {
-    if (_cycle != 0) status = CycleStatus::ChangedAddress;
-    else write_hidden(mara_offset, a), write_hidden(marb_offset, b);
+    if (read_hidden(hidden, Hidden::MemoryCycle) != 0) status = CycleStatus::ChangedAddress;
+    else write_hidden(hidden, Hidden::MARA, a), write_hidden(hidden, Hidden::MARB, b);
   }
-  if (code.get(Signal::MDRCk)) latch_mdr(mdr_offset, code.get(Signal::MDRMux), c_bus, buffer[0], status);
+  if (code.get(Signal::MDRCk)) latch_mdr(Hidden::MDR, code.get(Signal::MDRMux), c_bus, buffer[0], hidden, status);
   return status;
 }
 
 TwoBytePort::TwoBytePort(const Description &desc) : MemoryPort(desc) {}
 
-u8 TwoBytePort::amux_input(const ControlWord &code) const {
-  return read_hidden(code.get(Signal::EOMux) == 0 ? mdre_offset : mdro_offset);
+u8 TwoBytePort::amux_input(const ControlWord &code, const Dense &hidden) const {
+  return read_hidden(hidden, code.get(Signal::EOMux) == 0 ? Hidden::MDRE : Hidden::MDRO);
 }
 
-CycleStatus TwoBytePort::clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Target &memory) {
+CycleStatus TwoBytePort::clock(const ControlWord &code, u8 a, u8 b, u8 c_bus, Dense &hidden, Target &memory) {
+  static constexpr auto addr_mask = ~0x01;
   auto status = CycleStatus::Ok;
-  const u8 mdre = read_hidden(mdre_offset), mdro = read_hidden(mdro_offset);
+  const u8 mdre = read_hidden(hidden, Hidden::MDRE), mdro = read_hidden(hidden, Hidden::MDRO);
   // A word bus transfers aligned pairs.
-  const u16 mar = read_mar() & ~0x01;
+  const u16 mar = read_mar(hidden) & addr_mask;
   u8 buffer[2] = {mdre, mdro};
-  run_transaction(code, mar, buffer, memory);
+  run_transaction(code, mar, buffer, hidden, memory);
 
   if (code.get(Signal::MARCk)) {
-    if (_cycle != 0) status = CycleStatus::ChangedAddress;
-    else if (code.get(Signal::MARMux) == 0) write_hidden(mara_offset, mdre), write_hidden(marb_offset, mdro);
-    else write_hidden(mara_offset, a), write_hidden(marb_offset, b);
+    if (read_hidden(hidden, Hidden::MemoryCycle) != 0) status = CycleStatus::ChangedAddress;
+    else if (code.get(Signal::MARMux) == 0)
+      write_hidden(hidden, Hidden::MARA, mdre), write_hidden(hidden, Hidden::MARB, mdro);
+    else write_hidden(hidden, Hidden::MARA, a), write_hidden(hidden, Hidden::MARB, b);
   }
-  if (code.get(Signal::MDRECk)) latch_mdr(mdre_offset, code.get(Signal::MDREMux), c_bus, buffer[0], status);
-  if (code.get(Signal::MDROCk)) latch_mdr(mdro_offset, code.get(Signal::MDROMux), c_bus, buffer[1], status);
+  if (code.get(Signal::MDRECk))
+    latch_mdr(Hidden::MDRE, code.get(Signal::MDREMux), c_bus, buffer[0], hidden, status);
+  if (code.get(Signal::MDROCk))
+    latch_mdr(Hidden::MDRO, code.get(Signal::MDROMux), c_bus, buffer[1], hidden, status);
   return status;
 }
 
