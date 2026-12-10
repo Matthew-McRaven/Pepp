@@ -21,6 +21,8 @@ namespace bits {
 // e.g., 1=>0xFF
 // 2=> 0xFFFF
 constexpr uint64_t mask(uint8_t byteCount) { return byteCount >= 8 ? ~0ull : (1ull << (byteCount * 8)) - 1; }
+// Maximum signed two's-complement value for byteCount bytes (e.g., 2 => 0x7FFF).
+constexpr uint64_t max_signed(uint8_t byteCount) { return mask(byteCount) >> 1; }
 // Sign-extend the low byteCount bytes of value to 64 bits.
 constexpr uint64_t sign_extend(uint64_t value, uint8_t byteCount) {
   if (byteCount >= 8) return value;
