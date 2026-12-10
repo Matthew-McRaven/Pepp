@@ -251,3 +251,22 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
     CHECK(format_preprocessed(list.head, ctx, true) == "# 2 \"fmt.c\"\nint a = 5;\n");
   }
 }
+
+// Each section expects slimcc's result.
+TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  SECTION("a # produced by macro expansion does not start a directive") {
+    CHECK(pp_tokens("#define H #\nH define X 1\nX\n") == std::vector<std::string>{"#", "define", "X", "1", "X"});
+  }
+
+  SECTION("each argument is expanded once") {
+    CHECK(pp_tokens("#define TWICE(x) x x\nTWICE(__COUNTER__)\n") == std::vector<std::string>{"0", "0"});
+  }
+
+  SECTION("excess macro arguments are an error and are not emitted") {
+    CompileContext ctx(DataLayout::rv32());
+    Preprocessor pp(ctx);
+    auto list = pp.preprocess_string("args.c", "#define F(a) a\nF(1, 2) x\n");
+    CHECK(ctx.has_errors());
+    CHECK(token_texts(list.head) == std::vector<std::string>{"1", "x"});
+  }
+}

@@ -40,6 +40,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -79,6 +80,14 @@ private:
     std::vector<std::string> params;
     Token *body = nullptr;
     BuiltinHandler handler;
+    // Set while the scan is inside this macro's expansion, so that a name produced by the expansion stays unexpanded.
+    bool locked = false;
+  };
+
+  // A locked macro and the first token after its expansion, which unlocks it.
+  struct Lock {
+    std::shared_ptr<Macro> macro;
+    const Token *stop;
   };
 
   struct CondState {
@@ -91,6 +100,8 @@ private:
   struct MacroArg {
     std::string name;
     Token *tokens = nullptr;
+    // The fully expanded tokens, computed on first use.
+    Token *expanded = nullptr;
     bool is_va_args = false;
   };
 
@@ -101,7 +112,11 @@ private:
   Token *make_synthetic_string(const Token *origin, std::string_view text);
   Token *new_eof(const Token *origin);
 
-  Token *preprocess_tokens(Token *tok, bool apply_line_map = false);
+  // Expands macros and runs directives in a source file's tokens.
+  Token *preprocess_tokens(Token *tok);
+  // Expands macros in an Eof-terminated list without running directives.
+  Token *expand_tokens(Token *tok);
+  Token *run_directive(Token *hash_tok, Token *&out);
   Token *skip_cond_incl(Token *tok);
   Token *skip_line(Token *tok);
   Token *copy_line(Token *&rest, Token *tok);
@@ -109,7 +124,13 @@ private:
 
   void read_macro_definition(Token *&rest, Token *tok);
   bool expand_macro(Token *&rest, Token *tok);
-  Token *subst_macro(const Macro &macro, const std::vector<MacroArg> &args, const Token *call_site);
+  Token *prepare_args(Token *lparen);
+  std::vector<MacroArg> read_args(const Macro &macro, Token *call, const Token *stop);
+  Token *expand_arg(MacroArg &arg);
+  Token *subst_macro(const Macro &macro, std::vector<MacroArg> &args, const Token *call_site);
+  Token *insert_expansion(Token *body, Token *stop, Token *call);
+  void push_lock(std::shared_ptr<Macro> macro, const Token *stop);
+  void pop_locks(const Token *tok);
   Token *stringize(const Token *hash_tok, const Token *arg);
   Token *paste_tokens(const Token *lhs, const Token *rhs);
 
@@ -119,9 +140,10 @@ private:
 
   CompileContext &_ctx;
   Lexer _lexer;
-  std::unordered_map<std::string, Macro> _macros;
+  std::unordered_map<std::string, std::shared_ptr<Macro>> _macros;
   std::unordered_set<std::string> _pragma_once;
-  std::unordered_set<std::string> _active_macros;
+  // Innermost lock last.
+  std::vector<Lock> _locks;
   std::vector<CondState> _cond_stack;
   std::string _base_file;
   u32 _include_depth = 0;

@@ -454,7 +454,7 @@ void Preprocessor::init_predefined_macros() {
     m.name = name;
     m.is_objlike = true;
     m.handler = std::move(fn);
-    _macros[std::move(name)] = std::move(m);
+    _macros[std::move(name)] = std::make_shared<Macro>(std::move(m));
   };
 
   add_builtin("__FILE__", [this](const Token *tok) {
@@ -486,7 +486,8 @@ void Preprocessor::define(std::string_view name, std::string_view body) {
   m.name = std::string(name);
   m.is_objlike = true;
   m.body = list.head;
-  _macros[m.name] = std::move(m);
+  const std::string key = m.name;
+  _macros[key] = std::make_shared<Macro>(std::move(m));
 }
 
 void Preprocessor::undef(std::string_view name) { _macros.erase(std::string(name)); }
@@ -501,7 +502,7 @@ TokenList Preprocessor::preprocess(support::SourceFileID file_id) {
   _cond_stack.clear();
 
   auto raw = _lexer.tokenize(file_id);
-  Token *head = preprocess_tokens(raw.head, /*apply_line_map=*/true);
+  Token *head = preprocess_tokens(raw.head);
   if (!_cond_stack.empty()) _ctx.report({file_id, {}}, Severity::Error, "unterminated conditional directive");
 
   Token *tail = nullptr;
@@ -676,7 +677,7 @@ bool Preprocessor::eval_const_expr(Token *&rest, Token *tok) {
   }
   cur->next = new_eof(expr_toks);
 
-  Token *expanded = preprocess_tokens(head.next);
+  Token *expanded = expand_tokens(head.next);
   ConstExprEval eval(_ctx, expanded);
   return eval.evaluate() != 0;
 }
@@ -729,7 +730,8 @@ void Preprocessor::read_macro_definition(Token *&rest, Token *tok) {
   }
 
   m.body = copy_line(rest, tok);
-  _macros[m.name] = std::move(m);
+  const std::string key = m.name;
+  _macros[key] = std::make_shared<Macro>(std::move(m));
 }
 
 Token *Preprocessor::stringize(const Token *hash_tok, const Token *arg) {
@@ -757,9 +759,9 @@ Token *Preprocessor::paste_tokens(const Token *lhs, const Token *rhs) {
   return tok;
 }
 
-Token *Preprocessor::subst_macro(const Macro &macro, const std::vector<MacroArg> &args, const Token *call_site) {
-  auto find_arg = [&](std::string_view name) -> const MacroArg * {
-    for (const auto &a : args)
+Token *Preprocessor::subst_macro(const Macro &macro, std::vector<MacroArg> &args, const Token *call_site) {
+  auto find_arg = [&](std::string_view name) -> MacroArg * {
+    for (auto &a : args)
       if (a.name == name) return &a;
     return nullptr;
   };
@@ -782,7 +784,7 @@ Token *Preprocessor::subst_macro(const Macro &macro, const std::vector<MacroArg>
     }
 
     // C23 __VA_OPT__(...) expands its body only when __VA_ARGS__ is non-empty.
-    if (is_ident(t, "__VA_OPT__") && t->next && t->next->is_punct(Punct::LParen)) {
+    if (macro.is_variadic && is_ident(t, "__VA_OPT__") && t->next && t->next->is_punct(Punct::LParen)) {
       const Token *inner = t->next->next;
       Token opt_head{};
       Token *opt_cur = &opt_head;
@@ -858,8 +860,8 @@ Token *Preprocessor::subst_macro(const Macro &macro, const std::vector<MacroArg>
 
     // Ordinary parameter substitution: prescan (macro-expand) the argument first.
     if (t->category == TokenCategory::Ident) {
-      if (const auto *arg = find_arg(t->text)) {
-        Token *expanded = preprocess_tokens(clone_list(arg->tokens));
+      if (auto *arg = find_arg(t->text)) {
+        Token *expanded = expand_arg(*arg);
         for (Token *e = expanded; e && e->category != TokenCategory::Eof; e = e->next) {
           Token *c = clone_token(e);
           if (e == expanded) c->set_flag(lex::token_flag::HasSpace, t->has_space());
@@ -878,103 +880,154 @@ Token *Preprocessor::subst_macro(const Macro &macro, const std::vector<MacroArg>
   return head.next;
 }
 
+void Preprocessor::push_lock(std::shared_ptr<Macro> macro, const Token *stop) {
+  macro->locked = true;
+  _locks.push_back({std::move(macro), stop});
+}
+
+void Preprocessor::pop_locks(const Token *tok) {
+  while (!_locks.empty() && _locks.back().stop == tok) {
+    _locks.back().macro->locked = false;
+    _locks.pop_back();
+  }
+}
+
 bool Preprocessor::expand_macro(Token *&rest, Token *tok) {
   if (!tok || tok->category != TokenCategory::Ident || tok->dont_expand()) return false;
   const auto it = _macros.find(std::string(tok->text));
   if (it == _macros.end()) return false;
-  if (_active_macros.contains(it->first)) {
+  const std::shared_ptr<Macro> macro = it->second;
+  if (macro->locked) {
     tok->set_dont_expand();
     return false;
   }
 
-  const Macro &macro = it->second;
-  if (macro.handler) {
-    Token *res = macro.handler(tok);
+  if (macro->handler) {
+    Token *res = macro->handler(tok);
     res->next = tok->next;
     rest = res;
     return true;
   }
 
-  if (macro.is_objlike) {
-    _active_macros.insert(macro.name);
-    Token *body = clone_list(macro.body);
-    // Mark any self-references inside the expansion before rescanning.
-    for (Token *t = body; t && t->category != TokenCategory::Eof; t = t->next) {
-      if (t->category == TokenCategory::Ident && _active_macros.contains(std::string(t->text))) t->set_dont_expand();
-      t->origin = tok->origin ? tok->origin : tok;
+  std::vector<MacroArg> args;
+  Token *stop = tok->next;
+  if (!macro->is_objlike) {
+    // A function-like macro name without arguments is an ordinary identifier.
+    if (!tok->next || !tok->next->is_punct(Punct::LParen)) return false;
+    stop = prepare_args(tok->next);
+    if (!stop) {
+      _ctx.report(tok->location, Severity::Error, fmt::format("unterminated invocation of macro '{}'", macro->name));
+      return false;
     }
-    Token *expanded = preprocess_tokens(body);
-    _active_macros.erase(macro.name);
-
-    if (expanded && expanded->category != TokenCategory::Eof) {
-      expanded->set_flag(lex::token_flag::AtBol, tok->at_bol());
-      expanded->set_flag(lex::token_flag::HasSpace, tok->has_space());
-      rest = append_lists(expanded, tok->next);
-    } else {
-      rest = tok->next;
-    }
-    return true;
+    args = read_args(*macro, tok, stop);
   }
 
-  // Function-like macro requires '(' next.
-  if (!tok->next || !tok->next->is_punct(Punct::LParen)) return false;
+  rest = insert_expansion(subst_macro(*macro, args, tok), stop, tok);
+  if (rest != stop) push_lock(macro, stop);
+  return true;
+}
 
+// Links the arguments of an invocation into the stream, running directives between them while no macro is locked.
+// Returns the token after the closing parenthesis, or nullptr if the arguments are unterminated.
+Token *Preprocessor::prepare_args(Token *lparen) {
+  pop_locks(lparen);
+  Token *cur = lparen;
+  int depth = 0;
+  for (Token *tok = lparen->next;;) {
+    if (!tok || tok->category == TokenCategory::Eof) return nullptr;
+    if (_locks.empty()) {
+      if (is_hash(tok)) {
+        tok = run_directive(tok, cur);
+        continue;
+      }
+    } else {
+      // Leaving an expansion inside the arguments unlocks its macro. A name of a macro still locked stays unexpanded.
+      pop_locks(tok);
+      if (tok->category == TokenCategory::Ident) {
+        const auto it = _macros.find(std::string(tok->text));
+        if (it != _macros.end() && it->second->locked) tok->set_dont_expand();
+      }
+    }
+
+    cur = cur->next = tok;
+    if (tok->at_bol()) {
+      tok->set_flag(lex::token_flag::AtBol, false);
+      tok->set_flag(lex::token_flag::HasSpace);
+    }
+    if (depth == 0 && tok->is_punct(Punct::RParen)) return tok->next;
+    if (tok->is_punct(Punct::LParen)) ++depth;
+    else if (tok->is_punct(Punct::RParen)) --depth;
+    tok = tok->next;
+  }
+}
+
+// Splits the arguments linked by prepare_args, which end at the token before stop.
+std::vector<Preprocessor::MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, const Token *stop) {
   std::vector<MacroArg> args;
-  Token *cur = tok->next->next;
+  Token *cur = call->next->next;
 
   auto read_one_arg = [&](bool read_rest) -> Token * {
     Token arg_head{};
     Token *arg_cur = &arg_head;
     int depth = 0;
-    while (cur && cur->category != TokenCategory::Eof) {
-      if (depth == 0 && cur->is_punct(Punct::RParen)) break;
+    while (cur->next != stop || !cur->is_punct(Punct::RParen)) {
       if (depth == 0 && !read_rest && cur->is_punct(Punct::Comma)) break;
       if (cur->is_punct(Punct::LParen)) ++depth;
       else if (cur->is_punct(Punct::RParen)) --depth;
       arg_cur = arg_cur->next = clone_token(cur);
       cur = cur->next;
     }
-    arg_cur->next = new_eof(tok);
+    arg_cur->next = new_eof(call);
     return arg_head.next;
   };
 
   for (std::size_t i = 0; i < macro.params.size(); ++i) {
     if (i > 0) {
-      if (cur && cur->is_punct(Punct::Comma)) cur = cur->next;
-      else _ctx.report(tok->location, Severity::Error, fmt::format("too few arguments to macro '{}'", macro.name));
+      if (cur->is_punct(Punct::Comma)) cur = cur->next;
+      else _ctx.report(call->location, Severity::Error, fmt::format("too few arguments to macro '{}'", macro.name));
     }
-    args.push_back({macro.params[i], read_one_arg(false), false});
+    args.push_back({macro.params[i], read_one_arg(false)});
   }
 
   if (macro.is_variadic) {
-    Token *va_toks = new_eof(tok);
-    if (cur && !cur->is_punct(Punct::RParen)) {
+    Token *va_toks = new_eof(call);
+    if (cur->next != stop) {
       if (!macro.params.empty() && cur->is_punct(Punct::Comma)) cur = cur->next;
       va_toks = read_one_arg(true);
     }
-    args.push_back({macro.va_args_name, va_toks, true});
+    args.push_back({macro.va_args_name, va_toks, nullptr, true});
   }
 
-  if (cur && cur->is_punct(Punct::RParen)) cur = cur->next;
-  else _ctx.report(tok->location, Severity::Error, fmt::format("unterminated invocation of macro '{}'", macro.name));
+  if (cur->next != stop)
+    _ctx.report(call->location, Severity::Error, fmt::format("too many arguments to macro '{}'", macro.name));
+  return args;
+}
 
-  Token *substituted = subst_macro(macro, args, tok);
-  _active_macros.insert(macro.name);
-  for (Token *t = substituted; t && t->category != TokenCategory::Eof; t = t->next) {
-    if (t->category == TokenCategory::Ident && _active_macros.contains(std::string(t->text))) t->set_dont_expand();
-    t->origin = tok->origin ? tok->origin : tok;
-  }
-  Token *expanded = preprocess_tokens(substituted);
-  _active_macros.erase(macro.name);
+Token *Preprocessor::expand_arg(MacroArg &arg) {
+  if (!arg.expanded) arg.expanded = expand_tokens(clone_list(arg.tokens));
+  return arg.expanded;
+}
 
-  if (expanded && expanded->category != TokenCategory::Eof) {
-    expanded->set_flag(lex::token_flag::AtBol, tok->at_bol());
-    expanded->set_flag(lex::token_flag::HasSpace, tok->has_space());
-    rest = append_lists(expanded, cur);
-  } else {
-    rest = cur;
+// Links an expansion of call before stop. Returns its first token, or stop if the expansion is empty.
+Token *Preprocessor::insert_expansion(Token *body, Token *stop, Token *call) {
+  if (!body || body->category == TokenCategory::Eof) {
+    if (call->has_space()) stop->set_flag(lex::token_flag::HasSpace);
+    // A # after an empty expansion did not start its line, so it must not start a directive.
+    if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::token_flag::AtBol);
+    return stop;
   }
-  return true;
+  Token *site = call->origin ? call->origin : call;
+  Token *last = body;
+  for (Token *t = body; t && t->category != TokenCategory::Eof; t = t->next) {
+    t->origin = site;
+    t->display_line = site->display_line;
+    t->display_file = site->display_file;
+    last = t;
+  }
+  body->set_flag(lex::token_flag::AtBol, call->at_bol());
+  body->set_flag(lex::token_flag::HasSpace, call->has_space());
+  last->next = stop;
+  return body;
 }
 
 std::optional<std::string> Preprocessor::read_include_header(Token *&rest, Token *tok, bool &is_angled) {
@@ -1005,7 +1058,7 @@ std::optional<std::string> Preprocessor::read_include_header(Token *&rest, Token
   }
   // Computed #include: macro-expand the line and retry.
   Token *line = copy_line(rest, tok);
-  Token *expanded = preprocess_tokens(line);
+  Token *expanded = expand_tokens(line);
   Token *unused = nullptr;
   return read_include_header(unused, expanded, is_angled);
 }
@@ -1032,7 +1085,7 @@ Token *Preprocessor::include_file(Token *directive_tok, std::string_view path) {
 
   ++_include_depth;
   auto raw = _lexer.tokenize(id);
-  Token *included = preprocess_tokens(raw.head, /*apply_line_map=*/true);
+  Token *included = preprocess_tokens(raw.head);
   --_include_depth;
 
   _line_delta = saved_delta;
@@ -1041,7 +1094,7 @@ Token *Preprocessor::include_file(Token *directive_tok, std::string_view path) {
 }
 
 void Preprocessor::handle_line_directive(Token *&rest, Token *tok) {
-  Token *line = preprocess_tokens(copy_line(rest, tok));
+  Token *line = expand_tokens(copy_line(rest, tok));
   if (!line || line->category != TokenCategory::PPNum) {
     _ctx.report(tok->location, Severity::Error, "expected line number in #line directive");
     return;
@@ -1060,185 +1113,198 @@ void Preprocessor::handle_line_directive(Token *&rest, Token *tok) {
   }
 }
 
-Token *Preprocessor::preprocess_tokens(Token *tok, bool apply_line_map) {
+Token *Preprocessor::preprocess_tokens(Token *tok) {
   Token head{};
   Token *cur = &head;
-
-  while (tok && tok->category != TokenCategory::Eof) {
-    if (apply_line_map && !tok->origin) {
+  for (; tok && tok->category != TokenCategory::Eof; pop_locks(tok)) {
+    if (!tok->origin) {
       if (_line_delta != 0) tok->display_line += _line_delta;
       if (_display_file_override) tok->display_file = _display_file_override;
     }
-
-    if (!is_hash(tok)) {
-      if (expand_macro(tok, tok)) continue;
-      cur = cur->next = tok;
-      tok = tok->next;
+    if (expand_macro(tok, tok)) continue;
+    // A # inside an expansion is an ordinary token.
+    if (is_hash(tok) && _locks.empty()) {
+      tok = run_directive(tok, cur);
       continue;
     }
-
-    Token *hash_tok = tok;
+    cur = cur->next = tok;
     tok = tok->next;
+  }
+  cur->next = tok ? tok : new_eof(nullptr);
+  return head.next;
+}
 
-    // Null directive (# alone on a line).
-    if (!tok || tok->at_bol() || tok->category == TokenCategory::Eof) continue;
+Token *Preprocessor::expand_tokens(Token *tok) {
+  Token head{};
+  Token *cur = &head;
+  for (; tok && tok->category != TokenCategory::Eof; pop_locks(tok)) {
+    if (expand_macro(tok, tok)) continue;
+    cur = cur->next = tok;
+    tok = tok->next;
+  }
+  cur->next = tok ? tok : new_eof(nullptr);
+  return head.next;
+}
 
-    if (is_ident(tok, "include") || is_ident(tok, "include_next")) {
-      const bool is_next = (tok->text == "include_next");
-      bool is_angled = false;
-      Token *after_hdr = nullptr;
-      auto hdr = read_include_header(after_hdr, tok->next, is_angled);
-      tok = skip_line(after_hdr);
-      if (!hdr) {
-        _ctx.report(hash_tok->location, Severity::Error, "expected filename in #include");
-        continue;
-      }
-      const auto includer = hash_tok->location.file ? _ctx.sources().name(hash_tok->location.file) : std::string_view{};
-      std::span<const std::string> quote_dirs = _ctx.options().quote_include_dirs;
-      std::span<const std::string> sys_dirs = _ctx.options().system_include_dirs;
-      if (is_next) {
-        // For #include_next, skip system directories up to and including the directory of the current file.
-        for (std::size_t i = 0; i < sys_dirs.size(); ++i) {
-          if (includer.starts_with(VirtualFS::normalize_path(sys_dirs[i]))) {
-            sys_dirs = sys_dirs.subspan(i + 1);
-            quote_dirs = {};
-            is_angled = true;
-            break;
-          }
+// Runs the directive starting at hash_tok and returns the token after it. Appends included tokens to out.
+Token *Preprocessor::run_directive(Token *hash_tok, Token *&out) {
+  Token *tok = hash_tok->next;
+
+  // Null directive (# alone on a line).
+  if (!tok || tok->at_bol() || tok->category == TokenCategory::Eof) return tok;
+
+  if (is_ident(tok, "include") || is_ident(tok, "include_next")) {
+    const bool is_next = (tok->text == "include_next");
+    bool is_angled = false;
+    Token *after_hdr = nullptr;
+    auto hdr = read_include_header(after_hdr, tok->next, is_angled);
+    tok = skip_line(after_hdr);
+    if (!hdr) {
+      _ctx.report(hash_tok->location, Severity::Error, "expected filename in #include");
+      return tok;
+    }
+    const auto includer = hash_tok->location.file ? _ctx.sources().name(hash_tok->location.file) : std::string_view{};
+    std::span<const std::string> quote_dirs = _ctx.options().quote_include_dirs;
+    std::span<const std::string> sys_dirs = _ctx.options().system_include_dirs;
+    if (is_next) {
+      // For #include_next, skip system directories up to and including the directory of the current file.
+      for (std::size_t i = 0; i < sys_dirs.size(); ++i) {
+        if (includer.starts_with(VirtualFS::normalize_path(sys_dirs[i]))) {
+          sys_dirs = sys_dirs.subspan(i + 1);
+          quote_dirs = {};
+          is_angled = true;
+          break;
         }
       }
-      auto resolved = _ctx.vfs().resolve_include(*hdr, includer, quote_dirs, sys_dirs, is_angled);
-      if (!resolved) {
-        _ctx.report(hash_tok->location, Severity::Error, fmt::format("header '{}' not found", *hdr));
-        continue;
-      }
-      Token *included = include_file(hash_tok, *resolved);
-      for (Token *t = included; t && t->category != TokenCategory::Eof; t = t->next) cur = cur->next = t;
-      continue;
     }
-
-    if (is_ident(tok, "define")) {
-      read_macro_definition(tok, tok->next);
-      continue;
+    auto resolved = _ctx.vfs().resolve_include(*hdr, includer, quote_dirs, sys_dirs, is_angled);
+    if (!resolved) {
+      _ctx.report(hash_tok->location, Severity::Error, fmt::format("header '{}' not found", *hdr));
+      return tok;
     }
+    Token *included = include_file(hash_tok, *resolved);
+    for (Token *t = included; t && t->category != TokenCategory::Eof; t = t->next) out = out->next = t;
+    return tok;
+  }
 
-    if (is_ident(tok, "undef")) {
+  if (is_ident(tok, "define")) {
+    read_macro_definition(tok, tok->next);
+    return tok;
+  }
+
+  if (is_ident(tok, "undef")) {
+    tok = tok->next;
+    if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
+      undef(tok->text);
+      tok = skip_line(tok->next);
+    } else {
+      _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #undef");
+      tok = skip_line(tok);
+    }
+    return tok;
+  }
+
+  if (is_ident(tok, "if")) {
+    const bool val = eval_const_expr(tok, tok->next);
+    _cond_stack.push_back({CondState::Kind::Then, val, val});
+    if (!val) tok = skip_cond_incl(tok);
+    return tok;
+  }
+
+  if (is_ident(tok, "ifdef") || is_ident(tok, "ifndef")) {
+    const bool negated = (tok->text == "ifndef");
+    tok = tok->next;
+    bool val = false;
+    if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
+      val = is_defined(tok->text);
+      tok = skip_line(tok->next);
+    } else {
+      _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #ifdef/#ifndef");
+      tok = skip_line(tok);
+    }
+    if (negated) val = !val;
+    _cond_stack.push_back({CondState::Kind::Then, val, val});
+    if (!val) tok = skip_cond_incl(tok);
+    return tok;
+  }
+
+  if (is_ident(tok, "elif") || is_ident(tok, "elifdef") || is_ident(tok, "elifndef")) {
+    if (_cond_stack.empty() || _cond_stack.back().kind == CondState::Kind::Else) {
+      _ctx.report(hash_tok->location, Severity::Error, "stray #elif directive");
+      tok = skip_line(tok->next);
+      return tok;
+    }
+    auto &top = _cond_stack.back();
+    top.kind = CondState::Kind::Elif;
+    if (top.seen_true) {
+      top.included = false;
+      tok = skip_cond_incl(skip_line(tok->next));
+      return tok;
+    }
+    bool val = false;
+    if (tok->text == "elif") {
+      val = eval_const_expr(tok, tok->next);
+    } else {
+      const bool negated = (tok->text == "elifndef");
       tok = tok->next;
-      if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
-        undef(tok->text);
-        tok = skip_line(tok->next);
-      } else {
-        _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #undef");
-        tok = skip_line(tok);
-      }
-      continue;
-    }
-
-    if (is_ident(tok, "if")) {
-      const bool val = eval_const_expr(tok, tok->next);
-      _cond_stack.push_back({CondState::Kind::Then, val, val});
-      if (!val) tok = skip_cond_incl(tok);
-      continue;
-    }
-
-    if (is_ident(tok, "ifdef") || is_ident(tok, "ifndef")) {
-      const bool negated = (tok->text == "ifndef");
-      tok = tok->next;
-      bool val = false;
       if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
         val = is_defined(tok->text);
         tok = skip_line(tok->next);
       } else {
-        _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #ifdef/#ifndef");
+        _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #elifdef/#elifndef");
         tok = skip_line(tok);
       }
       if (negated) val = !val;
-      _cond_stack.push_back({CondState::Kind::Then, val, val});
-      if (!val) tok = skip_cond_incl(tok);
-      continue;
     }
-
-    if (is_ident(tok, "elif") || is_ident(tok, "elifdef") || is_ident(tok, "elifndef")) {
-      if (_cond_stack.empty() || _cond_stack.back().kind == CondState::Kind::Else) {
-        _ctx.report(hash_tok->location, Severity::Error, "stray #elif directive");
-        tok = skip_line(tok->next);
-        continue;
-      }
-      auto &top = _cond_stack.back();
-      top.kind = CondState::Kind::Elif;
-      if (top.seen_true) {
-        top.included = false;
-        tok = skip_cond_incl(skip_line(tok->next));
-        continue;
-      }
-      bool val = false;
-      if (tok->text == "elif") {
-        val = eval_const_expr(tok, tok->next);
-      } else {
-        const bool negated = (tok->text == "elifndef");
-        tok = tok->next;
-        if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
-          val = is_defined(tok->text);
-          tok = skip_line(tok->next);
-        } else {
-          _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #elifdef/#elifndef");
-          tok = skip_line(tok);
-        }
-        if (negated) val = !val;
-      }
-      top.included = val;
-      top.seen_true = val;
-      if (!val) tok = skip_cond_incl(tok);
-      continue;
-    }
-
-    if (is_ident(tok, "else")) {
-      if (_cond_stack.empty() || _cond_stack.back().kind == CondState::Kind::Else) {
-        _ctx.report(hash_tok->location, Severity::Error, "stray #else directive");
-        tok = skip_line(tok->next);
-        continue;
-      }
-      auto &top = _cond_stack.back();
-      top.kind = CondState::Kind::Else;
-      top.included = !top.seen_true;
-      tok = skip_line(tok->next);
-      if (!top.included) tok = skip_cond_incl(tok);
-      continue;
-    }
-
-    if (is_ident(tok, "endif")) {
-      if (_cond_stack.empty()) _ctx.report(hash_tok->location, Severity::Error, "stray #endif directive");
-      else _cond_stack.pop_back();
-      tok = skip_line(tok->next);
-      continue;
-    }
-
-    if (is_ident(tok, "line")) {
-      handle_line_directive(tok, tok->next);
-      continue;
-    }
-
-    if (is_ident(tok, "error") || is_ident(tok, "warning")) {
-      const Severity sev = (tok->text == "error") ? Severity::Error : Severity::Warning;
-      Token *msg_toks = copy_line(tok, tok->next);
-      _ctx.report(hash_tok->location, sev, join_tokens(msg_toks));
-      continue;
-    }
-
-    if (is_ident(tok, "pragma")) {
-      if (is_ident(tok->next, "once") && hash_tok->location.file) {
-        _pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
-      }
-      tok = skip_line(tok->next);
-      continue;
-    }
-
-    _ctx.report(hash_tok->location, Severity::Error, fmt::format("invalid preprocessing directive '#{}'", tok->text));
-    tok = skip_line(tok->next);
+    top.included = val;
+    top.seen_true = val;
+    if (!val) tok = skip_cond_incl(tok);
+    return tok;
   }
 
-  cur->next = tok ? tok : new_eof(nullptr);
-  return head.next;
+  if (is_ident(tok, "else")) {
+    if (_cond_stack.empty() || _cond_stack.back().kind == CondState::Kind::Else) {
+      _ctx.report(hash_tok->location, Severity::Error, "stray #else directive");
+      tok = skip_line(tok->next);
+      return tok;
+    }
+    auto &top = _cond_stack.back();
+    top.kind = CondState::Kind::Else;
+    top.included = !top.seen_true;
+    tok = skip_line(tok->next);
+    if (!top.included) tok = skip_cond_incl(tok);
+    return tok;
+  }
+
+  if (is_ident(tok, "endif")) {
+    if (_cond_stack.empty()) _ctx.report(hash_tok->location, Severity::Error, "stray #endif directive");
+    else _cond_stack.pop_back();
+    tok = skip_line(tok->next);
+    return tok;
+  }
+
+  if (is_ident(tok, "line")) {
+    handle_line_directive(tok, tok->next);
+    return tok;
+  }
+
+  if (is_ident(tok, "error") || is_ident(tok, "warning")) {
+    const Severity sev = (tok->text == "error") ? Severity::Error : Severity::Warning;
+    Token *msg_toks = copy_line(tok, tok->next);
+    _ctx.report(hash_tok->location, sev, join_tokens(msg_toks));
+    return tok;
+  }
+
+  if (is_ident(tok, "pragma")) {
+    if (is_ident(tok->next, "once") && hash_tok->location.file) {
+      _pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
+    }
+    tok = skip_line(tok->next);
+    return tok;
+  }
+
+  _ctx.report(hash_tok->location, Severity::Error, fmt::format("invalid preprocessing directive '#{}'", tok->text));
+  return skip_line(tok->next);
 }
 
 void report_invalid_tokens(const Token *head, CompileContext &ctx) {
