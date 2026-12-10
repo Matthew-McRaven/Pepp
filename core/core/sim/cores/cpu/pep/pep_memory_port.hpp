@@ -24,7 +24,7 @@
 
 namespace pep::uarch {
 // Outcome of one microcode cycle. Values after Ok stop the CPU.
-enum class CycleStatus { Ok, Halted, ChangedAddress, ChangedData, MemoryTooSoon };
+enum class CycleStatus { Ok, ChangedAddress, ChangedData, MemoryTooSoon };
 
 // The memory interface for the datapath to the data bus. MAR, the MDRs, and the memory cycle are stored in the hidden
 // bank.

@@ -24,6 +24,7 @@
 #include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/sim/clocktree.hpp"
+#include "core/sim/memory/io/state.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
 
@@ -39,8 +40,13 @@ auto make_system(PepMicroCPU::ISA isa, u8 data_bus_bytes) {
       PepMicroCPU::Configuration{{.basename = "cpu", .compatible = PepMicroCPU::compatible}, isa, data_bus_bytes,
                                  "/memory", "/clk"},
       sys.get());
+  sys->make_device<StateRegister>(StateRegister::Configuration{
+      {.basename = "pwrOff", .compatible = StateRegister::compatible}, 0, AddressSpan(0, 0)});
+  using E = pepp::ClockEnable;
   sys->make_device<pepp::IdealClock>(
-      pepp::IdealClock::Configuration{{.basename = "clk", .compatible = pepp::IdealClock::compatible}, 1000});
+      pepp::IdealClock::Configuration{{.basename = "clk", .compatible = pepp::IdealClock::compatible},
+                                      1000,
+                                      E::Configuration{.source = "/pwrOff", .mode = E::DisableOnWrite{}}});
   sys->initialize();
   cpu->reset();
   return std::make_tuple(std::move(sys), mem, cpu);
@@ -54,10 +60,11 @@ void load(PepMicroCPU &cpu, const std::string &source) {
   cpu.set_control_store(pep::ucode::microcode(program));
 }
 
-// Runs source until the CPU stops, returning the final status.
-CycleStatus run(PepMicroCPU &cpu, const std::string &source) {
+// Runs source until the CPU fails or powers off, returning the final status. Ok means the CPU powered off.
+CycleStatus run(System &sys, PepMicroCPU &cpu, const std::string &source) {
   load(cpu, source);
-  for (int guard = 0; cpu.status() == CycleStatus::Ok && guard < 1000; guard++) cpu.clock_tick(PulseIndex{0}, 0);
+  for (int guard = 0; cpu.status() == CycleStatus::Ok && std::get<0>(sys.tick()) != Device::ID{}; guard++)
+    REQUIRE(guard < 1000);
   return cpu.status();
 }
 
@@ -93,13 +100,13 @@ TEST_CASE("Pep microcode CPU runs ALU operations", "[scope:core][scope:core.sim]
   SECTION("ALU addition sets status and the C register") {
     const auto source =
         std::format("A={}, B={}, AMux=1, ALU=1, CMux=1, C={}; NCk, LoadCk", m4, m1, a);
-    CHECK(run(*cpu, source) == CycleStatus::Halted);
+    CHECK(run(*sys, *cpu, source) == CycleStatus::Ok);
     CHECK(read_byte(*cpu->registers(), a) == (initial_byte(isa, m4) + initial_byte(isa, m1)));
     CHECK((read_byte(*cpu->csrs(), 0) & n_mask) == n_mask);
   }
   SECTION("LoadCk does not overwrite constant registers") {
     const auto source = std::format("A={}, AMux=1, ALU=0, CMux=1, C={}; LoadCk", a, m4);
-    CHECK(run(*cpu, source) == CycleStatus::Halted);
+    CHECK(run(*sys, *cpu, source) == CycleStatus::Ok);
     CHECK(read_byte(*cpu->registers(), m4) == initial_byte(isa, m4));
   }
   SECTION("CMux=0 puts the pre-edge NZVC on the C bus") {
@@ -110,7 +117,8 @@ TEST_CASE("Pep microcode CPU runs ALU operations", "[scope:core][scope:core.sim]
     cpu->clock_tick(PulseIndex{0}, 0);
     CHECK(read_byte(*cpu->registers(), a + 1) == (n_mask | c_mask));
     CHECK(read_byte(*cpu->csrs(), 0) == (status & ~n_mask));
-    CHECK(cpu->status() == CycleStatus::Halted);
+    CHECK(cpu->status() == CycleStatus::Ok);
+    CHECK(dynamic_cast<StateRegister *>(sys->find_absolute("/pwrOff"))->changed());
   }
 }
 
@@ -135,7 +143,7 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
                             "EOMux=1, AMux=0, ALU=0, CMux=1, C={}; LoadCk",
                             a, a + 1);
     else source += std::format("AMux=0, ALU=0, CMux=1, C={}; LoadCk", a);
-    CHECK(run(*cpu, source) == CycleStatus::Halted);
+    CHECK(run(*sys, *cpu, source) == CycleStatus::Ok);
     if (wide) CHECK(read_byte(*cpu->registers(), a) == 0x67);
     CHECK(read_byte(*cpu->registers(), a + (wide ? 1 : 0)) == 0x17);
     // After the last line, MAR holds the address, no transaction is in progress, and the micro-PC is past the store.
@@ -154,21 +162,21 @@ TEST_CASE("Pep microcode CPU accesses memory", "[scope:core][scope:core.sim][kin
                             "MemWrite, A={}, AMux=1, ALU=0, CMux=1, MDREMux=1; MDRECk\nMemWrite\nMemWrite",
                             low, high);
     else source += std::format("MemWrite, A={}, AMux=1, ALU=0, CMux=1, MDRMux=1; MDRCk\nMemWrite\nMemWrite", high);
-    CHECK(run(*cpu, source) == CycleStatus::Halted);
+    CHECK(run(*sys, *cpu, source) == CycleStatus::Ok);
     CHECK(mem->read<u8, false>(address, rw).second == (wide ? (address & 0xFF) : (address >> 8)));
     if (wide) CHECK(mem->read<u8, false>(address - 1, rw).second == (address >> 8));
   }
   SECTION("Write cut short by the end of the control store does not reach memory") {
     const auto mdr = wide ? "MDREMux=1; MDRECk" : "MDRMux=1; MDRCk";
     const auto source = mar + std::format("MemWrite, A={}, AMux=1, ALU=0, CMux=1, {}\nMemWrite\nA=5", high, mdr);
-    CHECK(run(*cpu, source) == CycleStatus::Halted);
+    CHECK(run(*sys, *cpu, source) == CycleStatus::Ok);
     CHECK(mem->read<u8, false>(address, rw).second == 0);
     CHECK(mem->read<u8, false>(address - 1, rw).second == 0);
   }
   SECTION("Errors stop the CPU") {
-    CHECK(run(*cpu, mar + "MemRead; MARCk\nMemRead") == CycleStatus::ChangedAddress);
+    CHECK(run(*sys, *cpu, mar + "MemRead; MARCk\nMemRead") == CycleStatus::ChangedAddress);
     const char *early = wide ? "MemRead, MDREMux=0; MDRECk\nMemRead" : "MemRead, MDRMux=0; MDRCk\nMemRead";
-    CHECK(run(*cpu, early) == CycleStatus::MemoryTooSoon);
+    CHECK(run(*sys, *cpu, early) == CycleStatus::MemoryTooSoon);
   }
 }
 
@@ -189,7 +197,7 @@ TEST_CASE("Pep microcode CPU exposes its banks to the debugger",
   const auto source = std::format("A={}, B={}{}; MARCk\nA={}, B={}, AMux=1, ALU=1, CMux=1, C={}; NCk, LoadCk",
                                   m4, m4 + 1, bytes == 2 ? ", MARMux=1" : "", m4, m1,
                                   a);
-  CHECK(run(*cpu, source) == CycleStatus::Halted);
+  CHECK(run(*sys, *cpu, source) == CycleStatus::Ok);
   CHECK(scan->read<u16>(ref("M4")) == initial_word(isa, m4));
   CHECK((scan->read<u16>(ref("A")) >> 8) == ((initial_byte(isa, m4) + initial_byte(isa, m1)) & 0xFF));
   CHECK(scan->read<u8>(ref("N")) == 1);

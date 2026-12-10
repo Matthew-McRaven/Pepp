@@ -128,6 +128,11 @@ void PepMicroCPU::initialize(System *sys) {
   auto *clk = clk_dev->capability<ClockSource>();
   if (!clk) throw std::runtime_error("PepMicroCPU: device " + _config.clock + " is not a clock source");
   set_clock_source(clk);
+  // Must find exactly one pwrOff, so that halting writes the register watched by the clock.
+  const auto pwroff = sys->find_all("pwrOff");
+  if (pwroff.size() != 1) throw std::logic_error("PepMicroCPU: halting needs exactly one pwrOff device");
+  _pwroff = pwroff.front()->capability<Target>();
+  if (!_pwroff) throw std::logic_error("PepMicroCPU: pwrOff is not a memory target");
 
   auto *scan = sys->register_scan();
   for (auto *bank : {&_regs, &_csrs, &_hidden}) {
@@ -194,44 +199,43 @@ void PepMicroCPU::write_packed_csr(u8 value) { (void)_csrs.dense->write(0, {&val
 
 void PepMicroCPU::clock_tick(PulseIndex, u64) {
   if (_status != CycleStatus::Ok) return;
-  const auto *word = _control->current(*_hidden.dense);
-  if (!word) {
-    _status = CycleStatus::Halted;
-    return;
-  }
   // Create a single record for the entire cycle
   trace::Recorder::Instruction record(_trace, _may_trace);
   // TODO: when function signature changes, use that tick offset instead of this placeholder.
   record.tick(1);
+  if (const auto *word = _control->current(*_hidden.dense)) execute(*word);
+  // Running past the end of the control store powers off the CPU, as STOP does.
+  if (_status == CycleStatus::Ok && !_control->current(*_hidden.dense)) (void)_pwroff->write<u8>(0, 1, _op_data);
+  record.commit();
+}
 
+void PepMicroCPU::execute(const ControlWord &word) {
   // Every input below is read before any state changes.
-  const u8 a = read_register(word->get(Signal::A)), b = read_register(word->get(Signal::B));
+  const u8 a = read_register(word.get(Signal::A)), b = read_register(word.get(Signal::B));
   const u8 csr = read_packed_csr();
-  const bool carry_in = csr & csr_mask(word->get(Signal::CSMux) == 0 ? StatusPosition::C : StatusPosition::S);
-  const u8 a_in = word->get(Signal::AMux) == 1 ? a : _port->amux_input(*word, *_hidden.dense);
-  const auto alu = evaluate_alu(static_cast<AluFunction>(word->get(Signal::ALU)), a_in, b, carry_in);
+  const bool carry_in = csr & csr_mask(word.get(Signal::CSMux) == 0 ? StatusPosition::C : StatusPosition::S);
+  const u8 a_in = word.get(Signal::AMux) == 1 ? a : _port->amux_input(word, *_hidden.dense);
+  const auto alu = evaluate_alu(static_cast<AluFunction>(word.get(Signal::ALU)), a_in, b, carry_in);
 
-  const u8 c_bus = word->get(Signal::CMux) == 0 ? csr & nzvc_mask : alu.value;
+  const u8 c_bus = word.get(Signal::CMux) == 0 ? csr & nzvc_mask : alu.value;
 
-  _status = _port->clock(*word, a, b, c_bus, *_hidden.dense, *_target);
+  _status = _port->clock(word, a, b, c_bus, *_hidden.dense, *_target);
 
   u8 next_csr = csr;
-  if (word->get(Signal::NCk)) next_csr = set_csr(next_csr, StatusPosition::N, alu.n);
-  if (word->get(Signal::ZCk)) {
+  if (word.get(Signal::NCk)) next_csr = set_csr(next_csr, StatusPosition::N, alu.n);
+  if (word.get(Signal::ZCk)) {
     const bool old_z = csr & csr_mask(StatusPosition::Z);
-    next_csr = set_csr(next_csr, StatusPosition::Z, alu.z && (word->get(Signal::AndZ) == 0 || old_z));
+    next_csr = set_csr(next_csr, StatusPosition::Z, alu.z && (word.get(Signal::AndZ) == 0 || old_z));
   }
-  if (word->get(Signal::VCk)) next_csr = set_csr(next_csr, StatusPosition::V, alu.v);
-  if (word->get(Signal::CCk)) next_csr = set_csr(next_csr, StatusPosition::C, alu.c);
-  if (word->get(Signal::SCk)) next_csr = set_csr(next_csr, StatusPosition::S, alu.c);
+  if (word.get(Signal::VCk)) next_csr = set_csr(next_csr, StatusPosition::V, alu.v);
+  if (word.get(Signal::CCk)) next_csr = set_csr(next_csr, StatusPosition::C, alu.c);
+  if (word.get(Signal::SCk)) next_csr = set_csr(next_csr, StatusPosition::S, alu.c);
   if (next_csr != csr) write_packed_csr(next_csr);
 
-  if (const u8 dest = word->get(Signal::C); word->get(Signal::LoadCk) && dest < first_constant_offset)
+  if (const u8 dest = word.get(Signal::C); word.get(Signal::LoadCk) && dest < first_constant_offset)
     (void)_regs.dense->write(dest, {&c_bus, 1}, _op_data);
 
   _control->advance(*_hidden.dense);
-  if (_status == CycleStatus::Ok && !_control->current(*_hidden.dense)) _status = CycleStatus::Halted;
-  record.commit();
 }
 
 void PepMicroCPU::set_clock_source(const ClockSource *src) { _clk = src; }

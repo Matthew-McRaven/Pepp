@@ -98,6 +98,8 @@ private:
   u8 read_register(u8 offset) const;
   u8 read_packed_csr() const;
   void write_packed_csr(u8 value);
+  // Runs one microinstruction and advances the control section.
+  void execute(const pep::uarch::ControlWord &word);
 
   Configuration _config;
   const pep::uarch::Description *_desc = nullptr;
@@ -113,6 +115,8 @@ private:
   };
   Bank _regs, _csrs, _hidden;
   Target *_target = nullptr;
+  // Written to halt the CPU. Resolved during initialize().
+  Target *_pwroff = nullptr;
   const ClockSource *_clk = nullptr;
   // Mirror of the buffer's traced bit, pushed by TraceBuffer::trace.
   bool _may_trace = true;
