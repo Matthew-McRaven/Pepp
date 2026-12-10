@@ -25,6 +25,7 @@
 #include "core/sim/api/memory.hpp"
 #include "core/sim/api/trace.hpp"
 #include "core/sim/cores/cpu/pep/pep_control.hpp"
+#include "core/sim/cores/cpu/pep/pep_cpu_config.hpp"
 #include "core/sim/cores/cpu/pep/pep_memory_port.hpp"
 #include "core/sim/cores/cpu/pep/pep_register_rows.hpp"
 #include "core/sim/debugger/trace_recorder.hpp"
@@ -36,14 +37,9 @@ public:
   static const inline std::string compatible = "cpu,pep,uarch";
   using ISA = pep::ISA;
 
-  struct Configuration : public Device::Configuration {
-    ISA isa = ISA::Pep10;
+  struct Configuration : public PepCPUConfiguration {
     // Width of the data bus in bytes. Must be 1 or 2.
     u8 data_bus_bytes = 1;
-    // Name of device to use as the target for memory access. Resolved to Target* during initialize().
-    std::string target;
-    // Name of the clock driving this CPU. Resolved to ClockSource* during initialize().
-    std::string clock;
   };
   PepMicroCPU(Configuration cfg, System *sys);
   ~PepMicroCPU() = default;
@@ -115,7 +111,6 @@ private:
   };
   Bank _regs, _csrs, _hidden;
   Target *_target = nullptr;
-  // Written to halt the CPU. Resolved during initialize().
   Target *_pwroff = nullptr;
   const ClockSource *_clk = nullptr;
   // Mirror of the buffer's traced bit, pushed by TraceBuffer::trace.

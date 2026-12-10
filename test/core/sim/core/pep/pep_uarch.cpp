@@ -37,8 +37,8 @@ auto make_system(PepMicroCPU::ISA isa, u8 data_bus_bytes) {
   auto *mem = sys->make_device<Dense>(
       Dense::Configuration{{.basename = "memory", .compatible = Dense::compatible}, 0x00, AddressSpan(0x0000, 0xFFFF)});
   auto *cpu = sys->make_device<PepMicroCPU>(
-      PepMicroCPU::Configuration{{.basename = "cpu", .compatible = PepMicroCPU::compatible}, isa, data_bus_bytes,
-                                 "/memory", "/clk"},
+      PepMicroCPU::Configuration{
+          {{.basename = "cpu", .compatible = PepMicroCPU::compatible}, isa, "/memory", "/clk"}, data_bus_bytes},
       sys.get());
   sys->make_device<StateRegister>(StateRegister::Configuration{
       {.basename = "pwrOff", .compatible = StateRegister::compatible}, 0, AddressSpan(0, 0)});

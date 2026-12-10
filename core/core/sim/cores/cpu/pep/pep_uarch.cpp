@@ -50,18 +50,9 @@ Dense *make_bank(System *sys, Device::ID parent, const char *basename, u8 size) 
 Device *create_pepucode(const nlohmann::json &self, System *sys, Device *par) {
   PepMicroCPU::Configuration cfg;
   try {
-    parse_standard_fields(self, cfg);
-    if (cfg.basename.empty()) throw ParsingError("PepMicroCPU must have a basename");
-    if (!self.contains("target") || self["target"].is_null()) throw ParsingError("PepMicroCPU must have a target");
-    cfg.target = self["target"].get<std::string>();
-    if (!self.contains("clock") || self["clock"].is_null()) throw ParsingError("PepMicroCPU must have a clock");
-    cfg.clock = self["clock"].get<std::string>();
-    if (self.contains("isa") && !self["isa"].is_null()) {
-      auto isa_str = self["isa"].get<std::string>();
-      auto isa_opt = pep::isa_from_string(isa_str);
-      if (!isa_opt || *isa_opt == PepMicroCPU::ISA::Pep8) throw ParsingError("PepMicroCPU: unsupported ISA " + isa_str);
-      cfg.isa = *isa_opt;
-    }
+    parse_pep_cpu_fields(self, cfg, "PepMicroCPU");
+    if (cfg.isa == PepMicroCPU::ISA::Pep8)
+      throw ParsingError("PepMicroCPU: unsupported ISA " + std::string(pep::to_string(cfg.isa)));
     if (self.contains("data_bus_bytes") && !self["data_bus_bytes"].is_null()) {
       const auto bytes = as_u8(self["data_bus_bytes"]);
       if (bytes != 1 && bytes != 2) throw ParsingError("PepMicroCPU: data_bus_bytes must be 1 or 2");
@@ -74,22 +65,14 @@ Device *create_pepucode(const nlohmann::json &self, System *sys, Device *par) {
 }
 
 void prefill_pepucode(nlohmann::json &obj) {
-  obj["compatible"] = PepMicroCPU::compatible;
-  obj["basename"];
-  obj["target"];
-  obj["clock"];
-  obj["isa"] = std::string(pep::to_string(PepMicroCPU::ISA::Pep10));
+  prefill_pep_cpu_fields(obj, PepMicroCPU::compatible);
   obj["data_bus_bytes"] = 1;
 }
 
 void serialize_pepucode(nlohmann::json &obj, const System *sys, const Device *self) {
   auto casted = dynamic_cast<const PepMicroCPU *>(self);
   if (!casted) throw std::logic_error("serialize_pepucode called on non-PepMicroCPU device");
-  obj["compatible"] = PepMicroCPU::compatible;
-  obj["basename"] = casted->config().basename;
-  obj["target"] = casted->casted_config().target;
-  obj["clock"] = casted->casted_config().clock;
-  obj["isa"] = std::string(pep::to_string(casted->casted_config().isa));
+  serialize_pep_cpu_fields(obj, casted->casted_config(), PepMicroCPU::compatible);
   obj["data_bus_bytes"] = casted->casted_config().data_bus_bytes;
 }
 } // namespace
@@ -119,20 +102,9 @@ PepMicroCPU::PepMicroCPU(Configuration cfg, System *sys) : _config(std::move(cfg
 }
 
 void PepMicroCPU::initialize(System *sys) {
-  auto dev = sys->find_relative(_config.target, _config.fullname);
-  if (!dev) throw std::runtime_error("PepMicroCPU: could not find target device " + _config.target);
-  _target = dev->capability<Target>();
-  if (!_target) throw std::runtime_error("PepMicroCPU: device " + _config.target + " is not a memory target");
-  auto clk_dev = sys->find_relative(_config.clock, _config.fullname);
-  if (!clk_dev) throw std::runtime_error("PepMicroCPU: could not find clock device " + _config.clock);
-  auto *clk = clk_dev->capability<ClockSource>();
-  if (!clk) throw std::runtime_error("PepMicroCPU: device " + _config.clock + " is not a clock source");
-  set_clock_source(clk);
-  // Must find exactly one pwrOff, so that halting writes the register watched by the clock.
-  const auto pwroff = sys->find_all("pwrOff");
-  if (pwroff.size() != 1) throw std::logic_error("PepMicroCPU: halting needs exactly one pwrOff device");
-  _pwroff = pwroff.front()->capability<Target>();
-  if (!_pwroff) throw std::logic_error("PepMicroCPU: pwrOff is not a memory target");
+  _target = resolve_target(sys, _config, "PepMicroCPU");
+  set_clock_source(resolve_clock(sys, _config, "PepMicroCPU"));
+  _pwroff = find_pwroff(sys, "PepMicroCPU");
 
   auto *scan = sys->register_scan();
   for (auto *bank : {&_regs, &_csrs, &_hidden}) {
