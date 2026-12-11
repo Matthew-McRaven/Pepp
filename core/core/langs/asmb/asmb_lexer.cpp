@@ -29,13 +29,15 @@ std::size_t directive_length(std::string_view rest) noexcept {
 }
 
 // Returns the length of the symbol declaration starting the text, including its trailing :, or 0 if there is none.
-std::size_t symbol_length(std::string_view rest, bool local) noexcept {
-  std::size_t len = 0;
-  if (local && rest.starts_with(".L")) len = 2;
-  else if (!rest.empty() && (bits::is_ascii_alpha(rest[0]) || rest[0] == '_')) len = 1;
-  else return 0;
-  while (len < rest.size() && bits::is_ascii_ident(rest[len])) ++len;
-  return len < rest.size() && rest[len] == ':' ? len + 1 : 0;
+std::size_t symbol_length(std::string_view text, bool local) noexcept {
+  // A symbol may not start with a digit, so its first characters follow a stricter rule than the rest.
+  std::size_t head = 0;
+  if (local && text.starts_with(".L")) head = 2;
+  else if (!text.empty() && (bits::is_ascii_alpha(text[0]) || text[0] == '_')) head = 1;
+  if (head == 0) return 0;
+  std::size_t end = head;
+  while (end < text.size() && bits::is_ascii_ident(text[end])) ++end;
+  return end < text.size() && text[end] == ':' ? end + 1 : 0;
 }
 
 // Returns the length of the macro argument starting the text, including its leading \, or 0 if there is none.
@@ -46,14 +48,6 @@ std::size_t macro_argument_length(std::string_view rest) noexcept {
   if (!(bits::is_ascii_alpha(head) || head == '_' || head == '@' || head == '+')) return 0;
   std::size_t len = 2;
   while (len < rest.size() && (bits::is_ascii_ident(rest[len]) || rest[len] == '.')) ++len;
-  return len;
-}
-
-// Returns the length of the unsigned integer starting the text, counting the 0x prefix of a hexadecimal integer.
-std::size_t integer_length(std::string_view rest, bits::Radix radix) noexcept {
-  std::size_t len = radix == bits::Radix::Hexadecimal ? 2 : 0;
-  const auto digit = radix == bits::Radix::Hexadecimal ? bits::is_ascii_xdigit : bits::is_ascii_digit;
-  while (len < rest.size() && digit(rest[len])) ++len;
   return len;
 }
 } // namespace
@@ -123,14 +117,14 @@ AsmbToken AsmbLexer::next_token() {
   else if (rest[0] == '.') ret = token(TokenCategory::Invalid, 1);
   else if (rest.starts_with("0x") || rest.starts_with("0X")) {
     // 0x without digits is invalid.
-    if ((len = integer_length(rest, bits::Radix::Hexadecimal)) == 2) ret = token(TokenCategory::Invalid, len);
+    if ((len = bits::c_integer_length(rest)) == 2) ret = token(TokenCategory::Invalid, len);
     else {
       ret = token(TokenCategory::Int, len);
       ret.value = bits::saturating_u64(ret.text.substr(2), 16);
       ret.set_subcategory(bits::Radix::Hexadecimal);
     }
   } else if (bits::is_ascii_digit(rest[0])) {
-    ret = token(TokenCategory::Int, integer_length(rest, bits::Radix::Decimal));
+    ret = token(TokenCategory::Int, bits::c_integer_length(rest));
     ret.value = bits::saturating_u64(ret.text, 10);
     ret.set_subcategory(bits::Radix::Decimal);
   } else if (rest.starts_with(_opts.line_comment_leader)) {

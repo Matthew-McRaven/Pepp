@@ -19,30 +19,31 @@
 
 namespace pepp::tc::lex {
 
-std::size_t char_constant_length(std::string_view rest) noexcept {
-  if (rest.size() < 3 || rest[0] != '\'') return 0;
-  std::size_t len = 2;
-  if (rest[1] == '\\') {
-    if (std::string_view("bfvnrt\\0'\"").contains(rest[2])) len = 3;
-    else if ((rest[2] == 'x' || rest[2] == 'X') && rest.size() >= 5 && bits::is_ascii_xdigit(rest[3]) &&
-             bits::is_ascii_xdigit(rest[4]))
-      len = 5;
-    else return 0;
-  } else if (rest[1] == '\'') return 0;
-  return len < rest.size() && rest[len] == '\'' ? len + 1 : 0;
+namespace {
+
+// Returns the length of the element starting the text, or 0 if it is empty, a bare quote, or malformed.
+std::size_t element_length(std::string_view text, char quote) noexcept {
+  if (text.empty() || text[0] == quote) return 0;
+  return text[0] == '\\' ? bits::escape_length(text) : 1;
 }
 
-std::size_t string_constant_length(std::string_view rest) noexcept {
-  if (rest.empty() || rest[0] != '"') return 0;
+} // namespace
+
+std::size_t char_constant_length(std::string_view text) noexcept {
+  // A character constant cannot span lines, unlike a string constant.
+  if (text.size() < 3 || text[0] != '\'' || text[1] == '\n' || text[1] == '\r') return 0;
+  const auto element = element_length(text.substr(1), '\'');
+  return element && element + 1 < text.size() && text[element + 1] == '\'' ? element + 2 : 0;
+}
+
+std::size_t string_constant_length(std::string_view text) noexcept {
+  if (text.empty() || text[0] != '"') return 0;
   std::size_t len = 1;
-  while (len < rest.size()) {
-    if (rest[len] == '"') return len + 1;
-    else if (rest[len] != '\\') ++len;
-    else if (len + 1 < rest.size() && std::string_view("bvnrt\\0\"").contains(rest[len + 1])) len += 2;
-    else if (len + 3 < rest.size() && (rest[len + 1] == 'x' || rest[len + 1] == 'X') &&
-             bits::is_ascii_xdigit(rest[len + 2]) && bits::is_ascii_xdigit(rest[len + 3]))
-      len += 4;
-    else return 0;
+  while (len < text.size()) {
+    if (text[len] == '"') return len + 1;
+    const auto element = element_length(text.substr(len), '"');
+    if (!element) return 0;
+    len += element;
   }
   return 0;
 }

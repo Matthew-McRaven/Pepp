@@ -23,37 +23,36 @@ namespace {
 using Identifiers = Options::Identifiers;
 using Integers = Options::Integers;
 
-// Returns the length of the identifier at the start of rest, or 0 if there is none. A leading % is allowed for function
-// names (e.g., %hi), and the caller decides whether % may start one.
-std::size_t identifier_length(std::string_view rest, Identifiers identifiers) noexcept {
-  const bool dotted = identifiers == Identifiers::Dotted;
-  const auto head = [&](char c) { return bits::is_ascii_alpha(c) || c == '_' || (dotted && (c == '.' || c == '$')); };
-  const auto tail = [&](char c) { return bits::is_ascii_ident(c) || (dotted && (c == '.' || c == '$')); };
-  std::size_t len = rest.starts_with('%') ? 1 : 0;
-  if (identifiers == Identifiers::LeadingDot && len < rest.size() && rest[len] == '.') {
-    // A . not followed by a name is the location counter, so a leading % is rejected.
-    if (len + 1 == rest.size() || !head(rest[len + 1])) return len == 0 ? 1 : 0;
-    ++len;
+bool is_name_start(char c, Identifiers identifiers) noexcept {
+  return bits::is_ascii_alpha(c) || c == '_' || (identifiers == Identifiers::Dotted && (c == '.' || c == '$'));
+}
+
+bool is_name_part(char c, Identifiers identifiers) noexcept {
+  return bits::is_ascii_ident(c) || (identifiers == Identifiers::Dotted && (c == '.' || c == '$'));
+}
+
+// Returns the length of the identifier starting the text, or 0 if there is none. A leading % marks a function name
+// (e.g., %hi), and the caller decides whether % may start one.
+std::size_t identifier_length(std::string_view text, Identifiers identifiers) noexcept {
+  const std::size_t percent = text.starts_with('%') ? 1 : 0;
+  const auto name = text.substr(percent);
+  std::size_t len = 0;
+  if (identifiers == Identifiers::LeadingDot && name.starts_with('.')) {
+    // A . not followed by a name is the location counter, which a % cannot precede.
+    if (name.size() == 1 || !is_name_start(name[1], identifiers)) return percent ? 0 : 1;
+    len = 1;
   }
-  if (len == rest.size() || !head(rest[len])) return 0;
+  if (len == name.size() || !is_name_start(name[len], identifiers)) return 0;
   ++len;
-  while (len < rest.size() && tail(rest[len])) ++len;
-  return len;
+  while (len < name.size() && is_name_part(name[len], identifiers)) ++len;
+  return percent + len;
 }
 
 // Returns the length of the number at the start of rest. rest must start with a digit.
 std::size_t number_length(std::string_view rest, Integers integers) noexcept {
   std::size_t len = 1;
   switch (integers) {
-  case Integers::C:
-    // Includes a bare 0x so that it is invalid rather than 0 followed by x.
-    if (rest.size() >= 2 && rest[0] == '0' && (rest[1] == 'x' || rest[1] == 'X')) {
-      len = 2;
-      while (len < rest.size() && bits::is_ascii_xdigit(rest[len])) ++len;
-    } else {
-      while (len < rest.size() && bits::is_ascii_digit(rest[len])) ++len;
-    }
-    break;
+  case Integers::C: return bits::c_integer_length(rest);
   case Integers::Ld:
     // Take every word character to account for suffixes and multipliers.
     while (len < rest.size() && (bits::is_ascii_ident(rest[len]) || rest[len] == '.' || rest[len] == '$')) ++len;

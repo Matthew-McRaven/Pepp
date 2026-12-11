@@ -17,7 +17,9 @@
 
 #pragma once
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <cstddef>
 #include <concepts>
 #include <iostream>
 #include <limits>
@@ -48,6 +50,57 @@ constexpr std::optional<u8> from_hex(char c) noexcept {
   return std::nullopt;
 }
 
+// A backslash escape that is one letter (e.g., \n), as opposed to \xHH.
+struct SimpleEscape {
+  char letter;
+  u8 value;
+};
+inline constexpr std::array<SimpleEscape, 10> simple_escapes = {{
+    {'\\', '\\'},
+    {'\'', '\''},
+    {'"', '"'},
+    {'b', '\b'},
+    {'f', '\f'},
+    {'n', '\n'},
+    {'r', '\r'},
+    {'t', '\t'},
+    {'v', '\v'},
+    {'0', '\0'},
+}};
+
+// Returns the byte value of the escaped character, or nullopt if not a valid single-character escape.
+// The backslash must not be included.
+constexpr std::optional<u8> simple_escape_value(char letter) noexcept {
+  for (const auto &escape : simple_escapes)
+    if (escape.letter == letter) return escape.value;
+  return std::nullopt;
+}
+
+// Returns the length of the escape sequence starting the text or 0 if invalid sequence.
+// The text must include the backslash.
+constexpr std::size_t escape_length(std::string_view text) noexcept {
+  if (text.size() < 2 || text[0] != '\\') return 0;
+  if (simple_escape_value(text[1])) return 2;
+  if ((text[1] == 'x' || text[1] == 'X') && text.size() >= 4 && is_ascii_xdigit(text[2]) && is_ascii_xdigit(text[3]))
+    return 4;
+  return 0;
+}
+
+// Returns the number of leading characters of the text that are digits in the radix.
+constexpr std::size_t digits_length(std::string_view text, Radix radix) noexcept {
+  std::size_t len = 0;
+  for (; len < text.size(); ++len)
+    if (const auto digit = from_hex(text[len]); !digit || *digit >= base_of(radix)) break;
+  return len;
+}
+
+// Returns the length of the C integer starting the text, which is decimal digits or 0x and hexadecimal digits. A 0x
+// without digits counts as 2, so the caller can reject it. Returns 0 if the text does not start with a digit.
+constexpr std::size_t c_integer_length(std::string_view text) noexcept {
+  if (text.starts_with("0x") || text.starts_with("0X")) return 2 + digits_length(text.substr(2), Radix::Hexadecimal);
+  return digits_length(text, Radix::Decimal);
+}
+
 template <typename Iterator> bool charactersToByte(Iterator &start, Iterator end, u8 &value) {
   // If start == end, then there are no characters to parse!
   if (start == end) {
@@ -57,26 +110,8 @@ template <typename Iterator> bool charactersToByte(Iterator &start, Iterator end
   if (head == '\\') {
     if (start == end) return false;
     head = *start++;
-    if (head == '\\') { // Escaped backslash
-      value = '\\';
-    } else if (head == '\'') { // Escaped single quote
-      value = '\'';
-    } else if (head == '"') { // Escaped double quote
-      value = '"';
-    } else if (head == 'b') { // backspace
-      value = 8;
-    } else if (head == 'f') { // form feed
-      value = 12;
-    } else if (head == 'n') { // line feed (new line)
-      value = 10;
-    } else if (head == 'r') { // carriage return
-      value = 13;
-    } else if (head == 't') { // horizontal tab
-      value = 9;
-    } else if (head == 'v') { // vertical tab
-      value = 11;
-    } else if (head == '0') { // null terminator
-      value = 0;
+    if (const auto simple = simple_escape_value(head)) {
+      value = *simple;
     } else if (head == 'x' || head == 'X') { // hex strings!
       // Exactly two hex digits
       if (end - start < 2) return false;
@@ -100,16 +135,10 @@ inline std::optional<u8> escapedToByte(std::string_view text) {
 }
 
 template <typename OutputIt> OutputIt byteToEscaped(u8 value, OutputIt out) {
-  switch (value) {
-  case '\\': return *out++ = '\\', *out++ = '\\', out;
-  case '\b': return *out++ = '\\', *out++ = 'b', out;
-  case '\f': return *out++ = '\\', *out++ = 'f', out;
-  case '\n': return *out++ = '\\', *out++ = 'n', out;
-  case '\r': return *out++ = '\\', *out++ = 'r', out;
-  case '\t': return *out++ = '\\', *out++ = 't', out;
-  case '\v': return *out++ = '\\', *out++ = 'v', out;
-  case '\0': return *out++ = '\\', *out++ = '0', out;
-  }
+  // Quotes print raw, so skip their escapes.
+  for (const auto &escape : simple_escapes)
+    if (escape.value == value && escape.letter != '\'' && escape.letter != '"')
+      return *out++ = '\\', *out++ = escape.letter, out;
   if (value >= 0x20 && value < 0x7F) return *out++ = static_cast<char>(value), out;
   else return fmt::format_to(out, "\\x{:02X}", value);
 }

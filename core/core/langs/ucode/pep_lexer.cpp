@@ -32,13 +32,6 @@ std::size_t identifier_length(std::string_view rest) noexcept {
   return len;
 }
 
-// Index in rest just past the digits that begin at index start.
-std::size_t digits_end(std::string_view rest, std::size_t start, bool (*digit)(char) noexcept) noexcept {
-  std::size_t end = start;
-  while (end < rest.size() && digit(rest[end])) ++end;
-  return end;
-}
-
 std::optional<MicroPunct> punct_of(char c) noexcept {
   switch (c) {
   case '[': return MicroPunct::LBracket;
@@ -83,10 +76,8 @@ MicroToken MicroLexer::next_token() {
   };
   // Scan an integer whose digits follow prefix characters (e.g., the 0x of hexadecimal).
   const auto integer = [&](std::size_t prefix, bits::Radix radix) {
-    const bool hex = radix == bits::Radix::Hexadecimal;
-    MicroToken ret =
-        token(TokenCategory::Int, digits_end(rest, prefix, hex ? bits::is_ascii_xdigit : bits::is_ascii_digit));
-    ret.value = bits::saturating_u64(ret.text.substr(prefix), hex ? 16 : 10);
+    MicroToken ret = token(TokenCategory::Int, prefix + bits::digits_length(rest.substr(prefix), radix));
+    ret.value = bits::saturating_u64(ret.text.substr(prefix), bits::base_of(radix));
     ret.set_subcategory(radix);
     return ret;
   };
@@ -109,11 +100,12 @@ MicroToken MicroLexer::next_token() {
       else if (ci_name == ci_sv{"UnitPost"}) ret = token(MicroCategory::UnitPost, len + 1);
       else ret = token(MicroCategory::SymbolDeclaration, len + 1, 1);
     } else ret = token(TokenCategory::Ident, len);
-  } else if (bits::is_ascii_digit(rest[0]) && (len = digits_end(rest, 0, bits::is_ascii_digit)) < rest.size() &&
+  } else if (bits::is_ascii_digit(rest[0]) && (len = bits::digits_length(rest, bits::Radix::Decimal)) < rest.size() &&
              rest[len] == '.') {
     ret = token(MicroCategory::LineNumber, len + 1);
     ret.value = bits::saturating_u64(ret.text.substr(0, len), 10);
-  } else if ((rest.starts_with("0x") || rest.starts_with("0X")) && digits_end(rest, 2, bits::is_ascii_xdigit) > 2)
+  } else if ((rest.starts_with("0x") || rest.starts_with("0X")) &&
+             bits::digits_length(rest.substr(2), bits::Radix::Hexadecimal) > 0)
     ret = integer(2, bits::Radix::Hexadecimal);
   else if (bits::is_ascii_digit(rest[0])) ret = integer(0, bits::Radix::Decimal);
   else if (rest.starts_with("//")) {
