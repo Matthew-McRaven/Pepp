@@ -25,7 +25,6 @@ namespace pepp::tc::lex {
 
 // The non-virtual cursor and span helper shared by pull-based lexers.
 // Mix-in for asmb/ucode/ldscript lexers to provide manage position within the input text.
-// TODO: remove old buffer/ALexer/pure-virtual tokens.
 class Scanner {
 public:
   explicit Scanner(support::SeekableData &&data, support::SourceFileID file = {});
