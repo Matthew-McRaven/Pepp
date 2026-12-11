@@ -46,6 +46,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "core/compile/conditional_stack.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lexer.hpp"
@@ -60,7 +61,7 @@ public:
 
   // Define a macro from "NAME" (expands to 1) or "NAME=BODY" (matching CLI -D).
   void define_cli(std::string_view spec);
-  // Define an object-like macro by lexing body as its replacement list.
+  // Define an object-like macro, lexing its replacement list from the given text.
   void define(std::string_view name, std::string_view body);
   void undef(std::string_view name);
   bool is_defined(std::string_view name) const noexcept;
@@ -103,16 +104,10 @@ private:
     bool is_variadic() const noexcept { return !va_args_name.empty(); }
   };
 
-  // A macro locked until the scan reaches stop, the first token after its expansion.
+  // A macro locked until the scan reaches the first token after its expansion.
   struct Lock {
     std::shared_ptr<Macro> macro;
     const Token *stop;
-  };
-
-  struct CondState {
-    bool seen_else = false;
-    // Set once a group of this conditional has been included.
-    bool seen_true = false;
   };
 
   struct MacroArg {
@@ -124,24 +119,24 @@ private:
   };
 
   void init_predefined_macros();
-  // Replaces any macro with the same name.
+  // Add a macro, replacing any existing macro with the same name.
   void add_macro(std::string name, Macro macro);
   Token *clone_token(const Token *tok);
   Token *clone_list(const Token *tok, const Token *end = nullptr);
   Token *make_synthetic_int(const Token *origin, i64 value);
   Token *make_synthetic_string(const Token *origin, std::string_view text);
   Token *new_eof(const Token *origin);
-  // Returns a list holding only the Eof token.
+  // Returns a list holding only an Eof token.
   TokenList empty_list();
 
-  // Applies #line to a token read from the current file.
+  // Apply the current #line mapping to a token read from the file being preprocessed.
   void apply_line_map(Token *tok);
-  // Replaces a _Pragma operator by the #pragma line spelled by its operand, which the scan then runs as a directive.
+  // Replace a _Pragma operator by the #pragma line its operand spells, which the scan then runs as a directive.
   // Returns the line's first token, or nullptr if the operand is malformed.
   Token *read_pragma_operator(Token *tok);
-  // Expands macros and runs directives in a source file's tokens.
+  // Expand macros and run directives in a source file's tokens.
   TokenList preprocess_tokens(Token *tok);
-  // Expands macros in an Eof-terminated list.
+  // Expand macros in an Eof-terminated list.
   Token *expand_tokens(Token *tok);
   Token *run_directive(Token *hash_tok, TokenList &out);
   Token *skip_cond_incl(Token *tok);
@@ -153,19 +148,19 @@ private:
   };
   CopiedLine copy_line(Token *tok);
   bool eval_const_expr(Token *line);
-  // Expands macros in an #if expression and replaces each defined operator by its value.
+  // Expand macros in an #if expression and replace each defined operator by its value.
   Token *read_const_expr(Token *tok);
 
   // Returns the first token of the next line.
   Token *read_macro_definition(Token *tok);
-  // Reports an error and returns false if the replacement list of macro is malformed.
+  // Report an error and return false if a macro's replacement list is malformed.
   bool check_macro_body(const Macro &macro);
   // Returns the first token to scan after expanding tok, or nullptr if tok stays (e.g., an unterminated invocation).
   Token *expand_macro(Token *tok);
   Token *prepare_args(Token *lparen);
   std::vector<MacroArg> read_args(const Macro &macro, Token *call, const Token *stop);
   Token *expand_arg(MacroArg &arg);
-  // Substitutes args into body, which is macro.body or a __VA_OPT__ operand.
+  // Substitute arguments into a replacement list, which is a macro's definition or a __VA_OPT__ operand.
   Token *subst_macro(const Macro &macro, const Token *body, std::vector<MacroArg> &args, const Token *call_site);
   Token *insert_expansion(Token *body, Token *stop, Token *call);
   void push_lock(std::shared_ptr<Macro> macro, const Token *stop);
@@ -182,12 +177,12 @@ private:
     Token *next = nullptr;
   };
   HeaderName read_include_header(Token *tok);
-  // Finds a header. If is_next, the search starts after the current file's search index.
+  // Find a header. For #include_next, the search starts after the current file's search index.
   std::optional<VirtualFS::IncludeMatch> resolve_header(std::string_view header, bool is_angled,
                                                         support::SourceFileID includer, bool is_next);
   BuiltinExpansion expand_builtin(Builtin builtin, Token *tok);
-  // Reads the operand of __has_include or __has_include_next after tok and replaces tok with 1 if the header exists,
-  // otherwise 0.
+  // Read the operand of __has_include or __has_include_next and replace the __has_include token with 1 if the header
+  // exists, otherwise 0.
   BuiltinExpansion has_include(Token *tok, bool is_next);
   Token *include_file(Token *directive_tok, const VirtualFS::IncludeMatch &match);
   // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
@@ -201,7 +196,7 @@ private:
   std::unordered_set<std::string> _pragma_once;
   // Ordered from outermost to innermost.
   std::vector<Lock> _locks;
-  std::vector<CondState> _cond_stack;
+  ConditionalStack _conditionals;
   std::string _base_file;
   u32 _include_depth = 0;
   // Index into the search directories of the current file, or nullopt if not found in one.
@@ -210,12 +205,5 @@ private:
   i64 _line_delta = 0;
   support::SourceFileID _display_file_override;
 };
-
-// Reports each invalid or stray token left in a preprocessed list.
-// Must run after preprocessing, so that skipped groups, #error text, and -E output stay silent.
-void report_invalid_tokens(const Token *head, CompileContext &ctx);
-
-// Formats a preprocessed token list as C source text, adding #line markers when line_markers is true.
-std::string format_preprocessed(const Token *head, const CompileContext &ctx, bool line_markers = false);
 
 } // namespace pepp::tc::c

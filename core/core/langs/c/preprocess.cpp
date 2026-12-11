@@ -42,7 +42,9 @@
 #include <algorithm>
 #include <charconv>
 #include <utility>
+#include "core/langs/c/if_expr.hpp"
 #include "core/langs/c/int_literal.hpp"
+#include "core/langs/c/pp_output.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
@@ -64,18 +66,6 @@ std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
   auto *mem = static_cast<char *>(arena.allocate(text.size(), 1));
   std::ranges::copy(text, mem);
   return {mem, text.size()};
-}
-
-std::string quote_string(std::string_view raw) {
-  std::string out;
-  out.reserve(raw.size() + 2);
-  out.push_back('"');
-  for (char c : raw) {
-    if (c == '\\' || c == '"') out.push_back('\\');
-    out.push_back(c);
-  }
-  out.push_back('"');
-  return out;
 }
 
 std::string join_tokens(const Token *tok) {
@@ -104,14 +94,6 @@ std::string stringize_text(const Token *tok) {
   return out;
 }
 
-Token *append_lists(Token *head, Token *tail) noexcept {
-  if (!head || head->category == TokenCategory::Eof) return tail;
-  Token *cur = head;
-  while (cur->next && cur->next->category != TokenCategory::Eof) cur = cur->next;
-  cur->next = tail;
-  return head;
-}
-
 std::string_view int_kind_name(IntKind kind) noexcept {
   switch (kind) {
   case IntKind::SChar: return "signed char";
@@ -126,238 +108,6 @@ std::string_view int_kind_name(IntKind kind) noexcept {
   case IntKind::ULLong: return "long long unsigned int";
   }
   return "int";
-}
-
-// An intmax_t or uintmax_t value, sign- or zero-extended to 64 bits.
-struct PPValue {
-  u64 bits = 0;
-  bool is_unsigned = false;
-};
-
-struct BinaryOp {
-  Punct punct;
-  // Higher binds tighter.
-  u8 precedence;
-};
-
-constexpr BinaryOp binary_ops[] = {
-    {Punct::Pipe2, 1},    {Punct::Amp2, 2},     {Punct::Pipe, 3},   {Punct::Caret, 4},    {Punct::Amp, 5},
-    {Punct::Eq2, 6},      {Punct::BangEq, 6},   {Punct::LAngle, 7}, {Punct::LAngleEq, 7}, {Punct::RAngle, 7},
-    {Punct::RAngleEq, 7}, {Punct::LAngle2, 8},  {Punct::RAngle2, 8}, {Punct::Plus, 9},    {Punct::Minus, 9},
-    {Punct::Star, 10},    {Punct::Slash, 10},   {Punct::Percent, 10},
-};
-
-// Returns the precedence of tok as a binary operator, or 0 if it is not one.
-u8 binary_precedence(const Token *tok) noexcept {
-  if (!tok || tok->category != TokenCategory::Punct) return 0;
-  for (const auto &op : binary_ops)
-    if (op.punct == tok->punct()) return op.precedence;
-  return 0;
-}
-
-// Evaluator for #if and #elif integer constant expressions, which have the width of intmax_t.
-class ConstExprEval {
-public:
-  ConstExprEval(CompileContext &ctx, const Token *head)
-      : _ctx(ctx), _cur(head), _width(ctx.layout().int_spec(ctx.layout().intmax_type).size) {}
-
-  i64 evaluate() {
-    const PPValue val = parse_conditional();
-    if (_cur && _cur->category != TokenCategory::Eof)
-      _ctx.report(_cur->location, Severity::Error, "extra tokens in #if expression");
-    return static_cast<i64>(val.bits);
-  }
-
-private:
-  PPValue parse_conditional();
-  // Parses operators that bind at least as tightly as min_precedence.
-  PPValue parse_binary(u8 min_precedence);
-  PPValue parse_unary();
-  PPValue parse_primary();
-  PPValue apply(const Token *op, PPValue lhs, PPValue rhs);
-  // Wraps bits to the width of intmax_t.
-  PPValue wrap(u64 bits, bool is_unsigned) const noexcept {
-    return {is_unsigned ? bits & bits::mask(_width) : bits::sign_extend(bits, _width), is_unsigned};
-  }
-
-  bool consume(Punct p) noexcept {
-    if (_cur && _cur->is_punct(p)) {
-      _cur = _cur->next;
-      return true;
-    }
-    return false;
-  }
-
-  CompileContext &_ctx;
-  const Token *_cur;
-  // Width of intmax_t in bytes.
-  u8 _width;
-  bool _eval_active = true;
-};
-
-PPValue ConstExprEval::parse_conditional() {
-  const PPValue cond = parse_binary(1);
-  if (!consume(Punct::QMark)) return cond;
-  const bool saved = _eval_active;
-  _eval_active = saved && (cond.bits != 0);
-  const PPValue then_val = parse_conditional();
-  _eval_active = saved;
-  if (!consume(Punct::Colon)) {
-    if (_cur) _ctx.report(_cur->location, Severity::Error, "expected ':' in #if ternary expression");
-    return then_val;
-  }
-  _eval_active = saved && (cond.bits == 0);
-  const PPValue else_val = parse_conditional();
-  _eval_active = saved;
-  return wrap(cond.bits != 0 ? then_val.bits : else_val.bits, then_val.is_unsigned || else_val.is_unsigned);
-}
-
-PPValue ConstExprEval::parse_binary(u8 min_precedence) {
-  PPValue lhs = parse_unary();
-  for (;;) {
-    const Token *op = _cur;
-    const u8 precedence = binary_precedence(op);
-    if (precedence == 0 || precedence < min_precedence) return lhs;
-    _cur = _cur->next;
-    // Once the left operand of && or || decides the result, suppress errors from the right operand.
-    const bool saved = _eval_active;
-    if (op->is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
-    else if (op->is_punct(Punct::Pipe2)) _eval_active = saved && lhs.bits == 0;
-    const PPValue rhs = parse_binary(static_cast<u8>(precedence + 1));
-    _eval_active = saved;
-    lhs = apply(op, lhs, rhs);
-  }
-}
-
-PPValue ConstExprEval::apply(const Token *op, PPValue lhs, PPValue rhs) {
-  const auto truth = [](bool value) { return PPValue{value ? 1u : 0u, false}; };
-  // The usual arithmetic conversions make the result unsigned if either operand is.
-  const bool is_unsigned = lhs.is_unsigned || rhs.is_unsigned;
-  const auto a = static_cast<i64>(lhs.bits), b = static_cast<i64>(rhs.bits);
-  const u64 width_bits = u64{_width} * 8;
-  switch (op->punct()) {
-  case Punct::Pipe2: return truth(lhs.bits != 0 || rhs.bits != 0);
-  case Punct::Amp2: return truth(lhs.bits != 0 && rhs.bits != 0);
-  case Punct::Pipe: return wrap(lhs.bits | rhs.bits, is_unsigned);
-  case Punct::Caret: return wrap(lhs.bits ^ rhs.bits, is_unsigned);
-  case Punct::Amp: return wrap(lhs.bits & rhs.bits, is_unsigned);
-  case Punct::Eq2: return truth(lhs.bits == rhs.bits);
-  case Punct::BangEq: return truth(lhs.bits != rhs.bits);
-  case Punct::LAngle: return truth(is_unsigned ? lhs.bits < rhs.bits : a < b);
-  case Punct::LAngleEq: return truth(is_unsigned ? lhs.bits <= rhs.bits : a <= b);
-  case Punct::RAngle: return truth(is_unsigned ? lhs.bits > rhs.bits : a > b);
-  case Punct::RAngleEq: return truth(is_unsigned ? lhs.bits >= rhs.bits : a >= b);
-  // A shift has the type of its left operand. Counts past the width are undefined, so we shift out every bit.
-  case Punct::LAngle2: return wrap(rhs.bits < width_bits ? lhs.bits << rhs.bits : 0, lhs.is_unsigned);
-  case Punct::RAngle2:
-    if (lhs.is_unsigned) return wrap(rhs.bits < width_bits ? lhs.bits >> rhs.bits : 0, true);
-    return wrap(static_cast<u64>(a >> std::min<u64>(rhs.bits, 63)), false);
-  case Punct::Plus: return wrap(lhs.bits + rhs.bits, is_unsigned);
-  case Punct::Minus: return wrap(lhs.bits - rhs.bits, is_unsigned);
-  case Punct::Star: return wrap(lhs.bits * rhs.bits, is_unsigned);
-  case Punct::Slash:
-  case Punct::Percent: {
-    const bool is_div = op->is_punct(Punct::Slash);
-    if (rhs.bits == 0) {
-      if (_eval_active)
-        _ctx.report(op->location, Severity::Error,
-                    is_div ? "division by zero in #if expression" : "modulo by zero in #if expression");
-      return {0, is_unsigned};
-    }
-    if (is_unsigned) return wrap(is_div ? lhs.bits / rhs.bits : lhs.bits % rhs.bits, true);
-    // Dividing the minimum intmax_t by -1 overflows, so negate in unsigned arithmetic instead.
-    if (b == -1) return wrap(is_div ? 0 - lhs.bits : 0, false);
-    return wrap(static_cast<u64>(is_div ? a / b : a % b), false);
-  }
-  default: std::unreachable();
-  }
-}
-
-PPValue ConstExprEval::parse_unary() {
-  if (consume(Punct::Plus)) return parse_unary();
-  if (consume(Punct::Minus)) {
-    const PPValue val = parse_unary();
-    return wrap(0 - val.bits, val.is_unsigned);
-  }
-  if (consume(Punct::BitNot)) {
-    const PPValue val = parse_unary();
-    return wrap(~val.bits, val.is_unsigned);
-  }
-  if (consume(Punct::Bang)) {
-    const PPValue val = parse_unary();
-    return {val.bits == 0 ? 1u : 0u, false};
-  }
-  return parse_primary();
-}
-
-PPValue ConstExprEval::parse_primary() {
-  if (!_cur || _cur->category == TokenCategory::Eof) {
-    if (_cur) _ctx.report(_cur->location, Severity::Error, "expected expression in #if");
-    return {0, false};
-  }
-  if (consume(Punct::LParen)) {
-    const PPValue val = parse_conditional();
-    if (!consume(Punct::RParen)) _ctx.report(_cur->location, Severity::Error, "expected ')' in #if expression");
-    return val;
-  }
-  if (_cur->is_category(CCategory::PPNum)) {
-    const Token *tok = _cur;
-    _cur = _cur->next;
-    if (auto lit = parse_int_literal(tok->text, _ctx.layout(), _ctx.options()))
-      return wrap(lit->value, lit->is_unsigned());
-    _ctx.report(tok->location, Severity::Error, fmt::format("invalid integer constant '{}' in #if", tok->text));
-    return {0, false};
-  }
-  if (_cur->category == TokenCategory::Char) {
-    const Token *tok = _cur;
-    _cur = _cur->next;
-    // A plain constant has type int, and L'' has type wchar_t. The others have unsigned types.
-    const auto &layout = _ctx.layout();
-    switch (tok->encoding()) {
-    case LiteralEncoding::None: return {bits::sign_extend(tok->value, layout.int_spec(IntKind::Int).size), false};
-    case LiteralEncoding::Wide:
-      if (!DataLayout::is_signed(layout.wchar_type)) return {tok->value, true};
-      return {bits::sign_extend(tok->value, layout.int_spec(layout.wchar_type).size), false};
-    default: return {tok->value, true};
-    }
-  }
-  if (_cur->category == TokenCategory::Ident) {
-    const Token *tok = _cur;
-    _cur = _cur->next;
-    // Per C23 6.10.1, true evaluates to 1; all other remaining identifiers evaluate to 0.
-    if (_ctx.options().std >= CStd::C23 && tok->text == "true") return {1, false};
-    return {0, false};
-  }
-  _ctx.report(_cur->location, Severity::Error, fmt::format("unexpected token '{}' in #if", _cur->text));
-  _cur = _cur->next;
-  return {0, false};
-}
-
-// Returns true if c may continue an identifier or pp-number, including bytes that start a UCN or a \ escape.
-constexpr bool continues_word(char c) noexcept {
-  return bits::is_ascii_ident(c) || c == '$' || c == '\\' || static_cast<unsigned char>(c) >= 0x80;
-}
-
-// Returns true if printing tok right after prev would lex differently (e.g., + then + as ++).
-bool would_paste(const Token *prev, const Token *tok) {
-  const std::string_view prev_text = prev->text, tok_text = tok->text;
-  if (prev_text.empty() || tok_text.empty()) return false;
-  const char last_char = prev_text.back(), first_char = tok_text.front();
-  const bool is_number = prev->is_category(CCategory::PPNum) || prev->category == TokenCategory::Int ||
-                         prev->is_category(CCategory::Float);
-  // An identifier may become an encoding prefix, and a number may take a digit separator.
-  if (continues_word(last_char) && (continues_word(first_char) || first_char == '"' || first_char == '\''))
-    return true;
-  if (is_number && (first_char == '.' || ((first_char == '+' || first_char == '-') &&
-                                          std::string_view("eEpP").contains(last_char))))
-    return true;
-  if (prev->category != TokenCategory::Punct) return false;
-  if (last_char == '.' && (bits::is_ascii_digit(first_char) || first_char == '.')) return true;
-  if (last_char == '/' && (first_char == '/' || first_char == '*')) return true;
-  std::string joined(prev_text);
-  joined.append(tok_text.substr(0, 2));
-  const auto match = match_punct(joined, true);
-  return match && match->second > prev_text.size();
 }
 
 } // namespace
@@ -456,11 +206,11 @@ TokenList Preprocessor::preprocess(support::SourceFileID file_id) {
   _include_depth = 0;
   _line_delta = 0;
   _display_file_override = {};
-  _cond_stack.clear();
+  _conditionals = {};
 
   auto raw = _lexer.tokenize(file_id);
   TokenList out = preprocess_tokens(raw.head);
-  if (!_cond_stack.empty()) _ctx.report({file_id, {}}, Severity::Error, "unterminated conditional directive");
+  if (_conditionals.depth() != 0) _ctx.report({file_id, {}}, Severity::Error, "unterminated conditional directive");
   return out;
 }
 
@@ -587,10 +337,7 @@ Token *Preprocessor::skip_cond_incl(Token *tok) {
   return tok;
 }
 
-bool Preprocessor::eval_const_expr(Token *line) {
-  ConstExprEval eval(_ctx, read_const_expr(line));
-  return eval.evaluate() != 0;
-}
+bool Preprocessor::eval_const_expr(Token *line) { return evaluate_if(_ctx, read_const_expr(line)) != 0; }
 
 void Preprocessor::pop_locks_until(Token *tok, const Token *end) {
   for (; tok != end; tok = tok->next) pop_locks(tok);
@@ -1332,9 +1079,8 @@ Token *Preprocessor::run_directive(Token *hash_tok, TokenList &out) {
   if (is_ident(tok, "if")) {
     const auto [line, next] = copy_line(tok->next);
     tok = next;
-    const bool val = eval_const_expr(line);
-    _cond_stack.push_back({.seen_true = val});
-    if (!val) tok = skip_cond_incl(tok);
+    _conditionals.on_if(eval_const_expr(line));
+    if (_conditionals.skipping()) tok = skip_cond_incl(tok);
     return tok;
   }
 
@@ -1350,62 +1096,54 @@ Token *Preprocessor::run_directive(Token *hash_tok, TokenList &out) {
       tok = skip_line(tok);
     }
     if (negated) val = !val;
-    _cond_stack.push_back({.seen_true = val});
-    if (!val) tok = skip_cond_incl(tok);
+    _conditionals.on_if(val);
+    if (_conditionals.skipping()) tok = skip_cond_incl(tok);
     return tok;
   }
 
   if (is_ident(tok, "elif") || is_ident(tok, "elifdef") || is_ident(tok, "elifndef")) {
-    if (_cond_stack.empty() || _cond_stack.back().seen_else) {
-      _ctx.report(hash_tok->location, Severity::Error, "stray #elif directive");
-      tok = skip_line(tok->next);
-      return tok;
-    }
-    auto &top = _cond_stack.back();
-    if (top.seen_true) {
-      tok = skip_cond_incl(skip_line(tok->next));
-      return tok;
-    }
-    bool val = false;
-    if (tok->text == "elif") {
-      const auto [line, next] = copy_line(tok->next);
-      tok = next;
-      val = eval_const_expr(line);
-    } else {
-      const bool negated = (tok->text == "elifndef");
-      tok = tok->next;
-      if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
-        val = is_defined(tok->text);
-        tok = skip_line(tok->next);
+    const bool has_expression = tok->text == "elif";
+    const bool negated = tok->text == "elifndef";
+    // The group's condition is read only if no earlier group was taken. Otherwise, skip the whole line.
+    bool read_condition = false;
+    Token *next = tok->next;
+    const auto holds = [&]() -> bool {
+      read_condition = true;
+      if (has_expression) {
+        const auto [line, after] = copy_line(next);
+        next = after;
+        return eval_const_expr(line);
+      }
+      bool val = false;
+      if (next && next->category == TokenCategory::Ident && !next->at_bol()) {
+        val = is_defined(next->text);
+        next = skip_line(next->next);
       } else {
         _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #elifdef/#elifndef");
-        tok = skip_line(tok);
+        next = skip_line(next);
       }
-      if (negated) val = !val;
+      return negated ? !val : val;
+    };
+    if (!_conditionals.on_elseif(holds)) {
+      _ctx.report(hash_tok->location, Severity::Error, "stray #elif directive");
+      return skip_line(tok->next);
     }
-    top.seen_true = val;
-    if (!val) tok = skip_cond_incl(tok);
-    return tok;
+    if (!read_condition) next = skip_line(next);
+    return _conditionals.skipping() ? skip_cond_incl(next) : next;
   }
 
   if (is_ident(tok, "else")) {
-    if (_cond_stack.empty() || _cond_stack.back().seen_else) {
+    if (!_conditionals.on_else()) {
       _ctx.report(hash_tok->location, Severity::Error, "stray #else directive");
-      tok = skip_line(tok->next);
-      return tok;
+      return skip_line(tok->next);
     }
-    auto &top = _cond_stack.back();
-    top.seen_else = true;
     tok = skip_line(tok->next);
-    if (top.seen_true) tok = skip_cond_incl(tok);
-    return tok;
+    return _conditionals.skipping() ? skip_cond_incl(tok) : tok;
   }
 
   if (is_ident(tok, "endif")) {
-    if (_cond_stack.empty()) _ctx.report(hash_tok->location, Severity::Error, "stray #endif directive");
-    else _cond_stack.pop_back();
-    tok = skip_line(tok->next);
-    return tok;
+    if (!_conditionals.on_endif()) _ctx.report(hash_tok->location, Severity::Error, "stray #endif directive");
+    return skip_line(tok->next);
   }
 
   if (is_ident(tok, "line")) {
@@ -1442,47 +1180,6 @@ Token *Preprocessor::run_directive(Token *hash_tok, TokenList &out) {
 
   _ctx.report(hash_tok->location, Severity::Error, fmt::format("invalid preprocessing directive '#{}'", tok->text));
   return skip_line(tok->next);
-}
-
-void report_invalid_tokens(const Token *head, CompileContext &ctx) {
-  for (const Token *t = head; t && t->category != TokenCategory::Eof; t = t->next) {
-    if (t->category == TokenCategory::Invalid)
-      ctx.report(t->location, Severity::Error, std::string(to_string(t->lex_error())));
-    else if (t->is_punct(Punct::Other))
-      ctx.report(t->location, Severity::Error, fmt::format("stray '{}' in program", t->text));
-  }
-}
-
-std::string format_preprocessed(const Token *head, const CompileContext &ctx, bool line_markers) {
-  std::string out;
-  u32 cur_line = 1;
-  support::SourceFileID cur_file;
-  bool at_line_start = true;
-  const Token *prev = nullptr;
-
-  for (const Token *tok = head; tok && tok->category != TokenCategory::Eof; tok = tok->next) {
-    const auto tok_file = tok->display_file ? tok->display_file : tok->location.file;
-    if (line_markers && tok->at_bol() && (tok_file != cur_file || tok->display_line != cur_line)) {
-      if (!at_line_start) out.push_back('\n');
-      const std::string_view fname = tok_file ? ctx.sources().name(tok_file) : "<stdin>";
-      out.append(fmt::format("# {} {}\n", tok->display_line, quote_string(fname)));
-      cur_file = tok_file;
-      cur_line = tok->display_line;
-      at_line_start = true;
-    } else if (tok->at_bol() && !at_line_start) {
-      out.push_back('\n');
-      ++cur_line;
-      at_line_start = true;
-    }
-    if (tok->has_space() || (!at_line_start && would_paste(prev, tok))) out.push_back(' ');
-
-    out.append(tok->text);
-    at_line_start = false;
-    prev = tok;
-  }
-
-  if (!at_line_start) out.push_back('\n');
-  return out;
 }
 
 } // namespace pepp::tc::c
