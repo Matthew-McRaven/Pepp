@@ -44,25 +44,10 @@
 #include <string_view>
 #include <vector>
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/token.hpp"
+#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/lex/token_list.hpp"
 
 namespace pepp::tc::c {
-
-// A non-owning intrusive token list whose last node is TokenCategory::Eof. Its tail is null if only Eof is present.
-struct TokenList {
-  Token *head = nullptr;
-  Token *tail = nullptr;
-
-  void push_back(Token *tok) noexcept {
-    (tail ? tail->next : head) = tok;
-    tail = tok;
-  }
-  // Link an Eof token after the tail without changing the tail, and return the head.
-  Token *end_with(Token *eof) noexcept {
-    (tail ? tail->next : head) = eof;
-    return head;
-  }
-};
 
 // Expand the \u and \U universal character names of an identifier into UTF-8 in the arena, or return its text
 // unchanged.

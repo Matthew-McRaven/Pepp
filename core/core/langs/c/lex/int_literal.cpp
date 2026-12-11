@@ -37,7 +37,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/int_literal.hpp"
+#include "core/langs/c/lex/int_literal.hpp"
 #include <algorithm>
 #include <bit>
 #include <limits>

@@ -39,20 +39,22 @@
  */
 #pragma once
 
-#include <string>
-#include <string_view>
+#include "core/integers.h"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/token.hpp"
+#include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
 
-// Spell a string as a C string literal, escaping \ and ".
-std::string quote_string(std::string_view text);
-
-// Must run after preprocessing, so skipped groups, #error text, and -E output stay silent.
-void report_invalid_tokens(const Token *head, CompileContext &ctx);
-
-// Format a preprocessed token list as C source text, adding #line markers when the caller asks for them.
-std::string format_preprocessed(const Token *head, const CompileContext &ctx, bool line_markers = false);
+/*
+ * TODO: Replace this evaluator with langs/expr, so that the assembler, ld, and #if share one. That needs:
+ *   - A ternary node. Kind is a bit mask the assembler matches on, so the printer, traversal, and evaluator change too.
+ *     The evaluator already short-circuits && and ||, so ?: would skip the untaken arm the same way.
+ *   - C integer literals in the expression lexer: octal, 0b, u/l/ll/wb suffixes, and C23 separators (see int_literal).
+ *   - Character constants that keep the multi-character, wide, and u/U forms the C lexer decodes.
+ *   - A token source, so the preprocessor does not re-spell its expanded list and map error locations back.
+ * Tests of #if in test/core/langs/c/pp/preprocessor.cpp must keep passing.
+ */
+// Evaluate an Eof-terminated #if or #elif expression as an intmax_t-wide value, which the caller tests against zero.
+i64 evaluate_if(CompileContext &ctx, const Token *head);
 
 } // namespace pepp::tc::c

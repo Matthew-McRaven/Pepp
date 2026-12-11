@@ -22,8 +22,8 @@
 #include <iterator>
 #include <optional>
 #include <string_view>
-#include "core/langs/c/pp_output.hpp"
-#include "core/langs/c/preprocess.hpp"
+#include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/pp/preprocessor.hpp"
 
 namespace {
 

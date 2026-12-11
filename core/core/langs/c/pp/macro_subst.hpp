@@ -37,24 +37,36 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
+
 #pragma once
 
-#include "core/integers.h"
+#include <functional>
+#include <vector>
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/token.hpp"
+#include "core/langs/c/lex/lexer.hpp"
+#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/pp/macro.hpp"
 
 namespace pepp::tc::c {
 
-/*
- * TODO: Replace this evaluator with langs/expr, so that the assembler, ld, and #if share one. That needs:
- *   - A ternary node. Kind is a bit mask the assembler matches on, so the printer, traversal, and evaluator change too.
- *     The evaluator already short-circuits && and ||, so ?: would skip the untaken arm the same way.
- *   - C integer literals in the expression lexer: octal, 0b, u/l/ll/wb suffixes, and C23 separators (see int_literal).
- *   - Character constants that keep the multi-character, wide, and u/U forms the C lexer decodes.
- *   - A token source, so the preprocessor does not re-spell its expanded list and map error locations back.
- * Tests of #if in test/core/langs/c/preprocess.cpp must keep passing.
- */
-// Evaluate an Eof-terminated #if or #elif expression as an intmax_t-wide value, which the caller tests against zero.
-i64 evaluate_if(CompileContext &ctx, const Token *head);
+// The substitution of call arguments into a replacement list.
+class Substitution {
+public:
+  // Expands macros in an Eof-terminated list, as needed to prescan an argument.
+  using Expander = std::function<Token *(Token *)>;
+  Substitution(CompileContext &ctx, Lexer &lexer, Expander expand);
+
+  // Returns the replacement list with arguments substituted. The list is a macro's definition or a __VA_OPT__ operand.
+  Token *run(const Macro &macro, const Token *body, std::vector<MacroArg> &args, const Token *call_site);
+
+private:
+  Token *stringize(const Token *hash_tok, const Token *arg);
+  Token *paste_tokens(const Token *lhs, const Token *rhs);
+  Token *expand_arg(MacroArg &arg);
+
+  CompileContext &_ctx;
+  Lexer &_lexer;
+  Expander _expand;
+};
 
 } // namespace pepp::tc::c

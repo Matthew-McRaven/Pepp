@@ -37,10 +37,10 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/if_expr.hpp"
+#include "core/langs/c/pp/if_expr.hpp"
 #include <algorithm>
 #include <utility>
-#include "core/langs/c/int_literal.hpp"
+#include "core/langs/c/lex/int_literal.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "fmt/format.h"
 

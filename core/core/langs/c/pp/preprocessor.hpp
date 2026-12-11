@@ -39,18 +39,20 @@
  */
 #pragma once
 
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "core/compile/conditional_stack.hpp"
-#include "core/ds/string_compare.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/lexer.hpp"
-#include "core/langs/c/token.hpp"
+#include "core/langs/c/lex/lexer.hpp"
+#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/pp/directive.hpp"
+#include "core/langs/c/pp/include_state.hpp"
+#include "core/langs/c/pp/line_map.hpp"
+#include "core/langs/c/pp/macro.hpp"
+#include "core/langs/c/pp/macro_subst.hpp"
+#include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
 
@@ -58,6 +60,9 @@ namespace pepp::tc::c {
 class Preprocessor {
 public:
   explicit Preprocessor(CompileContext &ctx);
+  // The substitution holds a pointer to this object.
+  Preprocessor(const Preprocessor &) = delete;
+  Preprocessor &operator=(const Preprocessor &) = delete;
 
   // Define a macro from "NAME" (expands to 1) or "NAME=BODY" (matching CLI -D).
   void define_cli(std::string_view spec);
@@ -71,66 +76,14 @@ public:
   TokenList preprocess_string(std::string name, std::string contents);
 
 private:
-  enum class Builtin : u8 {
-    None,
-    File,
-    Line,
-    Counter,
-    BaseFile,
-    IncludeLevel,
-    Date,
-    Time,
-    HasInclude,
-    HasIncludeNext,
-    HasFeature,
-  };
-
   // A built-in macro's expansion, up to the token after its operands.
   struct BuiltinExpansion {
     Token *replacement;
     Token *next;
   };
 
-  struct Macro {
-    bool is_objlike = true;
-    // Empty for a non-variadic macro.
-    std::string va_args_name;
-    std::vector<std::string> params;
-    Token *body = nullptr;
-    Builtin builtin = Builtin::None;
-    // Set while the scan is within this macro's expansion, so a recursive use of its name stays unexpanded.
-    bool locked = false;
-
-    bool is_variadic() const noexcept { return !va_args_name.empty(); }
-  };
-
-  // A macro locked until the scan reaches the first token after its expansion.
-  struct Lock {
-    std::shared_ptr<Macro> macro;
-    const Token *stop;
-  };
-
-  struct MacroArg {
-    std::string name;
-    Token *tokens = nullptr;
-    // Null until first use.
-    Token *expanded = nullptr;
-    bool is_va_args = false;
-  };
-
   void init_predefined_macros();
-  // Add a macro, replacing any existing macro with the same name.
-  void add_macro(std::string name, Macro macro);
-  Token *clone_token(const Token *tok);
-  Token *clone_list(const Token *tok, const Token *end = nullptr);
-  Token *make_synthetic_int(const Token *origin, i64 value);
-  Token *make_synthetic_string(const Token *origin, std::string_view text);
-  Token *new_eof(const Token *origin);
-  // Returns a list holding only an Eof token.
-  TokenList empty_list();
 
-  // Apply the current #line mapping to a token read from the file being preprocessed.
-  void apply_line_map(Token *tok);
   // Replace a _Pragma operator by the #pragma line its operand spells, which the scan then runs as a directive.
   // Returns the line's first token, or nullptr if the operand is malformed.
   Token *read_pragma_operator(Token *tok);
@@ -138,36 +91,29 @@ private:
   TokenList preprocess_tokens(Token *tok);
   // Expand macros in an Eof-terminated list.
   Token *expand_tokens(Token *tok);
+  // Run a directive and return the token after its line. #include and #pragma append tokens to the caller's list.
   Token *run_directive(Token *hash_tok, TokenList &out);
+  Token *run_include(Token *hash_tok, Token *tok, bool is_next, TokenList &out);
+  Token *run_undef(Token *hash_tok, Token *tok);
+  Token *run_if(Token *tok);
+  Token *run_ifdef(Token *hash_tok, Token *tok, bool negated);
+  Token *run_elif(Token *hash_tok, Token *tok, Directive kind);
+  Token *run_else(Token *hash_tok, Token *tok);
+  Token *run_endif(Token *hash_tok, Token *tok);
+  Token *run_diagnostic(Token *hash_tok, Token *tok, Severity severity);
+  Token *run_pragma(Token *hash_tok, Token *tok, TokenList &out);
+  // Skip the lines of an untaken conditional group, stopping at the directive that may end it.
   Token *skip_cond_incl(Token *tok);
-  Token *skip_line(Token *tok);
-  // A copied line, and the token where scanning resumes.
-  struct CopiedLine {
-    Token *tokens;
-    Token *next;
-  };
-  CopiedLine copy_line(Token *tok);
   bool eval_const_expr(Token *line);
   // Expand macros in an #if expression and replace each defined operator by its value.
   Token *read_const_expr(Token *tok);
 
-  // Returns the first token of the next line.
-  Token *read_macro_definition(Token *tok);
-  // Report an error and return false if a macro's replacement list is malformed.
-  bool check_macro_body(const Macro &macro);
-  // Returns the first token to scan after expanding tok, or nullptr if tok stays (e.g., an unterminated invocation).
+  // Returns the first token to scan after expanding a macro call, or nullptr if the call stays (e.g., an unterminated
+  // invocation).
   Token *expand_macro(Token *tok);
   Token *prepare_args(Token *lparen);
   std::vector<MacroArg> read_args(const Macro &macro, Token *call, const Token *stop);
-  Token *expand_arg(MacroArg &arg);
-  // Substitute arguments into a replacement list, which is a macro's definition or a __VA_OPT__ operand.
-  Token *subst_macro(const Macro &macro, const Token *body, std::vector<MacroArg> &args, const Token *call_site);
   Token *insert_expansion(Token *body, Token *stop, Token *call);
-  void push_lock(std::shared_ptr<Macro> macro, const Token *stop);
-  void pop_locks(const Token *tok);
-  void pop_locks_until(Token *tok, const Token *end);
-  Token *stringize(const Token *hash_tok, const Token *arg);
-  Token *paste_tokens(const Token *lhs, const Token *rhs);
 
   struct HeaderName {
     // Empty if the tokens do not form a header name.
@@ -188,22 +134,16 @@ private:
   // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
   support::SourceFileID load_file(const std::string &normalized);
   // Returns the first token of the next line.
-  Token *handle_line_directive(Token *tok);
+  Token *run_line(Token *tok);
 
   CompileContext &_ctx;
   Lexer _lexer;
-  std::unordered_map<std::string, std::shared_ptr<Macro>, bts::cs_hash, bts::cs_eq> _macros;
-  std::unordered_set<std::string> _pragma_once;
-  // Ordered from outermost to innermost.
-  std::vector<Lock> _locks;
+  MacroTable _macros;
+  Substitution _subst;
+  IncludeState _includes;
+  LineMap _line_map;
   ConditionalStack _conditionals;
   std::string _base_file;
-  u32 _include_depth = 0;
-  // Index into the search directories of the current file, or nullopt if not found in one.
-  std::optional<std::size_t> _search_index;
-  // Added to the physical line of each later token in the current file.
-  i64 _line_delta = 0;
-  support::SourceFileID _display_file_override;
 };
 
 } // namespace pepp::tc::c

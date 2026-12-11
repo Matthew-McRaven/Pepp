@@ -37,7 +37,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/pp_output.hpp"
+#include "core/langs/c/pp/output.hpp"
 #include <string_view>
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"

@@ -38,7 +38,7 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/lexer.hpp"
+#include "core/langs/c/lex/lexer.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>

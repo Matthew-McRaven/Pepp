@@ -15,8 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/pp_output.hpp"
-#include "core/langs/c/preprocess.hpp"
+#include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/pp/preprocessor.hpp"
 #include <catch/catch.hpp>
 #include <string>
 #include <string_view>

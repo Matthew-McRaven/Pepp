@@ -38,7 +38,7 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/token.hpp"
+#include "core/langs/c/lex/token.hpp"
 #include <algorithm>
 #include "fmt/format.h"
 
