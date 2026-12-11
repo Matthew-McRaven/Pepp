@@ -39,6 +39,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include "core/langs/c/context.hpp"
@@ -50,9 +51,26 @@ namespace pepp::tc::c {
 std::string quote_string(std::string_view text);
 
 // Must run after preprocessing, so skipped groups, #error text, and -E output stay silent.
-void report_invalid_tokens(const Token *head, CompileContext &ctx);
+void report_if_invalid(const Token &tok, CompileContext &ctx);
 
-// Format a preprocessed token list as C source text, adding #line markers when the caller asks for them.
-std::string format_preprocessed(const Token *head, const CompileContext &ctx, bool line_markers = false);
+// Formats preprocessed tokens as C source text, adding #line markers when the caller asks for them.
+class PreprocessedWriter {
+public:
+  PreprocessedWriter(const CompileContext &ctx, bool line_markers) : _ctx(ctx), _line_markers(line_markers) {}
+
+  // Append a token, with the space or line break its source position requires.
+  void add(const Token &tok);
+  // Returns the text written so far, ending the last line.
+  std::string finish();
+
+private:
+  const CompileContext &_ctx;
+  bool _line_markers;
+  std::string _out;
+  u32 _cur_line = 1;
+  support::SourceFileID _cur_file;
+  bool _at_line_start = true;
+  std::optional<Token> _prev;
+};
 
 } // namespace pepp::tc::c

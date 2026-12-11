@@ -53,19 +53,19 @@ constexpr bool continues_word(char c) noexcept {
 }
 
 // Returns true if printing a token right after the previous one would lex differently (e.g., + then + as ++).
-bool would_paste(const Token *prev, const Token *tok) {
-  const std::string_view prev_text = prev->text, tok_text = tok->text;
+bool would_paste(const Token &prev, const Token &tok) {
+  const std::string_view prev_text = prev.text, tok_text = tok.text;
   if (prev_text.empty() || tok_text.empty()) return false;
   const char last_char = prev_text.back(), first_char = tok_text.front();
-  const bool is_number = prev->is_category(CCategory::PPNum) || prev->category == TokenCategory::Int ||
-                         prev->is_category(CCategory::Float);
+  const bool is_number = prev.is_category(CCategory::PPNum) || prev.category == TokenCategory::Int ||
+                         prev.is_category(CCategory::Float);
   // An identifier may become an encoding prefix, and a number may take a digit separator.
   if (continues_word(last_char) && (continues_word(first_char) || first_char == '"' || first_char == '\''))
     return true;
   if (is_number && (first_char == '.' || ((first_char == '+' || first_char == '-') &&
                                           std::string_view("eEpP").contains(last_char))))
     return true;
-  if (prev->category != TokenCategory::Punct) return false;
+  if (prev.category != TokenCategory::Punct) return false;
   if (last_char == '.' && (bits::is_ascii_digit(first_char) || first_char == '.')) return true;
   if (last_char == '/' && (first_char == '/' || first_char == '*')) return true;
   std::string joined(prev_text);
@@ -88,45 +88,37 @@ std::string quote_string(std::string_view text) {
   return out;
 }
 
-void report_invalid_tokens(const Token *head, CompileContext &ctx) {
-  for (const Token *t = head; t && t->category != TokenCategory::Eof; t = t->next) {
-    if (t->category == TokenCategory::Invalid)
-      ctx.report(t->location, Severity::Error, std::string(to_string(t->lex_error())));
-    else if (t->is_punct(Punct::Other))
-      ctx.report(t->location, Severity::Error, fmt::format("stray '{}' in program", t->text));
-  }
+void report_if_invalid(const Token &tok, CompileContext &ctx) {
+  if (tok.category == TokenCategory::Invalid)
+    ctx.report(tok.location, Severity::Error, std::string(to_string(tok.lex_error())));
+  else if (tok.is_punct(Punct::Other))
+    ctx.report(tok.location, Severity::Error, fmt::format("stray '{}' in program", tok.text));
 }
 
-std::string format_preprocessed(const Token *head, const CompileContext &ctx, bool line_markers) {
-  std::string out;
-  u32 cur_line = 1;
-  support::SourceFileID cur_file;
-  bool at_line_start = true;
-  const Token *prev = nullptr;
-
-  for (const Token *tok = head; tok && tok->category != TokenCategory::Eof; tok = tok->next) {
-    const auto tok_file = tok->display_file ? tok->display_file : tok->location.file;
-    if (line_markers && tok->at_bol() && (tok_file != cur_file || tok->display_line != cur_line)) {
-      if (!at_line_start) out.push_back('\n');
-      const std::string_view fname = tok_file ? ctx.sources().name(tok_file) : "<stdin>";
-      out.append(fmt::format("# {} {}\n", tok->display_line, quote_string(fname)));
-      cur_file = tok_file;
-      cur_line = tok->display_line;
-      at_line_start = true;
-    } else if (tok->at_bol() && !at_line_start) {
-      out.push_back('\n');
-      ++cur_line;
-      at_line_start = true;
-    }
-    if (tok->has_space() || (!at_line_start && would_paste(prev, tok))) out.push_back(' ');
-
-    out.append(tok->text);
-    at_line_start = false;
-    prev = tok;
+void PreprocessedWriter::add(const Token &tok) {
+  const auto tok_file = tok.display_file ? tok.display_file : tok.location.file;
+  if (_line_markers && tok.at_bol() && (tok_file != _cur_file || tok.display_line != _cur_line)) {
+    if (!_at_line_start) _out.push_back('\n');
+    const std::string_view fname = tok_file ? _ctx.sources().name(tok_file) : "<stdin>";
+    _out.append(fmt::format("# {} {}\n", tok.display_line, quote_string(fname)));
+    _cur_file = tok_file;
+    _cur_line = tok.display_line;
+    _at_line_start = true;
+  } else if (tok.at_bol() && !_at_line_start) {
+    _out.push_back('\n');
+    ++_cur_line;
+    _at_line_start = true;
   }
+  if (tok.has_space() || (!_at_line_start && would_paste(*_prev, tok))) _out.push_back(' ');
 
-  if (!at_line_start) out.push_back('\n');
-  return out;
+  _out.append(tok.text);
+  _at_line_start = false;
+  _prev = tok;
+}
+
+std::string PreprocessedWriter::finish() {
+  if (!_at_line_start) _out.push_back('\n');
+  return std::move(_out);
 }
 
 } // namespace pepp::tc::c

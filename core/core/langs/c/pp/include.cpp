@@ -120,33 +120,22 @@ std::optional<Preprocessor::ResolvedHeader> Preprocessor::resolve_header(std::st
   return std::nullopt;
 }
 
-Token *Preprocessor::include_file(Token *directive_tok, const ResolvedHeader &header) {
-  const std::string_view path = header.path;
-  const std::string normalized = VirtualFS::normalize_path(path);
-  if (_includes.pragma_once.contains(normalized)) return new_eof(_ctx.short_arena(), directive_tok);
+void Preprocessor::enter_include(Token *directive_tok, const ResolvedHeader &header) {
+  const std::string normalized = VirtualFS::normalize_path(header.path);
+  if (_includes.pragma_once.contains(normalized)) return;
   if (_includes.depth >= MAX_INCLUDE_DEPTH) {
     _ctx.report(directive_tok->location, Severity::Error, "maximum #include nesting depth exceeded");
-    return new_eof(_ctx.short_arena(), directive_tok);
+    return;
   }
-
   const auto id = load_file(normalized);
   if (!id) {
-    _ctx.report(directive_tok->location, Severity::Error, fmt::format("cannot open included file '{}'", path));
-    return new_eof(_ctx.short_arena(), directive_tok);
+    _ctx.report(directive_tok->location, Severity::Error, fmt::format("cannot open included file '{}'", header.path));
+    return;
   }
-  const LineMap saved_line_map = _line_map;
-  const auto saved_search_index = _includes.search_index;
+  push_file(id, _line_map, _includes.search_index);
   _line_map = {};
   _includes.search_index = header.search_index;
-
   ++_includes.depth;
-  auto raw = _lexer.tokenize(id);
-  Token *included = preprocess_tokens(raw.head).head;
-  --_includes.depth;
-
-  _line_map = saved_line_map;
-  _includes.search_index = saved_search_index;
-  return included;
 }
 
 } // namespace pepp::tc::c

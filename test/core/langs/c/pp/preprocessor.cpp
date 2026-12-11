@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/compile/lex/token_cursor.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 #include <catch/catch.hpp>
@@ -35,19 +36,40 @@ std::vector<Diagnostic> diagnostics_of(const CompileContext &ctx) {
   return out;
 }
 
-std::vector<std::string> token_texts(const Token *head) {
-  std::vector<std::string> out;
-  for (const Token *t = head; t && t->category != lex::TokenCategory::Eof; t = t->next) out.emplace_back(t->text);
+// Returns the remaining output of the preprocessor, excluding Eof.
+std::vector<Token> drain(Preprocessor &pp) {
+  std::vector<Token> out;
+  for (Token tok = pp.next_token(); tok.category != lex::TokenCategory::Eof; tok = pp.next_token()) out.push_back(tok);
   return out;
+}
+
+std::vector<Token> preprocess_file(Preprocessor &pp, std::string_view path) {
+  return pp.open_file(path) ? drain(pp) : std::vector<Token>{};
+}
+
+std::vector<Token> preprocess_string(Preprocessor &pp, std::string name, std::string contents) {
+  return pp.open_string(std::move(name), std::move(contents)) ? drain(pp) : std::vector<Token>{};
+}
+
+std::vector<std::string> token_texts(const std::vector<Token> &tokens) {
+  std::vector<std::string> out;
+  for (const auto &tok : tokens) out.emplace_back(tok.text);
+  return out;
+}
+
+std::string format(const std::vector<Token> &tokens, const CompileContext &ctx, bool line_markers = false) {
+  PreprocessedWriter writer(ctx, line_markers);
+  for (const auto &tok : tokens) writer.add(tok);
+  return writer.finish();
 }
 
 std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = DataLayout::rv32(),
                                    CompileOptions opts = {}) {
   CompileContext ctx(layout, std::move(opts));
   Preprocessor pp(ctx);
-  auto list = pp.preprocess_string("test.c", std::string(src));
+  auto list = preprocess_string(pp, "test.c", std::string(src));
   CHECK(!ctx.has_errors());
-  return token_texts(list.head);
+  return token_texts(list);
 }
 
 } // namespace
@@ -66,9 +88,9 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     CHECK(pp.is_defined("__riscv"));
     CHECK(pp.is_defined("__riscv_xlen"));
     CHECK(!pp.is_defined("__STDC_NO_ATOMICS__"));
-    auto list = pp.preprocess_string("rv.c", "__riscv __riscv_xlen __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__");
+    auto list = preprocess_string(pp, "rv.c", "__riscv __riscv_xlen __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"1", "32", "1234", "4", "4"});
+    CHECK(token_texts(list) == std::vector<std::string>{"1", "32", "1234", "4", "4"});
   }
 
   SECTION("target macros follow the architecture, not the type sizes") {
@@ -89,9 +111,9 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     Preprocessor pp(ctx);
     pp.define_cli("FLAG");
     pp.define_cli("VAL=42");
-    auto list = pp.preprocess_string("std.c", "__STDC_VERSION__ FLAG VAL");
+    auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG VAL");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"202311L", "1", "42"});
+    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42"});
   }
 }
 
@@ -196,9 +218,9 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
   SECTION("#error and #warning record diagnostics") {
     CompileContext ctx(DataLayout::rv32());
     Preprocessor pp(ctx);
-    (void)pp.preprocess_string("diag.c",
-                               "#warning check this\n"
-                               "#error stop now\n");
+    (void)preprocess_string(pp, "diag.c",
+                            "#warning check this\n"
+                            "#error stop now\n");
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 2);
     CHECK(diagnostics[0].severity == Severity::Warning);
@@ -210,17 +232,17 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
   SECTION("invalid tokens are reported only if they survive preprocessing") {
     CompileContext ctx(DataLayout::rv32());
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_string("bad.c",
-                                     "#if 0\n"
-                                     "\"\\x\" @\n"
-                                     "#endif\n"
-                                     "#warning don't\n"
-                                     "'\\x' @\n");
+    auto list = preprocess_string(pp, "bad.c",
+                                  "#if 0\n"
+                                  "\"\\x\" @\n"
+                                  "#endif\n"
+                                  "#warning don't\n"
+                                  "'\\x' @\n");
     const auto directives = diagnostics_of(ctx);
     REQUIRE(directives.size() == 1);
     CHECK(directives[0].message == "don't");
 
-    report_invalid_tokens(list.head, ctx);
+    for (const auto &tok : list) report_if_invalid(tok, ctx);
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 3);
     CHECK(diagnostics[1].message == to_string(LexError::InvalidChar));
@@ -246,9 +268,9 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
                        "#endif\n");
 
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_file("/proj/main.c");
+    auto list = preprocess_file(pp, "/proj/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"int", "x", ";", "7"});
+    CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "7"});
   }
 
   SECTION("quoted includes search the includer's directory, then quote-only and shared directories in order") {
@@ -268,9 +290,9 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
                        "#endif\n");
 
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_file("/proj/main.c");
+    auto list = preprocess_file(pp, "/proj/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"local", "quote", "sys", "no"});
+    CHECK(token_texts(list) == std::vector<std::string>{"local", "quote", "sys", "no"});
   }
 
   SECTION("#include_next skips the directory that supplied the current file") {
@@ -282,9 +304,9 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
     ctx.vfs().add_file("/main.c", "#include <wrap.h>\n");
 
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_file("/main.c");
+    auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"int", "first", ";", "int", "second", ";"});
+    CHECK(token_texts(list) == std::vector<std::string>{"int", "first", ";", "int", "second", ";"});
   }
 
   SECTION("#include_next continues after the directory where the file was found") {
@@ -297,9 +319,9 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
     ctx.vfs().add_file("/main.c", "#include <w.h>\n");
 
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_file("/main.c");
+    auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"two", "three"});
+    CHECK(token_texts(list) == std::vector<std::string>{"two", "three"});
   }
 
   SECTION("#line, call-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
@@ -312,33 +334,33 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
                        "#include \"sub.h\"\n");
 
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_file("/top.c");
+    auto list = preprocess_file(pp, "/top.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"100", "\"virt.c\"", "0", "1", "0", "1"});
+    CHECK(token_texts(list) == std::vector<std::string>{"100", "\"virt.c\"", "0", "1", "0", "1"});
   }
 
-  SECTION("format_preprocessed emits plain text and optional #line markers") {
+  SECTION("PreprocessedWriter emits plain text and optional #line markers") {
     CompileContext ctx(DataLayout::rv32());
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_string("fmt.c",
-                                     "#define VAL 5\n"
-                                     "int a = VAL;\n");
+    auto list = preprocess_string(pp, "fmt.c",
+                                  "#define VAL 5\n"
+                                  "int a = VAL;\n");
     CHECK(!ctx.has_errors());
-    CHECK(format_preprocessed(list.head, ctx, false) == "int a = 5;\n");
-    CHECK(format_preprocessed(list.head, ctx, true) == "# 2 \"fmt.c\"\nint a = 5;\n");
+    CHECK(format(list, ctx) == "int a = 5;\n");
+    CHECK(format(list, ctx, true) == "# 2 \"fmt.c\"\nint a = 5;\n");
   }
 
-  SECTION("format_preprocessed separates tokens that would lex as one") {
+  SECTION("PreprocessedWriter separates tokens that would lex as one") {
     CompileContext ctx(DataLayout::rv32());
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_string("paste.c",
-                                     "#define P +\n"
-                                     "#define E\n"
-                                     "#define N 1e\n"
-                                     "#define I(x) x\n"
-                                     "P+ -E- a/E/b N+ I(.)5 I(x)1 I(L)\"s\" I(.). a+++b\n");
+    auto list = preprocess_string(pp, "paste.c",
+                                  "#define P +\n"
+                                  "#define E\n"
+                                  "#define N 1e\n"
+                                  "#define I(x) x\n"
+                                  "P+ -E- a/E/b N+ I(.)5 I(x)1 I(L)\"s\" I(.). a+++b\n");
     CHECK(!ctx.has_errors());
-    CHECK(format_preprocessed(list.head, ctx) == "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n");
+    CHECK(format(list, ctx) == "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n");
   }
 }
 
@@ -372,9 +394,9 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     ctx.vfs().add_file("/d\\x.h", "too\n");
     ctx.vfs().add_file("/main.c", "#include \"x\\q.h\"\n#include \"d\\x.h\"\n");
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_file("/main.c");
+    auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"found", "too"});
+    CHECK(token_texts(list) == std::vector<std::string>{"found", "too"});
   }
 
   SECTION("#line and GNU line markers set the line and file") {
@@ -406,9 +428,9 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
                        "#include HDR\n"
                        "#endif\n");
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_file("/main.c");
+    auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"next"});
+    CHECK(token_texts(list) == std::vector<std::string>{"next"});
   }
 
   SECTION("each argument is expanded once") {
@@ -419,7 +441,7 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     const auto has_errors = [](std::string_view src) {
       CompileContext ctx(DataLayout::rv32());
       Preprocessor pp(ctx);
-      (void)pp.preprocess_string("err.c", std::string(src));
+      (void)preprocess_string(pp, "err.c", std::string(src));
       return ctx.has_errors();
     };
     CHECK(has_errors("#define F(a, a) a\n"));
@@ -432,15 +454,15 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
   SECTION("excess macro arguments are an error and are not emitted") {
     CompileContext ctx(DataLayout::rv32());
     Preprocessor pp(ctx);
-    auto list = pp.preprocess_string("args.c", "#define F(a) a\nF(1, 2) x\n");
+    auto list = preprocess_string(pp, "args.c", "#define F(a) a\nF(1, 2) x\n");
     CHECK(ctx.has_errors());
-    CHECK(token_texts(list.head) == std::vector<std::string>{"1", "x"});
+    CHECK(token_texts(list) == std::vector<std::string>{"1", "x"});
   }
 
   SECTION("an unterminated invocation runs each directive in its arguments once") {
     CompileContext ctx(DataLayout::rv32());
     Preprocessor pp(ctx);
-    (void)pp.preprocess_string("open.c", "#define F(a) a\nF(\n#warning w\n");
+    (void)preprocess_string(pp, "open.c", "#define F(a) a\nF(\n#warning w\n");
     // Diagnostics sort by position, so the invocation on line 2 precedes the #warning on line 3.
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 2);
@@ -455,18 +477,47 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
   Preprocessor pp(ctx);
   pp.define("S", "\"x\"");
   // Ending on a macro use checks that its lock is released with the tokens it points to.
-  pp.preprocess_string("defs.c", "#define ADD(a, b) ((a) + (b))\n#define FOUR ADD(2, 2)\n#define T \"t\"\nFOUR\n");
+  preprocess_string(pp, "defs.c", "#define ADD(a, b) ((a) + (b))\n#define FOUR ADD(2, 2)\n#define T \"t\"\nFOUR\n");
 
   // The arena reuses its first chunk unchanged, so overwrite it to expose any dangling token.
   ctx.reset_short();
   for (int i = 0; i < 16; ++i) std::memset(ctx.short_arena().allocate(512, 8), 0xAA, 512);
 
-  const auto list = pp.preprocess_string("use.c", "FOUR S T\n");
+  const auto list = preprocess_string(pp, "use.c", "FOUR S T\n");
   CHECK(!ctx.has_errors());
-  CHECK(token_texts(list.head) ==
+  CHECK(token_texts(list) ==
         std::vector<std::string>{"(", "(", "2", ")", "+", "(", "2", ")", ")", "\"x\"", "\"t\""});
   std::vector<std::string> decoded;
-  for (const Token *t = list.head; t; t = t->next)
-    if (t->category == lex::TokenCategory::String) decoded.emplace_back(t->decoded_str);
+  for (const auto &tok : list)
+    if (tok.category == lex::TokenCategory::String) decoded.emplace_back(tok.decoded_str);
   CHECK(decoded == std::vector<std::string>{"x", "t"});
+}
+
+TEST_CASE("C Preprocessor output feeds a TokenCursor and streams into the writer",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  REQUIRE(pp.open_string("cursor.c", "#define SQ(x) ((x) * (x))\nint a = SQ(3);\n#include \"missing.h\"\n"));
+  lex::TokenCursor<Preprocessor, Token> cursor(pp);
+  PreprocessedWriter writer(ctx, false);
+  for (auto tok = cursor.advance(); tok.category != lex::TokenCategory::Eof; tok = cursor.advance()) writer.add(tok);
+  CHECK(writer.finish() == "int a = ((3) * (3));\n");
+  CHECK(ctx.has_errors());
+}
+
+TEST_CASE("C Preprocessor lookahead returns tokens to their source",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  SECTION("a built-in without an operand keeps the token after it in order") {
+    CHECK(pp_tokens("__has_attribute x\n") == std::vector<std::string>{"0", "x"});
+  }
+
+  SECTION("tokens read again after an unterminated invocation keep their #line mapping") {
+    CompileContext ctx(DataLayout::rv32());
+    Preprocessor pp(ctx);
+    const auto list = preprocess_string(pp, "open.c", "#line 50\n#define F(a) a\nF(1\n");
+    REQUIRE(ctx.has_errors());
+    std::vector<u32> lines;
+    for (const auto &tok : list) lines.push_back(tok.display_line);
+    CHECK(lines == std::vector<u32>{51, 51, 51});
+  }
 }

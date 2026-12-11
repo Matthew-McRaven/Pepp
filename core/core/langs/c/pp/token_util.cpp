@@ -53,13 +53,6 @@ std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
   return {mem, text.size()};
 }
 
-TokenList empty_list(bts::ObjectArena &arena) {
-  Token *eof = arena.make<Token>();
-  eof->category = TokenCategory::Eof;
-  eof->set_flag(lex::TokenFlag::AtBol);
-  return {eof, nullptr};
-}
-
 Token *clone_token(bts::ObjectArena &arena, const Token *tok) {
   auto *copy = arena.make<Token>(*tok);
   copy->next = nullptr;

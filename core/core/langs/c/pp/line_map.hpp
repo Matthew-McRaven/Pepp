@@ -51,9 +51,10 @@ struct LineMap {
   // Replaces the physical file if valid.
   support::SourceFileID display_file;
 
-  // Map a token read from the file being preprocessed. Tokens from a macro expansion keep the call's position.
+  // Map a token read from the file being preprocessed, once. Tokens from a macro expansion keep the call's position.
   void apply(Token *tok) const {
-    if (tok->origin) return;
+    if (tok->origin || tok->is_mapped()) return;
+    tok->set_mapped();
     if (delta != 0) tok->display_line = static_cast<u32>(tok->display_line + delta);
     if (display_file) tok->display_file = display_file;
   }

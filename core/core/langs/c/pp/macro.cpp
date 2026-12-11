@@ -89,22 +89,6 @@ void MacroTable::remove(std::string_view name) {
   if (const auto it = _macros.find(name); it != _macros.end()) _macros.erase(it);
 }
 
-void MacroTable::lock(std::shared_ptr<Macro> macro, const Token *stop) {
-  macro->locked = true;
-  _locks.push_back({std::move(macro), stop});
-}
-
-void MacroTable::unlock_at(const Token *tok) {
-  while (!_locks.empty() && _locks.back().stop == tok) {
-    _locks.back().macro->locked = false;
-    _locks.pop_back();
-  }
-}
-
-void MacroTable::unlock_until(Token *tok, const Token *end) {
-  for (; tok != end; tok = tok->next) unlock_at(tok);
-}
-
 Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok) {
   if (!tok || tok->category != TokenCategory::Ident || tok->at_bol()) {
     ctx.report(tok ? tok->location : support::SourceLocation{}, Severity::Error, "expected macro name");

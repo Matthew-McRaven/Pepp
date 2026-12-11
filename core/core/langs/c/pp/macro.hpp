@@ -72,7 +72,8 @@ struct Macro {
   std::vector<std::string> params;
   Token *body = nullptr;
   Builtin builtin = Builtin::None;
-  // Set while the scan is within this macro's expansion, so a recursive use of its name stays unexpanded.
+  // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
+  // unexpanded.
   bool locked = false;
 
   bool is_variadic() const noexcept { return !va_args_name.empty(); }
@@ -86,7 +87,7 @@ struct MacroArg {
   bool is_va_args = false;
 };
 
-// The defined macros, and the macros locked against recursive expansion.
+// The defined macros.
 class MacroTable {
 public:
   // Returns null if the name is not a macro.
@@ -96,22 +97,8 @@ public:
   void add(std::string name, Macro macro);
   void remove(std::string_view name);
 
-  // Lock a macro until the scan reaches the first token after its expansion.
-  void lock(std::shared_ptr<Macro> macro, const Token *stop);
-  // Unlock the macros whose expansion ends at the token.
-  void unlock_at(const Token *tok);
-  // Unlock every macro expansion ending in a token range, excluding its last token.
-  void unlock_until(Token *tok, const Token *end);
-  bool has_locks() const noexcept { return !_locks.empty(); }
-
 private:
-  struct Lock {
-    std::shared_ptr<Macro> macro;
-    const Token *stop;
-  };
   std::unordered_map<std::string, std::shared_ptr<Macro>, bts::cs_hash, bts::cs_eq> _macros;
-  // Ordered from outermost to innermost.
-  std::vector<Lock> _locks;
 };
 
 // Parses a #define, adds its macro, and returns the first token of the next line.

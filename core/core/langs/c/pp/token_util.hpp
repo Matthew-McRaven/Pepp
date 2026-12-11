@@ -50,8 +50,6 @@ namespace pepp::tc::c {
 // Copies text into the arena, so the copy lives as long as the arena.
 std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text);
 
-// Returns a list of one Eof token allocated in an arena.
-TokenList empty_list(bts::ObjectArena &arena);
 // Copies one token into an arena and clears its next link.
 Token *clone_token(bts::ObjectArena &arena, const Token *tok);
 // Copies tokens until a given stopping token or Eof, whichever comes first. The copy ends with a new Eof.

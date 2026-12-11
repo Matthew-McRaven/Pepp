@@ -39,6 +39,8 @@
  */
 #pragma once
 
+#include <deque>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -56,7 +58,7 @@
 
 namespace pepp::tc::c {
 
-// The C89-C23 preprocessor transforming arena-allocated token lists in place.
+// The C89-C23 preprocessor. It pulls tokens from a stack of sources and yields fully expanded tokens.
 class Preprocessor {
 public:
   explicit Preprocessor(CompileContext &ctx);
@@ -71,49 +73,102 @@ public:
   void undef(std::string_view name);
   bool is_defined(std::string_view name) const noexcept;
 
-  TokenList preprocess(support::SourceFileID file_id);
-  TokenList preprocess_file(std::string_view path);
-  TokenList preprocess_string(std::string name, std::string contents);
+  // Start preprocessing a file. Replaces any file being preprocessed.
+  void open(support::SourceFileID file_id);
+  // Returns the next token of the open file's output, or an Eof token once the output ends.
+  Token next_token();
+
+  // Start preprocessing a file by path, or a string with a name. Return false after reporting why it cannot be read.
+  bool open_file(std::string_view path);
+  bool open_string(std::string name, std::string contents);
 
 private:
-  // A built-in macro's expansion, up to the token after its operands.
-  struct BuiltinExpansion {
-    Token *replacement;
-    Token *next;
+  // The text of a file, or a list of tokens ending in Eof.
+  struct Source {
+    // Lexes the file. Null for a list.
+    std::unique_ptr<Lexer> lexer;
+    // A token given back to the file, which the next pull reads again. Includes the first token after a directive.
+    Token *peeked = nullptr;
+    // The includer's state, restored when an included file ends.
+    LineMap saved_line_map;
+    std::optional<std::size_t> saved_search_index;
+    // The next token of a list.
+    Token *cur = nullptr;
+    // The macro locked until the list holding its expansion ends.
+    std::shared_ptr<Macro> macro;
+    // Set if the list reports its Eof instead of popping, so that an argument expands apart from its context.
+    bool barrier = false;
   };
 
   void init_predefined_macros();
+  Token *next();
 
-  // Replace a _Pragma operator by the #pragma line its operand spells, which the scan then runs as a directive.
-  // Returns the line's first token, or nullptr if the operand is malformed.
-  Token *read_pragma_operator(Token *tok);
-  // Expand macros and run directives in a source file's tokens.
-  TokenList preprocess_tokens(Token *tok);
+  // Push the lexer of a file, or a list of tokens ending in Eof.
+  void push_file(support::SourceFileID file, const LineMap &saved_line_map,
+                 std::optional<std::size_t> saved_search_index);
+  void push_list(Token *list, std::shared_ptr<Macro> macro = nullptr, bool barrier = false);
+  void pop_source();
+  // Return to the includer once an included file ends.
+  void pop_file();
+  void clear_sources();
+  // Returns the next token and sets _from_file. Only a token from a file may start a directive. Pops exhausted
+  // sources, and returns an Eof token at the end of a file or barrier.
+  Token *pull();
+  // Returns the next token without consuming it.
+  Token *peek();
+  Token *pull_file(Source &file);
+  // Give the token pull() returned back to the source that supplied it, so that the next pull returns it again. Must
+  // not be called while peek() holds a token.
+  void unpull(Token *tok);
+  // Give a token held by peek() back to its source, before a source is pushed above it.
+  void settle_peeked();
+  // Returns the tokens after a #, up to the end of its line, ending in Eof.
+  Token *read_line(const Token *hash_tok);
+  // Deliver tokens again, ahead of the sources below, after a reader consumed more than it could use.
+  void refeed(TokenList &tokens);
+
   // Expand macros in an Eof-terminated list.
-  Token *expand_tokens(Token *tok);
-  // Run a directive and return the token after its line. #include and #pragma append tokens to the caller's list.
-  Token *run_directive(Token *hash_tok, TokenList &out);
-  Token *run_include(Token *hash_tok, Token *tok, bool is_next, TokenList &out);
-  Token *run_undef(Token *hash_tok, Token *tok);
-  Token *run_if(Token *tok);
-  Token *run_ifdef(Token *hash_tok, Token *tok, bool negated);
-  Token *run_elif(Token *hash_tok, Token *tok, Directive kind);
-  Token *run_else(Token *hash_tok, Token *tok);
-  Token *run_endif(Token *hash_tok, Token *tok);
-  Token *run_diagnostic(Token *hash_tok, Token *tok, Severity severity);
-  Token *run_pragma(Token *hash_tok, Token *tok, TokenList &out);
-  // Skip the lines of an untaken conditional group, stopping at the directive that may end it.
-  Token *skip_cond_incl(Token *tok);
+  Token *expand_tokens(Token *list);
+  // Returns true if the token invokes a macro, after pushing its expansion.
+  bool try_expand(Token *tok);
+  // Collect the tokens of an invocation's argument list after its parenthesis, or return nullptr if it is unterminated.
+  Token *collect_args(Token *call, Token *lparen);
+  // Read the tokens of an unterminated invocation again as plain text.
+  void refeed_unterminated(Token *lparen, TokenList &run);
+  std::vector<MacroArg> read_args(const Macro &macro, Token *call, Token *tokens);
+  void push_expansion(const std::shared_ptr<Macro> &macro, Token *body, Token *call);
+  // Run the #pragma directive spelled by the string of a _Pragma operator. Returns false if the operand is malformed.
+  bool run_pragma_operator(Token *tok);
+  // Returns the string of a _Pragma operand, collecting its tokens, or nullptr if the operand is malformed.
+  Token *read_pragma_string(TokenList &taken);
+  // Returns 1 if the macro tested by a defined operator exists, otherwise 0. Reads the operator's operand with pull().
+  Token *read_defined(Token *defined_tok);
+  // Returns a copy of a built-in macro's name followed by its parenthesized operand, ending in Eof.
+  Token *collect_operand(Token *tok);
+
+  // Run a directive after its #, then skip the untaken groups that follow.
+  void run_directive(Token *hash_tok);
+  void run_directive_line(Token *hash_tok, Token *line);
+  void run_include(Token *hash_tok, Token *tok, bool is_next);
+  void run_undef(Token *hash_tok, Token *tok);
+  void run_if(Token *tok);
+  void run_ifdef(Token *hash_tok, Token *tok, bool negated);
+  void run_elif(Token *hash_tok, Token *tok, Directive kind);
+  void run_else(Token *hash_tok);
+  void run_endif(Token *hash_tok);
+  void run_diagnostic(Token *hash_tok, Token *tok, Severity severity);
+  void run_pragma(Token *hash_tok, Token *tok);
+  void run_line(Token *tok);
+  // Skip the lines of untaken conditional groups, running the directive that ends each.
+  void skip_untaken_groups();
   bool eval_const_expr(Token *line);
   // Expand macros in an #if expression and replace each defined operator by its value.
   Token *read_const_expr(Token *tok);
 
-  // Returns the first token to scan after expanding a macro call, or nullptr if the call stays (e.g., an unterminated
-  // invocation).
-  Token *expand_macro(Token *tok);
-  Token *prepare_args(Token *lparen);
-  std::vector<MacroArg> read_args(const Macro &macro, Token *call, const Token *stop);
-  Token *insert_expansion(Token *body, Token *stop, Token *call);
+  // Returns the token replacing a built-in macro and its operand.
+  Token *expand_builtin(Builtin builtin, Token *tok);
+  // Returns a token holding 1 if the header that a collected __has_include call asks for exists, otherwise 0.
+  Token *has_include(Token *tok, bool is_next);
 
   struct HeaderName {
     // Empty if the tokens do not form a header name.
@@ -132,17 +187,13 @@ private:
   // Search the includer's directory (quoted only), then include_dirs. #include_next starts after the current file's.
   std::optional<ResolvedHeader> resolve_header(std::string_view header, bool is_angled, support::SourceFileID includer,
                                                bool is_next);
-  BuiltinExpansion expand_builtin(Builtin builtin, Token *tok);
-  // Read the operand of __has_include or __has_include_next and replace the __has_include token with 1 if the header
-  // exists, otherwise 0.
-  BuiltinExpansion has_include(Token *tok, bool is_next);
-  Token *include_file(Token *directive_tok, const ResolvedHeader &header);
+  // Switch to scanning an included file. Reports why and does nothing if the file cannot be included.
+  void enter_include(Token *directive_tok, const ResolvedHeader &header);
   // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
   support::SourceFileID load_file(const std::string &normalized);
-  // Returns the first token of the next line.
-  Token *run_line(Token *tok);
 
   CompileContext &_ctx;
+  // Lexes text that is not the file being scanned.
   Lexer _lexer;
   MacroTable _macros;
   Substitution _subst;
@@ -150,6 +201,19 @@ private:
   LineMap _line_map;
   ConditionalStack _conditionals;
   std::string _base_file;
+  support::SourceFileID _main_file;
+  // The main file lies at the bottom, and the innermost source lies at the back.
+  std::vector<Source> _sources;
+  // A token read by peek(), and whether it came from a file.
+  Token *_peeked = nullptr;
+  bool _peeked_from_file = false;
+  // Whether the token returned by pull() came from a file.
+  bool _from_file = false;
+  // The number of locked macros, so that tokens are checked against locks only while one is held.
+  std::size_t _lock_count = 0;
+  bool _reported_unterminated = false;
+  // Output tokens not yet returned by next().
+  std::deque<Token *> _ready;
 };
 
 } // namespace pepp::tc::c

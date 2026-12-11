@@ -91,42 +91,48 @@ Directive directive_of(const Token *tok) {
   return it == directive_names.end() ? Directive::Unknown : it->second;
 }
 
-Token *Preprocessor::skip_cond_incl(Token *tok) {
-  int nesting = 0;
-  while (tok && tok->category != TokenCategory::Eof) {
-    if (is_hash(tok)) {
-      switch (directive_of(tok->next)) {
-      case Directive::If:
-      case Directive::Ifdef:
-      case Directive::Ifndef: ++nesting; break;
-      case Directive::Endif:
-        if (nesting == 0) return tok;
-        --nesting;
-        break;
-      case Directive::Else:
-      case Directive::Elif:
-      case Directive::Elifdef:
-      case Directive::Elifndef:
-        if (nesting == 0) return tok;
-        break;
-      default: break;
-      }
-    }
-    tok = tok->next;
-  }
-  return tok;
+void Preprocessor::run_directive(Token *hash_tok) {
+  run_directive_line(hash_tok, read_line(hash_tok));
+  skip_untaken_groups();
 }
 
-Token *Preprocessor::run_directive(Token *hash_tok, TokenList &out) {
-  Token *tok = hash_tok->next;
+void Preprocessor::skip_untaken_groups() {
+  int nesting = 0;
+  while (_conditionals.skipping()) {
+    Token *hash_tok = pull_file(_sources.back());
+    if (hash_tok->category == TokenCategory::Eof) {
+      _sources.back().peeked = hash_tok;
+      return;
+    }
+    if (!is_hash(hash_tok)) continue;
+    Token *line = read_line(hash_tok);
+    switch (directive_of(line)) {
+    case Directive::If:
+    case Directive::Ifdef:
+    case Directive::Ifndef: ++nesting; break;
+    case Directive::Endif:
+      if (nesting == 0) run_directive_line(hash_tok, line);
+      else --nesting;
+      break;
+    case Directive::Else:
+    case Directive::Elif:
+    case Directive::Elifdef:
+    case Directive::Elifndef:
+      if (nesting == 0) run_directive_line(hash_tok, line);
+      break;
+    default: break;
+    }
+  }
+}
 
+void Preprocessor::run_directive_line(Token *hash_tok, Token *tok) {
   // Null directive (# alone on a line).
-  if (!tok || tok->at_bol() || tok->category == TokenCategory::Eof) return tok;
+  if (tok->category == TokenCategory::Eof) return;
 
   switch (const Directive kind = directive_of(tok)) {
   case Directive::Include:
-  case Directive::IncludeNext: return run_include(hash_tok, tok, kind == Directive::IncludeNext, out);
-  case Directive::Define: return read_macro_definition(_ctx, _macros, tok->next);
+  case Directive::IncludeNext: return run_include(hash_tok, tok, kind == Directive::IncludeNext);
+  case Directive::Define: read_macro_definition(_ctx, _macros, tok->next); return;
   case Directive::Undef: return run_undef(hash_tok, tok);
   case Directive::If: return run_if(tok);
   case Directive::Ifdef:
@@ -134,132 +140,90 @@ Token *Preprocessor::run_directive(Token *hash_tok, TokenList &out) {
   case Directive::Elif:
   case Directive::Elifdef:
   case Directive::Elifndef: return run_elif(hash_tok, tok, kind);
-  case Directive::Else: return run_else(hash_tok, tok);
-  case Directive::Endif: return run_endif(hash_tok, tok);
+  case Directive::Else: return run_else(hash_tok);
+  case Directive::Endif: return run_endif(hash_tok);
   case Directive::Line: return run_line(tok->next);
   case Directive::LineMarker: return run_line(tok);
   case Directive::Error:
   case Directive::Warning:
     return run_diagnostic(hash_tok, tok, kind == Directive::Error ? Severity::Error : Severity::Warning);
-  case Directive::Pragma: return run_pragma(hash_tok, tok, out);
+  case Directive::Pragma: return run_pragma(hash_tok, tok);
   case Directive::Unknown: break;
   }
   _ctx.report(hash_tok->location, Severity::Error, fmt::format("invalid preprocessing directive '#{}'", tok->text));
-  return skip_line(tok->next);
 }
 
-Token *Preprocessor::run_include(Token *hash_tok, Token *tok, bool is_next, TokenList &out) {
+void Preprocessor::run_include(Token *hash_tok, Token *tok, bool is_next) {
   const auto header = read_include_header(tok->next);
-  tok = skip_line(header.next);
   if (!header.path) {
     _ctx.report(hash_tok->location, Severity::Error, "expected filename in #include");
-    return tok;
+    return;
   }
   auto resolved = resolve_header(*header.path, header.is_angled, hash_tok->location.file, is_next);
   if (!resolved) {
     _ctx.report(hash_tok->location, Severity::Error, fmt::format("header '{}' not found", *header.path));
-    return tok;
+    return;
   }
-  Token *included = include_file(hash_tok, *resolved);
-  for (Token *t = included; t && t->category != TokenCategory::Eof; t = t->next) out.push_back(t);
-  return tok;
+  enter_include(hash_tok, *resolved);
 }
 
-Token *Preprocessor::run_undef(Token *hash_tok, Token *tok) {
+void Preprocessor::run_undef(Token *hash_tok, Token *tok) {
   tok = tok->next;
-  if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
-    undef(tok->text);
-    return skip_line(tok->next);
-  }
-  _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #undef");
-  return skip_line(tok);
+  if (tok->category == TokenCategory::Ident) undef(tok->text);
+  else _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #undef");
 }
 
-Token *Preprocessor::run_if(Token *tok) {
-  const auto [line, next] = copy_line(_ctx.short_arena(), tok->next);
-  _conditionals.on_if(eval_const_expr(line));
-  return _conditionals.skipping() ? skip_cond_incl(next) : next;
+void Preprocessor::run_if(Token *tok) {
+  _conditionals.on_if(eval_const_expr(copy_line(_ctx.short_arena(), tok->next).tokens));
 }
 
-Token *Preprocessor::run_ifdef(Token *hash_tok, Token *tok, bool negated) {
+void Preprocessor::run_ifdef(Token *hash_tok, Token *tok, bool negated) {
   tok = tok->next;
   bool val = false;
-  if (tok && tok->category == TokenCategory::Ident && !tok->at_bol()) {
-    val = is_defined(tok->text);
-    tok = skip_line(tok->next);
-  } else {
-    _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #ifdef/#ifndef");
-    tok = skip_line(tok);
-  }
+  if (tok->category == TokenCategory::Ident) val = is_defined(tok->text);
+  else _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #ifdef/#ifndef");
   _conditionals.on_if(negated ? !val : val);
-  return _conditionals.skipping() ? skip_cond_incl(tok) : tok;
 }
 
-Token *Preprocessor::run_elif(Token *hash_tok, Token *tok, Directive kind) {
+void Preprocessor::run_elif(Token *hash_tok, Token *tok, Directive kind) {
   const bool has_expression = kind == Directive::Elif;
   const bool negated = kind == Directive::Elifndef;
-  // Read the group's condition only if no earlier group was taken. Otherwise, skip the whole line.
-  bool read_condition = false;
-  Token *next = tok->next;
+  Token *operand = tok->next;
+  // Read the group's condition only if no earlier group was taken.
   const auto holds = [&]() -> bool {
-    read_condition = true;
-    if (has_expression) {
-      const auto [line, after] = copy_line(_ctx.short_arena(), next);
-      next = after;
-      return eval_const_expr(line);
-    }
+    if (has_expression) return eval_const_expr(copy_line(_ctx.short_arena(), operand).tokens);
     bool val = false;
-    if (next && next->category == TokenCategory::Ident && !next->at_bol()) {
-      val = is_defined(next->text);
-      next = skip_line(next->next);
-    } else {
-      _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #elifdef/#elifndef");
-      next = skip_line(next);
-    }
+    if (operand->category == TokenCategory::Ident) val = is_defined(operand->text);
+    else _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #elifdef/#elifndef");
     return negated ? !val : val;
   };
-  if (!_conditionals.on_elseif(holds)) {
-    _ctx.report(hash_tok->location, Severity::Error, "stray #elif directive");
-    return skip_line(tok->next);
-  }
-  if (!read_condition) next = skip_line(next);
-  return _conditionals.skipping() ? skip_cond_incl(next) : next;
+  if (!_conditionals.on_elseif(holds)) _ctx.report(hash_tok->location, Severity::Error, "stray #elif directive");
 }
 
-Token *Preprocessor::run_else(Token *hash_tok, Token *tok) {
-  if (!_conditionals.on_else()) {
-    _ctx.report(hash_tok->location, Severity::Error, "stray #else directive");
-    return skip_line(tok->next);
-  }
-  tok = skip_line(tok->next);
-  return _conditionals.skipping() ? skip_cond_incl(tok) : tok;
+void Preprocessor::run_else(Token *hash_tok) {
+  if (!_conditionals.on_else()) _ctx.report(hash_tok->location, Severity::Error, "stray #else directive");
 }
 
-Token *Preprocessor::run_endif(Token *hash_tok, Token *tok) {
+void Preprocessor::run_endif(Token *hash_tok) {
   if (!_conditionals.on_endif()) _ctx.report(hash_tok->location, Severity::Error, "stray #endif directive");
-  return skip_line(tok->next);
 }
 
-Token *Preprocessor::run_diagnostic(Token *hash_tok, Token *tok, Severity severity) {
-  const auto [message, next] = copy_line(_ctx.short_arena(), tok->next);
-  _ctx.report(hash_tok->location, severity, join_tokens(message));
-  return next;
+void Preprocessor::run_diagnostic(Token *hash_tok, Token *tok, Severity severity) {
+  _ctx.report(hash_tok->location, severity, join_tokens(tok->next));
 }
 
-Token *Preprocessor::run_pragma(Token *hash_tok, Token *tok, TokenList &out) {
+void Preprocessor::run_pragma(Token *hash_tok, Token *tok) {
   if (is_ident(tok->next, "once")) {
     if (hash_tok->location.file)
       _includes.pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
-    return skip_line(tok->next);
+    return;
   }
   // Keep any other pragma for later stages and -E output.
-  Token *end = skip_line(tok);
-  out.push_back(hash_tok);
-  for (Token *t = tok; t != end; t = t->next) {
+  _ready.push_back(hash_tok);
+  for (Token *t = tok; t->category != TokenCategory::Eof; t = t->next) {
     _line_map.apply(t);
-    out.push_back(t);
+    _ready.push_back(t);
   }
-  return end;
 }
 
 } // namespace pepp::tc::c

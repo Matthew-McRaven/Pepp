@@ -112,12 +112,18 @@ void CppTask::run() {
   for (const auto &def : _opts.defines) pp.define_cli(def);
   for (const auto &name : _opts.undefines) pp.undef(name);
 
-  TokenList tokens;
+  bool opened;
   if (_opts.input_file == "-") {
     std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
-    tokens = pp.preprocess_string("<stdin>", std::move(stdin_text));
+    opened = pp.open_string("<stdin>", std::move(stdin_text));
   } else {
-    tokens = pp.preprocess_file(_opts.input_file);
+    opened = pp.open_file(_opts.input_file);
+  }
+
+  PreprocessedWriter writer(ctx, !_opts.suppress_line_markers);
+  if (opened) {
+    for (Token tok = pp.next_token(); tok.category != pepp::tc::lex::TokenCategory::Eof; tok = pp.next_token())
+      writer.add(tok);
   }
 
   print_diagnostics(ctx);
@@ -126,7 +132,7 @@ void CppTask::run() {
     return;
   }
 
-  const std::string output = format_preprocessed(tokens.head, ctx, !_opts.suppress_line_markers);
+  const std::string output = writer.finish();
   if (_opts.output_file == "-") {
     std::cout << output;
   } else {

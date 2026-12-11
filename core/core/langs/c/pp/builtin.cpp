@@ -47,46 +47,57 @@ namespace {
 using lex::TokenCategory;
 } // namespace
 
-Preprocessor::BuiltinExpansion Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
+Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   const Token *site = tok->origin ? tok->origin : tok;
   switch (builtin) {
   case Builtin::File: {
     const auto id = site->display_file ? site->display_file : site->location.file;
-    return {make_synthetic_string(_ctx.short_arena(), tok, id ? _ctx.sources().name(id) : "<stdin>"), tok->next};
+    return make_synthetic_string(_ctx.short_arena(), tok, id ? _ctx.sources().name(id) : "<stdin>");
   }
-  case Builtin::Line: return {make_synthetic_int(_ctx.short_arena(), tok, site->display_line), tok->next};
-  case Builtin::Counter: return {make_synthetic_int(_ctx.short_arena(), tok, _ctx.next_counter()), tok->next};
-  case Builtin::BaseFile: return {make_synthetic_string(_ctx.short_arena(), tok, _base_file), tok->next};
-  case Builtin::IncludeLevel: return {make_synthetic_int(_ctx.short_arena(), tok, _includes.depth), tok->next};
+  case Builtin::Line: return make_synthetic_int(_ctx.short_arena(), tok, site->display_line);
+  case Builtin::Counter: return make_synthetic_int(_ctx.short_arena(), tok, _ctx.next_counter());
+  case Builtin::BaseFile: return make_synthetic_string(_ctx.short_arena(), tok, _base_file);
+  case Builtin::IncludeLevel: return make_synthetic_int(_ctx.short_arena(), tok, _includes.depth);
   // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
-  case Builtin::Date: return {make_synthetic_string(_ctx.short_arena(), tok, "Jan  1 1970"), tok->next};
-  case Builtin::Time: return {make_synthetic_string(_ctx.short_arena(), tok, "00:00:00"), tok->next};
-  case Builtin::HasInclude: return has_include(tok, false);
-  case Builtin::HasIncludeNext: return has_include(tok, true);
+  case Builtin::Date: return make_synthetic_string(_ctx.short_arena(), tok, "Jan  1 1970");
+  case Builtin::Time: return make_synthetic_string(_ctx.short_arena(), tok, "00:00:00");
+  case Builtin::HasInclude: return has_include(collect_operand(tok), false);
+  case Builtin::HasIncludeNext: return has_include(collect_operand(tok), true);
   case Builtin::HasFeature: {
+    tok = collect_operand(tok);
     // No attribute or built-in function is supported yet, so __has_attribute, __has_c_attribute, and __has_builtin
     // report 0 for any operand.
-    Token *next = tok->next;
-    if (next->is_punct(Punct::LParen)) {
-      int depth = 0;
-      for (; next->category != TokenCategory::Eof; next = next->next) {
-        if (next->is_punct(Punct::LParen)) ++depth;
-        else if (next->is_punct(Punct::RParen) && --depth == 0) break;
-      }
-      if (next->is_punct(Punct::RParen)) next = next->next;
-    }
-    return {make_synthetic_int(_ctx.short_arena(), tok, 0), next};
+    return make_synthetic_int(_ctx.short_arena(), tok, 0);
   }
   case Builtin::None: break;
   }
   std::unreachable();
 }
 
-Preprocessor::BuiltinExpansion Preprocessor::has_include(Token *tok, bool is_next) {
+Token *Preprocessor::collect_operand(Token *tok) {
+  TokenList list;
+  list.push_back(clone_token(_ctx.short_arena(), tok));
+  if (peek()->is_punct(Punct::LParen)) {
+    int depth = 0;
+    do {
+      Token *t = pull();
+      if (t->category == TokenCategory::Eof) {
+        unpull(t);
+        break;
+      }
+      list.push_back(t);
+      if (t->is_punct(Punct::LParen)) ++depth;
+      else if (t->is_punct(Punct::RParen)) --depth;
+    } while (depth > 0);
+  }
+  return list.end_with(new_eof(_ctx.short_arena(), tok));
+}
+
+Token *Preprocessor::has_include(Token *tok, bool is_next) {
   Token *t = tok->next;
   if (!t->is_punct(Punct::LParen)) {
     _ctx.report(tok->location, Severity::Error, fmt::format("expected '(' after {}", tok->text));
-    return {make_synthetic_int(_ctx.short_arena(), tok, 0), t};
+    return make_synthetic_int(_ctx.short_arena(), tok, 0);
   }
   t = t->next;
   HeaderName header;
@@ -111,7 +122,7 @@ Preprocessor::BuiltinExpansion Preprocessor::has_include(Token *tok, bool is_nex
   }
   const Token *site = tok->origin ? tok->origin : tok;
   const bool found = header.path && resolve_header(*header.path, header.is_angled, site->location.file, is_next);
-  return {make_synthetic_int(_ctx.short_arena(), tok, found ? 1 : 0), t};
+  return make_synthetic_int(_ctx.short_arena(), tok, found ? 1 : 0);
 }
 
 } // namespace pepp::tc::c
