@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include "core/compile/lex/scanner.hpp"
+#include "core/compile/lex/lexer_base.hpp"
 #include "core/langs/ucode/pep_tokens.hpp"
 
 namespace pepp::tc::lex {
 
-class MicroLexer : public Scanner {
+class MicroLexer : public LexerBase {
 public:
   explicit MicroLexer(support::SeekableData &&data);
   MicroToken next_token();

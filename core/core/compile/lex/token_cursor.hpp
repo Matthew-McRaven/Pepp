@@ -37,8 +37,8 @@ public:
     std::size_t value = 0;
   };
 
-  // A savepoint. While one exists, the cursor keeps consumed tokens so rollback() can rewind to it. commit() moves it to
-  // the current position.
+  // A savepoint. While one exists, the cursor keeps consumed tokens so rollback() can rewind to it. commit() moves it
+  // to the current position.
   class Checkpoint {
   public:
     explicit Checkpoint(TokenCursor &cursor);

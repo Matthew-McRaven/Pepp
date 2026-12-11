@@ -23,10 +23,11 @@
 
 namespace pepp::tc::lex {
 
-// A non-virtual mix-in for pull-based lexers that tracks the read position within the input text.
-class Scanner {
+// Base for pull-based lexers, tracking the read position in the input text.
+// The C lexer lexes a whole file into a list instead, so it does not use this.
+class LexerBase {
 public:
-  explicit Scanner(support::SeekableData &&data, support::SourceFileID file = {});
+  explicit LexerBase(support::SeekableData &&data, support::SourceFileID file = {});
 
   bool input_remains() const noexcept;
   const support::SeekableData &cursor() const noexcept;
@@ -36,13 +37,9 @@ public:
 protected:
   // Advance past horizontal whitespace. When skip_newlines is true, also skip \r and \n.
   void skip_whitespace(bool skip_newlines = true);
-  // Advance past a /* ... */ block comment, returning the interior text or nullopt if unclosed (consuming to EOF).
+  // Advance past a /* ... */ block comment and return its interior text. If it is unclosed, consume to EOF and return
+  // nullopt.
   std::optional<std::string_view> scan_block_comment();
-  // Returns the length of the quoted character constant at the start of rest, or 0 if there is none.
-  static std::size_t char_constant_length(std::string_view rest) noexcept;
-  // Returns the length of the quoted string constant at the start of rest, or 0 if there is none. The constant may span
-  // lines.
-  static std::size_t string_constant_length(std::string_view rest) noexcept;
   support::LocationInterval since(support::Location start) const noexcept;
   TokenHeader make_header(TokenCategory category, support::Location start, std::string_view text) const noexcept;
 

@@ -17,7 +17,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
-#include "core/compile/lex/scanner.hpp"
+#include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_header.hpp"
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/options.hpp"
@@ -69,7 +69,7 @@ std::optional<BinaryOp> binary_op(Punct p) noexcept;
 // Returns tok as Name(text), the form the lexer tests compare.
 std::string token_repr(const Token &tok);
 
-class ExpressionLexer : public lex::Scanner {
+class ExpressionLexer : public lex::LexerBase {
 public:
   explicit ExpressionLexer(support::SeekableData &&data, Options options = {});
   Token next_token();

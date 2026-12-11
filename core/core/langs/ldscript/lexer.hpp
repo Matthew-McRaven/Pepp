@@ -17,7 +17,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include "core/compile/lex/scanner.hpp"
+#include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_header.hpp"
 
 namespace pepp::tc::ldscript {
@@ -71,9 +71,9 @@ std::string token_repr(const Token &tok);
 bool is_unquoted_identifier(std::string_view text);
 
 // Lexer for GNU-compatible linker scripts. Arithmetic expressions are delegated to the expr sub-parser.
-class Lexer : public lex::Scanner {
+class Lexer : public lex::LexerBase {
 public:
-  using lex::Scanner::Scanner;
+  using lex::LexerBase::LexerBase;
   Token next_token();
 
 private:

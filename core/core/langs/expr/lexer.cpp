@@ -14,6 +14,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/expr/lexer.hpp"
+#include "core/compile/lex/literal_length.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -143,7 +144,7 @@ std::string token_repr(const Token &tok) {
 }
 
 ExpressionLexer::ExpressionLexer(support::SeekableData &&data, Options options)
-    : Scanner(std::move(data)), _options(options) {}
+    : LexerBase(std::move(data)), _options(options) {}
 
 void ExpressionLexer::skip_blanks() {
   while (input_remains()) {
@@ -178,7 +179,7 @@ Token ExpressionLexer::next_token() {
   } else if (bits::is_ascii_digit(rest[0])) {
     _cursor.advance(number_length(rest, _options.integers));
     ret = integer(start);
-  } else if (_options.character_constants && (len = char_constant_length(rest))) {
+  } else if (_options.character_constants && (len = lex::char_constant_length(rest))) {
     _cursor.advance(len);
     // Omit open and close quotes.
     ret = make_token(TokenCategory::Char, start, _cursor.select().substr(1, len - 2));

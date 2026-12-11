@@ -17,6 +17,7 @@
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include <cctype>
 #include <charconv>
+#include "core/compile/lex/literal_length.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::lex {
@@ -63,7 +64,7 @@ std::size_t integer_length(std::string_view rest, Radix radix) noexcept {
 } // namespace
 
 AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options)
-    : Scanner(std::move(data)), _opts(std::move(options)) {}
+    : LexerBase(std::move(data)), _opts(std::move(options)) {}
 
 std::string_view AsmbLexer::view(support::LocationInterval loc) const {
   const auto start_row = loc.lower().row, end_row = loc.upper().row;

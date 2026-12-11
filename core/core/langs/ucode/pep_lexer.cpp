@@ -59,7 +59,7 @@ std::optional<MicroPunct> punct_of(char c) noexcept {
 }
 } // namespace
 
-MicroLexer::MicroLexer(support::SeekableData &&data) : Scanner(std::move(data)) {}
+MicroLexer::MicroLexer(support::SeekableData &&data) : LexerBase(std::move(data)) {}
 
 MicroToken MicroLexer::make_token(TokenCategory category, support::Location start,
                                   std::string_view text) const noexcept {

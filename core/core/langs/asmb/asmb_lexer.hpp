@@ -18,7 +18,7 @@
 #include <map>
 #include <optional>
 #include <string>
-#include "core/compile/lex/scanner.hpp"
+#include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_cursor.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
 
@@ -32,7 +32,7 @@ struct AsmbOptions {
   std::string line_comment_leader = ";";
 };
 
-class AsmbLexer : public Scanner {
+class AsmbLexer : public LexerBase {
 public:
   explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{});
 
