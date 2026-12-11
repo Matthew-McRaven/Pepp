@@ -42,7 +42,6 @@
 #include <charconv>
 #include <utility>
 #include "core/langs/c/pp/if_expr.hpp"
-#include "fmt/format.h"
 
 namespace pepp::tc::c {
 using lex::TokenCategory;
@@ -218,7 +217,7 @@ Token *Preprocessor::next() {
         continue;
       }
       if (_conditionals.depth() != 0 && !_reported_unterminated) {
-        _ctx.report({_main_file, {}}, Severity::Error, "unterminated conditional directive");
+        report_error(_ctx, {{_main_file, {}}, PPNullaryError::UnterminatedConditional});
         _reported_unterminated = true;
       }
       return tok;
@@ -235,24 +234,19 @@ Token *Preprocessor::next() {
   }
 }
 
-bool Preprocessor::open_file(std::string_view path) {
+std::expected<void, PPError> Preprocessor::open_file(std::string_view path) {
   const auto id = load_file(VirtualFS::normalize_path(path));
-  if (!id) {
-    _ctx.report({}, Severity::Error, fmt::format("cannot open source file '{}'", path));
-    return false;
-  }
+  if (!id) return std::unexpected(PPError({}, PPUnaryError::CannotOpenSource, path));
   open(id);
-  return true;
+  return {};
 }
 
-bool Preprocessor::open_string(std::string name, std::string contents) {
+std::expected<void, PPError> Preprocessor::open_string(std::string name, std::string contents) {
   const auto id = _ctx.sources().find_or_add(std::move(name));
-  if (!_ctx.sources().set_contents(id, contents)) {
-    _ctx.report({}, Severity::Error, fmt::format("source '{}' was already read", _ctx.sources().name(id)));
-    return false;
-  }
+  if (!_ctx.sources().set_contents(id, contents))
+    return std::unexpected(PPError({}, PPUnaryError::SourceAlreadyRead, _ctx.sources().name(id)));
   open(id);
-  return true;
+  return {};
 }
 
 Token Preprocessor::next_token() { return *next(); }
@@ -265,12 +259,12 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
   if (has_paren) name = pull();
   const bool has_name = name->category == TokenCategory::Ident;
   if (!has_name) {
-    _ctx.report(defined_tok->location, Severity::Error, "expected macro name after 'defined'");
+    report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedMacroNameAfterDefined});
     unpull(name);
   }
   if (has_paren) {
     if (has_name && peek()->is_punct(Punct::RParen)) pull();
-    else _ctx.report(defined_tok->location, Severity::Error, "expected ')' after defined(macro)");
+    else report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedRParenAfterDefined});
   }
   return make_synthetic_int(_ctx.short_arena(), defined_tok, has_name && is_defined(name->text) ? 1 : 0);
 }
@@ -293,14 +287,14 @@ void Preprocessor::run_line(Token *tok) {
   const u32 next_line = tok->display_line + 1;
   Token *line = expand_tokens(copy_line(_ctx.short_arena(), tok).tokens);
   if (!line || !line->is_category(CCategory::PPNum)) {
-    _ctx.report(tok->location, Severity::Error, "expected line number in #line directive");
+    report_error(_ctx, {tok->location, PPNullaryError::ExpectedLineNumber});
     return;
   }
   // The line number is a decimal digit sequence, even with a leading 0.
   u32 value = 0;
   const auto [end, err] = std::from_chars(line->text.data(), line->text.data() + line->text.size(), value);
   if (err != std::errc{} || end != line->text.data() + line->text.size() || value > 2147483647) {
-    _ctx.report(line->location, Severity::Error, "invalid line number in #line directive");
+    report_error(_ctx, {line->location, PPNullaryError::InvalidLineNumber});
     return;
   }
   _line_map.delta = static_cast<i64>(value) - next_line;
@@ -330,7 +324,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   TokenList taken;
   const Token *str = read_pragma_string(taken);
   if (!str) {
-    _ctx.report(tok->location, Severity::Error, "_Pragma takes a parenthesized string literal");
+    report_error(_ctx, {tok->location, PPNullaryError::PragmaOperand});
     refeed(taken);
     return false;
   }

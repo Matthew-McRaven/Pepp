@@ -41,8 +41,8 @@
 #include "core/langs/c/pp/macro.hpp"
 #include <algorithm>
 #include <utility>
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/token_util.hpp"
-#include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
@@ -60,7 +60,7 @@ bool check_macro_body(CompileContext &ctx, const Macro &macro) {
           (std::ranges::find(macro.params, operand->text) != macro.params.end() ||
            operand->text == macro.va_args_name || (macro.is_variadic() && operand->text == "__VA_OPT__"));
       if (!is_param) {
-        ctx.report(t->location, Severity::Error, "'#' is not followed by a macro parameter");
+        report_error(ctx, {t->location, PPNullaryError::HashWithoutParameter});
         return false;
       }
     }
@@ -68,7 +68,7 @@ bool check_macro_body(CompileContext &ctx, const Macro &macro) {
   }
   if (last && (macro.body->is_punct(Punct::Hash2) || last->is_punct(Punct::Hash2))) {
     const Token *at = macro.body->is_punct(Punct::Hash2) ? macro.body : last;
-    ctx.report(at->location, Severity::Error, "'##' cannot appear at either end of a macro expansion");
+    report_error(ctx, {at->location, PPNullaryError::PasteAtEdge});
     return false;
   }
   return true;
@@ -91,7 +91,7 @@ void MacroTable::remove(std::string_view name) {
 
 Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok) {
   if (!tok || tok->category != TokenCategory::Ident || tok->at_bol()) {
-    ctx.report(tok ? tok->location : support::SourceLocation{}, Severity::Error, "expected macro name");
+    report_error(ctx, {tok ? tok->location : support::SourceLocation{}, PPNullaryError::ExpectedMacroName});
     return skip_line(tok);
   }
 
@@ -106,7 +106,7 @@ Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok
     while (tok && !tok->is_eof() && !tok->at_bol() && !tok->is_punct(Punct::RParen)) {
       if (!m.params.empty()) {
         if (!tok->is_punct(Punct::Comma)) {
-          ctx.report(tok->location, Severity::Error, "expected ',' in macro parameter list");
+          report_error(ctx, {tok->location, PPNullaryError::ExpectedParameterComma});
           break;
         }
         tok = tok->next;
@@ -117,12 +117,12 @@ Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok
         break;
       }
       if (!tok || tok->category != TokenCategory::Ident) {
-        ctx.report(tok ? tok->location : support::SourceLocation{}, Severity::Error, "expected macro parameter name");
+        report_error(ctx, {tok ? tok->location : support::SourceLocation{}, PPNullaryError::ExpectedParameterName});
         break;
       }
       std::string param(tok->text);
       if (std::ranges::find(m.params, param) != m.params.end()) {
-        ctx.report(tok->location, Severity::Error, fmt::format("duplicate macro parameter '{}'", param));
+        report_error(ctx, {tok->location, PPUnaryError::DuplicateParameter, param});
         return skip_line(tok);
       }
       tok = tok->next;
@@ -135,8 +135,7 @@ Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok
     }
     if (tok && tok->is_punct(Punct::RParen)) tok = tok->next;
     else
-      ctx.report(tok ? tok->location : support::SourceLocation{}, Severity::Error,
-                  "unterminated macro parameter list");
+      report_error(ctx, {tok ? tok->location : support::SourceLocation{}, PPNullaryError::UnterminatedParameterList});
   }
 
   const auto [body, next] = copy_line(ctx.long_arena(), tok);

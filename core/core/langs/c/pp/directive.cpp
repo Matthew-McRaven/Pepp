@@ -44,8 +44,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
-#include "fmt/format.h"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -79,6 +80,17 @@ constexpr std::array<std::pair<std::string_view, Directive>, 16> directive_names
     {"warning", Directive::Warning},
     {"pragma", Directive::Pragma},
 }};
+
+// Returns the diagnostic for a conditional stack error.
+PPNullaryError conditional_error(ConditionalStack::Error error) {
+  switch (error) {
+  case ConditionalStack::Error::UnmatchedElseif: return PPNullaryError::StrayElif;
+  case ConditionalStack::Error::UnmatchedElse:
+  case ConditionalStack::Error::MultipleElse: return PPNullaryError::StrayElse;
+  case ConditionalStack::Error::UnmatchedEndif: return PPNullaryError::StrayEndif;
+  }
+  PEPP_UNREACHABLE();
+}
 
 } // namespace
 
@@ -148,18 +160,18 @@ void Preprocessor::run_directive_line(Token *hash_tok, Token *tok) {
   case Directive::Pragma: return run_pragma(hash_tok, tok);
   case Directive::Unknown: break;
   }
-  _ctx.report(hash_tok->location, Severity::Error, fmt::format("invalid preprocessing directive '#{}'", tok->text));
+  report_error(_ctx, {hash_tok->location, PPUnaryError::InvalidDirective, tok->text});
 }
 
 void Preprocessor::run_include(Token *hash_tok, Token *tok, bool is_next) {
   const auto header = read_include_header(tok->next);
   if (!header.path) {
-    _ctx.report(hash_tok->location, Severity::Error, "expected filename in #include");
+    report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedIncludeFilename});
     return;
   }
   auto resolved = resolve_header(*header.path, header.is_angled, hash_tok->location.file, is_next);
   if (!resolved) {
-    _ctx.report(hash_tok->location, Severity::Error, fmt::format("header '{}' not found", *header.path));
+    report_error(_ctx, {hash_tok->location, PPUnaryError::HeaderNotFound, *header.path});
     return;
   }
   enter_include(hash_tok, *resolved);
@@ -168,7 +180,7 @@ void Preprocessor::run_include(Token *hash_tok, Token *tok, bool is_next) {
 void Preprocessor::run_undef(Token *hash_tok, Token *tok) {
   tok = tok->next;
   if (tok->category == TokenCategory::Ident) undef(tok->text);
-  else _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #undef");
+  else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterUndef});
 }
 
 void Preprocessor::run_if(Token *tok) {
@@ -179,7 +191,7 @@ void Preprocessor::run_ifdef(Token *hash_tok, Token *tok, bool negated) {
   tok = tok->next;
   bool val = false;
   if (tok->category == TokenCategory::Ident) val = is_defined(tok->text);
-  else _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #ifdef/#ifndef");
+  else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterIfdef});
   _conditionals.on_if(negated ? !val : val);
 }
 
@@ -192,18 +204,21 @@ void Preprocessor::run_elif(Token *hash_tok, Token *tok, Directive kind) {
     if (has_expression) return eval_const_expr(copy_line(_ctx.short_arena(), operand).tokens);
     bool val = false;
     if (operand->category == TokenCategory::Ident) val = is_defined(operand->text);
-    else _ctx.report(hash_tok->location, Severity::Error, "expected macro name in #elifdef/#elifndef");
+    else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterElifdef});
     return negated ? !val : val;
   };
-  if (!_conditionals.on_elseif(holds)) _ctx.report(hash_tok->location, Severity::Error, "stray #elif directive");
+  if (const auto ok = _conditionals.on_elseif(holds); !ok)
+    report_error(_ctx, {hash_tok->location, conditional_error(ok.error())});
 }
 
 void Preprocessor::run_else(Token *hash_tok) {
-  if (!_conditionals.on_else()) _ctx.report(hash_tok->location, Severity::Error, "stray #else directive");
+  if (const auto ok = _conditionals.on_else(); !ok)
+    report_error(_ctx, {hash_tok->location, conditional_error(ok.error())});
 }
 
 void Preprocessor::run_endif(Token *hash_tok) {
-  if (!_conditionals.on_endif()) _ctx.report(hash_tok->location, Severity::Error, "stray #endif directive");
+  if (const auto ok = _conditionals.on_endif(); !ok)
+    report_error(_ctx, {hash_tok->location, conditional_error(ok.error())});
 }
 
 void Preprocessor::run_diagnostic(Token *hash_tok, Token *tok, Severity severity) {

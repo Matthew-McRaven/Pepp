@@ -40,8 +40,8 @@
 
 #include "core/langs/c/pp/macro_subst.hpp"
 #include <utility>
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/token_util.hpp"
-#include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
@@ -88,8 +88,7 @@ Token *Substitution::paste_tokens(const Token *lhs, const Token *rhs) {
   auto &arena = _ctx.short_arena();
   const auto lexed = lex_single_token(_ctx, combined, arena);
   if (!lexed || lexed->category == TokenCategory::Invalid) {
-    _ctx.report(lhs->location, Severity::Error,
-                fmt::format("pasting '{}' and '{}' does not produce a valid token", lhs->text, rhs->text));
+    report_error(_ctx, {lhs->location, PPBinaryError::InvalidPaste, lhs->text, rhs->text});
     return clone_token(arena, lhs);
   }
   Token *tok = arena.make<Token>(*lexed);

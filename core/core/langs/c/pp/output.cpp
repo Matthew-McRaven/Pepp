@@ -39,6 +39,7 @@
  */
 #include "core/langs/c/pp/output.hpp"
 #include <string_view>
+#include "core/langs/c/pp/error.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -90,9 +91,9 @@ std::string quote_string(std::string_view text) {
 
 void report_if_invalid(const Token &tok, CompileContext &ctx) {
   if (tok.category == TokenCategory::Invalid)
-    ctx.report(tok.location, Severity::Error, std::string(to_string(tok.lex_error())));
+    report_error(ctx, {tok.location, tok.lex_error()});
   else if (tok.is_punct(Punct::Other))
-    ctx.report(tok.location, Severity::Error, fmt::format("stray '{}' in program", tok.text));
+    report_error(ctx, {tok.location, PPUnaryError::StrayCharacter, tok.text});
 }
 
 void PreprocessedWriter::add(const Token &tok) {

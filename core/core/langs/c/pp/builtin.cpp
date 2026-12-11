@@ -38,9 +38,9 @@
  * SOFTWARE.
  */
 
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 #include <utility>
-#include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
@@ -96,7 +96,7 @@ Token *Preprocessor::collect_operand(Token *tok) {
 Token *Preprocessor::has_include(Token *tok, bool is_next) {
   Token *t = tok->next;
   if (!t->is_punct(Punct::LParen)) {
-    _ctx.report(tok->location, Severity::Error, fmt::format("expected '(' after {}", tok->text));
+    report_error(_ctx, {tok->location, PPUnaryError::ExpectedLParenAfter, tok->text});
     return make_synthetic_int(_ctx.short_arena(), tok, 0);
   }
   t = t->next;
@@ -118,7 +118,7 @@ Token *Preprocessor::has_include(Token *tok, bool is_next) {
   if (t->is_punct(Punct::RParen)) {
     t = t->next;
   } else {
-    _ctx.report(tok->location, Severity::Error, fmt::format("expected ')' after {} operand", tok->text));
+    report_error(_ctx, {tok->location, PPUnaryError::ExpectedRParenAfterOperand, tok->text});
   }
   const Token *site = tok->origin ? tok->origin : tok;
   const bool found = header.path && resolve_header(*header.path, header.is_angled, site->location.file, is_next);

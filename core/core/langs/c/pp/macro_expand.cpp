@@ -38,7 +38,6 @@
  * SOFTWARE.
  */
 #include "core/langs/c/pp/preprocessor.hpp"
-#include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
@@ -111,7 +110,7 @@ Token *Preprocessor::collect_args(Token *call, Token *lparen) {
         pop_file();
         continue;
       }
-      _ctx.report(call->location, Severity::Error, fmt::format("unterminated invocation of macro '{}'", call->text));
+      report_error(_ctx, {call->location, PPUnaryError::UnterminatedInvocation, call->text});
       unpull(tok);
       refeed_unterminated(lparen, run);
       return nullptr;
@@ -152,7 +151,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, T
   for (std::size_t i = 0; i < macro.params.size(); ++i) {
     if (i > 0) {
       if (cur->is_punct(Punct::Comma)) cur = cur->next;
-      else _ctx.report(call->location, Severity::Error, fmt::format("too few arguments to macro '{}'", call->text));
+      else report_error(_ctx, {call->location, PPUnaryError::TooFewArguments, call->text});
     }
     args.push_back({macro.params[i], read_one_arg(false)});
   }
@@ -167,7 +166,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, T
   }
 
   if (!cur->is_eof())
-    _ctx.report(call->location, Severity::Error, fmt::format("too many arguments to macro '{}'", call->text));
+    report_error(_ctx, {call->location, PPUnaryError::TooManyArguments, call->text});
   return args;
 }
 

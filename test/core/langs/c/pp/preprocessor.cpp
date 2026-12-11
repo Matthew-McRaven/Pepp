@@ -246,7 +246,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 3);
     CHECK(diagnostics[1].message == to_string(LexError::InvalidChar));
-    CHECK(diagnostics[2].message == "stray '@' in program");
+    CHECK(diagnostics[2].message == to_string(PPUnaryError::StrayCharacter, "@"));
   }
 }
 
@@ -466,9 +466,23 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     // Diagnostics sort by position, so the invocation on line 2 precedes the #warning on line 3.
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 2);
-    CHECK(diagnostics[0].message == "unterminated invocation of macro 'F'");
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
     CHECK(diagnostics[1].message == "w");
   }
+}
+
+TEST_CASE("C Preprocessor open reports why a source cannot be read",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  const auto missing = pp.open_file("/missing.c");
+  REQUIRE(!missing);
+  CHECK(missing.error().matches(PPUnaryError::CannotOpenSource, "/missing.c"));
+
+  REQUIRE(pp.open_string("once.c", ""));
+  const auto again = pp.open_string("once.c", "");
+  REQUIRE(!again);
+  CHECK(again.error().matches(PPUnaryError::SourceAlreadyRead, "once.c"));
 }
 
 TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",

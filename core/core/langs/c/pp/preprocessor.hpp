@@ -40,6 +40,7 @@
 #pragma once
 
 #include <deque>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -50,6 +51,7 @@
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/directive.hpp"
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/include_state.hpp"
 #include "core/langs/c/pp/line_map.hpp"
 #include "core/langs/c/pp/macro.hpp"
@@ -78,9 +80,9 @@ public:
   // Returns the next token of the open file's output, or an Eof token once the output ends.
   Token next_token();
 
-  // Start preprocessing a file by path, or a string with a name. Return false after reporting why it cannot be read.
-  bool open_file(std::string_view path);
-  bool open_string(std::string name, std::string contents);
+  // Start preprocessing a file by path, or a string with a name. On failure, return why the source cannot be read.
+  std::expected<void, PPError> open_file(std::string_view path);
+  std::expected<void, PPError> open_string(std::string name, std::string contents);
 
 private:
   // The text of a file, or a list of tokens ending in Eof.

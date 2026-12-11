@@ -16,13 +16,15 @@
  */
 
 #include "cpp.hpp"
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <system_error>
 #include <optional>
 #include <string_view>
+#include <system_error>
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 
@@ -112,7 +114,7 @@ void CppTask::run() {
   for (const auto &def : _opts.defines) pp.define_cli(def);
   for (const auto &name : _opts.undefines) pp.undef(name);
 
-  bool opened;
+  std::expected<void, PPError> opened;
   if (_opts.input_file == "-") {
     std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
     opened = pp.open_string("<stdin>", std::move(stdin_text));
@@ -121,7 +123,9 @@ void CppTask::run() {
   }
 
   PreprocessedWriter writer(ctx, !_opts.suppress_line_markers);
-  if (opened) {
+  if (!opened) {
+    report_error(ctx, opened.error());
+  } else {
     for (Token tok = pp.next_token(); !tok.is_eof(); tok = pp.next_token())
       writer.add(tok);
   }
