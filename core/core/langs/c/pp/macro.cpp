@@ -52,7 +52,7 @@ using lex::TokenCategory;
 // Report an error and return false if a macro's replacement list is malformed.
 bool check_macro_body(CompileContext &ctx, const Macro &macro) {
   const Token *last = nullptr;
-  for (const Token *t = macro.body; t && t->category != TokenCategory::Eof; t = t->next) {
+  for (const Token *t = macro.body; t && !t->is_eof(); t = t->next) {
     if (!macro.is_objlike && t->is_punct(Punct::Hash)) {
       const Token *operand = t->next;
       const bool is_param =
@@ -103,7 +103,7 @@ Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok
   if (tok && !tok->at_bol() && !tok->has_space() && tok->is_punct(Punct::LParen)) {
     m.is_objlike = false;
     tok = tok->next;
-    while (tok && tok->category != TokenCategory::Eof && !tok->at_bol() && !tok->is_punct(Punct::RParen)) {
+    while (tok && !tok->is_eof() && !tok->at_bol() && !tok->is_punct(Punct::RParen)) {
       if (!m.params.empty()) {
         if (!tok->is_punct(Punct::Comma)) {
           ctx.report(tok->location, Severity::Error, "expected ',' in macro parameter list");

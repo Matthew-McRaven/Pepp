@@ -84,7 +84,7 @@ public:
 
   i64 evaluate() {
     const PPValue val = parse_conditional();
-    if (_cur && _cur->category != TokenCategory::Eof)
+    if (_cur && !_cur->is_eof())
       _ctx.report(_cur->location, Severity::Error, "extra tokens in #if expression");
     return static_cast<i64>(val.bits);
   }
@@ -213,7 +213,7 @@ PPValue ConstExprEval::parse_unary() {
 }
 
 PPValue ConstExprEval::parse_primary() {
-  if (!_cur || _cur->category == TokenCategory::Eof) {
+  if (!_cur || _cur->is_eof()) {
     if (_cur) _ctx.report(_cur->location, Severity::Error, "expected expression in #if");
     return {0, false};
   }

@@ -40,35 +40,27 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string_view>
 #include <vector>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
-#include "core/langs/c/lex/token_list.hpp"
 
 namespace pepp::tc::c {
 
-// The C89-C23 phase 1-3 tokenizer. Pull tokens with next_token(), or lex a whole text into an arena-allocated list.
+// The C89-C23 phase 1-3 tokenizer. Pull tokens with next_token().
 class Lexer : public lex::LexerBase {
 public:
   explicit Lexer(CompileContext &ctx);
 
   // Start lexing a file. Replaces any text being lexed.
   void open(support::SourceFileID file);
-  // Start lexing a source string with no file. Its tokens carry the default, invalid SourceFileID. Their text lives in
-  // long_arena(), or in the given arena.
-  void open(std::string_view text);
+  // Start lexing a source string with no file. Its tokens carry the default, invalid SourceFileID, and their text lives in
+  // the given arena.
   void open(std::string_view text, bts::ObjectArena &text_arena);
-  // Fill a default-constructed token with the next lexeme of the open text, or Eof once the text ends.
-  void lex_into(Token &out);
   // Returns the next token of the open text, or an Eof token once the text ends.
   Token next_token();
-
-  // Lex a whole file or string into a list ending in TokenCategory::Eof.
-  TokenList tokenize(support::SourceFileID file);
-  TokenList tokenize(std::string_view text);
-  TokenList tokenize(std::string_view text, bts::ObjectArena &text_arena);
 
 private:
   // Maps an offset in a spliced buffer to its physical row and column.
@@ -94,13 +86,12 @@ private:
   };
 
   void open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena);
-  TokenList drain();
   void prepare_source(std::string_view raw, bts::ObjectArena &text_arena);
   // Skip whitespace and comments, recording whether a newline or space preceded the next token.
   void skip_trivia();
   void skip_line_comment();
   void skip_block_comment();
-  void read_token(Token &out);
+  Token read_token();
   // Returns the offset of the next unread character in the spliced text.
   std::size_t pos() const noexcept;
   // Move forward to an offset at or after the next unread character.
@@ -110,24 +101,25 @@ private:
   // Returns the offset of a subslice of the text being lexed. The subslice must alias that text.
   std::size_t offset_of(std::string_view view) const noexcept;
   support::SourceLocation location(std::size_t start, std::size_t end) const noexcept;
-  void make_token(Token &out, lex::TokenCategory category, std::size_t start, std::size_t end);
-  void make_invalid(Token &out, LexError error, std::size_t start, std::size_t end);
-  void make_punct(Token &out, Punct punct, std::size_t start, std::size_t end);
-  void make_string(Token &out, LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded);
-  void make_char(Token &out, LiteralEncoding enc, std::size_t start, std::size_t end, u64 val);
+  // Returns a token spanning part of the text, and clears the pending whitespace and line-start flags.
+  Token make_token(lex::TokenCategory category, std::size_t start, std::size_t end);
+  Token make_invalid(LexError error, std::size_t start, std::size_t end);
+  Token make_punct(Punct punct, std::size_t start, std::size_t end);
+  Token make_string(LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded);
+  Token make_char(LiteralEncoding enc, std::size_t start, std::size_t end, u64 val);
   // Returns true if the cursor is at a C23 digit separator inside a pp-number.
   bool at_digit_separator() const noexcept;
   // Returns the length of the pp-number character at the cursor, or 0 if the number ends.
   std::size_t pp_number_step() const noexcept;
-  void read_pp_number(Token &out);
-  // Fill the token and return true if a string or character literal starts at the cursor.
-  bool try_read_literal(Token &out);
-  // Fill the token and return true if an identifier starts at the cursor.
-  bool try_read_ident(Token &out);
-  // Fill the token and return true if a punctuator starts at the cursor.
-  bool try_read_punct(Token &out);
-  void read_string(Token &out, std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
-  void read_char(Token &out, std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
+  Token read_pp_number();
+  // Returns the string or character literal starting at the cursor, if any.
+  std::optional<Token> read_literal();
+  // Returns the identifier starting at the cursor, if any.
+  std::optional<Token> read_ident();
+  // Returns the punctuator starting at the cursor, if any.
+  std::optional<Token> read_punct();
+  Token read_string(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
+  Token read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
 
   CompileContext &_ctx;
   // Holds the spliced text and decoded strings that tokens point into.
@@ -137,5 +129,10 @@ private:
   std::string_view _text;
   Leading _leading;
 };
+
+// Lex a text into tokens, omitting Eof. The arena holds the spliced text and the decoded strings.
+std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
+// Returns the only token of a text, or nullopt if the text lexes to none or to several. The token may be invalid.
+std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
 
 } // namespace pepp::tc::c

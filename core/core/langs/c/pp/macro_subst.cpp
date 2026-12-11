@@ -40,7 +40,6 @@
 
 #include "core/langs/c/pp/macro_subst.hpp"
 #include <utility>
-#include "core/langs/c/pp/predicates.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 #include "fmt/format.h"
 
@@ -53,7 +52,7 @@ using lex::TokenCategory;
 // unclosed literal).
 std::string stringize_text(const Token *tok) {
   std::string out = "\"";
-  for (const Token *t = tok; t && t->category != TokenCategory::Eof; t = t->next) {
+  for (const Token *t = tok; t && !t->is_eof(); t = t->next) {
     if (t != tok && t->has_space()) out.push_back(' ');
     const bool escape = t->category == TokenCategory::String || t->category == TokenCategory::Char ||
                         t->category == TokenCategory::Invalid;
@@ -68,12 +67,11 @@ std::string stringize_text(const Token *tok) {
 
 } // namespace
 
-Substitution::Substitution(CompileContext &ctx, Lexer &lexer, Expander expand)
-    : _ctx(ctx), _lexer(lexer), _expand(std::move(expand)) {}
+Substitution::Substitution(CompileContext &ctx, Expander expand) : _ctx(ctx), _expand(std::move(expand)) {}
 
 Token *Substitution::stringize(const Token *hash_tok, const Token *arg) {
-  Token *tok = _lexer.tokenize(stringize_text(arg), _ctx.short_arena()).head;
-  tok->next = nullptr;
+  auto &arena = _ctx.short_arena();
+  Token *tok = arena.make<Token>(lex_single_token(_ctx, stringize_text(arg), arena).value());
   tok->location = hash_tok->location;
   tok->display_line = hash_tok->display_line;
   tok->display_file = hash_tok->display_file;
@@ -87,15 +85,14 @@ Token *Substitution::paste_tokens(const Token *lhs, const Token *rhs) {
   combined.reserve(lhs->text.size() + rhs->text.size());
   combined.append(lhs->text);
   combined.append(rhs->text);
-  auto list = _lexer.tokenize(combined, _ctx.short_arena());
-  Token *tok = list.head;
-  if (!tok || tok->category == TokenCategory::Eof || tok->category == TokenCategory::Invalid ||
-      (tok->next && tok->next->category != TokenCategory::Eof)) {
+  auto &arena = _ctx.short_arena();
+  const auto lexed = lex_single_token(_ctx, combined, arena);
+  if (!lexed || lexed->category == TokenCategory::Invalid) {
     _ctx.report(lhs->location, Severity::Error,
                 fmt::format("pasting '{}' and '{}' does not produce a valid token", lhs->text, rhs->text));
-    return clone_token(_ctx.short_arena(), lhs);
+    return clone_token(arena, lhs);
   }
-  tok->next = nullptr;
+  Token *tok = arena.make<Token>(*lexed);
   tok->location = lhs->location;
   tok->display_line = lhs->display_line;
   tok->display_file = lhs->display_file;
@@ -116,7 +113,7 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
     for (auto &a : args) {
       if (!a.is_va_args) continue;
       const Token *expanded = expand_arg(a);
-      return !expanded || expanded->category == TokenCategory::Eof;
+      return !expanded || expanded->is_eof();
     }
     return true;
   };
@@ -146,20 +143,20 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
   };
   // Place the expansion of a parameter or __VA_OPT__, giving its leading space to the first token placed.
   auto place_expansion = [&](Token *expanded, const Token *origin) {
-    if (!expanded || expanded->category == TokenCategory::Eof) pending_space |= origin->has_space();
-    for (Token *e = expanded; e && e->category != TokenCategory::Eof; e = e->next) {
+    if (!expanded || expanded->is_eof()) pending_space |= origin->has_space();
+    for (Token *e = expanded; e && !e->is_eof(); e = e->next) {
       Token *c = clone_token(_ctx.short_arena(), e);
       if (e == expanded) c->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
       place(c);
     }
   };
-  for (const Token *t = body; t && t->category != TokenCategory::Eof;) {
+  for (const Token *t = body; t && !t->is_eof();) {
     // Expand a C23 __VA_OPT__(...) operand only when __VA_ARGS__ is non-empty.
-    if (macro.is_variadic() && is_ident(t, "__VA_OPT__") && t->next && t->next->is_punct(Punct::LParen)) {
+    if (macro.is_variadic() && t->is_ident("__VA_OPT__") && t->next && t->next->is_punct(Punct::LParen)) {
       const Token *inner = t->next->next;
       TokenList va_opt;
       int depth = 1;
-      while (inner && inner->category != TokenCategory::Eof && depth > 0) {
+      while (inner && !inner->is_eof() && depth > 0) {
         if (inner->is_punct(Punct::LParen)) ++depth;
         else if (inner->is_punct(Punct::RParen) && --depth == 0) break;
         va_opt.push_back(clone_token(_ctx.short_arena(), inner));
@@ -173,9 +170,9 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
 
     // For , ## __VA_ARGS__ with empty variadic arguments, GNU drops the comma.
     if (t->is_punct(Punct::Comma) && t->next && t->next->is_punct(Punct::Hash2) && t->next->next &&
-        is_ident(t->next->next, macro.va_args_name)) {
+        t->next->next->is_ident(macro.va_args_name)) {
       const auto *va = find_arg(macro.va_args_name);
-      if (va && va->tokens && va->tokens->category != TokenCategory::Eof) {
+      if (va && va->tokens && !va->tokens->is_eof()) {
         place(clone_token(_ctx.short_arena(), t));
         place_expansion(va->tokens, t->next->next);
       }
@@ -191,7 +188,7 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
       // Like a parameter, an operand's first token takes the space before the operand, and an empty operand passes
       // that space on.
       auto take_space = [&](Token *operand, const Token *origin) {
-        if (!operand || operand->category == TokenCategory::Eof) pending_space |= origin->has_space();
+        if (!operand || operand->is_eof()) pending_space |= origin->has_space();
         else operand->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
       };
       const Token *operand_start = t;
@@ -200,15 +197,15 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
 
       while (t->next && t->next->is_punct(Punct::Hash2)) {
         const Token *rhs_tok = t->next->next;
-        if (!rhs_tok || rhs_tok->category == TokenCategory::Eof) {
+        if (!rhs_tok || rhs_tok->is_eof()) {
           t = t->next;
           break;
         }
         t = rhs_tok;
         Token *rhs_list = read_operand(t);
 
-        const bool acc_empty = !acc || acc->category == TokenCategory::Eof;
-        const bool rhs_empty = !rhs_list || rhs_list->category == TokenCategory::Eof;
+        const bool acc_empty = !acc || acc->is_eof();
+        const bool rhs_empty = !rhs_list || rhs_list->is_eof();
 
         if (acc_empty) {
           take_space(rhs_list, rhs_tok);
@@ -216,7 +213,7 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
         } else if (!acc_empty && !rhs_empty) {
           Token *prev_lhs = nullptr;
           Token *last_lhs = acc;
-          while (last_lhs->next && last_lhs->next->category != TokenCategory::Eof) {
+          while (last_lhs->next && !last_lhs->next->is_eof()) {
             prev_lhs = last_lhs;
             last_lhs = last_lhs->next;
           }
@@ -227,7 +224,7 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
         }
       }
 
-      for (Token *a = acc; a && a->category != TokenCategory::Eof; a = a->next)
+      for (Token *a = acc; a && !a->is_eof(); a = a->next)
         place(clone_token(_ctx.short_arena(), a));
       t = t->next;
       continue;

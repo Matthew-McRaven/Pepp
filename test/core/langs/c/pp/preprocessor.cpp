@@ -39,7 +39,7 @@ std::vector<Diagnostic> diagnostics_of(const CompileContext &ctx) {
 // Returns the remaining output of the preprocessor, excluding Eof.
 std::vector<Token> drain(Preprocessor &pp) {
   std::vector<Token> out;
-  for (Token tok = pp.next_token(); tok.category != lex::TokenCategory::Eof; tok = pp.next_token()) out.push_back(tok);
+  for (Token tok = pp.next_token(); !tok.is_eof(); tok = pp.next_token()) out.push_back(tok);
   return out;
 }
 
@@ -500,7 +500,7 @@ TEST_CASE("C Preprocessor output feeds a TokenCursor and streams into the writer
   REQUIRE(pp.open_string("cursor.c", "#define SQ(x) ((x) * (x))\nint a = SQ(3);\n#include \"missing.h\"\n"));
   lex::TokenCursor<Preprocessor, Token> cursor(pp);
   PreprocessedWriter writer(ctx, false);
-  for (auto tok = cursor.advance(); tok.category != lex::TokenCategory::Eof; tok = cursor.advance()) writer.add(tok);
+  for (auto tok = cursor.advance(); !tok.is_eof(); tok = cursor.advance()) writer.add(tok);
   CHECK(writer.finish() == "int a = ((3) * (3));\n");
   CHECK(ctx.has_errors());
 }

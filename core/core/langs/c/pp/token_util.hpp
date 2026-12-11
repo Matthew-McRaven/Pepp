@@ -40,6 +40,7 @@
 
 #pragma once
 
+#include <span>
 #include <string_view>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
@@ -60,6 +61,10 @@ Token *new_eof(bts::ObjectArena &arena, const Token *origin);
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 value);
 // Returns a string literal token for text, located where a given token is.
 Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::string_view text);
+
+// Copies tokens into an arena as an Eof-terminated list.
+// TODO: Delete once the preprocessor stops consuming token lists.
+Token *to_list(bts::ObjectArena &arena, std::span<const Token> tokens);
 
 // Returns the first token starting a line, or Eof.
 Token *skip_line(Token *tok);

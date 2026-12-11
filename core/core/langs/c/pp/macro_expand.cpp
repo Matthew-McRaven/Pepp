@@ -38,7 +38,6 @@
  * SOFTWARE.
  */
 #include "core/langs/c/pp/preprocessor.hpp"
-#include "core/langs/c/pp/predicates.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
@@ -53,7 +52,7 @@ Token *Preprocessor::expand_tokens(Token *list) {
   TokenList out;
   for (;;) {
     Token *tok = pull();
-    if (tok->category == TokenCategory::Eof) break;
+    if (tok->is_eof()) break;
     if (try_expand(tok)) continue;
     out.push_back(tok);
   }
@@ -107,7 +106,7 @@ Token *Preprocessor::collect_args(Token *call, Token *lparen) {
   const u32 call_depth = _includes.depth;
   for (;;) {
     Token *tok = pull();
-    if (tok->category == TokenCategory::Eof) {
+    if (tok->is_eof()) {
       if (_from_file && _includes.depth > call_depth) {
         pop_file();
         continue;
@@ -117,7 +116,7 @@ Token *Preprocessor::collect_args(Token *call, Token *lparen) {
       refeed_unterminated(lparen, run);
       return nullptr;
     }
-    if (_from_file && is_hash(tok)) {
+    if (_from_file && tok->starts_directive()) {
       run_directive(tok);
       continue;
     }
@@ -140,7 +139,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, T
   auto read_one_arg = [&](bool read_rest) -> Token * {
     TokenList arg;
     int depth = 0;
-    while (cur->category != TokenCategory::Eof) {
+    while (!cur->is_eof()) {
       if (depth == 0 && !read_rest && cur->is_punct(Punct::Comma)) break;
       if (cur->is_punct(Punct::LParen)) ++depth;
       else if (cur->is_punct(Punct::RParen)) --depth;
@@ -160,21 +159,21 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, T
 
   if (macro.is_variadic()) {
     Token *va_toks = new_eof(_ctx.short_arena(), call);
-    if (cur->category != TokenCategory::Eof) {
+    if (!cur->is_eof()) {
       if (!macro.params.empty() && cur->is_punct(Punct::Comma)) cur = cur->next;
       va_toks = read_one_arg(true);
     }
     args.push_back({macro.va_args_name, va_toks, nullptr, true});
   }
 
-  if (cur->category != TokenCategory::Eof)
+  if (!cur->is_eof())
     _ctx.report(call->location, Severity::Error, fmt::format("too many arguments to macro '{}'", call->text));
   return args;
 }
 
 // Pushes an expansion ahead of the token after the call. An empty expansion copies the call's spacing onto that token.
 void Preprocessor::push_expansion(const std::shared_ptr<Macro> &macro, Token *body, Token *call) {
-  if (!body || body->category == TokenCategory::Eof) {
+  if (!body || body->is_eof()) {
     Token *stop = peek();
     if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);
     // A # after an empty expansion did not start its line, so it must not start a directive.
@@ -182,7 +181,7 @@ void Preprocessor::push_expansion(const std::shared_ptr<Macro> &macro, Token *bo
     return;
   }
   Token *site = call->origin ? call->origin : call;
-  for (Token *t = body; t && t->category != TokenCategory::Eof; t = t->next) {
+  for (Token *t = body; t && !t->is_eof(); t = t->next) {
     t->origin = site;
     t->display_line = site->display_line;
     t->display_file = site->display_file;

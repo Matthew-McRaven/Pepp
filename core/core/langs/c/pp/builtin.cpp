@@ -81,7 +81,7 @@ Token *Preprocessor::collect_operand(Token *tok) {
     int depth = 0;
     do {
       Token *t = pull();
-      if (t->category == TokenCategory::Eof) {
+      if (t->is_eof()) {
         unpull(t);
         break;
       }
@@ -108,7 +108,7 @@ Token *Preprocessor::has_include(Token *tok, bool is_next) {
   } else {
     // Expand a computed operand up to its closing parenthesis.
     TokenList operand;
-    for (int depth = 0; t->category != TokenCategory::Eof && (depth > 0 || !t->is_punct(Punct::RParen)); t = t->next) {
+    for (int depth = 0; !t->is_eof() && (depth > 0 || !t->is_punct(Punct::RParen)); t = t->next) {
       if (t->is_punct(Punct::LParen)) ++depth;
       else if (t->is_punct(Punct::RParen)) --depth;
       operand.push_back(clone_token(_ctx.short_arena(), t));

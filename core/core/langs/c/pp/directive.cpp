@@ -44,7 +44,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "core/langs/c/pp/predicates.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 #include "fmt/format.h"
 
@@ -55,7 +54,7 @@ using lex::TokenCategory;
 
 std::string join_tokens(const Token *tok) {
   std::string out;
-  for (const Token *t = tok; t && t->category != TokenCategory::Eof; t = t->next) {
+  for (const Token *t = tok; t && !t->is_eof(); t = t->next) {
     if (!out.empty() && t->has_space()) out.push_back(' ');
     out.append(t->text);
   }
@@ -83,11 +82,10 @@ constexpr std::array<std::pair<std::string_view, Directive>, 16> directive_names
 
 } // namespace
 
-Directive directive_of(const Token *tok) {
-  if (!tok) return Directive::Unknown;
-  if (tok->is_category(CCategory::PPNum)) return Directive::LineMarker;
-  if (tok->category != TokenCategory::Ident) return Directive::Unknown;
-  const auto it = std::ranges::find_if(directive_names, [&](const auto &entry) { return entry.first == tok->text; });
+Directive directive_of(const Token &tok) {
+  if (tok.is_category(CCategory::PPNum)) return Directive::LineMarker;
+  if (tok.category != TokenCategory::Ident) return Directive::Unknown;
+  const auto it = std::ranges::find_if(directive_names, [&](const auto &entry) { return entry.first == tok.text; });
   return it == directive_names.end() ? Directive::Unknown : it->second;
 }
 
@@ -100,13 +98,13 @@ void Preprocessor::skip_untaken_groups() {
   int nesting = 0;
   while (_conditionals.skipping()) {
     Token *hash_tok = pull_file(_sources.back());
-    if (hash_tok->category == TokenCategory::Eof) {
+    if (hash_tok->is_eof()) {
       _sources.back().peeked = hash_tok;
       return;
     }
-    if (!is_hash(hash_tok)) continue;
+    if (!hash_tok->starts_directive()) continue;
     Token *line = read_line(hash_tok);
-    switch (directive_of(line)) {
+    switch (directive_of(*line)) {
     case Directive::If:
     case Directive::Ifdef:
     case Directive::Ifndef: ++nesting; break;
@@ -127,9 +125,9 @@ void Preprocessor::skip_untaken_groups() {
 
 void Preprocessor::run_directive_line(Token *hash_tok, Token *tok) {
   // Null directive (# alone on a line).
-  if (tok->category == TokenCategory::Eof) return;
+  if (tok->is_eof()) return;
 
-  switch (const Directive kind = directive_of(tok)) {
+  switch (const Directive kind = directive_of(*tok)) {
   case Directive::Include:
   case Directive::IncludeNext: return run_include(hash_tok, tok, kind == Directive::IncludeNext);
   case Directive::Define: read_macro_definition(_ctx, _macros, tok->next); return;
@@ -213,14 +211,14 @@ void Preprocessor::run_diagnostic(Token *hash_tok, Token *tok, Severity severity
 }
 
 void Preprocessor::run_pragma(Token *hash_tok, Token *tok) {
-  if (is_ident(tok->next, "once")) {
+  if (tok->next && tok->next->is_ident("once")) {
     if (hash_tok->location.file)
       _includes.pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
     return;
   }
   // Keep any other pragma for later stages and -E output.
   _ready.push_back(hash_tok);
-  for (Token *t = tok; t->category != TokenCategory::Eof; t = t->next) {
+  for (Token *t = tok; !t->is_eof(); t = t->next) {
     _line_map.apply(t);
     _ready.push_back(t);
   }

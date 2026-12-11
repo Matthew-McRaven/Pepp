@@ -122,7 +122,7 @@ void CppTask::run() {
 
   PreprocessedWriter writer(ctx, !_opts.suppress_line_markers);
   if (opened) {
-    for (Token tok = pp.next_token(); tok.category != pepp::tc::lex::TokenCategory::Eof; tok = pp.next_token())
+    for (Token tok = pp.next_token(); !tok.is_eof(); tok = pp.next_token())
       writer.add(tok);
   }
 

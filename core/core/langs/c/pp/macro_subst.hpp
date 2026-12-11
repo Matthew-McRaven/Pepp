@@ -54,7 +54,7 @@ class Substitution {
 public:
   // Expands macros in an Eof-terminated list, as needed to prescan an argument.
   using Expander = std::function<Token *(Token *)>;
-  Substitution(CompileContext &ctx, Lexer &lexer, Expander expand);
+  Substitution(CompileContext &ctx, Expander expand);
 
   // Returns the replacement list with arguments substituted. The list is a macro's definition or a __VA_OPT__ operand.
   Token *run(const Macro &macro, const Token *body, std::vector<MacroArg> &args, const Token *call_site);
@@ -65,7 +65,6 @@ private:
   Token *expand_arg(MacroArg &arg);
 
   CompileContext &_ctx;
-  Lexer &_lexer;
   Expander _expand;
 };
 

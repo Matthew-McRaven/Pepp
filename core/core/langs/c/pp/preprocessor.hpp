@@ -193,8 +193,6 @@ private:
   support::SourceFileID load_file(const std::string &normalized);
 
   CompileContext &_ctx;
-  // Lexes text that is not the file being scanned.
-  Lexer _lexer;
   MacroTable _macros;
   Substitution _subst;
   IncludeState _includes;

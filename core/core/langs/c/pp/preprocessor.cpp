@@ -42,7 +42,6 @@
 #include <charconv>
 #include <utility>
 #include "core/langs/c/pp/if_expr.hpp"
-#include "core/langs/c/pp/predicates.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
@@ -66,7 +65,7 @@ std::string destringize(const Token *str) {
 } // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
-    : _ctx(ctx), _lexer(ctx), _subst(ctx, _lexer, [this](Token *tok) { return expand_tokens(tok); }) {
+    : _ctx(ctx), _subst(ctx, [this](Token *tok) { return expand_tokens(tok); }) {
   init_predefined_macros();
 }
 
@@ -130,9 +129,7 @@ void Preprocessor::open(support::SourceFileID file_id) {
 
 Token *Preprocessor::pull_file(Source &file) {
   if (Token *tok = std::exchange(file.peeked, nullptr)) return tok;
-  Token *tok = _ctx.short_arena().make<Token>();
-  file.lexer->lex_into(*tok);
-  return tok;
+  return _ctx.short_arena().make<Token>(file.lexer->next_token());
 }
 
 Token *Preprocessor::pull() {
@@ -149,7 +146,7 @@ Token *Preprocessor::pull() {
       return tok;
     }
     _from_file = false;
-    if (top.cur && top.cur->category != TokenCategory::Eof) {
+    if (top.cur && !top.cur->is_eof()) {
       Token *tok = top.cur;
       top.cur = tok->next;
       // Tag a token spelling a locked macro, so that it stays unexpanded.
@@ -179,7 +176,7 @@ void Preprocessor::unpull(Token *tok) {
   Source &top = _sources.back();
   if (_from_file) top.peeked = tok;
   // A barrier supplies its Eof again by itself.
-  else if (tok->category != TokenCategory::Eof) top.cur = tok;
+  else if (!tok->is_eof()) top.cur = tok;
 }
 
 void Preprocessor::settle_peeked() {
@@ -215,7 +212,7 @@ Token *Preprocessor::next() {
       return queued;
     }
     Token *tok = pull();
-    if (tok->category == TokenCategory::Eof) {
+    if (tok->is_eof()) {
       if (_includes.depth > 0 && _from_file) {
         pop_file();
         continue;
@@ -227,12 +224,12 @@ Token *Preprocessor::next() {
       return tok;
     }
     if (_from_file) {
-      if (is_hash(tok)) {
+      if (tok->starts_directive()) {
         run_directive(tok);
         continue;
       }
     }
-    if (is_ident(tok, "_Pragma") && run_pragma_operator(tok)) continue;
+    if (tok->is_ident("_Pragma") && run_pragma_operator(tok)) continue;
     if (try_expand(tok)) continue;
     return tok;
   }
@@ -283,8 +280,8 @@ Token *Preprocessor::read_const_expr(Token *tok) {
   TokenList out;
   for (;;) {
     Token *t = pull();
-    if (t->category == TokenCategory::Eof) break;
-    if (is_ident(t, "defined")) out.push_back(read_defined(t));
+    if (t->is_eof()) break;
+    if (t->is_ident("defined")) out.push_back(read_defined(t));
     else if (!try_expand(t)) out.push_back(t);
   }
   pop_source();
@@ -316,7 +313,7 @@ Token *Preprocessor::read_pragma_string(TokenList &taken) {
   // Takes the next token unless it is Eof, and returns it only if it satisfies the test.
   const auto take = [&](bool (*fits)(const Token &)) -> Token * {
     Token *t = pull();
-    if (t->category == TokenCategory::Eof) {
+    if (t->is_eof()) {
       unpull(t);
       return nullptr;
     }
@@ -340,8 +337,9 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   const std::string text = destringize(str);
 
   Token *site = tok->origin ? tok->origin : tok;
-  Token *head = _lexer.tokenize(text, _ctx.short_arena()).head;
-  for (Token *t = head; t->category != TokenCategory::Eof; t = t->next) {
+  const auto lexed = lex_text(_ctx, text, _ctx.short_arena());
+  Token *head = to_list(_ctx.short_arena(), lexed);
+  for (Token *t = head; !t->is_eof(); t = t->next) {
     t->location = tok->location;
     t->display_line = site->display_line;
     t->display_file = site->display_file;

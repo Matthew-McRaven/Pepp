@@ -61,7 +61,7 @@ Token *clone_token(bts::ObjectArena &arena, const Token *tok) {
 
 Token *clone_list(bts::ObjectArena &arena, const Token *tok, const Token *end) {
   TokenList out;
-  for (const Token *t = tok; t && t != end && t->category != TokenCategory::Eof; t = t->next)
+  for (const Token *t = tok; t && t != end && !t->is_eof(); t = t->next)
     out.push_back(clone_token(arena, t));
   return out.end_with(new_eof(arena, tok));
 }
@@ -106,14 +106,20 @@ Token *new_eof(bts::ObjectArena &arena, const Token *origin) {
   return eof;
 }
 
+Token *to_list(bts::ObjectArena &arena, std::span<const Token> tokens) {
+  TokenList out;
+  for (const Token &tok : tokens) out.push_back(clone_token(arena, &tok));
+  return out.end_with(new_eof(arena, tokens.empty() ? nullptr : &tokens.front()));
+}
+
 Token *skip_line(Token *tok) {
-  while (tok && tok->category != TokenCategory::Eof && !tok->at_bol()) tok = tok->next;
+  while (tok && !tok->is_eof() && !tok->at_bol()) tok = tok->next;
   return tok;
 }
 
 CopiedLine copy_line(bts::ObjectArena &arena, Token *tok) {
   TokenList out;
-  while (tok && tok->category != TokenCategory::Eof && !tok->at_bol()) {
+  while (tok && !tok->is_eof() && !tok->at_bol()) {
     out.push_back(clone_token(arena, tok));
     tok = tok->next;
   }

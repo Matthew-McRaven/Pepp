@@ -66,7 +66,7 @@ enum class Directive : u8 {
   Unknown,
 };
 
-// Returns the directive spelled by the token after a #, or Unknown if the token is null or spells no directive.
-Directive directive_of(const Token *tok);
+// Returns the directive spelled by the token after a #, or Unknown if it spells no directive.
+Directive directive_of(const Token &tok);
 
 } // namespace pepp::tc::c

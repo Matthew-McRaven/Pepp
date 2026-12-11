@@ -64,7 +64,7 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
 }
 
 Preprocessor::HeaderName Preprocessor::read_include_header(Token *tok) {
-  if (!tok || tok->category == TokenCategory::Eof || tok->at_bol()) return {.next = tok};
+  if (!tok || tok->is_eof() || tok->at_bol()) return {.next = tok};
   // A quoted header name is not a string literal, so a backslash in it does not start an escape sequence. The lexer
   // marks the token invalid if a backslash looks like a malformed escape (e.g., "dir\x.h").
   const bool quoted = (tok->category == TokenCategory::String && tok->encoding() == LiteralEncoding::None) ||
@@ -74,7 +74,7 @@ Preprocessor::HeaderName Preprocessor::read_include_header(Token *tok) {
   if (tok->is_punct(Punct::LAngle)) {
     std::string path;
     tok = tok->next;
-    while (tok && tok->category != TokenCategory::Eof && !tok->at_bol() && !tok->is_punct(Punct::RAngle)) {
+    while (tok && !tok->is_eof() && !tok->at_bol() && !tok->is_punct(Punct::RAngle)) {
       if (!path.empty() && tok->has_space()) path.push_back(' ');
       path.append(tok->text);
       tok = tok->next;

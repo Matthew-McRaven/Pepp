@@ -92,6 +92,7 @@ struct TokenHeader {
     else flags &= static_cast<u8>(~static_cast<u8>(mask));
   }
 
+  constexpr bool is_eof() const noexcept { return category == TokenCategory::Eof; }
   constexpr bool at_bol() const noexcept { return has_flag(TokenFlag::AtBol); }
   constexpr bool has_space() const noexcept { return has_flag(TokenFlag::HasSpace); }
 };
