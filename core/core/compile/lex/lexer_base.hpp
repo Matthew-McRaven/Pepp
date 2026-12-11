@@ -23,8 +23,8 @@
 
 namespace pepp::tc::lex {
 
-// Base for pull-based lexers, tracking the read position in the input text.
-// The C lexer lexes a whole file into a list instead, so it does not use this.
+// The base of pull-based lexers, which tracks the read position in the input text.
+// The C lexer lexes a whole file into a list, so it does not use this.
 class LexerBase {
 public:
   explicit LexerBase(support::SeekableData &&data, support::SourceFileID file = {});
@@ -36,10 +36,10 @@ public:
   void resume_at(support::SeekableData cursor);
 
 protected:
-  // Advance past horizontal whitespace. When skip_newlines is true, also skip \r and \n.
+  // Advance past horizontal whitespace, and also past \r and \n unless the caller keeps newlines.
   void skip_whitespace(bool skip_newlines = true);
   // Advance past a /* ... */ block comment and return its interior text. If it is unclosed, consume to EOF and return
-  // nullopt.
+  // nothing.
   std::optional<std::string_view> scan_block_comment();
   support::LocationInterval since(support::Location start) const noexcept;
   TokenHeader make_header(TokenCategory category, support::Location start, std::string_view text) const noexcept;

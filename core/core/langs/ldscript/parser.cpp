@@ -413,7 +413,7 @@ std::optional<Token> Parser::name() {
 }
 
 LocationInterval Parser::matched_since(const Token &first) const {
-  return LocationInterval(first.location.span.lower(), _cursor.last_upper());
+  return LocationInterval(first.location.span.lower(), _cursor.end_location());
 }
 
 void Parser::expect_punct(Punct p) {

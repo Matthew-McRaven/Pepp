@@ -38,13 +38,13 @@ enum class TokenCategory : u8 {
   FirstUser,
 };
 
-// Returns the TokenCategory value storing a language category.
+// Converts a language category enumerator to its TokenCategory value.
 template <bits::ByteEnum Enum>
 constexpr TokenCategory category_of(Enum category) noexcept {
   return static_cast<TokenCategory>(category);
 }
 
-// Shared token flags Bits 2..7 are reserved for language-defined flags.
+// Token flags shared by all languages. Bits 2..7 are reserved for language-defined flags.
 enum class TokenFlag : u8 {
   AtBol = 1u << 0,
   HasSpace = 1u << 1,
@@ -61,21 +61,18 @@ struct TokenHeader {
   support::SourceLocation location;
   u64 value = 0;
 
-  template <typename Enum>
-    requires std::is_enum_v<Enum> && (sizeof(Enum) <= sizeof(u16))
+  template <bits::EnumFittingIn<u16> Enum>
   constexpr Enum subcategory() const noexcept {
     return static_cast<Enum>(subcategory_raw);
   }
 
-  template <typename Enum>
-    requires std::is_enum_v<Enum> && (sizeof(Enum) <= sizeof(u16))
+  template <bits::EnumFittingIn<u16> Enum>
   constexpr void set_subcategory(Enum value) noexcept {
     subcategory_raw = static_cast<u16>(value);
   }
 
   // Returns true if this is punctuation of the given kind.
-  template <typename Enum>
-    requires std::is_enum_v<Enum> && (sizeof(Enum) <= sizeof(u16))
+  template <bits::EnumFittingIn<u16> Enum>
   constexpr bool is_punct(Enum kind) const noexcept {
     return category == TokenCategory::Punct && subcategory<Enum>() == kind;
   }

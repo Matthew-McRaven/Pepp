@@ -61,7 +61,7 @@ public:
   }
 
   // Where the last consumed token ends.
-  Location end() const { return _cursor.last_upper(); }
+  Location end() const { return _cursor.end_location(); }
 
   Tree tree;
   std::vector<LocationInterval> locations;

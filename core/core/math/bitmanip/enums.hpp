@@ -8,7 +8,10 @@ template <class Enum> constexpr std::underlying_type_t<Enum> to_underlying(Enum 
   return static_cast<std::underlying_type_t<Enum>>(e);
 }
 
-template <class Enum> concept ByteEnum = std::is_enum_v<Enum> && (sizeof(Enum) == sizeof(u8));
+// An enumeration whose values fit in the storage type (e.g., an enum stored in a u16 field).
+template <class Enum, class Storage> concept EnumFittingIn = std::is_enum_v<Enum> && (sizeof(Enum) <= sizeof(Storage));
+
+template <class Enum> concept ByteEnum = EnumFittingIn<Enum, u8>;
 
 template <typename T>
   requires(std::is_enum_v<T> && requires(T e) { is_bitflags(e); })

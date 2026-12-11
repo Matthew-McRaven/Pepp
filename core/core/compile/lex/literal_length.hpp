@@ -21,8 +21,8 @@
 
 namespace pepp::tc::lex {
 
-// Returns the length of the quoted character constant at the start of rest, or 0 if there is none.
+// Returns the length of the character constant starting the text, or 0 if there is none.
 std::size_t char_constant_length(std::string_view rest) noexcept;
-// Returns the length of a string constant at the start of rest (it may span lines), or 0 if there is none.
+// Returns the length of the string constant starting the text (it may span lines), or 0 if there is none.
 std::size_t string_constant_length(std::string_view rest) noexcept;
 } // namespace pepp::tc::lex
