@@ -16,8 +16,6 @@
  */
 #include "core/langs/ucode/pep_lexer.hpp"
 #include <cctype>
-#include <charconv>
-#include <limits>
 #include <optional>
 #include <system_error>
 #include <type_traits>
@@ -39,12 +37,6 @@ std::size_t digits_end(std::string_view rest, std::size_t start, bool (*digit)(c
   std::size_t end = start;
   while (end < rest.size() && digit(rest[end])) ++end;
   return end;
-}
-
-// Parse digits into value, saturating if they overflow it.
-void parse_digits(std::string_view digits, int base, u64 &value) noexcept {
-  if (std::from_chars(digits.data(), digits.data() + digits.size(), value, base).ec == std::errc::result_out_of_range)
-    value = std::numeric_limits<u64>::max();
 }
 
 std::optional<MicroPunct> punct_of(char c) noexcept {
@@ -90,11 +82,11 @@ MicroToken MicroLexer::next_token() {
     return make_token(kind, start, text.substr(0, text.size() - drop_back));
   };
   // Scan an integer whose digits follow prefix characters (e.g., the 0x of hexadecimal).
-  const auto integer = [&](std::size_t prefix, Radix radix) {
-    const bool hex = radix == Radix::Hexadecimal;
+  const auto integer = [&](std::size_t prefix, bits::Radix radix) {
+    const bool hex = radix == bits::Radix::Hexadecimal;
     MicroToken ret =
         token(TokenCategory::Int, digits_end(rest, prefix, hex ? bits::is_ascii_xdigit : bits::is_ascii_digit));
-    parse_digits(ret.text.substr(prefix), hex ? 16 : 10, ret.value);
+    ret.value = bits::saturating_u64(ret.text.substr(prefix), hex ? 16 : 10);
     ret.set_subcategory(radix);
     return ret;
   };
@@ -120,10 +112,10 @@ MicroToken MicroLexer::next_token() {
   } else if (bits::is_ascii_digit(rest[0]) && (len = digits_end(rest, 0, bits::is_ascii_digit)) < rest.size() &&
              rest[len] == '.') {
     ret = token(MicroCategory::LineNumber, len + 1);
-    parse_digits(ret.text.substr(0, len), 10, ret.value);
+    ret.value = bits::saturating_u64(ret.text.substr(0, len), 10);
   } else if ((rest.starts_with("0x") || rest.starts_with("0X")) && digits_end(rest, 2, bits::is_ascii_xdigit) > 2)
-    ret = integer(2, Radix::Hexadecimal);
-  else if (bits::is_ascii_digit(rest[0])) ret = integer(0, Radix::Decimal);
+    ret = integer(2, bits::Radix::Hexadecimal);
+  else if (bits::is_ascii_digit(rest[0])) ret = integer(0, bits::Radix::Decimal);
   else if (rest.starts_with("//")) {
     const auto newline = rest.find('\n');
     ret = token(TokenCategory::Comment, newline == rest.npos ? rest.size() : newline);

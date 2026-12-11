@@ -17,6 +17,7 @@
 #pragma once
 #include <type_traits>
 #include "core/compile/lex/token_header.hpp"
+#include "core/math/bitmanip/radix.hpp"
 
 namespace pepp::tc::lex {
 
@@ -39,10 +40,7 @@ enum class MicroCategory : u8 {
 
 // A token of microcode. A symbol declaration omits its colon, and a comment keeps its //.
 struct MicroToken : TokenHeader {
-  constexpr bool is_punct(MicroPunct p) const noexcept {
-    return category == TokenCategory::Punct && subcategory<MicroPunct>() == p;
-  }
-  constexpr Radix radix() const noexcept { return subcategory<Radix>(); }
+  constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
 };
 
 static_assert(std::is_trivially_destructible_v<MicroToken>);

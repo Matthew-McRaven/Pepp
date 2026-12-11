@@ -140,7 +140,7 @@ using pepp::tc::expr::Integer;
 using pepp::tc::expr::LocationCounter;
 
 void append(std::string &out, const Integer &n) {
-  if (n.format == Integer::Format::Hexadecimal) fmt::format_to(std::back_inserter(out), "0x{:X}", n.value);
+  if (n.radix == bits::Radix::Hexadecimal) fmt::format_to(std::back_inserter(out), "0x{:X}", n.value);
   else fmt::format_to(std::back_inserter(out), "{}", n.value);
 }
 void append(std::string &out, const Character &n) { fmt::format_to(std::back_inserter(out), "'{}'", n.text); }

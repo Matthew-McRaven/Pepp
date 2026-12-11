@@ -44,12 +44,6 @@ constexpr TokenCategory category_of(Enum category) noexcept {
   return static_cast<TokenCategory>(category);
 }
 
-// Subcategories for integer tokens.
-enum class Radix : u16 {
-  Decimal,
-  Hexadecimal,
-};
-
 // Shared token flags Bits 2..7 are reserved for language-defined flags.
 enum class TokenFlag : u8 {
   AtBol = 1u << 0,
@@ -78,6 +72,13 @@ struct TokenHeader {
     requires std::is_enum_v<Enum> && (sizeof(Enum) <= sizeof(u16))
   constexpr void set_subcategory(Enum value) noexcept {
     subcategory_raw = static_cast<u16>(value);
+  }
+
+  // Returns true if this is punctuation of the given kind.
+  template <typename Enum>
+    requires std::is_enum_v<Enum> && (sizeof(Enum) <= sizeof(u16))
+  constexpr bool is_punct(Enum kind) const noexcept {
+    return category == TokenCategory::Punct && subcategory<Enum>() == kind;
   }
 
   template <bits::ByteEnum Enum>

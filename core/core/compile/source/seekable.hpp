@@ -57,12 +57,17 @@ struct SeekableData {
   size_t start() const;
   size_t end() const;
   std::string_view view_between(size_t start, size_t end) const;
+  // Returns the text between two locations, or an empty view if either lies outside _data.
+  std::string_view view(support::LocationInterval interval) const;
 
 private:
   std::string_view text() const { return _data; }
   std::string_view _data;
   // Offsets into data
   size_t _start = 0, _end = 0;
-  support::Location _loc;
+  // The location of _data[0].
+  support::Location _origin;
+  // The location of _data[_end].
+  support::Location _end_loc;
 };
 } // namespace pepp::tc::support

@@ -20,16 +20,20 @@
 #include <charconv>
 #include <concepts>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
 #include "../../integers.h"
+#include "core/math/bitmanip/radix.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "fmt/format.h"
 
 namespace bits {
 
 constexpr bool is_ascii_alpha(char c) noexcept { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+// Returns true if c is a space, \t, \n, \v, \f, or \r.
+constexpr bool is_ascii_space(char c) noexcept { return c == ' ' || (c >= '\t' && c <= '\r'); }
 constexpr bool is_ascii_digit(char c) noexcept { return c >= '0' && c <= '9'; }
 constexpr bool is_ascii_ident(char c) noexcept { return is_ascii_alpha(c) || is_ascii_digit(c) || c == '_'; }
 constexpr bool is_ascii_xdigit(char c) noexcept {
@@ -205,10 +209,18 @@ template <std::integral T> std::optional<T> from_chars_exact(std::string_view te
   return value;
 }
 
-// An integer literal in a specific base.
+// Parses digits in a base. Returns the maximum u64 on overflow, or 0 if the text is not digits.
+inline u64 saturating_u64(std::string_view digits, int base) noexcept {
+  u64 value = 0;
+  if (std::from_chars(digits.data(), digits.data() + digits.size(), value, base).ec == std::errc::result_out_of_range)
+    return std::numeric_limits<u64>::max();
+  return value;
+}
+
+// An integer literal in a radix.
 struct ParsedInteger {
   u64 value = 0;
-  u8 base = 10;
+  Radix radix = Radix::Decimal;
   bool operator==(const ParsedInteger &) const = default;
 };
 // Parse an integer literal as recognized by C/C++ (e.g., 10, 0x1F), or nullopt if parsing does not consume the whole

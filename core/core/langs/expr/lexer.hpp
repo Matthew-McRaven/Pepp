@@ -24,7 +24,6 @@
 
 namespace pepp::tc::expr {
 
-// Named as in the C lexer.
 enum class Punct : u16 {
   LParen,
   RParen,
@@ -52,12 +51,10 @@ enum class Punct : u16 {
   Caret,
 };
 
+// An expression token. Integer tokens carry the radix they were written in.
 struct Token : lex::TokenHeader {
-  constexpr bool is_punct(Punct p) const noexcept {
-    return category == lex::TokenCategory::Punct && subcategory<Punct>() == p;
-  }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
-  constexpr Integer::Format format() const noexcept { return subcategory<Integer::Format>(); }
+  constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);

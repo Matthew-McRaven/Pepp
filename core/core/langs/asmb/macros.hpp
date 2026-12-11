@@ -36,7 +36,7 @@ class AsmbLexer;
 
 namespace pepp::tc::parser {
 
-// The source text of each comma-separated argument in tokens, e.g. the arguments of `.MACRO name a, b` or `name 1, 2`.
+// Split a token list into the source text of each comma-separated argument (e.g., `.MACRO name a, b` or `name 1, 2`).
 std::vector<std::string> split_arguments(std::span<const lex::AsmbToken> tokens, const lex::AsmbLexer &lexer);
 
 // Reads the body of a .MACRO definition directly from the lexer, then registers the macro.
@@ -50,8 +50,8 @@ public:
   // A .MACRO line was parsed, and its body follows.
   void begin(std::shared_ptr<InlineMacroDefinition> definition);
   bool capturing() const { return _definition != nullptr; }
-  // Read up to the .ENDM matching the .MACRO (a nested definition is part of the body) and the newline after it. The
-  // definition's body is then set, and the macro is inserted into registry.
+  // Read up to the .ENDM matching the .MACRO (a nested definition is part of the body) and the newline after it. Then
+  // set the definition's body and insert the macro into the macro registry.
   std::expected<void, Error> capture(lex::AsmbLexer &lexer, MacroRegistry &registry);
 
 private:
@@ -65,10 +65,10 @@ struct MacroComments {
   std::string_view argument_separator;
   bool list_definition = false;
 };
-// Replace each macro instantiation with its lines, and drop macro definitions unless comments lists them. An
-// instantiation's symbol is declared on a line of its own before them.
+// Replace each macro instantiation with its lines, and drop macro definitions unless listing them is requested. An
+// instantiation's symbol goes on its own line before its lines.
 IRProgram flatten_macros(const IRProgram &program, std::optional<MacroComments> comments = std::nullopt);
-// Each .MACRO in an unflattened program, in source order. Once program is flattened, a definition inside an expansion
+// Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
 // has the source_interval of the expansion's outermost instantiation.
 std::vector<std::shared_ptr<const InlineMacroDefinition>> defined_macros(const IRProgram &program);
 

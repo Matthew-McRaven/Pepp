@@ -213,9 +213,6 @@ struct Token : lex::TokenHeader {
   // Decoded string literal bytes in target endianness, excluding the trailing NUL.
   std::string_view decoded_str;
 
-  constexpr bool is_punct(Punct p) const noexcept {
-    return category == lex::TokenCategory::Punct && subcategory<Punct>() == p;
-  }
   constexpr bool is_keyword(Keyword k) const noexcept {
     return is_category(CCategory::Keyword) && subcategory<Keyword>() == k;
   }

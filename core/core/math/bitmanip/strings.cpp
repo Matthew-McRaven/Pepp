@@ -87,8 +87,9 @@ std::optional<std::vector<u8>> bits::asciiHexToByte(span<const char> in) {
 
 std::optional<bits::ParsedInteger> bits::c_integer(std::string_view word) {
   const bool hex = word.starts_with("0x") || word.starts_with("0X");
-  const u8 base = hex ? 16 : 10;
-  if (const auto value = from_chars_exact<u64>(hex ? word.substr(2) : word, base)) return ParsedInteger{*value, base};
+  const auto radix = hex ? bits::Radix::Hexadecimal : bits::Radix::Decimal;
+  if (const auto value = from_chars_exact<u64>(hex ? word.substr(2) : word, bits::base_of(radix)))
+    return ParsedInteger{*value, radix};
   return std::nullopt;
 }
 
@@ -96,13 +97,13 @@ namespace {
 char lower(char c) { return static_cast<char>(c | 0x20); }
 
 // LD supports the following integer literal suffixes.
-std::optional<u8> suffix_base(char c) {
+std::optional<bits::Radix> suffix_radix(char c) {
   switch (lower(c)) {
   case 'h': [[fallthrough]];
-  case 'x': return 16;
-  case 'b': return 2;
-  case 'o': return 8;
-  case 'd': return 10;
+  case 'x': return bits::Radix::Hexadecimal;
+  case 'b': return bits::Radix::Binary;
+  case 'o': return bits::Radix::Octal;
+  case 'd': return bits::Radix::Decimal;
   default: return std::nullopt;
   }
 }
@@ -120,26 +121,30 @@ std::optional<int> multiplier_shift(std::string_view rest) {
 
 // $1F, 0x1F, 17, 017 (octal), each optionally followed by K or M.
 std::optional<bits::ParsedInteger> ld_prefixed(std::string_view word) {
-  u8 base = 10;
-  if (word.starts_with('$')) base = 16, word.remove_prefix(1);
-  else if (word.starts_with("0x") || word.starts_with("0X")) base = 16, word.remove_prefix(2);
-  else if (word.size() > 1 && word[0] == '0') base = 8;
+  auto radix = bits::Radix::Decimal;
+  if (word.starts_with('$')) {
+    radix = bits::Radix::Hexadecimal;
+    word.remove_prefix(1);
+  } else if (word.starts_with("0x") || word.starts_with("0X")) {
+    radix = bits::Radix::Hexadecimal;
+    word.remove_prefix(2);
+  } else if (word.size() > 1 && word[0] == '0') radix = bits::Radix::Octal;
   u64 value = 0;
   const char *const end = word.data() + word.size();
-  // Parse the integer minus the $/0x prefix, accounting for the multiplie suffix if present
-  const auto [last, ec] = std::from_chars(word.data(), end, value, base);
+  // Parse the integer minus the $/0x prefix, accounting for the multiplier suffix if present
+  const auto [last, ec] = std::from_chars(word.data(), end, value, bits::base_of(radix));
   const auto shift = ec == std::errc{} ? multiplier_shift(std::string_view(last, end)) : std::nullopt;
   if (!shift || value > (~u64{0} >> *shift)) return std::nullopt;
-  return bits::ParsedInteger{value << *shift, base};
+  return bits::ParsedInteger{value << *shift, radix};
 }
 
 // 1Fh, 1Fx, 101b, 17o, 25d. Suffixes b/o/d need a leading digit, since `bad` is a name.
 std::optional<bits::ParsedInteger> ld_suffixed(std::string_view word) {
-  const auto base = word.size() < 2 ? std::nullopt : suffix_base(word.back());
-  if (!base || (*base != 16 && (word[0] < '0' || word[0] > '9'))) return std::nullopt;
-  const auto value = bits::from_chars_exact<u64>(word.substr(0, word.size() - 1), *base);
+  const auto radix = word.size() < 2 ? std::nullopt : suffix_radix(word.back());
+  if (!radix || (*radix != bits::Radix::Hexadecimal && (word[0] < '0' || word[0] > '9'))) return std::nullopt;
+  const auto value = bits::from_chars_exact<u64>(word.substr(0, word.size() - 1), bits::base_of(*radix));
   if (!value) return std::nullopt;
-  return bits::ParsedInteger{*value, *base};
+  return bits::ParsedInteger{*value, *radix};
 }
 } // namespace
 

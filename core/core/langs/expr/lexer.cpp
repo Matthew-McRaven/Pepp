@@ -137,7 +137,7 @@ std::string token_repr(const Token &tok) {
   case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
   case TokenCategory::Char: return fmt::format("CharacterConstant({})", tok.text);
   case TokenCategory::Int:
-    if (tok.format() == Integer::Format::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
+    if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
     return fmt::format("Integer({})", tok.value);
   default: return fmt::format("Invalid({})", tok.text);
   }
@@ -213,7 +213,7 @@ Token ExpressionLexer::integer(support::Location start) const noexcept {
   if (!parsed) return make_token(lex::TokenCategory::Invalid, start, text);
   Token tok = make_token(lex::TokenCategory::Int, start, text);
   tok.value = parsed->value;
-  tok.set_subcategory(parsed->base == 16 ? Integer::Format::Hexadecimal : Integer::Format::Decimal);
+  tok.set_subcategory(parsed->radix);
   return tok;
 }
 

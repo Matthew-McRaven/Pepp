@@ -48,9 +48,6 @@ enum class CommentKind : u16 {
 
 // A linker-script token extending TokenHeader with typed accessors for Punct and CommentKind.
 struct Token : lex::TokenHeader {
-  constexpr bool is_punct(Punct p) const noexcept {
-    return category == lex::TokenCategory::Punct && subcategory<Punct>() == p;
-  }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   constexpr bool is_assignment() const noexcept {
     return category == lex::TokenCategory::Punct && subcategory<Punct>() >= Punct::Eq;

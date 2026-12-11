@@ -26,6 +26,7 @@
 #include "core/langs/expr/options.hpp"
 #include "core/langs/expr/value.hpp"
 #include "core/math/bitmanip/enums.hpp"
+#include "core/math/bitmanip/radix.hpp"
 
 // Syntax of expressions shared by the assemblers and the debugger.
 namespace pepp::tc::expr {
@@ -132,9 +133,8 @@ static_assert(bits::to_underlying(Kind::Any) ==
 
 struct Integer {
   static constexpr Kind KIND = Kind::Integer;
-  enum class Format : u8 { Decimal, Hexadecimal };
   u64 value = 0;
-  Format format = Format::Decimal;
+  bits::Radix radix = bits::Radix::Decimal;
 };
 
 // A character constant is treated as an integer, but retains the original text to  preserve escape sequences vs

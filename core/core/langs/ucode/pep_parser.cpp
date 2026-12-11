@@ -155,7 +155,7 @@ bool Parser::parse_signal(pep::ucode::Line &line, const pep::uarch::SignalDefini
   if (!match(MicroPunct::Eq)) return error = "Expected '=' after signal", false;
   else if (match(TokenCategory::Ident)) return error = "Signal does not allow symbolic argument", false;
   const auto value = match(TokenCategory::Int);
-  if (!value || value->radix() != Radix::Decimal) return error = "Expected value for signal", false;
+  if (!value || value->radix() != bits::Radix::Decimal) return error = "Expected value for signal", false;
   else if (value->value >= (1u << def.bit_width)) return error = "Signal value too large", false;
   line.controls.set(def.signal, static_cast<u8>(value->value));
   return true;
@@ -169,7 +169,7 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
     if (!match(MicroPunct::LBracket)) return error = "Expected '[' after 'Mem'", false;
     const auto address = match(TokenCategory::Int);
     if (!address) return error = "Expected address after '['", false;
-    else if (address->radix() != Radix::Hexadecimal) return error = "Address must be hexadecimal", false;
+    else if (address->radix() != bits::Radix::Hexadecimal) return error = "Address must be hexadecimal", false;
     else if (address->value > 0xFFFF) return error = "Address out of range", false;
     else if (!match(MicroPunct::RBracket)) return error = "Expected ']' after address", false;
     else if (!match(MicroPunct::Eq)) return error = "Expected '=' after Mem", false;
@@ -191,7 +191,7 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   const auto value = match(TokenCategory::Int);
   if (!value) return error = "Expected value after '='", false;
   else if (bit) {
-    if (value->radix() != Radix::Decimal || value->value > 1) return error = "Status bit must be 0 or 1", false;
+    if (value->radix() != bits::Radix::Decimal || value->value > 1) return error = "Status bit must be 0 or 1", false;
     line.tests.emplace_back(pep::ucode::StatusTest{*bit, value->value == 1});
     return true;
   } else if (value->value >= (u64{1} << (8 * pep::uarch::byte_width(*reg))))

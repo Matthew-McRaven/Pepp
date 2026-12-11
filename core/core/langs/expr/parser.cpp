@@ -90,7 +90,7 @@ private:
     const auto location = token.location.span;
     if (token.category == TokenCategory::Int) {
       _cursor.advance();
-      return add(Integer{token.value, token.format()}, location);
+      return add(Integer{token.value, token.radix()}, location);
     } else if (token.category == TokenCategory::Char) {
       _cursor.advance();
       const auto value = bits::escapedToByte(token.text);

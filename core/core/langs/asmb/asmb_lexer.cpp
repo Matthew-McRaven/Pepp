@@ -15,14 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/asmb_lexer.hpp"
-#include <cctype>
-#include <charconv>
 #include "core/compile/lex/literal_length.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::lex {
 namespace {
-// Length of the directive at the start of rest, whose . must be followed by a letter, or 0 if there is none.
+// Returns the length of the directive starting the text, or 0 if there is none.
 std::size_t directive_length(std::string_view rest) noexcept {
   if (rest.size() < 2 || rest[0] != '.' || !bits::is_ascii_alpha(rest[1])) return 0;
   std::size_t len = 2;
@@ -30,8 +28,7 @@ std::size_t directive_length(std::string_view rest) noexcept {
   return len;
 }
 
-// Length of the symbol declaration at the start of rest, including its trailing :, or 0 if there is none. If local,
-// also match a local label, which starts with .L.
+// Returns the length of the symbol declaration starting the text, including its trailing :, or 0 if there is none.
 std::size_t symbol_length(std::string_view rest, bool local) noexcept {
   std::size_t len = 0;
   if (local && rest.starts_with(".L")) len = 2;
@@ -41,8 +38,7 @@ std::size_t symbol_length(std::string_view rest, bool local) noexcept {
   return len < rest.size() && rest[len] == ':' ? len + 1 : 0;
 }
 
-// Length of the macro argument at the start of rest, including its leading \, or 0 if there is none. \() is the empty
-// argument.
+// Returns the length of the macro argument starting the text, including its leading \, or 0 if there is none.
 std::size_t macro_argument_length(std::string_view rest) noexcept {
   if (rest.size() < 2 || rest[0] != '\\') return 0;
   if (rest.starts_with("\\()")) return 3;
@@ -53,11 +49,10 @@ std::size_t macro_argument_length(std::string_view rest) noexcept {
   return len;
 }
 
-// Length of the unsigned decimal integer at the start of rest, or of the 0x-prefixed hexadecimal integer if radix is
-// Hexadecimal.
-std::size_t integer_length(std::string_view rest, Radix radix) noexcept {
-  std::size_t len = radix == Radix::Hexadecimal ? 2 : 0;
-  const auto digit = radix == Radix::Hexadecimal ? bits::is_ascii_xdigit : bits::is_ascii_digit;
+// Returns the length of the unsigned integer starting the text, counting the 0x prefix of a hexadecimal integer.
+std::size_t integer_length(std::string_view rest, bits::Radix radix) noexcept {
+  std::size_t len = radix == bits::Radix::Hexadecimal ? 2 : 0;
+  const auto digit = radix == bits::Radix::Hexadecimal ? bits::is_ascii_xdigit : bits::is_ascii_digit;
   while (len < rest.size() && digit(rest[len])) ++len;
   return len;
 }
@@ -65,14 +60,6 @@ std::size_t integer_length(std::string_view rest, Radix radix) noexcept {
 
 AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options)
     : LexerBase(std::move(data)), _opts(std::move(options)) {}
-
-std::string_view AsmbLexer::view(support::LocationInterval loc) const {
-  const auto start_row = loc.lower().row, end_row = loc.upper().row;
-  const auto maybe_start = _row_to_streampos.find(start_row), maybe_end = _row_to_streampos.find(end_row);
-  if (maybe_start == _row_to_streampos.end() || maybe_end == _row_to_streampos.end()) return std::string_view{};
-  const auto start_pos = maybe_start->second + loc.lower().column, end_pos = maybe_end->second + loc.upper().column;
-  return _cursor.view_between(start_pos, end_pos);
-}
 
 AsmbToken AsmbLexer::make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept {
   AsmbToken tok;
@@ -93,7 +80,7 @@ AsmbToken AsmbLexer::make_token(Kind kind, support::Location start, std::string_
 
 AsmbToken AsmbLexer::resume_after(support::SeekableData after, support::Location start) {
   resume_at(std::move(after));
-  return make_token(AsmbCategory::Expression, start, view(since(start)));
+  return make_token(AsmbCategory::ExpressionPlaceholder, start, view(since(start)));
 }
 
 std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
@@ -108,13 +95,8 @@ std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
 }
 
 AsmbToken AsmbLexer::next_token() {
-  auto start = _cursor.location();
-  // Ensure when a token starts a newline that we update row:location mapping.
-  if (start.column == 0 && !_row_to_streampos.contains(start.row)) _row_to_streampos[start.row] = _cursor.end();
-
-  while (input_remains() && _cursor.peek() != '\n' && std::isspace(static_cast<unsigned char>(_cursor.peek())))
-    _cursor.skip(1);
-  start = _cursor.location();
+  while (input_remains() && _cursor.peek() != '\n' && bits::is_ascii_space(_cursor.peek())) _cursor.skip(1);
+  const auto start = _cursor.location();
   const auto rest = _cursor.rest();
   const auto token = [&](auto kind, std::size_t len, std::size_t drop_front = 0, std::size_t drop_back = 0) {
     _cursor.advance(len);
@@ -141,16 +123,16 @@ AsmbToken AsmbLexer::next_token() {
   else if (rest[0] == '.') ret = token(TokenCategory::Invalid, 1);
   else if (rest.starts_with("0x") || rest.starts_with("0X")) {
     // 0x without digits is invalid.
-    if ((len = integer_length(rest, Radix::Hexadecimal)) == 2) ret = token(TokenCategory::Invalid, len);
+    if ((len = integer_length(rest, bits::Radix::Hexadecimal)) == 2) ret = token(TokenCategory::Invalid, len);
     else {
       ret = token(TokenCategory::Int, len);
-      (void)std::from_chars(ret.text.data() + 2, ret.text.data() + ret.text.size(), ret.value, 16);
-      ret.set_subcategory(Radix::Hexadecimal);
+      ret.value = bits::saturating_u64(ret.text.substr(2), 16);
+      ret.set_subcategory(bits::Radix::Hexadecimal);
     }
   } else if (bits::is_ascii_digit(rest[0])) {
-    ret = token(TokenCategory::Int, integer_length(rest, Radix::Decimal));
-    (void)std::from_chars(ret.text.data(), ret.text.data() + ret.text.size(), ret.value, 10);
-    ret.set_subcategory(Radix::Decimal);
+    ret = token(TokenCategory::Int, integer_length(rest, bits::Radix::Decimal));
+    ret.value = bits::saturating_u64(ret.text, 10);
+    ret.set_subcategory(bits::Radix::Decimal);
   } else if (rest.starts_with(_opts.line_comment_leader)) {
     const auto newline = rest.find('\n');
     ret = token(TokenCategory::Comment, newline == rest.npos ? rest.size() : newline, _opts.line_comment_leader.size());

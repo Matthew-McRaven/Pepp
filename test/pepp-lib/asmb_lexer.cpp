@@ -83,6 +83,9 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     CHECK(reprs("0x0 0x00 0x000 0x10 0x10000", p10) ==
           V{"Integer(0x0)", "Integer(0x0)", "Integer(0x0)", "Integer(0x10)", "Integer(0x10000)", "EoF()"});
     CHECK(reprs("0x", p10) == V{"Invalid(0x)", "EoF()"});
+    // Literals past 64 bits saturate rather than becoming 0.
+    CHECK(reprs("18446744073709551616 0x10000000000000000", p10) ==
+          V{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
   }
   SECTION("Dot commands") {
     CHECK(reprs(".a .bCd .b0 .b9 .a_word ", p10) ==
@@ -119,7 +122,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     const auto start = parsed->locations[parsed->tree.root()].lower();
     CHECK(start == Location(0, 8));
     const auto expression = lexer.resume_after(parsed->after, start);
-    CHECK(expression.is_category(pepp::tc::lex::AsmbCategory::Expression));
+    CHECK(expression.is_category(pepp::tc::lex::AsmbCategory::ExpressionPlaceholder));
     CHECK(expression.text == "1+2");
     CHECK(lexer.next_token().is_punct(pepp::tc::lex::AsmbPunct::Comma));
     CHECK(lexer.next_token().text == "i");

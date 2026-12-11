@@ -25,21 +25,22 @@ struct AsmbToken;
 
 namespace pepp::tc::parser {
 
-// Nesting of .IF / .ELSEIF / .ELSE / .ENDIF while parsing, and whether the current line is in a taken branch
+// The nesting of .IF / .ELSEIF / .ELSE / .ENDIF while parsing, and whether the current line is in a taken branch.
 class Conditionals {
 public:
   enum class Error { UnmatchedElseif, UnmatchedElse, MultipleElse, UnmatchedEndif };
   void on_if(bool holds);
-  // condition is only evaluated if no earlier branch was taken, so an untaken .ELSEIF need not be constant.
+  // Evaluate the test only if no earlier branch was taken, so an untaken .ELSEIF need not be constant.
   std::expected<void, Error> on_elseif(const std::function<bool()> &condition);
   std::expected<void, Error> on_else();
   std::expected<void, Error> on_endif();
 
-  // True while inside a branch which was not taken. Its lines must be skipped rather than parsed.
+  // True while inside an untaken branch. Skip its lines rather than parse them.
   bool skipping() const;
   std::size_t depth() const { return _levels.size(); }
-  // Track nesting for a token read while skipping from depth. Returns true if the token may end the skip: an .ELSEIF or
-  // .ELSE at depth when no branch has been taken yet, or the .ENDIF closing depth. That token must then be parsed.
+  // Track nesting for a token read while skipping, relative to the nesting level where skipping began. Returns true if
+  // the token may end the skip: an .ELSEIF or .ELSE at that level when no branch has been taken yet, or the .ENDIF that
+  // closes it. Then parse the token.
   bool resumes_at(const lex::AsmbToken &token, std::size_t depth);
 
 private:

@@ -18,6 +18,7 @@
 #include <string>
 #include <type_traits>
 #include "core/compile/lex/token_header.hpp"
+#include "core/math/bitmanip/radix.hpp"
 
 namespace pepp::tc::lex {
 
@@ -33,16 +34,13 @@ enum class AsmbCategory : u8 {
   SymbolDeclaration,
   MacroArgument,
   // A token standing in for expression text read from the lexer by the expression parser.
-  Expression,
+  ExpressionPlaceholder,
 };
 
 // A token of assembly text. The text of a directive, symbol declaration, macro argument, comment, character, or string
 // excludes its delimiters (e.g., the . of .BYTE).
 struct AsmbToken : TokenHeader {
-  constexpr bool is_punct(AsmbPunct p) const noexcept {
-    return category == TokenCategory::Punct && subcategory<AsmbPunct>() == p;
-  }
-  constexpr Radix radix() const noexcept { return subcategory<Radix>(); }
+  constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
   constexpr bool ends_line() const noexcept {
     return category == TokenCategory::Newline || category == TokenCategory::Eof;
   }

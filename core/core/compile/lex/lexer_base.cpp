@@ -26,6 +26,8 @@ bool LexerBase::input_remains() const noexcept { return _cursor.input_remains();
 
 const support::SeekableData &LexerBase::cursor() const noexcept { return _cursor; }
 
+std::string_view LexerBase::view(support::LocationInterval interval) const noexcept { return _cursor.view(interval); }
+
 void LexerBase::resume_at(support::SeekableData cursor) { _cursor = std::move(cursor); }
 
 void LexerBase::skip_whitespace(bool skip_newlines) {

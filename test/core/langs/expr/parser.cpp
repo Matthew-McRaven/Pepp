@@ -96,19 +96,19 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
   }
   SECTION("Integer literals") {
     using Integer = pepp::tc::expr::Integer;
-    using Format = Integer::Format;
+    using Radix = bits::Radix;
     constexpr u64 max = std::numeric_limits<u64>::max();
     struct IntegerCase {
       const char *source;
       u64 value;
-      Format format;
+      Radix radix;
     };
     const std::vector<IntegerCase> integers = {
-        {"42", 42, Format::Decimal},
-        {"0x1F", 0x1F, Format::Hexadecimal},
-        {"0XfF", 0xFF, Format::Hexadecimal},
-        {"18446744073709551615", max, Format::Decimal},
-        {"0xFFFFFFFFFFFFFFFF", max, Format::Hexadecimal},
+        {"42", 42, Radix::Decimal},
+        {"0x1F", 0x1F, Radix::Hexadecimal},
+        {"0XfF", 0xFF, Radix::Hexadecimal},
+        {"18446744073709551615", max, Radix::Decimal},
+        {"0xFFFFFFFFFFFFFFFF", max, Radix::Hexadecimal},
     };
     for (const auto &c : integers) {
       CAPTURE(c.source);
@@ -117,7 +117,7 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
       REQUIRE(std::holds_alternative<Integer>(result.tree[result.tree.root()]));
       const auto &integer = std::get<Integer>(result.tree[result.tree.root()]);
       CHECK(integer.value == c.value);
-      CHECK(integer.format == c.format);
+      CHECK(integer.radix == c.radix);
     }
     struct CharacterCase {
       const char *source;

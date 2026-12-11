@@ -28,11 +28,11 @@ std::string pepp::tc::lex::token_repr(const AsmbToken &tok) {
   case TokenCategory::Char: return fmt::format("CharacterConstant({})", tok.text);
   case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
   case TokenCategory::Int:
-    if (tok.radix() == Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
+    if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
     return fmt::format("Integer({})", tok.value);
   case category_of(AsmbCategory::SymbolDeclaration): return fmt::format("Symbol({})", tok.text);
   case category_of(AsmbCategory::MacroArgument): return fmt::format("MacroPlaceholder({})", tok.text);
-  case category_of(AsmbCategory::Expression): return fmt::format("ParsedExpression({})", tok.text);
+  case category_of(AsmbCategory::ExpressionPlaceholder): return fmt::format("ExpressionPlaceholder({})", tok.text);
   default: break;
   }
   return fmt::format("Invalid({})", tok.text);

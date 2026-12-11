@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <map>
 #include <optional>
 #include <string>
 #include "core/compile/lex/lexer_base.hpp"
@@ -23,9 +22,10 @@
 #include "core/langs/asmb/asmb_tokens.hpp"
 
 namespace pepp::tc::lex {
+// Syntax choices that differ between the assemblers.
 struct AsmbOptions {
   bool allow_dot_in_ident = true;
-  bool allow_parens = false;          // Tokenize ( and ) as literals rather than invalid tokens.
+  bool allow_parens = false;          // Lex ( and ) as punctuation rather than invalid tokens.
   bool allow_macro_arguments = false; // Macros arguments start with a backslash like \arg1
   bool allow_at_in_ident = false;     // Allow @ in identifiers, which is used for macros instantiations in Pep/10.
   bool allow_local_labels = false;    // Declare a GNU local label, .L<name>:, rather than lexing a dot command.
@@ -37,34 +37,28 @@ public:
   explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{});
 
   AsmbToken next_token();
-  // Provide a string view between two locations.
-  // Only works for already-parsed locations. If interval outside of parsed text, will return empty stringview.
-  std::string_view view(support::LocationInterval loc) const;
-  // Resume lexing at after, the end of the text a sub-parser read from start. Returns a token standing in for that
-  // text.
+  // Resume lexing where a sub-parser stopped, and return a token for the text it consumed.
   AsmbToken resume_after(support::SeekableData after, support::Location start);
 
 private:
   AsmbToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
   template <typename Kind>
   AsmbToken make_token(Kind kind, support::Location start, std::string_view text) const noexcept;
-  // Length of the identifier at the start of rest, or 0 if there is none.
+  // Returns the length of the identifier starting the text, or 0 if there is none.
   std::size_t identifier_length(std::string_view rest) const noexcept;
 
   AsmbOptions _opts;
-  // Not needed in base lexer since we only need it to support macros/conditionals.
-  std::map<decltype(support::Location::row), size_t> _row_to_streampos;
 };
 
 using AsmbCursor = TokenCursor<AsmbLexer, AsmbToken>;
 
-// Consumes and returns the next token if it has category c.
+// Consume and return the next token if it has the given category.
 std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);
 std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p);
 std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind);
-// Consume a newline or the end of input. Returns false, consuming nothing, if neither is next.
+// Consume a newline or the end of input, and return false without consuming anything if neither is next.
 bool match_line_end(AsmbCursor &cursor);
-// Consumes tokens up to the end of the line. If before_comment, also stops at a comment.
+// Consume tokens up to the end of the line, or optionally up to a comment.
 void skip_to_line_end(AsmbCursor &cursor, bool before_comment);
 // True if the cursor holds unread tokens or the lexer holds unread text.
 bool input_remains(const AsmbCursor &cursor, const AsmbLexer &lexer);

@@ -40,7 +40,7 @@ pepp::tc::parser::lower(const expr::Parsed &operand, std::shared_ptr<core::symbo
   const auto &tree = operand.tree;
   const auto &kinds = tree.kinds();
   const auto *integer = std::get_if<expr::Integer>(&tree[0]);
-  const bool decimal = integer && integer->format == expr::Integer::Format::Decimal;
+  const bool decimal = integer && integer->radix == bits::Radix::Decimal;
 
   if (expr::matches(kinds, lone_integer) && decimal)
     return std::make_shared<ast::UnsignedDecimal>(integer->value, size);
