@@ -20,6 +20,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <system_error>
 #include <optional>
 #include <string_view>
 #include "core/langs/c/pp/output.hpp"
@@ -56,7 +57,11 @@ std::string_view severity_label(Severity sev) noexcept {
 }
 
 std::optional<std::string> read_host_file(std::string_view path) {
-  std::ifstream in(std::filesystem::path(path), std::ios::binary);
+  const std::filesystem::path host_path(path);
+  // Opening a directory succeeds and reads as an empty file, so reject it here.
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(host_path, error)) return std::nullopt;
+  std::ifstream in(host_path, std::ios::binary);
   if (!in.is_open()) return std::nullopt;
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
@@ -96,10 +101,9 @@ void CppTask::run() {
 
   CompileOptions compile_opts;
   compile_opts.std = *cstd;
-  compile_opts.quote_include_dirs = _opts.quote_dirs;
-  compile_opts.system_include_dirs = _opts.include_dirs;
-  compile_opts.system_include_dirs.insert(compile_opts.system_include_dirs.end(), _opts.system_dirs.begin(),
-                                          _opts.system_dirs.end());
+  for (const auto &dir : _opts.quote_dirs) compile_opts.include_dirs.push_back({dir, true});
+  for (const auto &dir : _opts.include_dirs) compile_opts.include_dirs.push_back({dir});
+  for (const auto &dir : _opts.system_dirs) compile_opts.include_dirs.push_back({dir});
 
   CompileContext ctx(*layout, std::move(compile_opts));
   ctx.vfs().set_fallback([](std::string_view path) { return read_host_file(path); });

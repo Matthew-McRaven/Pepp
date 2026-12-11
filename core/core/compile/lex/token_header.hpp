@@ -52,8 +52,7 @@ enum class TokenFlag : u8 {
 };
 consteval void is_bitflags(TokenFlag);
 
-// The shared, plain-old-data baseline for arena-allocated tokens.
-// Do not store anything in here which needs to be destructed.
+// The base class for arena-allocated tokens. It is POD so that it is trivially destructible.
 struct TokenHeader {
   TokenCategory category = TokenCategory::Invalid;
   u8 flags = 0;

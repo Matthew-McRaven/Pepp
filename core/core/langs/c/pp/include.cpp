@@ -39,6 +39,7 @@
  */
 
 #include "core/langs/c/pp/preprocessor.hpp"
+#include <filesystem>
 #include <optional>
 #include <utility>
 #include "fmt/format.h"
@@ -88,18 +89,39 @@ Preprocessor::HeaderName Preprocessor::read_include_header(Token *tok) {
   return header;
 }
 
-std::optional<VirtualFS::IncludeMatch> Preprocessor::resolve_header(std::string_view header, bool is_angled,
-                                                                    support::SourceFileID includer, bool is_next) {
-  const auto includer_path = includer ? _ctx.sources().name(includer) : std::string_view{};
-  // The main file has no search index, so #include_next acts as #include there.
-  std::optional<std::size_t> first_search_index;
-  if (is_next && _includes.depth > 0) first_search_index = _includes.search_index ? *_includes.search_index + 1 : 0;
-  return _ctx.vfs().resolve_include(header, includer_path, _ctx.options().quote_include_dirs,
-                                    _ctx.options().system_include_dirs, is_angled, first_search_index);
+std::optional<Preprocessor::ResolvedHeader> Preprocessor::resolve_header(std::string_view header, bool is_angled,
+                                                                         support::SourceFileID includer, bool is_next) {
+  if (header.empty()) return std::nullopt;
+  const auto &vfs = _ctx.vfs();
+  const std::filesystem::path header_path(VirtualFS::normalize_path(header));
+  if (header_path.is_absolute()) {
+    auto path = header_path.generic_string();
+    if (!vfs.exists(path)) return std::nullopt;
+    return ResolvedHeader{std::move(path), std::nullopt};
+  }
+  auto try_dir = [&](const std::filesystem::path &dir) -> std::optional<std::string> {
+    auto candidate = (dir / header_path).lexically_normal().generic_string();
+    return vfs.exists(candidate) ? std::optional<std::string>(std::move(candidate)) : std::nullopt;
+  };
+
+  // The main file has no search directory, so #include_next acts as #include there.
+  const bool is_continuing = is_next && _includes.depth > 0;
+  if (!is_angled && !is_continuing) {
+    const auto includer_path = includer ? _ctx.sources().name(includer) : std::string_view{};
+    const auto includer_dir = std::filesystem::path(VirtualFS::normalize_path(includer_path)).parent_path();
+    if (auto found = try_dir(includer_dir)) return ResolvedHeader{std::move(*found), std::nullopt};
+  }
+  const auto &dirs = _ctx.options().include_dirs;
+  const std::size_t start = is_continuing && _includes.search_index ? *_includes.search_index + 1 : 0;
+  for (std::size_t i = start; i < dirs.size(); ++i) {
+    if (is_angled && dirs[i].quote_only) continue;
+    if (auto found = try_dir(VirtualFS::normalize_path(dirs[i].path))) return ResolvedHeader{std::move(*found), i};
+  }
+  return std::nullopt;
 }
 
-Token *Preprocessor::include_file(Token *directive_tok, const VirtualFS::IncludeMatch &match) {
-  const std::string_view path = match.path;
+Token *Preprocessor::include_file(Token *directive_tok, const ResolvedHeader &header) {
+  const std::string_view path = header.path;
   const std::string normalized = VirtualFS::normalize_path(path);
   if (_includes.pragma_once.contains(normalized)) return new_eof(_ctx, directive_tok);
   if (_includes.depth >= MAX_INCLUDE_DEPTH) {
@@ -115,7 +137,7 @@ Token *Preprocessor::include_file(Token *directive_tok, const VirtualFS::Include
   const LineMap saved_line_map = _line_map;
   const auto saved_search_index = _includes.search_index;
   _line_map = {};
-  _includes.search_index = match.search_index;
+  _includes.search_index = header.search_index;
 
   ++_includes.depth;
   auto raw = _lexer.tokenize(id);

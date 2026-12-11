@@ -123,14 +123,20 @@ private:
     Token *next = nullptr;
   };
   HeaderName read_include_header(Token *tok);
-  // Find a header. For #include_next, the search starts after the current file's search index.
-  std::optional<VirtualFS::IncludeMatch> resolve_header(std::string_view header, bool is_angled,
-                                                        support::SourceFileID includer, bool is_next);
+  // A header found by resolve_header.
+  struct ResolvedHeader {
+    std::string path;
+    // Index into include_dirs of the header's directory, or empty if the header is absolute or beside its includer.
+    std::optional<std::size_t> search_index;
+  };
+  // Search the includer's directory (quoted only), then include_dirs. #include_next starts after the current file's.
+  std::optional<ResolvedHeader> resolve_header(std::string_view header, bool is_angled, support::SourceFileID includer,
+                                               bool is_next);
   BuiltinExpansion expand_builtin(Builtin builtin, Token *tok);
   // Read the operand of __has_include or __has_include_next and replace the __has_include token with 1 if the header
   // exists, otherwise 0.
   BuiltinExpansion has_include(Token *tok, bool is_next);
-  Token *include_file(Token *directive_tok, const VirtualFS::IncludeMatch &match);
+  Token *include_file(Token *directive_tok, const ResolvedHeader &header);
   // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
   support::SourceFileID load_file(const std::string &normalized);
   // Returns the first token of the next line.

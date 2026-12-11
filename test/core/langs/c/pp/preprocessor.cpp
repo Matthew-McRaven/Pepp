@@ -231,7 +231,7 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   SECTION("quoted, angled, computed #include, __has_include, and #pragma once") {
     CompileOptions opts;
-    opts.system_include_dirs.push_back("/sys");
+    opts.include_dirs.push_back({"/sys"});
     CompileContext ctx(DataLayout::rv32(), opts);
     ctx.vfs().add_file("/sys/once.h", "#pragma once\nint x;\n");
     ctx.vfs().add_file("/proj/local.h", "#define FROM_LOCAL 7\n");
@@ -250,9 +250,31 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
     CHECK(token_texts(list.head) == std::vector<std::string>{"int", "x", ";", "7"});
   }
 
-  SECTION("#include_next skips the current system directory") {
+  SECTION("quoted includes search the includer's directory, then quote-only and shared directories in order") {
     CompileOptions opts;
-    opts.system_include_dirs = {"/sys1", "/sys2"};
+    opts.include_dirs = {{"/quote", true}, {"/sys"}};
+    CompileContext ctx(DataLayout::rv32(), opts);
+    ctx.vfs().add_file("/proj/local.h", "local\n");
+    ctx.vfs().add_file("/quote/both.h", "quote\n");
+    ctx.vfs().add_file("/sys/both.h", "sys\n");
+    ctx.vfs().add_file("/quote/only.h", "only\n");
+    ctx.vfs().add_file("/proj/main.c",
+                       "#include \"local.h\"\n"
+                       "#include \"both.h\"\n"
+                       "#include <both.h>\n"
+                       "#if !__has_include(<only.h>)\n"
+                       "no\n"
+                       "#endif\n");
+
+    Preprocessor pp(ctx);
+    auto list = pp.preprocess_file("/proj/main.c");
+    CHECK(!ctx.has_errors());
+    CHECK(token_texts(list.head) == std::vector<std::string>{"local", "quote", "sys", "no"});
+  }
+
+  SECTION("#include_next skips the directory that supplied the current file") {
+    CompileOptions opts;
+    opts.include_dirs = {{"/sys1"}, {"/sys2"}};
     CompileContext ctx(DataLayout::rv32(), opts);
     ctx.vfs().add_file("/sys1/wrap.h", "int first;\n#include_next <wrap.h>\n");
     ctx.vfs().add_file("/sys2/wrap.h", "int second;\n");
@@ -267,7 +289,7 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
   SECTION("#include_next continues after the directory where the file was found") {
     // /inc is a string prefix of /inc2, but /inc2/w.h was not found in /inc.
     CompileOptions opts;
-    opts.system_include_dirs = {"/inc", "/inc2", "/inc3"};
+    opts.include_dirs = {{"/inc"}, {"/inc2"}, {"/inc3"}};
     CompileContext ctx(DataLayout::rv32(), opts);
     ctx.vfs().add_file("/inc2/w.h", "two\n#include_next <w.h>\n");
     ctx.vfs().add_file("/inc3/w.h", "three\n");
@@ -373,7 +395,7 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     CHECK(pp_tokens("#ifdef __has_include\nyes\n#endif\n") == std::vector<std::string>{"yes"});
 
     CompileOptions opts;
-    opts.system_include_dirs = {"/sys1", "/sys2"};
+    opts.include_dirs = {{"/sys1"}, {"/sys2"}};
     CompileContext ctx(DataLayout::rv32(), opts);
     ctx.vfs().add_file("/sys1/w.h", "#if __has_include_next(<w.h>)\nnext\n#endif\n");
     ctx.vfs().add_file("/sys2/w.h", "");

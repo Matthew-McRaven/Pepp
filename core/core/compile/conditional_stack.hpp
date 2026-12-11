@@ -23,7 +23,7 @@
 
 namespace pepp::tc {
 
-// The conditional groups open at the current position, such as .IF or #if.
+// Track the nesting of conditional directives, such as .IF or #if
 class ConditionalStack {
 public:
   enum class Error { UnmatchedElseif, UnmatchedElse, MultipleElse, UnmatchedEndif };

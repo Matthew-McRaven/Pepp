@@ -24,7 +24,7 @@
 
 namespace pepp::tc::support {
 // A structure to support sequential reading of a 1d string and provide a row/column abstraction on top of it. The text
-// is immutable and viewed, not owned, so copies are cheap independent cursors for nested parsers.
+// is immutable and viewed, not owned, so copies are cheap. This allows for independent cursors with nesting parsers.
 struct SeekableData {
   SeekableData();
   // The text must outlive this cursor and every copy of it.

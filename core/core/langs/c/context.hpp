@@ -39,13 +39,20 @@ enum class CStd : u8 {
   C23,
 };
 
+// A directory searched for #include files.
+struct IncludeDir {
+  std::string path;
+  // Searched only for #include "...", not #include <...>.
+  bool quote_only = false;
+};
+
 struct CompileOptions {
   CStd std = CStd::C23;
   bool warnings_as_errors = false;
   bool gnu_keywords = true;
   bool short_enums = false;
-  std::vector<std::string> quote_include_dirs;
-  std::vector<std::string> system_include_dirs;
+  // Searched in order, so an index into this list identifies a directory.
+  std::vector<IncludeDir> include_dirs;
 };
 
 // The exception thrown when a fatal diagnostic aborts translation.
@@ -58,7 +65,6 @@ public:
 class CompileContext {
 public:
   explicit CompileContext(DataLayout layout, CompileOptions options = {});
-  ~CompileContext() = default;
   CompileContext(const CompileContext &) = delete;
   CompileContext &operator=(const CompileContext &) = delete;
   CompileContext(CompileContext &&) = delete;

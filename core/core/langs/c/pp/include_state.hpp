@@ -51,7 +51,7 @@ namespace pepp::tc::c {
 // The #include nesting of the scan, and the files that must not be included again.
 struct IncludeState {
   u32 depth = 0;
-  // Index of the search directory that supplied the current file. Empty if no directory did (e.g., the main file).
+  // Index into include_dirs of the directory that supplied the current file, or empty for the main file.
   std::optional<std::size_t> search_index;
   // Normalized paths of files containing #pragma once.
   std::unordered_set<std::string> pragma_once;
