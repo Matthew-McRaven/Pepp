@@ -49,10 +49,6 @@
 
 namespace pepp::tc::c {
 
-// Expand the \u and \U universal character names of an identifier into UTF-8 in the arena, or return its text
-// unchanged.
-std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok);
-
 // The C89-C23 phase 1-3 tokenizer producing arena-allocated Token lists.
 class Lexer {
 public:
@@ -66,7 +62,7 @@ public:
 
 private:
   // Maps an offset in a spliced buffer to its physical row and column.
-  class LineMap {
+  class SpliceMap {
   public:
     // Start row 0 at offset 0.
     void reset();
@@ -81,8 +77,8 @@ private:
     std::vector<std::size_t> _starts;
   };
 
-  // The state of one lex call.
-  struct Input {
+  // The lexer's place in the text of one lex call, with the file and the whitespace state before the next token.
+  struct Cursor {
     support::SourceFileID file;
     // Arena memory sliced by Token::text. Valid until CompileContext::reset().
     std::string_view text;
@@ -94,6 +90,11 @@ private:
   TokenList lex(support::SourceFileID file_id, std::string_view text);
   void prepare_source(std::string_view raw);
   TokenList run();
+  // Skip whitespace and comments, recording whether a newline or space preceded the next token.
+  void skip_trivia();
+  void skip_line_comment();
+  void skip_block_comment();
+  Token *read_token();
   char peek(std::size_t delta) const noexcept;
   std::string_view rest() const noexcept;
   // Returns the offset of a subslice of the text being lexed. The subslice must alias that text.
@@ -104,6 +105,10 @@ private:
   Token *make_punct(Punct punct, std::size_t start, std::size_t end);
   Token *make_string(LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded);
   Token *make_char(LiteralEncoding enc, std::size_t start, std::size_t end, u64 val);
+  // Returns true if the cursor is at a C23 digit separator inside a pp-number.
+  bool at_digit_separator() const noexcept;
+  // Returns the length of the pp-number character at the cursor, or 0 if the number ends.
+  std::size_t pp_number_step() const noexcept;
   Token *read_pp_number();
   Token *try_read_literal();
   Token *try_read_ident();
@@ -112,8 +117,8 @@ private:
   Token *read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
 
   CompileContext &_ctx;
-  LineMap _lines;
-  Input _in;
+  SpliceMap _splices;
+  Cursor _cur;
 };
 
 } // namespace pepp::tc::c

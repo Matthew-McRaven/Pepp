@@ -75,7 +75,7 @@ enum class IntLiteralError : u8 {
   TooLarge,
 };
 
-// Parse a preprocessing number as an integer constant, typed by the target's integer sizes and the C standard.
+// Parse a preprocessing number as a typed integer constant.
 std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view text, const DataLayout &layout,
                                                              const CompileOptions &options) noexcept;
 

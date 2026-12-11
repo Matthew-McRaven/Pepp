@@ -250,7 +250,6 @@ std::string token_repr(const Token &tok) {
   case lex::category_of(CCategory::PPNum): return fmt::format("PPNum({})", tok.text);
   case TokenCategory::String: return fmt::format("String({})", tok.text);
   case TokenCategory::Char: return fmt::format("Char({})", tok.text);
-  case lex::category_of(CCategory::Marker): return fmt::format("Marker({})", tok.text);
   default: return fmt::format("Invalid({})", tok.text);
   }
 }

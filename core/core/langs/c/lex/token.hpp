@@ -55,7 +55,6 @@ enum class CCategory : u8 {
   Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
   Float,
   PPNum,
-  Marker,
 };
 
 enum class Punct : u16 {
@@ -169,11 +168,6 @@ enum class Keyword : u16 {
   ThreadLocal,
   Volatile,
   AutoType,
-};
-
-enum class Marker : u16 {
-  File,
-  Place,
 };
 
 enum class LiteralEncoding : u8 {
