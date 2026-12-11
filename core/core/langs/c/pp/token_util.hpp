@@ -50,18 +50,18 @@ namespace pepp::tc::c {
 // Copies text into the arena, so the copy lives as long as the arena.
 std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text);
 
-// Returns a list of one Eof token.
-TokenList empty_list(CompileContext &ctx);
-// Copies one token and clears its next link.
-Token *clone_token(CompileContext &ctx, const Token *tok);
+// Returns a list of one Eof token allocated in an arena.
+TokenList empty_list(bts::ObjectArena &arena);
+// Copies one token into an arena and clears its next link.
+Token *clone_token(bts::ObjectArena &arena, const Token *tok);
 // Copies tokens until a given stopping token or Eof, whichever comes first. The copy ends with a new Eof.
-Token *clone_list(CompileContext &ctx, const Token *tok, const Token *end = nullptr);
+Token *clone_list(bts::ObjectArena &arena, const Token *tok, const Token *end = nullptr);
 // Returns an Eof token located where a given token is, or at no location if that token is null.
-Token *new_eof(CompileContext &ctx, const Token *origin);
+Token *new_eof(bts::ObjectArena &arena, const Token *origin);
 // Returns an integer token located where a given token is.
-Token *make_synthetic_int(CompileContext &ctx, const Token *origin, i64 value);
+Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 value);
 // Returns a string literal token for text, located where a given token is.
-Token *make_synthetic_string(CompileContext &ctx, const Token *origin, std::string_view text);
+Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::string_view text);
 
 // Returns the first token starting a line, or Eof.
 Token *skip_line(Token *tok);
@@ -72,6 +72,6 @@ struct CopiedLine {
   Token *next;
 };
 // Copies the rest of a line into an Eof-terminated list.
-CopiedLine copy_line(CompileContext &ctx, Token *tok);
+CopiedLine copy_line(bts::ObjectArena &arena, Token *tok);
 
 } // namespace pepp::tc::c

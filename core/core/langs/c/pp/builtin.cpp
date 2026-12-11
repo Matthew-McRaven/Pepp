@@ -52,15 +52,15 @@ Preprocessor::BuiltinExpansion Preprocessor::expand_builtin(Builtin builtin, Tok
   switch (builtin) {
   case Builtin::File: {
     const auto id = site->display_file ? site->display_file : site->location.file;
-    return {make_synthetic_string(_ctx, tok, id ? _ctx.sources().name(id) : "<stdin>"), tok->next};
+    return {make_synthetic_string(_ctx.short_arena(), tok, id ? _ctx.sources().name(id) : "<stdin>"), tok->next};
   }
-  case Builtin::Line: return {make_synthetic_int(_ctx, tok, site->display_line), tok->next};
-  case Builtin::Counter: return {make_synthetic_int(_ctx, tok, _ctx.next_counter()), tok->next};
-  case Builtin::BaseFile: return {make_synthetic_string(_ctx, tok, _base_file), tok->next};
-  case Builtin::IncludeLevel: return {make_synthetic_int(_ctx, tok, _includes.depth), tok->next};
+  case Builtin::Line: return {make_synthetic_int(_ctx.short_arena(), tok, site->display_line), tok->next};
+  case Builtin::Counter: return {make_synthetic_int(_ctx.short_arena(), tok, _ctx.next_counter()), tok->next};
+  case Builtin::BaseFile: return {make_synthetic_string(_ctx.short_arena(), tok, _base_file), tok->next};
+  case Builtin::IncludeLevel: return {make_synthetic_int(_ctx.short_arena(), tok, _includes.depth), tok->next};
   // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
-  case Builtin::Date: return {make_synthetic_string(_ctx, tok, "Jan  1 1970"), tok->next};
-  case Builtin::Time: return {make_synthetic_string(_ctx, tok, "00:00:00"), tok->next};
+  case Builtin::Date: return {make_synthetic_string(_ctx.short_arena(), tok, "Jan  1 1970"), tok->next};
+  case Builtin::Time: return {make_synthetic_string(_ctx.short_arena(), tok, "00:00:00"), tok->next};
   case Builtin::HasInclude: return has_include(tok, false);
   case Builtin::HasIncludeNext: return has_include(tok, true);
   case Builtin::HasFeature: {
@@ -75,7 +75,7 @@ Preprocessor::BuiltinExpansion Preprocessor::expand_builtin(Builtin builtin, Tok
       }
       if (next->is_punct(Punct::RParen)) next = next->next;
     }
-    return {make_synthetic_int(_ctx, tok, 0), next};
+    return {make_synthetic_int(_ctx.short_arena(), tok, 0), next};
   }
   case Builtin::None: break;
   }
@@ -86,7 +86,7 @@ Preprocessor::BuiltinExpansion Preprocessor::has_include(Token *tok, bool is_nex
   Token *t = tok->next;
   if (!t->is_punct(Punct::LParen)) {
     _ctx.report(tok->location, Severity::Error, fmt::format("expected '(' after {}", tok->text));
-    return {make_synthetic_int(_ctx, tok, 0), t};
+    return {make_synthetic_int(_ctx.short_arena(), tok, 0), t};
   }
   t = t->next;
   HeaderName header;
@@ -100,9 +100,9 @@ Preprocessor::BuiltinExpansion Preprocessor::has_include(Token *tok, bool is_nex
     for (int depth = 0; t->category != TokenCategory::Eof && (depth > 0 || !t->is_punct(Punct::RParen)); t = t->next) {
       if (t->is_punct(Punct::LParen)) ++depth;
       else if (t->is_punct(Punct::RParen)) --depth;
-      operand.push_back(clone_token(_ctx, t));
+      operand.push_back(clone_token(_ctx.short_arena(), t));
     }
-    header = read_include_header(expand_tokens(operand.end_with(new_eof(_ctx, t))));
+    header = read_include_header(expand_tokens(operand.end_with(new_eof(_ctx.short_arena(), t))));
   }
   if (t->is_punct(Punct::RParen)) {
     t = t->next;
@@ -111,7 +111,7 @@ Preprocessor::BuiltinExpansion Preprocessor::has_include(Token *tok, bool is_nex
   }
   const Token *site = tok->origin ? tok->origin : tok;
   const bool found = header.path && resolve_header(*header.path, header.is_angled, site->location.file, is_next);
-  return {make_synthetic_int(_ctx, tok, found ? 1 : 0), t};
+  return {make_synthetic_int(_ctx.short_arena(), tok, found ? 1 : 0), t};
 }
 
 } // namespace pepp::tc::c

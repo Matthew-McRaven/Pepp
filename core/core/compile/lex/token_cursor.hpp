@@ -80,6 +80,8 @@ private:
 
   Lexer &_lexer;
   bts::ObjectArena *_arena = nullptr;
+  // TODO: Tokens are copied by value because only the C front end links them. A next link in TokenHeader would let
+  // this buffer be an arena list, which also removes the copy in next_token().
   std::vector<Token> _tokens;
   std::size_t _pos = 0;
   std::size_t _checkpoints = 0;

@@ -176,7 +176,7 @@ Token *Preprocessor::run_undef(Token *hash_tok, Token *tok) {
 }
 
 Token *Preprocessor::run_if(Token *tok) {
-  const auto [line, next] = copy_line(_ctx, tok->next);
+  const auto [line, next] = copy_line(_ctx.short_arena(), tok->next);
   _conditionals.on_if(eval_const_expr(line));
   return _conditionals.skipping() ? skip_cond_incl(next) : next;
 }
@@ -204,7 +204,7 @@ Token *Preprocessor::run_elif(Token *hash_tok, Token *tok, Directive kind) {
   const auto holds = [&]() -> bool {
     read_condition = true;
     if (has_expression) {
-      const auto [line, after] = copy_line(_ctx, next);
+      const auto [line, after] = copy_line(_ctx.short_arena(), next);
       next = after;
       return eval_const_expr(line);
     }
@@ -241,7 +241,7 @@ Token *Preprocessor::run_endif(Token *hash_tok, Token *tok) {
 }
 
 Token *Preprocessor::run_diagnostic(Token *hash_tok, Token *tok, Severity severity) {
-  const auto [message, next] = copy_line(_ctx, tok->next);
+  const auto [message, next] = copy_line(_ctx.short_arena(), tok->next);
   _ctx.report(hash_tok->location, severity, join_tokens(message));
   return next;
 }

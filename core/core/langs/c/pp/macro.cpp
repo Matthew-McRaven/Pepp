@@ -155,7 +155,7 @@ Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok
                   "unterminated macro parameter list");
   }
 
-  const auto [body, next] = copy_line(ctx, tok);
+  const auto [body, next] = copy_line(ctx.long_arena(), tok);
   m.body = body;
   if (check_macro_body(ctx, m)) macros.add(std::move(name), std::move(m));
   return next;

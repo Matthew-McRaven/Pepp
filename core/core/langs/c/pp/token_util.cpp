@@ -53,30 +53,30 @@ std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
   return {mem, text.size()};
 }
 
-TokenList empty_list(CompileContext &ctx) {
-  Token *eof = ctx.arena().make<Token>();
+TokenList empty_list(bts::ObjectArena &arena) {
+  Token *eof = arena.make<Token>();
   eof->category = TokenCategory::Eof;
   eof->set_flag(lex::TokenFlag::AtBol);
   return {eof, nullptr};
 }
 
-Token *clone_token(CompileContext &ctx, const Token *tok) {
-  auto *copy = ctx.arena().make<Token>(*tok);
+Token *clone_token(bts::ObjectArena &arena, const Token *tok) {
+  auto *copy = arena.make<Token>(*tok);
   copy->next = nullptr;
   return copy;
 }
 
-Token *clone_list(CompileContext &ctx, const Token *tok, const Token *end) {
+Token *clone_list(bts::ObjectArena &arena, const Token *tok, const Token *end) {
   TokenList out;
   for (const Token *t = tok; t && t != end && t->category != TokenCategory::Eof; t = t->next)
-    out.push_back(clone_token(ctx, t));
-  return out.end_with(new_eof(ctx, tok));
+    out.push_back(clone_token(arena, t));
+  return out.end_with(new_eof(arena, tok));
 }
 
-Token *make_synthetic_int(CompileContext &ctx, const Token *origin, i64 value) {
-  auto *tok = ctx.arena().make<Token>();
+Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 value) {
+  auto *tok = arena.make<Token>();
   tok->category = lex::category_of(CCategory::PPNum);
-  tok->text = copy_to_arena(ctx.arena(), fmt::to_string(value));
+  tok->text = copy_to_arena(arena, fmt::to_string(value));
   tok->location = origin->location;
   tok->display_line = origin->display_line;
   tok->display_file = origin->display_file;
@@ -86,12 +86,12 @@ Token *make_synthetic_int(CompileContext &ctx, const Token *origin, i64 value) {
   return tok;
 }
 
-Token *make_synthetic_string(CompileContext &ctx, const Token *origin, std::string_view text) {
-  auto *tok = ctx.arena().make<Token>();
+Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::string_view text) {
+  auto *tok = arena.make<Token>();
   tok->category = TokenCategory::String;
   tok->set_subcategory(LiteralEncoding::None);
-  tok->text = copy_to_arena(ctx.arena(), quote_string(text));
-  tok->decoded_str = copy_to_arena(ctx.arena(), text);
+  tok->text = copy_to_arena(arena, quote_string(text));
+  tok->decoded_str = copy_to_arena(arena, text);
   tok->location = origin->location;
   tok->display_line = origin->display_line;
   tok->display_file = origin->display_file;
@@ -101,8 +101,8 @@ Token *make_synthetic_string(CompileContext &ctx, const Token *origin, std::stri
   return tok;
 }
 
-Token *new_eof(CompileContext &ctx, const Token *origin) {
-  auto *eof = ctx.arena().make<Token>();
+Token *new_eof(bts::ObjectArena &arena, const Token *origin) {
+  auto *eof = arena.make<Token>();
   eof->category = TokenCategory::Eof;
   eof->set_flag(lex::TokenFlag::AtBol);
   if (origin) {
@@ -118,13 +118,13 @@ Token *skip_line(Token *tok) {
   return tok;
 }
 
-CopiedLine copy_line(CompileContext &ctx, Token *tok) {
+CopiedLine copy_line(bts::ObjectArena &arena, Token *tok) {
   TokenList out;
   while (tok && tok->category != TokenCategory::Eof && !tok->at_bol()) {
-    out.push_back(clone_token(ctx, tok));
+    out.push_back(clone_token(arena, tok));
     tok = tok->next;
   }
-  return {out.end_with(new_eof(ctx, tok)), tok};
+  return {out.end_with(new_eof(arena, tok)), tok};
 }
 
 } // namespace pepp::tc::c

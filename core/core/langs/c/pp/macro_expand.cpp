@@ -132,10 +132,10 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, c
       if (depth == 0 && !read_rest && cur->is_punct(Punct::Comma)) break;
       if (cur->is_punct(Punct::LParen)) ++depth;
       else if (cur->is_punct(Punct::RParen)) --depth;
-      arg.push_back(clone_token(_ctx, cur));
+      arg.push_back(clone_token(_ctx.short_arena(), cur));
       cur = cur->next;
     }
-    return arg.end_with(new_eof(_ctx, call));
+    return arg.end_with(new_eof(_ctx.short_arena(), call));
   };
 
   for (std::size_t i = 0; i < macro.params.size(); ++i) {
@@ -147,7 +147,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, c
   }
 
   if (macro.is_variadic()) {
-    Token *va_toks = new_eof(_ctx, call);
+    Token *va_toks = new_eof(_ctx.short_arena(), call);
     if (cur->next != stop) {
       if (!macro.params.empty() && cur->is_punct(Punct::Comma)) cur = cur->next;
       va_toks = read_one_arg(true);

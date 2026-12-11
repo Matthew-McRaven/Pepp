@@ -109,7 +109,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     REQUIRE(toks.size() == 3);
     CHECK(toks[0]->category == TokenCategory::Ident);
     CHECK(toks[0]->has_ucn());
-    CHECK(decode_ucn_ident(ctx.arena(), *toks[0]) == "foo\xCE\xB1");
+    CHECK(decode_ucn_ident(ctx.long_arena(), *toks[0]) == "foo\xCE\xB1");
     CHECK(toks[1]->category == TokenCategory::Ident);
     CHECK(toks[1]->text == "\xCF\x80");
   }

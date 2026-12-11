@@ -139,7 +139,7 @@ void Preprocessor::define_cli(std::string_view spec) {
 void Preprocessor::define(std::string_view name, std::string_view body) {
   auto list = _lexer.tokenize(body);
   Macro m;
-  m.body = list.head;
+  m.body = clone_list(_ctx.long_arena(), list.head);
   _macros.add(std::string(name), std::move(m));
 }
 

@@ -83,7 +83,7 @@ Preprocessor::HeaderName Preprocessor::read_include_header(Token *tok) {
     return {std::move(path), true, tok->next};
   }
   // Computed #include: macro-expand the line and retry.
-  const auto [line, next] = copy_line(_ctx, tok);
+  const auto [line, next] = copy_line(_ctx.short_arena(), tok);
   HeaderName header = read_include_header(expand_tokens(line));
   header.next = next;
   return header;
@@ -123,16 +123,16 @@ std::optional<Preprocessor::ResolvedHeader> Preprocessor::resolve_header(std::st
 Token *Preprocessor::include_file(Token *directive_tok, const ResolvedHeader &header) {
   const std::string_view path = header.path;
   const std::string normalized = VirtualFS::normalize_path(path);
-  if (_includes.pragma_once.contains(normalized)) return new_eof(_ctx, directive_tok);
+  if (_includes.pragma_once.contains(normalized)) return new_eof(_ctx.short_arena(), directive_tok);
   if (_includes.depth >= MAX_INCLUDE_DEPTH) {
     _ctx.report(directive_tok->location, Severity::Error, "maximum #include nesting depth exceeded");
-    return new_eof(_ctx, directive_tok);
+    return new_eof(_ctx.short_arena(), directive_tok);
   }
 
   const auto id = load_file(normalized);
   if (!id) {
     _ctx.report(directive_tok->location, Severity::Error, fmt::format("cannot open included file '{}'", path));
-    return new_eof(_ctx, directive_tok);
+    return new_eof(_ctx.short_arena(), directive_tok);
   }
   const LineMap saved_line_map = _line_map;
   const auto saved_search_index = _includes.search_index;

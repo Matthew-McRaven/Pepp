@@ -70,7 +70,7 @@ TokenList Preprocessor::preprocess_file(std::string_view path) {
   auto id = load_file(normalized);
   if (!id) {
     _ctx.report({}, Severity::Error, fmt::format("cannot open source file '{}'", path));
-    return empty_list(_ctx);
+    return empty_list(_ctx.short_arena());
   }
   return preprocess(id);
 }
@@ -79,7 +79,7 @@ TokenList Preprocessor::preprocess_string(std::string name, std::string contents
   auto id = _ctx.sources().find_or_add(std::move(name));
   if (!_ctx.sources().set_contents(id, contents)) {
     _ctx.report({}, Severity::Error, fmt::format("source '{}' was already read", _ctx.sources().name(id)));
-    return empty_list(_ctx);
+    return empty_list(_ctx.short_arena());
   }
   return preprocess(id);
 }
@@ -112,7 +112,7 @@ Token *Preprocessor::read_const_expr(Token *tok) {
       }
       // The operand may hold the stop token of an expansion that produced defined.
       _macros.unlock_until(start, t);
-      out.push_back(make_synthetic_int(_ctx, start, def ? 1 : 0));
+      out.push_back(make_synthetic_int(_ctx.short_arena(), start, def ? 1 : 0));
       tok = t;
       continue;
     }
@@ -120,13 +120,13 @@ Token *Preprocessor::read_const_expr(Token *tok) {
     out.push_back(tok);
     tok = tok->next;
   }
-  return out.end_with(tok ? tok : new_eof(_ctx, nullptr));
+  return out.end_with(tok ? tok : new_eof(_ctx.short_arena(), nullptr));
 }
 
 Token *Preprocessor::run_line(Token *tok) {
   // The directive's own tokens keep their physical line.
   const u32 next_line = tok->display_line + 1;
-  const auto [copied, next] = copy_line(_ctx, tok);
+  const auto [copied, next] = copy_line(_ctx.short_arena(), tok);
   Token *line = expand_tokens(copied);
   if (!line || !line->is_category(CCategory::PPNum)) {
     _ctx.report(tok->location, Severity::Error, "expected line number in #line directive");
@@ -165,7 +165,7 @@ Token *Preprocessor::read_pragma_operator(Token *tok) {
   }
 
   Token *site = tok->origin ? tok->origin : tok;
-  Token *head = _lexer.tokenize(text).head;
+  Token *head = _lexer.tokenize(text, _ctx.short_arena()).head;
   Token *last = head;
   for (Token *t = head; t->category != TokenCategory::Eof; t = t->next) {
     t->location = tok->location;
@@ -205,7 +205,7 @@ TokenList Preprocessor::preprocess_tokens(Token *tok) {
     out.push_back(tok);
     tok = tok->next;
   }
-  out.end_with(tok ? tok : new_eof(_ctx, nullptr));
+  out.end_with(tok ? tok : new_eof(_ctx.short_arena(), nullptr));
   return out;
 }
 
@@ -219,7 +219,7 @@ Token *Preprocessor::expand_tokens(Token *tok) {
     out.push_back(tok);
     tok = tok->next;
   }
-  return out.end_with(tok ? tok : new_eof(_ctx, nullptr));
+  return out.end_with(tok ? tok : new_eof(_ctx.short_arena(), nullptr));
 }
 
 } // namespace pepp::tc::c

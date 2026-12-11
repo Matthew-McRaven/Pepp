@@ -25,7 +25,8 @@ CompileContext::CompileContext(DataLayout layout, CompileOptions options)
 const DataLayout &CompileContext::layout() const noexcept { return _layout; }
 const CompileOptions &CompileContext::options() const noexcept { return _options; }
 CompileOptions &CompileContext::options() noexcept { return _options; }
-bts::ObjectArena &CompileContext::arena() noexcept { return _arena; }
+bts::ObjectArena &CompileContext::long_arena() noexcept { return _long_arena; }
+bts::ObjectArena &CompileContext::short_arena() noexcept { return _short_arena; }
 std::shared_ptr<bts::StringPool> CompileContext::strings() const noexcept { return _strings; }
 support::SourceFileTable &CompileContext::sources() noexcept { return _sources; }
 const support::SourceFileTable &CompileContext::sources() const noexcept { return _sources; }
@@ -51,8 +52,11 @@ u32 CompileContext::next_counter() noexcept { return _counter++; }
 
 u32 CompileContext::next_anon_id() noexcept { return _anon_id++; }
 
+void CompileContext::reset_short() { _short_arena.reset(); }
+
 void CompileContext::reset() {
-  _arena.reset();
+  _long_arena.reset();
+  _short_arena.reset();
   _strings = std::make_shared<bts::StringPool>();
   _sources = support::SourceFileTable{};
   _diagnostics = DiagnosticTable{};

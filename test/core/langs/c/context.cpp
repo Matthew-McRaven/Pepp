@@ -41,7 +41,8 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     CHECK(ctx.next_counter() == 0);
     CHECK(ctx.next_counter() == 1);
     CHECK(ctx.next_anon_id() == 0);
-    (void)ctx.arena().make<int>(42);
+    (void)ctx.long_arena().make<int>(42);
+    (void)ctx.short_arena().make<int>(42);
 
     ctx.reset();
 

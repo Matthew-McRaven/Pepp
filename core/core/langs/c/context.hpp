@@ -73,7 +73,10 @@ public:
   const DataLayout &layout() const noexcept;
   const CompileOptions &options() const noexcept;
   CompileOptions &options() noexcept;
-  bts::ObjectArena &arena() noexcept;
+  // Memory that lives until reset(), such as macro definitions and source text.
+  bts::ObjectArena &long_arena() noexcept;
+  // Memory for tokens and expansions. Nothing in long_arena() may point into it.
+  bts::ObjectArena &short_arena() noexcept;
   std::shared_ptr<bts::StringPool> strings() const noexcept;
   support::SourceFileTable &sources() noexcept;
   const support::SourceFileTable &sources() const noexcept;
@@ -96,11 +99,14 @@ public:
 
   // Discard per-run allocations, sources, diagnostics, and counters while keeping layout, options, and virtual files.
   void reset();
+  // Discard the short arena. Every pointer into it dangles afterward.
+  void reset_short();
 
 private:
   DataLayout _layout;
   CompileOptions _options;
-  bts::ObjectArena _arena;
+  bts::ObjectArena _long_arena;
+  bts::ObjectArena _short_arena;
   std::shared_ptr<bts::StringPool> _strings;
   support::SourceFileTable _sources;
   VirtualFS _vfs;

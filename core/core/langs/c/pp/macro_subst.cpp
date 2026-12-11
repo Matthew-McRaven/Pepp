@@ -72,7 +72,7 @@ Substitution::Substitution(CompileContext &ctx, Lexer &lexer, Expander expand)
     : _ctx(ctx), _lexer(lexer), _expand(std::move(expand)) {}
 
 Token *Substitution::stringize(const Token *hash_tok, const Token *arg) {
-  Token *tok = _lexer.tokenize(stringize_text(arg)).head;
+  Token *tok = _lexer.tokenize(stringize_text(arg), _ctx.short_arena()).head;
   tok->next = nullptr;
   tok->location = hash_tok->location;
   tok->display_line = hash_tok->display_line;
@@ -87,13 +87,13 @@ Token *Substitution::paste_tokens(const Token *lhs, const Token *rhs) {
   combined.reserve(lhs->text.size() + rhs->text.size());
   combined.append(lhs->text);
   combined.append(rhs->text);
-  auto list = _lexer.tokenize(combined);
+  auto list = _lexer.tokenize(combined, _ctx.short_arena());
   Token *tok = list.head;
   if (!tok || tok->category == TokenCategory::Eof || tok->category == TokenCategory::Invalid ||
       (tok->next && tok->next->category != TokenCategory::Eof)) {
     _ctx.report(lhs->location, Severity::Error,
                 fmt::format("pasting '{}' and '{}' does not produce a valid token", lhs->text, rhs->text));
-    return clone_token(_ctx, lhs);
+    return clone_token(_ctx.short_arena(), lhs);
   }
   tok->next = nullptr;
   tok->location = lhs->location;
@@ -131,9 +131,9 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
       }
     }
     if (t->category == TokenCategory::Ident) {
-      if (const auto *arg = find_arg(t->text)) return clone_list(_ctx, arg->tokens);
+      if (const auto *arg = find_arg(t->text)) return clone_list(_ctx.short_arena(), arg->tokens);
     }
-    return clone_token(_ctx, t);
+    return clone_token(_ctx.short_arena(), t);
   };
 
   TokenList out;
@@ -148,7 +148,7 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
   auto place_expansion = [&](Token *expanded, const Token *origin) {
     if (!expanded || expanded->category == TokenCategory::Eof) pending_space |= origin->has_space();
     for (Token *e = expanded; e && e->category != TokenCategory::Eof; e = e->next) {
-      Token *c = clone_token(_ctx, e);
+      Token *c = clone_token(_ctx.short_arena(), e);
       if (e == expanded) c->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
       place(c);
     }
@@ -162,10 +162,10 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
       while (inner && inner->category != TokenCategory::Eof && depth > 0) {
         if (inner->is_punct(Punct::LParen)) ++depth;
         else if (inner->is_punct(Punct::RParen) && --depth == 0) break;
-        va_opt.push_back(clone_token(_ctx, inner));
+        va_opt.push_back(clone_token(_ctx.short_arena(), inner));
         inner = inner->next;
       }
-      va_opt.end_with(new_eof(_ctx, t));
+      va_opt.end_with(new_eof(_ctx.short_arena(), t));
       place_expansion(va_is_empty() ? nullptr : run(macro, va_opt.head, args, call_site), t);
       t = (inner && inner->is_punct(Punct::RParen)) ? inner->next : inner;
       continue;
@@ -176,7 +176,7 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
         is_ident(t->next->next, macro.va_args_name)) {
       const auto *va = find_arg(macro.va_args_name);
       if (va && va->tokens && va->tokens->category != TokenCategory::Eof) {
-        place(clone_token(_ctx, t));
+        place(clone_token(_ctx.short_arena(), t));
         place_expansion(va->tokens, t->next->next);
       }
       t = t->next->next->next;
@@ -227,7 +227,8 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
         }
       }
 
-      for (Token *a = acc; a && a->category != TokenCategory::Eof; a = a->next) place(clone_token(_ctx, a));
+      for (Token *a = acc; a && a->category != TokenCategory::Eof; a = a->next)
+        place(clone_token(_ctx.short_arena(), a));
       t = t->next;
       continue;
     }
@@ -250,15 +251,15 @@ Token *Substitution::run(const Macro &macro, const Token *body, std::vector<Macr
       }
     }
 
-    place(clone_token(_ctx, t));
+    place(clone_token(_ctx.short_arena(), t));
     t = t->next;
   }
 
-  return out.end_with(new_eof(_ctx, call_site));
+  return out.end_with(new_eof(_ctx.short_arena(), call_site));
 }
 
 Token *Substitution::expand_arg(MacroArg &arg) {
-  if (!arg.expanded) arg.expanded = _expand(clone_list(_ctx, arg.tokens));
+  if (!arg.expanded) arg.expanded = _expand(clone_list(_ctx.short_arena(), arg.tokens));
   return arg.expanded;
 }
 

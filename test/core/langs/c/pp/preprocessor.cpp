@@ -18,6 +18,7 @@
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 #include <catch/catch.hpp>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -446,4 +447,26 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     CHECK(diagnostics[0].message == "unterminated invocation of macro 'F'");
     CHECK(diagnostics[1].message == "w");
   }
+}
+
+TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  pp.define("S", "\"x\"");
+  // Ending on a macro use checks that its lock is released with the tokens it points to.
+  pp.preprocess_string("defs.c", "#define ADD(a, b) ((a) + (b))\n#define FOUR ADD(2, 2)\n#define T \"t\"\nFOUR\n");
+
+  // The arena reuses its first chunk unchanged, so overwrite it to expose any dangling token.
+  ctx.reset_short();
+  for (int i = 0; i < 16; ++i) std::memset(ctx.short_arena().allocate(512, 8), 0xAA, 512);
+
+  const auto list = pp.preprocess_string("use.c", "FOUR S T\n");
+  CHECK(!ctx.has_errors());
+  CHECK(token_texts(list.head) ==
+        std::vector<std::string>{"(", "(", "2", ")", "+", "(", "2", ")", ")", "\"x\"", "\"t\""});
+  std::vector<std::string> decoded;
+  for (const Token *t = list.head; t; t = t->next)
+    if (t->category == lex::TokenCategory::String) decoded.emplace_back(t->decoded_str);
+  CHECK(decoded == std::vector<std::string>{"x", "t"});
 }
