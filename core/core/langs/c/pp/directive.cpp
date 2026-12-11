@@ -41,9 +41,11 @@
 #include "core/langs/c/pp/directive.hpp"
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
+#include "core/compile/conditional_stack.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 #include "core/macros.hpp"
@@ -107,7 +109,7 @@ void Preprocessor::run_directive(Token *hash_tok) {
 }
 
 void Preprocessor::skip_untaken_groups() {
-  int nesting = 0;
+  const std::size_t skip_depth = _conditionals.depth();
   while (_conditionals.skipping()) {
     Token *hash_tok = pull_file(_sources.back());
     if (hash_tok->is_eof()) {
@@ -116,22 +118,7 @@ void Preprocessor::skip_untaken_groups() {
     }
     if (!hash_tok->starts_directive()) continue;
     Token *line = read_line(hash_tok);
-    switch (directive_of(*line)) {
-    case Directive::If:
-    case Directive::Ifdef:
-    case Directive::Ifndef: ++nesting; break;
-    case Directive::Endif:
-      if (nesting == 0) run_directive_line(hash_tok, line);
-      else --nesting;
-      break;
-    case Directive::Else:
-    case Directive::Elif:
-    case Directive::Elifdef:
-    case Directive::Elifndef:
-      if (nesting == 0) run_directive_line(hash_tok, line);
-      break;
-    default: break;
-    }
+    if (_conditionals.resumes_at(directive_of(*line), skip_depth)) run_directive_line(hash_tok, line);
   }
 }
 

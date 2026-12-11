@@ -46,10 +46,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/conditional_stack.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/directive.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/include_state.hpp"
@@ -199,7 +199,7 @@ private:
   Substitution _subst;
   IncludeState _includes;
   LineMap _line_map;
-  ConditionalStack _conditionals;
+  Conditionals _conditionals;
   std::string _base_file;
   support::SourceFileID _main_file;
   // The main file lies at the bottom, and the innermost source lies at the back.
