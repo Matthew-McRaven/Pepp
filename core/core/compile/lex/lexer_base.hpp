@@ -24,7 +24,6 @@
 namespace pepp::tc::lex {
 
 // The base of pull-based lexers, which tracks the read position in the input text.
-// The C lexer lexes a whole file into a list, so it does not use this.
 class LexerBase {
 public:
   explicit LexerBase(support::SeekableData &&data, support::SourceFileID file = {});

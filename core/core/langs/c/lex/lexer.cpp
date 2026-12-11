@@ -224,16 +224,35 @@ CharRules char_rules(LiteralEncoding enc, const DataLayout &layout) noexcept {
 
 } // namespace
 
-Lexer::Lexer(CompileContext &ctx) : _ctx(ctx) {}
+Lexer::Lexer(CompileContext &ctx) : lex::LexerBase(support::SeekableData(std::string_view{})), _ctx(ctx) {}
 
-TokenList Lexer::tokenize(support::SourceFileID file_id) { return lex(file_id, _ctx.sources().contents(file_id)); }
+void Lexer::open(support::SourceFileID file) { open(file, _ctx.sources().contents(file)); }
 
-TokenList Lexer::tokenize(std::string_view text) { return lex({}, text); }
+void Lexer::open(std::string_view text) { open({}, text); }
 
-TokenList Lexer::lex(support::SourceFileID file_id, std::string_view text) {
-  _cur = Cursor{.file = file_id};
+void Lexer::open(support::SourceFileID file, std::string_view text) {
+  _file = file;
+  _leading = Leading{};
   prepare_source(text);
-  return run();
+  resume_at(support::SeekableData(_text));
+}
+
+TokenList Lexer::tokenize(support::SourceFileID file) {
+  open(file);
+  return drain();
+}
+
+TokenList Lexer::tokenize(std::string_view text) {
+  open(text);
+  return drain();
+}
+
+TokenList Lexer::drain() {
+  TokenList out;
+  Token tok = next_token();
+  for (; tok.category != lex::TokenCategory::Eof; tok = next_token()) out.push_back(_ctx.arena().make<Token>(tok));
+  out.end_with(_ctx.arena().make<Token>(tok));
+  return out;
 }
 
 void Lexer::prepare_source(std::string_view raw) {
@@ -266,29 +285,29 @@ void Lexer::prepare_source(std::string_view raw) {
     out[len++] = '\n';
     _splices.add_line(len);
   }
-  _cur.text = std::string_view(out, len);
+  _text = std::string_view(out, len);
 }
 
-TokenList Lexer::run() {
-  TokenList out;
-  for (skip_trivia(); _cur.pos < _cur.text.size(); skip_trivia()) out.push_back(read_token());
-
-  Token *eof = make_token(lex::TokenCategory::Eof, _cur.pos, _cur.pos);
-  eof->set_flag(lex::TokenFlag::AtBol);
-  out.end_with(eof);
-  return out;
+Token Lexer::next_token() {
+  skip_trivia();
+  if (!input_remains()) {
+    Token eof = make_token(lex::TokenCategory::Eof, pos(), pos());
+    eof.set_flag(lex::TokenFlag::AtBol);
+    return eof;
+  }
+  return read_token();
 }
 
 void Lexer::skip_trivia() {
-  while (_cur.pos < _cur.text.size()) {
-    const char c = _cur.text[_cur.pos];
+  while (input_remains()) {
+    const char c = _text[pos()];
     if (c == '\n') {
-      ++_cur.pos;
-      _cur.at_bol = true;
-      _cur.has_space = false;
+      _cursor.advance(1);
+      _leading.at_bol = true;
+      _leading.has_space = false;
     } else if (is_blank(c)) {
-      ++_cur.pos;
-      _cur.has_space = true;
+      _cursor.advance(1);
+      _leading.has_space = true;
     } else if (rest().starts_with("//")) {
       skip_line_comment();
     } else if (rest().starts_with("/*")) {
@@ -300,84 +319,88 @@ void Lexer::skip_trivia() {
 }
 
 void Lexer::skip_line_comment() {
-  const auto newline = _cur.text.find('\n', _cur.pos + 2);
-  _cur.pos = newline == std::string_view::npos ? _cur.text.size() : newline;
+  const auto newline = _text.find('\n', pos() + 2);
+  advance_to(newline == std::string_view::npos ? _text.size() : newline);
   // Phase 3 replaces every comment with a single space, preventing adjacent tokens from fusing.
-  _cur.has_space = true;
+  _leading.has_space = true;
 }
 
 void Lexer::skip_block_comment() {
-  const std::size_t start = _cur.pos;
-  const auto close = _cur.text.find("*/", _cur.pos + 2);
+  const std::size_t start = pos();
+  const auto close = _text.find("*/", start + 2);
   if (close == std::string_view::npos) {
     // Skip to EOF so an unclosed comment reports one error instead of lexing its body as tokens.
-    _cur.pos = _cur.text.size();
-    _ctx.report(location(start, _cur.pos), Severity::Error, "unclosed block comment");
+    advance_to(_text.size());
+    _ctx.report(location(start, pos()), Severity::Error, "unclosed block comment");
   } else {
-    _cur.pos = close + 2;
+    advance_to(close + 2);
   }
-  _cur.has_space = true;
+  _leading.has_space = true;
 }
 
-Token *Lexer::read_token() {
-  const char c = _cur.text[_cur.pos];
+Token Lexer::read_token() {
+  const char c = _text[pos()];
   if (bits::is_ascii_digit(c) || (c == '.' && bits::is_ascii_digit(peek(1)))) return read_pp_number();
   // Match string and char encoding prefixes before identifiers so u8, u, L, and U do not scan as names.
-  if (auto *literal = try_read_literal()) return literal;
+  if (auto literal = try_read_literal()) return *literal;
   // Match identifiers before punctuators so a leading \u or \U UCN does not scan as a bare backslash.
-  if (auto *ident = try_read_ident()) return ident;
-  if (auto *punct = try_read_punct()) return punct;
-  const std::size_t start = _cur.pos++;
-  return make_invalid(LexError::StrayCharacter, start, _cur.pos);
+  if (auto ident = try_read_ident()) return *ident;
+  if (auto punct = try_read_punct()) return *punct;
+  const std::size_t start = pos();
+  _cursor.advance(1);
+  return make_invalid(LexError::StrayCharacter, start, pos());
 }
+
+std::size_t Lexer::pos() const noexcept { return _cursor.end(); }
+
+void Lexer::advance_to(std::size_t offset) { _cursor.advance(offset - pos()); }
 
 char Lexer::peek(std::size_t delta) const noexcept {
-  return _cur.pos + delta < _cur.text.size() ? _cur.text[_cur.pos + delta] : '\0';
+  return pos() + delta < _text.size() ? _text[pos() + delta] : '\0';
 }
 
-std::string_view Lexer::rest() const noexcept { return _cur.text.substr(_cur.pos); }
+std::string_view Lexer::rest() const noexcept { return _cursor.rest(); }
 
 std::size_t Lexer::offset_of(std::string_view view) const noexcept {
-  return static_cast<std::size_t>(view.data() - _cur.text.data());
+  return static_cast<std::size_t>(view.data() - _text.data());
 }
 
-Token *Lexer::make_token(lex::TokenCategory category, std::size_t start, std::size_t end) {
-  auto *tok = _ctx.arena().make<Token>();
-  tok->category = category;
-  tok->text = _cur.text.substr(start, end - start);
-  tok->set_flag(lex::TokenFlag::AtBol, _cur.at_bol);
-  tok->set_flag(lex::TokenFlag::HasSpace, _cur.has_space);
-  tok->location = location(start, end);
-  tok->display_line = _splices.row(start) + 1;
-  tok->display_file = _cur.file;
-  _cur.at_bol = false;
-  _cur.has_space = false;
+Token Lexer::make_token(lex::TokenCategory category, std::size_t start, std::size_t end) {
+  Token tok;
+  tok.category = category;
+  tok.text = _text.substr(start, end - start);
+  tok.set_flag(lex::TokenFlag::AtBol, _leading.at_bol);
+  tok.set_flag(lex::TokenFlag::HasSpace, _leading.has_space);
+  tok.location = location(start, end);
+  tok.display_line = _splices.row(start) + 1;
+  tok.display_file = _file;
+  _leading = {.at_bol = false, .has_space = false};
   return tok;
 }
 
-Token *Lexer::make_invalid(LexError error, std::size_t start, std::size_t end) {
-  Token *tok = make_token(lex::TokenCategory::Invalid, start, end);
-  tok->set_subcategory(error);
+Token Lexer::make_invalid(LexError error, std::size_t start, std::size_t end) {
+  Token tok = make_token(lex::TokenCategory::Invalid, start, end);
+  tok.set_subcategory(error);
   return tok;
 }
 
-Token *Lexer::make_punct(Punct punct, std::size_t start, std::size_t end) {
-  Token *tok = make_token(lex::TokenCategory::Punct, start, end);
-  tok->set_subcategory(punct);
+Token Lexer::make_punct(Punct punct, std::size_t start, std::size_t end) {
+  Token tok = make_token(lex::TokenCategory::Punct, start, end);
+  tok.set_subcategory(punct);
   return tok;
 }
 
-Token *Lexer::make_string(LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded) {
-  Token *tok = make_token(lex::TokenCategory::String, start, end);
-  tok->set_subcategory(enc);
-  tok->decoded_str = decoded;
+Token Lexer::make_string(LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded) {
+  Token tok = make_token(lex::TokenCategory::String, start, end);
+  tok.set_subcategory(enc);
+  tok.decoded_str = decoded;
   return tok;
 }
 
-Token *Lexer::make_char(LiteralEncoding enc, std::size_t start, std::size_t end, u64 val) {
-  Token *tok = make_token(lex::TokenCategory::Char, start, end);
-  tok->set_subcategory(enc);
-  tok->value = val;
+Token Lexer::make_char(LiteralEncoding enc, std::size_t start, std::size_t end, u64 val) {
+  Token tok = make_token(lex::TokenCategory::Char, start, end);
+  tok.set_subcategory(enc);
+  tok.value = val;
   return tok;
 }
 
@@ -400,7 +423,7 @@ support::SourceLocation Lexer::location(std::size_t start, std::size_t end) cons
   // End on the row of the token's last byte, so a token before a splice does not end on the next row.
   const u32 end_row = _splices.row(end > start ? end - 1 : start);
   const auto lower = _splices.location(_splices.row(start), start);
-  return {_cur.file, support::LocationInterval(lower, _splices.location(end_row, end))};
+  return {_file, support::LocationInterval(lower, _splices.location(end_row, end))};
 }
 
 bool Lexer::at_digit_separator() const noexcept {
@@ -410,70 +433,70 @@ bool Lexer::at_digit_separator() const noexcept {
 
 std::size_t Lexer::pp_number_step() const noexcept {
   const char c = peek(0);
-  if (is_ident_char(c) || c == '.' || is_exponent_sign(c, _cur.text[_cur.pos - 1])) return 1;
+  if (is_ident_char(c) || c == '.' || is_exponent_sign(c, _text[pos() - 1])) return 1;
   if (const auto ext = read_extended_char(rest()); ext && ext->code_point && bts::is_xid_continue(*ext->code_point))
     return ext->length;
   return at_digit_separator() ? 2 : 0;
 }
 
-Token *Lexer::read_pp_number() {
-  const std::size_t start = _cur.pos;
-  if (_cur.text[_cur.pos] == '.') ++_cur.pos;
-  ++_cur.pos;
-  while (const auto step = pp_number_step()) _cur.pos += step;
-  return make_token(lex::category_of(CCategory::PPNum), start, _cur.pos);
+Token Lexer::read_pp_number() {
+  const std::size_t start = pos();
+  if (_text[start] == '.') _cursor.advance(1);
+  _cursor.advance(1);
+  while (const auto step = pp_number_step()) _cursor.advance(step);
+  return make_token(lex::category_of(CCategory::PPNum), start, pos());
 }
 
-Token *Lexer::try_read_ident() {
-  const std::size_t start = _cur.pos;
-  if (bits::is_ascii_digit(peek(0))) return nullptr;
+std::optional<Token> Lexer::try_read_ident() {
+  const std::size_t start = pos();
+  if (bits::is_ascii_digit(peek(0))) return std::nullopt;
   bool has_ucn = false;
   bool invalid = false;
 
   for (;;) {
     if (is_ident_char(peek(0))) {
-      ++_cur.pos;
+      _cursor.advance(1);
       continue;
     }
     const auto ext = read_extended_char(rest());
     if (!ext) break;
     // Absorb characters outside XID so that the whole run becomes one invalid token.
-    const auto is_xid = (_cur.pos == start) ? bts::is_xid_start : bts::is_xid_continue;
+    const auto is_xid = (pos() == start) ? bts::is_xid_start : bts::is_xid_continue;
     if (!ext->code_point || !is_xid(*ext->code_point)) invalid = true;
     has_ucn |= ext->is_ucn;
-    _cur.pos += ext->length;
+    _cursor.advance(ext->length);
   }
 
-  if (_cur.pos == start) return nullptr;
-  if (invalid) return make_invalid(LexError::InvalidIdentifier, start, _cur.pos);
-  Token *tok = make_token(lex::TokenCategory::Ident, start, _cur.pos);
-  tok->set_has_ucn(has_ucn);
+  if (pos() == start) return std::nullopt;
+  if (invalid) return make_invalid(LexError::InvalidIdentifier, start, pos());
+  Token tok = make_token(lex::TokenCategory::Ident, start, pos());
+  tok.set_has_ucn(has_ucn);
   return tok;
 }
 
-Token *Lexer::try_read_punct() {
+std::optional<Token> Lexer::try_read_punct() {
   // Amendment 1 (C94) added digraphs, and C99 is the first CStd that includes it.
   const auto match = match_punct(rest(), _ctx.options().std >= CStd::C99);
-  if (!match) return nullptr;
-  const std::size_t start = _cur.pos;
-  _cur.pos += match->second;
-  return make_punct(match->first, start, _cur.pos);
+  if (!match) return std::nullopt;
+  const std::size_t start = pos();
+  _cursor.advance(match->second);
+  return make_punct(match->first, start, pos());
 }
 
-Token *Lexer::try_read_literal() {
+std::optional<Token> Lexer::try_read_literal() {
   for (const auto &[prefix, enc] : literal_prefixes) {
     if (!rest().starts_with(prefix)) continue;
-    const std::size_t quote_pos = _cur.pos + prefix.size();
-    if (peek(prefix.size()) == '"') return read_string(_cur.pos, quote_pos, enc);
+    const std::size_t quote_pos = pos() + prefix.size();
+    if (peek(prefix.size()) == '"') return read_string(pos(), quote_pos, enc);
     // C23 added u8 character literals.
     if (peek(prefix.size()) == '\'' && (enc != LiteralEncoding::Utf8 || _ctx.options().std >= CStd::C23))
-      return read_char(_cur.pos, quote_pos, enc);
+      return read_char(pos(), quote_pos, enc);
   }
-  return nullptr;
+  return std::nullopt;
 }
 
-Token *Lexer::read_string(std::size_t start, std::size_t quote_pos, LiteralEncoding enc) {
-  const auto body = _cur.text.substr(quote_pos + 1);
+Token Lexer::read_string(std::size_t start, std::size_t quote_pos, LiteralEncoding enc) {
+  const auto body = _text.substr(quote_pos + 1);
   const auto &layout = _ctx.layout();
   const u8 size = unit_size(enc, layout);
 
@@ -485,9 +508,9 @@ Token *Lexer::read_string(std::size_t start, std::size_t quote_pos, LiteralEncod
     if (const auto encoded = encode_element(element, spelling, size)) bytes += encoded->count * size;
     else valid = false;
   });
-  _cur.pos = offset_of(unread);
-  if (!closed) return make_invalid(LexError::UnclosedString, start, _cur.pos);
-  if (!valid) return make_invalid(LexError::InvalidString, start, _cur.pos);
+  advance_to(offset_of(unread));
+  if (!closed) return make_invalid(LexError::UnclosedString, start, pos());
+  if (!valid) return make_invalid(LexError::InvalidString, start, pos());
 
   char *const decoded = bytes ? static_cast<char *>(_ctx.arena().allocate(bytes, 1)) : nullptr;
   std::span<char> out(decoded, bytes);
@@ -496,15 +519,15 @@ Token *Lexer::read_string(std::size_t start, std::size_t quote_pos, LiteralEncod
     const auto encoded = encode_element(element, spelling, size);
     for (const u32 unit : encoded->view()) store_unit(out, unit, size, layout.byte_order);
   });
-  return make_string(enc, start, _cur.pos, {decoded, bytes});
+  return make_string(enc, start, pos(), {decoded, bytes});
 }
 
-Token *Lexer::read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc) {
-  auto body = _cur.text.substr(quote_pos + 1);
+Token Lexer::read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc) {
+  auto body = _text.substr(quote_pos + 1);
   if (body.starts_with('\'') || body.starts_with('\n')) {
     if (body.starts_with('\'')) body.remove_prefix(1);
-    _cur.pos = offset_of(body);
-    return make_invalid(LexError::EmptyChar, start, _cur.pos);
+    advance_to(offset_of(body));
+    return make_invalid(LexError::EmptyChar, start, pos());
   }
 
   const auto &layout = _ctx.layout();
@@ -523,14 +546,14 @@ Token *Lexer::read_char(std::size_t start, std::size_t quote_pos, LiteralEncodin
     ++count;
   });
 
-  _cur.pos = offset_of(body);
-  if (!closed) return make_invalid(LexError::UnclosedChar, start, _cur.pos);
+  advance_to(offset_of(body));
+  if (!closed) return make_invalid(LexError::UnclosedChar, start, pos());
   // Only a plain literal may hold several characters, at most one per byte of int.
-  if (!valid || count > (rules.packs ? rules.width : 1u)) return make_invalid(LexError::InvalidChar, start, _cur.pos);
+  if (!valid || count > (rules.packs ? rules.width : 1u)) return make_invalid(LexError::InvalidChar, start, pos());
   // Sign-extend a single plain char so that 16-bit and 32-bit targets get the right int bit pattern.
   if (rules.packs && count == 1 && layout.char_is_signed)
     value = bits::sign_extend(value, 1) & bits::mask(rules.width);
-  return make_char(enc, start, _cur.pos, value);
+  return make_char(enc, start, pos(), value);
 }
 
 } // namespace pepp::tc::c

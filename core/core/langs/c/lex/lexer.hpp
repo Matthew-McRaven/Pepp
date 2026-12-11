@@ -40,24 +40,30 @@
 #pragma once
 
 #include <cstddef>
-#include <string>
+#include <optional>
 #include <string_view>
 #include <vector>
+#include "core/compile/lex/lexer_base.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/lex/token_list.hpp"
 
 namespace pepp::tc::c {
 
-// The C89-C23 phase 1-3 tokenizer producing arena-allocated Token lists.
-class Lexer {
+// The C89-C23 phase 1-3 tokenizer. Pull tokens with next_token(), or lex a whole text into an arena-allocated list.
+class Lexer : public lex::LexerBase {
 public:
   explicit Lexer(CompileContext &ctx);
 
-  // Lex a file into an arena-allocated TokenList ending in TokenCategory::Eof.
-  TokenList tokenize(support::SourceFileID file_id);
+  // Start lexing a file. Replaces any text being lexed.
+  void open(support::SourceFileID file);
+  // Start lexing a source string with no file. Its tokens carry the default, invalid SourceFileID.
+  void open(std::string_view text);
+  // Returns the next token of the open text, or an Eof token once the text ends.
+  Token next_token();
 
-  // Lex a source string with no file. Its tokens carry the default, invalid SourceFileID.
+  // Lex a whole file or string into a list ending in TokenCategory::Eof.
+  TokenList tokenize(support::SourceFileID file);
   TokenList tokenize(std::string_view text);
 
 private:
@@ -77,48 +83,50 @@ private:
     std::vector<std::size_t> _starts;
   };
 
-  // The lexer's place in the text of one lex call, with the file and the whitespace state before the next token.
-  struct Cursor {
-    support::SourceFileID file;
-    // Arena memory sliced by Token::text. Valid until CompileContext::reset().
-    std::string_view text;
-    std::size_t pos = 0;
+  // The whitespace state before the next token.
+  struct Leading {
     bool at_bol = true;
     bool has_space = false;
   };
 
-  TokenList lex(support::SourceFileID file_id, std::string_view text);
+  void open(support::SourceFileID file, std::string_view text);
+  TokenList drain();
   void prepare_source(std::string_view raw);
-  TokenList run();
   // Skip whitespace and comments, recording whether a newline or space preceded the next token.
   void skip_trivia();
   void skip_line_comment();
   void skip_block_comment();
-  Token *read_token();
+  Token read_token();
+  // Returns the offset of the next unread character in the spliced text.
+  std::size_t pos() const noexcept;
+  // Move forward to an offset at or after the next unread character.
+  void advance_to(std::size_t offset);
   char peek(std::size_t delta) const noexcept;
   std::string_view rest() const noexcept;
   // Returns the offset of a subslice of the text being lexed. The subslice must alias that text.
   std::size_t offset_of(std::string_view view) const noexcept;
   support::SourceLocation location(std::size_t start, std::size_t end) const noexcept;
-  Token *make_token(lex::TokenCategory category, std::size_t start, std::size_t end);
-  Token *make_invalid(LexError error, std::size_t start, std::size_t end);
-  Token *make_punct(Punct punct, std::size_t start, std::size_t end);
-  Token *make_string(LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded);
-  Token *make_char(LiteralEncoding enc, std::size_t start, std::size_t end, u64 val);
+  Token make_token(lex::TokenCategory category, std::size_t start, std::size_t end);
+  Token make_invalid(LexError error, std::size_t start, std::size_t end);
+  Token make_punct(Punct punct, std::size_t start, std::size_t end);
+  Token make_string(LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded);
+  Token make_char(LiteralEncoding enc, std::size_t start, std::size_t end, u64 val);
   // Returns true if the cursor is at a C23 digit separator inside a pp-number.
   bool at_digit_separator() const noexcept;
   // Returns the length of the pp-number character at the cursor, or 0 if the number ends.
   std::size_t pp_number_step() const noexcept;
-  Token *read_pp_number();
-  Token *try_read_literal();
-  Token *try_read_ident();
-  Token *try_read_punct();
-  Token *read_string(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
-  Token *read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
+  Token read_pp_number();
+  std::optional<Token> try_read_literal();
+  std::optional<Token> try_read_ident();
+  std::optional<Token> try_read_punct();
+  Token read_string(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
+  Token read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
 
   CompileContext &_ctx;
   SpliceMap _splices;
-  Cursor _cur;
+  // The text after splicing and CRLF folding. Token::text slices it. Valid until CompileContext::reset().
+  std::string_view _text;
+  Leading _leading;
 };
 
 } // namespace pepp::tc::c
