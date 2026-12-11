@@ -26,23 +26,19 @@
 
 namespace pepp::tc::lex {
 
-// A non-virtual lookahead cursor over POD tokens that reclaims consumed tokens and arena memory between checkpoints.
-// A class to provide lookahead over tokens.
+// A non-virtual lookahead cursor over POD tokens. Between checkpoints, it reclaims consumed entries and arena memory.
 template <typename Lexer, typename Token>
   requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
 class TokenCursor {
 public:
-  // Represent a location in an object arena in a manner opaque to the end user.
-  // Do not hold on to this beyond the scope in which it was created.
-  // It WILL be invalidated when the lexer's arena is clear, which may happen anytime a Checkpoint falls out of scope.
-  // Mostly useful when trying to recover text of difficult-to-parse constructs, like macro & conditional bodies.
-  struct Marker {
-    std::size_t index = 0;
+  // An index into the cursor's buffer, for recovering a construct's tokens (e.g., a macro body).
+  // Invalid once the last Checkpoint is destroyed, so do not keep it past the scope where it was created.
+  struct TokenIndex {
+    std::size_t value = 0;
   };
 
-  // Effectively a semaphor for the arena? As long as one checkpoint exists, arena's tokens will not be cleared.
-  // When the last checkpoint is destroyed, this CP will clear out old tokens and reset its head.
-  // This allows backtracking in the parser without having to store the entire program at once as tokens.
+  // A savepoint. While one exists, the cursor keeps consumed tokens so rollback() can rewind to it. commit() moves it to
+  // the current position.
   class Checkpoint {
   public:
     explicit Checkpoint(TokenCursor &cursor);
@@ -54,7 +50,7 @@ public:
 
     void rollback() noexcept;
     void commit() noexcept;
-    Marker marker() const noexcept;
+    TokenIndex token_index() const noexcept;
 
   private:
     TokenCursor *_cursor;
@@ -69,7 +65,7 @@ public:
   // Advance the recorded end location after a sub-parser (e.g., expr::parse) consumes input directly.
   void advance_to(support::Location upper) noexcept;
   support::Location last_upper() const noexcept;
-  std::span<const Token> matched_after(Marker m) const noexcept;
+  std::span<const Token> matched_after(TokenIndex index) const noexcept;
   // Tokens consumed since the cursor last reclaimed them.
   std::span<const Token> matched() const noexcept;
   // Tokens peeked but not yet consumed.
@@ -126,8 +122,8 @@ void TokenCursor<Lexer, Token>::Checkpoint::commit() noexcept {
 
 template <typename Lexer, typename Token>
   requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
-typename TokenCursor<Lexer, Token>::Marker TokenCursor<Lexer, Token>::Checkpoint::marker() const noexcept {
-  return Marker{_saved_pos};
+typename TokenCursor<Lexer, Token>::TokenIndex TokenCursor<Lexer, Token>::Checkpoint::token_index() const noexcept {
+  return TokenIndex{_saved_pos};
 }
 
 template <typename Lexer, typename Token>
@@ -165,9 +161,9 @@ support::Location TokenCursor<Lexer, Token>::last_upper() const noexcept {
 
 template <typename Lexer, typename Token>
   requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
-std::span<const Token> TokenCursor<Lexer, Token>::matched_after(Marker m) const noexcept {
-  if (m.index >= _pos) return {};
-  return std::span<const Token>(_tokens).subspan(m.index, _pos - m.index);
+std::span<const Token> TokenCursor<Lexer, Token>::matched_after(TokenIndex index) const noexcept {
+  if (index.value >= _pos) return {};
+  return std::span<const Token>(_tokens).subspan(index.value, _pos - index.value);
 }
 
 template <typename Lexer, typename Token>

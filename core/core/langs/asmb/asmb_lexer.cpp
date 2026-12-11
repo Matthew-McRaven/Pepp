@@ -81,15 +81,18 @@ AsmbToken AsmbLexer::make_token(TokenCategory category, support::Location start,
 
 template <typename Kind>
 AsmbToken AsmbLexer::make_token(Kind kind, support::Location start, std::string_view text) const noexcept {
-  constexpr auto category = std::is_same_v<Kind, AsmbPunct> ? TokenCategory::Punct : TokenCategory::Custom;
-  AsmbToken tok = make_token(category, start, text);
-  tok.set_subcategory(kind);
-  return tok;
+  if constexpr (std::is_same_v<Kind, AsmbPunct>) {
+    AsmbToken tok = make_token(TokenCategory::Punct, start, text);
+    tok.set_subcategory(kind);
+    return tok;
+  } else {
+    return make_token(category_of(kind), start, text);
+  }
 }
 
 AsmbToken AsmbLexer::resume_after(support::SeekableData after, support::Location start) {
   resume_at(std::move(after));
-  return make_token(AsmbCustom::Expression, start, view(since(start)));
+  return make_token(AsmbCategory::Expression, start, view(since(start)));
 }
 
 std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
@@ -129,10 +132,11 @@ AsmbToken AsmbLexer::next_token() {
   else if (_opts.allow_parens && rest[0] == '(') ret = token(AsmbPunct::LParen, 1);
   else if (_opts.allow_parens && rest[0] == ')') ret = token(AsmbPunct::RParen, 1);
   else if ((len = macro_argument_length(rest)))
-    ret = _opts.allow_macro_arguments ? token(AsmbCustom::MacroArgument, len, 1) : token(TokenCategory::Invalid, len);
-  else if ((len = symbol_length(rest, _opts.allow_local_labels))) ret = token(AsmbCustom::SymbolDeclaration, len, 0, 1);
+    ret = _opts.allow_macro_arguments ? token(AsmbCategory::MacroArgument, len, 1) : token(TokenCategory::Invalid, len);
+  else if ((len = symbol_length(rest, _opts.allow_local_labels)))
+    ret = token(AsmbCategory::SymbolDeclaration, len, 0, 1);
   else if ((len = identifier_length(rest))) ret = token(TokenCategory::Ident, len);
-  else if ((len = directive_length(rest))) ret = token(TokenCategory::Directive, len, 1);
+  else if ((len = directive_length(rest))) ret = token(AsmbCategory::Directive, len, 1);
   else if (rest[0] == '.') ret = token(TokenCategory::Invalid, 1);
   else if (rest.starts_with("0x") || rest.starts_with("0X")) {
     // 0x without digits is invalid.
@@ -166,8 +170,8 @@ std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p) {
   return cursor.advance();
 }
 
-std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCustom kind) {
-  if (!cursor.peek().is_custom(kind)) return std::nullopt;
+std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind) {
+  if (!cursor.peek().is_category(kind)) return std::nullopt;
   return cursor.advance();
 }
 

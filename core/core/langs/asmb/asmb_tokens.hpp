@@ -27,8 +27,9 @@ enum class AsmbPunct : u16 {
   RParen,
 };
 
-// Subcategories of Custom tokens.
-enum class AsmbCustom : u16 {
+// The kinds of token specific to assembly text.
+enum class AsmbCategory : u8 {
+  Directive = static_cast<u8>(TokenCategory::FirstUser),
   SymbolDeclaration,
   MacroArgument,
   // A token standing in for expression text read from the lexer by the expression parser.
@@ -40,9 +41,6 @@ enum class AsmbCustom : u16 {
 struct AsmbToken : TokenHeader {
   constexpr bool is_punct(AsmbPunct p) const noexcept {
     return category == TokenCategory::Punct && subcategory<AsmbPunct>() == p;
-  }
-  constexpr bool is_custom(AsmbCustom kind) const noexcept {
-    return category == TokenCategory::Custom && subcategory<AsmbCustom>() == kind;
   }
   constexpr Radix radix() const noexcept { return subcategory<Radix>(); }
   constexpr bool ends_line() const noexcept {

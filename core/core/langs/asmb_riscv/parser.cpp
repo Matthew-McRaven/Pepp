@@ -407,7 +407,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   using RVPE = RISCVParserError;
-  auto dot = match(cursor, lex::TokenCategory::Directive);
+  auto dot = match(cursor, lex::AsmbCategory::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   auto it = dot_map.find(dot_str);
@@ -557,12 +557,12 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   case (int)DC::INLINE_MACRO: {
     auto name = match(cursor, lex::TokenCategory::Ident);
     if (!name) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    // Marker for the start of the macro's arguments.
+    // Token index of the start of the macro's arguments.
     lex::AsmbCursor::Checkpoint arguments(cursor);
     // Consume tokens until the EoL is reached, then attempt to split into arguments.
     skip_to_line_end(cursor, false);
     auto definition = std::make_shared<InlineMacroDefinition>(
-        std::string(name->text), split_arguments(cursor.matched_after(arguments.marker()), lexer));
+        std::string(name->text), split_arguments(cursor.matched_after(arguments.token_index()), lexer));
     // The body follows, and is read once this line is parsed.
     _macro_capture.begin(definition);
     return definition;
@@ -656,7 +656,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::mnemonic(Diag
   after_name.rollback();
   skip_to_line_end(cursor, true);
   // Determine best match based on the argument count.
-  auto args = split_arguments(cursor.matched_after(after_name.marker()), lexer);
+  auto args = split_arguments(cursor.matched_after(after_name.token_index()), lexer);
   const auto definition = _macros->find(macro_name, args.size());
   // If the macro shares a name with an instruction, prefer to return the instruction's error.
   if (!definition && mismatch_error) throw *mismatch_error;
@@ -746,7 +746,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
       line->source_interval = comment->location.span;
       ret = line;
     } else {
-      auto symbol = match(cursor, lex::AsmbCustom::SymbolDeclaration);
+      auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
       auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
       // Lookahead for a comment or newline, which would indicate that this is a symbol-only line.
       // Symbol-only lines share a prefix with "normal" lines with symbols

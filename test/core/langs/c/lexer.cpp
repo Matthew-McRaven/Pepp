@@ -53,7 +53,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(!toks[2]->at_bol());
     CHECK(toks[2]->display_line == 2);
 
-    CHECK(toks[3]->category == TokenCategory::PPNum);
+    CHECK(toks[3]->is_category(CCategory::PPNum));
     CHECK(toks[3]->text == "1");
     CHECK(toks[4]->is_punct(Punct::Semi));
 
@@ -270,7 +270,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     Lexer lexer(ctx);
     auto utf8 = collect(lexer.tokenize("1\xCF\x80\n").head);
     CHECK(utf8.size() == 2);
-    CHECK(utf8[0]->category == TokenCategory::PPNum);
+    CHECK(utf8[0]->is_category(CCategory::PPNum));
     CHECK(utf8[0]->text == "1\xCF\x80");
     auto *ucn = lexer.tokenize("1\\u00E9\n").head;
     CHECK(ucn->text == "1\\u00E9");

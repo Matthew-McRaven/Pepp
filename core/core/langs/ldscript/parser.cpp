@@ -166,7 +166,7 @@ private:
 
   // Skip to the end of the command that failed, so that parsing resumes at the next command. A command ends at a ; or
   // at the } that closes it.
-  void synchronize(Cursor::Marker start);
+  void synchronize(Cursor::TokenIndex start);
 
   pepp::tc::DiagnosticTable &_diag;
   Uncommented _lexer;
@@ -207,7 +207,7 @@ Script Parser::script() {
       else throw invalid();
     } catch (const ParserError &e) {
       _diag.add_message(e.loc, e.what(), pepp::tc::Severity::Fatal);
-      synchronize(cmd_cp.marker());
+      synchronize(cmd_cp.token_index());
     }
   }
   return ret;
@@ -427,7 +427,7 @@ pepp::tc::ldscript::ParserError Parser::invalid() {
   return ParserError(UnaryError::Token_Invalid, token_repr(next), next.location.span);
 }
 
-void Parser::synchronize(Cursor::Marker start) {
+void Parser::synchronize(Cursor::TokenIndex start) {
   // +1 if {, -1 if }, else 0.
   const auto nesting = [](const Token &tok) {
     return (tok.is_punct(Punct::LBrace) ? 1 : 0) - (tok.is_punct(Punct::RBrace) ? 1 : 0);

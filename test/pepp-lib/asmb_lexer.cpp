@@ -119,7 +119,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     const auto start = parsed->locations[parsed->tree.root()].lower();
     CHECK(start == Location(0, 8));
     const auto expression = lexer.resume_after(parsed->after, start);
-    CHECK(expression.is_custom(pepp::tc::lex::AsmbCustom::Expression));
+    CHECK(expression.is_category(pepp::tc::lex::AsmbCategory::Expression));
     CHECK(expression.text == "1+2");
     CHECK(lexer.next_token().is_punct(pepp::tc::lex::AsmbPunct::Comma));
     CHECK(lexer.next_token().text == "i");

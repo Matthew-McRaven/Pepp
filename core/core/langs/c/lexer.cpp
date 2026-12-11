@@ -347,7 +347,7 @@ TokenList Lexer::run() {
   }
 
   Token *eof = make_token(lex::TokenCategory::Eof, _in.pos, _in.pos);
-  eof->set_flag(lex::token_flag::AtBol);
+  eof->set_flag(lex::TokenFlag::AtBol);
   out.end_with(eof);
   return out;
 }
@@ -366,8 +366,8 @@ Token *Lexer::make_token(lex::TokenCategory category, std::size_t start, std::si
   auto *tok = _ctx.arena().make<Token>();
   tok->category = category;
   tok->text = _in.text.substr(start, end - start);
-  tok->set_flag(lex::token_flag::AtBol, _in.at_bol);
-  tok->set_flag(lex::token_flag::HasSpace, _in.has_space);
+  tok->set_flag(lex::TokenFlag::AtBol, _in.at_bol);
+  tok->set_flag(lex::TokenFlag::HasSpace, _in.has_space);
   tok->location = location(start, end);
   tok->display_line = _lines.row(start) + 1;
   tok->display_file = _in.file;
@@ -454,7 +454,7 @@ Token *Lexer::read_pp_number() {
     }
     break;
   }
-  return make_token(lex::TokenCategory::PPNum, start, _in.pos);
+  return make_token(lex::category_of(CCategory::PPNum), start, _in.pos);
 }
 
 Token *Lexer::try_read_ident() {

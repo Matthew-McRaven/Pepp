@@ -61,7 +61,7 @@ using AsmbCursor = TokenCursor<AsmbLexer, AsmbToken>;
 // Consumes and returns the next token if it has category c.
 std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);
 std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p);
-std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCustom kind);
+std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind);
 // Consume a newline or the end of input. Returns false, consuming nothing, if neither is next.
 bool match_line_end(AsmbCursor &cursor);
 // Consumes tokens up to the end of the line. If before_comment, also stops at a comment.

@@ -63,7 +63,7 @@ TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.com
   SECTION("rolls back inside a checkpoint and reclaims when the last checkpoint exits") {
     {
       TokenCursor<StubLexer, TokenHeader>::Checkpoint outer(cursor);
-      const auto mark = outer.marker();
+      const auto outer_start = outer.token_index();
       CHECK(cursor.advance().value == 10);
       {
         TokenCursor<StubLexer, TokenHeader>::Checkpoint inner(cursor);
@@ -72,7 +72,7 @@ TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.com
         inner.rollback();
       }
       CHECK(cursor.peek().value == 20);
-      CHECK(cursor.matched_after(mark).size() == 1);
+      CHECK(cursor.matched_after(outer_start).size() == 1);
       CHECK(cursor.advance().value == 20);
       CHECK(cursor.advance().value == 30);
       CHECK(cursor.buffered_count() == 3);
@@ -86,15 +86,15 @@ TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.com
     CHECK(cursor.advance().value == 10);
     CHECK(cursor.lookahead().empty());
     TokenHeader pushed;
-    pushed.category = TokenCategory::Custom;
+    pushed.category = TokenCategory::Ident;
     cursor.push(pushed);
     CHECK(cursor.lookahead().size() == 1);
-    CHECK(cursor.advance().category == TokenCategory::Custom);
+    CHECK(cursor.advance().category == TokenCategory::Ident);
     CHECK(cursor.matched().size() == 2);
     cp.rollback();
     CHECK(cursor.matched().empty());
     CHECK(cursor.advance().value == 10);
-    CHECK(cursor.advance().category == TokenCategory::Custom);
+    CHECK(cursor.advance().category == TokenCategory::Ident);
     CHECK(cursor.advance().value == 20);
   }
 }

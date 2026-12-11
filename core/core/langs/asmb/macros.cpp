@@ -63,7 +63,7 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
       return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, definition->name});
     const auto token = lexer.next_token();
     const auto location = token.location.span;
-    if (token.category == lex::TokenCategory::Directive) {
+    if (token.is_category(lex::AsmbCategory::Directive)) {
       const auto dot = bits::to_upper(token.text);
       if (dot == "MACRO") ++depth;
       else if (dot == "ENDM" && --depth == 0) {

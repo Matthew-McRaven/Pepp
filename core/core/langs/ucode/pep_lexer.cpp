@@ -70,10 +70,13 @@ MicroToken MicroLexer::make_token(TokenCategory category, support::Location star
 
 template <typename Kind>
 MicroToken MicroLexer::make_token(Kind kind, support::Location start, std::string_view text) const noexcept {
-  constexpr auto category = std::is_same_v<Kind, MicroPunct> ? TokenCategory::Punct : TokenCategory::Custom;
-  MicroToken tok = make_token(category, start, text);
-  tok.set_subcategory(kind);
-  return tok;
+  if constexpr (std::is_same_v<Kind, MicroPunct>) {
+    MicroToken tok = make_token(TokenCategory::Punct, start, text);
+    tok.set_subcategory(kind);
+    return tok;
+  } else {
+    return make_token(category_of(kind), start, text);
+  }
 }
 
 MicroToken MicroLexer::next_token() {
@@ -110,13 +113,13 @@ MicroToken MicroLexer::next_token() {
       const auto name = rest.substr(0, len);
       using ci_sv = std::basic_string_view<char, bts::ci_char_traits>;
       const ci_sv ci_name{name.data(), name.size()};
-      if (ci_name == ci_sv{"UnitPre"}) ret = token(MicroCustom::UnitPre, len + 1);
-      else if (ci_name == ci_sv{"UnitPost"}) ret = token(MicroCustom::UnitPost, len + 1);
-      else ret = token(MicroCustom::SymbolDeclaration, len + 1, 1);
+      if (ci_name == ci_sv{"UnitPre"}) ret = token(MicroCategory::UnitPre, len + 1);
+      else if (ci_name == ci_sv{"UnitPost"}) ret = token(MicroCategory::UnitPost, len + 1);
+      else ret = token(MicroCategory::SymbolDeclaration, len + 1, 1);
     } else ret = token(TokenCategory::Ident, len);
   } else if (bits::is_ascii_digit(rest[0]) && (len = digits_end(rest, 0, bits::is_ascii_digit)) < rest.size() &&
              rest[len] == '.') {
-    ret = token(MicroCustom::LineNumber, len + 1);
+    ret = token(MicroCategory::LineNumber, len + 1);
     parse_digits(ret.text.substr(0, len), 10, ret.value);
   } else if ((rest.starts_with("0x") || rest.starts_with("0X")) && digits_end(rest, 2, bits::is_ascii_xdigit) > 2)
     ret = integer(2, Radix::Hexadecimal);

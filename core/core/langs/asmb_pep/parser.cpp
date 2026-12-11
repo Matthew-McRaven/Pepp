@@ -340,7 +340,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(Diagno
   // Re-parse the arguments as a comma-separated list.
   after_name.rollback();
   skip_to_line_end(cursor, true);
-  auto args = split_arguments(cursor.matched_after(after_name.marker()), lexer);
+  auto args = split_arguments(cursor.matched_after(after_name.token_index()), lexer);
   // A name may have one definition per number of arguments.
   const auto definition = _macros->find(text, args.size());
   // If the macro shares a name with an instruction, prefer to return the instruction's error.
@@ -360,7 +360,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(Diagno
 std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
-  auto dot = match(cursor, lex::TokenCategory::Directive);
+  auto dot = match(cursor, lex::AsmbCategory::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = _dialect->parse_directive(dot_str);
@@ -513,12 +513,12 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     auto name = match(cursor, lex::TokenCategory::Ident);
     if (!name)
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    // Marker for the start of the macro's arguments.
+    // Token index of the start of the macro's arguments.
     lex::AsmbCursor::Checkpoint arguments(cursor);
     // Consume tokens until the EoL is reached, then attempt to split into arguments.
     skip_to_line_end(cursor, false);
     auto definition = std::make_shared<InlineMacroDefinition>(
-        std::string(name->text), split_arguments(cursor.matched_after(arguments.marker()), lexer));
+        std::string(name->text), split_arguments(cursor.matched_after(arguments.token_index()), lexer));
     // The body follows, and is read once this line is parsed.
     _macro_capture.begin(definition);
     return definition;
@@ -600,7 +600,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::statement(Diagn
     }
     // Avoid line() if no input remains (e.g., due to unterminated macro or conditional).
     else if (input_remains(cursor, lexer)) {
-      auto symbol = match(cursor, lex::AsmbCustom::SymbolDeclaration);
+      auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
       if (symbol && symbol->text.size() > 8)
         throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_TooLong, matched_interval(cursor));
 

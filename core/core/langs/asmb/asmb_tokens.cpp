@@ -22,7 +22,7 @@ std::string pepp::tc::lex::token_repr(const AsmbToken &tok) {
   case TokenCategory::Eof: return "EoF()";
   case TokenCategory::Newline: return "Empty()";
   case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
-  case TokenCategory::Directive: return fmt::format("DotCommand({})", tok.text);
+  case category_of(AsmbCategory::Directive): return fmt::format("DotCommand({})", tok.text);
   case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
   case TokenCategory::Comment: return fmt::format("InlineComment({})", tok.text);
   case TokenCategory::Char: return fmt::format("CharacterConstant({})", tok.text);
@@ -30,13 +30,9 @@ std::string pepp::tc::lex::token_repr(const AsmbToken &tok) {
   case TokenCategory::Int:
     if (tok.radix() == Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
     return fmt::format("Integer({})", tok.value);
-  case TokenCategory::Custom:
-    switch (tok.subcategory<AsmbCustom>()) {
-    case AsmbCustom::SymbolDeclaration: return fmt::format("Symbol({})", tok.text);
-    case AsmbCustom::MacroArgument: return fmt::format("MacroPlaceholder({})", tok.text);
-    case AsmbCustom::Expression: return fmt::format("ParsedExpression({})", tok.text);
-    }
-    break;
+  case category_of(AsmbCategory::SymbolDeclaration): return fmt::format("Symbol({})", tok.text);
+  case category_of(AsmbCategory::MacroArgument): return fmt::format("MacroPlaceholder({})", tok.text);
+  case category_of(AsmbCategory::Expression): return fmt::format("ParsedExpression({})", tok.text);
   default: break;
   }
   return fmt::format("Invalid({})", tok.text);

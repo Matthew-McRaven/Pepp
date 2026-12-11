@@ -299,7 +299,7 @@ PPValue ConstExprEval::parse_primary() {
     if (!consume(Punct::RParen)) _ctx.report(_cur->location, Severity::Error, "expected ')' in #if expression");
     return val;
   }
-  if (_cur->category == TokenCategory::PPNum) {
+  if (_cur->is_category(CCategory::PPNum)) {
     const Token *tok = _cur;
     _cur = _cur->next;
     if (auto lit = parse_int_literal(tok->text, _ctx.layout(), _ctx.options()))
@@ -342,8 +342,8 @@ bool would_paste(const Token *prev, const Token *tok) {
   const std::string_view prev_text = prev->text, tok_text = tok->text;
   if (prev_text.empty() || tok_text.empty()) return false;
   const char last_char = prev_text.back(), first_char = tok_text.front();
-  const bool is_number = prev->category == TokenCategory::PPNum || prev->category == TokenCategory::Int ||
-                         prev->category == TokenCategory::Float;
+  const bool is_number = prev->is_category(CCategory::PPNum) || prev->category == TokenCategory::Int ||
+                         prev->is_category(CCategory::Float);
   // An identifier may become an encoding prefix, and a number may take a digit separator.
   if (continues_word(last_char) && (continues_word(first_char) || first_char == '"' || first_char == '\''))
     return true;
@@ -476,7 +476,7 @@ TokenList Preprocessor::preprocess_file(std::string_view path) {
 TokenList Preprocessor::empty_list() {
   Token *eof = _ctx.arena().make<Token>();
   eof->category = TokenCategory::Eof;
-  eof->set_flag(lex::token_flag::AtBol);
+  eof->set_flag(lex::TokenFlag::AtBol);
   return {eof, nullptr};
 }
 
@@ -514,13 +514,13 @@ Token *Preprocessor::clone_list(const Token *tok, const Token *end) {
 
 Token *Preprocessor::make_synthetic_int(const Token *origin, i64 value) {
   auto *tok = _ctx.arena().make<Token>();
-  tok->category = TokenCategory::PPNum;
+  tok->category = lex::category_of(CCategory::PPNum);
   tok->text = copy_to_arena(_ctx.arena(), fmt::to_string(value));
   tok->location = origin->location;
   tok->display_line = origin->display_line;
   tok->display_file = origin->display_file;
-  tok->set_flag(lex::token_flag::AtBol, origin->at_bol());
-  tok->set_flag(lex::token_flag::HasSpace, origin->has_space());
+  tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
+  tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
   tok->origin = const_cast<Token *>(origin);
   return tok;
 }
@@ -534,8 +534,8 @@ Token *Preprocessor::make_synthetic_string(const Token *origin, std::string_view
   tok->location = origin->location;
   tok->display_line = origin->display_line;
   tok->display_file = origin->display_file;
-  tok->set_flag(lex::token_flag::AtBol, origin->at_bol());
-  tok->set_flag(lex::token_flag::HasSpace, origin->has_space());
+  tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
+  tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
   tok->origin = const_cast<Token *>(origin);
   return tok;
 }
@@ -543,7 +543,7 @@ Token *Preprocessor::make_synthetic_string(const Token *origin, std::string_view
 Token *Preprocessor::new_eof(const Token *origin) {
   auto *eof = _ctx.arena().make<Token>();
   eof->category = TokenCategory::Eof;
-  eof->set_flag(lex::token_flag::AtBol);
+  eof->set_flag(lex::TokenFlag::AtBol);
   if (origin) {
     eof->location = origin->location;
     eof->display_line = origin->display_line;
@@ -716,8 +716,8 @@ Token *Preprocessor::stringize(const Token *hash_tok, const Token *arg) {
   tok->location = hash_tok->location;
   tok->display_line = hash_tok->display_line;
   tok->display_file = hash_tok->display_file;
-  tok->set_flag(lex::token_flag::AtBol, hash_tok->at_bol());
-  tok->set_flag(lex::token_flag::HasSpace, hash_tok->has_space());
+  tok->set_flag(lex::TokenFlag::AtBol, hash_tok->at_bol());
+  tok->set_flag(lex::TokenFlag::HasSpace, hash_tok->has_space());
   return tok;
 }
 
@@ -737,8 +737,8 @@ Token *Preprocessor::paste_tokens(const Token *lhs, const Token *rhs) {
   tok->location = lhs->location;
   tok->display_line = lhs->display_line;
   tok->display_file = lhs->display_file;
-  tok->set_flag(lex::token_flag::AtBol, lhs->at_bol());
-  tok->set_flag(lex::token_flag::HasSpace, lhs->has_space());
+  tok->set_flag(lex::TokenFlag::AtBol, lhs->at_bol());
+  tok->set_flag(lex::TokenFlag::HasSpace, lhs->has_space());
   return tok;
 }
 
@@ -778,7 +778,7 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
   // Empty parameters and __VA_OPT__ pass their leading space to the next token, as slimcc's placemarkers do.
   bool pending_space = false;
   auto place = [&](Token *tok) {
-    if (pending_space) tok->set_flag(lex::token_flag::HasSpace);
+    if (pending_space) tok->set_flag(lex::TokenFlag::HasSpace);
     pending_space = false;
     out.push_back(tok);
   };
@@ -787,7 +787,7 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
     if (!expanded || expanded->category == TokenCategory::Eof) pending_space |= origin->has_space();
     for (Token *e = expanded; e && e->category != TokenCategory::Eof; e = e->next) {
       Token *c = clone_token(e);
-      if (e == expanded) c->set_flag(lex::token_flag::HasSpace, origin->has_space());
+      if (e == expanded) c->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
       place(c);
     }
   };
@@ -830,7 +830,7 @@ Token *Preprocessor::subst_macro(const Macro &macro, const Token *body, std::vec
       // that space on.
       auto take_space = [&](Token *operand, const Token *origin) {
         if (!operand || operand->category == TokenCategory::Eof) pending_space |= origin->has_space();
-        else operand->set_flag(lex::token_flag::HasSpace, origin->has_space());
+        else operand->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
       };
       const Token *operand_start = t;
       Token *acc = read_operand(t);
@@ -969,8 +969,8 @@ Token *Preprocessor::prepare_args(Token *lparen) {
 
     run.push_back(tok);
     if (tok->at_bol()) {
-      tok->set_flag(lex::token_flag::AtBol, false);
-      tok->set_flag(lex::token_flag::HasSpace);
+      tok->set_flag(lex::TokenFlag::AtBol, false);
+      tok->set_flag(lex::TokenFlag::HasSpace);
     }
     if (depth == 0 && tok->is_punct(Punct::RParen)) return tok->next;
     if (tok->is_punct(Punct::LParen)) ++depth;
@@ -1027,9 +1027,9 @@ Token *Preprocessor::expand_arg(MacroArg &arg) {
 // Links body before stop and returns its first token, or stop if body is empty.
 Token *Preprocessor::insert_expansion(Token *body, Token *stop, Token *call) {
   if (!body || body->category == TokenCategory::Eof) {
-    if (call->has_space()) stop->set_flag(lex::token_flag::HasSpace);
+    if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);
     // A # after an empty expansion did not start its line, so it must not start a directive.
-    if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::token_flag::AtBol);
+    if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::TokenFlag::AtBol);
     return stop;
   }
   Token *site = call->origin ? call->origin : call;
@@ -1040,8 +1040,8 @@ Token *Preprocessor::insert_expansion(Token *body, Token *stop, Token *call) {
     t->display_file = site->display_file;
     last = t;
   }
-  body->set_flag(lex::token_flag::AtBol, call->at_bol());
-  body->set_flag(lex::token_flag::HasSpace, call->has_space());
+  body->set_flag(lex::TokenFlag::AtBol, call->at_bol());
+  body->set_flag(lex::TokenFlag::HasSpace, call->has_space());
   last->next = stop;
   return body;
 }
@@ -1186,7 +1186,7 @@ Token *Preprocessor::handle_line_directive(Token *tok) {
   const u32 next_line = tok->display_line + 1;
   const auto [copied, next] = copy_line(tok);
   Token *line = expand_tokens(copied);
-  if (!line || line->category != TokenCategory::PPNum) {
+  if (!line || !line->is_category(CCategory::PPNum)) {
     _ctx.report(tok->location, Severity::Error, "expected line number in #line directive");
     return next;
   }
@@ -1238,10 +1238,10 @@ Token *Preprocessor::read_pragma_operator(Token *tok) {
     t->origin = site;
     last = t;
   }
-  head->set_flag(lex::token_flag::AtBol);
+  head->set_flag(lex::TokenFlag::AtBol);
   Token *after = rparen->next;
   // The pragma ends its line. A # after it did not start a line, so it must not start a directive.
-  if (!after->is_punct(Punct::Hash)) after->set_flag(lex::token_flag::AtBol);
+  if (!after->is_punct(Punct::Hash)) after->set_flag(lex::TokenFlag::AtBol);
   pop_locks_until(lparen, after);
   last->next = after;
   return head;
@@ -1412,7 +1412,7 @@ Token *Preprocessor::run_directive(Token *hash_tok, TokenList &out) {
   }
 
   // GNU line marker (e.g., # 7 "file.c" 1). The flags after the file name are ignored.
-  if (tok->category == TokenCategory::PPNum) {
+  if (tok->is_category(CCategory::PPNum)) {
     return handle_line_directive(tok);
   }
 

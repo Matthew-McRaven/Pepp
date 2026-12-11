@@ -39,10 +39,10 @@ public:
 
 private:
   using Cursor = TokenCursor<MicroLexer, MicroToken>;
-  // Consume and return the next token if it has the given category, punctuation, or custom kind.
+  // Consume and return the next token if it has the given category, punctuation, or MicroCategory.
   std::optional<MicroToken> match(TokenCategory c);
   std::optional<MicroToken> match(MicroPunct p);
-  std::optional<MicroToken> match(MicroCustom kind);
+  std::optional<MicroToken> match(MicroCategory kind);
   bool input_remains() { return _cursor.peek().category != TokenCategory::Eof; }
   // Consume tokens through the end of the line.
   void synchronize();
@@ -92,8 +92,8 @@ std::optional<MicroToken> Parser::match(MicroPunct p) {
   return _cursor.advance();
 }
 
-std::optional<MicroToken> Parser::match(MicroCustom kind) {
-  if (!_cursor.peek().is_custom(kind)) return std::nullopt;
+std::optional<MicroToken> Parser::match(MicroCategory kind) {
+  if (!_cursor.peek().is_category(kind)) return std::nullopt;
   return _cursor.advance();
 }
 
@@ -108,7 +108,7 @@ bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
   Cursor::Checkpoint cp(_cursor);
   const auto at_line_start = [this] { return _cursor.matched().empty(); };
   while (input_remains()) {
-    if (at_line_start() && match(MicroCustom::LineNumber)) continue;
+    if (at_line_start() && match(MicroCategory::LineNumber)) continue;
     else if (line.type != Type::Code) {
       if (!parse_test(line, error)) return false;
       // Require a comma, comment, or end of line after each test (e.g., Mem[0x1]=7 X=2 is an error).
@@ -116,9 +116,9 @@ bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
       else if (match(TokenCategory::Newline)) return true;
       else if (auto comment = match(TokenCategory::Comment); comment) line.comment = std::string{comment->text};
       else return error = "Expected comma, comment, or end of line after test", false;
-    } else if (at_line_start() && match(MicroCustom::UnitPre)) line.type = Type::Pre;
-    else if (at_line_start() && match(MicroCustom::UnitPost)) line.type = Type::Post;
-    else if (match(MicroCustom::SymbolDeclaration)) return error = "Symbols are forbidden", false;
+    } else if (at_line_start() && match(MicroCategory::UnitPre)) line.type = Type::Pre;
+    else if (at_line_start() && match(MicroCategory::UnitPost)) line.type = Type::Post;
+    else if (match(MicroCategory::SymbolDeclaration)) return error = "Symbols are forbidden", false;
     else if (match(MicroPunct::Semicolon)) {
       _signals_in_group = 0;
       if (++_group >= group_count) return error = "Unexpected semicolon", false;

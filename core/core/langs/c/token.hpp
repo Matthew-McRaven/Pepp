@@ -50,6 +50,14 @@
 
 namespace pepp::tc::c {
 
+// The kinds of token specific to C.
+enum class CCategory : u8 {
+  Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
+  Float,
+  PPNum,
+  Marker,
+};
+
 enum class Punct : u16 {
   Other,
   LParen,
@@ -188,11 +196,11 @@ enum class LexError : u16 {
   InvalidChar,
 };
 
-namespace token_flag {
-// Prevents re-expanding a macro name while that macro is active.
-inline constexpr u8 DontExpand = lex::token_flag::FirstUser;
-inline constexpr u8 HasUcn = lex::token_flag::FirstUser << 1;
-} // namespace token_flag
+enum class CTokenFlag : u8 {
+  // Prevents re-expanding a macro name while that macro is active.
+  DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
+  HasUcn = DontExpand << 1,
+};
 
 // A C token extending TokenHeader with macro and #line metadata.
 struct Token : lex::TokenHeader {
@@ -209,16 +217,16 @@ struct Token : lex::TokenHeader {
     return category == lex::TokenCategory::Punct && subcategory<Punct>() == p;
   }
   constexpr bool is_keyword(Keyword k) const noexcept {
-    return category == lex::TokenCategory::Keyword && subcategory<Keyword>() == k;
+    return is_category(CCategory::Keyword) && subcategory<Keyword>() == k;
   }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
-  constexpr bool dont_expand() const noexcept { return has_flag(token_flag::DontExpand); }
-  constexpr void set_dont_expand(bool on = true) noexcept { set_flag(token_flag::DontExpand, on); }
-  constexpr bool has_ucn() const noexcept { return has_flag(token_flag::HasUcn); }
-  constexpr void set_has_ucn(bool on = true) noexcept { set_flag(token_flag::HasUcn, on); }
+  constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
+  constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
+  constexpr bool has_ucn() const noexcept { return has_flag(CTokenFlag::HasUcn); }
+  constexpr void set_has_ucn(bool on = true) noexcept { set_flag(CTokenFlag::HasUcn, on); }
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);

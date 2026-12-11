@@ -20,39 +20,43 @@
 #include <type_traits>
 #include "core/compile/source/source_table.hpp"
 #include "core/integers.h"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::lex {
 
+// Token kinds shared by all languages. A language category enum starts at FirstUser.
 enum class TokenCategory : u8 {
   Invalid,
   Eof,
   Ident,
-  Keyword,
   Punct,
   Int,
-  Float,
-  PPNum,
   Char,
   String,
   Comment,
-  Directive,
-  Marker,
   Newline,
-  Custom,
+  FirstUser,
 };
 
-// The subcategory of an Int token, for languages with only decimal and hexadecimal integers.
+// Returns the TokenCategory value storing a language category.
+template <bits::ByteEnum Enum>
+constexpr TokenCategory category_of(Enum category) noexcept {
+  return static_cast<TokenCategory>(category);
+}
+
+// Subcategories for integer tokens.
 enum class Radix : u16 {
   Decimal,
   Hexadecimal,
 };
 
-// Shared token flag bits. Bits 2..7 are free for language-specific flags.
-namespace token_flag {
-inline constexpr u8 AtBol = 1u << 0;
-inline constexpr u8 HasSpace = 1u << 1;
-inline constexpr u8 FirstUser = 1u << 2;
-} // namespace token_flag
+// Shared token flags Bits 2..7 are reserved for language-defined flags.
+enum class TokenFlag : u8 {
+  AtBol = 1u << 0,
+  HasSpace = 1u << 1,
+  FirstUser = 1u << 2,
+};
+consteval void is_bitflags(TokenFlag);
 
 // The shared, plain-old-data baseline for arena-allocated tokens.
 // Do not store anything in here which needs to be destructed.
@@ -76,14 +80,23 @@ struct TokenHeader {
     subcategory_raw = static_cast<u16>(value);
   }
 
-  constexpr bool has_flag(u8 mask) const noexcept { return (flags & mask) != 0; }
-  constexpr void set_flag(u8 mask, bool on = true) noexcept {
-    if (on) flags |= mask;
-    else flags &= static_cast<u8>(~mask);
+  template <bits::ByteEnum Enum>
+  constexpr bool is_category(Enum kind) const noexcept {
+    return category == category_of(kind);
   }
 
-  constexpr bool at_bol() const noexcept { return has_flag(token_flag::AtBol); }
-  constexpr bool has_space() const noexcept { return has_flag(token_flag::HasSpace); }
+  template <bits::ByteEnum Enum>
+  constexpr bool has_flag(Enum mask) const noexcept {
+    return (flags & static_cast<u8>(mask)) != 0;
+  }
+  template <bits::ByteEnum Enum>
+  constexpr void set_flag(Enum mask, bool on = true) noexcept {
+    if (on) flags |= static_cast<u8>(mask);
+    else flags &= static_cast<u8>(~static_cast<u8>(mask));
+  }
+
+  constexpr bool at_bol() const noexcept { return has_flag(TokenFlag::AtBol); }
+  constexpr bool has_space() const noexcept { return has_flag(TokenFlag::HasSpace); }
 };
 
 static_assert(std::is_trivially_destructible_v<TokenHeader>);

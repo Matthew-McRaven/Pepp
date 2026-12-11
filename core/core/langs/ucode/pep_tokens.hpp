@@ -28,9 +28,10 @@ enum class MicroPunct : u16 {
   Semicolon,
 };
 
-enum class MicroCustom : u16 {
+// The kinds of token specific to microcode.
+enum class MicroCategory : u8 {
   // A line number (e.g., 12.), stored in value.
-  LineNumber,
+  LineNumber = static_cast<u8>(TokenCategory::FirstUser),
   UnitPre,
   UnitPost,
   SymbolDeclaration,
@@ -40,9 +41,6 @@ enum class MicroCustom : u16 {
 struct MicroToken : TokenHeader {
   constexpr bool is_punct(MicroPunct p) const noexcept {
     return category == TokenCategory::Punct && subcategory<MicroPunct>() == p;
-  }
-  constexpr bool is_custom(MicroCustom kind) const noexcept {
-    return category == TokenCategory::Custom && subcategory<MicroCustom>() == kind;
   }
   constexpr Radix radix() const noexcept { return subcategory<Radix>(); }
 };
