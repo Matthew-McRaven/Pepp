@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/int_literal.hpp"
 #include "core/langs/c/lexer.hpp"
 #include <catch/catch.hpp>
 #include <vector>

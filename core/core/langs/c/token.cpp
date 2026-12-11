@@ -246,6 +246,7 @@ std::string token_repr(const Token &tok) {
   case TokenCategory::Ident: return fmt::format("Ident({})", tok.text);
   case lex::category_of(CCategory::Keyword): return fmt::format("Keyword({})", tok.text);
   case TokenCategory::Punct: return fmt::format("Punct({})", tok.text);
+  case lex::category_of(CCategory::Float): return fmt::format("Float({})", tok.text);
   case lex::category_of(CCategory::PPNum): return fmt::format("PPNum({})", tok.text);
   case TokenCategory::String: return fmt::format("String({})", tok.text);
   case TokenCategory::Char: return fmt::format("Char({})", tok.text);
@@ -261,6 +262,6 @@ std::optional<Keyword> classify_keyword(std::string_view text, const CompileOpti
   return std::nullopt;
 }
 
-bool is_type_keyword(Keyword kind) noexcept { return kind > Keyword::TypeBegin && kind < Keyword::TypeEnd; }
+bool is_type_keyword(Keyword kind) noexcept { return kind >= Keyword::Void && kind <= Keyword::AutoType; }
 
 } // namespace pepp::tc::c

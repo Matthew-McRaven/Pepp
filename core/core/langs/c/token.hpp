@@ -137,7 +137,7 @@ enum class Keyword : u16 {
   Func,
   Label,
 
-  TypeBegin,
+  // Keep Void through AutoType contiguous, since is_type_keyword tests the range.
   Void,
   Char,
   Short,
@@ -169,7 +169,6 @@ enum class Keyword : u16 {
   ThreadLocal,
   Volatile,
   AutoType,
-  TypeEnd,
 };
 
 enum class Marker : u16 {

@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <charconv>
 #include <utility>
+#include "core/langs/c/int_literal.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"

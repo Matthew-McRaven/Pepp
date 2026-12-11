@@ -40,45 +40,15 @@
 #pragma once
 
 #include <cstddef>
-#include <expected>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/token.hpp"
 
 namespace pepp::tc::c {
 
-// The type of a bit-precise integer constant (e.g., 3wb has type _BitInt(3)).
-struct BitIntType {
-  u16 width;
-  bool is_unsigned;
-  bool operator==(const BitIntType &) const = default;
-};
-
-// The value and type of an integer constant.
-struct IntLiteral {
-  // Values above 2^64 - 1 are rejected, even with a wb suffix.
-  u64 value;
-  std::variant<IntKind, BitIntType> type;
-
-  bool is_unsigned() const noexcept;
-};
-
-// Why a preprocessing number is not a valid integer constant.
-enum class IntLiteralError : u8 {
-  // The text is a floating constant or some other pp-number.
-  NotInteger,
-  // A digit is missing, out of range for the base, or next to a misplaced separator.
-  InvalidDigits,
-  InvalidSuffix,
-  // No type of the target can represent the value.
-  TooLarge,
-};
-
-// A non-owning intrusive token list whose last node is TokenCategory::Eof.
-// tail points to the last non-Eof token, or nullptr when the list contains only Eof.
+// A non-owning intrusive token list whose last node is TokenCategory::Eof. Its tail is null if only Eof is present.
 struct TokenList {
   Token *head = nullptr;
   Token *tail = nullptr;
@@ -87,18 +57,15 @@ struct TokenList {
     (tail ? tail->next : head) = tok;
     tail = tok;
   }
-  // Links eof after the tail, leaves tail unchanged, and returns the head.
+  // Link an Eof token after the tail without changing the tail, and return the head.
   Token *end_with(Token *eof) noexcept {
     (tail ? tail->next : head) = eof;
     return head;
   }
 };
 
-// Parses a preprocessing number as an integer constant whose type fits layout under options.std.
-std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view text, const DataLayout &layout,
-                                                             const CompileOptions &options) noexcept;
-
-// Expands \u and \U universal character names in tok.text into UTF-8 in arena, or returns tok.text unchanged.
+// Expand the \u and \U universal character names of an identifier into UTF-8 in the arena, or return its text
+// unchanged.
 std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok);
 
 // The C89-C23 phase 1-3 tokenizer producing arena-allocated Token lists.
@@ -106,23 +73,23 @@ class Lexer {
 public:
   explicit Lexer(CompileContext &ctx);
 
-  // Lexes file_id into an arena-allocated TokenList ending in TokenCategory::Eof.
+  // Lex a file into an arena-allocated TokenList ending in TokenCategory::Eof.
   TokenList tokenize(support::SourceFileID file_id);
 
-  // Lexes text that has no file. Its tokens carry the default, invalid SourceFileID.
+  // Lex a source string with no file. Its tokens carry the default, invalid SourceFileID.
   TokenList tokenize(std::string_view text);
 
 private:
   // Maps an offset in a spliced buffer to its physical row and column.
   class LineMap {
   public:
-    // Starts row 0 at offset 0.
+    // Start row 0 at offset 0.
     void reset();
-    // Offsets must not decrease.
+    // Must be called with non-decreasing offsets.
     void add_line(std::size_t offset);
-    // Returns the 0-based physical row of offset.
+    // Returns the 0-based physical row of a spliced-buffer position.
     u32 row(std::size_t offset) const noexcept;
-    // The column counts bytes from the row start. Row and column clamp to Location::MAX.
+    // Returns the location of a spliced-buffer position, with row and column clamped to Location::MAX.
     support::Location location(u32 row, std::size_t offset) const noexcept;
 
   private:
@@ -144,7 +111,7 @@ private:
   TokenList run();
   char peek(std::size_t delta) const noexcept;
   std::string_view rest() const noexcept;
-  // Returns the offset of view, which must slice _in.text.
+  // Returns the offset of a subslice of the text being lexed. The subslice must alias that text.
   std::size_t offset_of(std::string_view view) const noexcept;
   support::SourceLocation location(std::size_t start, std::size_t end) const noexcept;
   Token *make_token(lex::TokenCategory category, std::size_t start, std::size_t end);
