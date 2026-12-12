@@ -44,7 +44,6 @@
 #include <bit>
 #include <cstring>
 #include <expected>
-#include <limits>
 #include <optional>
 #include <span>
 #include "core/ds/utf8.hpp"
@@ -504,13 +503,8 @@ std::optional<Token> Lexer::read_ident() {
   if (invalid) return make_invalid(LexError::InvalidIdentifier, start, pos());
   auto out = make_token(lex::TokenCategory::Ident, start, pos());
   out.set_has_ucn(has_ucn);
-  out.value = intern_spelling(out.text);
+  out.value = _ctx.idents().intern(out.text);
   return out;
-}
-
-u64 Lexer::intern_spelling(std::string_view text) {
-  if (text.size() > std::numeric_limits<u16>::max()) return bts::PooledString{}.raw();
-  return _ctx.strings().insert(text).raw();
 }
 
 std::optional<Token> Lexer::read_punct() {

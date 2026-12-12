@@ -29,7 +29,8 @@ bts::ObjectArena &CompileContext::long_arena() noexcept { return _long_arena; }
 bts::ObjectArena &CompileContext::short_arena() noexcept { return _short_arena; }
 support::SourceFileTable &CompileContext::sources() noexcept { return _sources; }
 const support::SourceFileTable &CompileContext::sources() const noexcept { return _sources; }
-bts::StringPool &CompileContext::strings() noexcept { return *_strings; }
+IdentTable &CompileContext::idents() noexcept { return _idents; }
+const IdentTable &CompileContext::idents() const noexcept { return _idents; }
 LineTable &CompileContext::lines() noexcept { return _lines; }
 const LineTable &CompileContext::lines() const noexcept { return _lines; }
 VirtualFS &CompileContext::vfs() noexcept { return _vfs; }
@@ -54,7 +55,7 @@ void CompileContext::reset() {
   _short_arena.reset();
   _sources = support::SourceFileTable{};
   _lines.clear();
-  _strings = std::make_unique<bts::StringPool>();
+  _idents.reset();
   _diagnostics = DiagnosticTable{};
   _counter = 0;
 }

@@ -41,7 +41,6 @@
 #include "core/langs/c/pp/macro.hpp"
 #include <algorithm>
 #include <expected>
-#include <limits>
 #include <type_traits>
 #include <utility>
 #include "core/langs/c/pp/error.hpp"
@@ -119,29 +118,27 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
 } // namespace
 
 Macro *MacroTable::find(const Token &name) const {
-  if (name.category != TokenCategory::Ident || !name.name().valid()) return nullptr;
-  const auto it = _macros.find(name.name().raw());
+  if (name.category != TokenCategory::Ident) return nullptr;
+  const auto it = _macros.find(name.name());
   return it == _macros.end() ? nullptr : it->second;
 }
 
 bool MacroTable::contains(std::string_view name) const {
-  const auto pooled = _pool.find(name);
-  return pooled && _macros.contains(pooled->raw());
+  const auto id = _idents.find(name);
+  return id && _macros.contains(*id);
 }
 
 void MacroTable::add(std::string_view name, const Macro &macro) {
   static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
-  // A name this long cannot match a token, whose spelling is not pooled.
-  if (name.size() > std::numeric_limits<u16>::max()) return;
-  _macros[_pool.insert(name).raw()] = _arena.make<Macro>(macro);
+  _macros[_idents.intern(name)] = _arena.make<Macro>(macro);
 }
 
 void MacroTable::remove(const Token &name) {
-  if (name.name().valid()) _macros.erase(name.name().raw());
+  if (name.category == TokenCategory::Ident) _macros.erase(name.name());
 }
 
 void MacroTable::remove(std::string_view name) {
-  if (const auto pooled = _pool.find(name)) _macros.erase(pooled->raw());
+  if (const auto id = _idents.find(name)) _macros.erase(*id);
 }
 
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {

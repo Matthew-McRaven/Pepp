@@ -428,7 +428,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 }
 
-TEST_CASE("C lexer pools identifier spellings", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C lexer interns identifier spellings", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
   CompileContext ctx(DataLayout::rv32());
   Lexer lexer(ctx);
@@ -436,15 +436,16 @@ TEST_CASE("C lexer pools identifier spellings", "[scope:core][scope:core.langs][
   REQUIRE(toks.size() == 4);
   CHECK(toks[0].name() == toks[2].name());
   CHECK(toks[0].name() != toks[1].name());
-  CHECK(ctx.strings().find(toks[1].name()) == "bar");
+  CHECK(ctx.idents().spelling(toks[1].name()) == "bar");
 }
 
-TEST_CASE("C lexer leaves over-long identifiers unpooled", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
   CompileContext ctx(DataLayout::rv32());
   Lexer lexer(ctx);
-  const auto toks = tokenize(ctx, lexer, std::string(70000, 'a'));
+  const std::string name(70000, 'a');
+  const auto toks = tokenize(ctx, lexer, name);
   REQUIRE(toks.size() == 2);
   CHECK(toks[0].category == pepp::tc::lex::TokenCategory::Ident);
-  CHECK(!toks[0].name().valid());
+  CHECK(ctx.idents().spelling(toks[0].name()) == name);
 }

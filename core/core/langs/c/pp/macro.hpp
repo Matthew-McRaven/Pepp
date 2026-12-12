@@ -47,7 +47,6 @@
 #include <string_view>
 #include <unordered_map>
 #include "core/ds/alloc/object_arena.hpp"
-#include "core/ds/string_pool.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/error.hpp"
@@ -93,10 +92,10 @@ struct MacroArg {
 };
 
 // The defined macros, stored in an arena that must outlive the table. Removed or replaced macros stay there until the
-// arena resets. A lookup by identifier token uses its pooled spelling and does not hash text.
+// arena resets. A lookup by identifier token uses the token's ID and does not hash text.
 class MacroTable {
 public:
-  MacroTable(bts::ObjectArena &arena, bts::StringPool &pool) : _arena(arena), _pool(pool) {}
+  MacroTable(bts::ObjectArena &arena, IdentTable &idents) : _arena(arena), _idents(idents) {}
   // Returns null if the identifier is not a macro.
   Macro *find(const Token &name) const;
   bool contains(const Token &name) const { return find(name) != nullptr; }
@@ -108,8 +107,8 @@ public:
 
 private:
   bts::ObjectArena &_arena;
-  bts::StringPool &_pool;
-  std::unordered_map<u64, Macro *> _macros;
+  IdentTable &_idents;
+  std::unordered_map<u32, Macro *> _macros;
 };
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.

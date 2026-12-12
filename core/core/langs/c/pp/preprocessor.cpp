@@ -65,7 +65,7 @@ std::string destringize(const Token *str) {
 
 Preprocessor::Preprocessor(CompileContext &ctx)
     : _ctx(ctx),
-      _macros(ctx.long_arena(), ctx.strings()),
+      _macros(ctx.long_arena(), ctx.idents()),
       _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
   init_predefined_macros();
 }
