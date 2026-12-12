@@ -19,6 +19,7 @@
 #include <string>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_cursor.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
 
 namespace pepp::tc::lex {
@@ -36,11 +37,17 @@ class AsmbLexer : public LexerBase {
 public:
   explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{});
 
-  AsmbToken next_token();
-  // Resume lexing where a sub-parser stopped, and return a token for the text it consumed.
-  AsmbToken resume_after(support::SeekableData after, support::Location start);
+  // Returns the next token, valid until release_tokens() frees it.
+  AsmbToken *next_token();
+  // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
+  // release_tokens() frees it.
+  AsmbToken *resume_after(support::SeekableData after, support::Location start);
+  // Frees every token returned so far. The cursor calls this once it holds none of them.
+  void release_tokens() noexcept;
 
 private:
+  // Lexes the next token by value, without storing it.
+  AsmbToken read_token();
   AsmbToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
   template <typename Kind>
   AsmbToken make_token(Kind kind, support::Location start, std::string_view text) const noexcept;
@@ -48,6 +55,7 @@ private:
   std::size_t identifier_length(std::string_view rest) const noexcept;
 
   AsmbOptions _opts;
+  bts::ObjectArena _arena;
 };
 
 using AsmbCursor = TokenCursor<AsmbLexer, AsmbToken>;

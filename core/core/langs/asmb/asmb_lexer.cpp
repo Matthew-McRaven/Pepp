@@ -72,10 +72,14 @@ AsmbToken AsmbLexer::make_token(Kind kind, support::Location start, std::string_
   }
 }
 
-AsmbToken AsmbLexer::resume_after(support::SeekableData after, support::Location start) {
+AsmbToken *AsmbLexer::resume_after(support::SeekableData after, support::Location start) {
   resume_at(std::move(after));
-  return make_token(AsmbCategory::ExpressionPlaceholder, start, view(since(start)));
+  return _arena.make<AsmbToken>(make_token(AsmbCategory::ExpressionPlaceholder, start, view(since(start))));
 }
+
+AsmbToken *AsmbLexer::next_token() { return _arena.make<AsmbToken>(read_token()); }
+
+void AsmbLexer::release_tokens() noexcept { _arena.reset(); }
 
 std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
   const auto head = [&](char c) {
@@ -88,7 +92,7 @@ std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
   return len;
 }
 
-AsmbToken AsmbLexer::next_token() {
+AsmbToken AsmbLexer::read_token() {
   while (input_remains() && _cursor.peek() != '\n' && bits::is_ascii_space(_cursor.peek())) _cursor.skip(1);
   const auto start = _cursor.location();
   const auto rest = _cursor.rest();

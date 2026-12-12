@@ -61,7 +61,7 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
   for (int depth = 1; depth > 0;) {
     if (!lexer.input_remains())
       return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, definition->name});
-    const auto token = lexer.next_token();
+    const auto &token = *lexer.next_token();
     const auto location = token.location.span;
     if (token.is_category(lex::AsmbCategory::Directive)) {
       const auto dot = bits::to_upper(token.text);
@@ -77,7 +77,7 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
   }
   // Nothing may follow .ENDM on its line.
   if (lexer.input_remains())
-    if (const auto newline = lexer.next_token(); !newline.ends_line())
+    if (const auto &newline = *lexer.next_token(); !newline.ends_line())
       return std::unexpected(Error{Kind::MissingNewline, newline.location.span, definition->name});
 
   auto macro = std::make_shared<MacroDefinition>();

@@ -145,6 +145,8 @@ template <typename Lexer, CursorToken Token>
 void TokenCursor<Lexer, Token>::release_stale_arena() {
   if (_arena_stale && _tokens.empty()) {
     _arena.reset();
+    // Also free the lexer's tokens, since the cursor holds none of them now.
+    if constexpr (requires { _lexer.release_tokens(); }) _lexer.release_tokens();
     _arena_stale = false;
   }
 }

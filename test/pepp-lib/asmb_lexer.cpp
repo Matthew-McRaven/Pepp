@@ -31,7 +31,7 @@ std::vector<std::string> reprs(std::string text, AsmbOptions options = {}) {
   AsmbLexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
   std::vector<std::string> ret;
   do {
-    ret.push_back(pepp::tc::lex::token_repr(lexer.next_token()));
+    ret.push_back(pepp::tc::lex::token_repr(*lexer.next_token()));
     REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
   } while (ret.back() != "EoF()");
   return ret;
@@ -114,18 +114,18 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     using pepp::tc::lex::TokenCategory;
     using pepp::tc::support::Location;
     AsmbLexer lexer(pepp::tc::support::SeekableData("a: LDWA 1+2,i\n"), p10);
-    CHECK(lexer.next_token().location.span.lower() == Location(0, 0));
-    CHECK(lexer.next_token().location.span.lower() == Location(0, 3));
+    CHECK(lexer.next_token()->location.span.lower() == Location(0, 0));
+    CHECK(lexer.next_token()->location.span.lower() == Location(0, 3));
     auto result = pepp::tc::expr::parse(lexer.cursor());
     auto *parsed = std::get_if<pepp::tc::expr::Parsed>(&result);
     REQUIRE(parsed);
     const auto start = parsed->locations[parsed->tree.root()].lower();
     CHECK(start == Location(0, 8));
     const auto expression = lexer.resume_after(parsed->after, start);
-    CHECK(expression.is_category(pepp::tc::lex::AsmbCategory::ExpressionPlaceholder));
-    CHECK(expression.text == "1+2");
-    CHECK(lexer.next_token().is_punct(pepp::tc::lex::AsmbPunct::Comma));
-    CHECK(lexer.next_token().text == "i");
-    CHECK(lexer.next_token().category == TokenCategory::Newline);
+    CHECK(expression->is_category(pepp::tc::lex::AsmbCategory::ExpressionPlaceholder));
+    CHECK(expression->text == "1+2");
+    CHECK(lexer.next_token()->is_punct(pepp::tc::lex::AsmbPunct::Comma));
+    CHECK(lexer.next_token()->text == "i");
+    CHECK(lexer.next_token()->category == TokenCategory::Newline);
   }
 }
