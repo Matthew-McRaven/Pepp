@@ -51,8 +51,7 @@ public:
   };
 
   // A position restored by rollback(), which also undoes the replace() and split() calls made since. commit() moves it
-  // to the current position. Savepoints end last-in, first-out, and must not span advance_to(), since the source
-  // cannot rewind.
+  // to the current position. Savepoints end last-in, first-out.
   class Savepoint {
   public:
     explicit Savepoint(TokenBuffer &buffer);
@@ -101,8 +100,6 @@ public:
   const Token &peek();
   // Consume and return the next token, valid until the peek() after an emptying release().
   const Token &advance();
-  // Advance the end location past the input a sub-parser (e.g., expr::parse) reads directly.
-  void advance_to(support::Location end) noexcept;
   // Returns the location just past the last token read.
   support::Location end_location() const noexcept;
   std::span<Token *const> matched_after(TokenIndex index) const noexcept;
@@ -113,8 +110,8 @@ public:
   // Append a token after any lookahead, standing in for text read by a sub-parser (e.g., expr::parse). The token must
   // stay valid until the buffer consumes it.
   void push(Token *tok);
-  // Copy a token into the buffer's arena, for replace() or split(). Call it after peek(), since a peek() after release()
-  // empties the buffer frees every copy.
+  // Copy a token into the buffer's arena, for replace() or split(). Call it after peek(), since a peek() after
+  // release() empties the buffer frees every copy.
   Token *make_token(const Token &tok);
   // Replace the buffered lookahead token the given distance ahead (0 is the next one). Unlike editing a token's fields
   // in place, rollback() undoes this replacement.
@@ -231,12 +228,6 @@ const Token &TokenBuffer<Lexer, Token>::advance() {
   ++_pos;
   _end_location = tok.location.span.upper();
   return tok;
-}
-
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::advance_to(support::Location end) noexcept {
-  _end_location = end;
 }
 
 template <typename Lexer, BufferToken Token>

@@ -17,9 +17,11 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_header.hpp"
 #include "core/ds/alloc/object_arena.hpp"
+#include "core/langs/expr/ir.hpp"
 
 namespace pepp::tc::ldscript {
 
@@ -40,6 +42,12 @@ enum class Punct : u16 {
   PipeEq,
   ShlEq,
   ShrEq,
+};
+
+// A token kind specific to linker scripts.
+enum class Category : u8 {
+  // A token standing in for expression text read by the expression parser.
+  ExpressionPlaceholder = static_cast<u8>(lex::TokenCategory::FirstUser),
 };
 
 enum class CommentKind : u16 {
@@ -74,7 +82,13 @@ public:
   using lex::LexerBase::LexerBase;
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
-  // Frees every token returned so far. The cursor calls this once it holds none of them.
+  // Resume lexing where a sub-parser stopped, and return a placeholder for the text it consumed, valid until
+  // release_tokens() frees it. The placeholder stores the expression the sub-parser read.
+  Token *resume_after(support::SeekableData after, support::Location start, expr::Tree tree);
+  // Returns the expression stored for a placeholder from resume_after().
+  const expr::Tree &expression(const Token &placeholder) const;
+  // Frees every token returned so far, and the expressions stored for them. The cursor calls this once it holds none
+  // of them.
   void release_tokens() noexcept;
 
 private:
@@ -85,6 +99,8 @@ private:
   Token make_punct(Punct kind, support::Location start, std::string_view text) const noexcept;
 
   bts::ObjectArena _arena;
+  // Indexed by Token::value of an ExpressionPlaceholder.
+  std::vector<expr::Tree> _expressions;
 };
 
 } // namespace pepp::tc::ldscript

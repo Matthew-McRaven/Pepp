@@ -14,6 +14,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/ldscript/parser.hpp"
+#include <cassert>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -26,6 +27,7 @@
 #include "core/langs/ldscript/expression.hpp"
 #include "core/langs/ldscript/lexer.hpp"
 #include "core/langs/ldscript/parser_error.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace {
 using namespace pepp::tc::ldscript;
@@ -395,18 +397,36 @@ Token Parser::parenthesized_name() {
   return *ret;
 }
 
+namespace {
+
+// Returns where the first character that is not whitespace begins.
+pepp::tc::support::Location first_character(pepp::tc::support::SeekableData text) {
+  while (text.input_remains() && bits::is_ascii_space(text.peek())) {
+    const bool newline = text.peek() == '\n';
+    text.skip(1);
+    if (newline) text.newline();
+  }
+  return text.location();
+}
+
+} // namespace
+
 std::optional<expr::Tree> Parser::expression() {
   const expr::NameLocationCounter dot = [] { return std::string("."); };
+  // Replay the placeholder from an earlier parse, since a rollback rewinds the buffer but not the lexer.
+  if (const auto ahead = _cursor.lookahead();
+      !ahead.empty() && ahead.front()->is_category(Category::ExpressionPlaceholder))
+    return _lexer.expression(_cursor.advance());
+  assert(_cursor.lookahead().empty() && "the expression parser reads text past any lookahead");
   _lexer.skip_comments();
+  const auto start = first_character(_lexer.cursor());
   auto result = expr::parse(_lexer.cursor(), _options, dot);
   if (const auto *error = std::get_if<expr::Error>(&result))
     throw ParserError(UnaryError::Expression_Invalid, error->message(), error->location);
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return std::nullopt;
-  _lexer.resume_at(parsed->after);
-  // Skip over the bytes consumed by the sub-parser.
-  _cursor.advance_to(parsed->after.location());
-  return std::move(parsed->tree);
+  _cursor.push(_lexer.resume_after(parsed->after, start, std::move(parsed->tree)));
+  return _lexer.expression(_cursor.advance());
 }
 
 std::optional<Token> Parser::name() {

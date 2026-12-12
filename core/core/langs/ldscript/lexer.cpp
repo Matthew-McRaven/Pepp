@@ -14,6 +14,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/ldscript/lexer.hpp"
+#include <utility>
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -101,6 +102,7 @@ std::string token_repr(const Token &tok) {
   case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
   case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
   case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
+  case lex::category_of(Category::ExpressionPlaceholder): return fmt::format("ExpressionPlaceholder({})", tok.text);
   case TokenCategory::Comment:
     return tok.comment_kind() == CommentKind::Line ? fmt::format("InlineComment({})", tok.text)
                                                    : fmt::format("BlockComment({})", tok.text);
@@ -135,7 +137,20 @@ Token Lexer::make_punct(Punct kind, support::Location start, std::string_view te
 
 Token *Lexer::next_token() { return _arena.make<Token>(read_token()); }
 
-void Lexer::release_tokens() noexcept { _arena.reset(); }
+Token *Lexer::resume_after(support::SeekableData after, support::Location start, expr::Tree tree) {
+  resume_at(std::move(after));
+  auto tok = make_token(lex::category_of(Category::ExpressionPlaceholder), start, view(since(start)));
+  tok.value = _expressions.size();
+  _expressions.push_back(std::move(tree));
+  return _arena.make<Token>(tok);
+}
+
+const expr::Tree &Lexer::expression(const Token &placeholder) const { return _expressions[placeholder.value]; }
+
+void Lexer::release_tokens() noexcept {
+  _arena.reset();
+  _expressions.clear();
+}
 
 Token Lexer::read_token() {
   using lex::TokenCategory;
