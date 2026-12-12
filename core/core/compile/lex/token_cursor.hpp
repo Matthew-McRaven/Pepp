@@ -30,6 +30,7 @@ template <typename Token>
 concept CursorToken = std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>;
 
 // A token stream with lookahead. Releasing every checkpoint frees the buffered tokens and arena memory.
+// A token stays valid until the buffer empties and a later peek() or push() resets the arena.
 template <typename Lexer, CursorToken Token>
 class TokenCursor {
 public:
@@ -60,31 +61,37 @@ public:
     support::Location _loc;
   };
 
-  explicit TokenCursor(Lexer &lexer, bts::ObjectArena *arena = nullptr);
+  explicit TokenCursor(Lexer &lexer);
 
   const Token &peek();
-  Token advance();
+  // Consume and return the next token. The reference is valid until a peek() or push() follows an emptied buffer.
+  const Token &advance();
   // Move the end location after a sub-parser (e.g., expr::parse) reads input directly.
   void advance_to(support::Location end) noexcept;
   // Returns the location just past the last token read.
   support::Location end_location() const noexcept;
-  std::span<const Token> matched_after(TokenIndex index) const noexcept;
+  std::span<Token *const> matched_after(TokenIndex index) const noexcept;
   // Tokens consumed since the cursor last reclaimed them.
-  std::span<const Token> matched() const noexcept;
+  std::span<Token *const> matched() const noexcept;
   // Tokens peeked but not yet consumed.
-  std::span<const Token> lookahead() const noexcept;
+  std::span<Token *const> lookahead() const noexcept;
   // Append a token after any lookahead (e.g., one standing in for text that a sub-parser read from the lexer).
   void push(const Token &tok);
   std::size_t buffered_count() const noexcept;
 
 private:
   void reclaim();
+  // Returns the next token, copied into the arena if the lexer returns it by value.
+  Token *pull_token();
+  // Reset the arena if reclaim() emptied the buffer.
+  void release_stale_arena();
 
   Lexer &_lexer;
-  bts::ObjectArena *_arena = nullptr;
-  // TODO: Tokens are copied by value because only the C front end links them. A next link in TokenHeader would let
-  // this buffer be an arena list, which also removes the copy in next_token().
-  std::vector<Token> _tokens;
+  // Storage for tokens that the lexer returns by value and for pushed tokens.
+  bts::ObjectArena _arena;
+  // Defers the arena reset to the next peek() or push(), so that advance() can return a reference.
+  bool _arena_stale = false;
+  std::vector<Token *> _tokens;
   std::size_t _pos = 0;
   std::size_t _checkpoints = 0;
   support::Location _end_location;
@@ -126,17 +133,32 @@ typename TokenCursor<Lexer, Token>::TokenIndex TokenCursor<Lexer, Token>::Checkp
 }
 
 template <typename Lexer, CursorToken Token>
-TokenCursor<Lexer, Token>::TokenCursor(Lexer &lexer, bts::ObjectArena *arena) : _lexer(lexer), _arena(arena) {}
+TokenCursor<Lexer, Token>::TokenCursor(Lexer &lexer) : _lexer(lexer) {}
 
 template <typename Lexer, CursorToken Token>
-const Token &TokenCursor<Lexer, Token>::peek() {
-  if (_pos == _tokens.size()) _tokens.push_back(_lexer.next_token());
-  return _tokens[_pos];
+Token *TokenCursor<Lexer, Token>::pull_token() {
+  if constexpr (std::is_pointer_v<decltype(_lexer.next_token())>) return _lexer.next_token();
+  else return _arena.template make<Token>(_lexer.next_token());
 }
 
 template <typename Lexer, CursorToken Token>
-Token TokenCursor<Lexer, Token>::advance() {
-  Token tok = peek();
+void TokenCursor<Lexer, Token>::release_stale_arena() {
+  if (_arena_stale && _tokens.empty()) {
+    _arena.reset();
+    _arena_stale = false;
+  }
+}
+
+template <typename Lexer, CursorToken Token>
+const Token &TokenCursor<Lexer, Token>::peek() {
+  release_stale_arena();
+  if (_pos == _tokens.size()) _tokens.push_back(pull_token());
+  return *_tokens[_pos];
+}
+
+template <typename Lexer, CursorToken Token>
+const Token &TokenCursor<Lexer, Token>::advance() {
+  const Token &tok = peek();
   ++_pos;
   _end_location = tok.location.span.upper();
   if (_checkpoints == 0) reclaim();
@@ -154,24 +176,27 @@ support::Location TokenCursor<Lexer, Token>::end_location() const noexcept {
 }
 
 template <typename Lexer, CursorToken Token>
-std::span<const Token> TokenCursor<Lexer, Token>::matched_after(TokenIndex index) const noexcept {
+std::span<Token *const> TokenCursor<Lexer, Token>::matched_after(TokenIndex index) const noexcept {
   if (index.value >= _pos) return {};
-  return std::span<const Token>(_tokens).subspan(index.value, _pos - index.value);
+  return std::span<Token *const>(_tokens).subspan(index.value, _pos - index.value);
 }
 
 template <typename Lexer, CursorToken Token>
-std::span<const Token> TokenCursor<Lexer, Token>::matched() const noexcept {
-  return std::span<const Token>(_tokens).first(_pos);
+std::span<Token *const> TokenCursor<Lexer, Token>::matched() const noexcept {
+  return std::span<Token *const>(_tokens).first(_pos);
 }
 
 template <typename Lexer, CursorToken Token>
-std::span<const Token> TokenCursor<Lexer, Token>::lookahead() const noexcept {
-  return std::span<const Token>(_tokens).subspan(_pos);
+std::span<Token *const> TokenCursor<Lexer, Token>::lookahead() const noexcept {
+  return std::span<Token *const>(_tokens).subspan(_pos);
 }
 
 template <typename Lexer, CursorToken Token>
 void TokenCursor<Lexer, Token>::push(const Token &tok) {
-  _tokens.push_back(tok);
+  // Copy first, since the argument may point into the arena that release_stale_arena() resets.
+  const Token value = tok;
+  release_stale_arena();
+  _tokens.push_back(_arena.template make<Token>(value));
 }
 
 template <typename Lexer, CursorToken Token>
@@ -185,7 +210,7 @@ void TokenCursor<Lexer, Token>::reclaim() {
   if (_pos == _tokens.size()) {
     _tokens.clear();
     _pos = 0;
-    if (_arena) _arena->reset();
+    _arena_stale = true;
   } else {
     // Shift the unconsumed lookahead to the front. Skip the arena reset, since those tokens may reference it.
     _tokens.erase(_tokens.begin(), _tokens.begin() + static_cast<std::ptrdiff_t>(_pos));

@@ -170,7 +170,7 @@ bool input_remains(const AsmbCursor &cursor, const AsmbLexer &lexer) {
 support::LocationInterval matched_interval(const AsmbCursor &cursor) {
   const auto tokens = cursor.matched();
   if (tokens.empty()) return {};
-  return {tokens.front().location.span.lower(), tokens.back().location.span.upper()};
+  return {tokens.front()->location.span.lower(), tokens.back()->location.span.upper()};
 }
 
 } // namespace pepp::tc::lex

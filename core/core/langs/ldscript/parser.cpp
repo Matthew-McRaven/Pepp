@@ -239,8 +239,10 @@ std::optional<pepp::tc::ldscript::Script::Command> Parser::command() {
   };
   const Token &keyword = _cursor.peek();
   if (keyword.category == TokenCategory::Ident) {
-    if (const auto rule = rules.find(keyword.text); rule != rules.end())
-      return (this->*rule->second)(_cursor.advance());
+    if (const auto rule = rules.find(keyword.text); rule != rules.end()) {
+      const Token command_keyword = _cursor.advance();
+      return (this->*rule->second)(command_keyword);
+    }
   }
   if (auto assigned = assignment()) return std::move(*assigned);
   return std::nullopt;
@@ -434,7 +436,7 @@ void Parser::synchronize(Cursor::TokenIndex start) {
   };
   int depth = 0;
   // Figure out what how much depth has changed since parsing this command started.
-  for (const Token &tok : _cursor.matched_after(start)) depth += nesting(tok);
+  for (const Token *tok : _cursor.matched_after(start)) depth += nesting(*tok);
   // ... then consume tokens until we reach our initial depth.
   while (_cursor.peek().category != TokenCategory::Eof) {
     const Token tok = _cursor.advance();

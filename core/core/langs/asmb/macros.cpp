@@ -30,9 +30,9 @@
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-std::vector<std::string> pepp::tc::parser::split_arguments(std::span<const lex::AsmbToken> tokens,
+std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbToken *const> tokens,
                                                            const lex::AsmbLexer &lexer) {
-  const auto is_comma = [](const lex::AsmbToken &token) { return token.is_punct(lex::AsmbPunct::Comma); };
+  const auto is_comma = [](const lex::AsmbToken *token) { return token->is_punct(lex::AsmbPunct::Comma); };
   std::vector<std::string> ret;
   if (tokens.empty()) return ret;
   // Each argument is the text from its first token to its last excluding the ,. An empty argument has no tokens.
@@ -40,7 +40,7 @@ std::vector<std::string> pepp::tc::parser::split_arguments(std::span<const lex::
   while (true) {
     const auto tail = std::find_if(head, tokens.end(), is_comma);
     if (head == tail) ret.emplace_back();
-    else ret.emplace_back(lexer.view({head->location.span.lower(), (tail - 1)->location.span.upper()}));
+    else ret.emplace_back(lexer.view({(*head)->location.span.lower(), (*(tail - 1))->location.span.upper()}));
     if (tail == tokens.end()) break;
     head = tail + 1;
   }

@@ -96,7 +96,7 @@ pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexe
   // The expression parser reads the lexer's text, which is past any lookahead. This is a bug in the caller, but is
   // reported as an error in the source rather than ending the program.
   if (const auto lookahead = cursor.lookahead(); !lookahead.empty())
-    return std::unexpected(expr::Error{lookahead.front().location.span, expr::NullaryError::Syntax_BufferedToken});
+    return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
 
   auto result = expr::parse(lexer.cursor(), options, location_counter, constant_of);
   if (const auto *error = std::get_if<expr::Error>(&result)) return std::unexpected(*error);

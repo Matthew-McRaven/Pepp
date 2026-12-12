@@ -18,16 +18,13 @@
 #include "core/compile/lex/token_cursor.hpp"
 #include <catch/catch.hpp>
 #include <vector>
-#include "core/ds/alloc/object_arena.hpp"
 
 namespace {
-using pepp::bts::ObjectArena;
 using pepp::tc::lex::TokenCategory;
 using pepp::tc::lex::TokenCursor;
 using pepp::tc::lex::TokenHeader;
 
 struct StubLexer {
-  ObjectArena &arena;
   std::vector<u64> values;
   std::size_t index = 0;
 
@@ -37,27 +34,37 @@ struct StubLexer {
       tok.category = TokenCategory::Eof;
       return tok;
     }
-    // Allocate in the arena to verify TokenCursor resets it once consumed tokens are reclaimed.
-    (void)arena.allocate(128);
     tok.category = TokenCategory::Int;
     tok.value = values[index++];
     return tok;
   }
 };
+
+// A lexer that returns pointers to tokens it owns.
+struct PointerLexer {
+  std::vector<TokenHeader> storage;
+  std::size_t index = 0;
+
+  TokenHeader *next_token() { return &storage[index++]; }
+};
 } // namespace
 
 TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  ObjectArena arena(64);
-  StubLexer lexer{arena, {10, 20, 30, 40}};
-  TokenCursor<StubLexer, TokenHeader> cursor(lexer, &arena);
+  StubLexer lexer{{10, 20, 30, 40}};
+  TokenCursor<StubLexer, TokenHeader> cursor(lexer);
 
-  SECTION("reclaims tokens and resets arena when no checkpoint is active") {
+  SECTION("reclaims tokens when no checkpoint is active") {
     CHECK(cursor.advance().value == 10);
     CHECK(cursor.buffered_count() == 0);
-    const auto base_cap = arena.capacity();
     CHECK(cursor.advance().value == 20);
     CHECK(cursor.buffered_count() == 0);
-    CHECK(arena.capacity() == base_cap);
+  }
+
+  SECTION("a lexer returning pointers keeps its tokens in place") {
+    PointerLexer pointers{std::vector<TokenHeader>(2)};
+    TokenCursor<PointerLexer, TokenHeader> pointer_cursor(pointers);
+    CHECK(&pointer_cursor.peek() == &pointers.storage[0]);
+    CHECK(&pointer_cursor.advance() == &pointers.storage[0]);
   }
 
   SECTION("rolls back inside a checkpoint and reclaims when the last checkpoint exits") {
