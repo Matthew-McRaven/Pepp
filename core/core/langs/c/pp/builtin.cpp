@@ -38,9 +38,10 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
+#include <algorithm>
 #include <utility>
+#include "core/langs/c/pp/error.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -64,7 +65,7 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   case Builtin::HasInclude: return has_include(collect_operand(tok), false);
   case Builtin::HasIncludeNext: return has_include(collect_operand(tok), true);
   case Builtin::HasFeature: {
-    tok = collect_operand(tok);
+    collect_operand(tok);
     // No attribute or built-in function is supported yet, so __has_attribute, __has_c_attribute, and __has_builtin
     // report 0 for any operand.
     return make_synthetic_int(_ctx.short_arena(), tok, 0);
@@ -74,55 +75,52 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   std::unreachable();
 }
 
-Token *Preprocessor::collect_operand(Token *tok) {
-  TokenList list;
-  list.push_back(clone_token(_ctx.short_arena(), tok));
+Token *Preprocessor::has_include(std::span<const Token> call, bool is_next) {
+  const Token &tok = call[0];
+  if (!token_at(call, 1).is_punct(Punct::LParen)) {
+    report_error(_ctx, {tok.location, PPUnaryError::ExpectedLParenAfter, tok.text});
+    return make_synthetic_int(_ctx.short_arena(), &tok, 0);
+  }
+  std::size_t i = 2;
+  HeaderName header;
+  const Token &first = token_at(call, i);
+  if (first.category == TokenCategory::String || first.is_punct(Punct::LAngle) ||
+      (first.category == TokenCategory::Invalid && first.text.starts_with('"'))) {
+    header = read_include_header(call.subspan(std::min(i, call.size())));
+    i += header.length;
+  } else {
+    // Expand a computed operand up to its closing parenthesis.
+    const std::size_t start = i;
+    for (int depth = 0; i < call.size() && (depth > 0 || !call[i].is_punct(Punct::RParen)); ++i) {
+      if (call[i].is_punct(Punct::LParen)) ++depth;
+      else if (call[i].is_punct(Punct::RParen)) --depth;
+    }
+    header = read_include_header(expand_tokens(_ctx.short_arena().copy_array(call.subspan(start, i - start))));
+  }
+  if (!token_at(call, i).is_punct(Punct::RParen))
+    report_error(_ctx, {tok.location, PPUnaryError::ExpectedRParenAfterOperand, tok.text});
+  const Token *site = tok.origin ? tok.origin : &tok;
+  const bool found = header.path && resolve_header(*header.path, header.is_angled, site->location.file, is_next);
+  return make_synthetic_int(_ctx.short_arena(), &tok, found ? 1 : 0);
+}
+
+std::vector<Token> Preprocessor::collect_operand(Token *tok) {
+  std::vector<Token> list{*tok};
   if (peek()->is_punct(Punct::LParen)) {
     int depth = 0;
     do {
-      Token *t = pull();
+      const Pulled pulled = pull();
+      Token *t = pulled.tok;
       if (t->is_eof()) {
-        unpull(t);
+        unpull(pulled);
         break;
       }
-      list.push_back(t);
+      list.push_back(*t);
       if (t->is_punct(Punct::LParen)) ++depth;
       else if (t->is_punct(Punct::RParen)) --depth;
     } while (depth > 0);
   }
-  return list.end_with(new_eof(_ctx.short_arena(), tok));
-}
-
-Token *Preprocessor::has_include(Token *tok, bool is_next) {
-  Token *t = tok->next;
-  if (!t->is_punct(Punct::LParen)) {
-    report_error(_ctx, {tok->location, PPUnaryError::ExpectedLParenAfter, tok->text});
-    return make_synthetic_int(_ctx.short_arena(), tok, 0);
-  }
-  t = t->next;
-  HeaderName header;
-  if (t->category == TokenCategory::String || t->is_punct(Punct::LAngle) ||
-      (t->category == TokenCategory::Invalid && t->text.starts_with('"'))) {
-    header = read_include_header(t);
-    t = header.next;
-  } else {
-    // Expand a computed operand up to its closing parenthesis.
-    TokenList operand;
-    for (int depth = 0; !t->is_eof() && (depth > 0 || !t->is_punct(Punct::RParen)); t = t->next) {
-      if (t->is_punct(Punct::LParen)) ++depth;
-      else if (t->is_punct(Punct::RParen)) --depth;
-      operand.push_back(clone_token(_ctx.short_arena(), t));
-    }
-    header = read_include_header(expand_tokens(operand.end_with(new_eof(_ctx.short_arena(), t))));
-  }
-  if (t->is_punct(Punct::RParen)) {
-    t = t->next;
-  } else {
-    report_error(_ctx, {tok->location, PPUnaryError::ExpectedRParenAfterOperand, tok->text});
-  }
-  const Token *site = tok->origin ? tok->origin : tok;
-  const bool found = header.path && resolve_header(*header.path, header.is_angled, site->location.file, is_next);
-  return make_synthetic_int(_ctx.short_arena(), tok, found ? 1 : 0);
+  return list;
 }
 
 } // namespace pepp::tc::c

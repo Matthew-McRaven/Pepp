@@ -44,37 +44,19 @@
 #include <string_view>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
-#include "core/langs/c/lex/token_list.hpp"
 
 namespace pepp::tc::c {
 
 // Copies text into the arena, so the copy lives as long as the arena.
 std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text);
 
-// Copies one token into an arena and clears its next link.
-Token *clone_token(bts::ObjectArena &arena, const Token *tok);
-// Copies tokens until a given stopping token or Eof, whichever comes first. The copy ends with a new Eof.
-Token *clone_list(bts::ObjectArena &arena, const Token *tok, const Token *end = nullptr);
-// Returns an Eof token located where a given token is, or at no location if that token is null.
-Token *new_eof(bts::ObjectArena &arena, const Token *origin);
+// Returns the shared Eof token that readers report past the end of a token array.
+const Token &eof_token();
+// Returns the token at an index, or Eof past the end of the tokens.
+const Token &token_at(std::span<const Token> tokens, std::size_t i);
 // Returns an integer token located where a given token is.
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 value);
 // Returns a string literal token for text, located where a given token is.
 Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::string_view text);
-
-// Copies tokens into an arena as an Eof-terminated list.
-// TODO: Delete once the preprocessor stops consuming token lists.
-Token *to_list(bts::ObjectArena &arena, std::span<const Token> tokens);
-
-// Returns the first token starting a line, or Eof.
-Token *skip_line(Token *tok);
-
-// A copied line, and the token where scanning resumes.
-struct CopiedLine {
-  Token *tokens;
-  Token *next;
-};
-// Copies the rest of a line into an Eof-terminated list.
-CopiedLine copy_line(bts::ObjectArena &arena, Token *tok);
 
 } // namespace pepp::tc::c

@@ -49,12 +49,17 @@ namespace {
 
 using lex::TokenCategory;
 
+// Returns the location of a token, or the given location past the end of the line.
+support::SourceLocation location_at(std::span<const Token> line, std::size_t i, support::SourceLocation end) {
+  return i < line.size() ? line[i].location : end;
+}
+
 // Report an error and return false if a macro's replacement list is malformed.
 bool check_macro_body(CompileContext &ctx, const Macro &macro) {
-  const Token *last = nullptr;
-  for (const Token *t = macro.body; t && !t->is_eof(); t = t->next) {
+  for (std::size_t i = 0; i < macro.body.size(); ++i) {
+    const Token *t = &macro.body[i];
     if (!macro.is_objlike && t->is_punct(Punct::Hash)) {
-      const Token *operand = t->next;
+      const Token *operand = i + 1 < macro.body.size() ? &macro.body[i + 1] : nullptr;
       const bool is_param =
           operand && operand->category == TokenCategory::Ident &&
           (std::ranges::find(macro.params, operand->text) != macro.params.end() ||
@@ -64,11 +69,10 @@ bool check_macro_body(CompileContext &ctx, const Macro &macro) {
         return false;
       }
     }
-    last = t;
   }
-  if (last && (macro.body->is_punct(Punct::Hash2) || last->is_punct(Punct::Hash2))) {
-    const Token *at = macro.body->is_punct(Punct::Hash2) ? macro.body : last;
-    report_error(ctx, {at->location, PPNullaryError::PasteAtEdge});
+  if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
+    const Token &at = macro.body.front().is_punct(Punct::Hash2) ? macro.body.front() : macro.body.back();
+    report_error(ctx, {at.location, PPNullaryError::PasteAtEdge});
     return false;
   }
   return true;
@@ -89,59 +93,57 @@ void MacroTable::remove(std::string_view name) {
   if (const auto it = _macros.find(name); it != _macros.end()) _macros.erase(it);
 }
 
-Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok) {
-  if (!tok || tok->category != TokenCategory::Ident || tok->at_bol()) {
-    report_error(ctx, {tok ? tok->location : support::SourceLocation{}, PPNullaryError::ExpectedMacroName});
-    return skip_line(tok);
+void read_macro_definition(CompileContext &ctx, MacroTable &macros, std::span<const Token> line,
+                           support::SourceLocation end) {
+  if (token_at(line, 0).category != TokenCategory::Ident) {
+    report_error(ctx, {location_at(line, 0, end), PPNullaryError::ExpectedMacroName});
+    return;
   }
 
   Macro m;
-  std::string name(tok->text);
-  tok = tok->next;
+  std::string name(line[0].text);
+  std::size_t i = 1;
 
   // Function-like macros require '(' immediately following the name with no intervening whitespace.
-  if (tok && !tok->at_bol() && !tok->has_space() && tok->is_punct(Punct::LParen)) {
+  if (const Token &paren = token_at(line, i); !paren.has_space() && paren.is_punct(Punct::LParen)) {
     m.is_objlike = false;
-    tok = tok->next;
-    while (tok && !tok->is_eof() && !tok->at_bol() && !tok->is_punct(Punct::RParen)) {
+    ++i;
+    while (i < line.size() && !line[i].is_punct(Punct::RParen)) {
       if (!m.params.empty()) {
-        if (!tok->is_punct(Punct::Comma)) {
-          report_error(ctx, {tok->location, PPNullaryError::ExpectedParameterComma});
+        if (!line[i].is_punct(Punct::Comma)) {
+          report_error(ctx, {line[i].location, PPNullaryError::ExpectedParameterComma});
           break;
         }
-        tok = tok->next;
+        ++i;
       }
-      if (tok && tok->is_punct(Punct::Dot3)) {
+      if (token_at(line, i).is_punct(Punct::Dot3)) {
         m.va_args_name = "__VA_ARGS__";
-        tok = tok->next;
+        ++i;
         break;
       }
-      if (!tok || tok->category != TokenCategory::Ident) {
-        report_error(ctx, {tok ? tok->location : support::SourceLocation{}, PPNullaryError::ExpectedParameterName});
+      if (token_at(line, i).category != TokenCategory::Ident) {
+        report_error(ctx, {location_at(line, i, end), PPNullaryError::ExpectedParameterName});
         break;
       }
-      std::string param(tok->text);
+      std::string param(line[i].text);
       if (std::ranges::find(m.params, param) != m.params.end()) {
-        report_error(ctx, {tok->location, PPUnaryError::DuplicateParameter, param});
-        return skip_line(tok);
+        report_error(ctx, {line[i].location, PPUnaryError::DuplicateParameter, param});
+        return;
       }
-      tok = tok->next;
-      if (tok && tok->is_punct(Punct::Dot3)) {
+      ++i;
+      if (token_at(line, i).is_punct(Punct::Dot3)) {
         m.va_args_name = std::move(param);
-        tok = tok->next;
+        ++i;
         break;
       }
       m.params.push_back(std::move(param));
     }
-    if (tok && tok->is_punct(Punct::RParen)) tok = tok->next;
-    else
-      report_error(ctx, {tok ? tok->location : support::SourceLocation{}, PPNullaryError::UnterminatedParameterList});
+    if (token_at(line, i).is_punct(Punct::RParen)) ++i;
+    else report_error(ctx, {location_at(line, i, end), PPNullaryError::UnterminatedParameterList});
   }
 
-  const auto [body, next] = copy_line(ctx.long_arena(), tok);
-  m.body = body;
+  m.body = ctx.long_arena().copy_array(line.subspan(std::min(i, line.size())));
   if (check_macro_body(ctx, m)) macros.add(std::move(name), std::move(m));
-  return next;
 }
 
 } // namespace pepp::tc::c

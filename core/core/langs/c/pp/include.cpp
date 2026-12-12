@@ -39,6 +39,7 @@
  */
 
 #include "core/langs/c/pp/preprocessor.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <utility>
@@ -62,29 +63,30 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
   return id;
 }
 
-Preprocessor::HeaderName Preprocessor::read_include_header(Token *tok) {
-  if (!tok || tok->is_eof() || tok->at_bol()) return {.next = tok};
+Preprocessor::HeaderName Preprocessor::read_include_header(std::span<const Token> tokens) {
+  if (tokens.empty() || tokens[0].at_bol()) return {};
+  const Token &tok = tokens[0];
   // A quoted header name is not a string literal, so a backslash in it does not start an escape sequence. The lexer
   // marks the token invalid if a backslash looks like a malformed escape (e.g., "dir\x.h").
-  const bool quoted = (tok->category == TokenCategory::String && tok->encoding() == LiteralEncoding::None) ||
-                      tok->category == TokenCategory::Invalid;
-  if (quoted && tok->text.size() >= 2 && tok->text.starts_with('"') && tok->text.ends_with('"'))
-    return {std::string(tok->text.substr(1, tok->text.size() - 2)), false, tok->next};
-  if (tok->is_punct(Punct::LAngle)) {
+  const bool quoted = (tok.category == TokenCategory::String && tok.encoding() == LiteralEncoding::None) ||
+                      tok.category == TokenCategory::Invalid;
+  if (quoted && tok.text.size() >= 2 && tok.text.starts_with('"') && tok.text.ends_with('"'))
+    return {std::string(tok.text.substr(1, tok.text.size() - 2)), false, 1};
+  if (tok.is_punct(Punct::LAngle)) {
     std::string path;
-    tok = tok->next;
-    while (tok && !tok->is_eof() && !tok->at_bol() && !tok->is_punct(Punct::RAngle)) {
-      if (!path.empty() && tok->has_space()) path.push_back(' ');
-      path.append(tok->text);
-      tok = tok->next;
+    std::size_t i = 1;
+    for (; i < tokens.size() && !tokens[i].at_bol() && !tokens[i].is_punct(Punct::RAngle); ++i) {
+      if (!path.empty() && tokens[i].has_space()) path.push_back(' ');
+      path.append(tokens[i].text);
     }
-    if (!tok || !tok->is_punct(Punct::RAngle)) return {.next = skip_line(tok)};
-    return {std::move(path), true, tok->next};
+    if (i >= tokens.size() || !tokens[i].is_punct(Punct::RAngle)) return {.length = i};
+    return {std::move(path), true, i + 1};
   }
   // Computed #include: macro-expand the line and retry.
-  const auto [line, next] = copy_line(_ctx.short_arena(), tok);
-  HeaderName header = read_include_header(expand_tokens(line));
-  header.next = next;
+  const auto line_end = std::ranges::find_if(tokens, [](const Token &t) { return t.at_bol(); });
+  const std::size_t length = static_cast<std::size_t>(line_end - tokens.begin());
+  HeaderName header = read_include_header(expand_tokens(_ctx.short_arena().copy_array(tokens.first(length))));
+  header.length = length;
   return header;
 }
 

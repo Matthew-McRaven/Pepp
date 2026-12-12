@@ -199,7 +199,6 @@ enum class CTokenFlag : u8 {
 
 // A C token extending TokenHeader with macro and #line metadata.
 struct Token : lex::TokenHeader {
-  Token *next = nullptr;
   // Original token before macro expansion, or nullptr for unexpanded tokens.
   Token *origin = nullptr;
   // 1-based logical line number (updated by #line directives).

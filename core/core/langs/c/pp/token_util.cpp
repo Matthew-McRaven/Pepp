@@ -53,17 +53,18 @@ std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
   return {mem, text.size()};
 }
 
-Token *clone_token(bts::ObjectArena &arena, const Token *tok) {
-  auto *copy = arena.make<Token>(*tok);
-  copy->next = nullptr;
-  return copy;
+const Token &eof_token() {
+  static const Token eof = [] {
+    Token tok;
+    tok.category = TokenCategory::Eof;
+    tok.set_flag(lex::TokenFlag::AtBol);
+    return tok;
+  }();
+  return eof;
 }
 
-Token *clone_list(bts::ObjectArena &arena, const Token *tok, const Token *end) {
-  TokenList out;
-  for (const Token *t = tok; t && t != end && !t->is_eof(); t = t->next)
-    out.push_back(clone_token(arena, t));
-  return out.end_with(new_eof(arena, tok));
+const Token &token_at(std::span<const Token> tokens, std::size_t i) {
+  return i < tokens.size() ? tokens[i] : eof_token();
 }
 
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 value) {
@@ -92,38 +93,6 @@ Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::
   tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
   tok->origin = const_cast<Token *>(origin);
   return tok;
-}
-
-Token *new_eof(bts::ObjectArena &arena, const Token *origin) {
-  auto *eof = arena.make<Token>();
-  eof->category = TokenCategory::Eof;
-  eof->set_flag(lex::TokenFlag::AtBol);
-  if (origin) {
-    eof->location = origin->location;
-    eof->display_line = origin->display_line;
-    eof->display_file = origin->display_file;
-  }
-  return eof;
-}
-
-Token *to_list(bts::ObjectArena &arena, std::span<const Token> tokens) {
-  TokenList out;
-  for (const Token &tok : tokens) out.push_back(clone_token(arena, &tok));
-  return out.end_with(new_eof(arena, tokens.empty() ? nullptr : &tokens.front()));
-}
-
-Token *skip_line(Token *tok) {
-  while (tok && !tok->is_eof() && !tok->at_bol()) tok = tok->next;
-  return tok;
-}
-
-CopiedLine copy_line(bts::ObjectArena &arena, Token *tok) {
-  TokenList out;
-  while (tok && !tok->is_eof() && !tok->at_bol()) {
-    out.push_back(clone_token(arena, tok));
-    tok = tok->next;
-  }
-  return {out.end_with(new_eof(arena, tok)), tok};
 }
 
 } // namespace pepp::tc::c

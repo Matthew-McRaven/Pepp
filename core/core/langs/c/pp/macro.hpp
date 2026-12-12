@@ -41,6 +41,8 @@
 #pragma once
 
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -70,7 +72,8 @@ struct Macro {
   // Empty for a non-variadic macro.
   std::string va_args_name;
   std::vector<std::string> params;
-  Token *body = nullptr;
+  // Allocated in the long arena. Has no end-of-file token.
+  std::span<const Token> body;
   Builtin builtin = Builtin::None;
   // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
   // unexpanded.
@@ -81,9 +84,9 @@ struct Macro {
 
 struct MacroArg {
   std::string name;
-  Token *tokens = nullptr;
-  // Null until first use.
-  Token *expanded = nullptr;
+  std::span<Token> tokens;
+  // Unset until first use.
+  std::optional<std::span<Token>> expanded;
   bool is_va_args = false;
 };
 
@@ -101,7 +104,8 @@ private:
   std::unordered_map<std::string, std::shared_ptr<Macro>, bts::cs_hash, bts::cs_eq> _macros;
 };
 
-// Parses a #define, adds its macro, and returns the first token of the next line.
-Token *read_macro_definition(CompileContext &ctx, MacroTable &macros, Token *tok);
+// Parse the tokens after #define and add the macro. Report a line that ends early at the given location.
+void read_macro_definition(CompileContext &ctx, MacroTable &macros, std::span<const Token> line,
+                           support::SourceLocation end);
 
 } // namespace pepp::tc::c

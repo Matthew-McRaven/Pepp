@@ -41,6 +41,7 @@
 #pragma once
 
 #include <functional>
+#include <span>
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/lexer.hpp"
@@ -52,17 +53,18 @@ namespace pepp::tc::c {
 // The substitution of call arguments into a replacement list.
 class Substitution {
 public:
-  // Expands macros in an Eof-terminated list, as needed to prescan an argument.
-  using Expander = std::function<Token *(Token *)>;
+  // Expands macros in a list of tokens, as needed to prescan an argument.
+  using Expander = std::function<std::span<Token>(std::span<Token>)>;
   Substitution(CompileContext &ctx, Expander expand);
 
-  // Returns the replacement list with arguments substituted. The list is a macro's definition or a __VA_OPT__ operand.
-  Token *run(const Macro &macro, const Token *body, std::vector<MacroArg> &args, const Token *call_site);
+  // Returns the replacement list with arguments substituted. Must be passed a macro's whole replacement list or a
+  // __VA_OPT__ operand.
+  std::vector<Token> run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args);
 
 private:
-  Token *stringize(const Token *hash_tok, const Token *arg);
-  Token *paste_tokens(const Token *lhs, const Token *rhs);
-  Token *expand_arg(MacroArg &arg);
+  Token stringize(const Token &hash_tok, std::span<const Token> arg);
+  Token paste_tokens(const Token &lhs, const Token &rhs);
+  std::span<Token> expand_arg(MacroArg &arg);
 
   CompileContext &_ctx;
   Expander _expand;

@@ -138,7 +138,8 @@ void Preprocessor::define_cli(std::string_view spec) {
 
 void Preprocessor::define(std::string_view name, std::string_view body) {
   Macro m;
-  m.body = to_list(_ctx.long_arena(), lex_text(_ctx, body, _ctx.long_arena()));
+  const auto tokens = lex_text(_ctx, body, _ctx.long_arena());
+  m.body = _ctx.long_arena().copy_array(std::span<const Token>(tokens));
   _macros.add(std::string(name), std::move(m));
 }
 

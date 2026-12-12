@@ -39,12 +39,13 @@
  */
 #pragma once
 
-#include <deque>
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/lexer.hpp"
@@ -85,101 +86,137 @@ public:
   std::expected<void, PPError> open_string(std::string name, std::string contents);
 
 private:
-  // The text of a file, or a list of tokens ending in Eof.
-  struct Source {
-    // Lexes the file. Null for a list.
+  // A file being lexed.
+  struct FileSource {
     std::unique_ptr<Lexer> lexer;
-    // A token given back to the file, which the next pull reads again. Includes the first token after a directive.
-    Token *peeked = nullptr;
-    // The includer's state, restored when an included file ends.
+    // A token given back to the file, which the next read returns again. Holds the first token after a directive.
+    Token *pushback = nullptr;
+    // The includer's state, restored when the file ends.
     LineMap saved_line_map;
     std::optional<std::size_t> saved_search_index;
-    // The next token of a list.
-    Token *cur = nullptr;
+
+    Token *read(bts::ObjectArena &arena);
+  };
+  // Tokens read in order from an array.
+  struct ListSource {
+    std::span<Token> tokens;
+    // Advanced by read().
+    std::size_t index = 0;
+    // The Eof token a barrier reports, allocated on first use.
+    Token *eof = nullptr;
     // The macro locked until the list holding its expansion ends.
     std::shared_ptr<Macro> macro;
     // Set if the list reports its Eof instead of popping, so that an argument expands apart from its context.
     bool barrier = false;
+    // Set if the tokens leave the preprocessor as they are, neither expanded nor starting a directive.
+    bool verbatim = false;
+
+    // Returns the next token, or nullptr once the list is exhausted.
+    Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
+  };
+  // A token read from the top source.
+  struct Pulled {
+    Token *tok;
+    // Set for a token lexed from a file, the only kind that may start a directive.
+    bool from_file;
+    // Set for a token of a held #pragma.
+    bool verbatim = false;
+  };
+  // The arguments of an invocation, and the pragmas read among them.
+  struct CollectedArgs {
+    // The argument tokens, or nothing when the invocation is unterminated.
+    std::optional<std::span<Token>> run;
+    // In the order read.
+    std::vector<ListSource> pragmas;
   };
 
   void init_predefined_macros();
   Token *next();
 
-  // Push the lexer of a file, or a list of tokens ending in Eof.
+  // Push the lexer of a file, or a list of tokens.
   void push_file(support::SourceFileID file, const LineMap &saved_line_map,
                  std::optional<std::size_t> saved_search_index);
-  void push_list(Token *list, std::shared_ptr<Macro> macro = nullptr, bool barrier = false);
+  void push_list(std::span<Token> list, std::shared_ptr<Macro> macro = nullptr, bool barrier = false);
+  // Push a list of tokens that leave the preprocessor as they are.
+  void push_verbatim(std::span<Token> list);
   void pop_source();
+  // Returns the top source, which must be a file.
+  FileSource &top_file();
   // Return to the includer once an included file ends.
   void pop_file();
   void clear_sources();
-  // Returns the next token and sets _from_file. Only a token from a file may start a directive. Pops exhausted
-  // sources, and returns an Eof token at the end of a file or barrier.
-  Token *pull();
+  // Returns the next token. Only a token from a file may start a directive. Pops exhausted sources, and returns an Eof
+  // token at the end of a file or barrier.
+  Pulled pull();
   // Returns the next token without consuming it.
   Token *peek();
-  Token *pull_file(Source &file);
-  // Give the token pull() returned back to the source that supplied it, so that the next pull returns it again. Must
-  // not be called while peek() holds a token.
-  void unpull(Token *tok);
-  // Give a token held by peek() back to its source, before a source is pushed above it.
-  void settle_peeked();
-  // Returns the tokens after a #, up to the end of its line, ending in Eof.
-  Token *read_line(const Token *hash_tok);
+  // Give a token back to its source, so that the next pull returns it again. Must directly follow the call that
+  // returned the token.
+  void unpull(const Pulled &pulled);
+  // Returns the tokens after a #, up to the end of its line.
+  std::span<Token> read_line();
   // Deliver tokens again, ahead of the sources below, after a reader consumed more than it could use.
-  void refeed(TokenList &tokens);
+  void refeed(const std::vector<Token> &tokens);
 
-  // Expand macros in an Eof-terminated list.
-  Token *expand_tokens(Token *list);
+  // Returns the tokens with macros expanded.
+  std::span<Token> expand_tokens(std::span<Token> tokens);
   // Returns true if the token invokes a macro, after pushing its expansion.
   bool try_expand(Token *tok);
-  // Collect the tokens of an invocation's argument list after its parenthesis, or return nullptr if it is unterminated.
-  Token *collect_args(Token *call, Token *lparen);
+  // Collect the tokens of an invocation's argument list after its parenthesis, or leave the run unset if it is
+  // unterminated.
+  CollectedArgs collect_args(Token *call, Token *lparen);
+  // Remove and return the #pragma tokens that a directive pushed above the given source count, if any.
+  std::optional<ListSource> take_pushed_pragma(std::size_t depth_before);
+  // Push pragma tokens held during argument collection, so that they leave ahead of the expansion.
+  void restore_pragmas(std::vector<ListSource> &pragmas);
   // Read the tokens of an unterminated invocation again as plain text.
-  void refeed_unterminated(Token *lparen, TokenList &run);
-  std::vector<MacroArg> read_args(const Macro &macro, Token *call, Token *tokens);
-  void push_expansion(const std::shared_ptr<Macro> &macro, Token *body, Token *call);
+  void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
+  std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<Token> tokens);
+  void push_expansion(const std::shared_ptr<Macro> &macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive spelled by the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
   // Returns the string of a _Pragma operand, collecting its tokens, or nullptr if the operand is malformed.
-  Token *read_pragma_string(TokenList &taken);
+  Token *read_pragma_string(std::vector<Token> &taken);
   // Returns 1 if the macro tested by a defined operator exists, otherwise 0. Reads the operator's operand with pull().
   Token *read_defined(Token *defined_tok);
-  // Returns a copy of a built-in macro's name followed by its parenthesized operand, ending in Eof.
-  Token *collect_operand(Token *tok);
+  // Returns a copy of a built-in macro's name followed by its parenthesized operand.
+  std::vector<Token> collect_operand(Token *tok);
 
   // Run a directive after its #, then skip the untaken groups that follow.
   void run_directive(Token *hash_tok);
-  void run_directive_line(Token *hash_tok, Token *line);
-  void run_include(Token *hash_tok, Token *tok, bool is_next);
-  void run_undef(Token *hash_tok, Token *tok);
-  void run_if(Token *tok);
-  void run_ifdef(Token *hash_tok, Token *tok, bool negated);
-  void run_elif(Token *hash_tok, Token *tok, Directive kind);
+  // Run a directive from the tokens after its #. The first token spells the directive, and an empty line is a null
+  // directive.
+  void run_directive_line(Token *hash_tok, std::span<Token> line);
+  void run_include(Token *hash_tok, std::span<Token> operands, bool is_next);
+  void run_undef(Token *hash_tok, std::span<Token> operands);
+  void run_if(std::span<Token> operands);
+  void run_ifdef(Token *hash_tok, std::span<Token> operands, bool negated);
+  void run_elif(Token *hash_tok, std::span<Token> operands, Directive kind);
   void run_else(Token *hash_tok);
   void run_endif(Token *hash_tok);
-  void run_diagnostic(Token *hash_tok, Token *tok, Severity severity);
-  void run_pragma(Token *hash_tok, Token *tok);
-  void run_line(Token *tok);
+  void run_diagnostic(Token *hash_tok, std::span<Token> operands, Severity severity);
+  void run_pragma(Token *hash_tok, std::span<Token> line);
+  // Apply a #line directive, expanding its operand tokens first.
+  void run_line(Token *hash_tok, std::span<Token> operands);
   // Skip the lines of untaken conditional groups, running the directive that ends each.
   void skip_untaken_groups();
-  bool eval_const_expr(Token *line);
+  bool eval_const_expr(std::span<Token> tokens);
   // Expand macros in an #if expression and replace each defined operator by its value.
-  Token *read_const_expr(Token *tok);
+  std::vector<Token> read_const_expr(std::span<Token> tokens);
 
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(Builtin builtin, Token *tok);
   // Returns a token holding 1 if the header that a collected __has_include call asks for exists, otherwise 0.
-  Token *has_include(Token *tok, bool is_next);
+  Token *has_include(std::span<const Token> call, bool is_next);
 
   struct HeaderName {
     // Empty if the tokens do not form a header name.
     std::optional<std::string> path;
     bool is_angled = false;
-    // The first token after the header name.
-    Token *next = nullptr;
+    // The number of tokens read.
+    std::size_t length = 0;
   };
-  HeaderName read_include_header(Token *tok);
+  HeaderName read_include_header(std::span<const Token> tokens);
   // A header found by resolve_header.
   struct ResolvedHeader {
     std::string path;
@@ -203,17 +240,10 @@ private:
   std::string _base_file;
   support::SourceFileID _main_file;
   // The main file lies at the bottom, and the innermost source lies at the back.
-  std::vector<Source> _sources;
-  // A token read by peek(), and whether it came from a file.
-  Token *_peeked = nullptr;
-  bool _peeked_from_file = false;
-  // Whether the token returned by pull() came from a file.
-  bool _from_file = false;
+  std::vector<std::variant<FileSource, ListSource>> _sources;
   // The number of locked macros, so that tokens are checked against locks only while one is held.
   std::size_t _lock_count = 0;
   bool _reported_unterminated = false;
-  // Output tokens not yet returned by next().
-  std::deque<Token *> _ready;
 };
 
 } // namespace pepp::tc::c

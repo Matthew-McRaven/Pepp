@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <span>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -59,6 +60,16 @@ public:
       _finalizers = node;
       return obj;
     }
+  }
+
+  // Copy trivially copyable items into the arena. The copy is valid until reset().
+  template <typename T> std::span<T> copy_array(std::span<const T> items) {
+    static_assert(std::is_trivially_destructible_v<T> && std::is_trivially_copyable_v<T>,
+                  "ObjectArena copies arrays without running constructors or destructors");
+    if (items.empty()) return {};
+    auto *copy = static_cast<T *>(allocate(items.size_bytes(), alignof(T)));
+    std::uninitialized_copy(items.begin(), items.end(), copy);
+    return {copy, items.size()};
   }
 
 private:

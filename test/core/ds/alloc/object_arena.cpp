@@ -17,7 +17,9 @@
 
 #include "core/ds/alloc/object_arena.hpp"
 #include <catch/catch.hpp>
+#include <span>
 #include <string>
+#include <vector>
 
 #if defined(__SANITIZE_ADDRESS__)
 #define TEST_ARENA_ASAN 1
@@ -92,6 +94,14 @@ TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
     arena.reset();
     CHECK(arena.capacity() < before);
     CHECK(*arena.make<int>(7) == 7);
+  }
+  SECTION("copy_array copies items and tolerates an empty array") {
+    ObjectArena arena;
+    std::vector<int> source{1, 2, 3};
+    const auto copy = arena.copy_array(std::span<const int>(source));
+    source.assign(3, 0);
+    CHECK(std::vector<int>(copy.begin(), copy.end()) == std::vector<int>{1, 2, 3});
+    CHECK(arena.copy_array(std::span<const int>{}).empty());
   }
 #ifdef TEST_ARENA_ASAN
   SECTION("ASan poisons memory released by reset") {

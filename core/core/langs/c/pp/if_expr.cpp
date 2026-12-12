@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <utility>
 #include "core/langs/c/lex/int_literal.hpp"
+#include "core/langs/c/pp/token_util.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "fmt/format.h"
 
@@ -79,8 +80,9 @@ u8 binary_precedence(const Token *tok) noexcept {
 // The evaluator for #if and #elif expressions, computed at the width of intmax_t.
 class ConstExprEval {
 public:
-  ConstExprEval(CompileContext &ctx, const Token *head)
-      : _ctx(ctx), _cur(head), _width(ctx.layout().int_spec(ctx.layout().intmax_type).size) {}
+  ConstExprEval(CompileContext &ctx, std::span<const Token> tokens)
+      : _ctx(ctx), _tokens(tokens), _cur(&token_at(tokens, 0)),
+        _width(ctx.layout().int_spec(ctx.layout().intmax_type).size) {}
 
   i64 evaluate() {
     const PPValue val = parse_conditional();
@@ -103,13 +105,18 @@ private:
 
   bool consume(Punct p) noexcept {
     if (_cur && _cur->is_punct(p)) {
-      _cur = _cur->next;
+      advance();
       return true;
     }
     return false;
   }
 
+  // Advance to the next token, which is Eof past the end of the expression.
+  void advance() noexcept { _cur = &token_at(_tokens, ++_pos); }
+
   CompileContext &_ctx;
+  std::span<const Token> _tokens;
+  std::size_t _pos = 0;
   const Token *_cur;
   // Width of intmax_t in bytes.
   u8 _width;
@@ -139,7 +146,7 @@ PPValue ConstExprEval::parse_binary(u8 min_precedence) {
     const Token *op = _cur;
     const u8 precedence = binary_precedence(op);
     if (precedence == 0 || precedence < min_precedence) return lhs;
-    _cur = _cur->next;
+    advance();
     // Once the left operand of && or || decides the result, suppress errors from the right operand.
     const bool saved = _eval_active;
     if (op->is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
@@ -224,7 +231,7 @@ PPValue ConstExprEval::parse_primary() {
   }
   if (_cur->is_category(CCategory::PPNum)) {
     const Token *tok = _cur;
-    _cur = _cur->next;
+    advance();
     if (auto lit = parse_int_literal(tok->text, _ctx.layout(), _ctx.options()))
       return wrap(lit->value, lit->is_unsigned());
     _ctx.report(tok->location, Severity::Error, fmt::format("invalid integer constant '{}' in #if", tok->text));
@@ -232,7 +239,7 @@ PPValue ConstExprEval::parse_primary() {
   }
   if (_cur->category == TokenCategory::Char) {
     const Token *tok = _cur;
-    _cur = _cur->next;
+    advance();
     // A plain constant has type int, and L'' has type wchar_t. The others have unsigned types.
     const auto &layout = _ctx.layout();
     switch (tok->encoding()) {
@@ -245,18 +252,18 @@ PPValue ConstExprEval::parse_primary() {
   }
   if (_cur->category == TokenCategory::Ident) {
     const Token *tok = _cur;
-    _cur = _cur->next;
+    advance();
     // Per C23 6.10.1, true evaluates to 1; all other remaining identifiers evaluate to 0.
     if (_ctx.options().std >= CStd::C23 && tok->text == "true") return {1, false};
     return {0, false};
   }
   _ctx.report(_cur->location, Severity::Error, fmt::format("unexpected token '{}' in #if", _cur->text));
-  _cur = _cur->next;
+  advance();
   return {0, false};
 }
 
 } // namespace
 
-i64 evaluate_if(CompileContext &ctx, const Token *head) { return ConstExprEval(ctx, head).evaluate(); }
+i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens) { return ConstExprEval(ctx, tokens).evaluate(); }
 
 } // namespace pepp::tc::c

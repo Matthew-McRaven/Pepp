@@ -64,50 +64,57 @@ std::string destringize(const Token *str) {
 } // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
-    : _ctx(ctx), _subst(ctx, [this](Token *tok) { return expand_tokens(tok); }) {
+    : _ctx(ctx), _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
   init_predefined_macros();
 }
 
 void Preprocessor::clear_sources() {
   for (auto &source : _sources)
-    if (source.macro) source.macro->locked = false;
+    if (const auto *list = std::get_if<ListSource>(&source); list && list->macro) list->macro->locked = false;
   _sources.clear();
   _lock_count = 0;
 }
 
-void Preprocessor::push_file(support::SourceFileID file, const LineMap &saved_line_map,
-                             std::optional<std::size_t> saved_search_index) {
-  settle_peeked();
-  auto &source = _sources.emplace_back();
-  source.lexer = std::make_unique<Lexer>(_ctx);
-  source.lexer->open(file);
-  source.saved_line_map = saved_line_map;
-  source.saved_search_index = saved_search_index;
+Token *Preprocessor::FileSource::read(bts::ObjectArena &arena) {
+  if (Token *tok = std::exchange(pushback, nullptr)) return tok;
+  return arena.make<Token>(lexer->next_token());
 }
 
-void Preprocessor::push_list(Token *list, std::shared_ptr<Macro> macro, bool barrier) {
-  settle_peeked();
+Preprocessor::FileSource &Preprocessor::top_file() { return std::get<FileSource>(_sources.back()); }
+
+void Preprocessor::push_file(support::SourceFileID file, const LineMap &saved_line_map,
+                             std::optional<std::size_t> saved_search_index) {
+  auto &source = _sources.emplace_back(std::in_place_type<FileSource>);
+  auto &pushed = std::get<FileSource>(source);
+  pushed.lexer = std::make_unique<Lexer>(_ctx);
+  pushed.lexer->open(file);
+  pushed.saved_line_map = saved_line_map;
+  pushed.saved_search_index = saved_search_index;
+}
+
+void Preprocessor::push_list(std::span<Token> list, std::shared_ptr<Macro> macro, bool barrier) {
   if (macro) {
     macro->locked = true;
     ++_lock_count;
   }
-  auto &source = _sources.emplace_back();
-  source.cur = list;
-  source.macro = std::move(macro);
-  source.barrier = barrier;
+  _sources.emplace_back(ListSource{.tokens = list, .macro = std::move(macro), .barrier = barrier});
+}
+
+void Preprocessor::push_verbatim(std::span<Token> list) {
+  _sources.emplace_back(ListSource{.tokens = list, .verbatim = true});
 }
 
 void Preprocessor::pop_source() {
-  if (const auto &macro = _sources.back().macro) {
-    macro->locked = false;
+  if (const auto *list = std::get_if<ListSource>(&_sources.back()); list && list->macro) {
+    list->macro->locked = false;
     --_lock_count;
   }
   _sources.pop_back();
 }
 
 void Preprocessor::pop_file() {
-  _line_map = _sources.back().saved_line_map;
-  _includes.search_index = _sources.back().saved_search_index;
+  _line_map = top_file().saved_line_map;
+  _includes.search_index = top_file().saved_search_index;
   --_includes.depth;
   _sources.pop_back();
 }
@@ -120,99 +127,71 @@ void Preprocessor::open(support::SourceFileID file_id) {
   _line_map = {};
   _conditionals = {};
   clear_sources();
-  _ready.clear();
-  _peeked = nullptr;
   _reported_unterminated = false;
   push_file(file_id, {}, std::nullopt);
 }
 
-Token *Preprocessor::pull_file(Source &file) {
-  if (Token *tok = std::exchange(file.peeked, nullptr)) return tok;
-  return _ctx.short_arena().make<Token>(file.lexer->next_token());
-}
-
-Token *Preprocessor::pull() {
-  if (_peeked) {
-    _from_file = _peeked_from_file;
-    return std::exchange(_peeked, nullptr);
-  }
+Preprocessor::Pulled Preprocessor::pull() {
   for (;;) {
-    Source &top = _sources.back();
-    if (top.lexer) {
-      _from_file = true;
-      Token *tok = pull_file(top);
+    if (auto *file = std::get_if<FileSource>(&_sources.back())) {
+      Token *tok = file->read(_ctx.short_arena());
       _line_map.apply(tok);
-      return tok;
+      return {tok, true};
     }
-    _from_file = false;
-    if (top.cur && !top.cur->is_eof()) {
-      Token *tok = top.cur;
-      top.cur = tok->next;
+    auto &list = std::get<ListSource>(_sources.back());
+    if (Token *tok = list.read()) {
       // Tag a token spelling a locked macro, so that it stays unexpanded.
       if (_lock_count != 0 && tok->category == TokenCategory::Ident) {
         const auto macro = _macros.find(tok->text);
         if (macro && macro->locked) tok->set_dont_expand();
       }
-      return tok;
+      return {tok, false, list.verbatim};
     }
-    if (top.barrier) {
-      if (!top.cur) top.cur = new_eof(_ctx.short_arena(), nullptr);
-      return top.cur;
+    if (list.barrier) {
+      if (!list.eof) list.eof = _ctx.short_arena().make<Token>(eof_token());
+      return {list.eof, false};
     }
     pop_source();
   }
 }
 
 Token *Preprocessor::peek() {
-  if (!_peeked) {
-    _peeked = pull();
-    _peeked_from_file = _from_file;
-  }
-  return _peeked;
+  const Pulled pulled = pull();
+  unpull(pulled);
+  return pulled.tok;
 }
 
-void Preprocessor::unpull(Token *tok) {
-  Source &top = _sources.back();
-  if (_from_file) top.peeked = tok;
+void Preprocessor::unpull(const Pulled &pulled) {
+  if (pulled.from_file) top_file().pushback = pulled.tok;
   // A barrier supplies its Eof again by itself.
-  else if (!tok->is_eof()) top.cur = tok;
+  else if (!pulled.tok->is_eof()) --std::get<ListSource>(_sources.back()).index;
 }
 
-void Preprocessor::settle_peeked() {
-  if (!_peeked) return;
-  _from_file = _peeked_from_file;
-  unpull(std::exchange(_peeked, nullptr));
+void Preprocessor::refeed(const std::vector<Token> &tokens) {
+  if (tokens.empty()) return;
+  push_list(_ctx.short_arena().copy_array(std::span<const Token>(tokens)));
 }
 
-void Preprocessor::refeed(TokenList &tokens) {
-  if (!tokens.head) return;
-  push_list(tokens.end_with(new_eof(_ctx.short_arena(), tokens.head)));
-}
-
-Token *Preprocessor::read_line(const Token *hash_tok) {
-  Source &file = _sources.back();
-  TokenList line;
+std::span<Token> Preprocessor::read_line() {
+  FileSource &file = top_file();
+  std::vector<Token> line;
   for (;;) {
-    Token *tok = pull_file(file);
+    Token *tok = file.read(_ctx.short_arena());
     // Eof also starts a line.
     if (tok->at_bol()) {
-      file.peeked = tok;
-      return line.end_with(new_eof(_ctx.short_arena(), hash_tok));
+      file.pushback = tok;
+      return _ctx.short_arena().copy_array(std::span<const Token>(line));
     }
-    line.push_back(tok);
+    line.push_back(*tok);
   }
 }
 
 Token *Preprocessor::next() {
   for (;;) {
-    if (!_ready.empty()) {
-      Token *queued = _ready.front();
-      _ready.pop_front();
-      return queued;
-    }
-    Token *tok = pull();
+    const Pulled pulled = pull();
+    Token *tok = pulled.tok;
     if (tok->is_eof()) {
-      if (_includes.depth > 0 && _from_file) {
+      if (_includes.depth > 0 && pulled.from_file) {
         pop_file();
         continue;
       }
@@ -222,11 +201,10 @@ Token *Preprocessor::next() {
       }
       return tok;
     }
-    if (_from_file) {
-      if (tok->starts_directive()) {
-        run_directive(tok);
-        continue;
-      }
+    if (pulled.verbatim) return tok;
+    if (pulled.from_file && tok->starts_directive()) {
+      run_directive(tok);
+      continue;
     }
     if (tok->is_ident("_Pragma") && run_pragma_operator(tok)) continue;
     if (try_expand(tok)) continue;
@@ -251,13 +229,13 @@ std::expected<void, PPError> Preprocessor::open_string(std::string name, std::st
 
 Token Preprocessor::next_token() { return *next(); }
 
-bool Preprocessor::eval_const_expr(Token *line) { return evaluate_if(_ctx, read_const_expr(line)) != 0; }
+bool Preprocessor::eval_const_expr(std::span<Token> tokens) { return evaluate_if(_ctx, read_const_expr(tokens)) != 0; }
 
 Token *Preprocessor::read_defined(Token *defined_tok) {
-  Token *name = pull();
-  const bool has_paren = name->is_punct(Punct::LParen);
+  Pulled name = pull();
+  const bool has_paren = name.tok->is_punct(Punct::LParen);
   if (has_paren) name = pull();
-  const bool has_name = name->category == TokenCategory::Ident;
+  const bool has_name = name.tok->category == TokenCategory::Ident;
   if (!has_name) {
     report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedMacroNameAfterDefined});
     unpull(name);
@@ -266,52 +244,55 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
     if (has_name && peek()->is_punct(Punct::RParen)) pull();
     else report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedRParenAfterDefined});
   }
-  return make_synthetic_int(_ctx.short_arena(), defined_tok, has_name && is_defined(name->text) ? 1 : 0);
+  return make_synthetic_int(_ctx.short_arena(), defined_tok, has_name && is_defined(name.tok->text) ? 1 : 0);
 }
 
-Token *Preprocessor::read_const_expr(Token *tok) {
-  push_list(tok, nullptr, true);
-  TokenList out;
+std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
+  push_list(tokens, nullptr, true);
+  std::vector<Token> out;
   for (;;) {
-    Token *t = pull();
+    Token *t = pull().tok;
     if (t->is_eof()) break;
-    if (t->is_ident("defined")) out.push_back(read_defined(t));
-    else if (!try_expand(t)) out.push_back(t);
+    if (t->is_ident("defined")) out.push_back(*read_defined(t));
+    else if (!try_expand(t)) out.push_back(*t);
   }
   pop_source();
-  return out.end_with(new_eof(_ctx.short_arena(), tok));
+  return out;
 }
 
-void Preprocessor::run_line(Token *tok) {
+void Preprocessor::run_line(Token *hash_tok, std::span<Token> operands) {
   // The directive's own tokens keep their physical line.
-  const u32 next_line = tok->display_line + 1;
-  Token *line = expand_tokens(copy_line(_ctx.short_arena(), tok).tokens);
-  if (!line || !line->is_category(CCategory::PPNum)) {
-    report_error(_ctx, {tok->location, PPNullaryError::ExpectedLineNumber});
+  const Token &first = operands.empty() ? *hash_tok : operands[0];
+  const u32 next_line = first.display_line + 1;
+  const std::span<Token> line = expand_tokens(operands);
+  if (line.empty() || !line[0].is_category(CCategory::PPNum)) {
+    report_error(_ctx, {first.location, PPNullaryError::ExpectedLineNumber});
     return;
   }
   // The line number is a decimal digit sequence, even with a leading 0.
+  const std::string_view digits = line[0].text;
   u32 value = 0;
-  const auto [end, err] = std::from_chars(line->text.data(), line->text.data() + line->text.size(), value);
-  if (err != std::errc{} || end != line->text.data() + line->text.size() || value > 2147483647) {
-    report_error(_ctx, {line->location, PPNullaryError::InvalidLineNumber});
+  const auto [end, err] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+  if (err != std::errc{} || end != digits.data() + digits.size() || value > 2147483647) {
+    report_error(_ctx, {line[0].location, PPNullaryError::InvalidLineNumber});
     return;
   }
   _line_map.delta = static_cast<i64>(value) - next_line;
-  const Token *file = line->next;
-  if (file && file->category == TokenCategory::String && file->encoding() == LiteralEncoding::None)
-    _line_map.display_file = _ctx.sources().find_or_add(std::string(file->decoded_str));
+  if (const Token &file = token_at(line, 1);
+      file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
+    _line_map.display_file = _ctx.sources().find_or_add(std::string(file.decoded_str));
 }
 
-Token *Preprocessor::read_pragma_string(TokenList &taken) {
+Token *Preprocessor::read_pragma_string(std::vector<Token> &taken) {
   // Takes the next token unless it is Eof, and returns it only if it satisfies the test.
   const auto take = [&](bool (*fits)(const Token &)) -> Token * {
-    Token *t = pull();
+    const Pulled pulled = pull();
+    Token *t = pulled.tok;
     if (t->is_eof()) {
-      unpull(t);
+      unpull(pulled);
       return nullptr;
     }
-    taken.push_back(t);
+    taken.push_back(*t);
     return fits(*t) ? t : nullptr;
   };
   if (!take([](const Token &t) { return t.is_punct(Punct::LParen); })) return nullptr;
@@ -321,7 +302,7 @@ Token *Preprocessor::read_pragma_string(TokenList &taken) {
 }
 
 bool Preprocessor::run_pragma_operator(Token *tok) {
-  TokenList taken;
+  std::vector<Token> taken;
   const Token *str = read_pragma_string(taken);
   if (!str) {
     report_error(_ctx, {tok->location, PPNullaryError::PragmaOperand});
@@ -331,18 +312,18 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   const std::string text = destringize(str);
 
   Token *site = tok->origin ? tok->origin : tok;
-  const auto lexed = lex_text(_ctx, text, _ctx.short_arena());
-  Token *head = to_list(_ctx.short_arena(), lexed);
-  for (Token *t = head; !t->is_eof(); t = t->next) {
-    t->location = tok->location;
-    t->display_line = site->display_line;
-    t->display_file = site->display_file;
-    t->origin = site;
+  auto lexed = lex_text(_ctx, text, _ctx.short_arena());
+  for (Token &t : lexed) {
+    t.location = tok->location;
+    t.display_line = site->display_line;
+    t.display_file = site->display_file;
+    t.origin = site;
   }
-  head->set_flag(lex::TokenFlag::AtBol);
+  const std::span<Token> line = _ctx.short_arena().copy_array(std::span<const Token>(lexed));
+  line[0].set_flag(lex::TokenFlag::AtBol);
   // The pragma ends its line. A # after it did not start a line, so it must not start a directive.
   if (Token *after = peek(); !after->is_punct(Punct::Hash)) after->set_flag(lex::TokenFlag::AtBol);
-  run_directive_line(head, head->next);
+  run_directive_line(&line[0], line.subspan(1));
   return true;
 }
 
