@@ -26,9 +26,11 @@
 
 namespace pepp::tc::lex {
 
+template <typename Token>
+concept CursorToken = std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>;
+
 // A token stream with lookahead. Releasing every checkpoint frees the buffered tokens and arena memory.
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 class TokenCursor {
 public:
   // An index into the cursor's buffer, for recovering a construct's tokens (e.g., a macro body).
@@ -88,15 +90,13 @@ private:
   support::Location _end_location;
 };
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 TokenCursor<Lexer, Token>::Checkpoint::Checkpoint(TokenCursor &cursor)
     : _cursor(&cursor), _pos(cursor._pos), _loc(cursor._end_location) {
   ++_cursor->_checkpoints;
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 TokenCursor<Lexer, Token>::Checkpoint::~Checkpoint() {
   if (_cursor) {
     --_cursor->_checkpoints;
@@ -104,44 +104,37 @@ TokenCursor<Lexer, Token>::Checkpoint::~Checkpoint() {
   }
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 TokenCursor<Lexer, Token>::Checkpoint::Checkpoint(Checkpoint &&other) noexcept
     : _cursor(std::exchange(other._cursor, nullptr)), _pos(other._pos), _loc(other._loc) {}
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 void TokenCursor<Lexer, Token>::Checkpoint::rollback() noexcept {
   _cursor->_pos = _pos;
   _cursor->_end_location = _loc;
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 void TokenCursor<Lexer, Token>::Checkpoint::commit() noexcept {
   _pos = _cursor->_pos;
   _loc = _cursor->_end_location;
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 typename TokenCursor<Lexer, Token>::TokenIndex TokenCursor<Lexer, Token>::Checkpoint::token_index() const noexcept {
   return TokenIndex{_pos};
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 TokenCursor<Lexer, Token>::TokenCursor(Lexer &lexer, bts::ObjectArena *arena) : _lexer(lexer), _arena(arena) {}
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 const Token &TokenCursor<Lexer, Token>::peek() {
   if (_pos == _tokens.size()) _tokens.push_back(_lexer.next_token());
   return _tokens[_pos];
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 Token TokenCursor<Lexer, Token>::advance() {
   Token tok = peek();
   ++_pos;
@@ -150,51 +143,43 @@ Token TokenCursor<Lexer, Token>::advance() {
   return tok;
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 void TokenCursor<Lexer, Token>::advance_to(support::Location end) noexcept {
   _end_location = end;
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 support::Location TokenCursor<Lexer, Token>::end_location() const noexcept {
   return _end_location;
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 std::span<const Token> TokenCursor<Lexer, Token>::matched_after(TokenIndex index) const noexcept {
   if (index.value >= _pos) return {};
   return std::span<const Token>(_tokens).subspan(index.value, _pos - index.value);
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 std::span<const Token> TokenCursor<Lexer, Token>::matched() const noexcept {
   return std::span<const Token>(_tokens).first(_pos);
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 std::span<const Token> TokenCursor<Lexer, Token>::lookahead() const noexcept {
   return std::span<const Token>(_tokens).subspan(_pos);
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 void TokenCursor<Lexer, Token>::push(const Token &tok) {
   _tokens.push_back(tok);
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 std::size_t TokenCursor<Lexer, Token>::buffered_count() const noexcept {
   return _tokens.size();
 }
 
-template <typename Lexer, typename Token>
-  requires std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>
+template <typename Lexer, CursorToken Token>
 void TokenCursor<Lexer, Token>::reclaim() {
   if (_pos == 0) return;
   if (_pos == _tokens.size()) {
