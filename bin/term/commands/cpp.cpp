@@ -132,8 +132,8 @@ void CppTask::run() {
   if (!opened) {
     report_error(ctx, opened.error());
   } else {
-    for (Token tok = pp.next_token(); !tok.is_eof(); tok = pp.next_token())
-      writer.add(tok);
+    for (const Token *tok = pp.next_token(); !tok->is_eof(); tok = pp.next_token())
+      writer.add(*tok);
   }
 
   print_diagnostics(ctx);

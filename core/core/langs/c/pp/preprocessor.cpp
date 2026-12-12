@@ -183,7 +183,7 @@ std::span<Token> Preprocessor::read_line() {
   }
 }
 
-Token *Preprocessor::next() {
+Token *Preprocessor::next_token() {
   for (;;) {
     const Pulled pulled = pull();
     Token *tok = pulled.tok;
@@ -223,8 +223,6 @@ std::expected<void, PPError> Preprocessor::open_string(std::string name, std::st
   open(id);
   return {};
 }
-
-Token Preprocessor::next_token() { return *next(); }
 
 bool Preprocessor::eval_const_expr(std::span<Token> tokens) { return evaluate_if(_ctx, read_const_expr(tokens)) != 0; }
 

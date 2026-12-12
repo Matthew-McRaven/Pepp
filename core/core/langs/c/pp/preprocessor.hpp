@@ -78,8 +78,10 @@ public:
 
   // Start preprocessing a file. Replaces any file being preprocessed.
   void open(support::SourceFileID file_id);
-  // Returns the next token of the open file's output, or an Eof token once the output ends.
-  Token next_token();
+  // Returns the next expanded token of the open file in the short arena, or an Eof token once preprocessing ends.
+  Token *next_token();
+  // Keeps the short arena, since the source stack may still reference expansion lists stored in it.
+  void release_tokens() noexcept {}
 
   // Start preprocessing a file by path, or a string with a name. On failure, return why the source cannot be read.
   std::expected<void, PPError> open_file(std::string_view path);
@@ -125,7 +127,6 @@ private:
   };
 
   void init_predefined_macros();
-  Token *next();
 
   void push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index);
   void push_list(std::span<Token> list, Macro *macro = nullptr, bool barrier = false);
