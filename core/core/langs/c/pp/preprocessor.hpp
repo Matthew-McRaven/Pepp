@@ -204,8 +204,9 @@ private:
 
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(Builtin builtin, Token *tok);
-  // Returns a token holding 1 if the header that a collected __has_include call asks for exists, otherwise 0.
-  Token *has_include(std::span<Token> call, bool is_next);
+  // Returns a token holding 1 if the header that a collected __has_include call asks for exists, otherwise 0. The call
+  // copies the name and its operand, and the result originates at the name token.
+  Token *has_include(Token *name, std::span<Token> call, bool is_next);
 
   struct HeaderName {
     std::string path;

@@ -64,7 +64,7 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   case Builtin::HasInclude:
   case Builtin::HasIncludeNext: {
     auto call = collect_operand(tok);
-    return has_include(call, builtin == Builtin::HasIncludeNext);
+    return has_include(tok, call, builtin == Builtin::HasIncludeNext);
   }
   case Builtin::HasFeature: {
     collect_operand(tok);
@@ -91,12 +91,12 @@ std::size_t operand_length(std::span<const Token> tokens) {
 
 } // namespace
 
-Token *Preprocessor::has_include(std::span<Token> call, bool is_next) {
-  SpanCursor cursor(call, call[0].location);
-  const Token &tok = cursor.advance();
+Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_next) {
+  SpanCursor cursor(call, name->location);
+  cursor.advance();
   if (!match(cursor, Punct::LParen)) {
-    report_error(_ctx, {tok.location, PPUnaryError::ExpectedLParenAfter, tok.text});
-    return make_synthetic_int(_ctx.short_arena(), &tok, 0);
+    report_error(_ctx, {name->location, PPUnaryError::ExpectedLParenAfter, name->text});
+    return make_synthetic_int(_ctx.short_arena(), name, 0);
   }
   const SpanCursor operand = cursor;
   auto header = read_header_name(cursor);
@@ -108,10 +108,10 @@ Token *Preprocessor::has_include(std::span<Token> call, bool is_next) {
     cursor.skip(length);
   }
   if (!match(cursor, Punct::RParen))
-    report_error(_ctx, {tok.location, PPUnaryError::ExpectedRParenAfterOperand, tok.text});
-  const Token *site = tok.origin ? tok.origin : &tok;
+    report_error(_ctx, {name->location, PPUnaryError::ExpectedRParenAfterOperand, name->text});
+  const Token *site = name->origin ? name->origin : name;
   const bool found = header && resolve_header(header->path, header->is_angled, site->location.file, is_next);
-  return make_synthetic_int(_ctx.short_arena(), &tok, found ? 1 : 0);
+  return make_synthetic_int(_ctx.short_arena(), name, found ? 1 : 0);
 }
 
 std::vector<Token> Preprocessor::collect_operand(Token *tok) {
