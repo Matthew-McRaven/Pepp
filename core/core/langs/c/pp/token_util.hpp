@@ -51,9 +51,9 @@ namespace pepp::tc::c {
 const Token &eof_token();
 // Returns the token at an index, or Eof past the end of the tokens.
 const Token &token_at(std::span<const Token> tokens, std::size_t i);
-// Returns an integer token located where a given token is.
-Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 value);
-// Returns a string literal token for text, located where a given token is.
-Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::string_view text);
+// Returns an integer token that replaces a given token and inherits its location.
+Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value);
+// Returns a string literal token for text that replaces a given token and inherits its location.
+Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text);
 
 } // namespace pepp::tc::c

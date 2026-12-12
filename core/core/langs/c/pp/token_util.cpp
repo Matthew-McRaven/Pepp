@@ -72,29 +72,29 @@ const Token &token_at(std::span<const Token> tokens, std::size_t i) {
   return i < tokens.size() ? tokens[i] : eof_token();
 }
 
-Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 value) {
+Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value) {
   auto *tok = arena.make<Token>();
   tok->category = lex::category_of(CCategory::PPNum);
   tok->text = copy_to_arena(arena, fmt::to_string(value));
-  tok->location = origin->location;
-  tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
-  tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
-  tok->line = origin->line;
-  tok->expansion = origin->expansion;
+  tok->location = replaced.location;
+  tok->set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
+  tok->set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
+  tok->line = replaced.line;
+  tok->expansion = replaced.expansion;
   return tok;
 }
 
-Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::string_view text) {
+Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text) {
   auto *tok = arena.make<Token>();
   tok->category = TokenCategory::String;
   tok->set_subcategory(LiteralEncoding::None);
   tok->text = copy_to_arena(arena, quote_string(text));
   tok->decoded_str = copy_to_arena(arena, text);
-  tok->location = origin->location;
-  tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
-  tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
-  tok->line = origin->line;
-  tok->expansion = origin->expansion;
+  tok->location = replaced.location;
+  tok->set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
+  tok->set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
+  tok->line = replaced.line;
+  tok->expansion = replaced.expansion;
   return tok;
 }
 

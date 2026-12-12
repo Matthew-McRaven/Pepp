@@ -106,18 +106,18 @@ public:
     _out.push_back(tok);
   }
   // Place the expansion of a parameter or __VA_OPT__, giving its leading space to the first token placed.
-  void place_expansion(std::span<const Token> expanded, const Token &origin) {
-    if (expanded.empty()) _pending_space |= origin.has_space();
+  void place_expansion(std::span<const Token> expanded, const Token &replaced) {
+    if (expanded.empty()) _pending_space |= replaced.has_space();
     for (std::size_t i = 0; i < expanded.size(); ++i) {
       Token tok = expanded[i];
-      if (i == 0) tok.set_flag(lex::TokenFlag::HasSpace, origin.has_space());
+      if (i == 0) tok.set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
       place(tok);
     }
   }
   // Give the first token the space before the operand, as for a parameter. An empty operand passes that space on.
-  void take_space(std::vector<Token> &operand, const Token &origin) {
-    if (operand.empty()) _pending_space |= origin.has_space();
-    else operand.front().set_flag(lex::TokenFlag::HasSpace, origin.has_space());
+  void take_space(std::vector<Token> &operand, const Token &replaced) {
+    if (operand.empty()) _pending_space |= replaced.has_space();
+    else operand.front().set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
   }
   std::vector<Token> finish() { return std::move(_out); }
 
@@ -217,9 +217,9 @@ Substitution::Operand Substitution::read_operand(const Replacement &r, std::size
 }
 
 std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs,
-                                                const Token &rhs_origin, Placer &placer) {
+                                                const Token &rhs_replaced, Placer &placer) {
   if (lhs.empty()) {
-    placer.take_space(rhs, rhs_origin);
+    placer.take_space(rhs, rhs_replaced);
     return rhs;
   }
   if (!rhs.empty()) {
@@ -244,13 +244,13 @@ std::optional<std::size_t> Substitution::place_paste_chain(const Replacement &r,
   std::vector<Token> acc = std::move(first.tokens);
   std::size_t last = first.last;
   while (token_ptr(r.body, last + 1) && r.body[last + 1].is_punct(Punct::Hash2)) {
-    const Token *rhs_origin = token_ptr(r.body, last + 2);
-    if (!rhs_origin) {
+    const Token *rhs_replaced = token_ptr(r.body, last + 2);
+    if (!rhs_replaced) {
       ++last;
       break;
     }
     Operand rhs = read_operand(r, last + 2);
-    acc = paste_operands(std::move(acc), std::move(rhs.tokens), *rhs_origin, placer);
+    acc = paste_operands(std::move(acc), std::move(rhs.tokens), *rhs_replaced, placer);
     last = rhs.last;
   }
   for (const Token &tok : acc) placer.place(tok);

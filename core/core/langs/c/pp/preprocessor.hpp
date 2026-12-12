@@ -194,7 +194,6 @@ private:
 
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(Builtin builtin, Token *tok);
-  // Use the original name token as the result's origin. The operand vector dies when the builtin returns.
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
 
   struct HeaderName {

@@ -88,7 +88,7 @@ private:
   std::optional<std::size_t> place_argument(const Replacement &r, std::size_t i, Placer &placer);
   Operand read_operand(const Replacement &r, std::size_t i);
   // Paste the last token of the left operand to the first of the right, and keep the rest of both.
-  std::vector<Token> paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, const Token &rhs_origin,
+  std::vector<Token> paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, const Token &rhs_replaced,
                                     Placer &placer);
   bool va_is_empty(std::vector<MacroArg> &args);
   Token stringize(const Token &hash_tok, std::span<const Token> arg);

@@ -49,15 +49,15 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   switch (builtin) {
   case Builtin::File: {
     const auto id = _ctx.locations().file_of(*tok);
-    return make_synthetic_string(_ctx.short_arena(), tok, id ? _ctx.sources().name(id) : "<stdin>");
+    return make_synthetic_string(_ctx.short_arena(), *tok, id ? _ctx.sources().name(id) : "<stdin>");
   }
-  case Builtin::Line: return make_synthetic_int(_ctx.short_arena(), tok, _ctx.locations().line_of(*tok));
-  case Builtin::Counter: return make_synthetic_int(_ctx.short_arena(), tok, _ctx.next_counter());
-  case Builtin::BaseFile: return make_synthetic_string(_ctx.short_arena(), tok, _base_file);
-  case Builtin::IncludeLevel: return make_synthetic_int(_ctx.short_arena(), tok, _includes.depth);
+  case Builtin::Line: return make_synthetic_int(_ctx.short_arena(), *tok, _ctx.locations().line_of(*tok));
+  case Builtin::Counter: return make_synthetic_int(_ctx.short_arena(), *tok, _ctx.next_counter());
+  case Builtin::BaseFile: return make_synthetic_string(_ctx.short_arena(), *tok, _base_file);
+  case Builtin::IncludeLevel: return make_synthetic_int(_ctx.short_arena(), *tok, _includes.depth);
   // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
-  case Builtin::Date: return make_synthetic_string(_ctx.short_arena(), tok, "Jan  1 1970");
-  case Builtin::Time: return make_synthetic_string(_ctx.short_arena(), tok, "00:00:00");
+  case Builtin::Date: return make_synthetic_string(_ctx.short_arena(), *tok, "Jan  1 1970");
+  case Builtin::Time: return make_synthetic_string(_ctx.short_arena(), *tok, "00:00:00");
   case Builtin::HasInclude:
   case Builtin::HasIncludeNext: {
     auto call = collect_operand(tok);
@@ -67,7 +67,7 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
     collect_operand(tok);
     // No attribute or built-in function is supported yet, so __has_attribute, __has_c_attribute, and __has_builtin
     // report 0 for any operand.
-    return make_synthetic_int(_ctx.short_arena(), tok, 0);
+    return make_synthetic_int(_ctx.short_arena(), *tok, 0);
   }
   case Builtin::None: break;
   }
@@ -93,7 +93,7 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   cursor.advance();
   if (!match(cursor, Punct::LParen)) {
     report_error(_ctx, {name->location, PPUnaryError::ExpectedLParenAfter, name->text});
-    return make_synthetic_int(_ctx.short_arena(), name, 0);
+    return make_synthetic_int(_ctx.short_arena(), *name, 0);
   }
   const SpanCursor operand = cursor;
   auto header = read_header_name(cursor);
@@ -108,7 +108,7 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
     report_error(_ctx, {name->location, PPUnaryError::ExpectedRParenAfterOperand, name->text});
   const auto site_file = _ctx.locations().root_location(*name).file;
   const bool found = header && resolve_header(header->path, header->is_angled, site_file, is_next);
-  return make_synthetic_int(_ctx.short_arena(), name, found ? 1 : 0);
+  return make_synthetic_int(_ctx.short_arena(), *name, found ? 1 : 0);
 }
 
 std::vector<Token> Preprocessor::collect_operand(Token *tok) {

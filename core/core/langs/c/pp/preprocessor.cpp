@@ -241,7 +241,7 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
     if (has_name && peek()->is_punct(Punct::RParen)) pull();
     else report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedRParenAfterDefined});
   }
-  return make_synthetic_int(_ctx.short_arena(), defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
+  return make_synthetic_int(_ctx.short_arena(), *defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
 }
 
 std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
