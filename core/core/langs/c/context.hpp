@@ -24,6 +24,7 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/expansion_table.hpp"
 #include "core/langs/c/ident_table.hpp"
 #include "core/langs/c/line_table.hpp"
 #include "core/langs/c/vfs.hpp"
@@ -78,6 +79,8 @@ public:
   const IdentTable &idents() const noexcept;
   LineTable &lines() noexcept;
   const LineTable &lines() const noexcept;
+  ExpansionTable &expansions() noexcept;
+  const ExpansionTable &expansions() const noexcept;
   const DiagnosticTable &diagnostics() const noexcept;
 
   // Record a diagnostic, promoting Warning to Error when warnings_as_errors is enabled.
@@ -103,6 +106,7 @@ private:
   support::SourceFileTable _sources;
   VirtualFS _vfs;
   LineTable _lines;
+  ExpansionTable _expansions;
   IdentTable _idents{_long_arena};
   DiagnosticTable _diagnostics;
   u32 _counter = 0;

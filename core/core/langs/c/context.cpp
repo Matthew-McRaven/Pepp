@@ -33,6 +33,8 @@ IdentTable &CompileContext::idents() noexcept { return _idents; }
 const IdentTable &CompileContext::idents() const noexcept { return _idents; }
 LineTable &CompileContext::lines() noexcept { return _lines; }
 const LineTable &CompileContext::lines() const noexcept { return _lines; }
+ExpansionTable &CompileContext::expansions() noexcept { return _expansions; }
+const ExpansionTable &CompileContext::expansions() const noexcept { return _expansions; }
 VirtualFS &CompileContext::vfs() noexcept { return _vfs; }
 const VirtualFS &CompileContext::vfs() const noexcept { return _vfs; }
 const DiagnosticTable &CompileContext::diagnostics() const noexcept { return _diagnostics; }
@@ -55,6 +57,7 @@ void CompileContext::reset() {
   _short_arena.reset();
   _sources = support::SourceFileTable{};
   _lines.clear();
+  _expansions.clear();
   _idents.reset();
   _diagnostics = DiagnosticTable{};
   _counter = 0;
