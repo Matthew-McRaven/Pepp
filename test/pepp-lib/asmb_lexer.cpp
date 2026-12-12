@@ -14,337 +14,118 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #include "core/langs/asmb/asmb_lexer.hpp"
-#include <QtCore>
 #include <catch.hpp>
-#include "core/langs/asmb/asmb_tokens.hpp"
+#include <string>
+#include <vector>
 #include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
+#include "core/langs/expr/parser.hpp"
 
-using namespace Qt::StringLiterals;
 namespace {
-static auto idpool = []() { return std::make_shared<std::unordered_set<std::string>>(); };
-static auto data = [](QString str) { return pepp::tc::support::SeekableData{str.toStdString()}; };
+using pepp::tc::lex::AsmbLexer;
+using pepp::tc::lex::AsmbOptions;
+
+// The token_repr() of each token up to and including EoF.
+std::vector<std::string> reprs(std::string text, AsmbOptions options = {}) {
+  AsmbLexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
+  std::vector<std::string> ret;
+  do {
+    ret.push_back(pepp::tc::lex::token_repr(lexer.next_token()));
+    REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
+  } while (ret.back() != "EoF()");
+  return ret;
+}
 } // namespace
-auto check_next(pepp::tc::lex::AsmbLexer &l, int token_type) {
-  auto next = l.next_token();
-  REQUIRE(next);
-  CHECK(next->type() == token_type);
-  return next;
-}
-auto check_next_string(pepp::tc::lex::AsmbLexer &l, int token_type, QString expected) {
-  auto next = l.next_token();
-  REQUIRE(next);
-  CHECK(next->type() == token_type);
-  CHECK(next->to_string() == expected.toStdString());
-  return next;
-}
-auto check_next_int(pepp::tc::lex::AsmbLexer &l, int64_t val, pepp::tc::lex::Integer::Format fmt) {
-  auto next = l.next_token();
-  REQUIRE(next);
-  CHECK(next->type() == (int)pepp::tc::lex::CommonTokenType::Integer);
-  auto intval = std::dynamic_pointer_cast<pepp::tc::lex::Integer>(next);
-  REQUIRE(intval);
-  CHECK(intval->value == val);
-  CHECK(intval->format == fmt);
-  return intval;
-}
-auto check_next_udec(pepp::tc::lex::AsmbLexer &l, uint64_t val) {
-  return check_next_int(l, val, pepp::tc::lex::Integer::Format::UnsignedDec);
-}
-auto check_next_hex(pepp::tc::lex::AsmbLexer &l, uint64_t val) {
-  return check_next_int(l, val, pepp::tc::lex::Integer::Format::Hex);
-}
-auto check_char_sequence(pepp::tc::lex::AsmbLexer &l, QString body) {
-  auto next = l.next_token();
-  REQUIRE(next);
-  CHECK(next->type() == (int)pepp::tc::lex::CommonTokenType::CharacterConstant);
-  auto charconst = std::dynamic_pointer_cast<pepp::tc::lex::CharacterConstant>(next);
-  REQUIRE(charconst);
-  CHECK(charconst->value == body.toStdString());
-  return charconst;
-}
-auto check_str_sequence(pepp::tc::lex::AsmbLexer &l, QString body) {
-  auto next = l.next_token();
-  REQUIRE(next);
-  CHECK(next->type() == (int)pepp::tc::lex::CommonTokenType::StringConstant);
-  auto strconst = std::dynamic_pointer_cast<pepp::tc::lex::StringConstant>(next);
-  REQUIRE(strconst);
-  CHECK(strconst->view() == body.toStdString());
-  return strconst;
-}
 
 TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using CTT = pepp::tc::lex::CommonTokenType;
-  using ATT = pepp::tc::lex::AsmTokenType;
+  using V = std::vector<std::string>;
   const auto p10 = pepp::tc::lex::PepLexer::options();
   const auto rv = pepp::langs::RISCVLexer::options();
-  using Lexer = pepp::tc::lex::AsmbLexer;
-  SECTION("Empty") {
-    auto l = Lexer(idpool(), data("   \n  "), p10);
-    check_next(l, (int)CTT::Empty);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
+  SECTION("Whitespace, newlines, and punctuation") {
+    CHECK(reprs("   \n  ", p10) == V{"Empty()", "EoF()"});
+    CHECK(reprs("   ,\n,  ", p10) == V{"Literal(,)", "Empty()", "Literal(,)", "EoF()"});
+    // Operators belong to the expression lexer.
+    CHECK(reprs("   *\n&  ", p10) == V{"Invalid(*)", "Empty()", "Invalid(&)", "EoF()"});
+    CHECK(reprs("+1 -", p10) == V{"Invalid(+)", "Integer(1)", "Invalid(-)", "EoF()"});
+    CHECK(reprs("(,)", p10) == V{"Invalid(()", "Literal(,)", "Invalid())", "EoF()"});
+    CHECK(reprs("(,)", rv) == V{"Literal(()", "Literal(,)", "Literal())", "EoF()"});
   }
-  SECTION("Comma") {
-    auto l = Lexer(idpool(), data("   ,\n,  "), p10);
-    auto c = check_next(l, (int)CTT::Literal);
-    CHECK(c->to_string() == ",");
-    check_next(l, (int)CTT::Empty);
-    c = check_next(l, (int)CTT::Literal);
-    CHECK(c->to_string() == ",");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-  }
-  SECTION("Arithmetic ops") {
-    auto l = Lexer(idpool(), data("   *\n&  "), p10);
-    auto c = check_next(l, (int)CTT::Invalid);
-    check_next(l, (int)CTT::Empty);
-    c = check_next(l, (int)CTT::Invalid);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-  }
-  SECTION("Special macro placeholders") {
-    auto l = Lexer(idpool(), data("\\@\\+\\()"), p10);
-    auto c = check_next(l, (int)ATT::MacroPlaceholder);
-    CHECK(c->to_string() == "\\@");
-    c = check_next(l, (int)ATT::MacroPlaceholder);
-    CHECK(c->to_string() == "\\+");
-    c = check_next(l, (int)ATT::MacroPlaceholder);
-    CHECK(c->to_string() == "\\()");
-    CHECK(!l.input_remains());
-  }
-  SECTION("Identifier macro placeholders") {
-    auto l = Lexer(idpool(), data("\\foo\\bar"), p10);
-    auto c = check_next(l, (int)ATT::MacroPlaceholder);
-    CHECK(c->to_string() == "\\foo");
-    c = check_next(l, (int)ATT::MacroPlaceholder);
-    CHECK(c->to_string() == "\\bar");
-    CHECK(!l.input_remains());
+  SECTION("Macro placeholders") {
+    CHECK(reprs("\\@\\+\\()", p10) == V{"MacroPlaceholder(@)", "MacroPlaceholder(+)", "MacroPlaceholder(())", "EoF()"});
+    CHECK(reprs("\\foo\\bar", p10) == V{"MacroPlaceholder(foo)", "MacroPlaceholder(bar)", "EoF()"});
+    CHECK(reprs("\\foo") == V{"Invalid(\\foo)", "EoF()"});
   }
   SECTION("Comment") {
-    // pep-style inline comments
-    auto l = Lexer(idpool(), data(" ;Comment here\n"), p10);
-    check_next_string(l, (int)CTT::InlineComment, "Comment here");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-
-    // RISCV-style inline comments
-    l = Lexer(idpool(), data(" #Comment here\n"), rv);
-    check_next_string(l, (int)CTT::InlineComment, "Comment here");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
+    CHECK(reprs(" ;Comment here\n", p10) == V{"InlineComment(Comment here)", "Empty()", "EoF()"});
+    CHECK(reprs(" #Comment here\n", rv) == V{"InlineComment(Comment here)", "Empty()", "EoF()"});
   }
   SECTION("Identifiers") {
-    auto pool = idpool();
-    auto l = Lexer(pool, data("a bCd b0 b9 a_word "));
-    check_next_string(l, (int)CTT::Identifier, "a");
-    check_next_string(l, (int)CTT::Identifier, "bCd");
-    check_next_string(l, (int)CTT::Identifier, "b0");
-    check_next_string(l, (int)CTT::Identifier, "b9");
-    check_next_string(l, (int)CTT::Identifier, "a_word");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-    CHECK(pool->contains("a"));
-    CHECK(!pool->contains("A"));
-  }
-  SECTION("Identifiers with dots") {
-    auto pool = idpool();
-    auto l = Lexer(pool, data("a b.C.d b.0 b.9 a_w.ord "), rv);
-    check_next_string(l, (int)CTT::Identifier, "a");
-    check_next_string(l, (int)CTT::Identifier, "b.C.d");
-    check_next_string(l, (int)CTT::Identifier, "b.0");
-    check_next_string(l, (int)CTT::Identifier, "b.9");
-    check_next_string(l, (int)CTT::Identifier, "a_w.ord");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-    CHECK(pool->contains("a"));
-    CHECK(!pool->contains("A"));
+    CHECK(reprs("a bCd b0 b9 a_word ") ==
+          V{"Identifier(a)", "Identifier(bCd)", "Identifier(b0)", "Identifier(b9)", "Identifier(a_word)", "EoF()"});
+    CHECK(reprs("a b.C.d b.0 b.9 a_w.ord ", rv) == V{"Identifier(a)", "Identifier(b.C.d)", "Identifier(b.0)",
+                                                     "Identifier(b.9)", "Identifier(a_w.ord)", "EoF()"});
+    // Macro invocations.
+    CHECK(reprs("@a @bCd @b0 @b9 @a_word", p10) == V{"Identifier(@a)", "Identifier(@bCd)", "Identifier(@b0)",
+                                                     "Identifier(@b9)", "Identifier(@a_word)", "EoF()"});
   }
   SECTION("Symbols") {
-    auto pool = idpool();
-    auto l = Lexer(pool, data("a: bCd: b0: b9: a_word:"), p10);
-    check_next_string(l, (int)CTT::SymbolDeclaration, "a");
-    check_next_string(l, (int)CTT::SymbolDeclaration, "bCd");
-    check_next_string(l, (int)CTT::SymbolDeclaration, "b0");
-    check_next_string(l, (int)CTT::SymbolDeclaration, "b9");
-    check_next_string(l, (int)CTT::SymbolDeclaration, "a_word");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-    CHECK(pool->contains("a"));
-    CHECK(!pool->contains("a:"));
-    CHECK(pool->contains("b9"));
-    CHECK(!pool->contains("b9:"));
-  }
-  SECTION("Local symbols") {
-    auto pool = idpool();
+    CHECK(reprs("a: bCd: b0: b9: a_word:", p10) ==
+          V{"Symbol(a)", "Symbol(bCd)", "Symbol(b0)", "Symbol(b9)", "Symbol(a_word)", "EoF()"});
     // Only ".L" followed by a colon is a local symbol. .local still parses as a dot command.
-    auto l = Lexer(pool, data(".Lloop: .L1: .local"), rv);
-    check_next_string(l, (int)CTT::SymbolDeclaration, ".Lloop");
-    check_next_string(l, (int)CTT::SymbolDeclaration, ".L1");
-    check_next(l, (int)ATT::DotCommand);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
+    CHECK(reprs(".Lloop: .L1: .local", rv) == V{"Symbol(.Lloop)", "Symbol(.L1)", "DotCommand(local)", "EoF()"});
     // Disabled for Pep/10.
-    auto p = Lexer(pool, data(".Lloop"), p10);
-    check_next(p, (int)ATT::DotCommand);
+    CHECK(reprs(".Lloop", p10) == V{"DotCommand(Lloop)", "EoF()"});
   }
-  SECTION("Macro invocations") {
-    auto pool = idpool();
-    auto l = Lexer(pool, data("@a @bCd @b0 @b9 @a_word"), p10);
-    check_next_string(l, (int)CTT::Identifier, "@a");
-    check_next_string(l, (int)CTT::Identifier, "@bCd");
-    check_next_string(l, (int)CTT::Identifier, "@b0");
-    check_next_string(l, (int)CTT::Identifier, "@b9");
-    check_next_string(l, (int)CTT::Identifier, "@a_word");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-    CHECK(!pool->contains("a"));
-    CHECK(pool->contains("@a"));
-    CHECK(!pool->contains("b9"));
-    CHECK(pool->contains("@b9"));
+  SECTION("Integers") {
+    CHECK(reprs("0 00 000 10 65537", p10) ==
+          V{"Integer(0)", "Integer(0)", "Integer(0)", "Integer(10)", "Integer(65537)", "EoF()"});
+    CHECK(reprs("0x0 0x00 0x000 0x10 0x10000", p10) ==
+          V{"Integer(0x0)", "Integer(0x0)", "Integer(0x0)", "Integer(0x10)", "Integer(0x10000)", "EoF()"});
+    CHECK(reprs("0x", p10) == V{"Invalid(0x)", "EoF()"});
+    // Literals past 64 bits saturate rather than becoming 0.
+    CHECK(reprs("18446744073709551616 0x10000000000000000", p10) ==
+          V{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
   }
-  SECTION("Unsigned decimal") {
-    auto l = Lexer(idpool(), data("0 00 000 10 65537"), p10);
-    check_next_udec(l, 0);
-    check_next_udec(l, 0);
-    check_next_udec(l, 0);
-    check_next_udec(l, 10);
-    check_next_udec(l, 65537);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
+  SECTION("Dot commands") {
+    CHECK(reprs(".a .bCd .b0 .b9 .a_word ", p10) ==
+          V{"DotCommand(a)", "DotCommand(bCd)", "DotCommand(b0)", "DotCommand(b9)", "DotCommand(a_word)", "EoF()"});
+    CHECK(reprs(".", p10) == V{"Invalid(.)", "EoF()"});
+    CHECK(reprs(".0", p10) == V{"Invalid(.)", "Integer(0)", "EoF()"});
   }
-  SECTION("Signs are not lexed") {
-    // Operands are parsed by the expression parser, so a sign is not part of an integer.
-    auto l = Lexer(idpool(), data("+1 -"), p10);
-    check_next(l, (int)CTT::Invalid);
-    check_next_udec(l, 1);
-    check_next(l, (int)CTT::Invalid);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
+  SECTION("Characters") {
+    CHECK(reprs("'H'", p10) == V{"CharacterConstant(H)", "EoF()"});
+    CHECK(reprs("'\"'", p10) == V{"CharacterConstant(\")", "EoF()"});
+    CHECK(reprs("''", p10).front() == "Invalid(')");
+    CHECK(reprs("'aa'", p10).front() == "Invalid(')");
+    for (const std::string escape : {"\\n", "\\r", "\\t", "\\b", "\\\\", "\\0", "\\x7f"})
+      CHECK(reprs("'" + escape + "'", p10) == V{"CharacterConstant(" + escape + ")", "EoF()"});
   }
-
-  SECTION("Hexadecimal") {
-    auto l = Lexer(idpool(), data("0x0 0x00 0x000 0x10 0x10000"), p10);
-    check_next_hex(l, 0);
-    check_next_hex(l, 0);
-    check_next_hex(l, 0);
-    check_next_hex(l, 0x10);
-    check_next_hex(l, 0x10000);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
+  SECTION("Strings") {
+    CHECK(reprs("\"Hello World\"", p10) == V{"StringConstant(Hello World)", "EoF()"});
+    CHECK(reprs("\"\\\"\"", p10) == V{"StringConstant(\\\")", "EoF()"});
+    CHECK(reprs(".SECTION \".text\", \"rw\"", p10) ==
+          V{"DotCommand(SECTION)", "StringConstant(.text)", "Literal(,)", "StringConstant(rw)", "EoF()"});
+    CHECK(reprs("\"\\q\"", p10).front() == "Invalid(\")");
+    for (const std::string escape : {"\\n", "\\r", "\\t", "\\b", "\\\\", "\\0", "\\x7f"})
+      CHECK(reprs("\"hi" + escape + "\"", p10) == V{"StringConstant(hi" + escape + ")", "EoF()"});
   }
-
-  SECTION("Hex needs digit") {
-    auto l = Lexer(idpool(), data("0x"), p10);
-    check_next(l, (int)CTT::Invalid);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-  }
-
-  SECTION("Dot") {
-    auto pool = idpool();
-    auto l = Lexer(pool, data(".a .bCd .b0 .b9 .a_word "), p10);
-    check_next_string(l, (int)ATT::DotCommand, "a");
-    check_next_string(l, (int)ATT::DotCommand, "bCd");
-    check_next_string(l, (int)ATT::DotCommand, "b0");
-    check_next_string(l, (int)ATT::DotCommand, "b9");
-    check_next_string(l, (int)ATT::DotCommand, "a_word");
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-    CHECK(pool->contains("a"));
-    CHECK(!pool->contains(".a"));
-  }
-
-  SECTION("Dot requires char") {
-    auto l = Lexer(idpool(), data("."), p10);
-    check_next(l, (int)CTT::Invalid);
-    check_next(l, (int)CTT::Empty);
-    CHECK(!l.input_remains());
-
-    l = Lexer(idpool(), data(".0"), p10);
-    check_next(l, (int)CTT::Invalid);
-  }
-
-  SECTION("Unescaped chars") {
-    {
-      auto pool = idpool();
-      auto l = Lexer(pool, data("'H'"), p10);
-      check_char_sequence(l, "H");
-      check_next(l, (int)CTT::Empty);
-      CHECK(!l.input_remains());
-      CHECK(!pool->contains("H"));
-      CHECK(!pool->contains("'H'"));
-    }
-    {
-      auto pool = idpool();
-      auto l = Lexer(pool, data("''"), p10);
-      check_next(l, (int)CTT::Invalid);
-    }
-    {
-      auto pool = idpool();
-      auto l = Lexer(pool, data("'\"'"), p10);
-      check_char_sequence(l, "\"");
-      check_next(l, (int)CTT::Empty);
-      CHECK(!l.input_remains());
-      CHECK(!pool->contains("\""));
-      CHECK(!pool->contains("'\"'"));
-    }
-    {
-      auto pool = idpool();
-      auto l = Lexer(pool, data("'aa'"), p10);
-      check_next(l, (int)CTT::Invalid);
-    }
-  }
-  SECTION("Escaped chars") {
-    QStringList escapes = {"\\n", "\\r", "\\t", "\\b", "\\\\", "\\0", "\\x7f"};
-    for (const auto &s : escapes) {
-      auto pool = idpool();
-      auto l = Lexer(pool, data(QStringLiteral("'%1'").arg(s)), p10);
-      check_char_sequence(l, s);
-      check_next(l, (int)CTT::Empty);
-      CHECK(!l.input_remains());
-      CHECK(!pool->contains(s.toStdString()));
-    }
-  }
-  SECTION("Unescaped Strings") {
-    {
-      auto pool = idpool();
-      auto l = Lexer(pool, data("\"Hello World\""), p10);
-      check_str_sequence(l, "Hello World");
-      check_next(l, (int)CTT::Empty);
-      CHECK(!l.input_remains());
-      CHECK(pool->contains("Hello World"));
-      CHECK(!pool->contains("\"Hello World\""));
-    }
-    {
-      auto pool = idpool();
-      auto l = Lexer(pool, data("\"\\\"\""), p10);
-      check_str_sequence(l, "\\\"");
-      check_next(l, (int)CTT::Empty);
-      CHECK(!l.input_remains());
-      CHECK(pool->contains("\\\""));
-      CHECK(!pool->contains("\"\"\""));
-    }
-    {
-      auto pool = idpool();
-      auto l = Lexer(pool, data(".SECTION \".text\", \"rw\""), p10);
-      check_next(l, (int)ATT::DotCommand);
-      check_str_sequence(l, ".text");
-      check_next(l, (int)CTT::Literal);
-      check_str_sequence(l, "rw");
-    }
-  }
-  SECTION("Escaped Strings") {
-    QStringList escapes = {"\\n", "\\r", "\\t", "\\b", "\\\\", "\\0", "\\x7f"};
-    for (const auto &s : escapes) {
-      auto pool = idpool();
-      auto l = Lexer(pool, data(QStringLiteral("\"hi%1\"").arg(s)), p10);
-      check_str_sequence(l, "hi" + s);
-      check_next(l, (int)CTT::Empty);
-      CHECK(!l.input_remains());
-      CHECK(pool->contains(("hi" + s).toStdString()));
-    }
+  SECTION("Locations and resuming after an expression") {
+    using pepp::tc::lex::TokenCategory;
+    using pepp::tc::support::Location;
+    AsmbLexer lexer(pepp::tc::support::SeekableData("a: LDWA 1+2,i\n"), p10);
+    CHECK(lexer.next_token().location.span.lower() == Location(0, 0));
+    CHECK(lexer.next_token().location.span.lower() == Location(0, 3));
+    auto result = pepp::tc::expr::parse(lexer.cursor());
+    auto *parsed = std::get_if<pepp::tc::expr::Parsed>(&result);
+    REQUIRE(parsed);
+    const auto start = parsed->locations[parsed->tree.root()].lower();
+    CHECK(start == Location(0, 8));
+    const auto expression = lexer.resume_after(parsed->after, start);
+    CHECK(expression.is_category(pepp::tc::lex::AsmbCategory::ExpressionPlaceholder));
+    CHECK(expression.text == "1+2");
+    CHECK(lexer.next_token().is_punct(pepp::tc::lex::AsmbPunct::Comma));
+    CHECK(lexer.next_token().text == "i");
+    CHECK(lexer.next_token().category == TokenCategory::Newline);
   }
 }

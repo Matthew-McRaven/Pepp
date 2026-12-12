@@ -14,21 +14,26 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
-#include "asmb_tokens.hpp"
+#include "core/langs/asmb/asmb_tokens.hpp"
 #include <fmt/format.h>
 
-pepp::tc::lex::DotCommand::DotCommand(support::LocationInterval loc, std::string const *v) : Identifier(loc, v) {}
-
-int pepp::tc::lex::DotCommand::type() const { return TYPE; }
-
-pepp::tc::lex::MacroPlaceholder::MacroPlaceholder(support::LocationInterval loc, const std::string *v)
-    : Identifier(loc, v) {}
-
-int pepp::tc::lex::MacroPlaceholder::type() const { return TYPE; }
-
-std::string pepp::tc::lex::MacroPlaceholder::type_name() const { return "MacroPlaceholder"; }
-
-std::string pepp::tc::lex::MacroPlaceholder::to_string() const { return fmt::format("\\{}", view()); }
-
-std::string pepp::tc::lex::MacroPlaceholder::repr() const { return fmt::format("{}({})", type_name(), view()); }
+std::string pepp::tc::lex::token_repr(const AsmbToken &tok) {
+  switch (tok.category) {
+  case TokenCategory::Eof: return "EoF()";
+  case TokenCategory::Newline: return "Empty()";
+  case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
+  case category_of(AsmbCategory::Directive): return fmt::format("DotCommand({})", tok.text);
+  case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
+  case TokenCategory::Comment: return fmt::format("InlineComment({})", tok.text);
+  case TokenCategory::Char: return fmt::format("CharacterConstant({})", tok.text);
+  case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
+  case TokenCategory::Int:
+    if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
+    return fmt::format("Integer({})", tok.value);
+  case category_of(AsmbCategory::SymbolDeclaration): return fmt::format("Symbol({})", tok.text);
+  case category_of(AsmbCategory::MacroArgument): return fmt::format("MacroPlaceholder({})", tok.text);
+  case category_of(AsmbCategory::ExpressionPlaceholder): return fmt::format("ExpressionPlaceholder({})", tok.text);
+  default: break;
+  }
+  return fmt::format("Invalid({})", tok.text);
+}

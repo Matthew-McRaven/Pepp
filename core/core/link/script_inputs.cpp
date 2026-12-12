@@ -23,7 +23,7 @@
 #include <optional>
 #include <string>
 #include <variant>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/linker_passes.hpp"
 
@@ -46,7 +46,7 @@ std::optional<pepp::tc::ldscript::Script> read_script(pepp::link::Diagnostics &d
   auto ret = tc::ldscript::parse(table, text);
   for (auto it = table.cbegin(); it != table.cend(); ++it)
     diagnostics.add(
-        {it->second.severity, LinkCode::BadScript, ScriptMessage{path.string(), it->first, it->second.message}});
+        {it->second.severity, LinkCode::BadScript, ScriptMessage{path.string(), it->first.span, it->second.message}});
   if (table.count() > 0) return std::nullopt;
   return ret;
 }

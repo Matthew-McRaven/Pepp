@@ -26,3 +26,5 @@ mockturtle,https://github.com/lsils/mockturtle.git,MIT License,MIT,:/about/dep/m
 JSON, https://github.com/nlohmann/json,MIT License,MIT,:/about/dep/json.txt, 0
 Compositional Numeric Library,https://github.com/johnmcfarlane/cnl,BSL-1.0,Boost Software License 1.0,:/about/dep/bsl-1.0.txt, 0
 RapidXML (FLXML),https://github.com/dwd/rapidxml,Boost Software License 1.0,BSL-1.0,:/about/dep/bsl-1.0.txt, 0
+slimcc,https://github.com/fuhsnn/slimcc,MIT License,MIT,:/about/dep/slimcc.txt, 0
+qbe,https://c9x.me/git/qbe.git,MIT License,MIT,:/about/dep/qbe.txt, 0

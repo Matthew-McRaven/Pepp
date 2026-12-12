@@ -18,14 +18,14 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <sstream>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "toolchain/link/mmio.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 // First line is empty!!
 static const auto ex1 = R"(
 .SECTION ".text", "rwx"

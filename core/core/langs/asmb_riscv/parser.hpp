@@ -16,15 +16,15 @@
  */
 
 #pragma once
+#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stack>
-#include <unordered_set>
+#include <string>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/lex/buffer.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
@@ -80,8 +80,6 @@ struct RISCVParser {
   IRProgram parse(DiagnosticTable &);
   std::shared_ptr<pepp::core::symbol::LeafTable> symbol_table() const;
 
-  void debug_print_tokens(bool debug);
-
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   std::shared_ptr<pepp::ast::IRValue> argument();
@@ -111,12 +109,13 @@ private:
 
   void synchronize();
 
-  std::shared_ptr<std::unordered_set<std::string>> _pool;
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
-  lex::Buffer *active_buffer() { return _lexer_stack.top().second.get(); }
-  pepp::langs::RISCVLexer *active_lexer() { return _lexer_stack.top().first.get(); }
-  std::stack<std::pair<std::shared_ptr<pepp::langs::RISCVLexer>, std::shared_ptr<lex::Buffer>>> _lexer_stack;
+  lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
+  pepp::langs::RISCVLexer &active_lexer() { return *_lexer_stack.top().first; }
+  std::stack<std::pair<std::shared_ptr<pepp::langs::RISCVLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
   std::shared_ptr<pepp::langs::RISCVLexer> _root_lexer;
+  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
+  std::deque<std::string> _expansion_text;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   std::shared_ptr<MacroRegistry> _macros;
   MacroCounters _counters;

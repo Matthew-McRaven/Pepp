@@ -17,9 +17,9 @@
 #include <optional>
 #include <utility>
 #include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
@@ -27,7 +27,7 @@
 namespace {
 using pepp::tc::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
-auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

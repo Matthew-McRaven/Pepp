@@ -5,6 +5,11 @@ include(Json.cmake)
 include(zpp_bits.cmake)
 include(Flat.cmake)
 include(cnl.cmake)
+# qbe and slimcc rely on GNU extensions and POSIX headers that MSVC lacks.
+if(NOT MSVC)
+  include(slimcc.cmake)
+  include(qbe.cmake)
+endif()
 add_subdirectory(catch)
 set(FMT_INSTALL
     OFF

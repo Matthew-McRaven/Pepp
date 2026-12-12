@@ -19,11 +19,9 @@
 #include <memory>
 #include <span>
 #include <string>
-#include <unordered_set>
 #include <variant>
 #include <vector>
-#include "core/compile/lex/tokens.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/expr/lexer.hpp"
 #include "core/langs/expr/parser.hpp"
 #include "core/langs/ldscript/expression.hpp"
@@ -41,7 +39,7 @@ Script require_parse(std::string_view text) {
   pepp::tc::DiagnosticTable diag;
   auto ret = parse(diag, text);
   for (auto it = diag.cbegin(); it != diag.cend(); ++it)
-    UNSCOPED_INFO(it->second.message << " at " << it->first.lower().row << ":" << it->first.lower().column);
+    UNSCOPED_INFO(it->second.message << " at " << it->first.span.lower().row << ":" << it->first.span.lower().column);
   REQUIRE(diag.count() == 0);
   return ret;
 }
@@ -61,17 +59,16 @@ struct Reported {
 // Returns the diagnostics in diag, in source order.
 std::vector<Reported> reported(const pepp::tc::DiagnosticTable &diag) {
   std::vector<Reported> ret;
-  for (auto it = diag.cbegin(); it != diag.cend(); ++it) ret.emplace_back(it->first.lower(), it->second.message);
+  for (auto it = diag.cbegin(); it != diag.cend(); ++it) ret.emplace_back(it->first.span.lower(), it->second.message);
   return ret;
 }
 
-// Return the repr() of each token that the expression lexer produces up to EoF.
+// Return the token_repr() of each token that the expression lexer produces up to EoF.
 std::vector<std::string> reprs(std::string text) {
-  expr::ExpressionLexer lexer(std::make_shared<std::unordered_set<std::string>>(), SeekableData(std::move(text)),
-                              expression_options());
+  expr::ExpressionLexer lexer(SeekableData(text), expression_options());
   std::vector<std::string> ret;
   do {
-    ret.push_back(lexer.next_token()->repr());
+    ret.push_back(expr::token_repr(lexer.next_token()));
     REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
   } while (ret.back() != "EoF()");
   return ret;
@@ -94,9 +91,7 @@ TEST_CASE("ld script expressions", "[scope:core][scope:core.langs][kind:unit][ar
   SECTION("Expressions span lines and comments") {
     const auto options = expression_options();
     const expr::NameLocationCounter name = [] { return std::string("."); };
-    const auto parse_ld = [&](const char *source) {
-      return expr::parse(source, Location(0, 0), nullptr, options, name);
-    };
+    const auto parse_ld = [&](const char *source) { return expr::parse(source, Location(0, 0), options, name); };
     const auto multiline = parse_ld("ALIGN(. + 4K,\n /* x */ 8) - .text;\nnext");
     REQUIRE(std::holds_alternative<expr::Parsed>(multiline));
     const auto &result = std::get<expr::Parsed>(multiline);

@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/ds/alloc/object_arena.hpp"
+#include <catch/catch.hpp>
+#include <string>
+
+#if defined(__SANITIZE_ADDRESS__)
+#define TEST_ARENA_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TEST_ARENA_ASAN 1
+#endif
+#endif
+#ifdef TEST_ARENA_ASAN
+#include <sanitizer/asan_interface.h>
+#endif
+
+namespace {
+struct Counted {
+  explicit Counted(int &live, std::vector<int> *order = nullptr, int id = 0) : live(live), order(order), id(id) {
+    ++live;
+  }
+  ~Counted() {
+    --live;
+    if (order) order->push_back(id);
+  }
+  int &live;
+  std::vector<int> *order;
+  int id;
+};
+} // namespace
+
+TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
+  using pepp::bts::ObjectArena;
+  SECTION("allocations honor alignment") {
+    ObjectArena arena;
+    (void)arena.allocate(1, 1);
+    auto p = reinterpret_cast<std::uintptr_t>(arena.allocate(8, 16));
+    CHECK(p % 16 == 0);
+  }
+  SECTION("objects keep their values across chunk growth") {
+    ObjectArena arena(64);
+    std::vector<int *> ints;
+    for (int i = 0; i < 1000; i++) ints.push_back(arena.make<int>(i));
+    for (int i = 0; i < 1000; i++) CHECK(*ints[i] == i);
+  }
+  SECTION("a request larger than a chunk still succeeds") {
+    ObjectArena arena(64);
+    auto *big = static_cast<char *>(arena.allocate(4096));
+    big[0] = 'a';
+    big[4095] = 'z';
+    CHECK(arena.capacity() >= 4096);
+  }
+  SECTION("reset destroys non-trivial objects in reverse order") {
+    int live = 0;
+    std::vector<int> order;
+    ObjectArena arena;
+    for (int i = 0; i < 3; i++) arena.make<Counted>(live, &order, i);
+    CHECK(live == 3);
+    arena.reset();
+    CHECK(live == 0);
+    CHECK(order == std::vector<int>{2, 1, 0});
+  }
+  SECTION("the destructor destroys remaining objects") {
+    int live = 0;
+    {
+      ObjectArena arena;
+      arena.make<Counted>(live);
+      arena.make<std::string>("a string long enough to defeat the small string optimization");
+    }
+    CHECK(live == 0);
+  }
+  SECTION("an arena is reusable after reset") {
+    ObjectArena arena(64);
+    for (int i = 0; i < 100; i++) arena.make<int>(i);
+    const auto before = arena.capacity();
+    arena.reset();
+    CHECK(arena.capacity() < before);
+    CHECK(*arena.make<int>(7) == 7);
+  }
+#ifdef TEST_ARENA_ASAN
+  SECTION("ASan poisons memory released by reset") {
+    ObjectArena arena;
+    int *p = arena.make<int>(1);
+    CHECK(!__asan_address_is_poisoned(p));
+    arena.reset();
+    CHECK(__asan_address_is_poisoned(p));
+    CHECK(!__asan_address_is_poisoned(arena.make<int>(2)));
+  }
+#endif
+}

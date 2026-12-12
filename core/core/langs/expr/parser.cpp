@@ -16,8 +16,7 @@
 #include "core/langs/expr/parser.hpp"
 #include <algorithm>
 #include <optional>
-#include "core/compile/lex/buffer.hpp"
-#include "core/compile/lex/tokens.hpp"
+#include "core/compile/lex/token_cursor.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -28,6 +27,8 @@ using pepp::tc::expr::Integer;
 namespace lex = pepp::tc::lex;
 using pepp::tc::support::Location;
 using pepp::tc::support::LocationInterval;
+using TokenCategory = lex::TokenCategory;
+using Cursor = lex::TokenCursor<ExpressionLexer, Token>;
 
 /*
  * Implemented as a Pratt parser rather than recursive descent because precedence climbing is so easy to implement.
@@ -37,19 +38,20 @@ using pepp::tc::support::LocationInterval;
  */
 class Parser {
 public:
-  Parser(lex::Buffer &buffer, Location origin, const Options &options, const NameLocationCounter &location_counter,
+  Parser(Cursor &cursor, const Options &options, const NameLocationCounter &location_counter,
          const ValueOf &constant_of)
-      : _buf(buffer), _options(options), _name_location_counter(location_counter), _constant_of(constant_of),
-        _end(origin) {}
+      : _cursor(cursor), _options(options), _name_location_counter(location_counter), _constant_of(constant_of) {}
 
   // Returns nullopt if the next token cannot start an expression.
   std::optional<NodeId> expression(int min_precedence) {
     auto lhs = unary();
     if (!lhs) return std::nullopt;
-    while (auto literal = _buf.peek<lex::Literal>()) {
-      const auto op = binary_op(literal->literal);
+    while (true) {
+      const auto token = _cursor.peek();
+      if (token.category != TokenCategory::Punct) break;
+      const auto op = binary_op(token.punct());
       if (!op || precedence(*op) < min_precedence) break;
-      consume(_buf.match<lex::Literal>());
+      _cursor.advance();
       // One level higher makes operators of equal precedence group to the left.
       const auto rhs = expression(precedence(*op) + 1);
       if (!rhs) expected_operand();
@@ -59,7 +61,7 @@ public:
   }
 
   // Where the last consumed token ends.
-  Location end() const { return _end; }
+  Location end() const { return _cursor.end_location(); }
 
   Tree tree;
   std::vector<LocationInterval> locations;
@@ -71,71 +73,66 @@ private:
   }
 
   std::optional<NodeId> unary() {
-    if (auto literal = _buf.peek<lex::Literal>(); literal) {
-      if (const auto op = unary_op(literal->literal); op) {
-        consume(_buf.match<lex::Literal>());
+    const auto token = _cursor.peek();
+    if (token.category == TokenCategory::Punct) {
+      if (const auto op = unary_op(token.punct()); op) {
+        _cursor.advance();
         const auto operand = unary();
         if (!operand) expected_operand();
-        return add(Unary{*op, *operand}, LocationInterval(literal->location().lower(), locations[*operand].upper()));
+        return add(Unary{*op, *operand}, LocationInterval(token.location.span.lower(), locations[*operand].upper()));
       }
     }
     return primary();
   }
 
   std::optional<NodeId> primary() {
-    if (auto integer = _buf.match<lex::Integer>(); integer) {
-      consume(integer);
-      const auto format = integer->format == lex::Integer::Format::Hex ? Integer::Format::Hexadecimal : Integer::Format::Decimal;
-      return add(Integer{integer->value, format}, integer->location());
-    } else if (auto character = _buf.match<lex::CharacterConstant>(); character) {
-      consume(character);
-      const auto value = bits::escapedToByte(character->value);
-      if (!value) throw Error{character->location(), NullaryError::Syntax_InvalidCharacter};
-      return add(Character{*value, character->value}, character->location());
-    } else if (auto identifier = _buf.match<lex::Identifier>(); identifier) {
-      consume(identifier);
-      const auto name = identifier->view();
+    const auto token = _cursor.peek();
+    const auto location = token.location.span;
+    if (token.category == TokenCategory::Int) {
+      _cursor.advance();
+      return add(Integer{token.value, token.radix()}, location);
+    } else if (token.category == TokenCategory::Char) {
+      _cursor.advance();
+      const auto value = bits::escapedToByte(token.text);
+      if (!value) throw Error{location, NullaryError::Syntax_InvalidCharacter};
+      return add(Character{*value, std::string(token.text)}, location);
+    } else if (token.category == TokenCategory::Ident) {
+      _cursor.advance();
+      const auto name = token.text;
       if (std::ranges::find(_options.functions, name, &Function::name) != _options.functions.end())
-        return call(name, identifier->location());
+        return call(name, location);
       // Only functions may be named with a %.
-      else if (name.starts_with('%')) throw Error{identifier->location(), UnaryError::Function_Unknown, name};
-      return add(Identifier{std::string(name)}, identifier->location());
-    } else if (_buf.peek_literal(".")) { // The lexer only produces . where it is the location counter.
-      const auto dot = _buf.match_literal(".");
-      consume(dot);
-      return add(LocationCounter{location_counter(dot->location())}, dot->location());
-    } else if (_buf.peek_literal("(")) {
-      const auto open = _buf.match_literal("(");
-      consume(open);
+      else if (name.starts_with('%')) throw Error{location, UnaryError::Function_Unknown, name};
+      return add(Identifier{std::string(name)}, location);
+    } else if (token.is_punct(Punct::Dot)) {
+      _cursor.advance();
+      return add(LocationCounter{location_counter(location)}, location);
+    } else if (token.is_punct(Punct::LParen)) {
+      _cursor.advance();
       const auto inner = expression(0);
       if (!inner) expected_operand();
-      if (!_buf.peek_literal(")")) throw Error{_buf.peek()->location(), NullaryError::Syntax_ExpectedCloseParen};
-      const auto close = _buf.match_literal(")");
-      consume(close);
-      return add(Parens{*inner}, LocationInterval(open->location().lower(), close->location().upper()));
+      const auto close = expect_punct(Punct::RParen, NullaryError::Syntax_ExpectedCloseParen);
+      return add(Parens{*inner}, LocationInterval(location.lower(), close.upper()));
     }
     return std::nullopt;
   }
 
   // <function> ( [<expression> (, <expression>)*] )
   NodeId call(std::string_view function_name, LocationInterval name) {
-    if (!_buf.peek_literal("(")) throw Error{_buf.peek()->location(), NullaryError::Syntax_ExpectedOpenParen};
-    consume(_buf.match_literal("("));
+    expect_punct(Punct::LParen, NullaryError::Syntax_ExpectedOpenParen);
     // If the call turns out to be constant-evaluable, we will replace the entire call with a folded constant.
     // To do that we need to know where the call started.
     const auto first_argument = tree.nodes().size();
     std::vector<NodeId> arguments;
-    if (!_buf.peek_literal(")")) {
+    if (!_cursor.peek().is_punct(Punct::RParen)) {
       do {
         const auto argument = expression(0);
         if (!argument) expected_operand();
         arguments.push_back(*argument);
-      } while (_buf.peek_literal(",") && (consume(_buf.match_literal(",")), true));
+      } while (_cursor.peek().is_punct(Punct::Comma) && (_cursor.advance(), true));
     }
-    if (!_buf.peek_literal(")")) throw Error{_buf.peek()->location(), NullaryError::Syntax_ExpectedCloseParen};
-    const auto close = _buf.match_literal(")");
-    consume(close);
-    const LocationInterval location(name.lower(), close->location().upper());
+    const auto close = expect_punct(Punct::RParen, NullaryError::Syntax_ExpectedCloseParen);
+    const LocationInterval location(name.lower(), close.upper());
     const auto overload = std::ranges::find_if(_options.functions, [&](const Function &f) {
       return f.name == function_name && f.parameters.size() == arguments.size();
     });
@@ -162,33 +159,37 @@ private:
     return *(_location_counter = _name_location_counter());
   }
 
+  // Consume the Punct token p and return its location, otherwise throw err.
+  LocationInterval expect_punct(Punct p, NullaryError err) {
+    const auto token = _cursor.peek();
+    if (!token.is_punct(p)) throw Error{token.location.span, err};
+    _cursor.advance();
+    return token.location.span;
+  }
+
   // Called after an operator or '(' when no operand follows it.
-  [[noreturn]] void expected_operand() { throw Error{_buf.peek()->location(), NullaryError::Syntax_ExpectedOperand}; }
+  [[noreturn]] void expected_operand() {
+    throw Error{_cursor.peek().location.span, NullaryError::Syntax_ExpectedOperand};
+  }
 
-  void consume(const std::shared_ptr<lex::Token> &token) { _end = token->location().upper(); }
-
-  lex::Buffer &_buf;
+  Cursor &_cursor;
   const Options &_options;
   const NameLocationCounter &_name_location_counter;
   // What the host knows of symbols so far, for ConstEval calls.
   const ValueOf &_constant_of;
   std::optional<std::string> _location_counter;
-  Location _end;
 };
 } // namespace
 
-pepp::tc::expr::ParseResult pepp::tc::expr::parse(support::SeekableData cursor, std::shared_ptr<IdentifierPool> pool,
-                                                  const Options &options,
+pepp::tc::expr::ParseResult pepp::tc::expr::parse(support::SeekableData cursor, const Options &options,
                                                   const NameLocationCounter &location_counter,
                                                   const ValueOf &constant_of) {
-  const auto origin = cursor.location();
   // The lexer reads one token past the end of the expression, but we need to return a cursor pointing immediately after
   // the last token of the expression.
   auto after = cursor;
-  if (!pool) pool = std::make_shared<IdentifierPool>();
-  ExpressionLexer lexer(std::move(pool), std::move(cursor), options);
-  lex::Buffer buffer(&lexer);
-  Parser parser(buffer, origin, options, location_counter, constant_of);
+  ExpressionLexer lexer(std::move(cursor), options);
+  Cursor tokens(lexer);
+  Parser parser(tokens, options, location_counter, constant_of);
   try {
     const auto root = parser.expression(0);
     if (!root) return NoExpression{};
@@ -206,9 +207,7 @@ pepp::tc::expr::ParseResult pepp::tc::expr::parse(support::SeekableData cursor, 
 }
 
 pepp::tc::expr::ParseResult pepp::tc::expr::parse(std::string_view text, support::Location origin,
-                                                  std::shared_ptr<IdentifierPool> pool, const Options &options,
-                                                  const NameLocationCounter &location_counter,
+                                                  const Options &options, const NameLocationCounter &location_counter,
                                                   const ValueOf &constant_of) {
-  return parse(support::SeekableData(std::string(text), origin), std::move(pool), options, location_counter,
-               constant_of);
+  return parse(support::SeekableData(text, origin), options, location_counter, constant_of);
 }

@@ -15,22 +15,20 @@
  */
 #include "core/langs/ldscript/lexer.hpp"
 #include <catch.hpp>
-#include <memory>
 #include <string>
-#include <unordered_set>
 #include <vector>
-#include "core/compile/lex/tokens.hpp"
 
 namespace {
 using pepp::tc::ldscript::Lexer;
+using pepp::tc::ldscript::token_repr;
 using pepp::tc::support::SeekableData;
 
-// Return the repr() of each token up to EoF.
+// Return the token_repr() of each token up to EoF.
 std::vector<std::string> reprs(std::string text) {
-  Lexer lexer(std::make_shared<std::unordered_set<std::string>>(), SeekableData(std::move(text)));
+  Lexer lexer{SeekableData(text)};
   std::vector<std::string> ret;
   do {
-    ret.push_back(lexer.next_token()->repr());
+    ret.push_back(token_repr(lexer.next_token()));
     REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
   } while (ret.back() != "EoF()");
   return ret;

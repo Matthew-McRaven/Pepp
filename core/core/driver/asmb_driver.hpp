@@ -24,8 +24,8 @@
 #include <variant>
 #include <vector>
 #include "core/architectures.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/listing.hpp"
 

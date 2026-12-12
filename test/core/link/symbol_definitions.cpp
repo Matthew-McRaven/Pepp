@@ -19,7 +19,7 @@
 #include <string_view>
 #include <vector>
 #include "./helpers.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/section_layout.hpp"
 

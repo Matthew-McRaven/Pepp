@@ -31,7 +31,7 @@ namespace pepp::tc {
 
 DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
-  auto rv_parser = parser::RISCVParser(support::SeekableData{std::move(source)}, cfg.macros);
+  auto rv_parser = parser::RISCVParser(support::SeekableData{source}, cfg.macros);
   auto sy = rv_parser.symbol_table();
   inject_symdefs(cfg.symdefs, *sy, 4);
 
@@ -55,7 +55,8 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   std::vector<Listing> listings;
   for (const auto kind : fmtcfg.listings) {
     if (kind != ListingKind::Assembler)
-      result.diagnostics.add_message({}, "RISC-V lacks a requested listing, so it was skipped", Severity::Warning);
+      result.diagnostics.add_message(support::LocationInterval{}, "RISC-V lacks a requested listing, so it was skipped",
+                                     Severity::Warning);
     else
       listings.push_back(layout_listing(kind, riscv_listing_style, listing_file(cfg.debug_files, kind, ".lst"), flattened,
                                         addresses, format));

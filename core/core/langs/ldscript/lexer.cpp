@@ -14,77 +14,170 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/ldscript/lexer.hpp"
-#include <regex>
-#include "core/compile/lex/tokens.hpp"
+#include "core/math/bitmanip/strings.hpp"
+#include "fmt/format.h"
 
+namespace pepp::tc::ldscript {
 namespace {
-// Character set for identifiers. Excludes = and : so that x=1 and .text: lex without spaces.
-const std::regex &identifier_pattern() {
-  static const std::regex name(R"([A-Za-z0-9_.$/\\~+\-\[\]*?!^]+)");
-  return name;
+
+// Character set for unquoted names. Excludes = and : so that x=1 and .text: lex without spaces.
+bool is_ident_char(char c) noexcept {
+  if (bits::is_ascii_ident(c)) return true;
+  switch (c) {
+  case '.':
+  case '$':
+  case '/':
+  case '\\':
+  case '~':
+  case '+':
+  case '-':
+  case '[':
+  case ']':
+  case '*':
+  case '?':
+  case '!':
+  case '^': return true;
+  default: return false;
+  }
 }
+
+std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view rest) noexcept {
+  if (rest.empty()) return std::nullopt;
+  // Match assignment operators before names, since * and - are in the identifier character set.
+  if (rest.starts_with("<<=")) return {{Punct::ShlEq, 3}};
+  if (rest.starts_with(">>=")) return {{Punct::ShrEq, 3}};
+  if (rest.size() >= 2 && rest[1] == '=') {
+    switch (rest[0]) {
+    case '+': return {{Punct::PlusEq, 2}};
+    case '-': return {{Punct::MinusEq, 2}};
+    case '*': return {{Punct::StarEq, 2}};
+    case '/': return {{Punct::SlashEq, 2}};
+    case '&': return {{Punct::AmpEq, 2}};
+    case '|': return {{Punct::PipeEq, 2}};
+    default: break;
+    }
+  }
+  switch (rest[0]) {
+  case '=': return {{Punct::Eq, 1}};
+  case '{': return {{Punct::LBrace, 1}};
+  case '}': return {{Punct::RBrace, 1}};
+  case '(': return {{Punct::LParen, 1}};
+  case ')': return {{Punct::RParen, 1}};
+  case ';': return {{Punct::Semi, 1}};
+  case ':': return {{Punct::Colon, 1}};
+  case ',': return {{Punct::Comma, 1}};
+  default: return std::nullopt;
+  }
+}
+
 } // namespace
 
-bool pepp::tc::ldscript::is_unquoted_identifier(std::string_view text) {
-  return std::regex_match(text.begin(), text.end(), identifier_pattern());
+std::string_view to_string(Punct p) noexcept {
+  switch (p) {
+  case Punct::LBrace: return "{";
+  case Punct::RBrace: return "}";
+  case Punct::LParen: return "(";
+  case Punct::RParen: return ")";
+  case Punct::Semi: return ";";
+  case Punct::Colon: return ":";
+  case Punct::Comma: return ",";
+  case Punct::Eq: return "=";
+  case Punct::PlusEq: return "+=";
+  case Punct::MinusEq: return "-=";
+  case Punct::StarEq: return "*=";
+  case Punct::SlashEq: return "/=";
+  case Punct::AmpEq: return "&=";
+  case Punct::PipeEq: return "|=";
+  case Punct::ShlEq: return "<<=";
+  case Punct::ShrEq: return ">>=";
+  }
+  return {};
 }
 
-pepp::tc::ldscript::Lexer::Lexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool,
-                                 support::SeekableData &&data)
-    : ALexer(std::move(identifier_pool), std::move(data)) {}
-
-bool pepp::tc::ldscript::Lexer::input_remains() const { return _cursor.input_remains(); }
-
-// Since constructs span multiple lines, \r and \n are treated as whitespace.
-void pepp::tc::ldscript::Lexer::skip_whitespace() {
-  _cursor.skip(0);
-  while (_cursor.input_remains()) {
-    const auto next = _cursor.peek();
-    if (next == '\n') _cursor.skip(1), _cursor.newline();
-    else if (next == ' ' || next == '\t' || next == '\r') _cursor.skip(1);
-    else break;
+std::string token_repr(const Token &tok) {
+  using lex::TokenCategory;
+  switch (tok.category) {
+  case TokenCategory::Eof: return "EoF()";
+  case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
+  case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
+  case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
+  case TokenCategory::Comment:
+    return tok.comment_kind() == CommentKind::Line ? fmt::format("InlineComment({})", tok.text)
+                                                   : fmt::format("BlockComment({})", tok.text);
+  default: return fmt::format("Invalid({})", tok.text);
   }
 }
 
-std::shared_ptr<pepp::tc::lex::Token> pepp::tc::ldscript::Lexer::next_token() {
-  using namespace pepp::tc::lex;
-  // Must be matched before names, since * and - are in the identifier character set.
-  static const std::regex assignment(R"(<<=|>>=|[-+*/&|]?=)");
-  static const std::regex separator(R"([{}();:,])");
-  static const std::regex string(R"("[^"\n]*")");
-  static const std::regex line_comment("#[^\n]*");
-  // Also matches an unclosed comment, which consumes the rest of the input.
-  static const std::regex block_comment(R"(/\*[\s\S]*?(\*/|$))");
-  skip_whitespace();
+bool is_unquoted_identifier(std::string_view text) {
+  if (text.empty()) return false;
+  for (char c : text)
+    if (!is_ident_char(c)) return false;
+  return true;
+}
+
+Token Lexer::make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept {
+  Token tok;
+  static_cast<lex::TokenHeader &>(tok) = make_header(category, start, text);
+  return tok;
+}
+
+Token Lexer::make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept {
+  Token tok = make_token(lex::TokenCategory::Comment, start, text);
+  tok.set_subcategory(kind);
+  return tok;
+}
+
+Token Lexer::make_punct(Punct kind, support::Location start, std::string_view text) const noexcept {
+  Token tok = make_token(lex::TokenCategory::Punct, start, text);
+  tok.set_subcategory(kind);
+  return tok;
+}
+
+Token Lexer::next_token() {
+  using lex::TokenCategory;
+  skip_whitespace(/*skip_newlines=*/true);
   const auto start = _cursor.location();
-  const auto pooled = [&](std::string_view text) { return &*_pool->emplace(text).first; };
+  const auto rest = _cursor.rest();
 
-  std::shared_ptr<Token> ret;
-  if (!_cursor.input_remains()) ret = std::make_shared<EoF>(since(start));
-  else if (match_advance(line_comment))
-    ret = std::make_shared<InlineComment>(since(start), pooled(_cursor.select().substr(1))); // Drop leading #
-  else if (const auto match = _cursor.matchView(block_comment); !match.empty()) {
-    // Advance one character at a time, so that newlines in the comment update the location.
-    for (auto it = match[0].first; it != match[0].second; ++it) {
-      _cursor.advance(1);
-      if (*it == '\n') _cursor.newline();
+  Token ret;
+  if (rest.empty()) {
+    ret = make_token(TokenCategory::Eof, start, {});
+  } else if (rest[0] == '#') {
+    const auto nl = rest.find('\n');
+    const auto len = nl == std::string_view::npos ? rest.size() : nl;
+    _cursor.advance(len);
+    ret = make_comment(CommentKind::Line, start, _cursor.select().substr(1)); // Drop leading #
+  } else if (rest.starts_with("/*")) {
+    if (auto body = scan_block_comment()) ret = make_comment(CommentKind::Block, start, *body);
+    else ret = make_token(TokenCategory::Invalid, start, _cursor.select());
+  } else if (const auto punct = match_punct(rest)) {
+    _cursor.advance(punct->second);
+    ret = make_punct(punct->first, start, _cursor.select());
+  } else if (rest[0] == '"') {
+    std::size_t end = 1;
+    while (end < rest.size() && rest[end] != '"' && rest[end] != '\n') ++end;
+    if (end < rest.size() && rest[end] == '"') {
+      _cursor.advance(end + 1);
+      const auto text = _cursor.select();
+      ret = make_token(TokenCategory::String, start, text.substr(1, text.size() - 2));
+    } else {
+      // An unclosed string consumes the rest of the input.
+      _cursor.advance(rest.size());
+      ret = make_token(TokenCategory::Invalid, start, _cursor.select());
     }
-    const auto text = _cursor.select();
-    if (text.size() < 4 || !text.ends_with("*/")) ret = std::make_shared<Invalid>(since(start), std::string(text));
-    else ret = std::make_shared<BlockComment>(since(start), pooled(text.substr(2, text.size() - 4))); // Drop /* */
-  } else if (match_advance(assignment) || match_advance(separator))
-    ret = std::make_shared<Literal>(since(start), std::string(_cursor.select()));
-  else if (match_advance(string)) {
-    const auto text = _cursor.select();
-    ret = std::make_shared<StringConstant>(since(start), pooled(text.substr(1, text.size() - 2)));
-  } else if (match_advance(identifier_pattern()))
-    ret = std::make_shared<Identifier>(since(start), pooled(_cursor.select()));
-  else {
-    // An unclosed string consumes the rest of the input.
-    _cursor.advance(_cursor.rest().starts_with('"') ? _cursor.rest().size() : 1);
-    ret = std::make_shared<Invalid>(since(start), std::string(_cursor.select()));
+  } else if (is_ident_char(rest[0])) {
+    std::size_t len = 1;
+    while (len < rest.size() && is_ident_char(rest[len])) ++len;
+    _cursor.advance(len);
+    ret = make_token(TokenCategory::Ident, start, _cursor.select());
+  } else {
+    _cursor.advance(1);
+    ret = make_token(TokenCategory::Invalid, start, _cursor.select());
   }
-  // matchView starts at the selection, so move the selection past this token before expr::parse reads from _cursor.
+
+  // Advance selection start past this token before expr::parse reads from _cursor.
   _cursor.skip(0);
   return ret;
 }
+
+} // namespace pepp::tc::ldscript

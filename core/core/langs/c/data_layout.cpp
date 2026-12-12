@@ -1,0 +1,104 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/c/data_layout.hpp"
+
+namespace pepp::tc::c {
+
+TypeSpec DataLayout::int_spec(IntKind kind) const noexcept {
+  switch (kind) {
+  case IntKind::SChar:
+  case IntKind::UChar: return char_t;
+  case IntKind::Short:
+  case IntKind::UShort: return short_t;
+  case IntKind::Int:
+  case IntKind::UInt: return int_t;
+  case IntKind::Long:
+  case IntKind::ULong: return long_t;
+  case IntKind::LLong:
+  case IntKind::ULLong: return llong_t;
+  }
+  return int_t;
+}
+
+bool DataLayout::is_signed(IntKind kind) noexcept {
+  switch (kind) {
+  case IntKind::SChar:
+  case IntKind::Short:
+  case IntKind::Int:
+  case IntKind::Long:
+  case IntKind::LLong: return true;
+  case IntKind::UChar:
+  case IntKind::UShort:
+  case IntKind::UInt:
+  case IntKind::ULong:
+  case IntKind::ULLong: return false;
+  }
+  return false;
+}
+
+DataLayout DataLayout::pep10() noexcept {
+  return DataLayout{
+      .arch = Architecture::PEP10,
+      .byte_order = std::endian::big,
+      .char_is_signed = true,
+      .has_atomics = false,
+      .max_align = 2,
+      .bool_t = {1, 1},
+      .char_t = {1, 1},
+      .short_t = {2, 2},
+      .int_t = {2, 2},
+      .long_t = {4, 2},
+      .llong_t = {8, 2},
+      .float_t = {4, 2},
+      .double_t = {8, 2},
+      .ldouble_t = {8, 2},
+      .ptr_t = {2, 2},
+      .size_type = IntKind::UInt,
+      .ptrdiff_type = IntKind::Int,
+      .intmax_type = IntKind::LLong,
+      .uintmax_type = IntKind::ULLong,
+      .wchar_type = IntKind::Long,
+  };
+}
+
+DataLayout DataLayout::rv32() noexcept {
+  return DataLayout{
+      .arch = Architecture::RISCV,
+      .byte_order = std::endian::little,
+      .char_is_signed = false,
+      .has_atomics = true,
+      .max_align = 8,
+      .bool_t = {1, 1},
+      .char_t = {1, 1},
+      .short_t = {2, 2},
+      .int_t = {4, 4},
+      .long_t = {4, 4},
+      .llong_t = {8, 8},
+      .float_t = {4, 4},
+      .double_t = {8, 8},
+      .ldouble_t = {8, 8},
+      .ptr_t = {4, 4},
+      .size_type = IntKind::UInt,
+      .ptrdiff_type = IntKind::Int,
+      .intmax_type = IntKind::LLong,
+      .uintmax_type = IntKind::ULLong,
+      .wchar_type = IntKind::Int,
+  };
+}
+
+} // namespace pepp::tc::c

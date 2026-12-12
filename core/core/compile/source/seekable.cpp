@@ -14,27 +14,17 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <optional>
 #include "./seekable.hpp"
 
-namespace {
-// Default-constructed cursors share a single copy of the same string to avoid null derefs.
-std::shared_ptr<const std::string> default_data() {
-  static const auto ret = std::make_shared<const std::string>("\n");
-  return ret;
-}
-} // namespace
+pepp::tc::support::SeekableData::SeekableData() : _data("\n") {}
 
-pepp::tc::support::SeekableData::SeekableData() : _data(default_data()) {}
-
-pepp::tc::support::SeekableData::SeekableData(std::string &&d, support::Location loc)
-    : _data(std::make_shared<const std::string>(std::move(d))), _loc(loc) {}
-
-pepp::tc::support::SeekableData::SeekableData(std::shared_ptr<const std::string> d, support::Location loc)
-    : _data(d ? std::move(d) : default_data()), _loc(loc) {}
+pepp::tc::support::SeekableData::SeekableData(std::string_view d, support::Location loc)
+    : _data(d), _origin(loc), _end_loc(loc) {}
 
 char pepp::tc::support::SeekableData::peek() {
   if (!input_remains()) return '\0';
-  return (*_data)[_end];
+  return _data[_end];
 }
 
 std::string_view pepp::tc::support::SeekableData::select() const {
@@ -44,19 +34,19 @@ std::string_view pepp::tc::support::SeekableData::select() const {
 
 std::string_view pepp::tc::support::SeekableData::rest() const { return text().substr(_end); }
 
-bool pepp::tc::support::SeekableData::input_remains() const { return _end < _data->size(); }
+bool pepp::tc::support::SeekableData::input_remains() const { return _end < _data.size(); }
 
 void pepp::tc::support::SeekableData::advance(size_t n) {
   _end += n;
-  _loc.column += n;
+  _end_loc.column += n;
 }
 
 void pepp::tc::support::SeekableData::skip(size_t n) {
   _start = _end += n;
-  _loc.column += n;
+  _end_loc.column += n;
 }
 
-void pepp::tc::support::SeekableData::newline() { _loc.row++, _loc.column = 0; }
+void pepp::tc::support::SeekableData::newline() { _end_loc.row++, _end_loc.column = 0; }
 
 size_t pepp::tc::support::SeekableData::start() const { return _start; }
 
@@ -75,4 +65,27 @@ pepp::tc::support::SeekableData::match pepp::tc::support::SeekableData::matchVie
   return m;
 }
 
-pepp::tc::support::Location pepp::tc::support::SeekableData::location() const { return _loc; }
+pepp::tc::support::Location pepp::tc::support::SeekableData::location() const { return _end_loc; }
+
+namespace {
+// Returns the offset of a location in the text, or nullopt if it precedes the text or lies past its end.
+std::optional<size_t> offset_of(std::string_view text, pepp::tc::support::Location origin,
+                                pepp::tc::support::Location location) {
+  if (location.row < origin.row || (location.row == origin.row && location.column < origin.column)) return std::nullopt;
+  size_t row_start = 0;
+  for (auto row = origin.row; row < location.row; ++row) {
+    const auto newline = text.find('\n', row_start);
+    if (newline == text.npos) return std::nullopt;
+    row_start = newline + 1;
+  }
+  const size_t column = location.row == origin.row ? location.column - origin.column : location.column;
+  return row_start + column <= text.size() ? std::optional(row_start + column) : std::nullopt;
+}
+} // namespace
+
+std::string_view pepp::tc::support::SeekableData::view(support::LocationInterval interval) const {
+  const auto lower = offset_of(_data, _origin, interval.lower());
+  const auto upper = offset_of(_data, _origin, interval.upper());
+  if (!lower || !upper || *upper < *lower) return {};
+  return view_between(*lower, *upper);
+}

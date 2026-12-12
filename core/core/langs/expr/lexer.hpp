@@ -14,27 +14,71 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include "core/compile/lex/lexer.hpp"
+#include <optional>
+#include <string>
+#include <type_traits>
+#include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/token_header.hpp"
+#include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/options.hpp"
-
-namespace bits {
-struct ParsedInteger;
-}
 
 namespace pepp::tc::expr {
 
-class ExpressionLexer : public lex::ALexer {
+enum class Punct : u16 {
+  LParen,
+  RParen,
+  Comma,
+  Dot,
+  BitNot,
+  Bang,
+  BangEq,
+  LAngle,
+  LAngleEq,
+  LAngle2,
+  RAngle,
+  RAngleEq,
+  RAngle2,
+  Eq2,
+  Plus,
+  Minus,
+  Star,
+  Slash,
+  Percent,
+  Amp,
+  Amp2,
+  Pipe,
+  Pipe2,
+  Caret,
+};
+
+// An expression token. Integer tokens carry the radix they were written in.
+struct Token : lex::TokenHeader {
+  constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
+  constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
+};
+
+static_assert(std::is_trivially_destructible_v<Token>);
+
+// std::nullopt if p is not an operator of that arity.
+std::optional<UnaryOp> unary_op(Punct p) noexcept;
+std::optional<BinaryOp> binary_op(Punct p) noexcept;
+
+// Returns tok as Name(text), the form the lexer tests compare.
+std::string token_repr(const Token &tok);
+
+class ExpressionLexer : public lex::LexerBase {
 public:
-  ExpressionLexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool, support::SeekableData &&data,
-                  Options options = {});
-  bool input_remains() const override;
-  std::shared_ptr<lex::Token> next_token() override;
+  explicit ExpressionLexer(support::SeekableData &&data, Options options = {});
+  Token next_token();
 
 private:
-  // Create tokens for various lexemes, spanning from start to _cursor.
-  std::shared_ptr<lex::Token> invalid(support::Location start) const;
-  std::shared_ptr<lex::Token> integer(support::Location start, const std::optional<bits::ParsedInteger> &parsed) const;
-  std::shared_ptr<lex::Token> name(support::Location start) const;
+  // Skip whitespace and closed block comments.
+  void skip_blanks();
+  // Create tokens that span from start to _cursor.
+  Token make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept;
+  Token integer(support::Location start) const noexcept;
+  Token name(support::Location start) const noexcept;
+  Token make_punct(Punct kind, support::Location start) const noexcept;
 
   Options _options;
 };

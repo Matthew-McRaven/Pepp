@@ -1,11 +1,17 @@
 #pragma once
 
 #include <type_traits>
+#include "core/integers.h"
 namespace bits {
 // Will eventually exist in C++23, but it can be implemented easily enough by hand until it is widely supported.
 template <class Enum> constexpr std::underlying_type_t<Enum> to_underlying(Enum e) noexcept {
   return static_cast<std::underlying_type_t<Enum>>(e);
 }
+
+// An enumeration whose values fit in the storage type (e.g., an enum stored in a u16 field).
+template <class Enum, class Storage> concept EnumFittingIn = std::is_enum_v<Enum> && (sizeof(Enum) <= sizeof(Storage));
+
+template <class Enum> concept ByteEnum = EnumFittingIn<Enum, u8>;
 
 template <typename T>
   requires(std::is_enum_v<T> && requires(T e) { is_bitflags(e); })

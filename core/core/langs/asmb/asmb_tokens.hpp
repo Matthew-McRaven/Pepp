@@ -14,30 +14,41 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
-#include <memory>
-#include "core/compile/lex/tokens.hpp"
+#include <string>
+#include <type_traits>
+#include "core/compile/lex/token_header.hpp"
+#include "core/math/bitmanip/radix.hpp"
+
 namespace pepp::tc::lex {
 
-enum class AsmTokenType {
-  DotCommand = static_cast<int>(CommonTokenType::_FirstUser) << 0,
-  MacroPlaceholder = static_cast<int>(CommonTokenType::_FirstUser) << 1,
+enum class AsmbPunct : u16 {
+  Comma,
+  LParen,
+  RParen,
 };
 
-struct DotCommand : public Identifier {
-  DotCommand(support::LocationInterval loc, std::string const *v);
-  static constexpr int TYPE = static_cast<int>(AsmTokenType::DotCommand);
-  int type() const override;
+// The kinds of token specific to assembly text.
+enum class AsmbCategory : u8 {
+  Directive = static_cast<u8>(TokenCategory::FirstUser),
+  SymbolDeclaration,
+  MacroArgument,
+  // A token standing in for expression text read from the lexer by the expression parser.
+  ExpressionPlaceholder,
 };
 
-struct MacroPlaceholder : public Identifier {
-  MacroPlaceholder(support::LocationInterval loc, std::string const *v);
-  static constexpr int TYPE = static_cast<int>(AsmTokenType::MacroPlaceholder);
-  int type() const override;
-  std::string type_name() const override;
-  std::string to_string() const override;
-  std::string repr() const override;
+// A token of assembly text. The text of a directive, symbol declaration, macro argument, comment, character, or string
+// excludes its delimiters (e.g., the . of .BYTE).
+struct AsmbToken : TokenHeader {
+  constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
+  constexpr bool ends_line() const noexcept {
+    return category == TokenCategory::Newline || category == TokenCategory::Eof;
+  }
 };
+
+static_assert(std::is_trivially_destructible_v<AsmbToken>);
+
+// Returns tok as Name(text), for errors about an unexpected token.
+std::string token_repr(const AsmbToken &tok);
 
 } // namespace pepp::tc::lex

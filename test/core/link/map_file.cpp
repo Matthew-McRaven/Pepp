@@ -25,8 +25,8 @@
 #include <vector>
 #include <fmt/ranges.h>
 #include "./helpers.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/linker_passes.hpp"

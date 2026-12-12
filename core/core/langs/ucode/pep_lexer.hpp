@@ -14,17 +14,21 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
-#include "core/compile/lex/lexer.hpp"
-#include "core/compile/lex/tokens.hpp"
+#include "core/compile/lex/lexer_base.hpp"
+#include "core/langs/ucode/pep_tokens.hpp"
 
 namespace pepp::tc::lex {
 
-struct MicroLexer : public ALexer {
-  MicroLexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool, support::SeekableData &&data);
-  ~MicroLexer() override = default;
-  bool input_remains() const override;
-  std::shared_ptr<Token> next_token() override;
+class MicroLexer : public LexerBase {
+public:
+  explicit MicroLexer(support::SeekableData &&data);
+  MicroToken next_token();
+
+private:
+  MicroToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
+  template <typename Kind>
+  MicroToken make_token(Kind kind, support::Location start, std::string_view text) const noexcept;
 };
+
 } // namespace pepp::tc::lex
