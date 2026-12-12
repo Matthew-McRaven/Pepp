@@ -31,14 +31,12 @@ struct Token;
 // a stale entry from the first inclusion, which skews the lines reported for the second.
 class LineTable {
 public:
-  // Forget every directive.
   void clear();
   // Record a #line directive. Later lines shift by a delta and report a new file, or the previous directive's file if
   // none is given.
   void add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID display_file);
-  // Returns the line a token reports. A macro expansion reports the line of its outermost call.
+  // For an expanded token, both lookups follow its origin to the outermost call before applying #line.
   u32 line_of(const Token &tok) const;
-  // Returns the file a token reports, following macro expansions to the outermost call.
   support::SourceFileID file_of(const Token &tok) const;
 
 private:

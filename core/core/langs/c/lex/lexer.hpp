@@ -56,8 +56,8 @@ public:
 
   // Start lexing a file. Replaces any text being lexed.
   void open(support::SourceFileID file);
-  // Start lexing a source string with no file. Its tokens carry the default, invalid SourceFileID, and their text lives in
-  // the given arena.
+  // Open a source string with an invalid SourceFileID. The supplied arena owns the spliced text and decoded strings
+  // referenced by returned tokens.
   void open(std::string_view text, bts::ObjectArena &text_arena);
   // Returns the next token of the open text, or an Eof token once the text ends.
   Token next_token();
@@ -128,7 +128,7 @@ private:
   // Holds the spliced text and decoded strings that tokens point into.
   bts::ObjectArena *_text_arena;
   SpliceMap _splices;
-  // The text after splicing and CRLF folding. Token::text slices it. Valid until CompileContext::reset().
+  // The source text after splicing and CRLF folding.
   std::string_view _text;
   Leading _leading;
 };

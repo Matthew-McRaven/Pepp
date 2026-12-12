@@ -86,34 +86,29 @@ public:
   std::expected<void, PPError> open_string(std::string name, std::string contents);
 
 private:
-  // A file being lexed.
   struct FileSource {
     std::unique_ptr<Lexer> lexer;
-    // A token given back to the file, which the next read returns again. Holds the first token after a directive.
+    // One-token pushback, also used to save the first token after a directive line.
     Token *pushback = nullptr;
     // The includer's search directory, restored when the file ends.
     std::optional<std::size_t> saved_search_index;
 
     Token *read(bts::ObjectArena &arena);
   };
-  // Tokens read in order from an array.
   struct ListSource {
     std::span<Token> tokens;
-    // Advanced by read().
     std::size_t index = 0;
     // The Eof token a barrier reports, allocated on first use.
     Token *eof = nullptr;
     // The macro locked until the list holding its expansion ends.
     Macro *macro = nullptr;
-    // Set if the list reports its Eof instead of popping, so that an argument expands apart from its context.
+    // An exhausted barrier yields its own EOF and leaves the source below it unread.
     bool barrier = false;
     // Set if the tokens leave the preprocessor as they are, neither expanded nor starting a directive.
     bool verbatim = false;
 
-    // Returns the next token, or nullptr once the list is exhausted.
     Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
   };
-  // A token read from the top source.
   struct Pulled {
     Token *tok;
     // Set for a token lexed from a file, the only kind that may start a directive.
@@ -132,10 +127,8 @@ private:
   void init_predefined_macros();
   Token *next();
 
-  // Push the lexer of a file, or a list of tokens.
   void push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index);
   void push_list(std::span<Token> list, Macro *macro = nullptr, bool barrier = false);
-  // Push a list of tokens that leave the preprocessor as they are.
   void push_verbatim(std::span<Token> list);
   void pop_source();
   // Returns the top source, which must be a file.
@@ -143,13 +136,10 @@ private:
   // Return to the includer once an included file ends.
   void pop_file();
   void clear_sources();
-  // Returns the next token. Only a token from a file may start a directive. Pops exhausted sources, and returns an Eof
-  // token at the end of a file or barrier.
+  // Pops exhausted lists and returns EOF at the end of a file or barrier.
   Pulled pull();
-  // Returns the next token without consuming it.
   Token *peek();
-  // Give a token back to its source, so that the next pull returns it again. Must directly follow the call that
-  // returned the token.
+  // Give a token back to its source. Must immediately follow the pull that returned it.
   void unpull(const Pulled &pulled);
   // Returns the tokens after a #, up to the end of its line.
   std::span<Token> read_line();
@@ -204,8 +194,7 @@ private:
 
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(Builtin builtin, Token *tok);
-  // Returns a token holding 1 if the header that a collected __has_include call asks for exists, otherwise 0. The call
-  // copies the name and its operand, and the result originates at the name token.
+  // Use the original name token as the result's origin. The operand vector dies when the builtin returns.
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
 
   struct HeaderName {
@@ -218,7 +207,6 @@ private:
   std::optional<HeaderName> read_expanded_header(std::span<Token> tokens);
   // Read a header name that is spelled directly or produced by macro expansion, and consume the rest of the line.
   std::optional<HeaderName> read_include_header(SpanCursor &cursor);
-  // A header found by resolve_header.
   struct ResolvedHeader {
     std::string path;
     // Index into include_dirs of the header's directory, or empty if the header is absolute or beside its includer.

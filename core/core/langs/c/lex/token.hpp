@@ -200,8 +200,7 @@ enum class CTokenFlag : u8 {
 struct Token : lex::TokenHeader {
   // Original token before macro expansion, or nullptr for unexpanded tokens.
   Token *origin = nullptr;
-  // 1-based line of the token's first character in its file, ignoring #line. A token with an origin reports its
-  // origin's line instead.
+  // 1-based physical line of the token's first character.
   u32 line = 0;
   // Decoded string literal bytes in target endianness, excluding the trailing NUL.
   std::string_view decoded_str;
@@ -209,11 +208,10 @@ struct Token : lex::TokenHeader {
   constexpr bool is_keyword(Keyword k) const noexcept {
     return is_category(CCategory::Keyword) && subcategory<Keyword>() == k;
   }
-  // Returns true if this is an identifier with the given spelling.
   constexpr bool is_ident(std::string_view spelling) const noexcept {
     return category == lex::TokenCategory::Ident && text == spelling;
   }
-  // Returns true if this is a # that starts its line, so it begins a directive.
+  // Only a line-start # read from a file can begin a directive.
   constexpr bool starts_directive() const noexcept { return at_bol() && is_punct(Punct::Hash); }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
