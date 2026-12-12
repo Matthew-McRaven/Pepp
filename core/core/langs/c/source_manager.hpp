@@ -37,6 +37,7 @@ public:
   // Returns the location #line lookups use for a token, which is its outermost macro call if it came from one.
   support::SourceLocation root_location(const Token &tok) const;
   // Returns the line and file of a token after #line renumbering.
+  DisplayLocation display_location(const Token &tok) const;
   u32 line_of(const Token &tok) const;
   support::SourceFileID file_of(const Token &tok) const;
 

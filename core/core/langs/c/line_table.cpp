@@ -36,14 +36,10 @@ const LineTable::Entry *LineTable::find(support::SourceFileID file, u32 line) co
   return after == it->second.begin() ? nullptr : &*(after - 1);
 }
 
-u32 LineTable::line_of(support::SourceFileID file, u32 line) const {
+DisplayLocation LineTable::display_location(support::SourceFileID file, u32 line) const {
   const Entry *entry = find(file, line);
-  return entry ? static_cast<u32>(line + entry->delta) : line;
-}
-
-support::SourceFileID LineTable::file_of(support::SourceFileID file, u32 line) const {
-  const Entry *entry = find(file, line);
-  return entry && entry->display_file ? entry->display_file : file;
+  if (!entry) return {file, line};
+  return {entry->display_file ? entry->display_file : file, static_cast<u32>(line + entry->delta)};
 }
 
 } // namespace pepp::tc::c

@@ -36,14 +36,13 @@ support::SourceLocation SourceManager::root_location(const Token &tok) const {
   return tok.expansion.valid() ? _expansions.at(_expansions.root(tok.expansion)).call_site : tok.location;
 }
 
-u32 SourceManager::line_of(const Token &tok) const {
+DisplayLocation SourceManager::display_location(const Token &tok) const {
   const auto location = root_location(tok);
-  return _lines.line_of(location.file, location.physical_line());
+  return _lines.display_location(location.file, location.physical_line());
 }
 
-support::SourceFileID SourceManager::file_of(const Token &tok) const {
-  const auto location = root_location(tok);
-  return _lines.file_of(location.file, location.physical_line());
-}
+u32 SourceManager::line_of(const Token &tok) const { return display_location(tok).line; }
+
+support::SourceFileID SourceManager::file_of(const Token &tok) const { return display_location(tok).file; }
 
 } // namespace pepp::tc::c

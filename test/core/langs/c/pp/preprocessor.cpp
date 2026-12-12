@@ -421,10 +421,13 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     Preprocessor pp(ctx);
     auto list = preprocess_string(pp, "fmt.c",
                                   "#define VAL 5\n"
-                                  "int a = VAL;\n");
+                                  "#define DECL int a = VAL;\n"
+                                  "DECL\n"
+                                  "#line 40 \"virt.c\"\n"
+                                  "DECL\n");
     CHECK(!ctx.has_errors());
-    CHECK(format(list, ctx) == "int a = 5;\n");
-    CHECK(format(list, ctx, true) == "# 2 \"fmt.c\"\nint a = 5;\n");
+    CHECK(format(list, ctx) == "int a = 5;\nint a = 5;\n");
+    CHECK(format(list, ctx, true) == "# 3 \"fmt.c\"\nint a = 5;\n# 40 \"virt.c\"\nint a = 5;\n");
   }
 
   SECTION("PreprocessedWriter separates tokens that would lex as one") {

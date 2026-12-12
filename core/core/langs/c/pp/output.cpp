@@ -97,18 +97,19 @@ void report_if_invalid(const Token &tok, CompileContext &ctx) {
 }
 
 void PreprocessedWriter::add(const Token &tok) {
-  const auto tok_file = _ctx.locations().file_of(tok);
-  const u32 tok_line = _ctx.locations().line_of(tok);
-  if (_line_markers && tok.at_bol() && (tok_file != _cur_file || tok_line != _cur_line)) {
+  if (tok.at_bol()) {
     if (!_at_line_start) _out.push_back('\n');
-    const std::string_view fname = tok_file ? _ctx.sources().name(tok_file) : "<stdin>";
-    _out.append(fmt::format("# {} {}\n", tok_line, quote_string(fname)));
-    _cur_file = tok_file;
-    _cur_line = tok_line;
-    _at_line_start = true;
-  } else if (tok.at_bol() && !_at_line_start) {
-    _out.push_back('\n');
-    ++_cur_line;
+    u32 next_line = _at_line_start ? _cur_line : _cur_line + 1;
+    if (_line_markers) {
+      const auto [file, line] = _ctx.locations().display_location(tok);
+      if (file != _cur_file || line != _cur_line) {
+        const std::string_view filename = file ? _ctx.sources().name(file) : "<stdin>";
+        _out.append(fmt::format("# {} {}\n", line, quote_string(filename)));
+        _cur_file = file;
+        next_line = line;
+      }
+    }
+    _cur_line = next_line;
     _at_line_start = true;
   }
   if (tok.has_space() || (!_at_line_start && would_paste(*_prev, tok))) _out.push_back(' ');
