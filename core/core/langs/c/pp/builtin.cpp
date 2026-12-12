@@ -40,13 +40,10 @@
 
 #include "core/langs/c/pp/preprocessor.hpp"
 #include <algorithm>
-#include <utility>
 #include "core/langs/c/pp/error.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
-namespace {
-using lex::TokenCategory;
-} // namespace
 
 Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   switch (builtin) {
@@ -74,7 +71,7 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   }
   case Builtin::None: break;
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 namespace {
