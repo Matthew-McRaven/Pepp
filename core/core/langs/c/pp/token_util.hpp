@@ -47,9 +47,6 @@
 
 namespace pepp::tc::c {
 
-// Copies text into the arena, so the copy lives as long as the arena.
-std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text);
-
 // Returns the shared Eof token that readers report past the end of a token array.
 const Token &eof_token();
 // Returns the token at an index, or Eof past the end of the tokens.
