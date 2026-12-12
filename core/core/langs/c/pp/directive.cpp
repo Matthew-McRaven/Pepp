@@ -151,18 +151,18 @@ void Preprocessor::run_directive_line(Token *hash_tok, std::span<Token> line) {
   case Directive::Pragma: return run_pragma(hash_tok, cursor);
   case Directive::Unknown: break;
   }
-  report_error(_ctx, {hash_tok->location, PPUnaryError::InvalidDirective, name.text});
+  report_error(_ctx, {*hash_tok, PPUnaryError::InvalidDirective, name.text});
 }
 
 void Preprocessor::run_include(Token *hash_tok, SpanCursor &cursor, bool is_next) {
   const auto header = read_include_header(cursor);
   if (!header) {
-    report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedIncludeFilename});
+    report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedIncludeFilename});
     return;
   }
   auto resolved = resolve_header(header->path, header->is_angled, hash_tok->location.file, is_next);
   if (!resolved) {
-    report_error(_ctx, {hash_tok->location, PPUnaryError::HeaderNotFound, header->path});
+    report_error(_ctx, {*hash_tok, PPUnaryError::HeaderNotFound, header->path});
     return;
   }
   enter_include(hash_tok, *resolved);
@@ -170,7 +170,7 @@ void Preprocessor::run_include(Token *hash_tok, SpanCursor &cursor, bool is_next
 
 void Preprocessor::run_undef(Token *hash_tok, SpanCursor &cursor) {
   if (const Token *name = match(cursor, TokenCategory::Ident)) _macros.remove(*name);
-  else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterUndef});
+  else report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedMacroNameAfterUndef});
 }
 
 void Preprocessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_expr(cursor.rest())); }
@@ -178,7 +178,7 @@ void Preprocessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_e
 void Preprocessor::run_ifdef(Token *hash_tok, SpanCursor &cursor, bool negated) {
   bool val = false;
   if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
-  else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterIfdef});
+  else report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedMacroNameAfterIfdef});
   _conditionals.on_if(negated ? !val : val);
 }
 
@@ -190,21 +190,21 @@ void Preprocessor::run_elif(Token *hash_tok, SpanCursor &cursor, Directive kind)
     if (has_expression) return eval_const_expr(cursor.rest());
     bool val = false;
     if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
-    else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterElifdef});
+    else report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedMacroNameAfterElifdef});
     return negated ? !val : val;
   };
   if (const auto ok = _conditionals.on_elseif(holds); !ok)
-    report_error(_ctx, {hash_tok->location, conditional_error(ok.error())});
+    report_error(_ctx, {*hash_tok, conditional_error(ok.error())});
 }
 
 void Preprocessor::run_else(Token *hash_tok) {
   if (const auto ok = _conditionals.on_else(); !ok)
-    report_error(_ctx, {hash_tok->location, conditional_error(ok.error())});
+    report_error(_ctx, {*hash_tok, conditional_error(ok.error())});
 }
 
 void Preprocessor::run_endif(Token *hash_tok) {
   if (const auto ok = _conditionals.on_endif(); !ok)
-    report_error(_ctx, {hash_tok->location, conditional_error(ok.error())});
+    report_error(_ctx, {*hash_tok, conditional_error(ok.error())});
 }
 
 void Preprocessor::run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity severity) {

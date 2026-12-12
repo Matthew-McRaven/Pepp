@@ -60,8 +60,9 @@ public:
   Substitution(CompileContext &ctx, Expander expand);
 
   // Returns the replacement list with arguments substituted. Must be passed a macro's whole replacement list or a
-  // __VA_OPT__ operand.
-  std::vector<Token> run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args);
+  // __VA_OPT__ operand. Errors cite the expansion directly, since none of its tokens exist yet to supply it.
+  std::vector<Token> run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args,
+                         ExpansionID expansion);
 
 private:
   class Placer;
@@ -97,6 +98,7 @@ private:
 
   CompileContext &_ctx;
   Expander _expand;
+  ExpansionID _expansion;
 };
 
 } // namespace pepp::tc::c

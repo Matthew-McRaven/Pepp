@@ -91,9 +91,9 @@ std::string quote_string(std::string_view text) {
 
 void report_if_invalid(const Token &tok, CompileContext &ctx) {
   if (tok.category == TokenCategory::Invalid)
-    report_error(ctx, {tok.location, tok.lex_error()});
+    report_error(ctx, {tok, tok.lex_error()});
   else if (tok.is_punct(Punct::Other))
-    report_error(ctx, {tok.location, PPUnaryError::StrayCharacter, tok.text});
+    report_error(ctx, {tok, PPUnaryError::StrayCharacter, tok.text});
 }
 
 void PreprocessedWriter::add(const Token &tok) {

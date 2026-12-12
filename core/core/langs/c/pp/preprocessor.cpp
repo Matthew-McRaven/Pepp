@@ -193,7 +193,7 @@ Token *Preprocessor::next() {
         continue;
       }
       if (_conditionals.depth() != 0 && !_reported_unterminated) {
-        report_error(_ctx, {{_main_file, {}}, PPNullaryError::UnterminatedConditional});
+        report_error(_ctx, {support::SourceLocation{_main_file, {}}, PPNullaryError::UnterminatedConditional});
         _reported_unterminated = true;
       }
       return tok;
@@ -234,12 +234,12 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
   if (has_paren) name = pull();
   const bool has_name = name.tok->category == TokenCategory::Ident;
   if (!has_name) {
-    report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedMacroNameAfterDefined});
+    report_error(_ctx, {*defined_tok, PPNullaryError::ExpectedMacroNameAfterDefined});
     unpull(name);
   }
   if (has_paren) {
     if (has_name && peek()->is_punct(Punct::RParen)) pull();
-    else report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedRParenAfterDefined});
+    else report_error(_ctx, {*defined_tok, PPNullaryError::ExpectedRParenAfterDefined});
   }
   return make_synthetic_int(_ctx.short_arena(), *defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
 }
@@ -262,13 +262,13 @@ void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
   const u32 next_line = first.line + 1;
   const std::span<Token> line = expand_tokens(cursor.rest());
   if (line.empty() || !line[0].is_category(CCategory::PPNum)) {
-    report_error(_ctx, {first.location, PPNullaryError::ExpectedLineNumber});
+    report_error(_ctx, {first, PPNullaryError::ExpectedLineNumber});
     return;
   }
   // The line number is a decimal digit sequence, even with a leading 0.
   const auto value = bits::from_chars_exact<u32>(line[0].text);
   if (!value || *value > 2147483647) {
-    report_error(_ctx, {line[0].location, PPNullaryError::InvalidLineNumber});
+    report_error(_ctx, {line[0], PPNullaryError::InvalidLineNumber});
     return;
   }
   support::SourceFileID display_file;
@@ -301,7 +301,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   std::vector<Token> taken;
   const Token *str = read_pragma_string(taken);
   if (!str) {
-    report_error(_ctx, {tok->location, PPNullaryError::PragmaOperand});
+    report_error(_ctx, {*tok, PPNullaryError::PragmaOperand});
     refeed(taken);
     return false;
   }

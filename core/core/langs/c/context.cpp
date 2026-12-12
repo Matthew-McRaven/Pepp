@@ -38,8 +38,13 @@ const VirtualFS &CompileContext::vfs() const noexcept { return _vfs; }
 const DiagnosticTable &CompileContext::diagnostics() const noexcept { return _diagnostics; }
 
 void CompileContext::report(support::SourceLocation location, Severity severity, std::string message) {
+  report(location, severity, std::move(message), {});
+}
+
+void CompileContext::report(support::SourceLocation location, Severity severity, std::string message,
+                            std::vector<DiagnosticNote> notes) {
   if (severity == Severity::Warning && _options.warnings_as_errors) severity = Severity::Error;
-  _diagnostics.add_message(location, std::move(message), severity);
+  _diagnostics.add_message(location, std::move(message), severity, std::move(notes));
 }
 
 bool CompileContext::has_errors() const noexcept { return error_count() > 0; }

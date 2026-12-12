@@ -140,12 +140,12 @@ void Preprocessor::enter_include(Token *directive_tok, const ResolvedHeader &hea
   const std::string normalized = VirtualFS::normalize_path(header.path);
   if (_includes.pragma_once.contains(normalized)) return;
   if (_includes.depth >= MAX_INCLUDE_DEPTH) {
-    report_error(_ctx, {directive_tok->location, PPNullaryError::IncludeDepthExceeded});
+    report_error(_ctx, {*directive_tok, PPNullaryError::IncludeDepthExceeded});
     return;
   }
   const auto id = load_file(normalized);
   if (!id) {
-    report_error(_ctx, {directive_tok->location, PPUnaryError::CannotOpenInclude, header.path});
+    report_error(_ctx, {*directive_tok, PPUnaryError::CannotOpenInclude, header.path});
     return;
   }
   push_file(id, _includes.search_index);

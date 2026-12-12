@@ -86,7 +86,7 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
   combined.append(rhs.text);
   auto lexed = lex_single_token(_ctx, combined, _ctx.short_arena());
   if (!lexed || lexed->category == TokenCategory::Invalid) {
-    report_error(_ctx, {lhs.location, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
+    report_error(_ctx, {{lhs.location, _expansion}, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
     return lhs;
   }
   Token tok = *lexed;
@@ -143,8 +143,13 @@ const Token *token_ptr(std::span<const Token> tokens, std::size_t i) {
 
 } // namespace
 
-std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args) {
-  return substitute({macro, body, args});
+std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args,
+                                     ExpansionID expansion) {
+  // Expanding an argument can run another substitution, so restore the outer expansion afterward.
+  const ExpansionID outer = std::exchange(_expansion, expansion);
+  auto result = substitute({macro, body, args});
+  _expansion = outer;
+  return result;
 }
 
 std::vector<Token> Substitution::substitute(const Replacement &r) {

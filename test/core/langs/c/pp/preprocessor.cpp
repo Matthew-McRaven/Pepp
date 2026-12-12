@@ -591,3 +591,15 @@ TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.l
   CHECK(locations.expansion(outer).call_site.file == ctx.sources().find_or_add("main.c"));
   CHECK(locations.expansion(outer).line == 3);
 }
+
+TEST_CASE("C Preprocessor reports the expansion chain of an error",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  preprocess_string(pp, "main.c", "#define P(a, b) a ## b\n#define Q P(+, -)\nQ\n");
+  REQUIRE(ctx.diagnostics().count(Severity::Error) == 1);
+  const auto &notes = ctx.diagnostics().begin()->second.notes;
+  REQUIRE(notes.size() == 2);
+  CHECK(notes[0].message == "in expansion of macro 'P'");
+  CHECK(notes[1].message == "in expansion of macro 'Q'");
+}

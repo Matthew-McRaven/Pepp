@@ -82,6 +82,8 @@ public:
 
   // Record a diagnostic, promoting Warning to Error when warnings_as_errors is enabled.
   void report(support::SourceLocation location, Severity severity, std::string message);
+  void report(support::SourceLocation location, Severity severity, std::string message,
+              std::vector<DiagnosticNote> notes);
 
   bool has_errors() const noexcept;
   std::size_t error_count() const noexcept;

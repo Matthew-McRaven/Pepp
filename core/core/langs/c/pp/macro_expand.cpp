@@ -99,7 +99,9 @@ bool Preprocessor::try_expand(Token *tok) {
     args = read_args(*macro, tok, *collected.run);
     pragmas = std::move(collected.pragmas);
   }
-  push_expansion(macro, _subst.run(*macro, macro->body, args), tok);
+  const ExpansionID expansion = _ctx.locations().add_expansion(
+      {.call_site = tok->location, .line = tok->line, .parent = tok->expansion, .macro_name = tok->ident_id()});
+  push_expansion(macro, _subst.run(*macro, macro->body, args, expansion), tok, expansion);
   restore_pragmas(pragmas);
   return true;
 }
@@ -128,7 +130,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
         pop_file();
         continue;
       }
-      report_error(_ctx, {call->location, PPUnaryError::UnterminatedInvocation, call->text});
+      report_error(_ctx, {*call, PPUnaryError::UnterminatedInvocation, call->text});
       unpull(pulled);
       refeed_unterminated(lparen, run);
       return {std::nullopt, std::move(pragmas)};
@@ -176,7 +178,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, s
   for (std::size_t i = 0; i < macro.params.size(); ++i) {
     if (i > 0) {
       if (at_comma()) ++pos;
-      else report_error(_ctx, {call->location, PPUnaryError::TooFewArguments, call->text});
+      else report_error(_ctx, {*call, PPUnaryError::TooFewArguments, call->text});
     }
     args.push_back({macro.params[i], take_arg(tokens, pos, false)});
   }
@@ -190,12 +192,12 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, s
     args.push_back({*macro.va_args_id, va_tokens, std::nullopt, true});
   }
 
-  if (pos < tokens.size()) report_error(_ctx, {call->location, PPUnaryError::TooManyArguments, call->text});
+  if (pos < tokens.size()) report_error(_ctx, {*call, PPUnaryError::TooManyArguments, call->text});
   return args;
 }
 
 // Pushes an expansion ahead of the token after the call. An empty expansion copies the call's spacing onto that token.
-void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *call) {
+void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *call, ExpansionID expansion) {
   if (body.empty()) {
     Token *stop = peek();
     if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);
@@ -203,8 +205,6 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
     if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::TokenFlag::AtBol);
     return;
   }
-  const ExpansionID expansion = _ctx.locations().add_expansion(
-      {.call_site = call->location, .line = call->line, .parent = call->expansion, .macro_name = call->ident_id()});
   for (Token &t : body) t.expansion = expansion;
   body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());

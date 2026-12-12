@@ -79,18 +79,25 @@ std::string to_string(const PPErrorCode &code, std::string_view arg, std::string
   return std::string(to_string(std::get<LexError>(code)));
 }
 
-PPError::PPError(support::SourceLocation location, PPNullaryError err) : location(location), code(err) {}
+PPError::PPError(ErrorSite site, PPNullaryError err) : site(site), code(err) {}
 
-PPError::PPError(support::SourceLocation location, PPUnaryError err, std::string_view arg)
-    : location(location), code(err), argument(arg) {}
+PPError::PPError(ErrorSite site, PPUnaryError err, std::string_view arg)
+    : site(site), code(err), argument(arg) {}
 
-PPError::PPError(support::SourceLocation location, PPBinaryError err, std::string_view lhs, std::string_view rhs)
-    : location(location), code(err), argument(lhs), second_argument(rhs) {}
+PPError::PPError(ErrorSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs)
+    : site(site), code(err), argument(lhs), second_argument(rhs) {}
 
-PPError::PPError(support::SourceLocation location, LexError err) : location(location), code(err) {}
+PPError::PPError(ErrorSite site, LexError err) : site(site), code(err) {}
 
 void report_error(CompileContext &ctx, const PPError &error, Severity severity) {
-  ctx.report(error.location, severity, error.message());
+  std::vector<DiagnosticNote> notes;
+  for (auto id = error.site.expansion; id.valid();) {
+    const auto &expansion = ctx.locations().expansion(id);
+    const auto name = ctx.idents().text(expansion.macro_name);
+    notes.push_back({expansion.call_site, fmt::format("in expansion of macro '{}'", name)});
+    id = expansion.parent;
+  }
+  ctx.report(error.site.location, severity, error.message(), std::move(notes));
 }
 
 } // namespace pepp::tc::c
