@@ -44,21 +44,21 @@ bool is_keep(std::string_view text) { return text == "KEEP"; }
 class Uncommented : public Lexer {
 public:
   using Lexer::Lexer;
-  Token next_token() {
-    Token ret = Lexer::next_token();
-    while (ret.category == TokenCategory::Comment) ret = Lexer::next_token();
+  Token *next_token() {
+    Token *ret = Lexer::next_token();
+    while (ret->category == TokenCategory::Comment) ret = Lexer::next_token();
     return ret;
   }
   // Move the cursor past comments without lexing the token after them, so that an expression may start there.
   void skip_comments() {
     auto start = cursor();
-    while (Lexer::next_token().category == TokenCategory::Comment) start = cursor();
+    while (Lexer::next_token()->category == TokenCategory::Comment) start = cursor();
     resume_at(start);
   }
   // Look ahead at the next non-comment token without advancing the cursor (needed before expr::parse).
   Token lookahead() {
     const auto start = cursor();
-    Token ret = next_token();
+    Token ret = *next_token();
     resume_at(start);
     return ret;
   }

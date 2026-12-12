@@ -28,7 +28,7 @@ std::vector<std::string> reprs(std::string text) {
   Lexer lexer{SeekableData(text)};
   std::vector<std::string> ret;
   do {
-    ret.push_back(token_repr(lexer.next_token()));
+    ret.push_back(token_repr(*lexer.next_token()));
     REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
   } while (ret.back() != "EoF()");
   return ret;

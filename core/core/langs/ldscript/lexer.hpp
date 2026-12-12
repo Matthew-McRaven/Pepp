@@ -19,6 +19,7 @@
 #include <type_traits>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_header.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 
 namespace pepp::tc::ldscript {
 
@@ -71,12 +72,19 @@ bool is_unquoted_identifier(std::string_view text);
 class Lexer : public lex::LexerBase {
 public:
   using lex::LexerBase::LexerBase;
-  Token next_token();
+  // Returns the next token, valid until release_tokens() frees it.
+  Token *next_token();
+  // Frees every token returned so far. The cursor calls this once it holds none of them.
+  void release_tokens() noexcept;
 
 private:
+  // Lexes the next token without storing it, leaving storage to next_token().
+  Token read_token();
   Token make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept;
   Token make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept;
   Token make_punct(Punct kind, support::Location start, std::string_view text) const noexcept;
+
+  bts::ObjectArena _arena;
 };
 
 } // namespace pepp::tc::ldscript

@@ -46,7 +46,7 @@ public:
   void release_tokens() noexcept;
 
 private:
-  // Lexes the next token by value, without storing it.
+  // Lexes the next token without storing it, leaving storage to next_token().
   AsmbToken read_token();
   AsmbToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
   template <typename Kind>

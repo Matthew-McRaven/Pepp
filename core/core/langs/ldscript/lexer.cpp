@@ -133,7 +133,11 @@ Token Lexer::make_punct(Punct kind, support::Location start, std::string_view te
   return tok;
 }
 
-Token Lexer::next_token() {
+Token *Lexer::next_token() { return _arena.make<Token>(read_token()); }
+
+void Lexer::release_tokens() noexcept { _arena.reset(); }
+
+Token Lexer::read_token() {
   using lex::TokenCategory;
   skip_whitespace(/*skip_newlines=*/true);
   const auto start = _cursor.location();

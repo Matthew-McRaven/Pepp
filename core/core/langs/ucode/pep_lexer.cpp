@@ -81,7 +81,11 @@ MicroToken MicroLexer::read_integer(support::Location start, std::string_view re
   return tok;
 }
 
-MicroToken MicroLexer::next_token() {
+MicroToken *MicroLexer::next_token() { return _arena.make<MicroToken>(read_token()); }
+
+void MicroLexer::release_tokens() noexcept { _arena.reset(); }
+
+MicroToken MicroLexer::read_token() {
   while (input_remains() && _cursor.peek() != '\n' && std::isspace(static_cast<unsigned char>(_cursor.peek())))
     _cursor.skip(1);
   const auto start = _cursor.location();

@@ -158,7 +158,11 @@ void ExpressionLexer::skip_blanks() {
   }
 }
 
-Token ExpressionLexer::next_token() {
+Token *ExpressionLexer::next_token() { return _arena.make<Token>(read_token()); }
+
+void ExpressionLexer::release_tokens() noexcept { _arena.reset(); }
+
+Token ExpressionLexer::read_token() {
   using lex::TokenCategory;
   skip_blanks();
   const auto start = _cursor.location();

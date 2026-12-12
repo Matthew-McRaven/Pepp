@@ -19,6 +19,7 @@
 #include <type_traits>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_header.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/options.hpp"
 
@@ -69,9 +70,14 @@ std::string token_repr(const Token &tok);
 class ExpressionLexer : public lex::LexerBase {
 public:
   explicit ExpressionLexer(support::SeekableData &&data, Options options = {});
-  Token next_token();
+  // Returns the next token, valid until release_tokens() frees it.
+  Token *next_token();
+  // Frees every token returned so far. The cursor calls this once it holds none of them.
+  void release_tokens() noexcept;
 
 private:
+  // Lexes the next token without storing it, leaving storage to next_token().
+  Token read_token();
   // Skip whitespace and closed block comments.
   void skip_blanks();
   // Create tokens that span from start to _cursor.
@@ -81,6 +87,7 @@ private:
   Token make_punct(Punct kind, support::Location start) const noexcept;
 
   Options _options;
+  bts::ObjectArena _arena;
 };
 
 } // namespace pepp::tc::expr

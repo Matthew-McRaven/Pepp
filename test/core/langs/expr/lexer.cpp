@@ -29,7 +29,7 @@ using pepp::tc::support::SeekableData;
 std::vector<Token> lex_all(ExpressionLexer &lexer) {
   std::vector<Token> ret;
   do {
-    ret.push_back(lexer.next_token());
+    ret.push_back(*lexer.next_token());
     REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
   } while (ret.back().category != lex::TokenCategory::Eof);
   return ret;
