@@ -18,7 +18,7 @@
 #include <optional>
 #include <string>
 #include "core/compile/lex/lexer_base.hpp"
-#include "core/compile/lex/token_cursor.hpp"
+#include "core/compile/lex/token_buffer.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
 
@@ -58,7 +58,7 @@ private:
   bts::ObjectArena _arena;
 };
 
-using AsmbCursor = TokenCursor<AsmbLexer, AsmbToken>;
+using AsmbCursor = TokenBuffer<AsmbLexer, AsmbToken>;
 
 // Consume and return the next token if it has the given category.
 std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);
@@ -70,7 +70,7 @@ bool match_line_end(AsmbCursor &cursor);
 void skip_to_line_end(AsmbCursor &cursor, bool before_comment);
 // True if the cursor holds unread tokens or the lexer holds unread text.
 bool input_remains(const AsmbCursor &cursor, const AsmbLexer &lexer);
-// The interval spanned by the tokens consumed since the cursor last reclaimed them.
+// The interval spanned by the tokens consumed since the last release().
 support::LocationInterval matched_interval(const AsmbCursor &cursor);
 
 } // namespace pepp::tc::lex

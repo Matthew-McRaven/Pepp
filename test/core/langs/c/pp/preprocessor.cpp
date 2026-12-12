@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/lex/token_cursor.hpp"
+#include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 #include <catch/catch.hpp>
@@ -542,13 +542,13 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
   CHECK(decoded == std::vector<std::string>{"x", "t"});
 }
 
-TEST_CASE("C Preprocessor output feeds a TokenCursor and streams into the writer",
+TEST_CASE("C Preprocessor output feeds a TokenBuffer and streams into the writer",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(DataLayout::rv32());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("cursor.c", "#define SQ(x) ((x) * (x))\nint a = SQ(3);\n#include \"missing.h\"\n"));
   PreprocessorSource source{pp, ctx};
-  lex::TokenCursor<PreprocessorSource, Token> cursor(source);
+  lex::TokenBuffer<PreprocessorSource, Token> cursor(source);
   PreprocessedWriter writer(ctx, false);
   for (auto tok = cursor.advance(); !tok.is_eof(); tok = cursor.advance()) writer.add(tok);
   CHECK(writer.finish() == "int a = ((3) * (3));\n");

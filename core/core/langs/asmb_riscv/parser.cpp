@@ -732,7 +732,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
   auto &lexer = active_lexer();
   std::shared_ptr<pepp::tc::LinearIR> ret = nullptr;
   {
-    // Limit the checkpoint's lifetime so that the skip loop reclaims tokens as it reads them.
+    // End the checkpoint before the skip loop, since release() asserts that no savepoint is open.
     lex::AsmbCursor::Checkpoint cp(cursor);
 
     if (const auto next = cursor.peek(); match_line_end(cursor)) {
@@ -779,8 +779,10 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
   const auto start_ival = lexer.cursor().location();
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
   while (_conditionals.skipping() && input_remains(cursor, lexer) &&
-         !_conditionals.resumes_at(cursor.peek(), start_depth))
+         !_conditionals.resumes_at(cursor.peek(), start_depth)) {
     cursor.advance();
+    cursor.release();
+  }
   if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor)
     throw RISCVParserError(RISCVParserError::NullaryError::Conditional_Unterminated,
                            {start_ival, lexer.cursor().location()});
@@ -790,5 +792,8 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
 void pepp::tc::parser::RISCVParser::synchronize() {
   auto &cursor = active_cursor();
   // Scan until we reach a newline.
-  while (input_remains(cursor, active_lexer()) && !cursor.peek().ends_line()) cursor.advance();
+  while (input_remains(cursor, active_lexer()) && !cursor.peek().ends_line()) {
+    cursor.advance();
+    cursor.release();
+  }
 }

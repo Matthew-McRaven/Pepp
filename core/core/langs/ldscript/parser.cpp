@@ -21,7 +21,7 @@
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/lex/token_cursor.hpp"
+#include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/expr/parser.hpp"
 #include "core/langs/ldscript/expression.hpp"
 #include "core/langs/ldscript/lexer.hpp"
@@ -65,7 +65,7 @@ public:
   bool at_assignment() { return lookahead().is_assignment(); }
 };
 
-using Cursor = pepp::tc::lex::TokenCursor<Uncommented, Token>;
+using Cursor = pepp::tc::lex::TokenBuffer<Uncommented, Token>;
 
 /*
  * Recursive descent parser for the subset of GNU ld's script language that we accept:
@@ -199,7 +199,7 @@ Parser::Parser(pepp::tc::DiagnosticTable &diag, pepp::tc::support::SeekableData 
 Script Parser::script() {
   Script ret;
   while (_cursor.peek().category != TokenCategory::Eof) {
-    // Keep tokens in buffer until the entire command succeds or synchronize() finishes.
+    // Keep tokens in buffer until the entire command succeeds or synchronize() finishes.
     Cursor::Checkpoint cmd_cp(_cursor);
     try {
       if (match_punct(Punct::Semi)) continue;

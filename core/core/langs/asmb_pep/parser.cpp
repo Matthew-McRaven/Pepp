@@ -586,7 +586,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::statement(Diagn
   std::shared_ptr<pepp::tc::LinearIR> ret = nullptr;
 
   {
-    // Limit the checkpoint's lifetime so that the skip loop reclaims tokens as it reads them.
+    // End the checkpoint before the skip loop, since release() asserts that no savepoint is open.
     lex::AsmbCursor::Checkpoint cp(cursor);
     if (const auto next = cursor.peek(); match_line_end(cursor)) {
       auto line = std::make_shared<EmptyLine>();
@@ -635,8 +635,10 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::statement(Diagn
   const auto start_ival = lexer.cursor().location();
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
   while (_conditionals.skipping() && input_remains(cursor, lexer) &&
-         !_conditionals.resumes_at(cursor.peek(), start_depth))
+         !_conditionals.resumes_at(cursor.peek(), start_depth)) {
     cursor.advance();
+    cursor.release();
+  }
 
   if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor) {
     const auto end_ival = lexer.cursor().location();
@@ -650,7 +652,10 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::statement(Diagn
 void pepp::tc::parser::PepParser::synchronize() {
   auto &cursor = active_cursor();
   // Scan until we reach a newline.
-  while (input_remains(cursor, active_lexer()) && !cursor.peek().ends_line()) cursor.advance();
+  while (input_remains(cursor, active_lexer()) && !cursor.peek().ends_line()) {
+    cursor.advance();
+    cursor.release();
+  }
 }
 
 pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, bool macro_comments,

@@ -19,7 +19,7 @@
 #include <optional>
 #include <utility>
 #include <vector>
-#include "core/compile/lex/token_cursor.hpp"
+#include "core/compile/lex/token_buffer.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/langs/ucode/pep_lexer.hpp"
 
@@ -38,7 +38,7 @@ public:
   pep::ucode::Program parse();
 
 private:
-  using Cursor = TokenCursor<MicroLexer, MicroToken>;
+  using Cursor = TokenBuffer<MicroLexer, MicroToken>;
   // Consume and return the next token if it has the given category, punctuation, or MicroCategory.
   std::optional<MicroToken> match(TokenCategory c);
   std::optional<MicroToken> match(MicroPunct p);
@@ -98,7 +98,10 @@ std::optional<MicroToken> Parser::match(MicroCategory kind) {
 }
 
 void Parser::synchronize() {
-  while (input_remains() && !match(TokenCategory::Newline)) _cursor.advance();
+  while (input_remains() && !match(TokenCategory::Newline)) {
+    _cursor.advance();
+    _cursor.release();
+  }
 }
 
 bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
