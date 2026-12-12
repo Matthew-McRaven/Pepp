@@ -37,3 +37,13 @@ TEST_CASE("An expression operand replays after a rollback", "[scope:core][scope:
   CHECK(cursor.matched().size() == 1);
   CHECK(cursor.advance().category == lex::TokenCategory::Punct);
 }
+
+TEST_CASE("An expression operand's token covers its parentheses", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  lex::AsmbLexer lexer(support::SeekableData("LDWA  (1+2)*3,i\n"));
+  lex::AsmbCursor cursor(lexer);
+  cursor.advance();
+  REQUIRE(*parser::parse_expression(cursor, lexer, {}));
+  CHECK(cursor.matched().back()->text == "(1+2)*3");
+  CHECK(cursor.matched().back()->location.span.lower().column == 6);
+}

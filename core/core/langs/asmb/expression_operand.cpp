@@ -102,13 +102,13 @@ pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexe
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
   }
 
+  const auto start = lexer.first_character();
   auto result = expr::parse(lexer.cursor(), options, location_counter, constant_of);
   if (const auto *error = std::get_if<expr::Error>(&result)) return std::unexpected(*error);
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return nullptr;
 
   // Rolling back the cursor replays this token, since the lexer cannot rewind.
-  const auto start = parsed->locations[parsed->tree.root()].lower();
   const auto after = parsed->after;
   auto tree = std::make_shared<const expr::Parsed>(std::move(*parsed));
   cursor.push(lexer.resume_after(after, start, tree));

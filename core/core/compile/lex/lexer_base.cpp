@@ -16,6 +16,7 @@
  */
 
 #include "core/compile/lex/lexer_base.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::lex {
 
@@ -27,6 +28,16 @@ bool LexerBase::input_remains() const noexcept { return _cursor.input_remains();
 const support::SeekableData &LexerBase::cursor() const noexcept { return _cursor; }
 
 std::string_view LexerBase::view(support::LocationInterval interval) const noexcept { return _cursor.view(interval); }
+
+support::Location LexerBase::first_character() const noexcept {
+  auto text = _cursor;
+  while (text.input_remains() && bits::is_ascii_space(text.peek())) {
+    const bool newline = text.peek() == '\n';
+    text.skip(1);
+    if (newline) text.newline();
+  }
+  return text.location();
+}
 
 void LexerBase::resume_at(support::SeekableData cursor) { _cursor = std::move(cursor); }
 

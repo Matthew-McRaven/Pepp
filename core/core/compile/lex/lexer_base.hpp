@@ -31,6 +31,9 @@ public:
   bool input_remains() const noexcept;
   const support::SeekableData &cursor() const noexcept;
   std::string_view view(support::LocationInterval interval) const noexcept;
+  // Returns the location of the first non-whitespace character, counting newlines as whitespace. Block comments are
+  // not skipped.
+  support::Location first_character() const noexcept;
   // Reposition the cursor after a sub-parser (e.g., expr::parse) consumes input directly.
   void resume_at(support::SeekableData cursor);
 

@@ -27,7 +27,6 @@
 #include "core/langs/ldscript/expression.hpp"
 #include "core/langs/ldscript/lexer.hpp"
 #include "core/langs/ldscript/parser_error.hpp"
-#include "core/math/bitmanip/strings.hpp"
 
 namespace {
 using namespace pepp::tc::ldscript;
@@ -397,20 +396,6 @@ Token Parser::parenthesized_name() {
   return *ret;
 }
 
-namespace {
-
-// Returns where the first character that is not whitespace begins.
-pepp::tc::support::Location first_character(pepp::tc::support::SeekableData text) {
-  while (text.input_remains() && bits::is_ascii_space(text.peek())) {
-    const bool newline = text.peek() == '\n';
-    text.skip(1);
-    if (newline) text.newline();
-  }
-  return text.location();
-}
-
-} // namespace
-
 std::optional<expr::Tree> Parser::expression() {
   const expr::NameLocationCounter dot = [] { return std::string("."); };
   // Replay the placeholder from an earlier parse, since a rollback rewinds the buffer but not the lexer.
@@ -419,7 +404,7 @@ std::optional<expr::Tree> Parser::expression() {
     return _lexer.expression(_cursor.advance());
   assert(_cursor.lookahead().empty() && "the expression parser reads text past any lookahead");
   _lexer.skip_comments();
-  const auto start = first_character(_lexer.cursor());
+  const auto start = _lexer.first_character();
   auto result = expr::parse(_lexer.cursor(), _options, dot);
   if (const auto *error = std::get_if<expr::Error>(&result))
     throw ParserError(UnaryError::Expression_Invalid, error->message(), error->location);
