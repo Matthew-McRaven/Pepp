@@ -19,6 +19,10 @@
 #include <catch/catch.hpp>
 #include <string>
 
+TEST_CASE("Missing source location has physical line zero", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  CHECK(pepp::tc::support::SourceLocation{}.physical_line() == 0);
+}
+
 TEST_CASE("Source file table", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::support;
   SECTION("retrieve files by ID and name") {

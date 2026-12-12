@@ -74,7 +74,6 @@ Substitution::Substitution(CompileContext &ctx, Expander expand) : _ctx(ctx), _e
 Token Substitution::stringize(const Token &hash_tok, std::span<const Token> arg) {
   Token tok = lex_single_token(_ctx, stringize_text(arg), _ctx.short_arena()).value();
   tok.location = hash_tok.location;
-  tok.line = hash_tok.line;
   tok.set_flag(lex::TokenFlag::AtBol, hash_tok.at_bol());
   tok.set_flag(lex::TokenFlag::HasSpace, hash_tok.has_space());
   tok.expansion = _expansion;
@@ -93,7 +92,6 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
   }
   Token tok = *lexed;
   tok.location = lhs.location;
-  tok.line = lhs.line;
   tok.set_flag(lex::TokenFlag::AtBol, lhs.at_bol());
   tok.set_flag(lex::TokenFlag::HasSpace, lhs.has_space());
   tok.expansion = _expansion;
@@ -117,7 +115,6 @@ std::vector<Token> Substitution::receive_argument(std::span<const Token> tokens,
     if (it == received.end()) {
       const auto entry = _ctx.locations().add_expansion({.kind = ExpansionKind::Argument,
                                                          .call_site = parameter.location,
-                                                         .line = parameter.line,
                                                          .parent = _expansion,
                                                          .parameter = parameter.ident_id(),
                                                          .written = tok.expansion});

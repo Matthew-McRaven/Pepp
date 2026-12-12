@@ -257,7 +257,7 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
 
 void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
   const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
-  const u32 next_line = first.line + 1;
+  const u32 next_line = first.location.physical_line() + 1;
   const std::span<Token> line = expand_tokens(cursor.rest());
   if (line.empty() || !line[0].is_category(CCategory::PPNum)) {
     report_error(_ctx, {first, PPNullaryError::ExpectedLineNumber});
@@ -308,7 +308,6 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   auto lexed = lex_text(_ctx, text, _ctx.short_arena());
   for (Token &t : lexed) {
     t.location = tok->location;
-    t.line = tok->line;
     t.expansion = tok->expansion;
   }
   const std::span<Token> line = _ctx.short_arena().copy_array(std::span<const Token>(lexed));

@@ -41,9 +41,6 @@ public:
   support::SourceFileID file_of(const Token &tok) const;
 
 private:
-  // Returns the line where the root location was written, before #line renumbering.
-  u32 root_line(const Token &tok) const;
-
   LineTable _lines;
   ExpansionTable _expansions;
 };

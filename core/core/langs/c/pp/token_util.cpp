@@ -79,7 +79,6 @@ Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 va
   tok->location = replaced.location;
   tok->set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
   tok->set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
-  tok->line = replaced.line;
   tok->expansion = replaced.expansion;
   return tok;
 }
@@ -93,7 +92,6 @@ Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std
   tok->location = replaced.location;
   tok->set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
   tok->set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
-  tok->line = replaced.line;
   tok->expansion = replaced.expansion;
   return tok;
 }

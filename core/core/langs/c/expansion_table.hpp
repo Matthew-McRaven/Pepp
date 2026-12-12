@@ -42,8 +42,6 @@ struct Expansion {
   ExpansionKind kind = ExpansionKind::Macro;
   // For an argument, the location of the parameter in the replacement list.
   support::SourceLocation call_site;
-  // The physical line of the call token, or of the parameter.
-  u32 line = 0;
   // The expansion producing the call, or invalid if written in source. For an argument, the macro receiving it.
   ExpansionID parent;
   // The IdentTable ID of the macro name. Used only by a macro call.

@@ -201,8 +201,6 @@ enum class CTokenFlag : u8 {
 struct Token : lex::TokenHeader {
   // The innermost macro expansion containing the token, or an invalid ID for tokens read from source.
   ExpansionID expansion;
-  // 1-based physical line of the token's first character.
-  u32 line = 0;
   // Decoded string literal bytes in target endianness, excluding the trailing NUL.
   std::string_view decoded_str;
 

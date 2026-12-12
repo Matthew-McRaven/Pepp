@@ -100,7 +100,7 @@ bool Preprocessor::try_expand(Token *tok) {
     pragmas = std::move(collected.pragmas);
   }
   const ExpansionID expansion = _ctx.locations().add_expansion(
-      {.call_site = tok->location, .line = tok->line, .parent = tok->expansion, .macro_name = tok->ident_id()});
+      {.call_site = tok->location, .parent = tok->expansion, .macro_name = tok->ident_id()});
   push_expansion(macro, _subst.run(*macro, macro->body, args, expansion), tok);
   restore_pragmas(pragmas);
   return true;

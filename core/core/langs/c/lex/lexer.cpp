@@ -407,7 +407,6 @@ Token Lexer::make_token(lex::TokenCategory category, std::size_t start, std::siz
   out.set_flag(lex::TokenFlag::AtBol, _leading.at_bol);
   out.set_flag(lex::TokenFlag::HasSpace, _leading.has_space);
   out.location = location(start, end);
-  out.line = _splices.row(start) + 1;
   _leading = {.at_bol = false, .has_space = false};
   return out;
 }

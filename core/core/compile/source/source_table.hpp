@@ -31,6 +31,11 @@ using SourceFileID = pepp::OpaqueHandle<struct SourceFileTag, u32>;
 struct SourceLocation {
   SourceFileID file;
   LocationInterval span;
+  // One-based line at the start of the span. Zero marks an invalid start.
+  u32 physical_line() const noexcept {
+    const auto start = span.lower();
+    return start.valid() ? start.row + 1 : 0;
+  }
   auto operator<=>(const SourceLocation &) const = default;
   bool operator==(const SourceLocation &) const = default;
 };

@@ -589,7 +589,7 @@ TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.l
   CHECK(ctx.idents().text(locations.expansion(inner).macro_name) == "B");
   CHECK(ctx.idents().text(locations.expansion(outer).macro_name) == "A");
   CHECK(locations.expansion(outer).call_site.file == ctx.sources().find_or_add("main.c"));
-  CHECK(locations.expansion(outer).line == 3);
+  CHECK(locations.expansion(outer).call_site.physical_line() == 3);
 }
 
 TEST_CASE("C Preprocessor places arguments under their own expansion entries",
