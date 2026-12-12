@@ -92,15 +92,13 @@ void CppTask::run() {
   const auto layout = parse_march(_opts.march);
   if (!layout) {
     std::cerr << "error: unsupported target architecture '" << _opts.march << "' (expected rv32 or pep10)\n";
-    Q_EMIT finished(1);
-    return;
+    return emit finished(1);
   }
 
   const auto cstd = parse_std(_opts.std_name);
   if (!cstd) {
     std::cerr << "error: unsupported C standard '" << _opts.std_name << "' (expected c89, c99, c11, c17, or c23)\n";
-    Q_EMIT finished(1);
-    return;
+    return emit finished(1);
   }
 
   CompileOptions compile_opts;
@@ -134,8 +132,7 @@ void CppTask::run() {
 
   print_diagnostics(ctx);
   if (ctx.has_errors()) {
-    Q_EMIT finished(1);
-    return;
+    return emit finished(1);
   }
 
   const std::string output = writer.finish();
@@ -145,13 +142,12 @@ void CppTask::run() {
     std::ofstream out(_opts.output_file, std::ios::binary);
     if (!out.is_open()) {
       std::cerr << "error: cannot open output file '" << _opts.output_file << "'\n";
-      Q_EMIT finished(1);
-      return;
+      return emit finished(1);
     }
     out << output;
   }
 
-  Q_EMIT finished(0);
+  return emit finished(0);
 }
 
 void registerCpp(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {
