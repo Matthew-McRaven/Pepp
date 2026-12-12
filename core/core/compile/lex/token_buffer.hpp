@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 #include "core/compile/lex/token_header.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 
 namespace pepp::tc::lex {
 
@@ -49,8 +50,9 @@ public:
     std::size_t value = 0;
   };
 
-  // A position restored by rollback(). commit() moves it to the current position. Savepoints end last-in, first-out,
-  // and must not span advance_to(), since the source cannot rewind.
+  // A position restored by rollback(), which also undoes the replace() and split() calls made since. commit() moves it
+  // to the current position. Savepoints end last-in, first-out, and must not span advance_to(), since the source
+  // cannot rewind.
   class Savepoint {
   public:
     explicit Savepoint(TokenBuffer &buffer);
@@ -70,6 +72,7 @@ public:
     std::size_t _depth;
     std::size_t _pos;
     support::Location _loc;
+    std::size_t _rewrite_count;
   };
 
   // A savepoint, releasing consumed tokens on destruction when no other savepoint is open. Scopes the tokens of one
@@ -110,6 +113,15 @@ public:
   // Append a token after any lookahead, standing in for text read by a sub-parser (e.g., expr::parse). The token must
   // stay valid until the buffer consumes it.
   void push(Token *tok);
+  // Copy a token into the buffer's arena, for replace() or split(). Call it after peek(), since a peek() after release()
+  // empties the buffer frees every copy.
+  Token *make_token(const Token &tok);
+  // Replace the buffered lookahead token the given distance ahead (0 is the next one). Unlike editing a token's fields
+  // in place, rollback() undoes this replacement.
+  void replace(std::size_t ahead, Token *tok);
+  // Replace the buffered lookahead token the given distance ahead with several (e.g., '>>' becomes two '>'), or with
+  // none. The span must not alias lookahead() or matched().
+  void split(std::size_t ahead, std::span<Token *const> tokens);
   std::size_t buffered_count() const noexcept;
   bool has_savepoints() const noexcept { return _savepoints != 0; }
   // Drop the consumed tokens, and mark the source's tokens for freeing at the next peek() if none are buffered ahead.
@@ -117,7 +129,17 @@ public:
   void release();
 
 private:
+  // One rewrite, undone by putting the removed token back over the inserted ones.
+  struct Rewrite {
+    std::size_t position;
+    Token *removed;
+    std::size_t inserted;
+  };
+
   void release_stale_tokens();
+  void rewrite(std::size_t ahead, std::span<Token *const> tokens);
+  // Undo the newest rewrites until the given number remain.
+  void undo_rewrites(std::size_t keep);
 
   Lexer &_lexer;
   // True while the source's tokens await freeing at the next peek(), so that advance() can return a reference.
@@ -126,12 +148,19 @@ private:
   std::size_t _pos = 0;
   std::size_t _savepoints = 0;
   support::Location _end_location;
+  // Rewrites made under a savepoint, oldest first. Cleared by release().
+  std::vector<Rewrite> _rewrites;
+  bts::ObjectArena _replacements;
 };
 
 template <typename Lexer, BufferToken Token>
   requires TokenSource<Lexer, Token>
 TokenBuffer<Lexer, Token>::Savepoint::Savepoint(TokenBuffer &buffer)
-    : _buffer(&buffer), _depth(buffer._savepoints++), _pos(buffer._pos), _loc(buffer._end_location) {}
+    : _buffer(&buffer),
+      _depth(buffer._savepoints++),
+      _pos(buffer._pos),
+      _loc(buffer._end_location),
+      _rewrite_count(buffer._rewrites.size()) {}
 
 template <typename Lexer, BufferToken Token>
   requires TokenSource<Lexer, Token>
@@ -145,11 +174,16 @@ TokenBuffer<Lexer, Token>::Savepoint::~Savepoint() {
 template <typename Lexer, BufferToken Token>
   requires TokenSource<Lexer, Token>
 TokenBuffer<Lexer, Token>::Savepoint::Savepoint(Savepoint &&other) noexcept
-    : _buffer(std::exchange(other._buffer, nullptr)), _depth(other._depth), _pos(other._pos), _loc(other._loc) {}
+        : _buffer(std::exchange(other._buffer, nullptr)),
+      _depth(other._depth),
+      _pos(other._pos),
+      _loc(other._loc),
+      _rewrite_count(other._rewrite_count) {}
 
 template <typename Lexer, BufferToken Token>
   requires TokenSource<Lexer, Token>
 void TokenBuffer<Lexer, Token>::Savepoint::rollback() noexcept {
+  _buffer->undo_rewrites(_rewrite_count);
   _buffer->_pos = _pos;
   _buffer->_end_location = _loc;
 }
@@ -159,6 +193,7 @@ template <typename Lexer, BufferToken Token>
 void TokenBuffer<Lexer, Token>::Savepoint::commit() noexcept {
   _pos = _buffer->_pos;
   _loc = _buffer->_end_location;
+  _rewrite_count = _buffer->_rewrites.size();
 }
 
 template <typename Lexer, BufferToken Token>
@@ -176,6 +211,7 @@ template <typename Lexer, BufferToken Token>
 void TokenBuffer<Lexer, Token>::release_stale_tokens() {
   if (_tokens_stale && _tokens.empty()) {
     _lexer.release_tokens();
+    _replacements.reset();
     _tokens_stale = false;
   }
 }
@@ -236,6 +272,46 @@ void TokenBuffer<Lexer, Token>::push(Token *tok) {
 
 template <typename Lexer, BufferToken Token>
   requires TokenSource<Lexer, Token>
+Token *TokenBuffer<Lexer, Token>::make_token(const Token &tok) {
+  return _replacements.make<Token>(tok);
+}
+
+template <typename Lexer, BufferToken Token>
+  requires TokenSource<Lexer, Token>
+void TokenBuffer<Lexer, Token>::replace(std::size_t ahead, Token *tok) {
+  rewrite(ahead, std::span<Token *const>(&tok, 1));
+}
+
+template <typename Lexer, BufferToken Token>
+  requires TokenSource<Lexer, Token>
+void TokenBuffer<Lexer, Token>::split(std::size_t ahead, std::span<Token *const> tokens) {
+  rewrite(ahead, tokens);
+}
+
+template <typename Lexer, BufferToken Token>
+  requires TokenSource<Lexer, Token>
+void TokenBuffer<Lexer, Token>::rewrite(std::size_t ahead, std::span<Token *const> tokens) {
+  const std::size_t position = _pos + ahead;
+  assert(position < _tokens.size() && "only a buffered lookahead token may be rewritten");
+  // Without a savepoint nothing can roll back, so the log stays empty.
+  if (_savepoints != 0) _rewrites.push_back({position, _tokens[position], tokens.size()});
+  const auto at = _tokens.begin() + static_cast<std::ptrdiff_t>(position);
+  _tokens.insert(_tokens.erase(at), tokens.begin(), tokens.end());
+}
+
+template <typename Lexer, BufferToken Token>
+  requires TokenSource<Lexer, Token>
+void TokenBuffer<Lexer, Token>::undo_rewrites(std::size_t keep) {
+  while (_rewrites.size() > keep) {
+    const Rewrite &entry = _rewrites.back();
+    const auto first = _tokens.begin() + static_cast<std::ptrdiff_t>(entry.position);
+    _tokens.insert(_tokens.erase(first, first + static_cast<std::ptrdiff_t>(entry.inserted)), entry.removed);
+    _rewrites.pop_back();
+  }
+}
+
+template <typename Lexer, BufferToken Token>
+  requires TokenSource<Lexer, Token>
 std::size_t TokenBuffer<Lexer, Token>::buffered_count() const noexcept {
   return _tokens.size();
 }
@@ -244,6 +320,7 @@ template <typename Lexer, BufferToken Token>
   requires TokenSource<Lexer, Token>
 void TokenBuffer<Lexer, Token>::release() {
   assert(_savepoints == 0 && "release() would invalidate a savepoint");
+  _rewrites.clear();
   if (_pos == 0) return;
   if (_pos == _tokens.size()) {
     _tokens.clear();

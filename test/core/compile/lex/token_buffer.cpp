@@ -128,3 +128,57 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
     CHECK(buffer.advance().value == 20);
   }
 }
+
+TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  StubLexer lexer({10, 20, 30});
+  TokenBuffer<StubLexer, TokenHeader> buffer(lexer);
+  buffer.peek();
+  const auto token = [&](u64 value) {
+    TokenHeader tok;
+    tok.category = TokenCategory::Int;
+    tok.value = value;
+    return buffer.make_token(tok);
+  };
+
+  SECTION("replace and split show through advance()") {
+    TokenBuffer<StubLexer, TokenHeader>::Savepoint cp(buffer);
+    buffer.replace(0, token(11));
+    CHECK(buffer.advance().value == 11);
+    CHECK(buffer.peek().value == 20);
+    TokenHeader *const halves[] = {token(21), token(22)};
+    buffer.split(0, halves);
+    CHECK(buffer.advance().value == 21);
+    CHECK(buffer.advance().value == 22);
+    CHECK(buffer.advance().value == 30);
+  }
+
+  SECTION("rollback restores the original tokens, innermost first") {
+    TokenBuffer<StubLexer, TokenHeader>::Savepoint outer(buffer);
+    buffer.replace(0, token(11));
+    {
+      TokenBuffer<StubLexer, TokenHeader>::Savepoint inner(buffer);
+      TokenHeader *const halves[] = {token(12), token(13)};
+      buffer.split(0, halves);
+      CHECK(buffer.lookahead().size() == 2);
+      inner.rollback();
+    }
+    CHECK(buffer.peek().value == 11);
+    CHECK(buffer.lookahead().size() == 1);
+    outer.rollback();
+    CHECK(&buffer.advance() == &lexer.storage[0]);
+    CHECK(buffer.advance().value == 20);
+  }
+
+  SECTION("an outer rollback undoes rewrites that a moved, committed savepoint kept") {
+    TokenBuffer<StubLexer, TokenHeader>::Savepoint outer(buffer);
+    TokenBuffer<StubLexer, TokenHeader>::Savepoint inner(buffer);
+    buffer.replace(0, token(11));
+    inner.commit();
+    auto moved = std::move(inner);
+    moved.rollback();
+    CHECK(buffer.peek().value == 11);
+    outer.rollback();
+    CHECK(&buffer.peek() == &lexer.storage[0]);
+  }
+}
