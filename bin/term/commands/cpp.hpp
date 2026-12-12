@@ -22,7 +22,6 @@
 #include <vector>
 #include "../shared.hpp"
 #include "../task.hpp"
-#include "core/langs/c/context.hpp"
 
 class CppTask : public Task {
 public:

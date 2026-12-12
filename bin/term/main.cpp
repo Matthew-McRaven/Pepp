@@ -17,8 +17,10 @@
 #include <CLI11.hpp>
 #include <QtCore>
 #include <iostream>
+#include <memory>
 #include <spdlog/sinks/stdout_sinks.h>
 #include <spdlog/spdlog.h>
+#include <vector>
 #include "./shared.hpp"
 #include "./task.hpp"
 #include "commands/about.hpp"

@@ -24,6 +24,8 @@
 #include <optional>
 #include <string_view>
 #include <system_error>
+#include <utility>
+#include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
@@ -108,7 +110,7 @@ void CppTask::run() {
   for (const auto &dir : _opts.system_dirs) compile_opts.include_dirs.push_back({dir});
 
   CompileContext ctx(*layout, std::move(compile_opts));
-  ctx.vfs().set_fallback([](std::string_view path) { return read_host_file(path); });
+  ctx.vfs().set_fallback(read_host_file);
 
   Preprocessor pp(ctx);
   for (const auto &def : _opts.defines) pp.define_cli(def);
