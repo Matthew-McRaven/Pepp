@@ -204,11 +204,7 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
     return;
   }
   Token *site = call->origin ? call->origin : call;
-  for (Token &t : body) {
-    t.origin = site;
-    t.display_line = site->display_line;
-    t.display_file = site->display_file;
-  }
+  for (Token &t : body) t.origin = site;
   body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
   push_list(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);

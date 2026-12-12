@@ -142,8 +142,7 @@ void Preprocessor::enter_include(Token *directive_tok, const ResolvedHeader &hea
     report_error(_ctx, {directive_tok->location, PPUnaryError::CannotOpenInclude, header.path});
     return;
   }
-  push_file(id, _line_map, _includes.search_index);
-  _line_map = {};
+  push_file(id, _includes.search_index);
   _includes.search_index = header.search_index;
   ++_includes.depth;
 }

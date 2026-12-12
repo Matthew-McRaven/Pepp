@@ -225,10 +225,7 @@ void Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
   }
   // Keep any other pragma for later stages and -E output.
   std::vector<Token> kept{*hash_tok};
-  for (Token &t : cursor.line()) {
-    _line_map.apply(&t);
-    kept.push_back(t);
-  }
+  for (const Token &t : cursor.line()) kept.push_back(t);
   push_verbatim(_ctx.short_arena().copy_array(std::span<const Token>(kept)));
 }
 

@@ -84,13 +84,11 @@ Token *Preprocessor::FileSource::read(bts::ObjectArena &arena) {
 
 Preprocessor::FileSource &Preprocessor::top_file() { return std::get<FileSource>(_sources.back()); }
 
-void Preprocessor::push_file(support::SourceFileID file, const LineMap &saved_line_map,
-                             std::optional<std::size_t> saved_search_index) {
+void Preprocessor::push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index) {
   auto &source = _sources.emplace_back(std::in_place_type<FileSource>);
   auto &pushed = std::get<FileSource>(source);
   pushed.lexer = std::make_unique<Lexer>(_ctx);
   pushed.lexer->open(file);
-  pushed.saved_line_map = saved_line_map;
   pushed.saved_search_index = saved_search_index;
 }
 
@@ -115,7 +113,6 @@ void Preprocessor::pop_source() {
 }
 
 void Preprocessor::pop_file() {
-  _line_map = top_file().saved_line_map;
   _includes.search_index = top_file().saved_search_index;
   --_includes.depth;
   _sources.pop_back();
@@ -126,18 +123,16 @@ void Preprocessor::open(support::SourceFileID file_id) {
   _base_file = std::string(_ctx.sources().name(file_id));
   _includes.depth = 0;
   _includes.search_index.reset();
-  _line_map = {};
   _conditionals = {};
   clear_sources();
   _reported_unterminated = false;
-  push_file(file_id, {}, std::nullopt);
+  push_file(file_id, std::nullopt);
 }
 
 Preprocessor::Pulled Preprocessor::pull() {
   for (;;) {
     if (auto *file = std::get_if<FileSource>(&_sources.back())) {
       Token *tok = file->read(_ctx.short_arena());
-      _line_map.apply(tok);
       return {tok, true};
     }
     auto &list = std::get<ListSource>(_sources.back());
@@ -263,9 +258,8 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
 }
 
 void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
-  // The directive's own tokens keep their physical line.
   const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
-  const u32 next_line = first.display_line + 1;
+  const u32 next_line = first.line + 1;
   const std::span<Token> line = expand_tokens(cursor.rest());
   if (line.empty() || !line[0].is_category(CCategory::PPNum)) {
     report_error(_ctx, {first.location, PPNullaryError::ExpectedLineNumber});
@@ -277,10 +271,11 @@ void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
     report_error(_ctx, {line[0].location, PPNullaryError::InvalidLineNumber});
     return;
   }
-  _line_map.delta = static_cast<i64>(*value) - next_line;
+  support::SourceFileID display_file;
   if (const Token &file = token_at(line, 1);
       file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
-    _line_map.display_file = _ctx.sources().find_or_add(std::string(file.decoded_str));
+    display_file = _ctx.sources().find_or_add(std::string(file.decoded_str));
+  _ctx.lines().add(hash_tok->location.file, next_line, static_cast<i64>(*value) - next_line, display_file);
 }
 
 Token *Preprocessor::read_pragma_string(std::vector<Token> &taken) {
@@ -315,8 +310,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   auto lexed = lex_text(_ctx, text, _ctx.short_arena());
   for (Token &t : lexed) {
     t.location = tok->location;
-    t.display_line = site->display_line;
-    t.display_file = site->display_file;
+    t.line = site->line;
     t.origin = site;
   }
   const std::span<Token> line = _ctx.short_arena().copy_array(std::span<const Token>(lexed));

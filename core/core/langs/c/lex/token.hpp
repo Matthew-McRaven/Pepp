@@ -193,17 +193,15 @@ enum class CTokenFlag : u8 {
   // Prevents re-expanding a macro name while that macro is active.
   DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
   HasUcn = DontExpand << 1,
-  // Set after #line adjusts the token, so that a second adjustment is skipped.
-  Mapped = HasUcn << 1,
 };
 
-// A C token extending TokenHeader with macro and #line metadata.
+// A token that extends TokenHeader with macro metadata.
 struct Token : lex::TokenHeader {
   // Original token before macro expansion, or nullptr for unexpanded tokens.
   Token *origin = nullptr;
-  // 1-based logical line number (updated by #line directives).
-  u32 display_line = 0;
-  support::SourceFileID display_file;
+  // 1-based line of the token's first character in its file, ignoring #line. A token with an origin reports its
+  // origin's line instead.
+  u32 line = 0;
   // Decoded string literal bytes in target endianness, excluding the trailing NUL.
   std::string_view decoded_str;
 
@@ -224,8 +222,6 @@ struct Token : lex::TokenHeader {
   constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
   constexpr bool has_ucn() const noexcept { return has_flag(CTokenFlag::HasUcn); }
   constexpr void set_has_ucn(bool on = true) noexcept { set_flag(CTokenFlag::HasUcn, on); }
-  constexpr bool is_mapped() const noexcept { return has_flag(CTokenFlag::Mapped); }
-  constexpr void set_mapped(bool on = true) noexcept { set_flag(CTokenFlag::Mapped, on); }
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);

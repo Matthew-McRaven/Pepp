@@ -531,7 +531,19 @@ TEST_CASE("C Preprocessor lookahead returns tokens to their source",
     const auto list = preprocess_string(pp, "open.c", "#line 50\n#define F(a) a\nF(1\n");
     REQUIRE(ctx.has_errors());
     std::vector<u32> lines;
-    for (const auto &tok : list) lines.push_back(tok.display_line);
+    for (const auto &tok : list) lines.push_back(ctx.lines().line_of(tok));
     CHECK(lines == std::vector<u32>{51, 51, 51});
   }
+}
+
+TEST_CASE("C Preprocessor #line applies to every inclusion of a file",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  ctx.vfs().add_file("/h.h", "#line 100\nx\n");
+  ctx.vfs().add_file("/main.c", "#include \"h.h\"\n#include \"h.h\"\n");
+  Preprocessor pp(ctx);
+  const auto list = preprocess_file(pp, "/main.c");
+  std::vector<u32> lines;
+  for (const auto &tok : list) lines.push_back(ctx.lines().line_of(tok));
+  CHECK(lines == std::vector<u32>{100, 100});
 }

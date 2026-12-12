@@ -72,8 +72,6 @@ Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 valu
   tok->category = lex::category_of(CCategory::PPNum);
   tok->text = copy_to_arena(arena, fmt::to_string(value));
   tok->location = origin->location;
-  tok->display_line = origin->display_line;
-  tok->display_file = origin->display_file;
   tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
   tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
   tok->origin = const_cast<Token *>(origin);
@@ -87,8 +85,6 @@ Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::
   tok->text = copy_to_arena(arena, quote_string(text));
   tok->decoded_str = copy_to_arena(arena, text);
   tok->location = origin->location;
-  tok->display_line = origin->display_line;
-  tok->display_file = origin->display_file;
   tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
   tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
   tok->origin = const_cast<Token *>(origin);

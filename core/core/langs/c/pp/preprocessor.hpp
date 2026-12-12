@@ -54,7 +54,6 @@
 #include "core/langs/c/pp/directive.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/include_state.hpp"
-#include "core/langs/c/pp/line_map.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
@@ -92,8 +91,7 @@ private:
     std::unique_ptr<Lexer> lexer;
     // A token given back to the file, which the next read returns again. Holds the first token after a directive.
     Token *pushback = nullptr;
-    // The includer's state, restored when the file ends.
-    LineMap saved_line_map;
+    // The includer's search directory, restored when the file ends.
     std::optional<std::size_t> saved_search_index;
 
     Token *read(bts::ObjectArena &arena);
@@ -135,8 +133,7 @@ private:
   Token *next();
 
   // Push the lexer of a file, or a list of tokens.
-  void push_file(support::SourceFileID file, const LineMap &saved_line_map,
-                 std::optional<std::size_t> saved_search_index);
+  void push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index);
   void push_list(std::span<Token> list, Macro *macro = nullptr, bool barrier = false);
   // Push a list of tokens that leave the preprocessor as they are.
   void push_verbatim(std::span<Token> list);
@@ -238,7 +235,6 @@ private:
   MacroTable _macros;
   Substitution _subst;
   IncludeState _includes;
-  LineMap _line_map;
   Conditionals _conditionals;
   std::string _base_file;
   support::SourceFileID _main_file;

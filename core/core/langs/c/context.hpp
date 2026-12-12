@@ -24,6 +24,7 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/line_table.hpp"
 #include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {
@@ -71,6 +72,8 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   VirtualFS &vfs() noexcept;
   const VirtualFS &vfs() const noexcept;
+  LineTable &lines() noexcept;
+  const LineTable &lines() const noexcept;
   const DiagnosticTable &diagnostics() const noexcept;
 
   // Record a diagnostic, promoting Warning to Error when warnings_as_errors is enabled.
@@ -94,6 +97,7 @@ private:
   bts::ObjectArena _short_arena;
   support::SourceFileTable _sources;
   VirtualFS _vfs;
+  LineTable _lines;
   DiagnosticTable _diagnostics;
   u32 _counter = 0;
 };

@@ -49,16 +49,16 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[0].text == "int");
     CHECK(toks[0].at_bol());
     CHECK(!toks[0].has_space());
-    CHECK(toks[0].display_line == 1);
+    CHECK(toks[0].line == 1);
 
     CHECK(toks[1].text == "x");
     CHECK(!toks[1].at_bol());
     CHECK(toks[1].has_space());
-    CHECK(toks[1].display_line == 1);
+    CHECK(toks[1].line == 1);
 
     CHECK(toks[2].is_punct(Punct::Plus));
     CHECK(!toks[2].at_bol());
-    CHECK(toks[2].display_line == 2);
+    CHECK(toks[2].line == 2);
 
     CHECK(toks[3].is_category(CCategory::PPNum));
     CHECK(toks[3].text == "1");
@@ -66,7 +66,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
 
     CHECK(toks[5].text == "return");
     CHECK(toks[5].at_bol());
-    CHECK(toks[5].display_line == 4);
+    CHECK(toks[5].line == 4);
 
     CHECK(toks[8].is_eof());
     CHECK(toks[8].at_bol());
