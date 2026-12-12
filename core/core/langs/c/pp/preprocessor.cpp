@@ -306,7 +306,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   }
   const std::string text = destringize(str);
 
-  Token *site = tok->origin ? tok->origin : tok;
+  const Token *site = tok->origin ? tok->origin : tok;
   auto lexed = lex_text(_ctx, text, _ctx.short_arena());
   for (Token &t : lexed) {
     t.location = tok->location;

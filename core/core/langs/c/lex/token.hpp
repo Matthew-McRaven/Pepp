@@ -199,7 +199,7 @@ enum class CTokenFlag : u8 {
 // A token that extends TokenHeader with macro metadata.
 struct Token : lex::TokenHeader {
   // Original token before macro expansion, or nullptr for unexpanded tokens.
-  Token *origin = nullptr;
+  const Token *origin = nullptr;
   // 1-based physical line of the token's first character.
   u32 line = 0;
   // Decoded string literal bytes in target endianness, excluding the trailing NUL.

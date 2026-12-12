@@ -74,7 +74,7 @@ Token *make_synthetic_int(bts::ObjectArena &arena, const Token *origin, i64 valu
   tok->location = origin->location;
   tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
   tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
-  tok->origin = const_cast<Token *>(origin);
+  tok->origin = origin;
   return tok;
 }
 
@@ -87,7 +87,7 @@ Token *make_synthetic_string(bts::ObjectArena &arena, const Token *origin, std::
   tok->location = origin->location;
   tok->set_flag(lex::TokenFlag::AtBol, origin->at_bol());
   tok->set_flag(lex::TokenFlag::HasSpace, origin->has_space());
-  tok->origin = const_cast<Token *>(origin);
+  tok->origin = origin;
   return tok;
 }
 

@@ -203,7 +203,7 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
     if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::TokenFlag::AtBol);
     return;
   }
-  Token *site = call->origin ? call->origin : call;
+  const Token *site = call->origin ? call->origin : call;
   for (Token &t : body) t.origin = site;
   body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
