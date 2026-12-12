@@ -47,6 +47,7 @@
 #include "core/compile/lex/token_header.hpp"
 #include "core/integers.h"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
 
@@ -239,6 +240,8 @@ std::string token_repr(const Token &tok);
 
 // Maps an identifier to a Keyword, or nullopt if it is not a keyword.
 std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept;
+// Maps an identifier ID to a Keyword without comparing text, or nullopt if it is not a keyword.
+std::optional<Keyword> classify_keyword(const IdentTable &idents, u32 id, const CompileOptions &options) noexcept;
 
 bool is_type_keyword(Keyword kind) noexcept;
 

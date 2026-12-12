@@ -40,105 +40,11 @@
 
 #include "core/langs/c/lex/token.hpp"
 #include <algorithm>
+#include "core/langs/c/lex/keywords.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
-
-// A keyword spelling and the modes reserving it.
-struct KeywordEntry {
-  std::string_view text;
-  Keyword kind;
-  // The earliest standard reserving the spelling, or nullopt if only options.gnu_keywords reserves it.
-  std::optional<CStd> min_std;
-  // Reserves the spelling in every standard when options.gnu_keywords is set.
-  bool gnu_reserved = false;
-};
-
-// Sorted by byte order for std::ranges::lower_bound.
-constexpr KeywordEntry keywords[] = {
-    {"_Alignas", Keyword::Alignas, CStd::C89},
-    {"_Alignof", Keyword::Alignof, CStd::C89},
-    {"_Atomic", Keyword::Atomic, CStd::C89},
-    {"_BitInt", Keyword::BitInt, CStd::C89},
-    {"_Bool", Keyword::Bool, CStd::C89},
-    {"_Countof", Keyword::Countof, CStd::C89},
-    {"_Defer", Keyword::Defer, CStd::C89},
-    {"_Generic", Keyword::Generic, CStd::C89},
-    {"_Noreturn", Keyword::Noreturn, CStd::C89},
-    {"_Static_assert", Keyword::StaticAssert, CStd::C89},
-    {"_Thread_local", Keyword::ThreadLocal, CStd::C89},
-    {"__FUNCTION__", Keyword::Func, CStd::C89},
-    {"__alignof", Keyword::Alignof, CStd::C89},
-    {"__alignof__", Keyword::Alignof, CStd::C89},
-    {"__asm", Keyword::Asm, CStd::C89},
-    {"__asm__", Keyword::Asm, CStd::C89},
-    {"__auto_type", Keyword::AutoType, CStd::C89},
-    {"__const", Keyword::Const, CStd::C89},
-    {"__const__", Keyword::Const, CStd::C89},
-    {"__func__", Keyword::Func, CStd::C89},
-    {"__inline", Keyword::Inline, CStd::C89},
-    {"__inline__", Keyword::Inline, CStd::C89},
-    {"__label__", Keyword::Label, CStd::C89},
-    {"__restrict", Keyword::Restrict, CStd::C89},
-    {"__restrict__", Keyword::Restrict, CStd::C89},
-    {"__signed", Keyword::Signed, CStd::C89},
-    {"__signed__", Keyword::Signed, CStd::C89},
-    {"__thread", Keyword::ThreadLocal, CStd::C89},
-    {"__typeof", Keyword::Typeof, CStd::C89},
-    {"__typeof__", Keyword::Typeof, CStd::C89},
-    {"__typeof_unqual", Keyword::TypeofUnqual, CStd::C89},
-    {"__typeof_unqual__", Keyword::TypeofUnqual, CStd::C89},
-    {"__volatile", Keyword::Volatile, CStd::C89},
-    {"__volatile__", Keyword::Volatile, CStd::C89},
-    {"alignas", Keyword::Alignas, CStd::C23},
-    {"alignof", Keyword::Alignof, CStd::C23},
-    {"asm", Keyword::Asm, std::nullopt, true},
-    {"auto", Keyword::Auto, CStd::C89},
-    {"bool", Keyword::Bool, CStd::C23},
-    {"break", Keyword::Break, CStd::C89},
-    {"case", Keyword::Case, CStd::C89},
-    {"char", Keyword::Char, CStd::C89},
-    {"const", Keyword::Const, CStd::C89},
-    {"constexpr", Keyword::Constexpr, CStd::C23},
-    {"continue", Keyword::Continue, CStd::C89},
-    {"default", Keyword::Default, CStd::C89},
-    {"do", Keyword::Do, CStd::C89},
-    {"double", Keyword::Double, CStd::C89},
-    {"else", Keyword::Else, CStd::C89},
-    {"enum", Keyword::Enum, CStd::C89},
-    {"extern", Keyword::Extern, CStd::C89},
-    {"false", Keyword::False, CStd::C23},
-    {"float", Keyword::Float, CStd::C89},
-    {"for", Keyword::For, CStd::C89},
-    {"goto", Keyword::Goto, CStd::C89},
-    {"if", Keyword::If, CStd::C89},
-    {"inline", Keyword::Inline, CStd::C99, true},
-    {"int", Keyword::Int, CStd::C89},
-    {"long", Keyword::Long, CStd::C89},
-    {"nullptr", Keyword::Nullptr, CStd::C23},
-    {"register", Keyword::Register, CStd::C89},
-    {"restrict", Keyword::Restrict, CStd::C99},
-    {"return", Keyword::Return, CStd::C89},
-    {"short", Keyword::Short, CStd::C89},
-    {"signed", Keyword::Signed, CStd::C89},
-    {"sizeof", Keyword::Sizeof, CStd::C89},
-    {"static", Keyword::Static, CStd::C89},
-    {"static_assert", Keyword::StaticAssert, CStd::C23},
-    {"struct", Keyword::Struct, CStd::C89},
-    {"switch", Keyword::Switch, CStd::C89},
-    {"thread_local", Keyword::ThreadLocal, CStd::C23},
-    {"true", Keyword::True, CStd::C23},
-    {"typedef", Keyword::Typedef, CStd::C89},
-    {"typeof", Keyword::Typeof, CStd::C23, true},
-    {"typeof_unqual", Keyword::TypeofUnqual, CStd::C23},
-    {"union", Keyword::Union, CStd::C89},
-    {"unsigned", Keyword::Unsigned, CStd::C89},
-    {"void", Keyword::Void, CStd::C89},
-    {"volatile", Keyword::Volatile, CStd::C89},
-    {"while", Keyword::While, CStd::C89},
-};
-static_assert(std::ranges::is_sorted(keywords, {}, &KeywordEntry::text));
 
 // One spelling of a punctuator. to_string skips digraphs.
 struct PunctSpelling {
@@ -148,7 +54,7 @@ struct PunctSpelling {
 };
 
 // A longer spelling precedes any shorter prefix of it, so the first match is the longest.
-constexpr PunctSpelling punct_spellings[] = {
+constexpr PunctSpelling punct_text[] = {
     {"%:%:", Punct::Hash2, true},
     {"<<=", Punct::LAngle2Eq},
     {">>=", Punct::RAngle2Eq},
@@ -209,17 +115,24 @@ constexpr PunctSpelling punct_spellings[] = {
     {"\\", Punct::Other},
 };
 
+// Returns the keyword of an entry, or nullopt if the options do not reserve its spelling.
+std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
+  if ((entry.min_std && options.std >= *entry.min_std) || (entry.gnu_reserved && options.gnu_keywords))
+    return entry.kind;
+  return std::nullopt;
+}
+
 } // namespace
 
 std::string_view to_string(Punct kind) noexcept {
   if (kind == Punct::Other) return {};
-  for (const auto &spelling : punct_spellings)
+  for (const auto &spelling : punct_text)
     if (spelling.punct == kind && !spelling.is_digraph) return spelling.text;
   return {};
 }
 
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept {
-  for (const auto &spelling : punct_spellings) {
+  for (const auto &spelling : punct_text) {
     if (spelling.is_digraph && !digraphs) continue;
     if (text.starts_with(spelling.text)) return {{spelling.punct, spelling.text.size()}};
   }
@@ -257,8 +170,12 @@ std::string token_repr(const Token &tok) {
 std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept {
   const auto it = std::ranges::lower_bound(keywords, text, {}, &KeywordEntry::text);
   if (it == std::end(keywords) || it->text != text) return std::nullopt;
-  if ((it->min_std && options.std >= *it->min_std) || (it->gnu_reserved && options.gnu_keywords)) return it->kind;
-  return std::nullopt;
+  return reserved_keyword(*it, options);
+}
+
+std::optional<Keyword> classify_keyword(const IdentTable &idents, u32 id, const CompileOptions &options) noexcept {
+  const auto index = idents.keyword_index(id);
+  return index ? reserved_keyword(keywords[*index], options) : std::nullopt;
 }
 
 bool is_type_keyword(Keyword kind) noexcept { return kind >= Keyword::Void && kind <= Keyword::AutoType; }

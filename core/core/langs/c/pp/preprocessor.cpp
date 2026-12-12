@@ -203,7 +203,7 @@ Token *Preprocessor::next() {
       run_directive(tok);
       continue;
     }
-    if (tok->is_name(ReservedIdent::Pragma) && run_pragma_operator(tok)) continue;
+    if (tok->is_name(ReservedIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
     if (try_expand(tok)) continue;
     return tok;
   }

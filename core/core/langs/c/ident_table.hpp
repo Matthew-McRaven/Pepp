@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -25,36 +26,32 @@
 
 namespace pepp::tc::c {
 
-// Identifiers tested by the preprocessor, interned first so that each ID equals its enumerator.
-enum class ReservedIdent : u32 {
-  Defined,
-  VaArgs,
-  VaOpt,
-  Pragma,
-  Count,
-};
-
 // Maps identifiers to dense IDs, copying each into an arena that must outlive the table.
 class IdentTable {
 public:
   explicit IdentTable(bts::ObjectArena &arena);
   // Returns the ID of the spelling, adding it if it is new.
-  u32 intern(std::string_view spelling);
+  u32 intern(std::string_view ident);
   // Returns the ID of an interned spelling, if any.
-  std::optional<u32> find(std::string_view spelling) const;
+  std::optional<u32> find(std::string_view ident) const;
   // Returns the spelling interned under an ID. The view is valid until the arena resets.
   std::string_view spelling(u32 id) const;
-  std::size_t size() const noexcept { return _spellings.size(); }
-  // Clear the table, then intern the reserved identifiers. Must be called after the arena resets.
+  // Returns the position of an ID's spelling in keywords, or nullopt if the spelling is not a keyword.
+  std::optional<u32> keyword_index(u32 id) const noexcept;
+  std::size_t size() const noexcept { return _text.size(); }
+  // Clear the table, then intern the reserved identifiers and the keywords. Must be called after the arena resets.
   void reset();
 
 private:
+  static constexpr u16 no_keyword = 0xFFFF;
+
   bts::ObjectArena &_arena;
   std::unordered_map<std::string_view, u32> _ids;
   // The spelling of each ID, indexed by ID.
-  std::vector<std::string_view> _spellings;
+  std::vector<std::string_view> _text;
+  // Indexed by ID, holding a position in keywords or no_keyword. IDs past the end are not keywords.
+  std::vector<u16> _keyword_indices;
 };
 
-constexpr u32 id_of(ReservedIdent ident) noexcept { return static_cast<u32>(ident); }
 
 } // namespace pepp::tc::c

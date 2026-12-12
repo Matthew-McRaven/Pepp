@@ -44,8 +44,6 @@
 #include <cstddef>
 #include <span>
 #include <string>
-#include <string_view>
-#include <utility>
 #include "core/compile/conditional_stack.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
@@ -65,23 +63,29 @@ std::string join_tokens(std::span<const Token> tokens) {
   return out;
 }
 
-constexpr std::array<std::pair<std::string_view, Directive>, 16> directive_names = {{
-    {"include", Directive::Include},
-    {"include_next", Directive::IncludeNext},
-    {"define", Directive::Define},
-    {"undef", Directive::Undef},
-    {"if", Directive::If},
-    {"ifdef", Directive::Ifdef},
-    {"ifndef", Directive::Ifndef},
-    {"elif", Directive::Elif},
-    {"elifdef", Directive::Elifdef},
-    {"elifndef", Directive::Elifndef},
-    {"else", Directive::Else},
-    {"endif", Directive::Endif},
-    {"line", Directive::Line},
-    {"error", Directive::Error},
-    {"warning", Directive::Warning},
-    {"pragma", Directive::Pragma},
+// A directive and the ID of its name, computed at compile time.
+struct DirectiveName {
+  u32 id;
+  Directive directive;
+};
+
+constexpr std::array<DirectiveName, 16> directive_names = {{
+    {id_of(ReservedIdent::Include), Directive::Include},
+    {id_of(ReservedIdent::IncludeNext), Directive::IncludeNext},
+    {id_of(ReservedIdent::Define), Directive::Define},
+    {id_of(ReservedIdent::Undef), Directive::Undef},
+    {id_of(ReservedIdent::If), Directive::If},
+    {id_of(ReservedIdent::Ifdef), Directive::Ifdef},
+    {id_of(ReservedIdent::Ifndef), Directive::Ifndef},
+    {id_of(ReservedIdent::Elif), Directive::Elif},
+    {id_of(ReservedIdent::Elifdef), Directive::Elifdef},
+    {id_of(ReservedIdent::Elifndef), Directive::Elifndef},
+    {id_of(ReservedIdent::Else), Directive::Else},
+    {id_of(ReservedIdent::Endif), Directive::Endif},
+    {id_of(ReservedIdent::Line), Directive::Line},
+    {id_of(ReservedIdent::Error), Directive::Error},
+    {id_of(ReservedIdent::Warning), Directive::Warning},
+    {id_of(ReservedIdent::Pragma), Directive::Pragma},
 }};
 
 // Returns the diagnostic for a conditional stack error.
@@ -100,8 +104,8 @@ PPNullaryError conditional_error(ConditionalStack::Error error) {
 Directive directive_of(const Token &tok) {
   if (tok.is_category(CCategory::PPNum)) return Directive::LineMarker;
   if (tok.category != TokenCategory::Ident) return Directive::Unknown;
-  const auto it = std::ranges::find_if(directive_names, [&](const auto &entry) { return entry.first == tok.text; });
-  return it == directive_names.end() ? Directive::Unknown : it->second;
+  const auto it = std::ranges::find_if(directive_names, [&](const auto &entry) { return tok.name() == entry.id; });
+  return it == directive_names.end() ? Directive::Unknown : it->directive;
 }
 
 void Preprocessor::run_directive(Token *hash_tok) {
@@ -218,7 +222,7 @@ void Preprocessor::run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity 
 }
 
 void Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
-  if (match_ident(cursor, "once")) {
+  if (match_name(cursor, ReservedIdent::Once)) {
     if (hash_tok->location.file)
       _includes.pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
     return;

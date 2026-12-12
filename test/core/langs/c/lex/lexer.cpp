@@ -439,6 +439,28 @@ TEST_CASE("C lexer interns identifier spellings", "[scope:core][scope:core.langs
   CHECK(ctx.idents().spelling(toks[1].name()) == "bar");
 }
 
+TEST_CASE("C identifier table pre-interns reserved names and keywords",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+  CompileContext ctx(DataLayout::rv32());
+  const CompileOptions options;
+  // A directive name that is also a keyword keeps its reserved ID.
+  const auto else_id = ctx.idents().intern("else");
+  CHECK(else_id == id_of(ReservedIdent::Else));
+  CHECK(classify_keyword(ctx.idents(), else_id, options) == Keyword::Else);
+  CHECK(classify_keyword(ctx.idents(), ctx.idents().intern("int"), options) == Keyword::Int);
+  CHECK(!classify_keyword(ctx.idents(), ctx.idents().intern("include"), options));
+  CHECK(!classify_keyword(ctx.idents(), ctx.idents().intern("not_a_keyword"), options));
+  // Every ID agrees with the text lookup.
+  CompileOptions c89;
+  c89.std = CStd::C89;
+  for (const char *spelling : {"constexpr", "__asm__", "typeof", "inline", "while"}) {
+    const auto id = ctx.idents().intern(spelling);
+    for (const auto &opts : {options, c89})
+      CHECK(classify_keyword(ctx.idents(), id, opts) == classify_keyword(spelling, opts));
+  }
+}
+
 TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
   CompileContext ctx(DataLayout::rv32());
