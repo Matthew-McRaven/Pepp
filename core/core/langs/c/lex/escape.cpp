@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <string>
 #include "core/ds/utf8.hpp"
 
 namespace pepp::tc::c {
@@ -92,21 +93,32 @@ std::optional<char32_t> read_ucn(std::string_view &input) noexcept {
   return static_cast<char32_t>(*value);
 }
 
-// Call a visitor with each piece of an identifier's text, either one source byte or the UTF-8 form of one UCN.
-template <typename Visit> void for_each_ident_piece(std::string_view text, Visit &&visit) {
+// Returns the byte for a one-letter escape, or the letter itself if it is unknown.
+u8 c_escape_value(char letter) noexcept {
+  if (const auto value = bits::simple_escape_value(letter)) return *value;
+  // \a and the GNU \e are absent from the shared table.
+  if (letter == 'a') return '\a';
+  if (letter == 'e') return 27;
+  return static_cast<u8>(letter);
+}
+
+// Returns an identifier's text with each UCN replaced by its UTF-8 form.
+std::string expand_ucns(std::string_view text) {
+  std::string out;
   while (!text.empty()) {
     if (text.starts_with("\\u") || text.starts_with("\\U")) {
       auto after = text.substr(1);
       if (const auto ucn = read_ucn(after)) {
         std::array<char, 4> utf8;
-        visit(std::string_view(utf8.data(), bts::encode_utf8(*ucn, utf8)));
+        out.append(utf8.data(), bts::encode_utf8(*ucn, utf8));
         text = after;
         continue;
       }
     }
-    visit(text.substr(0, 1));
+    out.push_back(text.front());
     text.remove_prefix(1);
   }
+  return out;
 }
 } // namespace
 
@@ -142,17 +154,7 @@ std::optional<Escape> read_escape(std::string_view &input) noexcept {
     value = read_digits(input, 8, u32_max, 3);
   } else {
     input.remove_prefix(1);
-    switch (ch) {
-    case 'a': value = '\a'; break;
-    case 'b': value = '\b'; break;
-    case 't': value = '\t'; break;
-    case 'n': value = '\n'; break;
-    case 'v': value = '\v'; break;
-    case 'f': value = '\f'; break;
-    case 'r': value = '\r'; break;
-    case 'e': value = 27; break;
-    default: value = static_cast<u8>(ch); break;
-    }
+    value = c_escape_value(ch);
   }
   if (!value) return std::nullopt;
   return Escape{*value};
@@ -160,13 +162,10 @@ std::optional<Escape> read_escape(std::string_view &input) noexcept {
 
 std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok) {
   if (!tok.has_ucn()) return tok.text;
-  std::size_t size = 0;
-  for_each_ident_piece(tok.text, [&](std::string_view piece) { size += piece.size(); });
-
-  char *const decoded = static_cast<char *>(arena.allocate(size, 1));
-  char *out = decoded;
-  for_each_ident_piece(tok.text, [&](std::string_view piece) { out = std::ranges::copy(piece, out).out; });
-  return {decoded, size};
+  const auto expanded = expand_ucns(tok.text);
+  char *const decoded = static_cast<char *>(arena.allocate(expanded.size(), 1));
+  std::ranges::copy(expanded, decoded);
+  return {decoded, expanded.size()};
 }
 
 } // namespace pepp::tc::c

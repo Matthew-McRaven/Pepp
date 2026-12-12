@@ -120,21 +120,23 @@ struct IntSuffix {
   bool bit_precise = false;
 };
 
+// Consume a u or U from the front of the text. Returns true if there was one.
+bool take_unsigned(std::string_view &text) noexcept {
+  if (!(text.starts_with('u') || text.starts_with('U'))) return false;
+  text.remove_prefix(1);
+  return true;
+}
+
 // Parse the integer suffix, or return nullopt if it is malformed. C23 6.4.4.1 allows u before or after one of l, ll,
 // or wb.
 std::optional<IntSuffix> read_suffix(std::string_view text) noexcept {
   IntSuffix suffix;
-  const auto take_unsigned = [&] {
-    if (suffix.is_unsigned || !(text.starts_with('u') || text.starts_with('U'))) return;
-    suffix.is_unsigned = true;
-    text.remove_prefix(1);
-  };
-  take_unsigned();
+  suffix.is_unsigned = take_unsigned(text);
   if (text.starts_with("ll") || text.starts_with("LL")) suffix.longs = 2;
   else if (text.starts_with('l') || text.starts_with('L')) suffix.longs = 1;
   else if (text.starts_with("wb") || text.starts_with("WB")) suffix.bit_precise = true;
   text.remove_prefix(suffix.bit_precise ? 2 : suffix.longs);
-  take_unsigned();
+  if (!suffix.is_unsigned) suffix.is_unsigned = take_unsigned(text);
   if (!text.empty()) return std::nullopt;
   return suffix;
 }

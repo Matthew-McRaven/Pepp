@@ -16,15 +16,12 @@
  */
 #pragma once
 
-#include <memory>
-#include <stdexcept>
 #include <string>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
-#include "core/ds/string_pool.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/vfs.hpp"
@@ -50,15 +47,8 @@ struct CompileOptions {
   CStd std = CStd::C23;
   bool warnings_as_errors = false;
   bool gnu_keywords = true;
-  bool short_enums = false;
   // Searched in order, so an index into this list identifies a directory.
   std::vector<IncludeDir> include_dirs;
-};
-
-// The exception thrown when a fatal diagnostic aborts translation.
-class CompileAbort : public std::runtime_error {
-public:
-  using std::runtime_error::runtime_error;
 };
 
 // The state and resources of one compilation run.
@@ -77,7 +67,6 @@ public:
   bts::ObjectArena &long_arena() noexcept;
   // Memory for tokens and expansions. Nothing in long_arena() may point into it.
   bts::ObjectArena &short_arena() noexcept;
-  std::shared_ptr<bts::StringPool> strings() const noexcept;
   support::SourceFileTable &sources() noexcept;
   const support::SourceFileTable &sources() const noexcept;
   VirtualFS &vfs() noexcept;
@@ -86,16 +75,12 @@ public:
 
   // Record a diagnostic, promoting Warning to Error when warnings_as_errors is enabled.
   void report(support::SourceLocation location, Severity severity, std::string message);
-  // Record a Fatal diagnostic and throw CompileAbort.
-  [[noreturn]] void fatal(support::SourceLocation location, std::string message);
 
   bool has_errors() const noexcept;
   std::size_t error_count() const noexcept;
 
   // Return a monotonically increasing value for __COUNTER__ within the current translation unit.
   u32 next_counter() noexcept;
-  // Return a unique ID for synthetic labels and anonymous static objects within the current translation unit.
-  u32 next_anon_id() noexcept;
 
   // Discard per-run allocations, sources, diagnostics, and counters while keeping layout, options, and virtual files.
   void reset();
@@ -107,11 +92,10 @@ private:
   CompileOptions _options;
   bts::ObjectArena _long_arena;
   bts::ObjectArena _short_arena;
-  std::shared_ptr<bts::StringPool> _strings;
   support::SourceFileTable _sources;
   VirtualFS _vfs;
   DiagnosticTable _diagnostics;
-  u32 _counter = 0, _anon_id = 0;
+  u32 _counter = 0;
 };
 
 } // namespace pepp::tc::c

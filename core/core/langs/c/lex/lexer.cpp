@@ -43,6 +43,7 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <expected>
 #include <optional>
 #include <span>
 #include "core/ds/utf8.hpp"
@@ -120,19 +121,25 @@ LiteralElement read_element(std::string_view &body) noexcept {
   return {ElementKind::BadSource};
 }
 
-// Call a visitor with each character of a literal body and its spelling, stopping after the closing quote. Returns
-// false if the line ends before the quote.
-template <typename Visit> bool for_each_element(std::string_view &body, char quote, Visit &&visit) {
-  while (!body.empty() && body.front() != '\n') {
-    if (body.front() == quote) {
-      body.remove_prefix(1);
-      return true;
-    }
-    const auto before = body;
-    const auto element = read_element(body);
-    visit(element, before.substr(0, before.size() - body.size()));
-  }
-  return false;
+// One character of a literal body and the text spelling it.
+struct SpelledElement {
+  LiteralElement element;
+  std::string_view spelling;
+};
+
+// Read the next character of a literal body, consuming it. Returns nullopt when the closing quote or the end of the line comes next.
+std::optional<SpelledElement> read_spelled(std::string_view &body, char quote) noexcept {
+  if (body.empty() || body.front() == '\n' || body.front() == quote) return std::nullopt;
+  const auto before = body;
+  const auto element = read_element(body);
+  return SpelledElement{element, before.substr(0, before.size() - body.size())};
+}
+
+// Consume the closing quote of a literal body. Returns false if the next character is not a quote.
+bool take_closing_quote(std::string_view &body, char quote) noexcept {
+  if (!body.starts_with(quote)) return false;
+  body.remove_prefix(1);
+  return true;
 }
 
 // The code units of one literal element, up to one UTF-8 sequence or one surrogate pair.
@@ -220,6 +227,54 @@ CharRules char_rules(LiteralEncoding enc, const DataLayout &layout) noexcept {
   // Plain literals apply the same limit to source characters but accept universal character names up to 0xFF.
   const u64 escape_max = bytes ? 0xFF : bits::mask(width);
   return {escape_max, plain ? 0xFF : (bytes ? 0x7F : escape_max), bytes ? 0x7F : escape_max, width, plain};
+}
+
+// A character constant after its characters are packed into one value.
+struct CharValue {
+  u64 value = 0;
+  std::size_t count = 0;
+};
+
+// Read the text of a character constant through its closing quote, consuming it.
+std::expected<CharValue, LexError> read_char_value(std::string_view &body, const CharRules &rules) {
+  CharValue out;
+  bool valid = true;
+  while (const auto spelled = read_spelled(body, '\'')) {
+    const auto &element = spelled->element;
+    u64 ch = 0;
+    if (element.kind == ElementKind::BadSource || element.kind == ElementKind::BadEscape) valid = false;
+    else {
+      ch = element.value;
+      if (ch > rules.max_of(element.kind)) valid = false;
+    }
+    out.value = rules.packs ? (out.value << 8) | (ch & 0xFF) : ch;
+    ++out.count;
+  }
+  if (!take_closing_quote(body, '\'')) return std::unexpected(LexError::UnclosedChar);
+  // Only a plain literal may hold several characters, at most one per byte of int.
+  if (!valid || out.count > (rules.packs ? rules.width : 1u)) return std::unexpected(LexError::InvalidChar);
+  return out;
+}
+
+// Read the text of a string literal through its closing quote, consuming it. Returns the size of its decoded code
+// units in bytes.
+std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 size) {
+  std::size_t bytes = 0;
+  bool valid = true;
+  while (const auto spelled = read_spelled(body, '"')) {
+    if (const auto encoded = encode_element(spelled->element, spelled->spelling, size)) bytes += encoded->count * size;
+    else valid = false;
+  }
+  if (!take_closing_quote(body, '"')) return std::unexpected(LexError::UnclosedString);
+  if (!valid) return std::unexpected(LexError::InvalidString);
+  return bytes;
+}
+
+// Write the code units of a string body already accepted by the measuring pass.
+void decode_string(std::string_view body, u8 size, std::endian order, std::span<char> out) noexcept {
+  while (const auto spelled = read_spelled(body, '"'))
+    for (const u32 unit : encode_element(spelled->element, spelled->spelling, size)->view())
+      store_unit(out, unit, size, order);
 }
 
 } // namespace
@@ -480,24 +535,13 @@ Token Lexer::read_string(std::size_t start, std::size_t quote_pos, LiteralEncodi
 
   // Measure first, so that only a well-formed literal allocates, and only its decoded size.
   auto unread = body;
-  std::size_t bytes = 0;
-  bool valid = true;
-  const bool closed = for_each_element(unread, '"', [&](const LiteralElement &element, std::string_view spelling) {
-    if (const auto encoded = encode_element(element, spelling, size)) bytes += encoded->count * size;
-    else valid = false;
-  });
+  const auto bytes = measure_string(unread, size);
   advance_to(offset_of(unread));
-  if (!closed) return make_invalid(LexError::UnclosedString, start, pos());
-  if (!valid) return make_invalid(LexError::InvalidString, start, pos());
+  if (!bytes) return make_invalid(bytes.error(), start, pos());
 
-  char *const decoded = bytes ? static_cast<char *>(_text_arena->allocate(bytes, 1)) : nullptr;
-  std::span<char> dest(decoded, bytes);
-  unread = body;
-  for_each_element(unread, '"', [&](const LiteralElement &element, std::string_view spelling) {
-    const auto encoded = encode_element(element, spelling, size);
-    for (const u32 unit : encoded->view()) store_unit(dest, unit, size, layout.byte_order);
-  });
-  return make_string(enc, start, pos(), {decoded, bytes});
+  char *const decoded = *bytes ? static_cast<char *>(_text_arena->allocate(*bytes, 1)) : nullptr;
+  decode_string(body, size, layout.byte_order, {decoded, *bytes});
+  return make_string(enc, start, pos(), {decoded, *bytes});
 }
 
 Token Lexer::read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc) {
@@ -510,26 +554,13 @@ Token Lexer::read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding
 
   const auto &layout = _ctx.layout();
   const auto rules = char_rules(enc, layout);
-  u64 value = 0;
-  std::size_t count = 0;
-  bool valid = true;
-  const bool closed = for_each_element(body, '\'', [&](const LiteralElement &element, std::string_view) {
-    u64 ch = 0;
-    if (element.kind == ElementKind::BadSource || element.kind == ElementKind::BadEscape) valid = false;
-    else {
-      ch = element.value;
-      if (ch > rules.max_of(element.kind)) valid = false;
-    }
-    value = rules.packs ? (value << 8) | (ch & 0xFF) : ch;
-    ++count;
-  });
-
+  const auto parsed = read_char_value(body, rules);
   advance_to(offset_of(body));
-  if (!closed) return make_invalid(LexError::UnclosedChar, start, pos());
-  // Only a plain literal may hold several characters, at most one per byte of int.
-  if (!valid || count > (rules.packs ? rules.width : 1u)) return make_invalid(LexError::InvalidChar, start, pos());
+  if (!parsed) return make_invalid(parsed.error(), start, pos());
+
   // Sign-extend a single plain char so that 16-bit and 32-bit targets get the right int bit pattern.
-  if (rules.packs && count == 1 && layout.char_is_signed)
+  u64 value = parsed->value;
+  if (rules.packs && parsed->count == 1 && layout.char_is_signed)
     value = bits::sign_extend(value, 1) & bits::mask(rules.width);
   return make_char(enc, start, pos(), value);
 }

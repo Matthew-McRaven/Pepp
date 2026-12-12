@@ -40,7 +40,6 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     ctx.report({}, Severity::Error, "bad token");
     CHECK(ctx.next_counter() == 0);
     CHECK(ctx.next_counter() == 1);
-    CHECK(ctx.next_anon_id() == 0);
     (void)ctx.long_arena().make<int>(42);
     (void)ctx.short_arena().make<int>(42);
 
@@ -50,19 +49,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     CHECK(ctx.diagnostics().count() == 0);
     CHECK(!ctx.has_errors());
     CHECK(ctx.next_counter() == 0);
-    CHECK(ctx.next_anon_id() == 0);
     CHECK(ctx.layout().byte_order == std::endian::big);
     CHECK(ctx.vfs().exists("/sys/stdbool.h"));
   }
-}
-
-TEST_CASE("C CompileContext fatal unwinds via CompileAbort", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
-  using namespace pepp::tc;
-  using namespace pepp::tc::c;
-
-  CompileContext ctx(DataLayout::rv32());
-  CHECK_THROWS_AS(ctx.fatal({}, "unterminated comment"), CompileAbort);
-  CHECK(ctx.has_errors());
-  REQUIRE(ctx.diagnostics().count() == 1);
-  CHECK(ctx.diagnostics().begin()->second.severity == Severity::Fatal);
 }
