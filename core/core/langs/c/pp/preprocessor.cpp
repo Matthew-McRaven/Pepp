@@ -133,7 +133,7 @@ Preprocessor::Pulled Preprocessor::pull() {
   for (;;) {
     if (auto *file = std::get_if<FileSource>(&_sources.back())) {
       Token *tok = file->read(_ctx.short_arena());
-      return {tok, true};
+      return {.tok = tok, .from_file = true};
     }
     auto &list = std::get<ListSource>(_sources.back());
     if (Token *tok = list.read()) {
@@ -142,11 +142,11 @@ Preprocessor::Pulled Preprocessor::pull() {
         const Macro *macro = _macros.find(*tok);
         if (macro && macro->locked) tok->set_dont_expand();
       }
-      return {tok, false, list.verbatim};
+      return {.tok = tok, .from_file = false, .verbatim = list.verbatim};
     }
     if (list.barrier) {
       if (!list.eof) list.eof = _ctx.short_arena().make<Token>(eof_token());
-      return {list.eof, false};
+      return {.tok = list.eof, .from_file = false};
     }
     pop_source();
   }
