@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/source_manager.hpp"
+#include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
 
@@ -31,7 +32,18 @@ void SourceManager::add_line_directive(support::SourceFileID file, u32 first_lin
 ExpansionID SourceManager::add_expansion(const Expansion &expansion) { return _expansions.add(expansion); }
 const Expansion &SourceManager::expansion(ExpansionID id) const { return _expansions.at(id); }
 ExpansionID SourceManager::root_expansion(ExpansionID id) const { return _expansions.root(id); }
-u32 SourceManager::line_of(const Token &tok) const { return _lines.line_of(tok); }
-support::SourceFileID SourceManager::file_of(const Token &tok) const { return _lines.file_of(tok); }
+support::SourceLocation SourceManager::root_location(const Token &tok) const {
+  return tok.expansion.valid() ? _expansions.at(_expansions.root(tok.expansion)).call_site : tok.location;
+}
+
+u32 SourceManager::root_line(const Token &tok) const {
+  return tok.expansion.valid() ? _expansions.at(_expansions.root(tok.expansion)).line : tok.line;
+}
+
+u32 SourceManager::line_of(const Token &tok) const { return _lines.line_of(root_location(tok).file, root_line(tok)); }
+
+support::SourceFileID SourceManager::file_of(const Token &tok) const {
+  return _lines.file_of(root_location(tok).file, root_line(tok));
+}
 
 } // namespace pepp::tc::c

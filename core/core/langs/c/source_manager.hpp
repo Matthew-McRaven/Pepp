@@ -34,10 +34,16 @@ public:
   const Expansion &expansion(ExpansionID id) const;
   // Returns the outermost ancestor of an expansion, or the expansion itself if it has none.
   ExpansionID root_expansion(ExpansionID id) const;
+  // Returns the location #line lookups use for a token, which is its outermost macro call if it came from one.
+  support::SourceLocation root_location(const Token &tok) const;
+  // Returns the line and file a token reports, after #line renumbering.
   u32 line_of(const Token &tok) const;
   support::SourceFileID file_of(const Token &tok) const;
 
 private:
+  // Returns the line where the root location was written, before #line renumbering.
+  u32 root_line(const Token &tok) const;
+
   LineTable _lines;
   ExpansionTable _expansions;
 };

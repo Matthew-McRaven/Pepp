@@ -106,8 +106,8 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   }
   if (!match(cursor, Punct::RParen))
     report_error(_ctx, {name->location, PPUnaryError::ExpectedRParenAfterOperand, name->text});
-  const Token *site = name->origin ? name->origin : name;
-  const bool found = header && resolve_header(header->path, header->is_angled, site->location.file, is_next);
+  const auto site_file = _ctx.locations().root_location(*name).file;
+  const bool found = header && resolve_header(header->path, header->is_angled, site_file, is_next);
   return make_synthetic_int(_ctx.short_arena(), name, found ? 1 : 0);
 }
 

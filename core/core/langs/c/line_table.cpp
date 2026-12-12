@@ -16,20 +16,8 @@
  */
 #include "core/langs/c/line_table.hpp"
 #include <algorithm>
-#include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
-namespace {
-
-// Returns the outermost origin of a token, or the token itself if no expansion produced it.
-const Token &root_of(const Token &tok) {
-  const Token *root = &tok;
-  while (root->origin) root = root->origin;
-  return *root;
-}
-
-} // namespace
-
 void LineTable::clear() { _entries.clear(); }
 
 void LineTable::add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID display_file) {
@@ -48,16 +36,14 @@ const LineTable::Entry *LineTable::find(support::SourceFileID file, u32 line) co
   return after == it->second.begin() ? nullptr : &*(after - 1);
 }
 
-u32 LineTable::line_of(const Token &tok) const {
-  const Token &root = root_of(tok);
-  const Entry *entry = find(root.location.file, root.line);
-  return entry ? static_cast<u32>(root.line + entry->delta) : root.line;
+u32 LineTable::line_of(support::SourceFileID file, u32 line) const {
+  const Entry *entry = find(file, line);
+  return entry ? static_cast<u32>(line + entry->delta) : line;
 }
 
-support::SourceFileID LineTable::file_of(const Token &tok) const {
-  const Token &root = root_of(tok);
-  const Entry *entry = find(root.location.file, root.line);
-  return entry && entry->display_file ? entry->display_file : root.location.file;
+support::SourceFileID LineTable::file_of(support::SourceFileID file, u32 line) const {
+  const Entry *entry = find(file, line);
+  return entry && entry->display_file ? entry->display_file : file;
 }
 
 } // namespace pepp::tc::c

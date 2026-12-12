@@ -307,12 +307,10 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   }
   const std::string text = destringize(str);
 
-  const Token *site = tok->origin ? tok->origin : tok;
   auto lexed = lex_text(_ctx, text, _ctx.short_arena());
   for (Token &t : lexed) {
     t.location = tok->location;
-    t.line = site->line;
-    t.origin = site;
+    t.line = tok->line;
     t.expansion = tok->expansion;
   }
   const std::span<Token> line = _ctx.short_arena().copy_array(std::span<const Token>(lexed));
