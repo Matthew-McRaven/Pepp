@@ -59,8 +59,8 @@ public:
   // Open a source string with an invalid SourceFileID. The supplied arena owns the spliced text and decoded strings
   // referenced by returned tokens.
   void open(std::string_view text, bts::ObjectArena &text_arena);
-  // Returns the next token of the open text, or an Eof token once the text ends.
-  Token next_token();
+  // Returns the next token of the open text in the short arena, or an Eof token once the text ends.
+  Token *next_token();
 
 private:
   // Maps an offset in a spliced buffer to its physical row and column.
@@ -92,6 +92,8 @@ private:
   void skip_line_comment();
   void skip_block_comment();
   Token read_token();
+  // Reads the next token by value. next_token() moves it into the short arena.
+  Token read_next();
   // Returns the offset of the next unread character in the spliced text.
   std::size_t pos() const noexcept;
   // Move forward to an offset at or after the next unread character.

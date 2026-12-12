@@ -93,7 +93,7 @@ private:
     // The includer's search directory, restored when the file ends.
     std::optional<std::size_t> saved_search_index;
 
-    Token *read(bts::ObjectArena &arena);
+    Token *read();
   };
   struct ListSource {
     std::span<Token> tokens;

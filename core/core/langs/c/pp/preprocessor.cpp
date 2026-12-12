@@ -77,9 +77,9 @@ void Preprocessor::clear_sources() {
   _lock_count = 0;
 }
 
-Token *Preprocessor::FileSource::read(bts::ObjectArena &arena) {
+Token *Preprocessor::FileSource::read() {
   if (Token *tok = std::exchange(pushback, nullptr)) return tok;
-  return arena.make<Token>(lexer->next_token());
+  return lexer->next_token();
 }
 
 Preprocessor::FileSource &Preprocessor::top_file() { return std::get<FileSource>(_sources.back()); }
@@ -132,7 +132,7 @@ void Preprocessor::open(support::SourceFileID file_id) {
 Preprocessor::Pulled Preprocessor::pull() {
   for (;;) {
     if (auto *file = std::get_if<FileSource>(&_sources.back())) {
-      Token *tok = file->read(_ctx.short_arena());
+      Token *tok = file->read();
       return {.tok = tok, .from_file = true};
     }
     auto &list = std::get<ListSource>(_sources.back());
@@ -173,7 +173,7 @@ std::span<Token> Preprocessor::read_line() {
   FileSource &file = top_file();
   std::vector<Token> line;
   for (;;) {
-    Token *tok = file.read(_ctx.short_arena());
+    Token *tok = file.read();
     // Eof also starts a line.
     if (tok->at_bol()) {
       file.pushback = tok;

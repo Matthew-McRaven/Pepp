@@ -32,7 +32,7 @@ std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view 
   std::vector<Token> out;
   do {
     REQUIRE(out.size() < max_tokens);
-    out.push_back(lexer.next_token());
+    out.push_back(*lexer.next_token());
   } while (!out.back().is_eof());
   return out;
 }

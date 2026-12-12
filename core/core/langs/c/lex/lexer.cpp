@@ -327,7 +327,9 @@ void Lexer::prepare_source(std::string_view raw, bts::ObjectArena &text_arena) {
   _text = std::string_view(out, len);
 }
 
-Token Lexer::next_token() {
+Token *Lexer::next_token() { return _ctx.short_arena().make<Token>(read_next()); }
+
+Token Lexer::read_next() {
   skip_trivia();
   if (!input_remains()) {
     auto eof = make_token(lex::TokenCategory::Eof, pos(), pos());
@@ -570,8 +572,7 @@ std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::Obj
   Lexer lexer(ctx);
   lexer.open(text, text_arena);
   std::vector<Token> out;
-  for (auto tok = lexer.next_token(); !tok.is_eof(); tok = lexer.next_token())
-    out.push_back(tok);
+  for (const Token *tok = lexer.next_token(); !tok->is_eof(); tok = lexer.next_token()) out.push_back(*tok);
   return out;
 }
 

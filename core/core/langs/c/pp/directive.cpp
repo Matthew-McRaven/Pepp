@@ -106,7 +106,7 @@ void Preprocessor::run_directive(Token *hash_tok) {
 void Preprocessor::skip_untaken_groups() {
   const std::size_t skip_depth = _conditionals.depth();
   while (_conditionals.skipping()) {
-    Token *hash_tok = top_file().read(_ctx.short_arena());
+    Token *hash_tok = top_file().read();
     if (hash_tok->is_eof()) {
       top_file().pushback = hash_tok;
       return;
