@@ -101,7 +101,7 @@ bool Preprocessor::try_expand(Token *tok) {
   }
   const ExpansionID expansion = _ctx.locations().add_expansion(
       {.call_site = tok->location, .line = tok->line, .parent = tok->expansion, .macro_name = tok->ident_id()});
-  push_expansion(macro, _subst.run(*macro, macro->body, args, expansion), tok, expansion);
+  push_expansion(macro, _subst.run(*macro, macro->body, args, expansion), tok);
   restore_pragmas(pragmas);
   return true;
 }
@@ -197,7 +197,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, s
 }
 
 // Pushes an expansion ahead of the token after the call. An empty expansion copies the call's spacing onto that token.
-void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *call, ExpansionID expansion) {
+void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *call) {
   if (body.empty()) {
     Token *stop = peek();
     if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);
@@ -205,7 +205,6 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
     if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::TokenFlag::AtBol);
     return;
   }
-  for (Token &t : body) t.expansion = expansion;
   body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
   push_list(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);

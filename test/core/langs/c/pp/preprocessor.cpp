@@ -592,6 +592,47 @@ TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.l
   CHECK(locations.expansion(outer).line == 3);
 }
 
+TEST_CASE("C Preprocessor places arguments under their own expansion entries",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  const auto list = preprocess_string(pp, "main.c", "#define F(a) (a)\n#define G x\nF(x) F(G)\n");
+  REQUIRE(list.size() == 6);
+  const auto &locations = ctx.locations();
+  const auto macro = list[0].expansion;
+  REQUIRE(macro.valid());
+  CHECK(locations.expansion(macro).kind == ExpansionKind::Macro);
+  CHECK(list[2].expansion == macro);
+
+  const auto argument = list[1].expansion;
+  REQUIRE(argument.valid());
+  const auto &entry = locations.expansion(argument);
+  CHECK(entry.kind == ExpansionKind::Argument);
+  CHECK(entry.parent == macro);
+  CHECK(!entry.written.valid());
+  CHECK(ctx.idents().text(entry.parameter) == "a");
+  CHECK(locations.root_expansion(argument) == macro);
+  for (std::size_t i = 0; i < 3; ++i) CHECK(locations.line_of(list[i]) == 3);
+
+  // An expanded argument keeps the expansion its tokens had before substitution.
+  const auto &expanded = locations.expansion(list[4].expansion);
+  CHECK(expanded.kind == ExpansionKind::Argument);
+  REQUIRE(expanded.written.valid());
+  CHECK(ctx.idents().text(locations.expansion(expanded.written).macro_name) == "G");
+}
+
+TEST_CASE("C Preprocessor places new tokens under the macro's entry",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  const auto list = preprocess_string(pp, "main.c", "#define S(a) #a\n#define C(a) a ## 1\nS(x) C(x)\n");
+  REQUIRE(list.size() == 2);
+  for (const auto &tok : list) {
+    REQUIRE(tok.expansion.valid());
+    CHECK(ctx.locations().expansion(tok.expansion).kind == ExpansionKind::Macro);
+  }
+}
+
 TEST_CASE("C Preprocessor reports the expansion chain of an error",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(DataLayout::rv32());

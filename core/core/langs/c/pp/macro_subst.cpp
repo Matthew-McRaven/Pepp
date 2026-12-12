@@ -39,6 +39,7 @@
  */
 
 #include "core/langs/c/pp/macro_subst.hpp"
+#include <algorithm>
 #include <utility>
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/token_util.hpp"
@@ -76,6 +77,7 @@ Token Substitution::stringize(const Token &hash_tok, std::span<const Token> arg)
   tok.line = hash_tok.line;
   tok.set_flag(lex::TokenFlag::AtBol, hash_tok.at_bol());
   tok.set_flag(lex::TokenFlag::HasSpace, hash_tok.has_space());
+  tok.expansion = _expansion;
   return tok;
 }
 
@@ -94,7 +96,37 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
   tok.line = lhs.line;
   tok.set_flag(lex::TokenFlag::AtBol, lhs.at_bol());
   tok.set_flag(lex::TokenFlag::HasSpace, lhs.has_space());
+  tok.expansion = _expansion;
   return tok;
+}
+
+Token Substitution::stamp(Token tok) const {
+  tok.expansion = _expansion;
+  return tok;
+}
+
+std::vector<Token> Substitution::receive_argument(std::span<const Token> tokens, const Token &parameter) {
+  struct Received {
+    ExpansionID written;
+    ExpansionID entry;
+  };
+  std::vector<Received> received;
+  std::vector<Token> out(tokens.begin(), tokens.end());
+  for (Token &tok : out) {
+    auto it = std::ranges::find(received, tok.expansion, &Received::written);
+    if (it == received.end()) {
+      const auto entry = _ctx.locations().add_expansion({.kind = ExpansionKind::Argument,
+                                                         .call_site = parameter.location,
+                                                         .line = parameter.line,
+                                                         .parent = _expansion,
+                                                         .parameter = parameter.ident_id(),
+                                                         .written = tok.expansion});
+      received.push_back({tok.expansion, entry});
+      it = received.end() - 1;
+    }
+    tok.expansion = it->entry;
+  }
+  return out;
 }
 
 // The tokens placed by a substitution, and the space owed to the next one.
@@ -164,7 +196,7 @@ std::size_t Substitution::place_at(const Replacement &r, std::size_t i, Placer &
   if (const auto resume = place_paste_chain(r, i, placer)) return *resume;
   if (const auto resume = place_stringized(r, i, placer)) return *resume;
   if (const auto resume = place_argument(r, i, placer)) return *resume;
-  placer.place(r.body[i]);
+  placer.place(stamp(r.body[i]));
   return i + 1;
 }
 
@@ -202,8 +234,8 @@ std::optional<std::size_t> Substitution::place_gnu_comma(const Replacement &r, s
     return std::nullopt;
   const auto *va = find_arg(r.args, *r.macro.va_args_id);
   if (va && !va->tokens.empty()) {
-    placer.place(r.body[i]);
-    placer.place_expansion(va->tokens, *va_name);
+    placer.place(stamp(r.body[i]));
+    placer.place_expansion(receive_argument(va->tokens, *va_name), *va_name);
   }
   return i + 3;
 }
@@ -216,9 +248,9 @@ Substitution::Operand Substitution::read_operand(const Replacement &r, std::size
     if (const auto *arg = find_arg(r.args, name->ident_id())) return {{stringize(t, arg->tokens)}, i + 1};
   }
   if (t.category == TokenCategory::Ident) {
-    if (const auto *arg = find_arg(r.args, t.ident_id())) return {{arg->tokens.begin(), arg->tokens.end()}, i};
+    if (const auto *arg = find_arg(r.args, t.ident_id())) return {receive_argument(arg->tokens, t), i};
   }
-  return {{t}, i};
+  return {{stamp(t)}, i};
 }
 
 std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs,
@@ -277,7 +309,7 @@ std::optional<std::size_t> Substitution::place_argument(const Replacement &r, st
   if (r.body[i].category != TokenCategory::Ident) return std::nullopt;
   auto *arg = find_arg(r.args, r.body[i].ident_id());
   if (!arg) return std::nullopt;
-  placer.place_expansion(expand_arg(*arg), r.body[i]);
+  placer.place_expansion(receive_argument(expand_arg(*arg), r.body[i]), r.body[i]);
   return i + 1;
 }
 

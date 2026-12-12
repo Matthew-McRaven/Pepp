@@ -30,15 +30,29 @@ struct ExpansionID {
   bool operator==(const ExpansionID &) const = default;
 };
 
-// A macro call, kept so diagnostics can trace a token back through its parent calls.
+// What an Expansion records.
+enum class ExpansionKind : u8 {
+  Macro,
+  // The tokens substituted for one parameter of a replacement list.
+  Argument,
+};
+
+// A macro call or a substituted argument, kept so diagnostics can trace a token back through the calls and arguments that produced it.
 struct Expansion {
+  ExpansionKind kind = ExpansionKind::Macro;
+  // For an argument, the location of the parameter in the replacement list.
   support::SourceLocation call_site;
-  // The physical line of the call token.
+  // The physical line of the call token, or of the parameter.
   u32 line = 0;
-  // The expansion producing the call, or invalid if written in source.
+  // The expansion producing the call, or invalid if written in source. For an argument, the macro receiving it.
   ExpansionID parent;
-  // The IdentTable ID of the macro name.
+  // The IdentTable ID of the macro name. Used only by a macro call.
   u32 macro_name = 0;
+  // The IdentTable ID of the parameter. Used only by an argument.
+  u32 parameter = 0;
+  // The expansion producing the argument's tokens before substitution, or invalid if written in source. Used only by
+  // an argument.
+  ExpansionID written;
 };
 
 // The macro expansions kept after their tokens are freed, until clear().

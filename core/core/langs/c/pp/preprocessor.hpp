@@ -161,7 +161,7 @@ private:
   // Read the tokens of an unterminated invocation again as plain text.
   void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
   std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<Token> tokens);
-  void push_expansion(Macro *macro, std::vector<Token> body, Token *call, ExpansionID expansion);
+  void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
   // Returns the string of a _Pragma operand, collecting its tokens, or nullptr if the operand is malformed.

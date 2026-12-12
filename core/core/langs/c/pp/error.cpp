@@ -93,8 +93,11 @@ void report_error(CompileContext &ctx, const PPError &error, Severity severity) 
   std::vector<DiagnosticNote> notes;
   for (auto id = error.site.expansion; id.valid();) {
     const auto &expansion = ctx.locations().expansion(id);
-    const auto name = ctx.idents().text(expansion.macro_name);
-    notes.push_back({expansion.call_site, fmt::format("in expansion of macro '{}'", name)});
+    // The macro receiving an argument already has a note.
+    if (expansion.kind == ExpansionKind::Macro) {
+      const auto name = ctx.idents().text(expansion.macro_name);
+      notes.push_back({expansion.call_site, fmt::format("in expansion of macro '{}'", name)});
+    }
     id = expansion.parent;
   }
   ctx.report(error.site.location, severity, error.message(), std::move(notes));
