@@ -116,6 +116,9 @@ private:
   std::optional<Token> read_literal();
   // Returns the identifier starting at the cursor, if any.
   std::optional<Token> read_ident();
+  // Returns the string pool handle of a spelling, packed for Token::value. The handle is invalid if the spelling is
+  // over 65535 bytes.
+  u64 intern_spelling(std::string_view text);
   // Returns the punctuator starting at the cursor, if any.
   std::optional<Token> read_punct();
   Token read_string(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);

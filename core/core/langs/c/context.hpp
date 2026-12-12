@@ -16,12 +16,14 @@
  */
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/string_pool.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/line_table.hpp"
@@ -72,6 +74,8 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   VirtualFS &vfs() noexcept;
   const VirtualFS &vfs() const noexcept;
+  // Pools identifier spellings, so that equal spellings share one handle.
+  bts::StringPool &strings() noexcept;
   LineTable &lines() noexcept;
   const LineTable &lines() const noexcept;
   const DiagnosticTable &diagnostics() const noexcept;
@@ -86,6 +90,7 @@ public:
   u32 next_counter() noexcept;
 
   // Discard per-run allocations, sources, diagnostics, and counters while keeping layout, options, and virtual files.
+  // A preprocessor must be rebuilt afterward, because its macros and pooled names are gone.
   void reset();
   // Discard the short arena. Every pointer into it dangles afterward.
   void reset_short();
@@ -98,6 +103,7 @@ private:
   support::SourceFileTable _sources;
   VirtualFS _vfs;
   LineTable _lines;
+  std::unique_ptr<bts::StringPool> _strings = std::make_unique<bts::StringPool>();
   DiagnosticTable _diagnostics;
   u32 _counter = 0;
 };

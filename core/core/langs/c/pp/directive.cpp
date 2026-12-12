@@ -175,7 +175,7 @@ void Preprocessor::run_include(Token *hash_tok, SpanCursor &cursor, bool is_next
 }
 
 void Preprocessor::run_undef(Token *hash_tok, SpanCursor &cursor) {
-  if (const Token *name = match(cursor, TokenCategory::Ident)) undef(name->text);
+  if (const Token *name = match(cursor, TokenCategory::Ident)) _macros.remove(*name);
   else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterUndef});
 }
 
@@ -183,7 +183,7 @@ void Preprocessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_e
 
 void Preprocessor::run_ifdef(Token *hash_tok, SpanCursor &cursor, bool negated) {
   bool val = false;
-  if (const Token *name = match(cursor, TokenCategory::Ident)) val = is_defined(name->text);
+  if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
   else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterIfdef});
   _conditionals.on_if(negated ? !val : val);
 }
@@ -195,7 +195,7 @@ void Preprocessor::run_elif(Token *hash_tok, SpanCursor &cursor, Directive kind)
   const auto holds = [&]() -> bool {
     if (has_expression) return eval_const_expr(cursor.rest());
     bool val = false;
-    if (const Token *name = match(cursor, TokenCategory::Ident)) val = is_defined(name->text);
+    if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
     else report_error(_ctx, {hash_tok->location, PPNullaryError::ExpectedMacroNameAfterElifdef});
     return negated ? !val : val;
   };

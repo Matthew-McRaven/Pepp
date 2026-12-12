@@ -127,7 +127,7 @@ void Preprocessor::init_predefined_macros() {
       {"__has_c_attribute", Builtin::HasFeature},
       {"__has_builtin", Builtin::HasFeature},
   };
-  for (const auto &[name, builtin] : builtins) _macros.add(std::string(name), {.builtin = builtin});
+  for (const auto &[name, builtin] : builtins) _macros.add(name, {.builtin = builtin});
 }
 
 void Preprocessor::define_cli(std::string_view spec) {
@@ -140,7 +140,7 @@ void Preprocessor::define(std::string_view name, std::string_view body) {
   Macro m;
   const auto tokens = lex_text(_ctx, body, _ctx.long_arena());
   m.body = _ctx.long_arena().copy_array(std::span<const Token>(tokens));
-  _macros.add(std::string(name), m);
+  _macros.add(name, m);
 }
 
 void Preprocessor::undef(std::string_view name) { _macros.remove(name); }

@@ -45,6 +45,7 @@
 #include <type_traits>
 #include <utility>
 #include "core/compile/lex/token_header.hpp"
+#include "core/ds/string_pool.hpp"
 #include "core/integers.h"
 #include "core/langs/c/context.hpp"
 
@@ -218,6 +219,8 @@ struct Token : lex::TokenHeader {
   constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
+  // Returns the pooled spelling of an identifier, or an invalid handle if it is over 65535 bytes. Set by the lexer.
+  bts::PooledString name() const noexcept { return bts::PooledString::from_raw(value); }
   constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
   constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
   constexpr bool has_ucn() const noexcept { return has_flag(CTokenFlag::HasUcn); }

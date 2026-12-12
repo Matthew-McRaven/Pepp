@@ -41,6 +41,7 @@
 #include "core/langs/c/pp/macro.hpp"
 #include <algorithm>
 #include <expected>
+#include <limits>
 #include <type_traits>
 #include <utility>
 #include "core/langs/c/pp/error.hpp"
@@ -78,8 +79,8 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
 }
 
 // Returns the name of the macro being defined.
-std::expected<std::string, PPError> read_macro_name(SpanCursor &cursor) {
-  if (const Token *name = match(cursor, TokenCategory::Ident)) return std::string(name->text);
+std::expected<std::string_view, PPError> read_macro_name(SpanCursor &cursor) {
+  if (const Token *name = match(cursor, TokenCategory::Ident)) return name->text;
   return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedMacroName));
 }
 
@@ -117,18 +118,30 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
 
 } // namespace
 
-Macro *MacroTable::find(std::string_view name) {
-  const auto it = _macros.find(name);
+Macro *MacroTable::find(const Token &name) const {
+  if (name.category != TokenCategory::Ident || !name.name().valid()) return nullptr;
+  const auto it = _macros.find(name.name().raw());
   return it == _macros.end() ? nullptr : it->second;
 }
 
-void MacroTable::add(std::string name, const Macro &macro) {
+bool MacroTable::contains(std::string_view name) const {
+  const auto pooled = _pool.find(name);
+  return pooled && _macros.contains(pooled->raw());
+}
+
+void MacroTable::add(std::string_view name, const Macro &macro) {
   static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
-  _macros[std::move(name)] = _arena.make<Macro>(macro);
+  // A name this long cannot match a token, whose spelling is not pooled.
+  if (name.size() > std::numeric_limits<u16>::max()) return;
+  _macros[_pool.insert(name).raw()] = _arena.make<Macro>(macro);
+}
+
+void MacroTable::remove(const Token &name) {
+  if (name.name().valid()) _macros.erase(name.name().raw());
 }
 
 void MacroTable::remove(std::string_view name) {
-  if (const auto it = _macros.find(name); it != _macros.end()) _macros.erase(it);
+  if (const auto pooled = _pool.find(name)) _macros.erase(pooled->raw());
 }
 
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {
@@ -143,7 +156,7 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   macro.va_args_name = params->va_args_name;
   macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
   if (auto ok = check_macro_body(macro); !ok) return ok;
-  macros.add(std::move(*name), macro);
+  macros.add(*name, macro);
   return {};
 }
 

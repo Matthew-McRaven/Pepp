@@ -65,7 +65,7 @@ std::string destringize(const Token *str) {
 
 Preprocessor::Preprocessor(CompileContext &ctx)
     : _ctx(ctx),
-      _macros(ctx.long_arena()),
+      _macros(ctx.long_arena(), ctx.strings()),
       _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
   init_predefined_macros();
 }
@@ -139,7 +139,7 @@ Preprocessor::Pulled Preprocessor::pull() {
     if (Token *tok = list.read()) {
       // Tag a token spelling a locked macro, so that it stays unexpanded.
       if (_lock_count != 0 && tok->category == TokenCategory::Ident) {
-        const Macro *macro = _macros.find(tok->text);
+        const Macro *macro = _macros.find(*tok);
         if (macro && macro->locked) tok->set_dont_expand();
       }
       return {tok, false, list.verbatim};
@@ -241,7 +241,7 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
     if (has_name && peek()->is_punct(Punct::RParen)) pull();
     else report_error(_ctx, {defined_tok->location, PPNullaryError::ExpectedRParenAfterDefined});
   }
-  return make_synthetic_int(_ctx.short_arena(), defined_tok, has_name && is_defined(name.tok->text) ? 1 : 0);
+  return make_synthetic_int(_ctx.short_arena(), defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
 }
 
 std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {

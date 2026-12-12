@@ -423,3 +423,24 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(toks[3].is_punct(Punct::Other));
   }
 }
+
+TEST_CASE("C lexer pools identifier spellings", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+  CompileContext ctx(DataLayout::rv32());
+  Lexer lexer(ctx);
+  const auto toks = tokenize(ctx, lexer, "foo bar foo");
+  REQUIRE(toks.size() == 4);
+  CHECK(toks[0].name() == toks[2].name());
+  CHECK(toks[0].name() != toks[1].name());
+  CHECK(ctx.strings().find(toks[1].name()) == "bar");
+}
+
+TEST_CASE("C lexer leaves over-long identifiers unpooled", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+  CompileContext ctx(DataLayout::rv32());
+  Lexer lexer(ctx);
+  const auto toks = tokenize(ctx, lexer, std::string(70000, 'a'));
+  REQUIRE(toks.size() == 2);
+  CHECK(toks[0].category == pepp::tc::lex::TokenCategory::Ident);
+  CHECK(!toks[0].name().valid());
+}

@@ -47,7 +47,7 @@
 #include <string_view>
 #include <unordered_map>
 #include "core/ds/alloc/object_arena.hpp"
-#include "core/ds/string_compare.hpp"
+#include "core/ds/string_pool.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/error.hpp"
@@ -93,20 +93,23 @@ struct MacroArg {
 };
 
 // The defined macros, stored in an arena that must outlive the table. Removed or replaced macros stay there until the
-// arena resets.
+// arena resets. A lookup by identifier token uses its pooled spelling and does not hash text.
 class MacroTable {
 public:
-  explicit MacroTable(bts::ObjectArena &arena) : _arena(arena) {}
-  // Returns null if the name is not a macro.
-  Macro *find(std::string_view name);
-  bool contains(std::string_view name) const noexcept { return _macros.contains(name); }
+  MacroTable(bts::ObjectArena &arena, bts::StringPool &pool) : _arena(arena), _pool(pool) {}
+  // Returns null if the identifier is not a macro.
+  Macro *find(const Token &name) const;
+  bool contains(const Token &name) const { return find(name) != nullptr; }
+  bool contains(std::string_view name) const;
   // Add a macro, replacing any existing macro with the same name.
-  void add(std::string name, const Macro &macro);
+  void add(std::string_view name, const Macro &macro);
+  void remove(const Token &name);
   void remove(std::string_view name);
 
 private:
   bts::ObjectArena &_arena;
-  std::unordered_map<std::string, Macro *, bts::cs_hash, bts::cs_eq> _macros;
+  bts::StringPool &_pool;
+  std::unordered_map<u64, Macro *> _macros;
 };
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.

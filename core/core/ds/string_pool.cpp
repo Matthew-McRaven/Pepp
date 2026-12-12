@@ -43,6 +43,14 @@ uint16_t pepp::bts::PooledString::offset() const { return _offset; }
 
 uint16_t pepp::bts::PooledString::length() const { return _length; }
 
+uint64_t pepp::bts::PooledString::raw() const {
+  return (uint64_t(_page) << 32) | (uint64_t(_offset) << 16) | uint64_t(_length);
+}
+
+pepp::bts::PooledString pepp::bts::PooledString::from_raw(uint64_t bits) {
+  return PooledString(uint16_t(bits >> 32), uint16_t(bits >> 16), uint16_t(bits));
+}
+
 namespace {
 // Helper to compare strings lexicographically in a less verbose manner.
 constexpr std::strong_ordering compare_lex(std::string_view lhs, std::string_view rhs) {

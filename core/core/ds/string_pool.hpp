@@ -47,6 +47,10 @@ struct PooledString {
   uint16_t page() const;
   uint16_t offset() const;
   uint16_t length() const;
+  // Pack the handle into 48 bits, and rebuild it from those bits.
+  // The invalid handle unpacks as invalid.
+  uint64_t raw() const;
+  static PooledString from_raw(uint64_t bits);
   // Sort by length, then by lexicographical_compare instead of only by lexicography.
   // This is useful for cheaply implementing longest_suffix_of.
   // Must convert PooledString to string_view, otherwise this becomes O(lgn * m) rather than O(m), where m is the

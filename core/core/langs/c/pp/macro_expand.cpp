@@ -74,7 +74,7 @@ std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
 
 bool Preprocessor::try_expand(Token *tok) {
   if (tok->category != TokenCategory::Ident || tok->dont_expand()) return false;
-  Macro *macro = _macros.find(tok->text);
+  Macro *macro = _macros.find(*tok);
   if (!macro) return false;
   if (macro->locked) {
     tok->set_dont_expand();
