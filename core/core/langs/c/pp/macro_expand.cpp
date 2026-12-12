@@ -88,7 +88,7 @@ bool Preprocessor::try_expand(Token *tok) {
 
   std::vector<MacroArg> args;
   std::vector<ListSource> pragmas;
-  if (!macro->is_objlike) {
+  if (macro->function_like) {
     if (!peek()->is_punct(Punct::LParen)) return false;
     Token *lparen = pull().tok;
     auto collected = collect_args(tok, lparen);

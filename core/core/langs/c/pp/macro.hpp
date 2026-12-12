@@ -70,7 +70,7 @@ enum class Builtin : u8 {
 };
 
 struct Macro {
-  bool is_objlike = true;
+  bool function_like = false;
   // Empty for a non-variadic macro.
   std::string_view va_args_name;
   // The parameter array and body are copied into the long arena. The body has no end-of-file token.

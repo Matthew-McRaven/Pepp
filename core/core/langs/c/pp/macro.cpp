@@ -64,7 +64,7 @@ struct MacroParams {
 std::expected<void, PPError> check_macro_body(const Macro &macro) {
   for (std::size_t i = 0; i < macro.body.size(); ++i) {
     const Token &t = macro.body[i];
-    if (macro.is_objlike || !t.is_punct(Punct::Hash)) continue;
+    if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
     const Token &operand = token_at(macro.body, i + 1);
     const bool is_param = operand.category == TokenCategory::Ident &&
                           (std::ranges::find(macro.params, operand.text) != macro.params.end() ||
@@ -151,7 +151,7 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   if (!params) return std::unexpected(params.error());
 
   Macro macro;
-  macro.is_objlike = !params->function_like;
+  macro.function_like = params->function_like;
   macro.params = ctx.long_arena().copy_array(std::span<const std::string_view>(params->names));
   macro.va_args_name = params->va_args_name;
   macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
