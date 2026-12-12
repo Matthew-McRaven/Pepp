@@ -44,55 +44,13 @@ concept TokenSource = requires(Source &source) {
 template <BufferToken Token, TokenSource<Token> Lexer>
 class TokenBuffer {
 public:
+  class Savepoint;
+  class Checkpoint;
+
   // An index into the buffer, for recovering a construct's tokens (e.g., a macro body).
   // Valid until the next release().
   struct TokenIndex {
     std::size_t value = 0;
-  };
-
-  // A position restored by rollback(), which also undoes the replace() and split() calls made since. commit() moves it
-  // to the current position. Savepoints end last-in, first-out.
-  class Savepoint {
-  public:
-    explicit Savepoint(TokenBuffer &buffer);
-    ~Savepoint();
-    Savepoint(const Savepoint &) = delete;
-    Savepoint &operator=(const Savepoint &) = delete;
-    Savepoint(Savepoint &&other) noexcept;
-    Savepoint &operator=(Savepoint &&) = delete;
-
-    void rollback() noexcept;
-    void commit() noexcept;
-    TokenIndex token_index() const noexcept;
-
-  private:
-    TokenBuffer *_buffer;
-    // The number of savepoints open when this one began.
-    std::size_t _depth;
-    std::size_t _pos;
-    support::Location _loc;
-    std::size_t _rewrite_count;
-  };
-
-  // A savepoint, releasing consumed tokens on destruction when no other savepoint is open. Scopes the tokens of one
-  // construct (e.g., a statement) without an explicit release().
-  class Checkpoint {
-  public:
-    explicit Checkpoint(TokenBuffer &buffer) : _buffer(buffer), _savepoint(std::in_place, buffer) {}
-    ~Checkpoint() {
-      _savepoint.reset();
-      if (!_buffer.has_savepoints()) _buffer.release();
-    }
-    Checkpoint(const Checkpoint &) = delete;
-    Checkpoint &operator=(const Checkpoint &) = delete;
-
-    void rollback() noexcept { _savepoint->rollback(); }
-    void commit() noexcept { _savepoint->commit(); }
-    TokenIndex token_index() const noexcept { return _savepoint->token_index(); }
-
-  private:
-    TokenBuffer &_buffer;
-    std::optional<Savepoint> _savepoint;
   };
 
   explicit TokenBuffer(Lexer &lexer);
@@ -150,48 +108,78 @@ private:
   std::vector<Rewrite> _rewrites;
 };
 
+// A rollback boundary. Savepoints close in reverse order of creation.
 template <BufferToken Token, TokenSource<Token> Lexer>
-TokenBuffer<Token, Lexer>::Savepoint::Savepoint(TokenBuffer &buffer)
-    : _buffer(&buffer),
-      _depth(buffer._savepoints++),
-      _pos(buffer._pos),
-      _loc(buffer._end_location),
-      _rewrite_count(buffer._rewrites.size()) {}
+class TokenBuffer<Token, Lexer>::Savepoint {
+public:
+  explicit Savepoint(TokenBuffer &buffer)
+      : _buffer(&buffer),
+        _depth(buffer._savepoints++),
+        _pos(buffer._pos),
+        _loc(buffer._end_location),
+        _rewrite_count(buffer._rewrites.size()) {}
 
-template <BufferToken Token, TokenSource<Token> Lexer>
-TokenBuffer<Token, Lexer>::Savepoint::~Savepoint() {
-  if (_buffer) {
-    assert(_buffer->_savepoints == _depth + 1 && "savepoints must end in last-in, first-out order");
-    --_buffer->_savepoints;
+  ~Savepoint() {
+    if (_buffer) {
+      assert(_buffer->_savepoints == _depth + 1 && "savepoints must end in last-in, first-out order");
+      --_buffer->_savepoints;
+    }
   }
-}
 
-template <BufferToken Token, TokenSource<Token> Lexer>
-TokenBuffer<Token, Lexer>::Savepoint::Savepoint(Savepoint &&other) noexcept
-    : _buffer(std::exchange(other._buffer, nullptr)),
-      _depth(other._depth),
-      _pos(other._pos),
-      _loc(other._loc),
-      _rewrite_count(other._rewrite_count) {}
+  Savepoint(const Savepoint &) = delete;
+  Savepoint &operator=(const Savepoint &) = delete;
+  Savepoint(Savepoint &&other) noexcept
+      : _buffer(std::exchange(other._buffer, nullptr)),
+        _depth(other._depth),
+        _pos(other._pos),
+        _loc(other._loc),
+        _rewrite_count(other._rewrite_count) {}
+  Savepoint &operator=(Savepoint &&) = delete;
 
-template <BufferToken Token, TokenSource<Token> Lexer>
-void TokenBuffer<Token, Lexer>::Savepoint::rollback() noexcept {
-  _buffer->undo_rewrites(_rewrite_count);
-  _buffer->_pos = _pos;
-  _buffer->_end_location = _loc;
-}
+  void rollback() noexcept {
+    _buffer->undo_rewrites(_rewrite_count);
+    _buffer->_pos = _pos;
+    _buffer->_end_location = _loc;
+  }
 
-template <BufferToken Token, TokenSource<Token> Lexer>
-void TokenBuffer<Token, Lexer>::Savepoint::commit() noexcept {
-  _pos = _buffer->_pos;
-  _loc = _buffer->_end_location;
-  _rewrite_count = _buffer->_rewrites.size();
-}
+  // Move the rollback boundary to the current position.
+  void commit() noexcept {
+    _pos = _buffer->_pos;
+    _loc = _buffer->_end_location;
+    _rewrite_count = _buffer->_rewrites.size();
+  }
 
+  TokenIndex token_index() const noexcept { return TokenIndex{_pos}; }
+
+private:
+  TokenBuffer *_buffer;
+  // The number of savepoints open when this one began.
+  std::size_t _depth;
+  std::size_t _pos;
+  support::Location _loc;
+  std::size_t _rewrite_count;
+};
+
+// A savepoint that releases consumed tokens when it closes the outermost scope.
 template <BufferToken Token, TokenSource<Token> Lexer>
-typename TokenBuffer<Token, Lexer>::TokenIndex TokenBuffer<Token, Lexer>::Savepoint::token_index() const noexcept {
-  return TokenIndex{_pos};
-}
+class TokenBuffer<Token, Lexer>::Checkpoint {
+public:
+  explicit Checkpoint(TokenBuffer &buffer) : _buffer(buffer), _savepoint(std::in_place, buffer) {}
+  ~Checkpoint() {
+    _savepoint.reset();
+    if (!_buffer.has_savepoints()) _buffer.release();
+  }
+  Checkpoint(const Checkpoint &) = delete;
+  Checkpoint &operator=(const Checkpoint &) = delete;
+
+  void rollback() noexcept { _savepoint->rollback(); }
+  void commit() noexcept { _savepoint->commit(); }
+  TokenIndex token_index() const noexcept { return _savepoint->token_index(); }
+
+private:
+  TokenBuffer &_buffer;
+  std::optional<Savepoint> _savepoint;
+};
 
 template <BufferToken Token, TokenSource<Token> Lexer>
 TokenBuffer<Token, Lexer>::TokenBuffer(Lexer &lexer) : _lexer(lexer) {}
