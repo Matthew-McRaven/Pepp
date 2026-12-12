@@ -44,11 +44,17 @@ std::vector<Token> drain(Preprocessor &pp) {
 }
 
 std::vector<Token> preprocess_file(Preprocessor &pp, std::string_view path) {
-  return pp.open_file(path) ? drain(pp) : std::vector<Token>{};
+  CAPTURE(path);
+  const auto opened = pp.open_file(path);
+  REQUIRE(opened.has_value());
+  return drain(pp);
 }
 
 std::vector<Token> preprocess_string(Preprocessor &pp, std::string name, std::string contents) {
-  return pp.open_string(std::move(name), std::move(contents)) ? drain(pp) : std::vector<Token>{};
+  CAPTURE(name);
+  const auto opened = pp.open_string(std::move(name), std::move(contents));
+  REQUIRE(opened.has_value());
+  return drain(pp);
 }
 
 std::vector<std::string> token_texts(const std::vector<Token> &tokens) {
@@ -157,6 +163,63 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(toks == std::vector<std::string>{"f", "(", "\"a\"", ")", "f", "(", "\"b\"", ",", "1", ",", "2", ")",
                                            "g", "(", "\"c\"", ")", "g", "(", "\"d\"", ",", "3", ")"});
   }
+
+  SECTION("a # produced by macro expansion does not start a directive") {
+    constexpr std::string_view sources[] = {"#define H #\nH define X 1\nX\n", "#define E\nE # define X 1\nX\n"};
+    for (const auto source : sources) {
+      CAPTURE(source);
+      CHECK(pp_tokens(source) == std::vector<std::string>{"#", "define", "X", "1", "X"});
+    }
+  }
+
+  SECTION("## pastes a stringized operand") {
+    CHECK(pp_tokens("#define W(a) L ## #a\nW(x)\n") == std::vector<std::string>{"L\"x\""});
+  }
+
+  SECTION("__VA_OPT__ tests the expanded variable arguments") {
+    CHECK(pp_tokens("#define E\n#define F(...) a __VA_OPT__(b)\nF(E)\n") == std::vector<std::string>{"a"});
+  }
+
+  SECTION("stringizing escapes only inside string and character literals") {
+    CHECK(pp_tokens("#define S(x) #x\nS(a \\ \"b\\n\")\n") == std::vector<std::string>{"\"a \\ \\\"b\\\\n\\\"\""});
+  }
+
+  SECTION("reusing an argument expands __COUNTER__ only once") {
+    CHECK(pp_tokens("#define TWICE(x) x x\nTWICE(__COUNTER__)\n") == std::vector<std::string>{"0", "0"});
+  }
+
+  SECTION("malformed definitions are errors") {
+    const auto has_errors = [](std::string_view src) {
+      CompileContext ctx(DataLayout::rv32());
+      Preprocessor pp(ctx);
+      (void)preprocess_string(pp, "err.c", std::string(src));
+      return ctx.has_errors();
+    };
+    CHECK(has_errors("#define F(a, a) a\n"));
+    CHECK(has_errors("#define G ## x\n"));
+    CHECK(has_errors("#define G x ##\n"));
+    CHECK(has_errors("#define H(a) #b\n"));
+    CHECK(!has_errors("#define H(a, ...) #a #__VA_ARGS__\n#define O #b\n"));
+  }
+
+  SECTION("excess macro arguments are an error and are not emitted") {
+    CompileContext ctx(DataLayout::rv32());
+    Preprocessor pp(ctx);
+    auto list = preprocess_string(pp, "args.c", "#define F(a) a\nF(1, 2) x\n");
+    CHECK(ctx.has_errors());
+    CHECK(token_texts(list) == std::vector<std::string>{"1", "x"});
+  }
+
+  SECTION("an unterminated invocation runs each directive in its arguments once") {
+    CompileContext ctx(DataLayout::rv32());
+    Preprocessor pp(ctx);
+    (void)preprocess_string(pp, "open.c", "#define F(a) a\nF(\n#warning w\n");
+    // Diagnostics sort by position, so the invocation on line 2 precedes the #warning on line 3.
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 2);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
+    CHECK(diagnostics[1].message == "w");
+  }
 }
 
 TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
@@ -248,9 +311,15 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     CHECK(diagnostics[1].message == to_string(LexError::InvalidChar));
     CHECK(diagnostics[2].message == to_string(PPUnaryError::StrayCharacter, "@"));
   }
+
+  SECTION("defined produced by macro expansion is evaluated") {
+    CHECK(pp_tokens("#define D defined(X)\n#define X\n#if D\nyes\n#endif\n") == std::vector<std::string>{"yes"});
+    CHECK(pp_tokens("#define D defined\n#define X\n#if D X\nyes\n#endif\nD\n") ==
+          std::vector<std::string>{"yes", "defined"});
+  }
 }
 
-TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
+TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   SECTION("quoted, angled, computed #include, __has_include, and #pragma once") {
     CompileOptions opts;
@@ -362,31 +431,6 @@ TEST_CASE("C Preprocessor includes, pragma once, #line, and built-ins",
     CHECK(!ctx.has_errors());
     CHECK(format(list, ctx) == "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n");
   }
-}
-
-TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  SECTION("a # produced by macro expansion does not start a directive") {
-    CHECK(pp_tokens("#define H #\nH define X 1\nX\n") == std::vector<std::string>{"#", "define", "X", "1", "X"});
-    CHECK(pp_tokens("#define E\nE # define X 1\nX\n") == std::vector<std::string>{"#", "define", "X", "1", "X"});
-  }
-
-  SECTION("defined produced by macro expansion is evaluated") {
-    CHECK(pp_tokens("#define D defined(X)\n#define X\n#if D\nyes\n#endif\n") == std::vector<std::string>{"yes"});
-    CHECK(pp_tokens("#define D defined\n#define X\n#if D X\nyes\n#endif\nD\n") ==
-          std::vector<std::string>{"yes", "defined"});
-  }
-
-  SECTION("## pastes a stringized operand") {
-    CHECK(pp_tokens("#define W(a) L ## #a\nW(x)\n") == std::vector<std::string>{"L\"x\""});
-  }
-
-  SECTION("__VA_OPT__ tests the expanded variable arguments") {
-    CHECK(pp_tokens("#define E\n#define F(...) a __VA_OPT__(b)\nF(E)\n") == std::vector<std::string>{"a"});
-  }
-
-  SECTION("stringizing escapes only inside string and character literals") {
-    CHECK(pp_tokens("#define S(x) #x\nS(a \\ \"b\\n\")\n") == std::vector<std::string>{"\"a \\ \\\"b\\\\n\\\"\""});
-  }
 
   SECTION("a quoted header name ignores escape sequences") {
     CompileContext ctx(DataLayout::rv32());
@@ -397,21 +441,6 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());
     CHECK(token_texts(list) == std::vector<std::string>{"found", "too"});
-  }
-
-  SECTION("#line and GNU line markers set the line and file") {
-    CHECK(pp_tokens("# 7 \"g.c\" 1\n__LINE__ __FILE__\n") == std::vector<std::string>{"7", "\"g.c\""});
-    CHECK(pp_tokens("#line 010\n__LINE__\n") == std::vector<std::string>{"10"});
-    // Rows past 65535 saturate in Location.
-    CHECK(pp_tokens(std::string(70000, '\n') + "#line 5\n__LINE__\n") == std::vector<std::string>{"5"});
-  }
-
-  SECTION("pragmas other than once stay in the output") {
-    CHECK(pp_tokens("#pragma pack(1)\n_Pragma(\"pack(2)\") int x;\n") ==
-          std::vector<std::string>{"#", "pragma", "pack", "(", "1", ")", "#", "pragma", "pack", "(", "2", ")", "int",
-                                   "x", ";"});
-    CHECK(pp_tokens("#define P(x) _Pragma(#x) y\nP(a \"b\")\n") ==
-          std::vector<std::string>{"#", "pragma", "a", "\"b\"", "y"});
   }
 
   SECTION("__has_include and __has_include_next are macros") {
@@ -433,42 +462,32 @@ TEST_CASE("C Preprocessor parity with slimcc", "[scope:core][scope:core.langs][k
     CHECK(token_texts(list) == std::vector<std::string>{"next"});
   }
 
-  SECTION("each argument is expanded once") {
-    CHECK(pp_tokens("#define TWICE(x) x x\nTWICE(__COUNTER__)\n") == std::vector<std::string>{"0", "0"});
+  SECTION("#line and GNU line markers set the line and file") {
+    CHECK(pp_tokens("# 7 \"g.c\" 1\n__LINE__ __FILE__\n") == std::vector<std::string>{"7", "\"g.c\""});
+    CHECK(pp_tokens("#line 010\n__LINE__\n") == std::vector<std::string>{"10"});
+    // Rows past 65535 saturate in Location.
+    CHECK(pp_tokens(std::string(70000, '\n') + "#line 5\n__LINE__\n") == std::vector<std::string>{"5"});
   }
 
-  SECTION("malformed definitions are errors") {
-    const auto has_errors = [](std::string_view src) {
-      CompileContext ctx(DataLayout::rv32());
-      Preprocessor pp(ctx);
-      (void)preprocess_string(pp, "err.c", std::string(src));
-      return ctx.has_errors();
-    };
-    CHECK(has_errors("#define F(a, a) a\n"));
-    CHECK(has_errors("#define G ## x\n"));
-    CHECK(has_errors("#define G x ##\n"));
-    CHECK(has_errors("#define H(a) #b\n"));
-    CHECK(!has_errors("#define H(a, ...) #a #__VA_ARGS__\n#define O #b\n"));
+  SECTION("pragmas other than once stay in the output") {
+    CHECK(pp_tokens("#pragma pack(1)\n_Pragma(\"pack(2)\") int x;\n") ==
+          std::vector<std::string>{"#", "pragma", "pack", "(", "1", ")", "#", "pragma", "pack", "(", "2", ")", "int",
+                                   "x", ";"});
+    CHECK(pp_tokens("#define P(x) _Pragma(#x) y\nP(a \"b\")\n") ==
+          std::vector<std::string>{"#", "pragma", "a", "\"b\"", "y"});
   }
+}
 
-  SECTION("excess macro arguments are an error and are not emitted") {
-    CompileContext ctx(DataLayout::rv32());
-    Preprocessor pp(ctx);
-    auto list = preprocess_string(pp, "args.c", "#define F(a) a\nF(1, 2) x\n");
-    CHECK(ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"1", "x"});
-  }
-
-  SECTION("an unterminated invocation runs each directive in its arguments once") {
-    CompileContext ctx(DataLayout::rv32());
-    Preprocessor pp(ctx);
-    (void)preprocess_string(pp, "open.c", "#define F(a) a\nF(\n#warning w\n");
-    // Diagnostics sort by position, so the invocation on line 2 precedes the #warning on line 3.
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 2);
-    CHECK(diagnostics[0].message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
-    CHECK(diagnostics[1].message == "w");
-  }
+TEST_CASE("C Preprocessor accepts sources with empty output",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  ctx.vfs().add_file("/empty.c", "");
+  Preprocessor pp(ctx);
+  const auto file_tokens = preprocess_file(pp, "/empty.c");
+  CHECK(file_tokens.empty());
+  const auto string_tokens = preprocess_string(pp, "empty-string.c", "");
+  CHECK(string_tokens.empty());
+  CHECK(!ctx.has_errors());
 }
 
 TEST_CASE("C Preprocessor open reports why a source cannot be read",

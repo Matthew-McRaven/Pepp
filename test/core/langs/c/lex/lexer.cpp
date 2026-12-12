@@ -27,9 +27,13 @@ using namespace pepp::tc::c;
 // Returns the tokens of a text, ending in Eof.
 std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view text) {
   lexer.open(text, ctx.long_arena());
+  // Allow one token per input byte, a synthesized final newline, and EOF.
+  const auto max_tokens = text.size() + 2;
   std::vector<Token> out;
-  do out.push_back(lexer.next_token());
-  while (!out.back().is_eof());
+  do {
+    REQUIRE(out.size() < max_tokens);
+    out.push_back(lexer.next_token());
+  } while (!out.back().is_eof());
   return out;
 }
 } // namespace
