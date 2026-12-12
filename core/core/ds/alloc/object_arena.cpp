@@ -53,7 +53,8 @@ void *pepp::bts::ObjectArena::allocate(std::size_t size, std::size_t align) {
   return bump(size, align);
 }
 
-void pepp::bts::ObjectArena::reset() {
+void pepp::bts::ObjectArena::reset() noexcept {
+  // No need to free finalizers since they are allocated inside arena.
   for (Finalizer *f = _finalizers; f; f = f->next) f->destroy(f->object);
   _finalizers = nullptr;
   // Unpoison before erasing, since the allocator reuses this memory.

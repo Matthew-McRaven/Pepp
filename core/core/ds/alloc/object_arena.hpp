@@ -40,7 +40,7 @@ public:
   // Returns uninitialized memory valid until reset(). A request larger than chunk_size create a new chunk.
   void *allocate(std::size_t size, std::size_t align = alignof(std::max_align_t));
   // Destroy all objects and release extra chunks, keeping the first for reuse.
-  void reset();
+  void reset() noexcept;
   // Return total chunk capacity in bytes, including unused tails.
   std::size_t capacity() const;
 
@@ -54,7 +54,7 @@ public:
       auto *node = static_cast<Finalizer *>(allocate(sizeof(Finalizer), alignof(Finalizer)));
       T *obj = ::new (allocate(sizeof(T), alignof(T))) T(std::forward<Args>(args)...);
       node->object = obj;
-      node->destroy = [](void *o) { static_cast<T *>(o)->~T(); };
+      node->destroy = [](void *o) noexcept { static_cast<T *>(o)->~T(); };
       node->next = _finalizers;
       _finalizers = node;
       return obj;
@@ -69,7 +69,8 @@ private:
   // Linked list in reverse creation-order.
   struct Finalizer {
     void *object;
-    void (*destroy)(void *);
+    // Must be noexcept because it is called in dtor of Arena.
+    void (*destroy)(void *) noexcept;
     Finalizer *next;
   };
 
