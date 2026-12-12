@@ -70,9 +70,9 @@ struct DataLayout {
 
   TypeSpec int_spec(IntKind kind) const noexcept;
   static bool is_signed(IntKind kind) noexcept;
-
-  static DataLayout pep10() noexcept;
-  static DataLayout rv32() noexcept;
 };
+
+DataLayout pep10() noexcept;
+DataLayout rv32() noexcept;
 
 } // namespace pepp::tc::c

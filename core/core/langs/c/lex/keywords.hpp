@@ -23,7 +23,7 @@
 
 namespace pepp::tc::c {
 
-// A keyword and the modes reserving it.
+// Associate the text of a keyword with its enumerated value.
 struct KeywordEntry {
   std::string_view text;
   Keyword kind;

@@ -97,9 +97,9 @@ std::optional<char32_t> read_ucn(std::string_view &input) noexcept {
 u8 c_escape_value(char letter) noexcept {
   if (const auto value = bits::simple_escape_value(letter)) return *value;
   // \a and the GNU \e are absent from the shared table.
-  if (letter == 'a') return '\a';
-  if (letter == 'e') return 27;
-  return static_cast<u8>(letter);
+  else if (letter == 'a') return '\a';
+  else if (letter == 'e') return 27;
+  else return static_cast<u8>(letter);
 }
 
 } // namespace
@@ -127,37 +127,40 @@ std::optional<ExtendedChar> read_extended_char(std::string_view text) noexcept {
     auto view = text.substr(1);
     const auto ucn = read_ucn(view);
     return ExtendedChar{ucn, static_cast<std::size_t>(view.data() - text.data()), true};
-  }
-  if (text.empty() || static_cast<u8>(text.front()) < 0x80) return std::nullopt;
-  if (const auto decoded = bts::decode_utf8(text)) return ExtendedChar{decoded->code_point, decoded->length, false};
-  return ExtendedChar{std::nullopt, 1, false};
+  } else if (text.empty() || static_cast<u8>(text.front()) < 0x80) return std::nullopt;
+  else if (const auto decoded = bts::decode_utf8(text))
+    return ExtendedChar{decoded->code_point, decoded->length, false};
+  else return ExtendedChar{std::nullopt, 1, false};
 }
 
-std::optional<Escape> read_escape(std::string_view &input) noexcept {
-  // A backslash at end of file is followed by the synthesized newline, which starts no escape.
-  if (input.empty() || input.front() == '\n') return std::nullopt;
-  if (input.starts_with('u') || input.starts_with('U')) {
-    if (const auto ucn = read_ucn(input)) return Escape{*ucn, true};
-    return std::nullopt;
-  }
+namespace {
+// helper to make read_escape more legible.
+std::optional<Escape> unpack(std::optional<u32> value) {
+  if (!value) return std::nullopt;
+  else return Escape{*value};
+}
+} // namespace
 
+std::optional<Escape> read_escape(std::string_view &input) noexcept {
   constexpr u32 u32_max = std::numeric_limits<u32>::max();
-  std::optional<u32> value;
-  const char ch = input.front();
-  if (input.starts_with("o{") || input.starts_with("x{")) {
+
+  // A backslash at end of file is treated as-if followed by a newline.
+  if (input.empty() || input.front() == '\n') return std::nullopt;
+  else if (input.starts_with('u') || input.starts_with('U')) {
+    if (const auto ucn = read_ucn(input)) return Escape{*ucn, true};
+    else return std::nullopt;
+  } else if (const char ch = input.front(); input.starts_with("o{") || input.starts_with("x{")) {
     input.remove_prefix(1);
-    value = read_braced_digits(input, ch == 'o' ? 8 : 16, u32_max);
+    return unpack(read_braced_digits(input, ch == 'o' ? 8 : 16, u32_max));
   } else if (ch == 'x') {
     input.remove_prefix(1);
-    value = read_digits(input, 16, u32_max);
+    return unpack(read_digits(input, 16, u32_max));
   } else if (ch >= '0' && ch <= '7') {
-    value = read_digits(input, 8, u32_max, 3);
+    return unpack(read_digits(input, 8, u32_max, 3));
   } else {
     input.remove_prefix(1);
-    value = c_escape_value(ch);
+    return unpack(c_escape_value(ch));
   }
-  if (!value) return std::nullopt;
-  return Escape{*value};
 }
 
 std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok) {

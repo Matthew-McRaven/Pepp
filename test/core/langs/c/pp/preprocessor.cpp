@@ -69,7 +69,7 @@ std::string format(const std::vector<Token> &tokens, const CompileContext &ctx, 
   return writer.finish();
 }
 
-std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = DataLayout::rv32(),
+std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = rv32(),
                                    CompileOptions opts = {}) {
   CompileContext ctx(layout, std::move(opts));
   Preprocessor pp(ctx);
@@ -84,12 +84,12 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   SECTION("Pep/10 IP16L32 big-endian target without atomics") {
     const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__",
-                                DataLayout::pep10());
+                                pep10());
     CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1"});
   }
 
   SECTION("RV32 ILP32 little-endian target with atomics") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     CHECK(pp.is_defined("__riscv"));
     CHECK(pp.is_defined("__riscv_xlen"));
@@ -101,7 +101,7 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
 
   SECTION("target macros follow the architecture, not the type sizes") {
     // Big-endian with a 2-byte int matches Pep/10, so only arch may select the target.
-    DataLayout layout = DataLayout::rv32();
+    DataLayout layout = rv32();
     layout.byte_order = std::endian::big;
     layout.int_t = {2, 2};
     CompileContext ctx(layout);
@@ -113,7 +113,7 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
   SECTION("C standard version and CLI -D definitions") {
     CompileOptions opts;
     opts.std = CStd::C23;
-    CompileContext ctx(DataLayout::rv32(), opts);
+    CompileContext ctx(rv32(), opts);
     Preprocessor pp(ctx);
     pp.define_cli("FLAG");
     pp.define_cli("VAL=42");
@@ -198,7 +198,7 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
 
   SECTION("malformed definitions are errors") {
     const auto has_errors = [](std::string_view src) {
-      CompileContext ctx(DataLayout::rv32());
+      CompileContext ctx(rv32());
       Preprocessor pp(ctx);
       (void)preprocess_string(pp, "err.c", std::string(src));
       return ctx.has_errors();
@@ -211,7 +211,7 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
   }
 
   SECTION("excess macro arguments are an error and are not emitted") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     auto list = preprocess_string(pp, "args.c", "#define F(a) a\nF(1, 2) x\n");
     CHECK(ctx.has_errors());
@@ -219,7 +219,7 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
   }
 
   SECTION("an unterminated invocation runs each directive in its arguments once") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     (void)preprocess_string(pp, "open.c", "#define F(a) a\nF(\n#warning w\n");
     // Diagnostics sort by position, so the invocation on line 2 precedes the #warning on line 3.
@@ -257,12 +257,12 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
         "#else\n"
         "fail\n"
         "#endif\n",
-        DataLayout::rv32(), opts);
+        rv32(), opts);
     CHECK(toks == std::vector<std::string>{"pass"});
   }
 
   SECTION("arithmetic wraps at the width of intmax_t") {
-    DataLayout layout = DataLayout::rv32();
+    DataLayout layout = rv32();
     layout.intmax_type = IntKind::Long;
     layout.uintmax_type = IntKind::ULong;
     CHECK(pp_tokens("#if 0x7fffffff + 1 < 0 && 0xffffffffu + 1 == 0 && -1 >> 40 == -1\nok\n#endif\n", layout) ==
@@ -287,7 +287,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
   }
 
   SECTION("#error and #warning record diagnostics") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     (void)preprocess_string(pp, "diag.c",
                             "#warning check this\n"
@@ -301,7 +301,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
   }
 
   SECTION("invalid tokens are reported only if they survive preprocessing") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     auto list = preprocess_string(pp, "bad.c",
                                   "#if 0\n"
@@ -332,7 +332,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   SECTION("quoted, angled, computed #include, __has_include, and #pragma once") {
     CompileOptions opts;
     opts.include_dirs.push_back({"/sys"});
-    CompileContext ctx(DataLayout::rv32(), opts);
+    CompileContext ctx(rv32(), opts);
     ctx.vfs().add_file("/sys/once.h", "#pragma once\nint x;\n");
     ctx.vfs().add_file("/proj/local.h", "#define FROM_LOCAL 7\n");
     ctx.vfs().add_file("/proj/main.c",
@@ -353,7 +353,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   SECTION("quoted includes search the includer's directory, then quote-only and shared directories in order") {
     CompileOptions opts;
     opts.include_dirs = {{"/quote", true}, {"/sys"}};
-    CompileContext ctx(DataLayout::rv32(), opts);
+    CompileContext ctx(rv32(), opts);
     ctx.vfs().add_file("/proj/local.h", "local\n");
     ctx.vfs().add_file("/quote/both.h", "quote\n");
     ctx.vfs().add_file("/sys/both.h", "sys\n");
@@ -375,7 +375,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   SECTION("#include_next skips the directory that supplied the current file") {
     CompileOptions opts;
     opts.include_dirs = {{"/sys1"}, {"/sys2"}};
-    CompileContext ctx(DataLayout::rv32(), opts);
+    CompileContext ctx(rv32(), opts);
     ctx.vfs().add_file("/sys1/wrap.h", "int first;\n#include_next <wrap.h>\n");
     ctx.vfs().add_file("/sys2/wrap.h", "int second;\n");
     ctx.vfs().add_file("/main.c", "#include <wrap.h>\n");
@@ -390,7 +390,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     // /inc is a string prefix of /inc2, but /inc2/w.h was not found in /inc.
     CompileOptions opts;
     opts.include_dirs = {{"/inc"}, {"/inc2"}, {"/inc3"}};
-    CompileContext ctx(DataLayout::rv32(), opts);
+    CompileContext ctx(rv32(), opts);
     ctx.vfs().add_file("/inc2/w.h", "two\n#include_next <w.h>\n");
     ctx.vfs().add_file("/inc3/w.h", "three\n");
     ctx.vfs().add_file("/main.c", "#include <w.h>\n");
@@ -402,7 +402,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   }
 
   SECTION("#line, call-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     ctx.vfs().add_file("/sub.h", "__INCLUDE_LEVEL__\n");
     ctx.vfs().add_file("/top.c",
                        "#define HERE __LINE__\n"
@@ -417,7 +417,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   }
 
   SECTION("PreprocessedWriter emits plain text and optional #line markers") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     auto list = preprocess_string(pp, "fmt.c",
                                   "#define VAL 5\n"
@@ -428,7 +428,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   }
 
   SECTION("PreprocessedWriter separates tokens that would lex as one") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     auto list = preprocess_string(pp, "paste.c",
                                   "#define P +\n"
@@ -441,7 +441,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   }
 
   SECTION("a quoted header name ignores escape sequences") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     ctx.vfs().add_file("/x\\q.h", "found\n");
     ctx.vfs().add_file("/d\\x.h", "too\n");
     ctx.vfs().add_file("/main.c", "#include \"x\\q.h\"\n#include \"d\\x.h\"\n");
@@ -456,7 +456,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
 
     CompileOptions opts;
     opts.include_dirs = {{"/sys1"}, {"/sys2"}};
-    CompileContext ctx(DataLayout::rv32(), opts);
+    CompileContext ctx(rv32(), opts);
     ctx.vfs().add_file("/sys1/w.h", "#if __has_include_next(<w.h>)\nnext\n#endif\n");
     ctx.vfs().add_file("/sys2/w.h", "");
     ctx.vfs().add_file("/main.c",
@@ -488,7 +488,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
 
 TEST_CASE("C Preprocessor accepts sources with empty output",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   ctx.vfs().add_file("/empty.c", "");
   Preprocessor pp(ctx);
   const auto file_tokens = preprocess_file(pp, "/empty.c");
@@ -500,7 +500,7 @@ TEST_CASE("C Preprocessor accepts sources with empty output",
 
 TEST_CASE("C Preprocessor open reports why a source cannot be read",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   const auto missing = pp.open_file("/missing.c");
   REQUIRE(!missing);
@@ -514,7 +514,7 @@ TEST_CASE("C Preprocessor open reports why a source cannot be read",
 
 TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   pp.define("S", "\"x\"");
   // Ending on a macro use checks that its lock is released with the tokens it points to.
@@ -536,7 +536,7 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
 
 TEST_CASE("C Preprocessor output feeds a TokenBuffer and streams into the writer",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("cursor.c", "#define SQ(x) ((x) * (x))\nint a = SQ(3);\n#include \"missing.h\"\n"));
   lex::TokenBuffer<Preprocessor, Token> cursor(pp);
@@ -553,7 +553,7 @@ TEST_CASE("C Preprocessor lookahead returns tokens to their source",
   }
 
   SECTION("tokens read again after an unterminated invocation keep their #line mapping") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     const auto list = preprocess_string(pp, "open.c", "#line 50\n#define F(a) a\nF(1\n");
     REQUIRE(ctx.has_errors());
@@ -565,7 +565,7 @@ TEST_CASE("C Preprocessor lookahead returns tokens to their source",
 
 TEST_CASE("C Preprocessor #line applies to every inclusion of a file",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   ctx.vfs().add_file("/h.h", "#line 100\nx\n");
   ctx.vfs().add_file("/main.c", "#include \"h.h\"\n#include \"h.h\"\n");
   Preprocessor pp(ctx);
@@ -576,7 +576,7 @@ TEST_CASE("C Preprocessor #line applies to every inclusion of a file",
 }
 
 TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "#define A B\n#define B x\nA\n");
   REQUIRE(list.size() == 1);
@@ -594,7 +594,7 @@ TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.l
 
 TEST_CASE("C Preprocessor places arguments under their own expansion entries",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "#define F(a) (a)\n#define G x\nF(x) F(G)\n");
   REQUIRE(list.size() == 6);
@@ -623,7 +623,7 @@ TEST_CASE("C Preprocessor places arguments under their own expansion entries",
 
 TEST_CASE("C Preprocessor places new tokens under the macro's entry",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "#define S(a) #a\n#define C(a) a ## 1\nS(x) C(x)\n");
   REQUIRE(list.size() == 2);
@@ -635,7 +635,7 @@ TEST_CASE("C Preprocessor places new tokens under the macro's entry",
 
 TEST_CASE("C Preprocessor reports the expansion chain of an error",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   preprocess_string(pp, "main.c", "#define P(a, b) a ## b\n#define Q P(+, -)\nQ\n");
   REQUIRE(ctx.diagnostics().count(Severity::Error) == 1);
@@ -648,7 +648,7 @@ TEST_CASE("C Preprocessor reports the expansion chain of an error",
 
 TEST_CASE("C Preprocessor reports the argument chain of an error",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   preprocess_string(pp, "main.c", "#define P(a, b) a ## b\n#define Q(x) P(x, -)\nQ(+)\n");
   REQUIRE(ctx.diagnostics().count(Severity::Error) == 1);

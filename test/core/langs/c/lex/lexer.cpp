@@ -43,7 +43,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   using namespace pepp::tc::c;
 
   SECTION("preserves at_bol, has_space, comments, and backslash-newline line numbers") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "int /* c */ x\\\n+1;\n// line\nreturn x;\n");
     REQUIRE(!ctx.has_errors());
@@ -77,7 +77,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("recognizes multi-char punctuators, digraphs, and keywords by standard") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "<<= >>= ... :: <: :> <% %> %: %:%:\n");
     REQUIRE(!ctx.has_errors());
@@ -111,7 +111,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("decodes Unicode and UCN identifiers") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "foo\\u03B1 \xCF\x80\n");
     REQUIRE(!ctx.has_errors());
@@ -124,7 +124,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("encodes wide and UTF-16 strings in target endianness") {
-    CompileContext pep_ctx(DataLayout::pep10());
+    CompileContext pep_ctx(pep10());
     Lexer pep_lexer(pep_ctx);
     const auto pep_tok = tokenize(pep_ctx, pep_lexer, "u\"A\" U\"A\"\n");
     REQUIRE(!pep_ctx.has_errors());
@@ -134,7 +134,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(pep_tok[1].encoding() == LiteralEncoding::Utf32);
     CHECK(pep_tok[1].decoded_str == std::string_view("\x00\x00\x00\x41", 4));
 
-    CompileContext rv_ctx(DataLayout::rv32());
+    CompileContext rv_ctx(rv32());
     Lexer rv_lexer(rv_ctx);
     const auto rv_tok = tokenize(rv_ctx, rv_lexer, "u\"A\" U\"A\"\n");
     REQUIRE(!rv_ctx.has_errors());
@@ -143,14 +143,14 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("sign-extends char literals to target int width") {
-    CompileContext pep_ctx(DataLayout::pep10());
+    CompileContext pep_ctx(pep10());
     Lexer pep_lexer(pep_ctx);
     const auto pep_ch = tokenize(pep_ctx, pep_lexer, "'\\x80'\n");
     REQUIRE(!pep_ctx.has_errors());
     CHECK(pep_ch[0].category == TokenCategory::Char);
     CHECK(pep_ch[0].value == 0xFF80);
 
-    CompileContext rv_ctx(DataLayout::rv32());
+    CompileContext rv_ctx(rv32());
     Lexer rv_lexer(rv_ctx);
     const auto rv_ch = tokenize(rv_ctx, rv_lexer, "'\\x80'\n");
     REQUIRE(!rv_ctx.has_errors());
@@ -159,7 +159,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("reports unclosed comments and marks unclosed strings invalid") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     (void)tokenize(ctx, lexer, "/* unclosed");
     CHECK(ctx.has_errors());
@@ -175,8 +175,8 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
 
 TEST_CASE("C integer literal typing across IP16L32 and ILP32", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
-  const auto pep = DataLayout::pep10();
-  const auto rv = DataLayout::rv32();
+  const auto pep = pep10();
+  const auto rv = rv32();
   const CompileOptions c23;
   CompileOptions c89;
   c89.std = CStd::C89;
@@ -245,7 +245,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   using namespace pepp::tc::c;
 
   SECTION("identifiers accept $ and absorb non-XID code points into one invalid token") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto dollar = tokenize(ctx, lexer, "a$b\n");
     CHECK(dollar.size() == 2);
@@ -267,7 +267,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
 
   SECTION("invalid tokens defer diagnostics to the preprocessor") {
     // The token may sit in a skipped #if group.
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "\"\\x\" '\\x'\n");
     REQUIRE(toks.size() == 3);
@@ -277,7 +277,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("pp-numbers absorb identifier characters and exponent signs") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto utf8 = tokenize(ctx, lexer, "1\xCF\x80\n");
     CHECK(utf8.size() == 2);
@@ -300,7 +300,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("character literals") {
-    CompileContext rv_ctx(DataLayout::rv32());
+    CompileContext rv_ctx(rv32());
     Lexer rv_lexer(rv_ctx);
     // slimcc rejects a non-ASCII source character in a plain character literal.
     const auto plain = tokenize(rv_ctx, rv_lexer, "'\xC3\xA9'\n");
@@ -316,14 +316,14 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     const auto too_long = tokenize(rv_ctx, rv_lexer, "'abcde'\n");
     CHECK(too_long[0].category == TokenCategory::Invalid);
 
-    CompileContext pep_ctx(DataLayout::pep10());
+    CompileContext pep_ctx(pep10());
     Lexer pep_lexer(pep_ctx);
     const auto pep_multi = tokenize(pep_ctx, pep_lexer, "'abc'\n");
     CHECK(pep_multi[0].category == TokenCategory::Invalid);
   }
 
   SECTION("string literals") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     const auto ucn = tokenize(ctx, lexer, "\"\\u00E9\" u\"\\U0001F600\"\n");
     REQUIRE(ucn[0].category == TokenCategory::String);
@@ -366,7 +366,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("integer literals") {
-    const auto rv = DataLayout::rv32();
+    const auto rv = rv32();
     const CompileOptions c23;
     CHECK(!parse_int_literal("1lul", rv, c23));
     CHECK(!parse_int_literal("1LuL", rv, c23));
@@ -387,7 +387,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("splices and byte-order marks keep physical rows and columns") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "int x\\\n+1;\n");
     REQUIRE(toks.size() == 6);
@@ -407,7 +407,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("lexing again reads the new text") {
-    CompileContext ctx(DataLayout::rv32());
+    CompileContext ctx(rv32());
     Lexer lexer(ctx);
     (void)tokenize(ctx, lexer, "a\n");
     const auto tok = tokenize(ctx, lexer, "b\n");
@@ -417,7 +417,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   SECTION("digraphs need C94 and other characters lex as one-character punctuators") {
     CompileOptions c89;
     c89.std = CStd::C89;
-    CompileContext ctx(DataLayout::rv32(), c89);
+    CompileContext ctx(rv32(), c89);
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "<: @ \\ \n");
     REQUIRE(toks.size() == 5);
@@ -430,7 +430,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
 
 TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Lexer lexer(ctx);
   const auto toks = tokenize(ctx, lexer, "foo bar foo");
   REQUIRE(toks.size() == 4);
@@ -442,7 +442,7 @@ TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.lan
 TEST_CASE("C identifier table pre-interns reserved names and keywords",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   const CompileOptions options;
   // A directive name that is also a keyword keeps its reserved ID.
   const auto else_id = ctx.idents().intern("else");
@@ -463,7 +463,7 @@ TEST_CASE("C identifier table pre-interns reserved names and keywords",
 
 TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
-  CompileContext ctx(DataLayout::rv32());
+  CompileContext ctx(rv32());
   Lexer lexer(ctx);
   const std::string name(70000, 'a');
   const auto toks = tokenize(ctx, lexer, name);

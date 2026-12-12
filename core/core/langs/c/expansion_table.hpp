@@ -30,14 +30,14 @@ struct ExpansionID {
   bool operator==(const ExpansionID &) const = default;
 };
 
-// What an Expansion records.
 enum class ExpansionKind : u8 {
   Macro,
   // The tokens substituted for one parameter of a replacement list.
   Argument,
 };
 
-// A macro call or a substituted argument, kept so diagnostics can trace a token back through the calls and arguments that produced it.
+// Either a macro invocation or a substituted macro argument.
+// Allows diagnostics to trace a token back to the original source line which produced it.
 struct Expansion {
   ExpansionKind kind = ExpansionKind::Macro;
   // For an argument, the location of the parameter in the replacement list.

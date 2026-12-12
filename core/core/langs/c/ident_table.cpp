@@ -26,11 +26,11 @@ IdentTable::IdentTable(bts::ObjectArena &arena) : _arena(arena) { reset(); }
 
 u32 IdentTable::intern(std::string_view text) {
   if (const auto it = _ids.find(text); it != _ids.end()) return it->second;
+  // Duplicate text into arena to ensure that we don't cache a temporary.
   const auto copy = _arena.copy_array(std::span<const char>(text.data(), text.size()));
   const std::string_view stored(copy.data(), copy.size());
   const u32 id = static_cast<u32>(_text.size());
-  _text.push_back(stored);
-  _ids.emplace(stored, id);
+  _text.push_back(stored), _ids.emplace(stored, id);
   return id;
 }
 

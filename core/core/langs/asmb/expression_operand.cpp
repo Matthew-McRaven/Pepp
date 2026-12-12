@@ -94,23 +94,24 @@ pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexe
                                    const expr::NameLocationCounter &location_counter,
                                    const expr::ValueOf &constant_of) {
   if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
-    // Rolling back a savepoint replays an earlier parse's placeholder.
+    // Re-use the previously-parsed result.
     if (lookahead.front()->is_category(lex::AsmbCategory::ExpressionPlaceholder))
       return lexer.expression(cursor.advance());
-    // The expression parser reads the lexer's text, which is past any lookahead. This is a bug in the caller, but is
-    // reported as an error in the source rather than ending the program.
+    // Host lexer already consumed so text. Expression parser can't "unwind" the parent. This is a bug in the caller,
+    // but is reported as an error in the source rather than ending the program.
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
   }
 
+  // Record the current location so that the host lexer knows the correct line number
   const auto start = lexer.first_character();
   auto result = expr::parse(lexer.cursor(), options, location_counter, constant_of);
   if (const auto *error = std::get_if<expr::Error>(&result)) return std::unexpected(*error);
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return nullptr;
 
-  // Rolling back the cursor replays this token, since the lexer cannot rewind.
   const auto after = parsed->after;
   auto tree = std::make_shared<const expr::Parsed>(std::move(*parsed));
+  // Force host lexer to skip over the text consumed by the child.
   cursor.push(lexer.resume_after(after, start, tree));
   cursor.advance();
   return tree;

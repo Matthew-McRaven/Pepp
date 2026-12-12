@@ -36,8 +36,8 @@ using namespace pepp::tc;
 using namespace pepp::tc::c;
 
 std::optional<DataLayout> parse_march(std::string_view march) {
-  if (march == "pep10") return DataLayout::pep10();
-  if (march.starts_with("rv32")) return DataLayout::rv32();
+  if (march == "pep10") return pep10();
+  if (march.starts_with("rv32")) return rv32();
   return std::nullopt;
 }
 

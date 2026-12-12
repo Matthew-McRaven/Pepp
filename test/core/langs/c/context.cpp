@@ -25,7 +25,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
   SECTION("warnings promote to errors when warnings_as_errors is enabled") {
     CompileOptions opts;
     opts.warnings_as_errors = true;
-    CompileContext ctx(DataLayout::rv32(), opts);
+    CompileContext ctx(rv32(), opts);
 
     ctx.report({}, Severity::Warning, "unused variable");
     CHECK(ctx.has_errors());
@@ -34,7 +34,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
   }
 
   SECTION("reset clears per-run state while preserving layout, options, and virtual files") {
-    CompileContext ctx(DataLayout::pep10());
+    CompileContext ctx(pep10());
     ctx.vfs().add_file("/sys/stdbool.h", "#define bool _Bool\n");
     ctx.sources().set_contents(ctx.sources().find_or_add("main.c"), "int main(void) { return 0; }");
     ctx.report({}, Severity::Error, "bad token");

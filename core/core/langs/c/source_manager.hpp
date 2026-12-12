@@ -25,7 +25,7 @@ namespace pepp::tc::c {
 
 struct Token;
 
-// The file and line reported for a token, derived from its #line directives and macro expansions.
+// Helper class to synchronize line and expansion tables.
 class SourceManager {
 public:
   void clear();
@@ -36,7 +36,7 @@ public:
   ExpansionID root_expansion(ExpansionID id) const;
   // Returns the location #line lookups use for a token, which is its outermost macro call if it came from one.
   support::SourceLocation root_location(const Token &tok) const;
-  // Returns the line and file a token reports, after #line renumbering.
+  // Returns the line and file of a token after #line renumbering.
   u32 line_of(const Token &tok) const;
   support::SourceFileID file_of(const Token &tok) const;
 

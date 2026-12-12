@@ -46,7 +46,7 @@
 namespace pepp::tc::c {
 namespace {
 
-// One way to write a punctuator. to_string skips digraphs.
+// One textual variant of a given punctuator. e.g., %:%: and ## are the same because of di-graphs.
 struct PunctText {
   std::string_view text;
   Punct punct;

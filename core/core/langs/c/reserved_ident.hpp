@@ -23,8 +23,8 @@
 
 namespace pepp::tc::c {
 
-// Identifiers the preprocessor tests. IdentTable interns them before the keywords, so each keeps its id_of ID even when
-// it is also a keyword (e.g., if).
+// Identifiers significant to the preprocessor. Inserted before keywords so that they have stable IDs, because the set
+// of keywords change across C standards.
 enum class ReservedIdent : u32 {
   Defined,
   VaArgs,

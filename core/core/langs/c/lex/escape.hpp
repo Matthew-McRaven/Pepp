@@ -53,7 +53,7 @@ namespace pepp::tc::c {
 // Returns true for ASCII identifier characters, including the GNU $ extension.
 constexpr bool is_ident_char(char c) noexcept { return bits::is_ascii_ident(c) || c == '$'; }
 
-// A UTF-8 sequence or universal character name found where an identifier character may appear.
+// A UTF-8 sequence or universal character name (UCN) in lieu of a normal identifier.
 struct ExtendedChar {
   // Unset if the sequence is malformed.
   std::optional<char32_t> code_point;
@@ -66,19 +66,19 @@ struct ExtendedChar {
 // character.
 std::optional<ExtendedChar> read_extended_char(std::string_view text) noexcept;
 
-// The value of one escape sequence: a code point for a UCN, otherwise one code unit.
+// The value of one escape sequence. A code point for UCN, else a code unit.
 struct Escape {
   u32 value;
   bool is_ucn = false;
 };
 
-// Read a C escape sequence, starting just after the backslash. Returns nullopt if it is malformed.
+// Read a C escape sequence, starting after the backslash. Returns nullopt if malformed.
 std::optional<Escape> read_escape(std::string_view &input) noexcept;
 
-// Returns an identifier's text with each universal character name replaced by its UTF-8 form.
+// Returns an identifier's text, replacing UCNs with UTF-8 form.
 std::string expand_ucns(std::string_view text);
 
-// Expand the \u and \U universal character names of an identifier into UTF-8 in the arena, or return its text
+// Expand the \u and \U universal character names of an identifier into UTF-8 in the arena. If not UCN, return its text
 // unchanged.
 std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok);
 

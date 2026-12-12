@@ -35,10 +35,10 @@ namespace pepp::tc::parser {
 // assembler.
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
 
-// Parse an expression from lexer's text, which must start at cursor's next token. Returns nullptr if none starts there,
-// otherwise consumes one token standing in for the expression's text. If a rollback replays that token, returns the
-// same expression, even if the remaining arguments differ. Returns an error if cursor holds other lookahead, since
-// lexer's text is past it. The remaining arguments are as for expr::parse.
+// Parse an expression from lexer's text, which must start at cursor's next token. Returns nullptr if none starts there.
+// Otherwise consumes an ExpressionPlaceholder token to force &lexer to skip over the text lexer by child parser If a
+// rollback replays that token, return the same expression. Errors if cursor holds a lookahead other than the
+// placeholder. Remaining args passed to expression parser.
 std::expected<ExpressionResult, expr::Error> parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer,
                                                               const expr::Options &options,
                                                               const expr::NameLocationCounter &location_counter = {},

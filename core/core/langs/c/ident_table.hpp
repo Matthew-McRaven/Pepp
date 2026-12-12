@@ -26,20 +26,23 @@
 
 namespace pepp::tc::c {
 
-// Maps identifiers to dense IDs, copying each into an arena that must outlive the table.
+// A string pool to hold the parsed identifiers of source programs. Pre-populated from ReservedIdentifiers.
+// Prefer this over StringPool in compiler to avoidO(lgn) insertion. Must not outlive the current generation of the
+// arena.
 class IdentTable {
 public:
   explicit IdentTable(bts::ObjectArena &arena);
-  // Returns the ID of an identifier, adding it if it is new.
+  // Return the key of the identifier for a given piece of text, creating an entry if it does not exist.
   u32 intern(std::string_view text);
   // Returns the ID of an interned identifier, if any.
   std::optional<u32> find(std::string_view text) const;
-  // Returns the text of an ID. The view is valid until the arena resets.
+  // Text for a given identifier, if it exists. Otherwise empty.
   std::string_view text(u32 id) const;
+  // If the identifier is a keyword
   // Returns the index of an ID in the keyword table, or nullopt if the ID is not a keyword.
   std::optional<u32> keyword_index(u32 id) const noexcept;
   std::size_t size() const noexcept { return _text.size(); }
-  // Clear the table, then intern the reserved identifiers and the keywords. Must follow an arena reset.
+  // Clear the table and re-insert reserved keywords.
   void reset();
 
 private:
