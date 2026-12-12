@@ -41,7 +41,7 @@
 #include <algorithm>
 #include <utility>
 #include "core/langs/c/lex/int_literal.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "fmt/format.h"
 
@@ -70,24 +70,22 @@ constexpr BinaryOperator binary_operators[] = {
 };
 
 // Returns the precedence of a token used as a binary operator, or 0 if it is not one.
-u8 binary_precedence(const Token *tok) noexcept {
-  if (!tok || tok->category != TokenCategory::Punct) return 0;
+u8 binary_precedence(const Token &tok) noexcept {
+  if (tok.category != TokenCategory::Punct) return 0;
   for (const auto &op : binary_operators)
-    if (op.punct == tok->punct()) return op.precedence;
+    if (op.punct == tok.punct()) return op.precedence;
   return 0;
 }
 
 // The evaluator for #if and #elif expressions, computed at the width of intmax_t.
 class ConstExprEval {
 public:
-  ConstExprEval(CompileContext &ctx, std::span<const Token> tokens)
-      : _ctx(ctx), _tokens(tokens), _cur(&token_at(tokens, 0)),
-        _width(ctx.layout().int_spec(ctx.layout().intmax_type).size) {}
+  ConstExprEval(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end)
+      : _ctx(ctx), _cursor(tokens, line_end), _width(ctx.layout().int_spec(ctx.layout().intmax_type).size) {}
 
   i64 evaluate() {
     const PPValue val = parse_conditional();
-    if (_cur && !_cur->is_eof())
-      _ctx.report(_cur->location, Severity::Error, "extra tokens in #if expression");
+    if (!_cursor.peek().is_eof()) _ctx.report(_cursor.location(), Severity::Error, "extra tokens in #if expression");
     return static_cast<i64>(val.bits);
   }
 
@@ -97,27 +95,14 @@ private:
   PPValue parse_binary(u8 min_precedence);
   PPValue parse_unary();
   PPValue parse_primary();
-  PPValue apply(const Token *op, PPValue lhs, PPValue rhs);
+  PPValue apply(const Token &op, PPValue lhs, PPValue rhs);
   // Wrap a bit pattern to the width of intmax_t.
   PPValue wrap(u64 bits, bool is_unsigned) const noexcept {
     return {is_unsigned ? bits & bits::mask(_width) : bits::sign_extend(bits, _width), is_unsigned};
   }
 
-  bool consume(Punct p) noexcept {
-    if (_cur && _cur->is_punct(p)) {
-      advance();
-      return true;
-    }
-    return false;
-  }
-
-  // Advance to the next token, which is Eof past the end of the expression.
-  void advance() noexcept { _cur = &token_at(_tokens, ++_pos); }
-
   CompileContext &_ctx;
-  std::span<const Token> _tokens;
-  std::size_t _pos = 0;
-  const Token *_cur;
+  ConstSpanCursor _cursor;
   // Width of intmax_t in bytes.
   u8 _width;
   bool _eval_active = true;
@@ -125,13 +110,13 @@ private:
 
 PPValue ConstExprEval::parse_conditional() {
   const PPValue cond = parse_binary(1);
-  if (!consume(Punct::QMark)) return cond;
+  if (!match(_cursor, Punct::QMark)) return cond;
   const bool saved = _eval_active;
   _eval_active = saved && (cond.bits != 0);
   const PPValue then_val = parse_conditional();
   _eval_active = saved;
-  if (!consume(Punct::Colon)) {
-    if (_cur) _ctx.report(_cur->location, Severity::Error, "expected ':' in #if ternary expression");
+  if (!match(_cursor, Punct::Colon)) {
+    _ctx.report(_cursor.location(), Severity::Error, "expected ':' in #if ternary expression");
     return then_val;
   }
   _eval_active = saved && (cond.bits == 0);
@@ -143,27 +128,26 @@ PPValue ConstExprEval::parse_conditional() {
 PPValue ConstExprEval::parse_binary(u8 min_precedence) {
   PPValue lhs = parse_unary();
   for (;;) {
-    const Token *op = _cur;
-    const u8 precedence = binary_precedence(op);
+    const u8 precedence = binary_precedence(_cursor.peek());
     if (precedence == 0 || precedence < min_precedence) return lhs;
-    advance();
+    const Token &op = _cursor.advance();
     // Once the left operand of && or || decides the result, suppress errors from the right operand.
     const bool saved = _eval_active;
-    if (op->is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
-    else if (op->is_punct(Punct::Pipe2)) _eval_active = saved && lhs.bits == 0;
+    if (op.is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
+    else if (op.is_punct(Punct::Pipe2)) _eval_active = saved && lhs.bits == 0;
     const PPValue rhs = parse_binary(static_cast<u8>(precedence + 1));
     _eval_active = saved;
     lhs = apply(op, lhs, rhs);
   }
 }
 
-PPValue ConstExprEval::apply(const Token *op, PPValue lhs, PPValue rhs) {
+PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
   const auto truth = [](bool value) { return PPValue{value ? 1u : 0u, false}; };
   // The usual arithmetic conversions make the result unsigned if either operand is.
   const bool is_unsigned = lhs.is_unsigned || rhs.is_unsigned;
   const auto a = static_cast<i64>(lhs.bits), b = static_cast<i64>(rhs.bits);
   const u64 width_bits = u64{_width} * 8;
-  switch (op->punct()) {
+  switch (op.punct()) {
   case Punct::Pipe2: return truth(lhs.bits != 0 || rhs.bits != 0);
   case Punct::Amp2: return truth(lhs.bits != 0 && rhs.bits != 0);
   case Punct::Pipe: return wrap(lhs.bits | rhs.bits, is_unsigned);
@@ -186,10 +170,10 @@ PPValue ConstExprEval::apply(const Token *op, PPValue lhs, PPValue rhs) {
   case Punct::Star: return wrap(lhs.bits * rhs.bits, is_unsigned);
   case Punct::Slash:
   case Punct::Percent: {
-    const bool is_div = op->is_punct(Punct::Slash);
+    const bool is_div = op.is_punct(Punct::Slash);
     if (rhs.bits == 0) {
       if (_eval_active)
-        _ctx.report(op->location, Severity::Error,
+        _ctx.report(op.location, Severity::Error,
                     is_div ? "division by zero in #if expression" : "modulo by zero in #if expression");
       return {0, is_unsigned};
     }
@@ -203,16 +187,16 @@ PPValue ConstExprEval::apply(const Token *op, PPValue lhs, PPValue rhs) {
 }
 
 PPValue ConstExprEval::parse_unary() {
-  if (consume(Punct::Plus)) return parse_unary();
-  if (consume(Punct::Minus)) {
+  if (match(_cursor, Punct::Plus)) return parse_unary();
+  if (match(_cursor, Punct::Minus)) {
     const PPValue val = parse_unary();
     return wrap(0 - val.bits, val.is_unsigned);
   }
-  if (consume(Punct::BitNot)) {
+  if (match(_cursor, Punct::BitNot)) {
     const PPValue val = parse_unary();
     return wrap(~val.bits, val.is_unsigned);
   }
-  if (consume(Punct::Bang)) {
+  if (match(_cursor, Punct::Bang)) {
     const PPValue val = parse_unary();
     return {val.bits == 0 ? 1u : 0u, false};
   }
@@ -220,50 +204,47 @@ PPValue ConstExprEval::parse_unary() {
 }
 
 PPValue ConstExprEval::parse_primary() {
-  if (!_cur || _cur->is_eof()) {
-    if (_cur) _ctx.report(_cur->location, Severity::Error, "expected expression in #if");
+  if (_cursor.peek().is_eof()) {
+    _ctx.report(_cursor.location(), Severity::Error, "expected expression in #if");
     return {0, false};
   }
-  if (consume(Punct::LParen)) {
+  if (match(_cursor, Punct::LParen)) {
     const PPValue val = parse_conditional();
-    if (!consume(Punct::RParen) && _cur) _ctx.report(_cur->location, Severity::Error, "expected ')' in #if expression");
+    if (!match(_cursor, Punct::RParen))
+      _ctx.report(_cursor.location(), Severity::Error, "expected ')' in #if expression");
     return val;
   }
-  if (_cur->is_category(CCategory::PPNum)) {
-    const Token *tok = _cur;
-    advance();
-    if (auto lit = parse_int_literal(tok->text, _ctx.layout(), _ctx.options()))
+  const Token &tok = _cursor.advance();
+  if (tok.is_category(CCategory::PPNum)) {
+    if (auto lit = parse_int_literal(tok.text, _ctx.layout(), _ctx.options()))
       return wrap(lit->value, lit->is_unsigned());
-    _ctx.report(tok->location, Severity::Error, fmt::format("invalid integer constant '{}' in #if", tok->text));
+    _ctx.report(tok.location, Severity::Error, fmt::format("invalid integer constant '{}' in #if", tok.text));
     return {0, false};
   }
-  if (_cur->category == TokenCategory::Char) {
-    const Token *tok = _cur;
-    advance();
+  if (tok.category == TokenCategory::Char) {
     // A plain constant has type int, and L'' has type wchar_t. The others have unsigned types.
     const auto &layout = _ctx.layout();
-    switch (tok->encoding()) {
-    case LiteralEncoding::None: return {bits::sign_extend(tok->value, layout.int_spec(IntKind::Int).size), false};
+    switch (tok.encoding()) {
+    case LiteralEncoding::None: return {bits::sign_extend(tok.value, layout.int_spec(IntKind::Int).size), false};
     case LiteralEncoding::Wide:
-      if (!DataLayout::is_signed(layout.wchar_type)) return {tok->value, true};
-      return {bits::sign_extend(tok->value, layout.int_spec(layout.wchar_type).size), false};
-    default: return {tok->value, true};
+      if (!DataLayout::is_signed(layout.wchar_type)) return {tok.value, true};
+      return {bits::sign_extend(tok.value, layout.int_spec(layout.wchar_type).size), false};
+    default: return {tok.value, true};
     }
   }
-  if (_cur->category == TokenCategory::Ident) {
-    const Token *tok = _cur;
-    advance();
+  if (tok.category == TokenCategory::Ident) {
     // Per C23 6.10.1, true evaluates to 1; all other remaining identifiers evaluate to 0.
-    if (_ctx.options().std >= CStd::C23 && tok->text == "true") return {1, false};
+    if (_ctx.options().std >= CStd::C23 && tok.text == "true") return {1, false};
     return {0, false};
   }
-  _ctx.report(_cur->location, Severity::Error, fmt::format("unexpected token '{}' in #if", _cur->text));
-  advance();
+  _ctx.report(tok.location, Severity::Error, fmt::format("unexpected token '{}' in #if", tok.text));
   return {0, false};
 }
 
 } // namespace
 
-i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens) { return ConstExprEval(ctx, tokens).evaluate(); }
+i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end) {
+  return ConstExprEval(ctx, tokens, line_end).evaluate();
+}
 
 } // namespace pepp::tc::c

@@ -173,7 +173,7 @@ void Preprocessor::run_undef(Token *hash_tok, SpanCursor &cursor) {
   else report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedMacroNameAfterUndef});
 }
 
-void Preprocessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_expr(cursor.rest())); }
+void Preprocessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_expr(cursor)); }
 
 void Preprocessor::run_ifdef(Token *hash_tok, SpanCursor &cursor, bool negated) {
   bool val = false;
@@ -187,7 +187,7 @@ void Preprocessor::run_elif(Token *hash_tok, SpanCursor &cursor, Directive kind)
   const bool negated = kind == Directive::Elifndef;
   // Read the group's condition only if no earlier group was taken.
   const auto holds = [&]() -> bool {
-    if (has_expression) return eval_const_expr(cursor.rest());
+    if (has_expression) return eval_const_expr(cursor);
     bool val = false;
     if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
     else report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedMacroNameAfterElifdef});

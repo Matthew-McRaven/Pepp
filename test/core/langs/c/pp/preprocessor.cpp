@@ -286,6 +286,29 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     CHECK(toks == std::vector<std::string>{"ok"});
   }
 
+  SECTION("missing operands point to the end of the directive") {
+    CompileContext ctx(rv32());
+    Preprocessor pp(ctx);
+    (void)preprocess_string(pp, "missing.c",
+                            "#define INCOMPLETE 1 +\n"
+                            "#if 1 +\n"
+                            "#endif\n"
+                            "#if 0\n"
+                            "#elif INCOMPLETE\n"
+                            "#endif\n");
+    const auto &diagnostics = ctx.diagnostics();
+    REQUIRE(diagnostics.count() == 2);
+    auto diagnostic = diagnostics.begin();
+    const auto file = ctx.sources().find("missing.c");
+    for (const auto end : {support::Location(1, 7), support::Location(4, 16)}) {
+      CHECK(diagnostic->first.file == file);
+      CHECK(diagnostic->first.span.lower() == end);
+      CHECK(diagnostic->first.span.upper() == end);
+      CHECK(diagnostic->second.message == "expected expression in #if");
+      ++diagnostic;
+    }
+  }
+
   SECTION("#error and #warning record diagnostics") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);

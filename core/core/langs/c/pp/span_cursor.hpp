@@ -19,18 +19,17 @@
 #include <algorithm>
 #include <cstddef>
 #include <span>
-#include <string_view>
-#include "core/compile/source/location.hpp"
+#include "core/compile/source/source_table.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
 
 // A read position in the tokens of one line. Past the last token, it reads Eof.
-class SpanCursor {
+template <typename T> class BasicSpanCursor {
 public:
-  // Errors past the last token are reported at the location where the line ends.
-  SpanCursor(std::span<Token> tokens, support::SourceLocation line_end) : _tokens(tokens), _end(line_end) {}
+  // Use the supplied location for diagnostics past the last token.
+  BasicSpanCursor(std::span<T> tokens, support::SourceLocation line_end) : _tokens(tokens), _end(line_end) {}
 
   const Token &peek() const { return token_at(_tokens, _pos); }
   // Returns the next token and moves past it, or returns Eof at the end.
@@ -44,24 +43,27 @@ public:
   // Returns the location of the next token, or where the line ends.
   support::SourceLocation location() const { return at_end() ? _end : _tokens[_pos].location; }
   // Returns the tokens not yet read.
-  std::span<Token> rest() const { return _tokens.subspan(_pos); }
+  std::span<T> rest() const { return _tokens.subspan(_pos); }
   // Returns every token of the line, including those already read.
-  std::span<Token> line() const { return _tokens; }
+  std::span<T> line() const { return _tokens; }
 
 private:
-  std::span<Token> _tokens;
+  std::span<T> _tokens;
   std::size_t _pos = 0;
   support::SourceLocation _end;
 };
 
-// Each match consumes and returns the next token if it has the given kind, otherwise returns null and consumes nothing.
-inline const Token *match(SpanCursor &cursor, Punct punct) {
+using SpanCursor = BasicSpanCursor<Token>;
+using ConstSpanCursor = BasicSpanCursor<const Token>;
+
+// Consume and return the next token if its kind matches. Otherwise, return null without advancing.
+template <typename T> const Token *match(BasicSpanCursor<T> &cursor, Punct punct) {
   return cursor.peek().is_punct(punct) ? &cursor.advance() : nullptr;
 }
-inline const Token *match(SpanCursor &cursor, lex::TokenCategory category) {
+template <typename T> const Token *match(BasicSpanCursor<T> &cursor, lex::TokenCategory category) {
   return cursor.peek().category == category ? &cursor.advance() : nullptr;
 }
-inline const Token *match_ident(SpanCursor &cursor, ReservedIdent ident) {
+template <typename T> const Token *match_ident(BasicSpanCursor<T> &cursor, ReservedIdent ident) {
   return cursor.peek().is_ident(ident) ? &cursor.advance() : nullptr;
 }
 

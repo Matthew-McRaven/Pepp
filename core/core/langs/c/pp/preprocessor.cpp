@@ -224,7 +224,12 @@ std::expected<void, PPError> Preprocessor::open_string(std::string name, std::st
   return {};
 }
 
-bool Preprocessor::eval_const_expr(std::span<Token> tokens) { return evaluate_if(_ctx, read_const_expr(tokens)) != 0; }
+bool Preprocessor::eval_const_expr(const SpanCursor &cursor) {
+  const auto &last = cursor.line().back().location;
+  const support::SourceLocation line_end{last.file, support::LocationInterval(last.span.upper())};
+  const auto tokens = read_const_expr(cursor.rest());
+  return evaluate_if(_ctx, tokens, line_end) != 0;
+}
 
 Token *Preprocessor::read_defined(Token *defined_tok) {
   Pulled name = pull();

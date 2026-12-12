@@ -189,7 +189,7 @@ private:
   void run_line(Token *hash_tok, SpanCursor &cursor);
   // Skip the lines of untaken conditional groups, running the directive that ends each.
   void skip_untaken_groups();
-  bool eval_const_expr(std::span<Token> tokens);
+  bool eval_const_expr(const SpanCursor &cursor);
   // Expand macros in an #if expression and replace each defined operator by its value.
   std::vector<Token> read_const_expr(std::span<Token> tokens);
 

@@ -40,6 +40,7 @@
 #pragma once
 
 #include <span>
+#include "core/compile/source/source_table.hpp"
 #include "core/integers.h"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
@@ -56,6 +57,6 @@ namespace pepp::tc::c {
  * Tests of #if in test/core/langs/c/pp/preprocessor.cpp must keep passing.
  */
 // Evaluate the tokens of an #if or #elif expression as an intmax_t-wide value, which the caller tests against zero.
-i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens);
+i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end);
 
 } // namespace pepp::tc::c
