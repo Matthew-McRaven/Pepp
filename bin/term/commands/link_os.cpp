@@ -39,6 +39,7 @@ void term::log_diagnostics(spdlog::logger &log, const std::string &name, const p
     for (const auto &[where, diagnostic] : assembly.diagnostics) {
       const auto line = where.span.lower().valid() ? fmt::format(":{}", where.span.lower().row + 1) : "";
       log_at(diagnostic.severity, fmt::format("{}{}: {}", name, line, diagnostic.message));
+      for (const auto &note : diagnostic.notes) log_at(diagnostic.severity, fmt::format("{}: note: {}", name, note.message));
     }
   if (result.link)
     for (const auto &diagnostic : result.link->diagnostics)

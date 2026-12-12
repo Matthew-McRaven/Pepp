@@ -23,6 +23,11 @@ void pepp::tc::DiagnosticTable::add_message(support::SourceLocation where, std::
   _raw.emplace(where, Diagnostic{std::move(message), severity});
 }
 
+void pepp::tc::DiagnosticTable::add_message(support::SourceLocation where, std::string message, Severity severity,
+                                            std::vector<DiagnosticNote> notes) {
+  _raw.emplace(where, Diagnostic{std::move(message), severity, std::move(notes)});
+}
+
 void pepp::tc::DiagnosticTable::add_message(support::LocationInterval where, std::string message, Severity severity) {
   add_message(support::SourceLocation{{}, where}, std::move(message), severity);
 }

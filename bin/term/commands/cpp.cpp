@@ -70,17 +70,23 @@ std::optional<std::string> read_host_file(std::string_view path) {
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+void print_message(const CompileContext &ctx, const support::SourceLocation &where, std::string_view label,
+                   std::string_view message) {
+  if (where.file) {
+    std::cerr << ctx.sources().name(where.file);
+    if (where.span.valid()) {
+      const auto pos = where.span.lower();
+      std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
+    }
+    std::cerr << ": ";
+  }
+  std::cerr << label << ": " << message << '\n';
+}
+
 void print_diagnostics(const CompileContext &ctx) {
   for (const auto &[where, diag] : ctx.diagnostics()) {
-    if (where.file) {
-      std::cerr << ctx.sources().name(where.file);
-      if (where.span.valid()) {
-        const auto pos = where.span.lower();
-        std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
-      }
-      std::cerr << ": ";
-    }
-    std::cerr << severity_label(diag.severity) << ": " << diag.message << '\n';
+    print_message(ctx, where, severity_label(diag.severity), diag.message);
+    for (const auto &note : diag.notes) print_message(ctx, note.where, severity_label(Severity::Note), note.message);
   }
 }
 

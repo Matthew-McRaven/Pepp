@@ -19,9 +19,16 @@
 
 #include <map>
 #include <string>
+#include <vector>
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
 namespace pepp::tc {
+
+// A secondary location and message for a diagnostic (e.g., the macro call that produced an error).
+struct DiagnosticNote {
+  support::SourceLocation where;
+  std::string message;
+};
 
 // Any part of compilation / assembly / linking that can fail should take a DiagnosticTable& as their first argument.
 // e.g., parsing can fail because the user entered an invalid program, while assign_addresses cannot because the
@@ -30,12 +37,16 @@ namespace pepp::tc {
 struct Diagnostic {
   std::string message;
   Severity severity;
+  // Printed after the diagnostic, in order.
+  std::vector<DiagnosticNote> notes = {};
 };
 
 // Diagnostics sorted by file, then by position within it.
 class DiagnosticTable {
 public:
   void add_message(support::SourceLocation where, std::string message, Severity severity);
+  void add_message(support::SourceLocation where, std::string message, Severity severity,
+                   std::vector<DiagnosticNote> notes);
   // Adds a diagnostic with no file, for inputs that have only one (e.g., an assembly).
   void add_message(support::LocationInterval where, std::string message, Severity severity);
   auto begin() { return _raw.cbegin(); }

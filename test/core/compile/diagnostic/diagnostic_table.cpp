@@ -16,6 +16,7 @@
  */
 
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include <algorithm>
 #include <catch/catch.hpp>
 #include <iterator>
 #include <string>
@@ -44,4 +45,16 @@ TEST_CASE("Diagnostic table", "[scope:core][scope:core.compile][kind:unit][arch:
   REQUIRE(lower != upper);
   CHECK(lower->second.message == "none3");
   CHECK(std::next(lower) == upper);
+
+  table.add_message(SourceLocation{a, Location(7, 0)}, "with notes", Severity::Error,
+                    {{SourceLocation{b, Location(0, 0)}, "first"}, {SourceLocation{a, Location(1, 0)}, "second"}});
+  const auto found =
+      std::ranges::find_if(table, [](const auto &entry) { return entry.second.message == "with notes"; });
+  REQUIRE(found != table.end());
+  const auto &noted = found->second;
+  REQUIRE(noted.notes.size() == 2);
+  CHECK(noted.notes[0].message == "first");
+  CHECK(noted.notes[0].where.file == b);
+  CHECK(noted.notes[1].message == "second");
+  CHECK(std::ranges::count_if(table, [](const auto &entry) { return !entry.second.notes.empty(); }) == 1);
 }
