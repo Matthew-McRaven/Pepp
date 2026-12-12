@@ -66,7 +66,7 @@ public:
   }
 };
 
-using Cursor = pepp::tc::lex::TokenBuffer<Uncommented, Token>;
+using Cursor = pepp::tc::lex::TokenBuffer<Token, Uncommented>;
 
 /*
  * Recursive descent parser for the subset of GNU ld's script language that we accept:

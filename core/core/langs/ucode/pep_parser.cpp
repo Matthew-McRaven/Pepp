@@ -38,7 +38,7 @@ public:
   pep::ucode::Program parse();
 
 private:
-  using Cursor = TokenBuffer<MicroLexer, MicroToken>;
+  using Cursor = TokenBuffer<MicroToken, MicroLexer>;
   // Consume and return the next token if it has the given category, punctuation, or MicroCategory.
   std::optional<MicroToken> match(TokenCategory c);
   std::optional<MicroToken> match(MicroPunct p);

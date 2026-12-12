@@ -55,7 +55,7 @@ TEST_CASE("ld script lexer preserves the source span of an expression",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   ldscript::Lexer lexer{support::SeekableData("1+2;")};
-  lex::TokenBuffer<ldscript::Lexer, ldscript::Token> buffer(lexer);
+  lex::TokenBuffer<ldscript::Token, ldscript::Lexer> buffer(lexer);
 
   const auto first = lexer.first_character();
   auto result = expr::parse(lexer.cursor());

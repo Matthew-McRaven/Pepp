@@ -41,8 +41,7 @@ concept TokenSource = requires(Source &source) {
 };
 
 // A token stream with lookahead. A token stays valid until release() empties the buffer and the next peek() frees it.
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
+template <BufferToken Token, TokenSource<Token> Lexer>
 class TokenBuffer {
 public:
   // An index into the buffer, for recovering a construct's tokens (e.g., a macro body).
@@ -151,137 +150,118 @@ private:
   std::vector<Rewrite> _rewrites;
 };
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-TokenBuffer<Lexer, Token>::Savepoint::Savepoint(TokenBuffer &buffer)
+template <BufferToken Token, TokenSource<Token> Lexer>
+TokenBuffer<Token, Lexer>::Savepoint::Savepoint(TokenBuffer &buffer)
     : _buffer(&buffer),
       _depth(buffer._savepoints++),
       _pos(buffer._pos),
       _loc(buffer._end_location),
       _rewrite_count(buffer._rewrites.size()) {}
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-TokenBuffer<Lexer, Token>::Savepoint::~Savepoint() {
+template <BufferToken Token, TokenSource<Token> Lexer>
+TokenBuffer<Token, Lexer>::Savepoint::~Savepoint() {
   if (_buffer) {
     assert(_buffer->_savepoints == _depth + 1 && "savepoints must end in last-in, first-out order");
     --_buffer->_savepoints;
   }
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-TokenBuffer<Lexer, Token>::Savepoint::Savepoint(Savepoint &&other) noexcept
-        : _buffer(std::exchange(other._buffer, nullptr)),
+template <BufferToken Token, TokenSource<Token> Lexer>
+TokenBuffer<Token, Lexer>::Savepoint::Savepoint(Savepoint &&other) noexcept
+    : _buffer(std::exchange(other._buffer, nullptr)),
       _depth(other._depth),
       _pos(other._pos),
       _loc(other._loc),
       _rewrite_count(other._rewrite_count) {}
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::Savepoint::rollback() noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::Savepoint::rollback() noexcept {
   _buffer->undo_rewrites(_rewrite_count);
   _buffer->_pos = _pos;
   _buffer->_end_location = _loc;
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::Savepoint::commit() noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::Savepoint::commit() noexcept {
   _pos = _buffer->_pos;
   _loc = _buffer->_end_location;
   _rewrite_count = _buffer->_rewrites.size();
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-typename TokenBuffer<Lexer, Token>::TokenIndex TokenBuffer<Lexer, Token>::Savepoint::token_index() const noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+typename TokenBuffer<Token, Lexer>::TokenIndex TokenBuffer<Token, Lexer>::Savepoint::token_index() const noexcept {
   return TokenIndex{_pos};
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-TokenBuffer<Lexer, Token>::TokenBuffer(Lexer &lexer) : _lexer(lexer) {}
+template <BufferToken Token, TokenSource<Token> Lexer>
+TokenBuffer<Token, Lexer>::TokenBuffer(Lexer &lexer) : _lexer(lexer) {}
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::release_stale_tokens() {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::release_stale_tokens() {
   if (_tokens_stale && _tokens.empty()) {
     _lexer.release_tokens();
     _tokens_stale = false;
   }
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-const Token &TokenBuffer<Lexer, Token>::peek() {
+template <BufferToken Token, TokenSource<Token> Lexer>
+const Token &TokenBuffer<Token, Lexer>::peek() {
   release_stale_tokens();
   if (_pos == _tokens.size()) _tokens.push_back(_lexer.next_token());
   return *_tokens[_pos];
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-const Token &TokenBuffer<Lexer, Token>::advance() {
+template <BufferToken Token, TokenSource<Token> Lexer>
+const Token &TokenBuffer<Token, Lexer>::advance() {
   const Token &tok = peek();
   ++_pos;
   _end_location = tok.location.span.upper();
   return tok;
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-support::Location TokenBuffer<Lexer, Token>::end_location() const noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+support::Location TokenBuffer<Token, Lexer>::end_location() const noexcept {
   return _end_location;
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-std::span<Token *const> TokenBuffer<Lexer, Token>::matched_after(TokenIndex index) const noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+std::span<Token *const> TokenBuffer<Token, Lexer>::matched_after(TokenIndex index) const noexcept {
   if (index.value >= _pos) return {};
   return std::span<Token *const>(_tokens).subspan(index.value, _pos - index.value);
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-std::span<Token *const> TokenBuffer<Lexer, Token>::matched() const noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+std::span<Token *const> TokenBuffer<Token, Lexer>::matched() const noexcept {
   return std::span<Token *const>(_tokens).first(_pos);
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-std::span<Token *const> TokenBuffer<Lexer, Token>::lookahead() const noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+std::span<Token *const> TokenBuffer<Token, Lexer>::lookahead() const noexcept {
   return std::span<Token *const>(_tokens).subspan(_pos);
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::push(Token *tok) {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::push(Token *tok) {
   _tokens.push_back(tok);
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-Token *TokenBuffer<Lexer, Token>::make_token(const Token &tok) {
+template <BufferToken Token, TokenSource<Token> Lexer>
+Token *TokenBuffer<Token, Lexer>::make_token(const Token &tok) {
   return _lexer.token_arena().template make<Token>(tok);
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::replace(std::size_t ahead, Token *tok) {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::replace(std::size_t ahead, Token *tok) {
   rewrite(ahead, std::span<Token *const>(&tok, 1));
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::split(std::size_t ahead, std::span<Token *const> tokens) {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::split(std::size_t ahead, std::span<Token *const> tokens) {
   rewrite(ahead, tokens);
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::rewrite(std::size_t ahead, std::span<Token *const> tokens) {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::rewrite(std::size_t ahead, std::span<Token *const> tokens) {
   const std::size_t position = _pos + ahead;
   assert(position < _tokens.size() && "only a buffered lookahead token may be rewritten");
   // Without a savepoint nothing can roll back, so the log stays empty.
@@ -290,9 +270,8 @@ void TokenBuffer<Lexer, Token>::rewrite(std::size_t ahead, std::span<Token *cons
   _tokens.insert(_tokens.erase(at), tokens.begin(), tokens.end());
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::undo_rewrites(std::size_t keep) {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::undo_rewrites(std::size_t keep) {
   while (_rewrites.size() > keep) {
     const Rewrite &entry = _rewrites.back();
     const auto first = _tokens.begin() + static_cast<std::ptrdiff_t>(entry.position);
@@ -301,15 +280,13 @@ void TokenBuffer<Lexer, Token>::undo_rewrites(std::size_t keep) {
   }
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-std::size_t TokenBuffer<Lexer, Token>::buffered_count() const noexcept {
+template <BufferToken Token, TokenSource<Token> Lexer>
+std::size_t TokenBuffer<Token, Lexer>::buffered_count() const noexcept {
   return _tokens.size();
 }
 
-template <typename Lexer, BufferToken Token>
-  requires TokenSource<Lexer, Token>
-void TokenBuffer<Lexer, Token>::release() {
+template <BufferToken Token, TokenSource<Token> Lexer>
+void TokenBuffer<Token, Lexer>::release() {
   assert(_savepoints == 0 && "release() would invalidate a savepoint");
   _rewrites.clear();
   if (_pos == 0) return;

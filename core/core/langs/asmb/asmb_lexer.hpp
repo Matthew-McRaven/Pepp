@@ -64,7 +64,7 @@ private:
   std::vector<std::shared_ptr<const expr::Parsed>> _expressions;
 };
 
-using AsmbCursor = TokenBuffer<AsmbLexer, AsmbToken>;
+using AsmbCursor = TokenBuffer<AsmbToken, AsmbLexer>;
 
 // Consume and return the next token if it has the given category.
 std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);

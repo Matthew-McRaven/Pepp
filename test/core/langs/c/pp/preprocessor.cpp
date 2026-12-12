@@ -565,7 +565,7 @@ TEST_CASE("C Preprocessor output feeds a TokenBuffer and streams into the writer
   CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("cursor.c", "#define SQ(x) ((x) * (x))\nint a = SQ(3);\n#include \"missing.h\"\n"));
-  lex::TokenBuffer<Preprocessor, Token> cursor(pp);
+  lex::TokenBuffer<Token, Preprocessor> cursor(pp);
   PreprocessedWriter writer(ctx, false);
   for (auto tok = cursor.advance(); !tok.is_eof(); tok = cursor.advance()) writer.add(tok);
   CHECK(writer.finish() == "int a = ((3) * (3));\n");

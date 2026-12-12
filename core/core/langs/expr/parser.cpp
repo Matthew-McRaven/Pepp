@@ -28,7 +28,7 @@ namespace lex = pepp::tc::lex;
 using pepp::tc::support::Location;
 using pepp::tc::support::LocationInterval;
 using TokenCategory = lex::TokenCategory;
-using Cursor = lex::TokenBuffer<ExpressionLexer, Token>;
+using Cursor = lex::TokenBuffer<Token, ExpressionLexer>;
 
 /*
  * Implemented as a Pratt parser rather than recursive descent because precedence climbing is so easy to implement.

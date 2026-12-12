@@ -53,7 +53,7 @@ struct StubLexer {
 
 TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   StubLexer lexer({10, 20, 30, 40});
-  TokenBuffer<StubLexer, TokenHeader> buffer(lexer);
+  TokenBuffer<TokenHeader, StubLexer> buffer(lexer);
 
   SECTION("keeps consumed tokens until release() drops them") {
     CHECK(buffer.advance().value == 10);
@@ -80,11 +80,11 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
 
   SECTION("rolls back inside nested savepoints") {
     {
-      TokenBuffer<StubLexer, TokenHeader>::Savepoint outer(buffer);
+      TokenBuffer<TokenHeader, StubLexer>::Savepoint outer(buffer);
       const auto outer_start = outer.token_index();
       CHECK(buffer.advance().value == 10);
       {
-        TokenBuffer<StubLexer, TokenHeader>::Savepoint inner(buffer);
+        TokenBuffer<TokenHeader, StubLexer>::Savepoint inner(buffer);
         CHECK(buffer.advance().value == 20);
         CHECK(buffer.advance().value == 30);
         inner.rollback();
@@ -102,9 +102,9 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
 
   SECTION("a checkpoint releases the consumed tokens when the outermost one ends") {
     {
-      TokenBuffer<StubLexer, TokenHeader>::Checkpoint outer(buffer);
+      TokenBuffer<TokenHeader, StubLexer>::Checkpoint outer(buffer);
       {
-        TokenBuffer<StubLexer, TokenHeader>::Checkpoint inner(buffer);
+        TokenBuffer<TokenHeader, StubLexer>::Checkpoint inner(buffer);
         CHECK(buffer.advance().value == 10);
       }
       CHECK(buffer.matched().size() == 1);
@@ -113,7 +113,7 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
   }
 
   SECTION("replays a pushed token after a rollback") {
-    TokenBuffer<StubLexer, TokenHeader>::Savepoint cp(buffer);
+    TokenBuffer<TokenHeader, StubLexer>::Savepoint cp(buffer);
     CHECK(buffer.advance().value == 10);
     CHECK(buffer.lookahead().empty());
     TokenHeader pushed;
@@ -133,7 +133,7 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
 TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   StubLexer lexer({10, 20, 30});
-  TokenBuffer<StubLexer, TokenHeader> buffer(lexer);
+  TokenBuffer<TokenHeader, StubLexer> buffer(lexer);
   const auto *original = &buffer.peek();
   const auto token = [&](u64 value) {
     TokenHeader tok;
@@ -143,7 +143,7 @@ TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
   };
 
   SECTION("replace and split show through advance()") {
-    TokenBuffer<StubLexer, TokenHeader>::Savepoint cp(buffer);
+    TokenBuffer<TokenHeader, StubLexer>::Savepoint cp(buffer);
     buffer.replace(0, token(11));
     CHECK(buffer.advance().value == 11);
     CHECK(buffer.peek().value == 20);
@@ -166,10 +166,10 @@ TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
   }
 
   SECTION("rollback restores the original tokens, innermost first") {
-    TokenBuffer<StubLexer, TokenHeader>::Savepoint outer(buffer);
+    TokenBuffer<TokenHeader, StubLexer>::Savepoint outer(buffer);
     buffer.replace(0, token(11));
     {
-      TokenBuffer<StubLexer, TokenHeader>::Savepoint inner(buffer);
+      TokenBuffer<TokenHeader, StubLexer>::Savepoint inner(buffer);
       TokenHeader *const halves[] = {token(12), token(13)};
       buffer.split(0, halves);
       CHECK(buffer.lookahead().size() == 2);
@@ -183,8 +183,8 @@ TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
   }
 
   SECTION("an outer rollback undoes rewrites that a moved, committed savepoint kept") {
-    TokenBuffer<StubLexer, TokenHeader>::Savepoint outer(buffer);
-    TokenBuffer<StubLexer, TokenHeader>::Savepoint inner(buffer);
+    TokenBuffer<TokenHeader, StubLexer>::Savepoint outer(buffer);
+    TokenBuffer<TokenHeader, StubLexer>::Savepoint inner(buffer);
     buffer.replace(0, token(11));
     inner.commit();
     auto moved = std::move(inner);
