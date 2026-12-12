@@ -54,9 +54,9 @@ using lex::TokenCategory;
 // The parameter list after a macro's name, empty for an object-like macro.
 struct MacroParams {
   bool function_like = false;
-  std::vector<std::string_view> names;
-  // Empty for a non-variadic macro.
-  std::string_view va_args_name;
+  std::vector<u32> param_ids;
+  // Unset for a non-variadic macro.
+  std::optional<u32> va_args_id;
 };
 
 // Returns an error if a macro's replacement list is malformed.
@@ -66,8 +66,9 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
     if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
     const Token &operand = token_at(macro.body, i + 1);
     const bool is_param = operand.category == TokenCategory::Ident &&
-                          (std::ranges::find(macro.params, operand.text) != macro.params.end() ||
-                           operand.text == macro.va_args_name || (macro.is_variadic() && operand.text == "__VA_OPT__"));
+                          (std::ranges::find(macro.params, operand.name()) != macro.params.end() ||
+                           operand.name() == macro.va_args_id ||
+                           (macro.is_variadic() && operand.is_name(ReservedIdent::VaOpt)));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
   }
   if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
@@ -92,18 +93,18 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
   if (match(cursor, Punct::RParen)) return params;
   for (;;) {
     if (match(cursor, Punct::Dot3)) {
-      params.va_args_name = "__VA_ARGS__";
+      params.va_args_id = id_of(ReservedIdent::VaArgs);
       break;
     }
     const Token *param = match(cursor, TokenCategory::Ident);
     if (!param) return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
-    if (std::ranges::find(params.names, param->text) != params.names.end())
+    if (std::ranges::find(params.param_ids, param->name()) != params.param_ids.end())
       return std::unexpected(PPError(param->location, PPUnaryError::DuplicateParameter, param->text));
     if (match(cursor, Punct::Dot3)) {
-      params.va_args_name = param->text;
+      params.va_args_id = param->name();
       break;
     }
-    params.names.emplace_back(param->text);
+    params.param_ids.push_back(param->name());
     if (match(cursor, Punct::Comma)) continue;
     if (cursor.peek().is_punct(Punct::RParen)) break;
     const auto err =
@@ -153,8 +154,8 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
 
   Macro macro;
   macro.function_like = params->function_like;
-  macro.params = ctx.long_arena().copy_array(std::span<const std::string_view>(params->names));
-  macro.va_args_name = params->va_args_name;
+  macro.params = ctx.long_arena().copy_array(std::span<const u32>(params->param_ids));
+  macro.va_args_id = params->va_args_id;
   macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
   if (auto ok = check_macro_body(macro); !ok) return ok;
   macros.add(**name, macro);

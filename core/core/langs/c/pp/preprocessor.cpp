@@ -203,7 +203,7 @@ Token *Preprocessor::next() {
       run_directive(tok);
       continue;
     }
-    if (tok->is_ident("_Pragma") && run_pragma_operator(tok)) continue;
+    if (tok->is_name(ReservedIdent::Pragma) && run_pragma_operator(tok)) continue;
     if (try_expand(tok)) continue;
     return tok;
   }
@@ -250,7 +250,7 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
   for (;;) {
     Token *t = pull().tok;
     if (t->is_eof()) break;
-    if (t->is_ident("defined")) out.push_back(*read_defined(t));
+    if (t->is_name(ReservedIdent::Defined)) out.push_back(*read_defined(t));
     else if (!try_expand(t)) out.push_back(*t);
   }
   pop_source();

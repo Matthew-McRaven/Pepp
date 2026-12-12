@@ -62,7 +62,8 @@ inline const Token *match(SpanCursor &cursor, lex::TokenCategory category) {
   return cursor.peek().category == category ? &cursor.advance() : nullptr;
 }
 inline const Token *match_ident(SpanCursor &cursor, std::string_view spelling) {
-  return cursor.peek().is_ident(spelling) ? &cursor.advance() : nullptr;
+  const Token &tok = cursor.peek();
+  return tok.category == lex::TokenCategory::Ident && tok.text == spelling ? &cursor.advance() : nullptr;
 }
 
 } // namespace pepp::tc::c

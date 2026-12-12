@@ -70,21 +70,21 @@ enum class Builtin : u8 {
 
 struct Macro {
   bool function_like = false;
-  // Empty for a non-variadic macro.
-  std::string_view va_args_name;
+  // Unset for a non-variadic macro.
+  std::optional<u32> va_args_id;
   // The parameter array and body are copied into the long arena. The body has no end-of-file token.
-  std::span<const std::string_view> params;
+  std::span<const u32> params;
   std::span<const Token> body;
   Builtin builtin = Builtin::None;
   // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
   // unexpanded.
   bool locked = false;
 
-  bool is_variadic() const noexcept { return !va_args_name.empty(); }
+  bool is_variadic() const noexcept { return va_args_id.has_value(); }
 };
 
 struct MacroArg {
-  std::string_view name;
+  u32 name_id;
   std::span<Token> tokens;
   // Unset until first use.
   std::optional<std::span<Token>> expanded;

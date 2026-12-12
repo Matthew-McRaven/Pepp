@@ -129,10 +129,10 @@ private:
 
 namespace {
 
-// Returns the argument with a name, or null if there is none.
-MacroArg *find_arg(std::vector<MacroArg> &args, std::string_view name) {
+// Returns the argument with an identifier ID, or null if there is none.
+MacroArg *find_arg(std::vector<MacroArg> &args, u32 name_id) {
   for (auto &arg : args)
-    if (arg.name == name) return &arg;
+    if (arg.name_id == name_id) return &arg;
   return nullptr;
 }
 
@@ -173,7 +173,7 @@ bool Substitution::va_is_empty(std::vector<MacroArg> &args) {
 // Expand a C23 __VA_OPT__(...) operand only when __VA_ARGS__ is non-empty.
 std::optional<std::size_t> Substitution::place_va_opt(const Replacement &r, std::size_t i, Placer &placer) {
   const Token *next = token_ptr(r.body, i + 1);
-  if (!r.macro.is_variadic() || !r.body[i].is_ident("__VA_OPT__") || !next || !next->is_punct(Punct::LParen))
+  if (!r.macro.is_variadic() || !r.body[i].is_name(ReservedIdent::VaOpt) || !next || !next->is_punct(Punct::LParen))
     return std::nullopt;
   const std::size_t first = i + 2;
   std::size_t end = first;
@@ -193,9 +193,9 @@ std::optional<std::size_t> Substitution::place_gnu_comma(const Replacement &r, s
   const Token *paste = token_ptr(r.body, i + 1);
   const Token *va_name = token_ptr(r.body, i + 2);
   if (!r.body[i].is_punct(Punct::Comma) || !paste || !paste->is_punct(Punct::Hash2) || !va_name ||
-      !va_name->is_ident(r.macro.va_args_name))
+      va_name->category != TokenCategory::Ident || va_name->name() != r.macro.va_args_id)
     return std::nullopt;
-  const auto *va = find_arg(r.args, r.macro.va_args_name);
+  const auto *va = find_arg(r.args, *r.macro.va_args_id);
   if (va && !va->tokens.empty()) {
     placer.place(r.body[i]);
     placer.place_expansion(va->tokens, *va_name);
@@ -208,10 +208,10 @@ Substitution::Operand Substitution::read_operand(const Replacement &r, std::size
   const Token &t = r.body[i];
   const Token *name = token_ptr(r.body, i + 1);
   if (t.is_punct(Punct::Hash) && name && name->category == TokenCategory::Ident) {
-    if (const auto *arg = find_arg(r.args, name->text)) return {{stringize(t, arg->tokens)}, i + 1};
+    if (const auto *arg = find_arg(r.args, name->name())) return {{stringize(t, arg->tokens)}, i + 1};
   }
   if (t.category == TokenCategory::Ident) {
-    if (const auto *arg = find_arg(r.args, t.text)) return {{arg->tokens.begin(), arg->tokens.end()}, i};
+    if (const auto *arg = find_arg(r.args, t.name())) return {{arg->tokens.begin(), arg->tokens.end()}, i};
   }
   return {{t}, i};
 }
@@ -234,7 +234,7 @@ std::optional<std::size_t> Substitution::place_paste_chain(const Replacement &r,
   const Token &t = r.body[i];
   const Token *next = token_ptr(r.body, i + 1);
   std::size_t operand_end = i;
-  if (t.is_punct(Punct::Hash) && next && next->category == TokenCategory::Ident && find_arg(r.args, next->text))
+  if (t.is_punct(Punct::Hash) && next && next->category == TokenCategory::Ident && find_arg(r.args, next->name()))
     operand_end = i + 1;
   const Token *after_operand = token_ptr(r.body, operand_end + 1);
   if (!after_operand || !after_operand->is_punct(Punct::Hash2)) return std::nullopt;
@@ -261,7 +261,7 @@ std::optional<std::size_t> Substitution::place_paste_chain(const Replacement &r,
 std::optional<std::size_t> Substitution::place_stringized(const Replacement &r, std::size_t i, Placer &placer) {
   const Token *name = token_ptr(r.body, i + 1);
   if (!r.body[i].is_punct(Punct::Hash) || !name || name->category != TokenCategory::Ident) return std::nullopt;
-  const auto *arg = find_arg(r.args, name->text);
+  const auto *arg = find_arg(r.args, name->name());
   if (!arg) return std::nullopt;
   placer.place(stringize(r.body[i], arg->tokens));
   return i + 2;
@@ -270,7 +270,7 @@ std::optional<std::size_t> Substitution::place_stringized(const Replacement &r, 
 // Substitute a parameter with its argument, macro-expanding the argument first.
 std::optional<std::size_t> Substitution::place_argument(const Replacement &r, std::size_t i, Placer &placer) {
   if (r.body[i].category != TokenCategory::Ident) return std::nullopt;
-  auto *arg = find_arg(r.args, r.body[i].text);
+  auto *arg = find_arg(r.args, r.body[i].name());
   if (!arg) return std::nullopt;
   placer.place_expansion(expand_arg(*arg), r.body[i]);
   return i + 1;

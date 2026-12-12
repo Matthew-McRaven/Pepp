@@ -207,8 +207,8 @@ struct Token : lex::TokenHeader {
   constexpr bool is_keyword(Keyword k) const noexcept {
     return is_category(CCategory::Keyword) && subcategory<Keyword>() == k;
   }
-  constexpr bool is_ident(std::string_view spelling) const noexcept {
-    return category == lex::TokenCategory::Ident && text == spelling;
+  constexpr bool is_name(ReservedIdent ident) const noexcept {
+    return category == lex::TokenCategory::Ident && name() == id_of(ident);
   }
   // Only a line-start # read from a file can begin a directive.
   constexpr bool starts_directive() const noexcept { return at_bol() && is_punct(Punct::Hash); }
