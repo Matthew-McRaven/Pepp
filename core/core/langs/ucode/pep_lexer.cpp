@@ -64,54 +64,59 @@ MicroToken MicroLexer::make_token(Kind kind, support::Location start, std::strin
   }
 }
 
+MicroToken MicroLexer::read_integer(support::Location start, std::string_view rest) noexcept {
+  // A bare 0x is a decimal zero followed by an identifier.
+  const bool is_hex = (rest.starts_with("0x") || rest.starts_with("0X")) && rest.size() > 2 &&
+                      bits::is_ascii_xdigit(rest[2]);
+  const auto radix = is_hex ? bits::Radix::Hexadecimal : bits::Radix::Decimal;
+  const std::size_t prefix = is_hex ? 2 : 0;
+  const auto len = prefix + bits::digits_length(rest.substr(prefix), radix);
+  const bool is_line_number = !is_hex && rest.substr(len).starts_with('.');
+  _cursor.advance(len + is_line_number);
+  const auto text = _cursor.select();
+  auto tok = make_token(is_line_number ? category_of(MicroCategory::LineNumber) : TokenCategory::Int, start, text);
+  const auto digits = is_line_number ? text.substr(0, len) : text.substr(prefix);
+  tok.value = bits::saturating_u64(digits, bits::base_of(radix));
+  if (!is_line_number) tok.set_subcategory(radix);
+  return tok;
+}
+
 MicroToken MicroLexer::next_token() {
   while (input_remains() && _cursor.peek() != '\n' && std::isspace(static_cast<unsigned char>(_cursor.peek())))
     _cursor.skip(1);
   const auto start = _cursor.location();
   const auto rest = _cursor.rest();
-  const auto token = [&](auto kind, std::size_t len, std::size_t drop_back = 0) {
-    _cursor.advance(len);
-    const auto text = _cursor.select();
-    return make_token(kind, start, text.substr(0, text.size() - drop_back));
-  };
-  // Scan an integer whose digits follow prefix characters (e.g., the 0x of hexadecimal).
-  const auto integer = [&](std::size_t prefix, bits::Radix radix) {
-    MicroToken ret = token(TokenCategory::Int, prefix + bits::digits_length(rest.substr(prefix), radix));
-    ret.value = bits::saturating_u64(ret.text.substr(prefix), bits::base_of(radix));
-    ret.set_subcategory(radix);
-    return ret;
-  };
-
   MicroToken ret;
-  std::size_t len = 0;
   if (rest.empty()) ret = make_token(TokenCategory::Eof, start, {});
   else if (rest[0] == '\n') {
     _cursor.advance(1);
     _cursor.newline();
     ret = make_token(TokenCategory::Newline, start, _cursor.select());
-  } else if (const auto punct = punct_of(rest[0])) ret = token(*punct, 1);
-  else if ((len = identifier_length(rest))) {
+  } else if (const auto punct = punct_of(rest[0])) {
+    _cursor.advance(1);
+    ret = make_token(*punct, start, _cursor.select());
+  } else if (const auto len = identifier_length(rest)) {
     // UnitPre: and UnitPost: look like symbol declarations.
-    if (len < rest.size() && rest[len] == ':') {
+    const bool has_colon = len < rest.size() && rest[len] == ':';
+    _cursor.advance(len + has_colon);
+    const auto text = _cursor.select();
+    if (has_colon) {
       const auto name = rest.substr(0, len);
       using ci_sv = std::basic_string_view<char, bts::ci_char_traits>;
       const ci_sv ci_name{name.data(), name.size()};
-      if (ci_name == ci_sv{"UnitPre"}) ret = token(MicroCategory::UnitPre, len + 1);
-      else if (ci_name == ci_sv{"UnitPost"}) ret = token(MicroCategory::UnitPost, len + 1);
-      else ret = token(MicroCategory::SymbolDeclaration, len + 1, 1);
-    } else ret = token(TokenCategory::Ident, len);
-  } else if (bits::is_ascii_digit(rest[0]) && (len = bits::digits_length(rest, bits::Radix::Decimal)) < rest.size() &&
-             rest[len] == '.') {
-    ret = token(MicroCategory::LineNumber, len + 1);
-    ret.value = bits::saturating_u64(ret.text.substr(0, len), 10);
-  } else if ((rest.starts_with("0x") || rest.starts_with("0X")) &&
-             bits::digits_length(rest.substr(2), bits::Radix::Hexadecimal) > 0)
-    ret = integer(2, bits::Radix::Hexadecimal);
-  else if (bits::is_ascii_digit(rest[0])) ret = integer(0, bits::Radix::Decimal);
+      if (ci_name == ci_sv{"UnitPre"}) ret = make_token(MicroCategory::UnitPre, start, text);
+      else if (ci_name == ci_sv{"UnitPost"}) ret = make_token(MicroCategory::UnitPost, start, text);
+      else ret = make_token(MicroCategory::SymbolDeclaration, start, text.substr(0, text.size() - 1));
+    } else ret = make_token(TokenCategory::Ident, start, text);
+  } else if (bits::is_ascii_digit(rest[0])) ret = read_integer(start, rest);
   else if (rest.starts_with("//")) {
     const auto newline = rest.find('\n');
-    ret = token(TokenCategory::Comment, newline == rest.npos ? rest.size() : newline);
-  } else ret = token(TokenCategory::Invalid, 1);
+    _cursor.advance(newline == rest.npos ? rest.size() : newline);
+    ret = make_token(TokenCategory::Comment, start, _cursor.select());
+  } else {
+    _cursor.advance(1);
+    ret = make_token(TokenCategory::Invalid, start, _cursor.select());
+  }
   _cursor.skip(0);
   return ret;
 }
