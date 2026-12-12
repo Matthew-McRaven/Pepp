@@ -56,14 +56,14 @@ public:
     while (Lexer::next_token()->category == TokenCategory::Comment) start = cursor();
     resume_at(start);
   }
-  // Look ahead at the next non-comment token without advancing the cursor (needed before expr::parse).
-  Token lookahead() {
+  // Rewind on a mismatch so the output section parser can read the address.
+  Token *read_assignment_operator() {
     const auto start = cursor();
-    Token ret = *next_token();
+    auto *tok = next_token();
+    if (tok->is_assignment()) return tok;
     resume_at(start);
-    return ret;
+    return nullptr;
   }
-  bool at_assignment() { return lookahead().is_assignment(); }
 };
 
 using Cursor = pepp::tc::lex::TokenBuffer<Uncommented, Token>;
@@ -300,15 +300,19 @@ pepp::tc::ldscript::Sections Parser::sections(const Token &keyword) {
 }
 
 std::optional<pepp::tc::ldscript::Assignment> Parser::assignment() {
-  // Roll back if the name is not followed by an assignment operator.
   Cursor::Checkpoint cp(_cursor);
   const auto symbol = name();
-  if (!symbol || !_lexer.at_assignment()) return cp.rollback(), std::nullopt;
-  const Token op = _cursor.advance();
+  if (!symbol) return std::nullopt;
+  assert(_cursor.lookahead().empty() && "assignment parsing requires empty lookahead after the symbol");
+  auto *op = _lexer.read_assignment_operator();
+  if (!op) return cp.rollback(), std::nullopt;
+  _cursor.push(op);
+  _cursor.advance();
   auto value = expression();
   if (!value) throw missing(NullaryError::Expression_Expected);
   expect_punct(Punct::Semi);
-  const auto compound = op.punct() == Punct::Eq ? std::nullopt : expr::binary_op(op.text.substr(0, op.text.size() - 1));
+  const auto compound =
+      op->punct() == Punct::Eq ? std::nullopt : expr::binary_op(op->text.substr(0, op->text.size() - 1));
   return Assignment{Assignment::Kind::Plain, std::string(symbol->text), compound, std::move(*value),
                     matched_since(*symbol)};
 }
@@ -328,8 +332,7 @@ pepp::tc::ldscript::Assignment Parser::provide(const Token &keyword) {
 std::optional<pepp::tc::ldscript::OutputSectionDescription> Parser::output_section() {
   const auto section_name = name();
   if (!section_name) return std::nullopt;
-  const auto maybe_address = expression();
-  OutputSectionDescription ret{.name = std::string(section_name->text), .address = maybe_address};
+  OutputSectionDescription ret{.name = std::string(section_name->text), .address = expression()};
   expect_punct(Punct::Colon);
   auto f = [&] {
     if (const auto provide_keyword = match_keyword(is_provide)) ret.commands.emplace_back(provide(*provide_keyword));
@@ -398,10 +401,6 @@ Token Parser::parenthesized_name() {
 
 std::optional<expr::Tree> Parser::expression() {
   const expr::NameLocationCounter dot = [] { return std::string("."); };
-  // Replay the placeholder from an earlier parse, since a rollback rewinds the buffer but not the lexer.
-  if (const auto ahead = _cursor.lookahead();
-      !ahead.empty() && ahead.front()->is_category(Category::ExpressionPlaceholder))
-    return _lexer.expression(_cursor.advance());
   assert(_cursor.lookahead().empty() && "the expression parser reads text past any lookahead");
   _lexer.skip_comments();
   const auto start = _lexer.first_character();
@@ -410,8 +409,9 @@ std::optional<expr::Tree> Parser::expression() {
     throw ParserError(UnaryError::Expression_Invalid, error->message(), error->location);
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return std::nullopt;
-  _cursor.push(_lexer.resume_after(parsed->after, start, std::move(parsed->tree)));
-  return _lexer.expression(_cursor.advance());
+  _cursor.push(_lexer.resume_after(parsed->after, start));
+  _cursor.advance();
+  return std::move(parsed->tree);
 }
 
 std::optional<Token> Parser::name() {

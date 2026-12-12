@@ -16,7 +16,6 @@
 #include "core/langs/ldscript/lexer.hpp"
 #include <catch.hpp>
 #include <string>
-#include <utility>
 #include <variant>
 #include <vector>
 #include "core/compile/lex/token_buffer.hpp"
@@ -52,24 +51,20 @@ TEST_CASE("ld script lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]"
   CHECK(!pepp::tc::ldscript::is_unquoted_identifier("a b"));
 }
 
-TEST_CASE("ld script lexer keeps the expression of a placeholder",
+TEST_CASE("ld script lexer preserves the source span of an expression",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   ldscript::Lexer lexer{support::SeekableData("1+2;")};
   lex::TokenBuffer<ldscript::Lexer, ldscript::Token> buffer(lexer);
-  lex::TokenBuffer<ldscript::Lexer, ldscript::Token>::Savepoint start(buffer);
 
+  const auto first = lexer.first_character();
   auto result = expr::parse(lexer.cursor());
   auto *parsed = std::get_if<expr::Parsed>(&result);
   REQUIRE(parsed);
-  const auto first = parsed->locations[parsed->tree.root()].lower();
-  buffer.push(lexer.resume_after(parsed->after, first, std::move(parsed->tree)));
+  buffer.push(lexer.resume_after(parsed->after, first));
   const auto &placeholder = buffer.advance();
   CHECK(token_repr(placeholder) == "ExpressionPlaceholder(1+2)");
-  CHECK(!lexer.expression(placeholder).empty());
-  CHECK(buffer.end_location() == placeholder.location.span.upper());
-
-  start.rollback();
-  CHECK(&buffer.advance() == &placeholder);
+  CHECK(placeholder.location.span.lower() == first);
+  CHECK(buffer.end_location() == parsed->after.location());
   CHECK(token_repr(buffer.advance()) == "Literal(;)");
 }

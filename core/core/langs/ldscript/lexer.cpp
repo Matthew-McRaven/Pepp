@@ -137,20 +137,12 @@ Token Lexer::make_punct(Punct kind, support::Location start, std::string_view te
 
 Token *Lexer::next_token() { return _arena.make<Token>(read_token()); }
 
-Token *Lexer::resume_after(support::SeekableData after, support::Location start, expr::Tree tree) {
+Token *Lexer::resume_after(support::SeekableData after, support::Location start) {
   resume_at(std::move(after));
-  auto tok = make_token(lex::category_of(Category::ExpressionPlaceholder), start, view(since(start)));
-  tok.value = _expressions.size();
-  _expressions.push_back(std::move(tree));
-  return _arena.make<Token>(tok);
+  return _arena.make<Token>(make_token(lex::category_of(Category::ExpressionPlaceholder), start, view(since(start))));
 }
 
-const expr::Tree &Lexer::expression(const Token &placeholder) const { return _expressions[placeholder.value]; }
-
-void Lexer::release_tokens() noexcept {
-  _arena.reset();
-  _expressions.clear();
-}
+void Lexer::release_tokens() noexcept { _arena.reset(); }
 
 Token Lexer::read_token() {
   using lex::TokenCategory;
