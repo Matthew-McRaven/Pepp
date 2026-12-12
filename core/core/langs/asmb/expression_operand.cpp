@@ -105,7 +105,7 @@ pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexe
 
   // Rolling back the cursor replays this token, since the lexer cannot rewind.
   const auto start = parsed->locations[parsed->tree.root()].lower();
-  cursor.push(*lexer.resume_after(parsed->after, start));
+  cursor.push(lexer.resume_after(parsed->after, start));
   cursor.advance();
   return std::make_shared<expr::Parsed>(std::move(*parsed));
 }

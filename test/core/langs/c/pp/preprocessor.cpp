@@ -78,6 +78,14 @@ std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = Dat
   return token_texts(list);
 }
 
+// Adapts Preprocessor, which returns tokens by value, to the pointer form TokenSource needs.
+struct PreprocessorSource {
+  Preprocessor &pp;
+  CompileContext &ctx;
+  Token *next_token() { return ctx.short_arena().make<Token>(pp.next_token()); }
+  void release_tokens() {}
+};
+
 } // namespace
 
 TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
@@ -539,7 +547,8 @@ TEST_CASE("C Preprocessor output feeds a TokenCursor and streams into the writer
   CompileContext ctx(DataLayout::rv32());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("cursor.c", "#define SQ(x) ((x) * (x))\nint a = SQ(3);\n#include \"missing.h\"\n"));
-  lex::TokenCursor<Preprocessor, Token> cursor(pp);
+  PreprocessorSource source{pp, ctx};
+  lex::TokenCursor<PreprocessorSource, Token> cursor(source);
   PreprocessedWriter writer(ctx, false);
   for (auto tok = cursor.advance(); !tok.is_eof(); tok = cursor.advance()) writer.add(tok);
   CHECK(writer.finish() == "int a = ((3) * (3));\n");

@@ -17,6 +17,7 @@
 
 #include "core/compile/lex/token_cursor.hpp"
 #include <catch/catch.hpp>
+#include <deque>
 #include <vector>
 
 namespace {
@@ -24,33 +25,30 @@ using pepp::tc::lex::TokenCategory;
 using pepp::tc::lex::TokenCursor;
 using pepp::tc::lex::TokenHeader;
 
+// A source of the given integers, followed by Eof. Tokens stay in place for the life of the source.
 struct StubLexer {
   std::vector<u64> values;
   std::size_t index = 0;
+  std::deque<TokenHeader> storage;
 
-  TokenHeader next_token() {
-    TokenHeader tok;
+  explicit StubLexer(std::vector<u64> ints) : values(std::move(ints)) {}
+
+  TokenHeader *next_token() {
+    TokenHeader &tok = storage.emplace_back();
     if (index >= values.size()) {
       tok.category = TokenCategory::Eof;
-      return tok;
+      return &tok;
     }
     tok.category = TokenCategory::Int;
     tok.value = values[index++];
-    return tok;
+    return &tok;
   }
-};
-
-// A lexer that returns pointers to tokens it owns.
-struct PointerLexer {
-  std::vector<TokenHeader> storage;
-  std::size_t index = 0;
-
-  TokenHeader *next_token() { return &storage[index++]; }
+  void release_tokens() {}
 };
 } // namespace
 
 TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  StubLexer lexer{{10, 20, 30, 40}};
+  StubLexer lexer({10, 20, 30, 40});
   TokenCursor<StubLexer, TokenHeader> cursor(lexer);
 
   SECTION("reclaims tokens when no checkpoint is active") {
@@ -60,11 +58,11 @@ TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.com
     CHECK(cursor.buffered_count() == 0);
   }
 
-  SECTION("a lexer returning pointers keeps its tokens in place") {
-    PointerLexer pointers{std::vector<TokenHeader>(2)};
-    TokenCursor<PointerLexer, TokenHeader> pointer_cursor(pointers);
-    CHECK(&pointer_cursor.peek() == &pointers.storage[0]);
-    CHECK(&pointer_cursor.advance() == &pointers.storage[0]);
+  SECTION("buffers the pointer the source returns") {
+    const auto *token = &cursor.peek();
+    REQUIRE_FALSE(lexer.storage.empty());
+    CHECK(token == &lexer.storage.front());
+    CHECK(&cursor.advance() == token);
   }
 
   SECTION("rolls back inside a checkpoint and reclaims when the last checkpoint exits") {
@@ -94,7 +92,7 @@ TEST_CASE("TokenCursor checkpoint and reclamation", "[scope:core][scope:core.com
     CHECK(cursor.lookahead().empty());
     TokenHeader pushed;
     pushed.category = TokenCategory::Ident;
-    cursor.push(pushed);
+    cursor.push(&pushed);
     CHECK(cursor.lookahead().size() == 1);
     CHECK(cursor.advance().category == TokenCategory::Ident);
     CHECK(cursor.matched().size() == 2);
