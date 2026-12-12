@@ -57,6 +57,7 @@
 #include "core/langs/c/pp/line_map.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
@@ -105,7 +106,7 @@ private:
     // The Eof token a barrier reports, allocated on first use.
     Token *eof = nullptr;
     // The macro locked until the list holding its expansion ends.
-    std::shared_ptr<Macro> macro;
+    Macro *macro = nullptr;
     // Set if the list reports its Eof instead of popping, so that an argument expands apart from its context.
     bool barrier = false;
     // Set if the tokens leave the preprocessor as they are, neither expanded nor starting a directive.
@@ -136,7 +137,7 @@ private:
   // Push the lexer of a file, or a list of tokens.
   void push_file(support::SourceFileID file, const LineMap &saved_line_map,
                  std::optional<std::size_t> saved_search_index);
-  void push_list(std::span<Token> list, std::shared_ptr<Macro> macro = nullptr, bool barrier = false);
+  void push_list(std::span<Token> list, Macro *macro = nullptr, bool barrier = false);
   // Push a list of tokens that leave the preprocessor as they are.
   void push_verbatim(std::span<Token> list);
   void pop_source();
@@ -172,7 +173,7 @@ private:
   // Read the tokens of an unterminated invocation again as plain text.
   void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
   std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<Token> tokens);
-  void push_expansion(const std::shared_ptr<Macro> &macro, std::vector<Token> body, Token *call);
+  void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive spelled by the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
   // Returns the string of a _Pragma operand, collecting its tokens, or nullptr if the operand is malformed.
@@ -185,19 +186,19 @@ private:
   // Run a directive after its #, then skip the untaken groups that follow.
   void run_directive(Token *hash_tok);
   // Run a directive from the tokens after its #. The first token spells the directive, and an empty line is a null
-  // directive.
+  // directive. Each run_ function after this one consumes the tokens after the directive's name.
   void run_directive_line(Token *hash_tok, std::span<Token> line);
-  void run_include(Token *hash_tok, std::span<Token> operands, bool is_next);
-  void run_undef(Token *hash_tok, std::span<Token> operands);
-  void run_if(std::span<Token> operands);
-  void run_ifdef(Token *hash_tok, std::span<Token> operands, bool negated);
-  void run_elif(Token *hash_tok, std::span<Token> operands, Directive kind);
+  void run_include(Token *hash_tok, SpanCursor &cursor, bool is_next);
+  void run_undef(Token *hash_tok, SpanCursor &cursor);
+  void run_if(SpanCursor &cursor);
+  void run_ifdef(Token *hash_tok, SpanCursor &cursor, bool negated);
+  void run_elif(Token *hash_tok, SpanCursor &cursor, Directive kind);
   void run_else(Token *hash_tok);
   void run_endif(Token *hash_tok);
-  void run_diagnostic(Token *hash_tok, std::span<Token> operands, Severity severity);
-  void run_pragma(Token *hash_tok, std::span<Token> line);
+  void run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity severity);
+  void run_pragma(Token *hash_tok, SpanCursor &cursor);
   // Apply a #line directive, expanding its operand tokens first.
-  void run_line(Token *hash_tok, std::span<Token> operands);
+  void run_line(Token *hash_tok, SpanCursor &cursor);
   // Skip the lines of untaken conditional groups, running the directive that ends each.
   void skip_untaken_groups();
   bool eval_const_expr(std::span<Token> tokens);
@@ -207,16 +208,18 @@ private:
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(Builtin builtin, Token *tok);
   // Returns a token holding 1 if the header that a collected __has_include call asks for exists, otherwise 0.
-  Token *has_include(std::span<const Token> call, bool is_next);
+  Token *has_include(std::span<Token> call, bool is_next);
 
   struct HeaderName {
-    // Empty if the tokens do not form a header name.
-    std::optional<std::string> path;
+    std::string path;
     bool is_angled = false;
-    // The number of tokens read.
-    std::size_t length = 0;
   };
-  HeaderName read_include_header(std::span<const Token> tokens);
+  // Read a quoted or angled header name, or return nothing if the next tokens are not one.
+  std::optional<HeaderName> read_header_name(SpanCursor &cursor);
+  // Expand the tokens, then read a header name from the expansion.
+  std::optional<HeaderName> read_expanded_header(std::span<Token> tokens);
+  // Read a header name that is spelled directly or produced by macro expansion, and consume the rest of the line.
+  std::optional<HeaderName> read_include_header(SpanCursor &cursor);
   // A header found by resolve_header.
   struct ResolvedHeader {
     std::string path;

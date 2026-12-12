@@ -62,8 +62,11 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
   case Builtin::Date: return make_synthetic_string(_ctx.short_arena(), tok, "Jan  1 1970");
   case Builtin::Time: return make_synthetic_string(_ctx.short_arena(), tok, "00:00:00");
-  case Builtin::HasInclude: return has_include(collect_operand(tok), false);
-  case Builtin::HasIncludeNext: return has_include(collect_operand(tok), true);
+  case Builtin::HasInclude:
+  case Builtin::HasIncludeNext: {
+    auto call = collect_operand(tok);
+    return has_include(call, builtin == Builtin::HasIncludeNext);
+  }
   case Builtin::HasFeature: {
     collect_operand(tok);
     // No attribute or built-in function is supported yet, so __has_attribute, __has_c_attribute, and __has_builtin
@@ -75,32 +78,40 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   std::unreachable();
 }
 
-Token *Preprocessor::has_include(std::span<const Token> call, bool is_next) {
-  const Token &tok = call[0];
-  if (!token_at(call, 1).is_punct(Punct::LParen)) {
+namespace {
+
+// Returns the count of tokens before the parenthesis closing an operand.
+std::size_t operand_length(std::span<const Token> tokens) {
+  std::size_t length = 0;
+  for (int depth = 0; length < tokens.size() && (depth > 0 || !tokens[length].is_punct(Punct::RParen)); ++length) {
+    if (tokens[length].is_punct(Punct::LParen)) ++depth;
+    else if (tokens[length].is_punct(Punct::RParen)) --depth;
+  }
+  return length;
+}
+
+} // namespace
+
+Token *Preprocessor::has_include(std::span<Token> call, bool is_next) {
+  SpanCursor cursor(call, call[0].location);
+  const Token &tok = cursor.advance();
+  if (!match(cursor, Punct::LParen)) {
     report_error(_ctx, {tok.location, PPUnaryError::ExpectedLParenAfter, tok.text});
     return make_synthetic_int(_ctx.short_arena(), &tok, 0);
   }
-  std::size_t i = 2;
-  HeaderName header;
-  const Token &first = token_at(call, i);
-  if (first.category == TokenCategory::String || first.is_punct(Punct::LAngle) ||
-      (first.category == TokenCategory::Invalid && first.text.starts_with('"'))) {
-    header = read_include_header(call.subspan(std::min(i, call.size())));
-    i += header.length;
-  } else {
+  const SpanCursor operand = cursor;
+  auto header = read_header_name(cursor);
+  if (!header) {
     // Expand a computed operand up to its closing parenthesis.
-    const std::size_t start = i;
-    for (int depth = 0; i < call.size() && (depth > 0 || !call[i].is_punct(Punct::RParen)); ++i) {
-      if (call[i].is_punct(Punct::LParen)) ++depth;
-      else if (call[i].is_punct(Punct::RParen)) --depth;
-    }
-    header = read_include_header(expand_tokens(_ctx.short_arena().copy_array(call.subspan(start, i - start))));
+    cursor = operand;
+    const std::size_t length = operand_length(cursor.rest());
+    header = read_expanded_header(cursor.rest().first(length));
+    cursor.skip(length);
   }
-  if (!token_at(call, i).is_punct(Punct::RParen))
+  if (!match(cursor, Punct::RParen))
     report_error(_ctx, {tok.location, PPUnaryError::ExpectedRParenAfterOperand, tok.text});
   const Token *site = tok.origin ? tok.origin : &tok;
-  const bool found = header.path && resolve_header(*header.path, header.is_angled, site->location.file, is_next);
+  const bool found = header && resolve_header(header->path, header->is_angled, site->location.file, is_next);
   return make_synthetic_int(_ctx.short_arena(), &tok, found ? 1 : 0);
 }
 

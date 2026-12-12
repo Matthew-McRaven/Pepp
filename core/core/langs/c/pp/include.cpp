@@ -63,30 +63,39 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
   return id;
 }
 
-Preprocessor::HeaderName Preprocessor::read_include_header(std::span<const Token> tokens) {
-  if (tokens.empty() || tokens[0].at_bol()) return {};
-  const Token &tok = tokens[0];
+std::optional<Preprocessor::HeaderName> Preprocessor::read_header_name(SpanCursor &cursor) {
+  const Token &tok = cursor.peek();
   // A quoted header name is not a string literal, so a backslash in it does not start an escape sequence. The lexer
   // marks the token invalid if a backslash looks like a malformed escape (e.g., "dir\x.h").
   const bool quoted = (tok.category == TokenCategory::String && tok.encoding() == LiteralEncoding::None) ||
                       tok.category == TokenCategory::Invalid;
-  if (quoted && tok.text.size() >= 2 && tok.text.starts_with('"') && tok.text.ends_with('"'))
-    return {std::string(tok.text.substr(1, tok.text.size() - 2)), false, 1};
-  if (tok.is_punct(Punct::LAngle)) {
-    std::string path;
-    std::size_t i = 1;
-    for (; i < tokens.size() && !tokens[i].at_bol() && !tokens[i].is_punct(Punct::RAngle); ++i) {
-      if (!path.empty() && tokens[i].has_space()) path.push_back(' ');
-      path.append(tokens[i].text);
-    }
-    if (i >= tokens.size() || !tokens[i].is_punct(Punct::RAngle)) return {.length = i};
-    return {std::move(path), true, i + 1};
+  if (quoted && tok.text.size() >= 2 && tok.text.starts_with('"') && tok.text.ends_with('"')) {
+    cursor.advance();
+    return HeaderName{std::string(tok.text.substr(1, tok.text.size() - 2)), false};
   }
+  if (!match(cursor, Punct::LAngle)) return std::nullopt;
+  std::string path;
+  while (!cursor.at_end() && !cursor.peek().is_punct(Punct::RAngle)) {
+    const Token &part = cursor.advance();
+    if (!path.empty() && part.has_space()) path.push_back(' ');
+    path.append(part.text);
+  }
+  if (!match(cursor, Punct::RAngle)) return std::nullopt;
+  return HeaderName{std::move(path), true};
+}
+
+std::optional<Preprocessor::HeaderName> Preprocessor::read_expanded_header(std::span<Token> tokens) {
+  SpanCursor expanded(expand_tokens(_ctx.short_arena().copy_array(std::span<const Token>(tokens))), {});
+  return read_header_name(expanded);
+}
+
+std::optional<Preprocessor::HeaderName> Preprocessor::read_include_header(SpanCursor &cursor) {
+  SpanCursor start = cursor;
+  if (auto header = read_header_name(cursor)) return header;
   // Computed #include: macro-expand the line and retry.
-  const auto line_end = std::ranges::find_if(tokens, [](const Token &t) { return t.at_bol(); });
-  const std::size_t length = static_cast<std::size_t>(line_end - tokens.begin());
-  HeaderName header = read_include_header(expand_tokens(_ctx.short_arena().copy_array(tokens.first(length))));
-  header.length = length;
+  cursor = start;
+  auto header = read_expanded_header(cursor.rest());
+  cursor.skip(cursor.rest().size());
   return header;
 }
 

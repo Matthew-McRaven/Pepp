@@ -74,7 +74,7 @@ std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
 
 bool Preprocessor::try_expand(Token *tok) {
   if (tok->category != TokenCategory::Ident || tok->dont_expand()) return false;
-  const std::shared_ptr<Macro> macro = _macros.find(tok->text);
+  Macro *macro = _macros.find(tok->text);
   if (!macro) return false;
   if (macro->locked) {
     tok->set_dont_expand();
@@ -195,7 +195,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, s
 }
 
 // Pushes an expansion ahead of the token after the call. An empty expansion copies the call's spacing onto that token.
-void Preprocessor::push_expansion(const std::shared_ptr<Macro> &macro, std::vector<Token> body, Token *call) {
+void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *call) {
   if (body.empty()) {
     Token *stop = peek();
     if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);

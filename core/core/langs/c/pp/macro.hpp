@@ -40,16 +40,18 @@
 
 #pragma once
 
-#include <memory>
+#include <expected>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <vector>
+#include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/pp/error.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
 
@@ -70,9 +72,9 @@ enum class Builtin : u8 {
 struct Macro {
   bool is_objlike = true;
   // Empty for a non-variadic macro.
-  std::string va_args_name;
-  std::vector<std::string> params;
-  // Allocated in the long arena. Has no end-of-file token.
+  std::string_view va_args_name;
+  // The parameter array and body are copied into the long arena. The body has no end-of-file token.
+  std::span<const std::string_view> params;
   std::span<const Token> body;
   Builtin builtin = Builtin::None;
   // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
@@ -83,29 +85,31 @@ struct Macro {
 };
 
 struct MacroArg {
-  std::string name;
+  std::string_view name;
   std::span<Token> tokens;
   // Unset until first use.
   std::optional<std::span<Token>> expanded;
   bool is_va_args = false;
 };
 
-// The defined macros.
+// The defined macros, stored in an arena that must outlive the table. Removed or replaced macros stay there until the
+// arena resets.
 class MacroTable {
 public:
+  explicit MacroTable(bts::ObjectArena &arena) : _arena(arena) {}
   // Returns null if the name is not a macro.
-  std::shared_ptr<Macro> find(std::string_view name) const;
+  Macro *find(std::string_view name);
   bool contains(std::string_view name) const noexcept { return _macros.contains(name); }
   // Add a macro, replacing any existing macro with the same name.
-  void add(std::string name, Macro macro);
+  void add(std::string name, const Macro &macro);
   void remove(std::string_view name);
 
 private:
-  std::unordered_map<std::string, std::shared_ptr<Macro>, bts::cs_hash, bts::cs_eq> _macros;
+  bts::ObjectArena &_arena;
+  std::unordered_map<std::string, Macro *, bts::cs_hash, bts::cs_eq> _macros;
 };
 
-// Parse the tokens after #define and add the macro. Report a line that ends early at the given location.
-void read_macro_definition(CompileContext &ctx, MacroTable &macros, std::span<const Token> line,
-                           support::SourceLocation end);
+// Parse the tokens after #define and add the macro, or return why the definition is malformed.
+std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor);
 
 } // namespace pepp::tc::c

@@ -99,148 +99,183 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
   return tok;
 }
 
-std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args) {
-  auto find_arg = [&](std::string_view name) -> MacroArg * {
-    for (auto &a : args)
-      if (a.name == name) return &a;
-    return nullptr;
-  };
-  // Test variadic arguments after expansion, so an argument that expands to nothing counts as empty.
-  auto va_is_empty = [&]() -> bool {
-    for (auto &a : args) {
-      if (!a.is_va_args) continue;
-      return expand_arg(a).empty();
-    }
-    return true;
-  };
-  // Returns the token at an index, or null past the end of the body.
-  auto body_at = [&](std::size_t i) -> const Token * { return i < body.size() ? &body[i] : nullptr; };
-  // Returns the unexpanded tokens of a paste operand, which is a parameter, a #parameter, or one token. Advances the
-  // index to the operand's last token.
-  auto read_operand = [&](std::size_t &i) -> std::vector<Token> {
-    const Token *t = &body[i];
-    const Token *name = body_at(i + 1);
-    if (t->is_punct(Punct::Hash) && name && name->category == TokenCategory::Ident) {
-      if (const auto *arg = find_arg(name->text)) {
-        ++i;
-        return {stringize(*t, arg->tokens)};
-      }
-    }
-    if (t->category == TokenCategory::Ident) {
-      if (const auto *arg = find_arg(t->text)) return {arg->tokens.begin(), arg->tokens.end()};
-    }
-    return {*t};
-  };
-
-  std::vector<Token> out;
-  // An empty parameter or __VA_OPT__ passes its leading space to the next placed token.
-  bool pending_space = false;
-  auto place = [&](Token tok) {
-    if (pending_space) tok.set_flag(lex::TokenFlag::HasSpace);
-    pending_space = false;
-    out.push_back(tok);
-  };
-  // Place the expansion of a parameter or __VA_OPT__, giving its leading space to the first token placed.
-  auto place_expansion = [&](std::span<const Token> expanded, const Token *origin) {
-    if (expanded.empty()) pending_space |= origin->has_space();
-    for (std::size_t e = 0; e < expanded.size(); ++e) {
-      Token c = expanded[e];
-      if (e == 0) c.set_flag(lex::TokenFlag::HasSpace, origin->has_space());
-      place(c);
-    }
-  };
-  for (std::size_t i = 0; i < body.size();) {
-    const Token *t = &body[i];
-    const Token *next = body_at(i + 1);
-    // Expand a C23 __VA_OPT__(...) operand only when __VA_ARGS__ is non-empty.
-    if (macro.is_variadic() && t->is_ident("__VA_OPT__") && next && next->is_punct(Punct::LParen)) {
-      const std::size_t first = i + 2;
-      std::size_t end = first;
-      int depth = 1;
-      for (; end < body.size(); ++end) {
-        if (body[end].is_punct(Punct::LParen)) ++depth;
-        else if (body[end].is_punct(Punct::RParen) && --depth == 0) break;
-      }
-      std::vector<Token> operand;
-      if (!va_is_empty()) operand = run(macro, body.subspan(first, end - first), args);
-      place_expansion(operand, t);
-      i = end < body.size() ? end + 1 : end;
-      continue;
-    }
-
-    // For , ## __VA_ARGS__ with empty variadic arguments, GNU drops the comma.
-    const Token *after_paste = body_at(i + 2);
-    if (t->is_punct(Punct::Comma) && next && next->is_punct(Punct::Hash2) && after_paste &&
-        after_paste->is_ident(macro.va_args_name)) {
-      const auto *va = find_arg(macro.va_args_name);
-      if (va && !va->tokens.empty()) {
-        place(*t);
-        place_expansion(va->tokens, after_paste);
-      }
-      i += 3;
-      continue;
-    }
-
-    // Paste lhs ## rhs, including chains (e.g., a ## b ## c) and empty operands.
-    std::size_t operand_end = i;
-    if (t->is_punct(Punct::Hash) && next && next->category == TokenCategory::Ident && find_arg(next->text))
-      operand_end = i + 1;
-    if (const Token *after_operand = body_at(operand_end + 1); after_operand && after_operand->is_punct(Punct::Hash2)) {
-      // Like a parameter, an operand's first token takes the space before the operand, and an empty operand passes
-      // that space on.
-      auto take_space = [&](std::vector<Token> &operand, const Token *origin) {
-        if (operand.empty()) pending_space |= origin->has_space();
-        else operand.front().set_flag(lex::TokenFlag::HasSpace, origin->has_space());
-      };
-      std::vector<Token> acc = read_operand(i);
-      take_space(acc, t);
-
-      while (body_at(i + 1) && body_at(i + 1)->is_punct(Punct::Hash2)) {
-        const Token *rhs_tok = body_at(i + 2);
-        if (!rhs_tok) {
-          ++i;
-          break;
-        }
-        i += 2;
-        std::vector<Token> rhs = read_operand(i);
-
-        if (acc.empty()) {
-          take_space(rhs, rhs_tok);
-          acc = std::move(rhs);
-        } else if (!rhs.empty()) {
-          acc.back() = paste_tokens(acc.back(), rhs.front());
-          acc.insert(acc.end(), rhs.begin() + 1, rhs.end());
-        }
-      }
-
-      for (const Token &a : acc) place(a);
-      ++i;
-      continue;
-    }
-
-    // Stringize a #parameter.
-    if (t->is_punct(Punct::Hash) && next && next->category == TokenCategory::Ident) {
-      if (const auto *arg = find_arg(next->text)) {
-        place(stringize(*t, arg->tokens));
-        i += 2;
-        continue;
-      }
-    }
-
-    // Substitute a parameter with its argument, macro-expanding the argument first.
-    if (t->category == TokenCategory::Ident) {
-      if (auto *arg = find_arg(t->text)) {
-        place_expansion(expand_arg(*arg), t);
-        ++i;
-        continue;
-      }
-    }
-
-    place(*t);
-    ++i;
+// The tokens placed by a substitution, and the space owed to the next one.
+class Substitution::Placer {
+public:
+  void place(Token tok) {
+    if (_pending_space) tok.set_flag(lex::TokenFlag::HasSpace);
+    _pending_space = false;
+    _out.push_back(tok);
   }
+  // Place the expansion of a parameter or __VA_OPT__, giving its leading space to the first token placed.
+  void place_expansion(std::span<const Token> expanded, const Token &origin) {
+    if (expanded.empty()) _pending_space |= origin.has_space();
+    for (std::size_t i = 0; i < expanded.size(); ++i) {
+      Token tok = expanded[i];
+      if (i == 0) tok.set_flag(lex::TokenFlag::HasSpace, origin.has_space());
+      place(tok);
+    }
+  }
+  // Give the first token the space before the operand, as for a parameter. An empty operand passes that space on.
+  void take_space(std::vector<Token> &operand, const Token &origin) {
+    if (operand.empty()) _pending_space |= origin.has_space();
+    else operand.front().set_flag(lex::TokenFlag::HasSpace, origin.has_space());
+  }
+  std::vector<Token> finish() { return std::move(_out); }
 
-  return out;
+private:
+  std::vector<Token> _out;
+  // An empty parameter or __VA_OPT__ passes its leading space to the next placed token.
+  bool _pending_space = false;
+};
+
+namespace {
+
+// Returns the argument with a name, or null if there is none.
+MacroArg *find_arg(std::vector<MacroArg> &args, std::string_view name) {
+  for (auto &arg : args)
+    if (arg.name == name) return &arg;
+  return nullptr;
+}
+
+// Returns the token at an index, or null past the end.
+const Token *token_ptr(std::span<const Token> tokens, std::size_t i) {
+  return i < tokens.size() ? &tokens[i] : nullptr;
+}
+
+} // namespace
+
+std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args) {
+  return substitute({macro, body, args});
+}
+
+std::vector<Token> Substitution::substitute(const Replacement &r) {
+  Placer placer;
+  for (std::size_t i = 0; i < r.body.size();) i = place_at(r, i, placer);
+  return placer.finish();
+}
+
+std::size_t Substitution::place_at(const Replacement &r, std::size_t i, Placer &placer) {
+  if (const auto resume = place_va_opt(r, i, placer)) return *resume;
+  if (const auto resume = place_gnu_comma(r, i, placer)) return *resume;
+  if (const auto resume = place_paste_chain(r, i, placer)) return *resume;
+  if (const auto resume = place_stringized(r, i, placer)) return *resume;
+  if (const auto resume = place_argument(r, i, placer)) return *resume;
+  placer.place(r.body[i]);
+  return i + 1;
+}
+
+// Returns true if the variadic arguments are empty. Expands them first, so an argument that expands to nothing counts.
+bool Substitution::va_is_empty(std::vector<MacroArg> &args) {
+  for (auto &arg : args)
+    if (arg.is_va_args) return expand_arg(arg).empty();
+  return true;
+}
+
+// Expand a C23 __VA_OPT__(...) operand only when __VA_ARGS__ is non-empty.
+std::optional<std::size_t> Substitution::place_va_opt(const Replacement &r, std::size_t i, Placer &placer) {
+  const Token *next = token_ptr(r.body, i + 1);
+  if (!r.macro.is_variadic() || !r.body[i].is_ident("__VA_OPT__") || !next || !next->is_punct(Punct::LParen))
+    return std::nullopt;
+  const std::size_t first = i + 2;
+  std::size_t end = first;
+  int depth = 1;
+  for (; end < r.body.size(); ++end) {
+    if (r.body[end].is_punct(Punct::LParen)) ++depth;
+    else if (r.body[end].is_punct(Punct::RParen) && --depth == 0) break;
+  }
+  std::vector<Token> operand;
+  if (!va_is_empty(r.args)) operand = substitute({r.macro, r.body.subspan(first, end - first), r.args});
+  placer.place_expansion(operand, r.body[i]);
+  return end < r.body.size() ? end + 1 : end;
+}
+
+// For , ## __VA_ARGS__ with empty variadic arguments, GNU drops the comma.
+std::optional<std::size_t> Substitution::place_gnu_comma(const Replacement &r, std::size_t i, Placer &placer) {
+  const Token *paste = token_ptr(r.body, i + 1);
+  const Token *va_name = token_ptr(r.body, i + 2);
+  if (!r.body[i].is_punct(Punct::Comma) || !paste || !paste->is_punct(Punct::Hash2) || !va_name ||
+      !va_name->is_ident(r.macro.va_args_name))
+    return std::nullopt;
+  const auto *va = find_arg(r.args, r.macro.va_args_name);
+  if (va && !va->tokens.empty()) {
+    placer.place(r.body[i]);
+    placer.place_expansion(va->tokens, *va_name);
+  }
+  return i + 3;
+}
+
+// Returns the unexpanded tokens of a paste operand (i.e., a parameter, a #parameter, or one token) and where it ends.
+Substitution::Operand Substitution::read_operand(const Replacement &r, std::size_t i) {
+  const Token &t = r.body[i];
+  const Token *name = token_ptr(r.body, i + 1);
+  if (t.is_punct(Punct::Hash) && name && name->category == TokenCategory::Ident) {
+    if (const auto *arg = find_arg(r.args, name->text)) return {{stringize(t, arg->tokens)}, i + 1};
+  }
+  if (t.category == TokenCategory::Ident) {
+    if (const auto *arg = find_arg(r.args, t.text)) return {{arg->tokens.begin(), arg->tokens.end()}, i};
+  }
+  return {{t}, i};
+}
+
+std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs,
+                                                const Token &rhs_origin, Placer &placer) {
+  if (lhs.empty()) {
+    placer.take_space(rhs, rhs_origin);
+    return rhs;
+  }
+  if (!rhs.empty()) {
+    lhs.back() = paste_tokens(lhs.back(), rhs.front());
+    lhs.insert(lhs.end(), rhs.begin() + 1, rhs.end());
+  }
+  return lhs;
+}
+
+// Paste lhs ## rhs, including chains (e.g., a ## b ## c) and empty operands.
+std::optional<std::size_t> Substitution::place_paste_chain(const Replacement &r, std::size_t i, Placer &placer) {
+  const Token &t = r.body[i];
+  const Token *next = token_ptr(r.body, i + 1);
+  std::size_t operand_end = i;
+  if (t.is_punct(Punct::Hash) && next && next->category == TokenCategory::Ident && find_arg(r.args, next->text))
+    operand_end = i + 1;
+  const Token *after_operand = token_ptr(r.body, operand_end + 1);
+  if (!after_operand || !after_operand->is_punct(Punct::Hash2)) return std::nullopt;
+
+  Operand first = read_operand(r, i);
+  placer.take_space(first.tokens, t);
+  std::vector<Token> acc = std::move(first.tokens);
+  std::size_t last = first.last;
+  while (token_ptr(r.body, last + 1) && r.body[last + 1].is_punct(Punct::Hash2)) {
+    const Token *rhs_origin = token_ptr(r.body, last + 2);
+    if (!rhs_origin) {
+      ++last;
+      break;
+    }
+    Operand rhs = read_operand(r, last + 2);
+    acc = paste_operands(std::move(acc), std::move(rhs.tokens), *rhs_origin, placer);
+    last = rhs.last;
+  }
+  for (const Token &tok : acc) placer.place(tok);
+  return last + 1;
+}
+
+// Stringize a #parameter.
+std::optional<std::size_t> Substitution::place_stringized(const Replacement &r, std::size_t i, Placer &placer) {
+  const Token *name = token_ptr(r.body, i + 1);
+  if (!r.body[i].is_punct(Punct::Hash) || !name || name->category != TokenCategory::Ident) return std::nullopt;
+  const auto *arg = find_arg(r.args, name->text);
+  if (!arg) return std::nullopt;
+  placer.place(stringize(r.body[i], arg->tokens));
+  return i + 2;
+}
+
+// Substitute a parameter with its argument, macro-expanding the argument first.
+std::optional<std::size_t> Substitution::place_argument(const Replacement &r, std::size_t i, Placer &placer) {
+  if (r.body[i].category != TokenCategory::Ident) return std::nullopt;
+  auto *arg = find_arg(r.args, r.body[i].text);
+  if (!arg) return std::nullopt;
+  placer.place_expansion(expand_arg(*arg), r.body[i]);
+  return i + 1;
 }
 
 std::span<Token> Substitution::expand_arg(MacroArg &arg) {

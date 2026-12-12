@@ -40,7 +40,9 @@
 
 #pragma once
 
+#include <cstddef>
 #include <functional>
+#include <optional>
 #include <span>
 #include <vector>
 #include "core/langs/c/context.hpp"
@@ -62,6 +64,33 @@ public:
   std::vector<Token> run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args);
 
 private:
+  class Placer;
+  // The replacement list, or __VA_OPT__ operand, being substituted.
+  struct Replacement {
+    const Macro &macro;
+    std::span<const Token> body;
+    std::vector<MacroArg> &args;
+  };
+  // The tokens of a paste operand, and the index of the body token where it ends.
+  struct Operand {
+    std::vector<Token> tokens;
+    std::size_t last;
+  };
+
+  std::vector<Token> substitute(const Replacement &r);
+  // Place the token at the index with the first matching rule, and return where scanning resumes.
+  std::size_t place_at(const Replacement &r, std::size_t i, Placer &placer);
+  // Each rule returns where scanning resumes, or nothing if it does not match.
+  std::optional<std::size_t> place_va_opt(const Replacement &r, std::size_t i, Placer &placer);
+  std::optional<std::size_t> place_gnu_comma(const Replacement &r, std::size_t i, Placer &placer);
+  std::optional<std::size_t> place_paste_chain(const Replacement &r, std::size_t i, Placer &placer);
+  std::optional<std::size_t> place_stringized(const Replacement &r, std::size_t i, Placer &placer);
+  std::optional<std::size_t> place_argument(const Replacement &r, std::size_t i, Placer &placer);
+  Operand read_operand(const Replacement &r, std::size_t i);
+  // Paste the last token of the left operand to the first of the right, and keep the rest of both.
+  std::vector<Token> paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, const Token &rhs_origin,
+                                    Placer &placer);
+  bool va_is_empty(std::vector<MacroArg> &args);
   Token stringize(const Token &hash_tok, std::span<const Token> arg);
   Token paste_tokens(const Token &lhs, const Token &rhs);
   std::span<Token> expand_arg(MacroArg &arg);

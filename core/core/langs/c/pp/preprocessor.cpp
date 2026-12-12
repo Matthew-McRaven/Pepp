@@ -39,9 +39,9 @@
  */
 
 #include "core/langs/c/pp/preprocessor.hpp"
-#include <charconv>
 #include <utility>
 #include "core/langs/c/pp/if_expr.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 using lex::TokenCategory;
@@ -64,7 +64,9 @@ std::string destringize(const Token *str) {
 } // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
-    : _ctx(ctx), _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
+    : _ctx(ctx),
+      _macros(ctx.long_arena()),
+      _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
   init_predefined_macros();
 }
 
@@ -92,12 +94,12 @@ void Preprocessor::push_file(support::SourceFileID file, const LineMap &saved_li
   pushed.saved_search_index = saved_search_index;
 }
 
-void Preprocessor::push_list(std::span<Token> list, std::shared_ptr<Macro> macro, bool barrier) {
+void Preprocessor::push_list(std::span<Token> list, Macro *macro, bool barrier) {
   if (macro) {
     macro->locked = true;
     ++_lock_count;
   }
-  _sources.emplace_back(ListSource{.tokens = list, .macro = std::move(macro), .barrier = barrier});
+  _sources.emplace_back(ListSource{.tokens = list, .macro = macro, .barrier = barrier});
 }
 
 void Preprocessor::push_verbatim(std::span<Token> list) {
@@ -142,7 +144,7 @@ Preprocessor::Pulled Preprocessor::pull() {
     if (Token *tok = list.read()) {
       // Tag a token spelling a locked macro, so that it stays unexpanded.
       if (_lock_count != 0 && tok->category == TokenCategory::Ident) {
-        const auto macro = _macros.find(tok->text);
+        const Macro *macro = _macros.find(tok->text);
         if (macro && macro->locked) tok->set_dont_expand();
       }
       return {tok, false, list.verbatim};
@@ -260,24 +262,22 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
   return out;
 }
 
-void Preprocessor::run_line(Token *hash_tok, std::span<Token> operands) {
+void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
   // The directive's own tokens keep their physical line.
-  const Token &first = operands.empty() ? *hash_tok : operands[0];
+  const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
   const u32 next_line = first.display_line + 1;
-  const std::span<Token> line = expand_tokens(operands);
+  const std::span<Token> line = expand_tokens(cursor.rest());
   if (line.empty() || !line[0].is_category(CCategory::PPNum)) {
     report_error(_ctx, {first.location, PPNullaryError::ExpectedLineNumber});
     return;
   }
   // The line number is a decimal digit sequence, even with a leading 0.
-  const std::string_view digits = line[0].text;
-  u32 value = 0;
-  const auto [end, err] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-  if (err != std::errc{} || end != digits.data() + digits.size() || value > 2147483647) {
+  const auto value = bits::from_chars_exact<u32>(line[0].text);
+  if (!value || *value > 2147483647) {
     report_error(_ctx, {line[0].location, PPNullaryError::InvalidLineNumber});
     return;
   }
-  _line_map.delta = static_cast<i64>(value) - next_line;
+  _line_map.delta = static_cast<i64>(*value) - next_line;
   if (const Token &file = token_at(line, 1);
       file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
     _line_map.display_file = _ctx.sources().find_or_add(std::string(file.decoded_str));
