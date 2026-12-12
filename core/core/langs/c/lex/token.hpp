@@ -47,6 +47,7 @@
 #include "core/compile/lex/token_header.hpp"
 #include "core/integers.h"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/expansion_table.hpp"
 #include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
@@ -200,6 +201,8 @@ enum class CTokenFlag : u8 {
 struct Token : lex::TokenHeader {
   // Original token before macro expansion, or nullptr for unexpanded tokens.
   const Token *origin = nullptr;
+  // The innermost macro expansion containing the token, or an invalid ID for tokens read from source.
+  ExpansionID expansion;
   // 1-based physical line of the token's first character.
   u32 line = 0;
   // Decoded string literal bytes in target endianness, excluding the trailing NUL.

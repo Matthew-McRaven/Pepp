@@ -204,7 +204,12 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
     return;
   }
   const Token *site = call->origin ? call->origin : call;
-  for (Token &t : body) t.origin = site;
+  const ExpansionID expansion = _ctx.expansions().add(
+      {.call_site = call->location, .line = call->line, .parent = call->expansion, .macro_name = call->ident_id()});
+  for (Token &t : body) {
+    t.origin = site;
+    t.expansion = expansion;
+  }
   body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
   push_list(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);

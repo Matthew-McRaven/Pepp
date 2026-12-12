@@ -574,3 +574,20 @@ TEST_CASE("C Preprocessor #line applies to every inclusion of a file",
   for (const auto &tok : list) lines.push_back(ctx.lines().line_of(tok));
   CHECK(lines == std::vector<u32>{100, 100});
 }
+
+TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  const auto list = preprocess_string(pp, "main.c", "#define A B\n#define B x\nA\n");
+  REQUIRE(list.size() == 1);
+  const auto &expansions = ctx.expansions();
+  const auto inner = list[0].expansion;
+  REQUIRE(inner.valid());
+  const auto outer = expansions.at(inner).parent;
+  REQUIRE(outer.valid());
+  CHECK(!expansions.at(outer).parent.valid());
+  CHECK(ctx.idents().text(expansions.at(inner).macro_name) == "B");
+  CHECK(ctx.idents().text(expansions.at(outer).macro_name) == "A");
+  CHECK(expansions.at(outer).call_site.file == ctx.sources().find_or_add("main.c"));
+  CHECK(expansions.at(outer).line == 3);
+}

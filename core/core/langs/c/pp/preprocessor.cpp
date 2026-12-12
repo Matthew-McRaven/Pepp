@@ -312,6 +312,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
     t.location = tok->location;
     t.line = site->line;
     t.origin = site;
+    t.expansion = tok->expansion;
   }
   const std::span<Token> line = _ctx.short_arena().copy_array(std::span<const Token>(lexed));
   line[0].set_flag(lex::TokenFlag::AtBol);
