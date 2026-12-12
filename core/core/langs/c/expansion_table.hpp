@@ -18,17 +18,13 @@
 
 #include <vector>
 #include "core/compile/source/source_table.hpp"
+#include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::c {
 
 // Index of a macro expansion in an ExpansionTable. Zero means no expansion produced the token.
-struct ExpansionID {
-  u32 value = 0;
-  constexpr bool valid() const noexcept { return value != 0; }
-  auto operator<=>(const ExpansionID &) const = default;
-  bool operator==(const ExpansionID &) const = default;
-};
+using ExpansionID = pepp::OpaqueHandle<struct ExpansionTag, u32>;
 
 enum class ExpansionKind : u8 {
   Macro,

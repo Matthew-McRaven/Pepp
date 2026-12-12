@@ -32,7 +32,7 @@ bool pepp::tc::support::SourceFileTable::set_contents(SourceFileID id, std::stri
 }
 bool pepp::tc::support::SourceFileTable::has_contents(SourceFileID id) const { return at(id).contents.has_value(); }
 pepp::tc::support::SourceFileID pepp::tc::support::SourceFileTable::find(std::string_view name) const {
-  if (auto it = _by_name.find(std::string(name)); it != _by_name.end()) return it->second;
+  if (auto it = _by_name.find(name); it != _by_name.end()) return it->second;
   return {};
 }
 

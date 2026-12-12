@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include "core/compile/source/location.hpp"
 #include "core/ds/opaque_handle.hpp"
+#include "core/ds/string_compare.hpp"
 
 namespace pepp::tc::support {
 // A file handle in a SourceFileTable. The default-constructed handle is invalid.
@@ -67,6 +68,6 @@ private:
   // A deque keeps File addresses stable. Due to short-string optimization, small names are stored within the File
   // object. Since contents() is a view over a subrange of _files, a vector would invalidate it when growing.
   std::deque<File> _files;
-  std::unordered_map<std::string, SourceFileID> _by_name;
+  std::unordered_map<std::string, SourceFileID, bts::cs_hash, bts::cs_eq> _by_name;
 };
 } // namespace pepp::tc::support

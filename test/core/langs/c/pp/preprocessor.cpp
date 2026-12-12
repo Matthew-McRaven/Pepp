@@ -608,10 +608,10 @@ TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.l
   REQUIRE(list.size() == 1);
   const auto &locations = ctx.locations();
   const auto inner = list[0].expansion;
-  REQUIRE(inner.valid());
+  REQUIRE(inner);
   const auto outer = locations.expansion(inner).parent;
-  REQUIRE(outer.valid());
-  CHECK(!locations.expansion(outer).parent.valid());
+  REQUIRE(outer);
+  CHECK(!locations.expansion(outer).parent);
   CHECK(ctx.idents().text(locations.expansion(inner).macro_name) == "B");
   CHECK(ctx.idents().text(locations.expansion(outer).macro_name) == "A");
   CHECK(locations.expansion(outer).call_site.file == ctx.sources().find_or_add("main.c"));
@@ -626,16 +626,16 @@ TEST_CASE("C Preprocessor places arguments under their own expansion entries",
   REQUIRE(list.size() == 6);
   const auto &locations = ctx.locations();
   const auto macro = list[0].expansion;
-  REQUIRE(macro.valid());
+  REQUIRE(macro);
   CHECK(locations.expansion(macro).kind == ExpansionKind::Macro);
   CHECK(list[2].expansion == macro);
 
   const auto argument = list[1].expansion;
-  REQUIRE(argument.valid());
+  REQUIRE(argument);
   const auto &entry = locations.expansion(argument);
   CHECK(entry.kind == ExpansionKind::Argument);
   CHECK(entry.parent == macro);
-  CHECK(!entry.written.valid());
+  CHECK(!entry.written);
   CHECK(ctx.idents().text(entry.parameter) == "a");
   CHECK(locations.root_expansion(argument) == macro);
   for (std::size_t i = 0; i < 3; ++i) CHECK(locations.line_of(list[i]) == 3);
@@ -643,7 +643,7 @@ TEST_CASE("C Preprocessor places arguments under their own expansion entries",
   // An expanded argument keeps the expansion its tokens had before substitution.
   const auto &expanded = locations.expansion(list[4].expansion);
   CHECK(expanded.kind == ExpansionKind::Argument);
-  REQUIRE(expanded.written.valid());
+  REQUIRE(expanded.written);
   CHECK(ctx.idents().text(locations.expansion(expanded.written).macro_name) == "G");
 }
 
@@ -654,7 +654,7 @@ TEST_CASE("C Preprocessor places new tokens under the macro's entry",
   const auto list = preprocess_string(pp, "main.c", "#define S(a) #a\n#define C(a) a ## 1\nS(x) C(x)\n");
   REQUIRE(list.size() == 2);
   for (const auto &tok : list) {
-    REQUIRE(tok.expansion.valid());
+    REQUIRE(tok.expansion);
     CHECK(ctx.locations().expansion(tok.expansion).kind == ExpansionKind::Macro);
   }
 }

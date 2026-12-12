@@ -27,12 +27,12 @@ ExpansionID ExpansionTable::add(const Expansion &expansion) {
 }
 
 const Expansion &ExpansionTable::at(ExpansionID id) const {
-  assert(id.valid() && id.value < _entries.size());
+  assert(id && id.value < _entries.size());
   return _entries[id.value];
 }
 
 ExpansionID ExpansionTable::root(ExpansionID id) const {
-  while (at(id).parent.valid()) id = at(id).parent;
+  while (at(id).parent) id = at(id).parent;
   return id;
 }
 

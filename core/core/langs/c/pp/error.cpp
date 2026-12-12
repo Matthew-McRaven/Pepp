@@ -103,7 +103,7 @@ DiagnosticNote argument_note(const CompileContext &ctx, const Expansion &argumen
 // comes first, followed by the chain of the expansion that produced the argument's tokens.
 void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<ExpansionID> &seen,
                          std::vector<DiagnosticNote> &notes) {
-  while (id.valid() && std::ranges::find(seen, id) == seen.end()) {
+  while (id && std::ranges::find(seen, id) == seen.end()) {
     seen.push_back(id);
     const auto &expansion = ctx.locations().expansion(id);
     if (expansion.kind == ExpansionKind::Macro) {

@@ -25,10 +25,10 @@ TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][kind:unit][
   const auto middle = table.add({.parent = outer, .macro_name = 11});
   const auto inner = table.add({.parent = middle, .macro_name = 12});
 
-  CHECK(outer.valid());
+  CHECK(outer);
   CHECK(table.at(inner).parent == middle);
   CHECK(table.at(middle).parent == outer);
-  CHECK(!table.at(outer).parent.valid());
+  CHECK(!table.at(outer).parent);
   CHECK(table.root(inner) == outer);
   CHECK(table.root(middle) == outer);
   CHECK(table.root(outer) == outer);
