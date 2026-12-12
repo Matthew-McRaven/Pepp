@@ -19,7 +19,6 @@
 #include <type_traits>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_header.hpp"
-#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/options.hpp"
 
@@ -67,13 +66,11 @@ std::optional<BinaryOp> binary_op(Punct p) noexcept;
 // Returns tok as Name(text), the form the lexer tests compare.
 std::string token_repr(const Token &tok);
 
-class ExpressionLexer : public lex::LexerBase {
+class ExpressionLexer : public lex::LexerWithArena {
 public:
   explicit ExpressionLexer(support::SeekableData &&data, Options options = {});
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
-  // Frees every token returned so far. The cursor calls this once it holds none of them.
-  void release_tokens() noexcept;
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
@@ -87,7 +84,6 @@ private:
   Token make_punct(Punct kind, support::Location start) const noexcept;
 
   Options _options;
-  bts::ObjectArena _arena;
 };
 
 } // namespace pepp::tc::expr

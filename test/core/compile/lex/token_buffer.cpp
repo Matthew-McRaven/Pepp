@@ -17,35 +17,37 @@
 
 #include <catch/catch.hpp>
 #include <cstddef>
-#include <deque>
 #include <utility>
 #include <vector>
 #include "core/compile/lex/token_buffer.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 
 namespace {
 using pepp::tc::lex::TokenCategory;
 using pepp::tc::lex::TokenBuffer;
 using pepp::tc::lex::TokenHeader;
 
-// A source of the given integers, followed by Eof. Tokens stay in place for the life of the source.
 struct StubLexer {
   std::vector<u64> values;
   std::size_t index = 0;
-  std::deque<TokenHeader> storage;
+  pepp::bts::ObjectArena arena;
+  TokenHeader *last_token = nullptr;
 
   explicit StubLexer(std::vector<u64> ints) : values(std::move(ints)) {}
 
   TokenHeader *next_token() {
-    TokenHeader &tok = storage.emplace_back();
+    auto *tok = arena.make<TokenHeader>();
+    last_token = tok;
     if (index >= values.size()) {
-      tok.category = TokenCategory::Eof;
-      return &tok;
+      tok->category = TokenCategory::Eof;
+      return tok;
     }
-    tok.category = TokenCategory::Int;
-    tok.value = values[index++];
-    return &tok;
+    tok->category = TokenCategory::Int;
+    tok->value = values[index++];
+    return tok;
   }
-  void release_tokens() {}
+  pepp::bts::ObjectArena &token_arena() noexcept { return arena; }
+  void release_tokens() { arena.reset(); }
 };
 } // namespace
 
@@ -71,10 +73,9 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
   }
 
   SECTION("buffers the pointer the source returns") {
-    const auto *token = &buffer.peek();
-    REQUIRE_FALSE(lexer.storage.empty());
-    CHECK(token == &lexer.storage.front());
-    CHECK(&buffer.advance() == token);
+    const auto *peeked = &buffer.peek();
+    CHECK(peeked == lexer.last_token);
+    CHECK(&buffer.advance() == peeked);
   }
 
   SECTION("rolls back inside nested savepoints") {
@@ -133,7 +134,7 @@ TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   StubLexer lexer({10, 20, 30});
   TokenBuffer<StubLexer, TokenHeader> buffer(lexer);
-  buffer.peek();
+  const auto *original = &buffer.peek();
   const auto token = [&](u64 value) {
     TokenHeader tok;
     tok.category = TokenCategory::Int;
@@ -153,6 +154,17 @@ TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
     CHECK(buffer.advance().value == 30);
   }
 
+  SECTION("release keeps a rewritten token until the buffer empties and reads again") {
+    CHECK(buffer.advance().value == 10);
+    CHECK(buffer.peek().value == 20);
+    buffer.replace(0, token(21));
+    buffer.release();
+    const auto &replaced = buffer.advance();
+    buffer.release();
+    CHECK(replaced.value == 21);
+    CHECK(buffer.peek().value == 30);
+  }
+
   SECTION("rollback restores the original tokens, innermost first") {
     TokenBuffer<StubLexer, TokenHeader>::Savepoint outer(buffer);
     buffer.replace(0, token(11));
@@ -166,7 +178,7 @@ TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
     CHECK(buffer.peek().value == 11);
     CHECK(buffer.lookahead().size() == 1);
     outer.rollback();
-    CHECK(&buffer.advance() == &lexer.storage[0]);
+    CHECK(&buffer.advance() == original);
     CHECK(buffer.advance().value == 20);
   }
 
@@ -179,6 +191,6 @@ TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
     moved.rollback();
     CHECK(buffer.peek().value == 11);
     outer.rollback();
-    CHECK(&buffer.peek() == &lexer.storage[0]);
+    CHECK(&buffer.peek() == original);
   }
 }

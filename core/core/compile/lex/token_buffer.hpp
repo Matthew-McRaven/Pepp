@@ -32,10 +32,11 @@ namespace pepp::tc::lex {
 template <typename Token>
 concept BufferToken = std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>;
 
-// A token producer. Once the buffer holds none of its tokens, the buffer calls release_tokens() to free them.
+// A token producer whose arena also stores replacement tokens.
 template <typename Source, typename Token>
 concept TokenSource = requires(Source &source) {
   { source.next_token() } -> std::same_as<Token *>;
+  { source.token_arena() } -> std::same_as<bts::ObjectArena &>;
   { source.release_tokens() } -> std::same_as<void>;
 };
 
@@ -96,6 +97,8 @@ public:
   };
 
   explicit TokenBuffer(Lexer &lexer);
+  TokenBuffer(const TokenBuffer &) = delete;
+  TokenBuffer &operator=(const TokenBuffer &) = delete;
 
   const Token &peek();
   // Consume and return the next token, valid until the peek() after an emptying release().
@@ -110,8 +113,7 @@ public:
   // Append a token after any lookahead, standing in for text read by a sub-parser (e.g., expr::parse). The token must
   // stay valid until the buffer consumes it.
   void push(Token *tok);
-  // Copy a token into the buffer's arena, for replace() or split(). Call it after peek(), since a peek() after
-  // release() empties the buffer frees every copy.
+  // Call after peek() so the source cannot reclaim the copy before replace() or split() uses it.
   Token *make_token(const Token &tok);
   // Replace the buffered lookahead token the given distance ahead (0 is the next one). Unlike editing a token's fields
   // in place, rollback() undoes this replacement.
@@ -147,7 +149,6 @@ private:
   support::Location _end_location;
   // Rewrites made under a savepoint, oldest first. Cleared by release().
   std::vector<Rewrite> _rewrites;
-  bts::ObjectArena _replacements;
 };
 
 template <typename Lexer, BufferToken Token>
@@ -208,7 +209,6 @@ template <typename Lexer, BufferToken Token>
 void TokenBuffer<Lexer, Token>::release_stale_tokens() {
   if (_tokens_stale && _tokens.empty()) {
     _lexer.release_tokens();
-    _replacements.reset();
     _tokens_stale = false;
   }
 }
@@ -264,7 +264,7 @@ void TokenBuffer<Lexer, Token>::push(Token *tok) {
 template <typename Lexer, BufferToken Token>
   requires TokenSource<Lexer, Token>
 Token *TokenBuffer<Lexer, Token>::make_token(const Token &tok) {
-  return _replacements.make<Token>(tok);
+  return _lexer.token_arena().template make<Token>(tok);
 }
 
 template <typename Lexer, BufferToken Token>

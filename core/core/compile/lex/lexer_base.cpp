@@ -86,4 +86,6 @@ TokenHeader LexerBase::make_header(TokenCategory category, support::Location sta
   return header;
 }
 
+void LexerWithArena::release_tokens() noexcept { _token_arena.reset(); }
+
 } // namespace pepp::tc::lex

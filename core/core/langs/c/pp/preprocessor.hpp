@@ -80,6 +80,7 @@ public:
   void open(support::SourceFileID file_id);
   // Returns the next expanded token of the open file in the short arena, or an Eof token once preprocessing ends.
   Token *next_token();
+  bts::ObjectArena &token_arena() noexcept { return _ctx.short_arena(); }
   // Keeps the short arena, since the source stack may still reference expansion lists stored in it.
   void release_tokens() noexcept {}
 

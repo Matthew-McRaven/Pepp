@@ -44,7 +44,7 @@ std::optional<MicroPunct> punct_of(char c) noexcept {
 }
 } // namespace
 
-MicroLexer::MicroLexer(support::SeekableData &&data) : LexerBase(std::move(data)) {}
+MicroLexer::MicroLexer(support::SeekableData &&data) : LexerWithArena(std::move(data)) {}
 
 MicroToken MicroLexer::make_token(TokenCategory category, support::Location start,
                                   std::string_view text) const noexcept {
@@ -81,9 +81,7 @@ MicroToken MicroLexer::read_integer(support::Location start, std::string_view re
   return tok;
 }
 
-MicroToken *MicroLexer::next_token() { return _arena.make<MicroToken>(read_token()); }
-
-void MicroLexer::release_tokens() noexcept { _arena.reset(); }
+MicroToken *MicroLexer::next_token() { return token_arena().make<MicroToken>(read_token()); }
 
 MicroToken MicroLexer::read_token() {
   while (input_remains() && _cursor.peek() != '\n' && std::isspace(static_cast<unsigned char>(_cursor.peek())))

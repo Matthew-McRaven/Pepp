@@ -19,7 +19,6 @@
 #include <type_traits>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_header.hpp"
-#include "core/ds/alloc/object_arena.hpp"
 
 namespace pepp::tc::ldscript {
 
@@ -75,15 +74,13 @@ std::string token_repr(const Token &tok);
 bool is_unquoted_identifier(std::string_view text);
 
 // Lexer for GNU-compatible linker scripts. Arithmetic expressions are delegated to the expr sub-parser.
-class Lexer : public lex::LexerBase {
+class Lexer : public lex::LexerWithArena {
 public:
-  using lex::LexerBase::LexerBase;
+  using lex::LexerWithArena::LexerWithArena;
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
   // Return an expression placeholder spanning the text consumed by the sub-parser.
   Token *resume_after(support::SeekableData after, support::Location start);
-  // The cursor calls this after discarding its token pointers.
-  void release_tokens() noexcept;
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
@@ -91,8 +88,6 @@ private:
   Token make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept;
   Token make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept;
   Token make_punct(Punct kind, support::Location start, std::string_view text) const noexcept;
-
-  bts::ObjectArena _arena;
 };
 
 } // namespace pepp::tc::ldscript

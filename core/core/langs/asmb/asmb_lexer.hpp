@@ -21,7 +21,6 @@
 #include <vector>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_buffer.hpp"
-#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/langs/expr/parser.hpp"
 
@@ -36,7 +35,7 @@ struct AsmbOptions {
   std::string line_comment_leader = ";";
 };
 
-class AsmbLexer : public LexerBase {
+class AsmbLexer : public LexerWithArena {
 public:
   explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{});
 
@@ -61,7 +60,6 @@ private:
   std::size_t identifier_length(std::string_view rest) const noexcept;
 
   AsmbOptions _opts;
-  bts::ObjectArena _arena;
   // Indexed by AsmbToken::value of an ExpressionPlaceholder.
   std::vector<std::shared_ptr<const expr::Parsed>> _expressions;
 };

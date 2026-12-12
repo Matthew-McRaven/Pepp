@@ -143,7 +143,7 @@ std::string token_repr(const Token &tok) {
 }
 
 ExpressionLexer::ExpressionLexer(support::SeekableData &&data, Options options)
-    : LexerBase(std::move(data)), _options(options) {}
+    : LexerWithArena(std::move(data)), _options(options) {}
 
 void ExpressionLexer::skip_blanks() {
   while (input_remains()) {
@@ -158,9 +158,7 @@ void ExpressionLexer::skip_blanks() {
   }
 }
 
-Token *ExpressionLexer::next_token() { return _arena.make<Token>(read_token()); }
-
-void ExpressionLexer::release_tokens() noexcept { _arena.reset(); }
+Token *ExpressionLexer::next_token() { return token_arena().make<Token>(read_token()); }
 
 Token ExpressionLexer::read_token() {
   using lex::TokenCategory;

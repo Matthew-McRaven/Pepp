@@ -20,10 +20,11 @@
 #include <string_view>
 #include "core/compile/lex/token_header.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 
 namespace pepp::tc::lex {
 
-// The base of pull-based lexers, which tracks the read position in the input text.
+// The read position in a lexer's input text.
 class LexerBase {
 public:
   explicit LexerBase(support::SeekableData &&data, support::SourceFileID file = {});
@@ -48,6 +49,18 @@ protected:
 
   support::SeekableData _cursor;
   support::SourceFileID _file;
+};
+
+class LexerWithArena : public LexerBase {
+public:
+  using LexerBase::LexerBase;
+
+  bts::ObjectArena &token_arena() noexcept { return _token_arena; }
+  // The buffer calls this after discarding its token pointers.
+  void release_tokens() noexcept;
+
+private:
+  bts::ObjectArena _token_arena;
 };
 
 } // namespace pepp::tc::lex
