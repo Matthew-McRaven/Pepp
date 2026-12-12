@@ -24,9 +24,8 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
-#include "core/langs/c/expansion_table.hpp"
 #include "core/langs/c/ident_table.hpp"
-#include "core/langs/c/line_table.hpp"
+#include "core/langs/c/source_manager.hpp"
 #include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {
@@ -77,10 +76,8 @@ public:
   // Interns each distinct identifier under one ID.
   IdentTable &idents() noexcept;
   const IdentTable &idents() const noexcept;
-  LineTable &lines() noexcept;
-  const LineTable &lines() const noexcept;
-  ExpansionTable &expansions() noexcept;
-  const ExpansionTable &expansions() const noexcept;
+  SourceManager &locations() noexcept;
+  const SourceManager &locations() const noexcept;
   const DiagnosticTable &diagnostics() const noexcept;
 
   // Record a diagnostic, promoting Warning to Error when warnings_as_errors is enabled.
@@ -105,8 +102,7 @@ private:
   bts::ObjectArena _short_arena;
   support::SourceFileTable _sources;
   VirtualFS _vfs;
-  LineTable _lines;
-  ExpansionTable _expansions;
+  SourceManager _locations;
   IdentTable _idents{_long_arena};
   DiagnosticTable _diagnostics;
   u32 _counter = 0;

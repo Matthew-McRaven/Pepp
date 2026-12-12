@@ -558,7 +558,7 @@ TEST_CASE("C Preprocessor lookahead returns tokens to their source",
     const auto list = preprocess_string(pp, "open.c", "#line 50\n#define F(a) a\nF(1\n");
     REQUIRE(ctx.has_errors());
     std::vector<u32> lines;
-    for (const auto &tok : list) lines.push_back(ctx.lines().line_of(tok));
+    for (const auto &tok : list) lines.push_back(ctx.locations().line_of(tok));
     CHECK(lines == std::vector<u32>{51, 51, 51});
   }
 }
@@ -571,7 +571,7 @@ TEST_CASE("C Preprocessor #line applies to every inclusion of a file",
   Preprocessor pp(ctx);
   const auto list = preprocess_file(pp, "/main.c");
   std::vector<u32> lines;
-  for (const auto &tok : list) lines.push_back(ctx.lines().line_of(tok));
+  for (const auto &tok : list) lines.push_back(ctx.locations().line_of(tok));
   CHECK(lines == std::vector<u32>{100, 100});
 }
 
@@ -580,14 +580,14 @@ TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.l
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "#define A B\n#define B x\nA\n");
   REQUIRE(list.size() == 1);
-  const auto &expansions = ctx.expansions();
+  const auto &locations = ctx.locations();
   const auto inner = list[0].expansion;
   REQUIRE(inner.valid());
-  const auto outer = expansions.at(inner).parent;
+  const auto outer = locations.expansion(inner).parent;
   REQUIRE(outer.valid());
-  CHECK(!expansions.at(outer).parent.valid());
-  CHECK(ctx.idents().text(expansions.at(inner).macro_name) == "B");
-  CHECK(ctx.idents().text(expansions.at(outer).macro_name) == "A");
-  CHECK(expansions.at(outer).call_site.file == ctx.sources().find_or_add("main.c"));
-  CHECK(expansions.at(outer).line == 3);
+  CHECK(!locations.expansion(outer).parent.valid());
+  CHECK(ctx.idents().text(locations.expansion(inner).macro_name) == "B");
+  CHECK(ctx.idents().text(locations.expansion(outer).macro_name) == "A");
+  CHECK(locations.expansion(outer).call_site.file == ctx.sources().find_or_add("main.c"));
+  CHECK(locations.expansion(outer).line == 3);
 }

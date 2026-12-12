@@ -275,7 +275,8 @@ void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
   if (const Token &file = token_at(line, 1);
       file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
     display_file = _ctx.sources().find_or_add(std::string(file.decoded_str));
-  _ctx.lines().add(hash_tok->location.file, next_line, static_cast<i64>(*value) - next_line, display_file);
+  _ctx.locations().add_line_directive(hash_tok->location.file, next_line, static_cast<i64>(*value) - next_line,
+                                      display_file);
 }
 
 Token *Preprocessor::read_pragma_string(std::vector<Token> &taken) {

@@ -97,8 +97,8 @@ void report_if_invalid(const Token &tok, CompileContext &ctx) {
 }
 
 void PreprocessedWriter::add(const Token &tok) {
-  const auto tok_file = _ctx.lines().file_of(tok);
-  const u32 tok_line = _ctx.lines().line_of(tok);
+  const auto tok_file = _ctx.locations().file_of(tok);
+  const u32 tok_line = _ctx.locations().line_of(tok);
   if (_line_markers && tok.at_bol() && (tok_file != _cur_file || tok_line != _cur_line)) {
     if (!_at_line_start) _out.push_back('\n');
     const std::string_view fname = tok_file ? _ctx.sources().name(tok_file) : "<stdin>";

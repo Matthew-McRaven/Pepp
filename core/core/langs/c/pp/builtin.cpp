@@ -48,10 +48,10 @@ namespace pepp::tc::c {
 Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   switch (builtin) {
   case Builtin::File: {
-    const auto id = _ctx.lines().file_of(*tok);
+    const auto id = _ctx.locations().file_of(*tok);
     return make_synthetic_string(_ctx.short_arena(), tok, id ? _ctx.sources().name(id) : "<stdin>");
   }
-  case Builtin::Line: return make_synthetic_int(_ctx.short_arena(), tok, _ctx.lines().line_of(*tok));
+  case Builtin::Line: return make_synthetic_int(_ctx.short_arena(), tok, _ctx.locations().line_of(*tok));
   case Builtin::Counter: return make_synthetic_int(_ctx.short_arena(), tok, _ctx.next_counter());
   case Builtin::BaseFile: return make_synthetic_string(_ctx.short_arena(), tok, _base_file);
   case Builtin::IncludeLevel: return make_synthetic_int(_ctx.short_arena(), tok, _includes.depth);

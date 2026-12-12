@@ -204,7 +204,7 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
     return;
   }
   const Token *site = call->origin ? call->origin : call;
-  const ExpansionID expansion = _ctx.expansions().add(
+  const ExpansionID expansion = _ctx.locations().add_expansion(
       {.call_site = call->location, .line = call->line, .parent = call->expansion, .macro_name = call->ident_id()});
   for (Token &t : body) {
     t.origin = site;
