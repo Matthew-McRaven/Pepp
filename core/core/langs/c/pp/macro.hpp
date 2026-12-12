@@ -102,10 +102,14 @@ public:
   bool contains(std::string_view name) const;
   // Add a macro, replacing any existing macro with the same name.
   void add(std::string_view name, const Macro &macro);
+  // Add a macro named by an identifier token, which matches every spelling of that identifier.
+  void add(const Token &name, const Macro &macro);
   void remove(const Token &name);
   void remove(std::string_view name);
 
 private:
+  void set(u32 id, const Macro &macro);
+
   bts::ObjectArena &_arena;
   IdentTable &_idents;
   std::unordered_map<u32, Macro *> _macros;

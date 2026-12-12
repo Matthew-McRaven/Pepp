@@ -144,6 +144,14 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(toks == std::vector<std::string>{"A", "+", "1", "B"});
   }
 
+  SECTION("a UCN spelling and its UTF-8 spelling define and expand the same macro") {
+    const auto toks = pp_tokens(
+        "#define caf\\u00e9 1\n"
+        "#define na\u00efve 2\n"
+        "caf\u00e9 na\\u00efve\n");
+    CHECK(toks == std::vector<std::string>{"1", "2"});
+  }
+
   SECTION("argument prescan, # stringizing, and chained ## pasting") {
     const auto toks = pp_tokens(
         "#define STR(x) #x\n"

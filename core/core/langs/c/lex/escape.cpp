@@ -102,7 +102,8 @@ u8 c_escape_value(char letter) noexcept {
   return static_cast<u8>(letter);
 }
 
-// Returns an identifier's text with each UCN replaced by its UTF-8 form.
+} // namespace
+
 std::string expand_ucns(std::string_view text) {
   std::string out;
   while (!text.empty()) {
@@ -120,7 +121,6 @@ std::string expand_ucns(std::string_view text) {
   }
   return out;
 }
-} // namespace
 
 std::optional<ExtendedChar> read_extended_char(std::string_view text) noexcept {
   if (text.starts_with("\\u") || text.starts_with("\\U")) {

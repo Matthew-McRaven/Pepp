@@ -42,6 +42,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/lex/token.hpp"
@@ -73,6 +74,9 @@ struct Escape {
 
 // Read a C escape sequence, starting just after the backslash. Returns nullopt if it is malformed.
 std::optional<Escape> read_escape(std::string_view &input) noexcept;
+
+// Returns an identifier's text with each universal character name replaced by its UTF-8 form.
+std::string expand_ucns(std::string_view text);
 
 // Expand the \u and \U universal character names of an identifier into UTF-8 in the arena, or return its text
 // unchanged.

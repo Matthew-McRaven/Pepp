@@ -503,7 +503,8 @@ std::optional<Token> Lexer::read_ident() {
   if (invalid) return make_invalid(LexError::InvalidIdentifier, start, pos());
   auto out = make_token(lex::TokenCategory::Ident, start, pos());
   out.set_has_ucn(has_ucn);
-  out.value = _ctx.idents().intern(out.text);
+  // A UCN and its UTF-8 spelling are one identifier, so intern the decoded form.
+  out.value = _ctx.idents().intern(has_ucn ? expand_ucns(out.text) : out.text);
   return out;
 }
 

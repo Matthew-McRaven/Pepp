@@ -77,9 +77,9 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
   return {};
 }
 
-// Returns the name of the macro being defined.
-std::expected<std::string_view, PPError> read_macro_name(SpanCursor &cursor) {
-  if (const Token *name = match(cursor, TokenCategory::Ident)) return name->text;
+// Returns the name token of the macro being defined.
+std::expected<const Token *, PPError> read_macro_name(SpanCursor &cursor) {
+  if (const Token *name = match(cursor, TokenCategory::Ident)) return name;
   return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedMacroName));
 }
 
@@ -128,9 +128,13 @@ bool MacroTable::contains(std::string_view name) const {
   return id && _macros.contains(*id);
 }
 
-void MacroTable::add(std::string_view name, const Macro &macro) {
+void MacroTable::add(std::string_view name, const Macro &macro) { set(_idents.intern(name), macro); }
+
+void MacroTable::add(const Token &name, const Macro &macro) { set(name.name(), macro); }
+
+void MacroTable::set(u32 id, const Macro &macro) {
   static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
-  _macros[_idents.intern(name)] = _arena.make<Macro>(macro);
+  _macros[id] = _arena.make<Macro>(macro);
 }
 
 void MacroTable::remove(const Token &name) {
@@ -153,7 +157,7 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   macro.va_args_name = params->va_args_name;
   macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
   if (auto ok = check_macro_body(macro); !ok) return ok;
-  macros.add(*name, macro);
+  macros.add(**name, macro);
   return {};
 }
 
