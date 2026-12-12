@@ -16,23 +16,17 @@
  */
 
 #include "core/langs/c/ident_table.hpp"
-#include <array>
 #include <span>
 #include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
-namespace {
-
-static_assert(std::size(keywords) < 0xFFFF, "keyword positions must fit in a u16");
-
-} // namespace
 
 IdentTable::IdentTable(bts::ObjectArena &arena) : _arena(arena) { reset(); }
 
-u32 IdentTable::intern(std::string_view spelling) {
-  if (const auto it = _ids.find(spelling); it != _ids.end()) return it->second;
-  const auto copy = _arena.copy_array(std::span<const char>(spelling.data(), spelling.size()));
+u32 IdentTable::intern(std::string_view text) {
+  if (const auto it = _ids.find(text); it != _ids.end()) return it->second;
+  const auto copy = _arena.copy_array(std::span<const char>(text.data(), text.size()));
   const std::string_view stored(copy.data(), copy.size());
   const u32 id = static_cast<u32>(_text.size());
   _text.push_back(stored);
@@ -40,12 +34,12 @@ u32 IdentTable::intern(std::string_view spelling) {
   return id;
 }
 
-std::optional<u32> IdentTable::find(std::string_view spelling) const {
-  if (const auto it = _ids.find(spelling); it != _ids.end()) return it->second;
+std::optional<u32> IdentTable::find(std::string_view text) const {
+  if (const auto it = _ids.find(text); it != _ids.end()) return it->second;
   return std::nullopt;
 }
 
-std::string_view IdentTable::spelling(u32 id) const { return _text[id]; }
+std::string_view IdentTable::text(u32 id) const { return _text[id]; }
 
 std::optional<u32> IdentTable::keyword_index(u32 id) const noexcept {
   if (id >= _keyword_indices.size() || _keyword_indices[id] == no_keyword) return std::nullopt;
@@ -56,12 +50,12 @@ void IdentTable::reset() {
   _ids.clear();
   _text.clear();
   _keyword_indices.clear();
+  static_assert(std::size(keywords) < no_keyword, "keyword table indices must fit in a u16");
   for (const auto &entry : reserved_entries) intern(entry.text);
-  for (std::size_t i = 0; i < std::size(keywords); ++i) {
-    const u32 id = intern(keywords[i].text);
-    if (id >= _keyword_indices.size()) _keyword_indices.resize(id + 1, no_keyword);
-    _keyword_indices[id] = static_cast<u16>(i);
-  }
+  // Every keyword ID is below the number of reserved identifiers plus keywords.
+  _keyword_indices.assign(reserved_entries.size() + std::size(keywords), no_keyword);
+  for (std::size_t i = 0; i < std::size(keywords); ++i)
+    _keyword_indices[intern(keywords[i].text)] = static_cast<u16>(i);
 }
 
 } // namespace pepp::tc::c

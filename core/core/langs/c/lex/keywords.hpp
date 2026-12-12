@@ -23,13 +23,13 @@
 
 namespace pepp::tc::c {
 
-// A keyword spelling and the modes reserving it.
+// A keyword and the modes reserving it.
 struct KeywordEntry {
   std::string_view text;
   Keyword kind;
-  // The earliest standard reserving the spelling, or nullopt if only options.gnu_keywords reserves it.
+  // The earliest standard reserving the keyword, or nullopt if only options.gnu_keywords reserves it.
   std::optional<CStd> min_std;
-  // Reserves the spelling in every standard when options.gnu_keywords is set.
+  // Reserves the keyword in every standard when options.gnu_keywords is set.
   bool gnu_reserved = false;
 };
 

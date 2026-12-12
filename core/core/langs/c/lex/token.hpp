@@ -208,17 +208,16 @@ struct Token : lex::TokenHeader {
   constexpr bool is_keyword(Keyword k) const noexcept {
     return is_category(CCategory::Keyword) && subcategory<Keyword>() == k;
   }
-  constexpr bool is_name(ReservedIdent ident) const noexcept {
-    return category == lex::TokenCategory::Ident && name() == id_of(ident);
-  }
+  constexpr bool is_ident(u32 id) const noexcept { return category == lex::TokenCategory::Ident && ident_id() == id; }
+  constexpr bool is_ident(ReservedIdent ident) const noexcept { return is_ident(id_of(ident)); }
   // Only a line-start # read from a file can begin a directive.
   constexpr bool starts_directive() const noexcept { return at_bol() && is_punct(Punct::Hash); }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
-  // Returns the ID that IdentTable assigns to an identifier. Set by the lexer.
-  constexpr u32 name() const noexcept { return static_cast<u32>(value); }
+  // Returns the IdentTable ID of an identifier. Meaningless for other tokens.
+  constexpr u32 ident_id() const noexcept { return static_cast<u32>(value); }
   constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
   constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
   constexpr bool has_ucn() const noexcept { return has_flag(CTokenFlag::HasUcn); }
@@ -227,7 +226,7 @@ struct Token : lex::TokenHeader {
 
 static_assert(std::is_trivially_destructible_v<Token>);
 
-// Returns the non-digraph spelling of kind, or an empty view for Punct::Other.
+// Returns the non-digraph text of a punctuator, or an empty view for Punct::Other.
 std::string_view to_string(Punct kind) noexcept;
 // Returns the longest punctuator that starts text and its length, or nullopt. Includes digraphs only when requested.
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept;
@@ -240,7 +239,7 @@ std::string token_repr(const Token &tok);
 
 // Maps an identifier to a Keyword, or nullopt if it is not a keyword.
 std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept;
-// Maps an identifier ID to a Keyword without comparing text, or nullopt if it is not a keyword.
+// Maps an identifier ID to a Keyword, or returns nullopt if the ID is not a keyword.
 std::optional<Keyword> classify_keyword(const IdentTable &idents, u32 id, const CompileOptions &options) noexcept;
 
 bool is_type_keyword(Keyword kind) noexcept;

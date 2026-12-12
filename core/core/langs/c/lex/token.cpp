@@ -46,15 +46,15 @@
 namespace pepp::tc::c {
 namespace {
 
-// One spelling of a punctuator. to_string skips digraphs.
-struct PunctSpelling {
+// One way to write a punctuator. to_string skips digraphs.
+struct PunctText {
   std::string_view text;
   Punct punct;
   bool is_digraph = false;
 };
 
-// A longer spelling precedes any shorter prefix of it, so the first match is the longest.
-constexpr PunctSpelling punct_text[] = {
+// A longer entry precedes any shorter prefix of it, so the first match is the longest.
+constexpr PunctText punct_text[] = {
     {"%:%:", Punct::Hash2, true},
     {"<<=", Punct::LAngle2Eq},
     {">>=", Punct::RAngle2Eq},
@@ -115,7 +115,7 @@ constexpr PunctSpelling punct_text[] = {
     {"\\", Punct::Other},
 };
 
-// Returns the keyword of an entry, or nullopt if the options do not reserve its spelling.
+// Returns the keyword of an entry if the options reserve it, otherwise nullopt.
 std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
   if ((entry.min_std && options.std >= *entry.min_std) || (entry.gnu_reserved && options.gnu_keywords))
     return entry.kind;
@@ -126,15 +126,15 @@ std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const Compile
 
 std::string_view to_string(Punct kind) noexcept {
   if (kind == Punct::Other) return {};
-  for (const auto &spelling : punct_text)
-    if (spelling.punct == kind && !spelling.is_digraph) return spelling.text;
+  for (const auto &entry : punct_text)
+    if (entry.punct == kind && !entry.is_digraph) return entry.text;
   return {};
 }
 
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept {
-  for (const auto &spelling : punct_text) {
-    if (spelling.is_digraph && !digraphs) continue;
-    if (text.starts_with(spelling.text)) return {{spelling.punct, spelling.text.size()}};
+  for (const auto &entry : punct_text) {
+    if (entry.is_digraph && !digraphs) continue;
+    if (text.starts_with(entry.text)) return {{entry.punct, entry.text.size()}};
   }
   return std::nullopt;
 }

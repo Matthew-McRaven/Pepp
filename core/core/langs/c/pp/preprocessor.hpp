@@ -161,7 +161,7 @@ private:
   void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
   std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<Token> tokens);
   void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
-  // Run the #pragma directive spelled by the string of a _Pragma operator. Returns false if the operand is malformed.
+  // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
   // Returns the string of a _Pragma operand, collecting its tokens, or nullptr if the operand is malformed.
   Token *read_pragma_string(std::vector<Token> &taken);
@@ -172,7 +172,7 @@ private:
 
   // Run a directive after its #, then skip the untaken groups that follow.
   void run_directive(Token *hash_tok);
-  // Run a directive from the tokens after its #. The first token spells the directive, and an empty line is a null
+  // Run a directive from the tokens after its #. The first token is the directive name, and an empty line is a null
   // directive. Each run_ function after this one consumes the tokens after the directive's name.
   void run_directive_line(Token *hash_tok, std::span<Token> line);
   void run_include(Token *hash_tok, SpanCursor &cursor, bool is_next);
@@ -205,7 +205,7 @@ private:
   std::optional<HeaderName> read_header_name(SpanCursor &cursor);
   // Expand the tokens, then read a header name from the expansion.
   std::optional<HeaderName> read_expanded_header(std::span<Token> tokens);
-  // Read a header name that is spelled directly or produced by macro expansion, and consume the rest of the line.
+  // Read a header name that is written directly or produced by macro expansion, and consume the rest of the line.
   std::optional<HeaderName> read_include_header(SpanCursor &cursor);
   struct ResolvedHeader {
     std::string path;

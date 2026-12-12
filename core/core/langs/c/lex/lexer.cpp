@@ -96,7 +96,7 @@ constexpr bool is_exponent_sign(char c, char previous) noexcept {
   return (c == '+' || c == '-') && (previous == 'e' || previous == 'E' || previous == 'p' || previous == 'P');
 }
 
-// How one character of a string or character literal body was spelled.
+// How one character of a string or character literal body is written in the source.
 enum class ElementKind : u8 { Source, Escape, Ucn, BadSource, BadEscape };
 
 // One character of a literal body. The value is a code point for a source character or UCN, otherwise a code unit.
@@ -121,18 +121,18 @@ LiteralElement read_element(std::string_view &body) noexcept {
   return {ElementKind::BadSource};
 }
 
-// One character of a literal body and the text spelling it.
-struct SpelledElement {
+// One character of a literal body and its source text.
+struct SourceElement {
   LiteralElement element;
-  std::string_view spelling;
+  std::string_view source;
 };
 
 // Read the next character of a literal body, consuming it. Returns nullopt when the closing quote or the end of the line comes next.
-std::optional<SpelledElement> read_spelled(std::string_view &body, char quote) noexcept {
+std::optional<SourceElement> read_source_element(std::string_view &body, char quote) noexcept {
   if (body.empty() || body.front() == '\n' || body.front() == quote) return std::nullopt;
   const auto before = body;
   const auto element = read_element(body);
-  return SpelledElement{element, before.substr(0, before.size() - body.size())};
+  return SourceElement{element, before.substr(0, before.size() - body.size())};
 }
 
 // Consume the closing quote of a literal body. Returns false if the next character is not a quote.
@@ -171,12 +171,12 @@ std::optional<CodeUnits> encode_code_point(char32_t code_point, u8 size) noexcep
 
 // Encode an element of a string literal as code units of the given size in bytes. Returns nullopt if the element is
 // malformed or too wide for the code unit size.
-std::optional<CodeUnits> encode_element(const LiteralElement &element, std::string_view spelling, u8 size) noexcept {
+std::optional<CodeUnits> encode_element(const LiteralElement &element, std::string_view source, u8 size) noexcept {
   const bool is_source = element.kind == ElementKind::Source || element.kind == ElementKind::BadSource;
   if (size == 1 && is_source) {
     // Source bytes are already UTF-8, even when malformed.
-    CodeUnits ret{.count = static_cast<u8>(spelling.size())};
-    std::ranges::transform(spelling, ret.units.begin(), [](char c) { return static_cast<u8>(c); });
+    CodeUnits ret{.count = static_cast<u8>(source.size())};
+    std::ranges::transform(source, ret.units.begin(), [](char c) { return static_cast<u8>(c); });
     return ret;
   }
   switch (element.kind) {
@@ -239,8 +239,8 @@ struct CharValue {
 std::expected<CharValue, LexError> read_char_value(std::string_view &body, const CharRules &rules) {
   CharValue out;
   bool valid = true;
-  while (const auto spelled = read_spelled(body, '\'')) {
-    const auto &element = spelled->element;
+  while (const auto next = read_source_element(body, '\'')) {
+    const auto &element = next->element;
     u64 ch = 0;
     if (element.kind == ElementKind::BadSource || element.kind == ElementKind::BadEscape) valid = false;
     else {
@@ -261,8 +261,8 @@ std::expected<CharValue, LexError> read_char_value(std::string_view &body, const
 std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 size) {
   std::size_t bytes = 0;
   bool valid = true;
-  while (const auto spelled = read_spelled(body, '"')) {
-    if (const auto encoded = encode_element(spelled->element, spelled->spelling, size)) bytes += encoded->count * size;
+  while (const auto next = read_source_element(body, '"')) {
+    if (const auto encoded = encode_element(next->element, next->source, size)) bytes += encoded->count * size;
     else valid = false;
   }
   if (!take_closing_quote(body, '"')) return std::unexpected(LexError::UnclosedString);
@@ -272,8 +272,8 @@ std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 s
 
 // Write the code units of a string body already accepted by the measuring pass.
 void decode_string(std::string_view body, u8 size, std::endian order, std::span<char> out) noexcept {
-  while (const auto spelled = read_spelled(body, '"'))
-    for (const u32 unit : encode_element(spelled->element, spelled->spelling, size)->view())
+  while (const auto next = read_source_element(body, '"'))
+    for (const u32 unit : encode_element(next->element, next->source, size)->view())
       store_unit(out, unit, size, order);
 }
 
@@ -503,7 +503,7 @@ std::optional<Token> Lexer::read_ident() {
   if (invalid) return make_invalid(LexError::InvalidIdentifier, start, pos());
   auto out = make_token(lex::TokenCategory::Ident, start, pos());
   out.set_has_ucn(has_ucn);
-  // A UCN and its UTF-8 spelling are one identifier, so intern the decoded form.
+  // A universal character name and its UTF-8 form are one identifier, so intern the decoded text.
   out.value = _ctx.idents().intern(has_ucn ? expand_ucns(out.text) : out.text);
   return out;
 }

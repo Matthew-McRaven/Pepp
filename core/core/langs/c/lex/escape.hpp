@@ -55,9 +55,9 @@ constexpr bool is_ident_char(char c) noexcept { return bits::is_ascii_ident(c) |
 
 // A UTF-8 sequence or universal character name found where an identifier character may appear.
 struct ExtendedChar {
-  // Unset if the spelling is malformed.
+  // Unset if the sequence is malformed.
   std::optional<char32_t> code_point;
-  // Bytes spelling the character in the source. At least 1.
+  // Source bytes of the character. At least 1.
   std::size_t length;
   bool is_ucn;
 };

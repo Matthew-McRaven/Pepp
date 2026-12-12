@@ -52,7 +52,7 @@ namespace pepp::tc::c {
  *     The evaluator already short-circuits && and ||, so ?: would skip the untaken arm the same way.
  *   - C integer literals in the expression lexer: octal, 0b, u/l/ll/wb suffixes, and C23 separators (see int_literal).
  *   - Character constants that keep the multi-character, wide, and u/U forms the C lexer decodes.
- *   - A token source, so the preprocessor does not re-spell its expanded list and map error locations back.
+ *   - A token source, so the preprocessor does not rebuild text from its expanded list and map error locations back.
  * Tests of #if in test/core/langs/c/pp/preprocessor.cpp must keep passing.
  */
 // Evaluate the tokens of an #if or #elif expression as an intmax_t-wide value, which the caller tests against zero.

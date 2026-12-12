@@ -49,7 +49,7 @@ enum class PPNullaryError : u8 {
   InvalidLineNumber,
   PragmaOperand,
 };
-// The argument is the spelling that triggered the error (e.g., a macro name or header path).
+// The argument is the text causing the error (e.g., a macro name or header path).
 enum class PPUnaryError : u8 {
   InvalidDirective,
   HeaderNotFound,
@@ -64,7 +64,7 @@ enum class PPUnaryError : u8 {
   ExpectedRParenAfterOperand,
   StrayCharacter,
 };
-// The arguments are the spellings of the left and right operands.
+// The arguments are the left and right operands as text.
 enum class PPBinaryError : u8 { InvalidPaste };
 using PPErrorCode = std::variant<PPNullaryError, PPUnaryError, PPBinaryError, LexError>;
 

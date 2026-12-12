@@ -48,7 +48,7 @@ using lex::TokenCategory;
 
 namespace {
 
-// Returns the #pragma line spelled by a string literal, after dropping its encoding prefix and quotes and unescaping
+// Returns the #pragma line written in a string literal, after dropping its encoding prefix and quotes and unescaping
 // \" and \\.
 std::string destringize(const Token *str) {
   std::string text = "#pragma ";
@@ -137,7 +137,7 @@ Preprocessor::Pulled Preprocessor::pull() {
     }
     auto &list = std::get<ListSource>(_sources.back());
     if (Token *tok = list.read()) {
-      // Tag a token spelling a locked macro, so that it stays unexpanded.
+      // Tag an identifier of a locked macro, so that it stays unexpanded.
       if (_lock_count != 0 && tok->category == TokenCategory::Ident) {
         const Macro *macro = _macros.find(*tok);
         if (macro && macro->locked) tok->set_dont_expand();
@@ -203,7 +203,7 @@ Token *Preprocessor::next() {
       run_directive(tok);
       continue;
     }
-    if (tok->is_name(ReservedIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
+    if (tok->is_ident(ReservedIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
     if (try_expand(tok)) continue;
     return tok;
   }
@@ -250,7 +250,7 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
   for (;;) {
     Token *t = pull().tok;
     if (t->is_eof()) break;
-    if (t->is_name(ReservedIdent::Defined)) out.push_back(*read_defined(t));
+    if (t->is_ident(ReservedIdent::Defined)) out.push_back(*read_defined(t));
     else if (!try_expand(t)) out.push_back(*t);
   }
   pop_source();

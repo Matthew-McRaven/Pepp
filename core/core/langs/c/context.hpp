@@ -73,7 +73,7 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   VirtualFS &vfs() noexcept;
   const VirtualFS &vfs() const noexcept;
-  // Interns identifiers, so that equal spellings share one ID.
+  // Interns each distinct identifier under one ID.
   IdentTable &idents() noexcept;
   const IdentTable &idents() const noexcept;
   LineTable &lines() noexcept;

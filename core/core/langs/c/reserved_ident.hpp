@@ -23,8 +23,8 @@
 
 namespace pepp::tc::c {
 
-// Identifiers tested by the preprocessor. IdentTable interns them before the keywords, so a directive name that is also
-// a keyword (e.g., if) has the ID given here.
+// Identifiers the preprocessor tests. IdentTable interns them before the keywords, so each keeps its id_of ID even when
+// it is also a keyword (e.g., if).
 enum class ReservedIdent : u32 {
   Defined,
   VaArgs,
@@ -50,13 +50,12 @@ enum class ReservedIdent : u32 {
   Count,
 };
 
-// The spelling of a ReservedIdent.
 struct ReservedEntry {
   ReservedIdent ident;
   std::string_view text;
 };
 
-// Each ReservedIdent appears once, in any order. IdentTable interns the entries in this order.
+// Ordered by ReservedIdent, so that an entry's position is its ID.
 inline constexpr std::array<ReservedEntry, static_cast<std::size_t>(ReservedIdent::Count)> reserved_entries = {{
     {ReservedIdent::Defined, "defined"},
     {ReservedIdent::VaArgs, "__VA_ARGS__"},
@@ -81,18 +80,13 @@ inline constexpr std::array<ReservedEntry, static_cast<std::size_t>(ReservedIden
     {ReservedIdent::Once, "once"},
 }};
 
-// Returns the ID that IdentTable gives a reserved identifier, which is its position in reserved_entries.
-constexpr u32 id_of(ReservedIdent ident) noexcept {
-  for (u32 i = 0; i < reserved_entries.size(); ++i)
-    if (reserved_entries[i].ident == ident) return i;
-  return static_cast<u32>(reserved_entries.size());
-}
+constexpr u32 id_of(ReservedIdent ident) noexcept { return static_cast<u32>(ident); }
 
-constexpr bool reserved_entries_are_complete() noexcept {
-  for (u32 i = 0; i < static_cast<u32>(ReservedIdent::Count); ++i)
-    if (id_of(static_cast<ReservedIdent>(i)) == reserved_entries.size()) return false;
+constexpr bool reserved_entries_are_ordered() noexcept {
+  for (u32 i = 0; i < reserved_entries.size(); ++i)
+    if (id_of(reserved_entries[i].ident) != i) return false;
   return true;
 }
-static_assert(reserved_entries_are_complete(), "Every ReservedIdent needs an entry in reserved_entries");
+static_assert(reserved_entries_are_ordered(), "reserved_entries must list each ReservedIdent in enum order");
 
 } // namespace pepp::tc::c

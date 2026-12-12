@@ -39,8 +39,6 @@
  */
 
 #include "core/langs/c/pp/directive.hpp"
-#include <algorithm>
-#include <array>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -63,31 +61,6 @@ std::string join_tokens(std::span<const Token> tokens) {
   return out;
 }
 
-// A directive and the ID of its name, computed at compile time.
-struct DirectiveName {
-  u32 id;
-  Directive directive;
-};
-
-constexpr std::array<DirectiveName, 16> directive_names = {{
-    {id_of(ReservedIdent::Include), Directive::Include},
-    {id_of(ReservedIdent::IncludeNext), Directive::IncludeNext},
-    {id_of(ReservedIdent::Define), Directive::Define},
-    {id_of(ReservedIdent::Undef), Directive::Undef},
-    {id_of(ReservedIdent::If), Directive::If},
-    {id_of(ReservedIdent::Ifdef), Directive::Ifdef},
-    {id_of(ReservedIdent::Ifndef), Directive::Ifndef},
-    {id_of(ReservedIdent::Elif), Directive::Elif},
-    {id_of(ReservedIdent::Elifdef), Directive::Elifdef},
-    {id_of(ReservedIdent::Elifndef), Directive::Elifndef},
-    {id_of(ReservedIdent::Else), Directive::Else},
-    {id_of(ReservedIdent::Endif), Directive::Endif},
-    {id_of(ReservedIdent::Line), Directive::Line},
-    {id_of(ReservedIdent::Error), Directive::Error},
-    {id_of(ReservedIdent::Warning), Directive::Warning},
-    {id_of(ReservedIdent::Pragma), Directive::Pragma},
-}};
-
 // Returns the diagnostic for a conditional stack error.
 PPNullaryError conditional_error(ConditionalStack::Error error) {
   switch (error) {
@@ -103,9 +76,26 @@ PPNullaryError conditional_error(ConditionalStack::Error error) {
 
 Directive directive_of(const Token &tok) {
   if (tok.is_category(CCategory::PPNum)) return Directive::LineMarker;
-  if (tok.category != TokenCategory::Ident) return Directive::Unknown;
-  const auto it = std::ranges::find_if(directive_names, [&](const auto &entry) { return tok.name() == entry.id; });
-  return it == directive_names.end() ? Directive::Unknown : it->directive;
+  if (tok.category != TokenCategory::Ident || tok.ident_id() >= id_of(ReservedIdent::Count)) return Directive::Unknown;
+  switch (static_cast<ReservedIdent>(tok.ident_id())) {
+  case ReservedIdent::Include: return Directive::Include;
+  case ReservedIdent::IncludeNext: return Directive::IncludeNext;
+  case ReservedIdent::Define: return Directive::Define;
+  case ReservedIdent::Undef: return Directive::Undef;
+  case ReservedIdent::If: return Directive::If;
+  case ReservedIdent::Ifdef: return Directive::Ifdef;
+  case ReservedIdent::Ifndef: return Directive::Ifndef;
+  case ReservedIdent::Elif: return Directive::Elif;
+  case ReservedIdent::Elifdef: return Directive::Elifdef;
+  case ReservedIdent::Elifndef: return Directive::Elifndef;
+  case ReservedIdent::Else: return Directive::Else;
+  case ReservedIdent::Endif: return Directive::Endif;
+  case ReservedIdent::Line: return Directive::Line;
+  case ReservedIdent::Error: return Directive::Error;
+  case ReservedIdent::Warning: return Directive::Warning;
+  case ReservedIdent::Pragma: return Directive::Pragma;
+  default: return Directive::Unknown;
+  }
 }
 
 void Preprocessor::run_directive(Token *hash_tok) {
@@ -222,7 +212,7 @@ void Preprocessor::run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity 
 }
 
 void Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
-  if (match_name(cursor, ReservedIdent::Once)) {
+  if (match_ident(cursor, ReservedIdent::Once)) {
     if (hash_tok->location.file)
       _includes.pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
     return;

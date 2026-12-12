@@ -61,8 +61,8 @@ inline const Token *match(SpanCursor &cursor, Punct punct) {
 inline const Token *match(SpanCursor &cursor, lex::TokenCategory category) {
   return cursor.peek().category == category ? &cursor.advance() : nullptr;
 }
-inline const Token *match_name(SpanCursor &cursor, ReservedIdent ident) {
-  return cursor.peek().is_name(ident) ? &cursor.advance() : nullptr;
+inline const Token *match_ident(SpanCursor &cursor, ReservedIdent ident) {
+  return cursor.peek().is_ident(ident) ? &cursor.advance() : nullptr;
 }
 
 } // namespace pepp::tc::c

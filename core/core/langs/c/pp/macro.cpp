@@ -66,9 +66,9 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
     if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
     const Token &operand = token_at(macro.body, i + 1);
     const bool is_param = operand.category == TokenCategory::Ident &&
-                          (std::ranges::find(macro.params, operand.name()) != macro.params.end() ||
-                           operand.name() == macro.va_args_id ||
-                           (macro.is_variadic() && operand.is_name(ReservedIdent::VaOpt)));
+                          (std::ranges::find(macro.params, operand.ident_id()) != macro.params.end() ||
+                           (macro.is_variadic() && (operand.is_ident(*macro.va_args_id) ||
+                                                    operand.is_ident(ReservedIdent::VaOpt))));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
   }
   if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
@@ -98,13 +98,13 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
     }
     const Token *param = match(cursor, TokenCategory::Ident);
     if (!param) return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
-    if (std::ranges::find(params.param_ids, param->name()) != params.param_ids.end())
+    if (std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
       return std::unexpected(PPError(param->location, PPUnaryError::DuplicateParameter, param->text));
     if (match(cursor, Punct::Dot3)) {
-      params.va_args_id = param->name();
+      params.va_args_id = param->ident_id();
       break;
     }
-    params.param_ids.push_back(param->name());
+    params.param_ids.push_back(param->ident_id());
     if (match(cursor, Punct::Comma)) continue;
     if (cursor.peek().is_punct(Punct::RParen)) break;
     const auto err =
@@ -120,7 +120,7 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
 
 Macro *MacroTable::find(const Token &name) const {
   if (name.category != TokenCategory::Ident) return nullptr;
-  const auto it = _macros.find(name.name());
+  const auto it = _macros.find(name.ident_id());
   return it == _macros.end() ? nullptr : it->second;
 }
 
@@ -131,7 +131,7 @@ bool MacroTable::contains(std::string_view name) const {
 
 void MacroTable::add(std::string_view name, const Macro &macro) { set(_idents.intern(name), macro); }
 
-void MacroTable::add(const Token &name, const Macro &macro) { set(name.name(), macro); }
+void MacroTable::add(const Token &name, const Macro &macro) { set(name.ident_id(), macro); }
 
 void MacroTable::set(u32 id, const Macro &macro) {
   static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
@@ -139,7 +139,7 @@ void MacroTable::set(u32 id, const Macro &macro) {
 }
 
 void MacroTable::remove(const Token &name) {
-  if (name.category == TokenCategory::Ident) _macros.erase(name.name());
+  if (name.category == TokenCategory::Ident) _macros.erase(name.ident_id());
 }
 
 void MacroTable::remove(std::string_view name) {

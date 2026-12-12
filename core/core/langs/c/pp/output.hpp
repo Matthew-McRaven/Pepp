@@ -47,7 +47,7 @@
 
 namespace pepp::tc::c {
 
-// Spell a string as a C string literal, escaping \ and ".
+// Quote a string as a C string literal, escaping \ and ".
 std::string quote_string(std::string_view text);
 
 // Must run after preprocessing, so skipped groups, #error text, and -E output stay silent.

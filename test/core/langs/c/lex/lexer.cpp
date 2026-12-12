@@ -344,7 +344,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CompileOptions c89;
     c89.std = CStd::C89;
     c89.gnu_keywords = false;
-    // Underscore-prefixed spellings are keywords in every mode.
+    // Underscore-prefixed keywords are reserved in every mode.
     CHECK(classify_keyword("_Bool", c89) == Keyword::Bool);
     CHECK(classify_keyword("_Static_assert", c89) == Keyword::StaticAssert);
     CHECK(classify_keyword("__asm__", c89) == Keyword::Asm);
@@ -428,15 +428,15 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 }
 
-TEST_CASE("C lexer interns identifier spellings", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
   CompileContext ctx(DataLayout::rv32());
   Lexer lexer(ctx);
   const auto toks = tokenize(ctx, lexer, "foo bar foo");
   REQUIRE(toks.size() == 4);
-  CHECK(toks[0].name() == toks[2].name());
-  CHECK(toks[0].name() != toks[1].name());
-  CHECK(ctx.idents().spelling(toks[1].name()) == "bar");
+  CHECK(toks[0].ident_id() == toks[2].ident_id());
+  CHECK(toks[0].ident_id() != toks[1].ident_id());
+  CHECK(ctx.idents().text(toks[1].ident_id()) == "bar");
 }
 
 TEST_CASE("C identifier table pre-interns reserved names and keywords",
@@ -451,13 +451,13 @@ TEST_CASE("C identifier table pre-interns reserved names and keywords",
   CHECK(classify_keyword(ctx.idents(), ctx.idents().intern("int"), options) == Keyword::Int);
   CHECK(!classify_keyword(ctx.idents(), ctx.idents().intern("include"), options));
   CHECK(!classify_keyword(ctx.idents(), ctx.idents().intern("not_a_keyword"), options));
-  // Every ID agrees with the text lookup.
+  // The ID overload agrees with the text overload in each standard.
   CompileOptions c89;
   c89.std = CStd::C89;
-  for (const char *spelling : {"constexpr", "__asm__", "typeof", "inline", "while"}) {
-    const auto id = ctx.idents().intern(spelling);
+  for (const char *text : {"constexpr", "__asm__", "typeof", "inline", "while"}) {
+    const auto id = ctx.idents().intern(text);
     for (const auto &opts : {options, c89})
-      CHECK(classify_keyword(ctx.idents(), id, opts) == classify_keyword(spelling, opts));
+      CHECK(classify_keyword(ctx.idents(), id, opts) == classify_keyword(text, opts));
   }
 }
 
@@ -469,5 +469,5 @@ TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.lang
   const auto toks = tokenize(ctx, lexer, name);
   REQUIRE(toks.size() == 2);
   CHECK(toks[0].category == pepp::tc::lex::TokenCategory::Ident);
-  CHECK(ctx.idents().spelling(toks[0].name()) == name);
+  CHECK(ctx.idents().text(toks[0].ident_id()) == name);
 }
