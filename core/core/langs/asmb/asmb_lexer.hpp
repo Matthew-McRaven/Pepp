@@ -15,12 +15,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
+#include "core/langs/expr/parser.hpp"
 
 namespace pepp::tc::lex {
 // Syntax choices that differ between the assemblers.
@@ -40,9 +43,12 @@ public:
   // Returns the next token, valid until release_tokens() frees it.
   AsmbToken *next_token();
   // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
-  // release_tokens() frees it.
-  AsmbToken *resume_after(support::SeekableData after, support::Location start);
-  // Frees every token returned so far. The cursor calls this once it holds none of them.
+  // release_tokens() frees it. The token keeps the expression read by the sub-parser.
+  AsmbToken *resume_after(support::SeekableData after, support::Location start,
+                          std::shared_ptr<const expr::Parsed> parsed);
+  // Returns the expression kept by a token from resume_after().
+  const std::shared_ptr<const expr::Parsed> &expression(const AsmbToken &placeholder) const;
+  // Frees every token returned so far, and the expressions they keep. The cursor calls this once it holds none of them.
   void release_tokens() noexcept;
 
 private:
@@ -56,6 +62,8 @@ private:
 
   AsmbOptions _opts;
   bts::ObjectArena _arena;
+  // Indexed by AsmbToken::value of an ExpressionPlaceholder.
+  std::vector<std::shared_ptr<const expr::Parsed>> _expressions;
 };
 
 using AsmbCursor = TokenBuffer<AsmbLexer, AsmbToken>;

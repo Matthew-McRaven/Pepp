@@ -93,10 +93,14 @@ std::expected<pepp::tc::parser::ExpressionResult, pepp::tc::expr::Error>
 pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, const expr::Options &options,
                                    const expr::NameLocationCounter &location_counter,
                                    const expr::ValueOf &constant_of) {
-  // The expression parser reads the lexer's text, which is past any lookahead. This is a bug in the caller, but is
-  // reported as an error in the source rather than ending the program.
-  if (const auto lookahead = cursor.lookahead(); !lookahead.empty())
+  if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
+    // Rolling back a savepoint replays an earlier parse's placeholder.
+    if (lookahead.front()->is_category(lex::AsmbCategory::ExpressionPlaceholder))
+      return lexer.expression(cursor.advance());
+    // The expression parser reads the lexer's text, which is past any lookahead. This is a bug in the caller, but is
+    // reported as an error in the source rather than ending the program.
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
+  }
 
   auto result = expr::parse(lexer.cursor(), options, location_counter, constant_of);
   if (const auto *error = std::get_if<expr::Error>(&result)) return std::unexpected(*error);
@@ -105,7 +109,9 @@ pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexe
 
   // Rolling back the cursor replays this token, since the lexer cannot rewind.
   const auto start = parsed->locations[parsed->tree.root()].lower();
-  cursor.push(lexer.resume_after(parsed->after, start));
+  const auto after = parsed->after;
+  auto tree = std::make_shared<const expr::Parsed>(std::move(*parsed));
+  cursor.push(lexer.resume_after(after, start, tree));
   cursor.advance();
-  return std::make_shared<expr::Parsed>(std::move(*parsed));
+  return tree;
 }

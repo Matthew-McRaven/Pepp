@@ -36,8 +36,9 @@ namespace pepp::tc::parser {
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
 
 // Parse an expression from lexer's text, which must start at cursor's next token. Returns nullptr if none starts there,
-// otherwise consumes one token standing in for the expression's text. Returns an error if cursor holds lookahead, since
-// lexer's text is past it. options, location_counter, and constant_of are as for expr::parse.
+// otherwise consumes one token standing in for the expression's text. If a rollback replays that token, returns the
+// same expression, even if the remaining arguments differ. Returns an error if cursor holds other lookahead, since
+// lexer's text is past it. The remaining arguments are as for expr::parse.
 std::expected<ExpressionResult, expr::Error> parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer,
                                                               const expr::Options &options,
                                                               const expr::NameLocationCounter &location_counter = {},
