@@ -640,7 +640,22 @@ TEST_CASE("C Preprocessor reports the expansion chain of an error",
   preprocess_string(pp, "main.c", "#define P(a, b) a ## b\n#define Q P(+, -)\nQ\n");
   REQUIRE(ctx.diagnostics().count(Severity::Error) == 1);
   const auto &notes = ctx.diagnostics().begin()->second.notes;
-  REQUIRE(notes.size() == 2);
-  CHECK(notes[0].message == "in expansion of macro 'P'");
+  REQUIRE(notes.size() == 3);
+  CHECK(notes[0].message == "in argument 'a' of macro 'P'");
   CHECK(notes[1].message == "in expansion of macro 'Q'");
+  CHECK(notes[2].message == "in expansion of macro 'P'");
+}
+
+TEST_CASE("C Preprocessor reports the argument chain of an error",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(DataLayout::rv32());
+  Preprocessor pp(ctx);
+  preprocess_string(pp, "main.c", "#define P(a, b) a ## b\n#define Q(x) P(x, -)\nQ(+)\n");
+  REQUIRE(ctx.diagnostics().count(Severity::Error) == 1);
+  const auto &notes = ctx.diagnostics().begin()->second.notes;
+  REQUIRE(notes.size() == 4);
+  CHECK(notes[0].message == "in argument 'a' of macro 'P'");
+  CHECK(notes[1].message == "in argument 'x' of macro 'Q'");
+  CHECK(notes[2].message == "in expansion of macro 'Q'");
+  CHECK(notes[3].message == "in expansion of macro 'P'");
 }

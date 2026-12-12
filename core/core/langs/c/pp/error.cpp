@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/pp/error.hpp"
+#include <algorithm>
 #include "core/macros.hpp"
 #include "fmt/format.h"
 
@@ -89,17 +90,39 @@ PPError::PPError(ErrorSite site, PPBinaryError err, std::string_view lhs, std::s
 
 PPError::PPError(ErrorSite site, LexError err) : site(site), code(err) {}
 
-void report_error(CompileContext &ctx, const PPError &error, Severity severity) {
-  std::vector<DiagnosticNote> notes;
-  for (auto id = error.site.expansion; id.valid();) {
+namespace {
+
+// Returns the note for an argument, at the parameter that received it.
+DiagnosticNote argument_note(const CompileContext &ctx, const Expansion &argument) {
+  const auto parameter = ctx.idents().text(argument.parameter);
+  const auto macro = ctx.idents().text(ctx.locations().expansion(argument.parent).macro_name);
+  return {argument.call_site, fmt::format("in argument '{}' of macro '{}'", parameter, macro)};
+}
+
+// Append a note for each expansion in a chain, innermost first, and skip expansions already noted. An argument's note
+// comes first, followed by the chain of the expansion that produced the argument's tokens.
+void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<ExpansionID> &seen,
+                         std::vector<DiagnosticNote> &notes) {
+  while (id.valid() && std::ranges::find(seen, id) == seen.end()) {
+    seen.push_back(id);
     const auto &expansion = ctx.locations().expansion(id);
-    // The macro receiving an argument already has a note.
     if (expansion.kind == ExpansionKind::Macro) {
       const auto name = ctx.idents().text(expansion.macro_name);
       notes.push_back({expansion.call_site, fmt::format("in expansion of macro '{}'", name)});
+    } else {
+      notes.push_back(argument_note(ctx, expansion));
+      add_expansion_notes(ctx, expansion.written, seen, notes);
     }
     id = expansion.parent;
   }
+}
+
+} // namespace
+
+void report_error(CompileContext &ctx, const PPError &error, Severity severity) {
+  std::vector<DiagnosticNote> notes;
+  std::vector<ExpansionID> seen;
+  add_expansion_notes(ctx, error.site.expansion, seen, notes);
   ctx.report(error.site.location, severity, error.message(), std::move(notes));
 }
 

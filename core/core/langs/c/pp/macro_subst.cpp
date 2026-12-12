@@ -88,7 +88,7 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
   combined.append(rhs.text);
   auto lexed = lex_single_token(_ctx, combined, _ctx.short_arena());
   if (!lexed || lexed->category == TokenCategory::Invalid) {
-    report_error(_ctx, {{lhs.location, _expansion}, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
+    report_error(_ctx, {lhs, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
     return lhs;
   }
   Token tok = *lexed;
