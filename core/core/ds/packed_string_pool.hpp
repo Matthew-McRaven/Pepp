@@ -25,7 +25,7 @@
 
 namespace pepp::bts {
 
-class StringPool;
+class PackedStringPool;
 
 // A lookup key standing for `str` followed by a terminator.
 struct NullTerminated {
@@ -33,10 +33,7 @@ struct NullTerminated {
   std::string_view str;
 };
 
-// A string contained within a StringPool instance.
-// While it does not have any methods that look obviously string-like, it is effectively a handle into that StringPool.
-// Their primary purpose is to make sorting and comparing pooled strings "cheap". PooledStrings belong to different
-// StringPools are not comparable.
+// A handle into one PackedStringPool. Compare handles from the same pool.
 struct PooledString {
   PooledString() = default;
   bool valid() const;
@@ -53,7 +50,7 @@ struct PooledString {
   // average string length and n is the number of strings. string-to-pooled involves many comparisons against
   // PooledStringSet, whereas pooled-to-string is essentially an index into a 2d array.
   struct Less {
-    const StringPool *context = nullptr;
+    const PackedStringPool *context = nullptr;
     using is_transparent = std::true_type;
 
     bool operator()(PooledString lhs, PooledString rhs) const;
@@ -71,7 +68,7 @@ struct PooledString {
   // average string length and n is the number of strings.string-to-pooled involves many comparisons against
   // PooledStringSet, whereas pooled-to-string is essentially an index into a 2d array.
   struct Equals {
-    const StringPool *context = nullptr;
+    const PackedStringPool *context = nullptr;
     using is_transparent = std::true_type;
 
     bool operator()(PooledString lhs, PooledString rhs) const;
@@ -81,7 +78,7 @@ struct PooledString {
   };
   // Ensure that a consistent hash is returned for PooledStrings and string_views.
   struct Hash {
-    const StringPool *context = nullptr;
+    const PackedStringPool *context = nullptr;
     using is_transparent = std::true_type;
 
     size_t operator()(const PooledString &id) const;
@@ -91,7 +88,7 @@ struct PooledString {
 
 private:
   PooledString(uint16_t page, uint16_t offset, uint16_t length);
-  friend class StringPool;
+  friend class PackedStringPool;
   static constexpr uint16_t INVALID_PAGE = -1;
   uint16_t _page = INVALID_PAGE; // If -1/INVALID_PAGE, it is an invalid identifier, otherwise an index into _pages.
   uint16_t _offset = 0;          // Offset into page.data.
@@ -104,19 +101,19 @@ private:
  * Adding a string to the pool returns a handle (PooledString) which can later be used to retrieve the string.
  * Future insertions of the same string will return the same handle. Strings are immutable once added to the pool
  */
-class StringPool {
+class PackedStringPool {
 public:
   static const auto MIN_PAGE_SIZE = Slab<char>::MIN_PAGE_SIZE;
   static const auto DEFAULT_PAGE_SIZE = Slab<char>::DEFAULT_PAGE_SIZE;
   static const auto MAX_PAGE_SIZE = Slab<char>::MAX_PAGE_SIZE;
   using PooledStringSet = std::set<PooledString, PooledString::Less>;
 
-  StringPool();
-  StringPool(StringPool &&) = delete;
-  StringPool &operator=(StringPool &&) = delete;
+  PackedStringPool();
+  PackedStringPool(PackedStringPool &&) = delete;
+  PackedStringPool &operator=(PackedStringPool &&) = delete;
   // A pool whose offset 0 is already a lone terminator, so byte_offset 0 reads back as the empty
   // string. Needed to be compliant with ELF string tables
-  static StringPool with_null_entry();
+  static PackedStringPool with_null_entry();
 
   std::optional<PooledString> find(std::string_view str) const;
   // Find the string str + '\0' without allocating a temporary.
@@ -148,7 +145,7 @@ public:
   PooledString insert_null_terminated(std::string_view str);
 
   // Exposed to enable unit testing on the context.
-  const StringPool *comparator_context() const noexcept { return _identifiers.key_comp().context; }
+  const PackedStringPool *comparator_context() const noexcept { return _identifiers.key_comp().context; }
 
   // Helpers to access underlying pages & identifiers, useful for writing debugger algos that "dump" the string pool.
   std::vector<Slab<char>>::const_iterator pages_cbegin() const;
@@ -160,7 +157,7 @@ private:
   // Path to allow with_null_entry() to return a prvalue, because a move would create a dnagling pointer via set
   // comparator.
   struct null_entry_t {};
-  explicit StringPool(null_entry_t);
+  explicit PackedStringPool(null_entry_t);
 
   PagedAllocator<char> _allocator = {};
   // Force-allocate space for a new string. If terminate is set, a null-terminator is appended.
@@ -178,5 +175,5 @@ private:
   std::vector<PooledString> identifiers;
   QString to_string() const;
 };*/
-// std::vector<AnnotatedPage> annotated_pages(const StringPool &pool);
+// std::vector<AnnotatedPage> annotated_pages(const PackedStringPool &pool);
 } // namespace pepp::core

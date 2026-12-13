@@ -14,7 +14,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "string_pool.hpp"
+#include "core/ds/packed_string_pool.hpp"
 #include <algorithm>
 #include <compare>
 #include <cstring>
@@ -161,60 +161,60 @@ size_t pepp::bts::PooledString::Hash::operator()(const std::string &str) const {
   return std::hash<std::string_view>()(str);
 }
 
-pepp::bts::StringPool::StringPool() : _identifiers(PooledString::Less{this}) {}
+pepp::bts::PackedStringPool::PackedStringPool() : _identifiers(PooledString::Less{this}) {}
 
-pepp::bts::StringPool::StringPool(null_entry_t) : StringPool() { allocate(std::string_view{}, true); }
+pepp::bts::PackedStringPool::PackedStringPool(null_entry_t) : PackedStringPool() { allocate(std::string_view{}, true); }
 
-pepp::bts::StringPool pepp::bts::StringPool::with_null_entry() {
+pepp::bts::PackedStringPool pepp::bts::PackedStringPool::with_null_entry() {
   // Must stay a prvalue, otherwise _identifiers holds a dangling pointer. This depends on copy elision.
-  return StringPool(null_entry_t{});
+  return PackedStringPool(null_entry_t{});
 }
 
-std::optional<pepp::bts::PooledString> pepp::bts::StringPool::find(std::string_view str) const {
+std::optional<pepp::bts::PooledString> pepp::bts::PackedStringPool::find(std::string_view str) const {
   auto item = _identifiers.find(str);
   if (item == _identifiers.end()) return std::nullopt;
   return *item;
 }
 
-std::optional<pepp::bts::PooledString> pepp::bts::StringPool::find(NullTerminated str) const {
+std::optional<pepp::bts::PooledString> pepp::bts::PackedStringPool::find(NullTerminated str) const {
   auto item = _identifiers.find(str);
   if (item == _identifiers.end()) return std::nullopt;
   return *item;
 }
 
-std::optional<std::string_view> pepp::bts::StringPool::find(const PooledString &id) const {
+std::optional<std::string_view> pepp::bts::PackedStringPool::find(const PooledString &id) const {
   if (!id.valid() || id._page >= _allocator.page_count()) return std::nullopt;
   if (auto &_page = _allocator.page(id._page); id._offset + id._length > _page.capacity()) return std::nullopt;
   else return std::string_view((char *)&_page.data()[id._offset], id._length);
 }
 
-bool pepp::bts::StringPool::contains(std::string_view str) const { return _identifiers.contains(str); }
+bool pepp::bts::PackedStringPool::contains(std::string_view str) const { return _identifiers.contains(str); }
 
-bool pepp::bts::StringPool::contains(const PooledString &id) const { return _identifiers.contains(id); }
+bool pepp::bts::PackedStringPool::contains(const PooledString &id) const { return _identifiers.contains(id); }
 
-size_t pepp::bts::StringPool::count() const { return _identifiers.size(); }
+size_t pepp::bts::PackedStringPool::count() const { return _identifiers.size(); }
 
-size_t pepp::bts::StringPool::byte_offset(const PooledString &id) const {
+size_t pepp::bts::PackedStringPool::byte_offset(const PooledString &id) const {
   if (!id.valid() || id._page >= _allocator.page_count()) throw std::invalid_argument("Invalid PooledString");
   return _allocator.offset_for_indices({id._page, id._offset});
 }
 
-size_t pepp::bts::StringPool::pooled_byte_size() const { return _allocator.size(); }
+size_t pepp::bts::PackedStringPool::pooled_byte_size() const { return _allocator.size(); }
 
-size_t pepp::bts::StringPool::unpooled_byte_size() const {
+size_t pepp::bts::PackedStringPool::unpooled_byte_size() const {
   size_t ret = 0;
   for (const auto &ident : _identifiers)
     if (auto str = find(ident); str) ret += str->size();
   return ret;
 }
 
-pepp::bts::PooledString pepp::bts::StringPool::longest_container_of(std::string_view target) {
+pepp::bts::PooledString pepp::bts::PackedStringPool::longest_container_of(std::string_view target) {
   for (auto it = _identifiers.lower_bound(target); it != _identifiers.cend(); it++)
     if (auto str = find(*it); str && str->find(target) != std::string_view::npos) return *it;
   return PooledString();
 }
 
-pepp::bts::PooledString pepp::bts::StringPool::longest_container_of(NullTerminated target) {
+pepp::bts::PooledString pepp::bts::PackedStringPool::longest_container_of(NullTerminated target) {
   const auto target_size = target.str.size();
   for (auto it = _identifiers.lower_bound(target); it != _identifiers.cend(); it++) {
     auto str = find(*it);
@@ -226,7 +226,7 @@ pepp::bts::PooledString pepp::bts::StringPool::longest_container_of(NullTerminat
   return PooledString();
 }
 
-pepp::bts::PooledString pepp::bts::StringPool::insert(std::string_view str) {
+pepp::bts::PooledString pepp::bts::PackedStringPool::insert(std::string_view str) {
   if (auto existing = _identifiers.find(str); existing != _identifiers.end()) return *existing;
   else if (auto superstring = longest_container_of(str); superstring.valid()) {
     auto superstring_view = find(superstring);
@@ -235,7 +235,7 @@ pepp::bts::PooledString pepp::bts::StringPool::insert(std::string_view str) {
   } else return allocate(str, false);
 }
 
-pepp::bts::PooledString pepp::bts::StringPool::insert_null_terminated(std::string_view str) {
+pepp::bts::PooledString pepp::bts::PackedStringPool::insert_null_terminated(std::string_view str) {
   // Avoid allocating a repeated null terminator.
   if (!str.empty() && str.back() == '\0') str.remove_suffix(1);
   const auto key = NullTerminated{str};
@@ -249,20 +249,22 @@ pepp::bts::PooledString pepp::bts::StringPool::insert_null_terminated(std::strin
   } else return allocate(str, true);
 }
 
-std::vector<pepp::bts::Slab<char>>::const_iterator pepp::bts::StringPool::pages_cbegin() const {
+std::vector<pepp::bts::Slab<char>>::const_iterator pepp::bts::PackedStringPool::pages_cbegin() const {
   return _allocator.pages_cbegin();
 }
 
-std::vector<pepp::bts::Slab<char>>::const_iterator pepp::bts::StringPool::pages_cend() const {
+std::vector<pepp::bts::Slab<char>>::const_iterator pepp::bts::PackedStringPool::pages_cend() const {
   return _allocator.pages_cend();
 }
 
-using PooledStringSet = pepp::bts::StringPool::PooledStringSet;
-PooledStringSet::const_iterator pepp::bts::StringPool::identifiers_cbegin() const { return _identifiers.cbegin(); }
+using PooledStringSet = pepp::bts::PackedStringPool::PooledStringSet;
+PooledStringSet::const_iterator pepp::bts::PackedStringPool::identifiers_cbegin() const {
+  return _identifiers.cbegin();
+}
 
-PooledStringSet::const_iterator pepp::bts::StringPool::identifiers_cend() const { return _identifiers.cend(); }
+PooledStringSet::const_iterator pepp::bts::PackedStringPool::identifiers_cend() const { return _identifiers.cend(); }
 
-pepp::bts::PooledString pepp::bts::StringPool::allocate(std::string_view str, bool terminate) {
+pepp::bts::PooledString pepp::bts::PackedStringPool::allocate(std::string_view str, bool terminate) {
   // Include null-terminator in stored length so that calculation of pooled size works as expected.
   const size_t stored_length = str.size() + (terminate ? 1 : 0);
   if (stored_length >= Slab<char>::MAX_PAGE_SIZE) throw std::invalid_argument("String too long to allocate");
@@ -289,7 +291,7 @@ QString pepp::core::AnnotatedPage::to_string() const {
   return lines.join('\n');
 }
 
-std::vector<pepp::core::AnnotatedPage> pepp::core::annotated_pages(const StringPool &pool) {
+std::vector<pepp::core::AnnotatedPage> pepp::core::annotated_pages(const PackedStringPool &pool) {
   std::vector<AnnotatedPage> ret;
   for (auto it = pool.pages_cbegin(); it != pool.pages_cend(); ++it) ret.push_back(AnnotatedPage{&*it, {}});
   for (auto it = pool.identifiers_cbegin(); it != pool.identifiers_cend(); ++it)

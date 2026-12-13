@@ -21,7 +21,7 @@
 
 TEST_CASE("Symbol search path", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::core::symbol;
-  auto pool = std::make_shared<pepp::bts::StringPool>();
+  auto pool = std::make_shared<pepp::bts::PackedStringPool>();
   SearchPath path(2, pool);
   SECTION("inner definitions shadow an outer ones") {
     path.push_scope();

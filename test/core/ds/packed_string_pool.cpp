@@ -14,11 +14,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/ds/string_pool.hpp"
+#include "core/ds/packed_string_pool.hpp"
 #include <catch/catch.hpp>
 #include <type_traits>
 
-using Pool = pepp::bts::StringPool;
+using Pool = pepp::bts::PackedStringPool;
 using String = pepp::bts::PooledString;
 using Terminated = pepp::bts::NullTerminated;
 

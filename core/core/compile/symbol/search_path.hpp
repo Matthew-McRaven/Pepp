@@ -28,7 +28,7 @@ namespace pepp::core::symbol {
 class SearchPath {
 public:
   // Tables created automatically by push_scope will use the pool automatically.
-  SearchPath(u16 pointer_size, std::shared_ptr<bts::StringPool> pool);
+  SearchPath(u16 pointer_size, std::shared_ptr<bts::PackedStringPool> pool);
 
   // Push an existing table as the new innermost scope.
   void push(std::shared_ptr<LeafTable> table);
@@ -50,7 +50,7 @@ public:
 
 private:
   u16 _pointer_size;
-  std::shared_ptr<bts::StringPool> _pool;
+  std::shared_ptr<bts::PackedStringPool> _pool;
   std::vector<std::shared_ptr<LeafTable>> _tables;
 };
 } // namespace pepp::core::symbol

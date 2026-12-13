@@ -17,7 +17,7 @@
 
 #include "core/compile/symbol/search_path.hpp"
 
-pepp::core::symbol::SearchPath::SearchPath(u16 pointer_size, std::shared_ptr<bts::StringPool> pool)
+pepp::core::symbol::SearchPath::SearchPath(u16 pointer_size, std::shared_ptr<bts::PackedStringPool> pool)
     : _pointer_size(pointer_size), _pool(std::move(pool)) {}
 
 void pepp::core::symbol::SearchPath::push(std::shared_ptr<LeafTable> table) { _tables.push_back(std::move(table)); }
