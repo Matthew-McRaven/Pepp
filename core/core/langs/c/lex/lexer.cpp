@@ -45,33 +45,15 @@
 #include <expected>
 #include <optional>
 #include <span>
-#include "core/ds/unicode/code_point_range.hpp"
 #include "core/ds/unicode/utf16.hpp"
 #include "core/ds/unicode/utf8.hpp"
-#include "core/ds/unicode/xid.hpp"
 #include "core/langs/c/lex/escape.hpp"
+#include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 namespace {
-
-// Additional identifier characters accepted by C.
-// clang-format off
-constexpr bts::CodePointRange math_start[] = {
-  {0x2202, 0x2202},   {0x2207, 0x2207},   {0x221E, 0x221E},   {0x1D6C1, 0x1D6C1},
-  {0x1D6DB, 0x1D6DB}, {0x1D6FB, 0x1D6FB}, {0x1D715, 0x1D715}, {0x1D735, 0x1D735},
-  {0x1D74F, 0x1D74F}, {0x1D76F, 0x1D76F}, {0x1D789, 0x1D789}, {0x1D7A9, 0x1D7A9},
-  {0x1D7C3, 0x1D7C3},
-};
-
-constexpr bts::CodePointRange math_cont[] = {
-  {0xB2, 0xB3}, {0xB9, 0xB9}, {0x2070, 0x2070}, {0x2074, 0x207E}, {0x2080, 0x208E},
-};
-// clang-format on
-
-static_assert(bts::are_sorted_disjoint(math_start));
-static_assert(bts::are_sorted_disjoint(math_cont));
 
 // An encoding prefix of a string or character literal.
 struct LiteralPrefix {
@@ -85,62 +67,11 @@ constexpr LiteralPrefix literal_prefixes[] = {
     {"U", LiteralEncoding::Utf32}, {"", LiteralEncoding::None},
 };
 
-// Returns the size in bytes of one code unit of a literal with the given encoding.
-u8 unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  switch (enc) {
-  case LiteralEncoding::None:
-  case LiteralEncoding::Utf8: return 1;
-  case LiteralEncoding::Utf16: return 2;
-  case LiteralEncoding::Utf32: return 4;
-  case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
-  }
-  return 1;
-}
-
 constexpr bool is_blank(char c) noexcept { return c == ' ' || c == '\t' || c == '\v' || c == '\f'; }
 
 // Returns true if a sign directly after an exponent letter belongs to a pp-number (e.g., 1e+2, 0x1p-3).
 constexpr bool is_exponent_sign(char c, char previous) noexcept {
   return (c == '+' || c == '-') && (previous == 'e' || previous == 'E' || previous == 'p' || previous == 'P');
-}
-
-// How one character of a string or character literal body is written in the source.
-enum class ElementKind : u8 { Source, Escape, Ucn, BadSource, BadEscape };
-
-// One character of a literal body. The value is a code point for a source character or UCN, otherwise a code unit.
-struct LiteralElement {
-  ElementKind kind;
-  u32 value = 0;
-};
-
-// Read one character of a literal body, which is a source character or a backslash and its escape sequence.
-LiteralElement read_element(std::string_view &body) noexcept {
-  if (body.front() == '\\') {
-    body.remove_prefix(1);
-    const auto escape = read_escape(body);
-    if (!escape) return {ElementKind::BadEscape};
-    return {escape->is_ucn ? ElementKind::Ucn : ElementKind::Escape, escape->value};
-  }
-  if (const auto decoded = bts::decode_utf8(body)) {
-    body.remove_prefix(decoded->length);
-    return {ElementKind::Source, decoded->code_point};
-  }
-  body.remove_prefix(1);
-  return {ElementKind::BadSource};
-}
-
-// One character of a literal body and its source text.
-struct SourceElement {
-  LiteralElement element;
-  std::string_view source;
-};
-
-// Read the next character of a literal body, consuming it. Returns nullopt when the closing quote or the end of the line comes next.
-std::optional<SourceElement> read_source_element(std::string_view &body, char quote) noexcept {
-  if (body.empty() || body.front() == '\n' || body.front() == quote) return std::nullopt;
-  const auto before = body;
-  const auto element = read_element(body);
-  return SourceElement{element, before.substr(0, before.size() - body.size())};
 }
 
 // Consume the closing quote of a literal body. Returns false if the next character is not a quote.
@@ -182,22 +113,23 @@ std::optional<CodeUnits> encode_code_point(char32_t code_point, u8 size) noexcep
 
 // Encode an element of a string literal as code units of the given size in bytes. Returns nullopt if the element is
 // malformed or too wide for the code unit size.
-std::optional<CodeUnits> encode_element(const LiteralElement &element, std::string_view source, u8 size) noexcept {
-  const bool is_source = element.kind == ElementKind::Source || element.kind == ElementKind::BadSource;
+std::optional<CodeUnits> encode_element(const LiteralElement &element, u8 size) noexcept {
+  using K = LiteralElement::Kind;
+  const bool is_source = element.kind == K::Source || element.kind == K::BadSource;
   if (size == 1 && is_source) {
     // Source bytes are already UTF-8, even when malformed.
-    CodeUnits ret{.count = static_cast<u8>(source.size())};
-    std::ranges::transform(source, ret.units.begin(), [](char c) { return static_cast<u8>(c); });
+    CodeUnits ret{.count = static_cast<u8>(element.text.size())};
+    std::ranges::transform(element.text, ret.units.begin(), [](char c) { return static_cast<u8>(c); });
     return ret;
   }
   switch (element.kind) {
-  case ElementKind::Escape:
+  case K::Escape:
     if (element.value > bits::mask(size)) return std::nullopt;
-    return CodeUnits{{element.value}, 1};
-  case ElementKind::Ucn:
-  case ElementKind::Source: return encode_code_point(element.value, size);
-  case ElementKind::BadSource:
-  case ElementKind::BadEscape: break;
+    else return CodeUnits{{element.value}, 1};
+  case K::Ucn:
+  case K::Source: return encode_code_point(element.value, size);
+  case K::BadSource:
+  case K::BadEscape: break;
   }
   return std::nullopt;
 }
@@ -209,71 +141,13 @@ void store_unit(std::span<char> &out, u32 unit, u8 size, std::endian order) noex
   out = out.subspan(size);
 }
 
-// The limits on the characters of a character constant.
-struct CharRules {
-  // Largest value of each kind of character.
-  u64 escape_max, ucn_max, source_max;
-  // Size in bytes of the constant's value.
-  u8 width;
-  // A plain constant packs several characters into an int. Any other holds one code unit.
-  bool packs;
-
-  u64 max_of(ElementKind kind) const noexcept {
-    switch (kind) {
-    case ElementKind::Escape: return escape_max;
-    case ElementKind::Ucn: return ucn_max;
-    case ElementKind::Source: return source_max;
-    case ElementKind::BadSource:
-    case ElementKind::BadEscape: break;
-    }
-    return 0;
-  }
-};
-
-CharRules char_rules(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  const bool plain = enc == LiteralEncoding::None;
-  const bool bytes = plain || enc == LiteralEncoding::Utf8;
-  const u8 width = plain ? layout.int_spec(IntKind::Int).size : unit_size(enc, layout);
-  // Per C23 6.4.4.4, a u8 literal holds a source character only if it is one UTF-8 code unit.
-  // Plain literals apply the same limit to source characters but accept universal character names up to 0xFF.
-  const u64 escape_max = bytes ? 0xFF : bits::mask(width);
-  return {escape_max, plain ? 0xFF : (bytes ? 0x7F : escape_max), bytes ? 0x7F : escape_max, width, plain};
-}
-
-// A character constant after its characters are packed into one value.
-struct CharValue {
-  u64 value = 0;
-  std::size_t count = 0;
-};
-
-// Read the text of a character constant through its closing quote, consuming it.
-std::expected<CharValue, LexError> read_char_value(std::string_view &body, const CharRules &rules) {
-  CharValue out;
-  bool valid = true;
-  while (const auto next = read_source_element(body, '\'')) {
-    const auto &element = next->element;
-    u64 ch = 0;
-    if (element.kind == ElementKind::BadSource || element.kind == ElementKind::BadEscape) valid = false;
-    else {
-      ch = element.value;
-      if (ch > rules.max_of(element.kind)) valid = false;
-    }
-    out.value = rules.packs ? (out.value << 8) | (ch & 0xFF) : ch;
-    ++out.count;
-  }
-  if (!take_closing_quote(body, '\'')) return std::unexpected(LexError::UnclosedChar);
-  // Only a plain literal may hold several characters, at most one per byte of int.
-  if (!valid || out.count > (rules.packs ? rules.width : 1u)) return std::unexpected(LexError::InvalidChar);
-  return out;
-}
-
 // Read the text of a string literal through its closing quote, consuming it. Returns the size of its decoded code
 // units in bytes.
 std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 size) {
   std::size_t bytes = 0;
   bool valid = true;
-  while (const auto next = read_source_element(body, '"')) {
-    if (const auto encoded = encode_element(next->element, next->source, size)) bytes += encoded->count * size;
+  while (const auto element = read_source_element(body, '"')) {
+    if (const auto encoded = encode_element(*element, size)) bytes += encoded->count * size;
     else valid = false;
   }
   if (!take_closing_quote(body, '"')) return std::unexpected(LexError::UnclosedString);
@@ -283,21 +157,13 @@ std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 s
 
 // Write the code units of a string body already accepted by the measuring pass.
 void decode_string(std::string_view body, u8 size, std::endian order, std::span<char> out) noexcept {
-  while (const auto next = read_source_element(body, '"'))
-    for (const u32 unit : encode_element(next->element, next->source, size)->view())
-      store_unit(out, unit, size, order);
+  while (const auto element = read_source_element(body, '"')) {
+    const auto encoded = encode_element(*element, size);
+    for (const u32 unit : encoded->view()) store_unit(out, unit, size, order);
+  }
 }
 
 } // namespace
-
-bool is_extended_ident_start(char32_t code_point) noexcept {
-  return bts::is_xid_start(code_point) || bts::contains_code_point(math_start, code_point);
-}
-
-bool is_extended_ident_continue(char32_t code_point) noexcept {
-  return bts::is_xid_continue(code_point) || bts::contains_code_point(math_start, code_point) ||
-         bts::contains_code_point(math_cont, code_point);
-}
 
 Lexer::Lexer(CompileContext &ctx)
     : lex::LexerBase(support::SeekableData(std::string_view{})), _ctx(ctx), _text_arena(&ctx.long_arena()) {}
@@ -489,11 +355,10 @@ std::optional<Token> Lexer::read_punct() {
 std::optional<Token> Lexer::read_literal() {
   for (const auto &[prefix, enc] : literal_prefixes) {
     if (!rest().starts_with(prefix)) continue;
-    const std::size_t quote_pos = pos() + prefix.size();
-    if (peek(prefix.size()) == '"') return read_string(quote_pos, enc);
+    if (peek(prefix.size()) == '"') return read_string(pos() + prefix.size(), enc);
     // C23 added u8 character literals.
     if (peek(prefix.size()) == '\'' && (enc != LiteralEncoding::Utf8 || _ctx.options().std >= CStd::C23))
-      return read_char(quote_pos, enc);
+      return read_char(prefix.size(), enc);
   }
   return std::nullopt;
 }
@@ -501,7 +366,7 @@ std::optional<Token> Lexer::read_literal() {
 Token Lexer::read_string(std::size_t quote_pos, LiteralEncoding enc) {
   const auto body = _text.substr(quote_pos + 1);
   const auto &layout = _ctx.layout();
-  const u8 size = unit_size(enc, layout);
+  const u8 size = code_unit_size(enc, layout);
 
   // Measure first, so that only a well-formed literal allocates, and only its decoded size.
   auto unread = body;
@@ -514,25 +379,13 @@ Token Lexer::read_string(std::size_t quote_pos, LiteralEncoding enc) {
   return make_string(enc, {decoded, *bytes});
 }
 
-Token Lexer::read_char(std::size_t quote_pos, LiteralEncoding enc) {
-  auto body = _text.substr(quote_pos + 1);
-  if (body.starts_with('\'') || body.starts_with('\n')) {
-    if (body.starts_with('\'')) body.remove_prefix(1);
-    advance_to(offset_of(body));
-    return make_invalid(LexError::EmptyChar);
-  }
-
-  const auto &layout = _ctx.layout();
-  const auto rules = char_rules(enc, layout);
-  const auto parsed = read_char_value(body, rules);
-  advance_to(offset_of(body));
-  if (!parsed) return make_invalid(parsed.error());
-
-  // Sign-extend a single plain char so that 16-bit and 32-bit targets get the right int bit pattern.
-  u64 value = parsed->value;
-  if (rules.packs && parsed->count == 1 && layout.char_is_signed)
-    value = bits::sign_extend(value, 1) & bits::mask(rules.width);
-  return make_char(enc, value);
+Token Lexer::read_char(std::size_t prefix_size, LiteralEncoding enc) {
+  const auto text = rest();
+  auto body = text.substr(prefix_size + 1);
+  const auto value = read_char_value(body, enc, _ctx.layout());
+  _cursor.advance(text.size() - body.size());
+  if (!value) return make_invalid(value.error());
+  return make_char(enc, *value);
 }
 
 std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena) {

@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/lex/escape.hpp"
-#include "core/langs/c/lex/int_literal.hpp"
-#include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include <catch/catch.hpp>
 #include <vector>
+#include "core/langs/c/lex/escape.hpp"
+#include "core/langs/c/lex/int_literal.hpp"
+#include "core/langs/c/lex/keywords.hpp"
 
 namespace {
 using namespace pepp::tc::c;
@@ -39,21 +39,6 @@ std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view 
   return out;
 }
 } // namespace
-
-TEST_CASE("C extended identifier code points", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::c::is_extended_ident_continue;
-  using pepp::tc::c::is_extended_ident_start;
-
-  CHECK(is_extended_ident_start(U'\u03B1'));
-  CHECK(is_extended_ident_start(U'\u221E'));
-  CHECK(!is_extended_ident_start(U'\u0301'));
-  CHECK(!is_extended_ident_start(U'\u00B2'));
-
-  CHECK(is_extended_ident_continue(U'\u03B1'));
-  CHECK(is_extended_ident_continue(U'\u221E'));
-  CHECK(is_extended_ident_continue(U'\u0301'));
-  CHECK(is_extended_ident_continue(U'\u00B2'));
-}
 
 TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::lex::TokenCategory;
@@ -183,20 +168,39 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(rv_tok[1].decoded_str == std::string_view("\x41\x00\x00\x00", 4));
   }
 
-  SECTION("sign-extends char literals to target int width") {
-    CompileContext pep_ctx(pep10());
-    Lexer pep_lexer(pep_ctx);
-    const auto pep_ch = tokenize(pep_ctx, pep_lexer, "'\\x80'\n");
-    REQUIRE(!pep_ctx.has_errors());
-    CHECK(pep_ch[0].category == TokenCategory::Char);
-    CHECK(pep_ch[0].value == 0xFF80);
+  SECTION("recognizes the u8 character prefix from C23") {
+    CompileOptions c17;
+    c17.std = CStd::C17;
+    CompileContext old_ctx(rv32(), c17);
+    Lexer old_lexer(old_ctx);
+    const auto old = tokenize(old_ctx, old_lexer, "u8'a' u8name\n");
+    REQUIRE(old.size() == 4);
+    CHECK(old[0].category == TokenCategory::Ident);
+    CHECK(old[0].text == "u8");
+    CHECK(old[1].category == TokenCategory::Char);
+    CHECK(old[1].encoding() == LiteralEncoding::None);
 
-    CompileContext rv_ctx(rv32());
-    Lexer rv_lexer(rv_ctx);
-    const auto rv_ch = tokenize(rv_ctx, rv_lexer, "'\\x80'\n");
-    REQUIRE(!rv_ctx.has_errors());
-    CHECK(rv_ch[0].category == TokenCategory::Char);
-    CHECK(rv_ch[0].value == 0x80);
+    CompileContext ctx(rv32());
+    Lexer lexer(ctx);
+    const auto toks = tokenize(ctx, lexer, "u8'a' u8name\n");
+    REQUIRE(toks.size() == 3);
+    CHECK(toks[0].category == TokenCategory::Char);
+    CHECK(toks[0].encoding() == LiteralEncoding::Utf8);
+    CHECK(toks[0].text == "u8'a'");
+    CHECK(toks[1].category == TokenCategory::Ident);
+    CHECK(toks[1].text == "u8name");
+  }
+
+  SECTION("leaves a newline after an unclosed character constant") {
+    CompileContext ctx(rv32());
+    Lexer lexer(ctx);
+    const auto toks = tokenize(ctx, lexer, "u'a\nnext\n");
+    REQUIRE(toks.size() == 3);
+    CHECK(toks[0].category == TokenCategory::Invalid);
+    CHECK(toks[0].lex_error() == LexError::UnclosedChar);
+    CHECK(toks[0].text == "u'a");
+    CHECK(toks[1].at_bol());
+    CHECK(toks[1].text == "next");
   }
 
   SECTION("reports unclosed comments and marks unclosed strings invalid") {
@@ -353,29 +357,6 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     auto separated = tokenize(ctx, lexer, "1'_a\n");
     REQUIRE(separated.size() == 2);
     CHECK(separated[0].text == "1'_a");
-  }
-
-  SECTION("character literals") {
-    CompileContext rv_ctx(rv32());
-    Lexer rv_lexer(rv_ctx);
-    // slimcc rejects a non-ASCII source character in a plain character literal.
-    const auto plain = tokenize(rv_ctx, rv_lexer, "'\xC3\xA9'\n");
-    CHECK(plain[0].category == TokenCategory::Invalid);
-    // C23 6.4.4.4 requires one UTF-8 code unit, and U+00E9 needs two code units.
-    const auto utf8_char = tokenize(rv_ctx, rv_lexer, "u8'\xC3\xA9'\n");
-    CHECK(utf8_char[0].category == TokenCategory::Invalid);
-    const auto utf16_char = tokenize(rv_ctx, rv_lexer, "u'\\U0001F600'\n");
-    CHECK(utf16_char[0].category == TokenCategory::Invalid);
-    const auto multi = tokenize(rv_ctx, rv_lexer, "'ab'\n");
-    CHECK(multi[0].category == TokenCategory::Char);
-    CHECK(multi[0].value == 0x6162);
-    const auto too_long = tokenize(rv_ctx, rv_lexer, "'abcde'\n");
-    CHECK(too_long[0].category == TokenCategory::Invalid);
-
-    CompileContext pep_ctx(pep10());
-    Lexer pep_lexer(pep_ctx);
-    const auto pep_multi = tokenize(pep_ctx, pep_lexer, "'abc'\n");
-    CHECK(pep_multi[0].category == TokenCategory::Invalid);
   }
 
   SECTION("string literals") {

@@ -43,11 +43,30 @@
 #include <array>
 #include <limits>
 #include <string>
+#include "core/ds/unicode/code_point_range.hpp"
 #include "core/ds/unicode/scalar.hpp"
 #include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/xid.hpp"
 
 namespace pepp::tc::c {
 namespace {
+
+// Additional identifier characters accepted by C.
+// clang-format off
+constexpr bts::CodePointRange math_start[] = {
+  {0x2202, 0x2202},   {0x2207, 0x2207},   {0x221E, 0x221E},   {0x1D6C1, 0x1D6C1},
+  {0x1D6DB, 0x1D6DB}, {0x1D6FB, 0x1D6FB}, {0x1D715, 0x1D715}, {0x1D735, 0x1D735},
+  {0x1D74F, 0x1D74F}, {0x1D76F, 0x1D76F}, {0x1D789, 0x1D789}, {0x1D7A9, 0x1D7A9},
+  {0x1D7C3, 0x1D7C3},
+};
+
+constexpr bts::CodePointRange math_cont[] = {
+  {0xB2, 0xB3}, {0xB9, 0xB9}, {0x2070, 0x2070}, {0x2074, 0x207E}, {0x2080, 0x208E},
+};
+// clang-format on
+
+static_assert(bts::are_sorted_disjoint(math_start));
+static_assert(bts::are_sorted_disjoint(math_cont));
 
 // Read up to max_count digits from the front of the text, consuming them. Returns nullopt if there are none or the value
 // exceeds max.
@@ -118,6 +137,15 @@ std::string expand_ucns(std::string_view text) {
   return out;
 }
 
+bool is_extended_ident_start(char32_t code_point) noexcept {
+  return bts::is_xid_start(code_point) || bts::contains_code_point(math_start, code_point);
+}
+
+bool is_extended_ident_continue(char32_t code_point) noexcept {
+  return bts::is_xid_continue(code_point) || bts::contains_code_point(math_start, code_point) ||
+         bts::contains_code_point(math_cont, code_point);
+}
+
 std::optional<ExtendedChar> read_extended_char(std::string_view text) noexcept {
   if (text.starts_with("\\u") || text.starts_with("\\U")) {
     auto view = text.substr(1);
@@ -134,6 +162,24 @@ namespace {
 std::optional<Escape> unpack(std::optional<u32> value) {
   if (!value) return std::nullopt;
   else return Escape{*value};
+}
+
+// Consume one element from a nonempty literal body.
+LiteralElement read_element(std::string_view &body) noexcept {
+  using Kind = LiteralElement::Kind;
+  if (body.front() == '\\') {
+    const auto unread_body = body;
+    body.remove_prefix(1);
+    const auto escape = read_escape(body);
+    const auto text = unread_body.substr(0, unread_body.size() - body.size());
+    if (!escape) return {.kind = Kind::BadEscape, .text = text};
+    return {escape->is_ucn ? Kind::Ucn : Kind::Escape, escape->value, text};
+  }
+  const auto decoded = bts::decode_utf8(body);
+  const auto text = body.substr(0, decoded ? decoded->length : 1);
+  body.remove_prefix(text.size());
+  if (!decoded) return {.kind = Kind::BadSource, .text = text};
+  return {Kind::Source, decoded->code_point, text};
 }
 } // namespace
 
@@ -157,6 +203,11 @@ std::optional<Escape> read_escape(std::string_view &input) noexcept {
     input.remove_prefix(1);
     return unpack(c_escape_value(ch));
   }
+}
+
+std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept {
+  if (body.empty() || body.front() == '\n' || body.front() == quote) return std::nullopt;
+  return read_element(body);
 }
 
 std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok) {

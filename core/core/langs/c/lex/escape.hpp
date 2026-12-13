@@ -53,6 +53,11 @@ namespace pepp::tc::c {
 // Returns true for ASCII identifier characters, including the GNU $ extension.
 constexpr bool is_ident_char(char c) noexcept { return bits::is_ascii_ident(c) || c == '$'; }
 
+// Classify decoded UTF-8 and UCN characters at the start of an identifier.
+bool is_extended_ident_start(char32_t code_point) noexcept;
+// Classify decoded UTF-8 and UCN characters after the start of an identifier.
+bool is_extended_ident_continue(char32_t code_point) noexcept;
+
 // A UTF-8 sequence or universal character name (UCN) in lieu of a normal identifier.
 struct ExtendedChar {
   // Unset if the sequence is malformed.
@@ -74,6 +79,19 @@ struct Escape {
 
 // Read a C escape sequence, starting after the backslash. Returns nullopt if malformed.
 std::optional<Escape> read_escape(std::string_view &input) noexcept;
+
+// One element read while scanning a c-char-sequence or s-char-sequence.
+struct LiteralElement {
+  enum class Kind : u8 { Source, Escape, Ucn, BadSource, BadEscape };
+
+  Kind kind;
+  // A scalar for Source or Ucn, a code unit for Escape. Unused on errors.
+  u32 value = 0;
+  std::string_view text{};
+};
+
+// Consume one literal element, or return nullopt at EOF, newline, or the closing quote.
+std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept;
 
 // Returns an identifier's text, replacing UCNs with UTF-8 form.
 std::string expand_ucns(std::string_view text);

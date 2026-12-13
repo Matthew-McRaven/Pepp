@@ -50,11 +50,6 @@
 
 namespace pepp::tc::c {
 
-// Classify decoded UTF-8 and UCN characters at the start of an identifier.
-bool is_extended_ident_start(char32_t code_point) noexcept;
-// Classify decoded UTF-8 and UCN characters after the start of an identifier.
-bool is_extended_ident_continue(char32_t code_point) noexcept;
-
 // The C89-C23 phase 1-3 tokenizer. Pull tokens with next_token().
 class Lexer : public lex::LexerBase {
 public:
@@ -109,7 +104,7 @@ private:
   // Returns the punctuator starting at the cursor, if any.
   std::optional<Token> read_punct();
   Token read_string(std::size_t quote_pos, LiteralEncoding enc);
-  Token read_char(std::size_t quote_pos, LiteralEncoding enc);
+  Token read_char(std::size_t prefix_size, LiteralEncoding enc);
 
   CompileContext &_ctx;
   // Holds the spliced text and decoded strings that tokens point into.
