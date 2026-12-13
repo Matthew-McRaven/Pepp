@@ -37,10 +37,9 @@ bool VirtualFS::exists(std::string_view path) const { return read(path) != nullp
 std::shared_ptr<const std::string> VirtualFS::read(std::string_view path) const {
   auto key = normalize_path(path);
   if (auto it = _files.find(key); it != _files.end()) return it->second;
-  if (_fallback) {
-    if (auto data = _fallback(key)) return _files[key] = std::make_shared<const std::string>(std::move(*data));
-  }
-  return nullptr;
+  else if (!_fallback) return nullptr;
+  else if (auto data = _fallback(key)) return _files[key] = std::make_shared<const std::string>(std::move(*data));
+  else return nullptr;
 }
 
 std::string VirtualFS::normalize_path(std::string_view path) {
