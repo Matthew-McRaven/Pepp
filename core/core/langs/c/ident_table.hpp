@@ -29,11 +29,8 @@ namespace pepp::tc::c {
 // Zero marks a missing identifier.
 using IdentID = pepp::OpaqueHandle<struct IdentTag, u32>;
 
-struct KeywordEntry;
-
-// A string pool to hold the parsed identifiers of source programs. Pre-populated from ReservedIdentifiers.
-// Prefer this over StringPool in compiler to avoidO(lgn) insertion. Must not outlive the current generation of the
-// arena.
+// A pool of identifiers seeded with the preprocessor's reserved names.
+// Reset the table before using it after an arena reset.
 class IdentTable {
 public:
   explicit IdentTable(bts::ObjectArena &arena);
@@ -43,22 +40,16 @@ public:
   IdentID find(std::string_view text) const;
   // Text for a given identifier, if it exists. Otherwise empty.
   std::string_view text(IdentID id) const;
-  // Return null for identifiers absent from the keyword table.
-  const KeywordEntry *keyword(IdentID id) const noexcept;
   std::size_t size() const noexcept { return _text.size(); }
-  // Clear the table and re-insert reserved keywords.
+  // Clear the table and re-insert the preprocessor's reserved identifiers.
   void reset();
 
 private:
-  static constexpr u16 no_keyword = 0xFFFF;
-
   bts::ObjectArena &_arena;
   bts::ObjectArena::Generation _arena_generation;
   std::unordered_map<std::string_view, IdentID> _ids;
   // Position 0 stores ID 1.
   std::vector<std::string_view> _text;
-  // Indexed by ID minus one. Missing entries and no_keyword mark non-keywords.
-  std::vector<u16> _keyword_indices;
 };
 
 } // namespace pepp::tc::c

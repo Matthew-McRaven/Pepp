@@ -25,6 +25,7 @@
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/ident_table.hpp"
+#include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/source_manager.hpp"
 #include "core/langs/c/vfs.hpp"
 
@@ -76,6 +77,7 @@ public:
   // Interns each distinct identifier under one ID.
   IdentTable &idents() noexcept;
   const IdentTable &idents() const noexcept;
+  const KeywordTable &keywords() const noexcept;
   SourceManager &locations() noexcept;
   const SourceManager &locations() const noexcept;
   const DiagnosticTable &diagnostics() const noexcept;
@@ -106,6 +108,7 @@ private:
   VirtualFS _vfs;
   SourceManager _locations;
   IdentTable _idents{_long_arena};
+  KeywordTable _keywords{_idents};
   DiagnosticTable _diagnostics;
   u32 _counter = 0;
 };

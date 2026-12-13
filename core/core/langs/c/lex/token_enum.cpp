@@ -39,10 +39,6 @@
  */
 
 #include "core/langs/c/lex/token_enum.hpp"
-#include <algorithm>
-#include <iterator>
-#include "core/langs/c/context.hpp"
-#include "core/langs/c/lex/keywords.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -116,12 +112,6 @@ constexpr PunctText punct_text[] = {
     {"\\", Punct::Other},
 };
 
-std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
-  if (options.std >= entry.min_std || (entry.gnu_reserved && options.gnu_keywords))
-    return entry.kind;
-  return std::nullopt;
-}
-
 } // namespace
 
 std::string_view to_string(Punct kind) noexcept {
@@ -137,17 +127,6 @@ std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, 
     if (text.starts_with(entry.text)) return {{entry.punct, entry.text.size()}};
   }
   return std::nullopt;
-}
-
-std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept {
-  const auto it = std::ranges::lower_bound(keywords, text, {}, &KeywordEntry::text);
-  if (it == std::end(keywords) || it->text != text) return std::nullopt;
-  return reserved_keyword(*it, options);
-}
-
-std::optional<Keyword> classify_keyword(const IdentTable &idents, IdentID id, const CompileOptions &options) noexcept {
-  const auto *entry = idents.keyword(id);
-  return entry ? reserved_keyword(*entry, options) : std::nullopt;
 }
 
 bool is_type_keyword(Keyword kind) noexcept { return kind >= Keyword::Void && kind <= Keyword::AutoType; }

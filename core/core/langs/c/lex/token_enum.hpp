@@ -46,11 +46,8 @@
 #include <utility>
 #include "core/compile/lex/token_header.hpp"
 #include "core/integers.h"
-#include "core/langs/c/ident_table.hpp"
 
 namespace pepp::tc::c {
-
-struct CompileOptions;
 
 // A token category specific to C.
 enum class CCategory : u8 {
@@ -190,10 +187,6 @@ enum class CTokenFlag : u8 {
 std::string_view to_string(Punct kind) noexcept;
 // Return the longest matching punctuator and its length. Consider digraphs only when requested.
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept;
-
-// Return a keyword only when the active dialect reserves the spelling.
-std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept;
-std::optional<Keyword> classify_keyword(const IdentTable &idents, IdentID id, const CompileOptions &options) noexcept;
 
 bool is_type_keyword(Keyword kind) noexcept;
 

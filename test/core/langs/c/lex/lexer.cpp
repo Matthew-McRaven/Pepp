@@ -17,6 +17,7 @@
 
 #include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/int_literal.hpp"
+#include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include <catch/catch.hpp>
 #include <vector>
@@ -455,23 +456,23 @@ TEST_CASE("C identifier table pre-interns reserved names and keywords",
   const auto missing_id = ctx.idents().find("not_interned");
   CHECK(!missing_id);
   CHECK(ctx.idents().text(missing_id).empty());
-  CHECK(!classify_keyword(ctx.idents(), missing_id, options));
-  CHECK(classify_keyword(ctx.idents(), ctx.idents().find("_Alignas"), options) == Keyword::Alignas);
+  CHECK(!ctx.keywords().classify(missing_id, options));
+  CHECK(ctx.keywords().classify(ctx.idents().find("_Alignas"), options) == Keyword::Alignas);
 
   // A directive name that is also a keyword keeps its reserved ID.
   const auto else_id = ctx.idents().intern("else");
   CHECK(else_id == id_of(ReservedIdent::Else));
-  CHECK(classify_keyword(ctx.idents(), else_id, options) == Keyword::Else);
-  CHECK(classify_keyword(ctx.idents(), ctx.idents().intern("int"), options) == Keyword::Int);
-  CHECK(!classify_keyword(ctx.idents(), ctx.idents().intern("include"), options));
-  CHECK(!classify_keyword(ctx.idents(), ctx.idents().intern("not_a_keyword"), options));
-  // The ID overload agrees with the text overload in each standard.
+  CHECK(ctx.keywords().classify(else_id, options) == Keyword::Else);
+  CHECK(ctx.keywords().classify(ctx.idents().intern("int"), options) == Keyword::Int);
+  CHECK(!ctx.keywords().classify(ctx.idents().intern("include"), options));
+  CHECK(!ctx.keywords().classify(ctx.idents().intern("not_a_keyword"), options));
+  // Compare both keyword lookups in C89 and C23.
   CompileOptions c89;
   c89.std = CStd::C89;
   for (const char *text : {"constexpr", "__asm__", "typeof", "inline", "while"}) {
     const auto id = ctx.idents().intern(text);
     for (const auto &opts : {options, c89})
-      CHECK(classify_keyword(ctx.idents(), id, opts) == classify_keyword(text, opts));
+      CHECK(ctx.keywords().classify(id, opts) == classify_keyword(text, opts));
   }
 }
 

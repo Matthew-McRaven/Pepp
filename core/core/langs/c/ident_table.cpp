@@ -18,7 +18,6 @@
 #include "core/langs/c/ident_table.hpp"
 #include <cassert>
 #include <span>
-#include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
@@ -46,23 +45,11 @@ std::string_view IdentTable::text(IdentID id) const {
   return id && id.value <= _text.size() ? _text[id.value - 1] : std::string_view{};
 }
 
-const KeywordEntry *IdentTable::keyword(IdentID id) const noexcept {
-  assert(_arena_generation == _arena.generation());
-  if (!id || id.value > _keyword_indices.size()) return nullptr;
-  const auto index = _keyword_indices[id.value - 1];
-  return index == no_keyword ? nullptr : &keywords[index];
-}
-
 void IdentTable::reset() {
   _ids.clear();
   _text.clear();
-  _keyword_indices.clear();
   _arena_generation = _arena.generation();
-  static_assert(std::size(keywords) < no_keyword, "keyword table indices must fit in a u16");
   for (const auto &entry : reserved_entries) intern(entry.text);
-  _keyword_indices.assign(reserved_entries.size() + std::size(keywords), no_keyword);
-  for (std::size_t i = 0; i < std::size(keywords); ++i)
-    _keyword_indices[intern(keywords[i].text).value - 1] = static_cast<u16>(i);
 }
 
 } // namespace pepp::tc::c

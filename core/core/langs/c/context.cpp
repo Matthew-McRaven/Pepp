@@ -31,6 +31,7 @@ support::SourceFileTable &CompileContext::sources() noexcept { return _sources; 
 const support::SourceFileTable &CompileContext::sources() const noexcept { return _sources; }
 IdentTable &CompileContext::idents() noexcept { return _idents; }
 const IdentTable &CompileContext::idents() const noexcept { return _idents; }
+const KeywordTable &CompileContext::keywords() const noexcept { return _keywords; }
 SourceManager &CompileContext::locations() noexcept { return _locations; }
 const SourceManager &CompileContext::locations() const noexcept { return _locations; }
 VirtualFS &CompileContext::vfs() noexcept { return _vfs; }
@@ -61,6 +62,7 @@ void CompileContext::reset() {
   _sources = support::SourceFileTable{};
   _locations.clear();
   _idents.reset();
+  _keywords.seed_identifiers();
   _diagnostics = DiagnosticTable{};
   _counter = 0;
 }

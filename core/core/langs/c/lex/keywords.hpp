@@ -16,109 +16,28 @@
  */
 #pragma once
 
-#include <algorithm>
-#include <limits>
+#include <optional>
 #include <string_view>
-#include "core/langs/c/context.hpp"
+#include "core/langs/c/ident_table.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 
 namespace pepp::tc::c {
 
-// Associate the text of a keyword with its enumerated value.
-struct KeywordEntry {
-  static constexpr CStd no_standard = static_cast<CStd>(std::numeric_limits<u8>::max());
+struct CompileOptions;
 
-  std::string_view text;
-  Keyword kind;
-  // The earliest standard reserving the spelling. GNU-only spellings use no_standard.
-  CStd min_std = CStd::C89;
-  // Reserves the keyword in every standard when options.gnu_keywords is set.
-  bool gnu_reserved = false;
-};
+// Return a keyword only when the active dialect reserves the spelling.
+std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept;
 
-// Sorted by byte order for std::ranges::lower_bound.
-inline constexpr KeywordEntry keywords[] = {
-    {"_Alignas", Keyword::Alignas},
-    {"_Alignof", Keyword::Alignof},
-    {"_Atomic", Keyword::Atomic},
-    {"_BitInt", Keyword::BitInt},
-    {"_Bool", Keyword::Bool},
-    {"_Countof", Keyword::Countof},
-    {"_Defer", Keyword::Defer},
-    {"_Generic", Keyword::Generic},
-    {"_Noreturn", Keyword::Noreturn},
-    {"_Static_assert", Keyword::StaticAssert},
-    {"_Thread_local", Keyword::ThreadLocal},
-    {"__FUNCTION__", Keyword::Func},
-    {"__alignof", Keyword::Alignof},
-    {"__alignof__", Keyword::Alignof},
-    {"__asm", Keyword::Asm},
-    {"__asm__", Keyword::Asm},
-    {"__auto_type", Keyword::AutoType},
-    {"__const", Keyword::Const},
-    {"__const__", Keyword::Const},
-    {"__func__", Keyword::Func},
-    {"__inline", Keyword::Inline},
-    {"__inline__", Keyword::Inline},
-    {"__label__", Keyword::Label},
-    {"__restrict", Keyword::Restrict},
-    {"__restrict__", Keyword::Restrict},
-    {"__signed", Keyword::Signed},
-    {"__signed__", Keyword::Signed},
-    {"__thread", Keyword::ThreadLocal},
-    {"__typeof", Keyword::Typeof},
-    {"__typeof__", Keyword::Typeof},
-    {"__typeof_unqual", Keyword::TypeofUnqual},
-    {"__typeof_unqual__", Keyword::TypeofUnqual},
-    {"__volatile", Keyword::Volatile},
-    {"__volatile__", Keyword::Volatile},
-    {"alignas", Keyword::Alignas, CStd::C23},
-    {"alignof", Keyword::Alignof, CStd::C23},
-    {"asm", Keyword::Asm, KeywordEntry::no_standard, true},
-    {"auto", Keyword::Auto},
-    {"bool", Keyword::Bool, CStd::C23},
-    {"break", Keyword::Break},
-    {"case", Keyword::Case},
-    {"char", Keyword::Char},
-    {"const", Keyword::Const},
-    {"constexpr", Keyword::Constexpr, CStd::C23},
-    {"continue", Keyword::Continue},
-    {"default", Keyword::Default},
-    {"do", Keyword::Do},
-    {"double", Keyword::Double},
-    {"else", Keyword::Else},
-    {"enum", Keyword::Enum},
-    {"extern", Keyword::Extern},
-    {"false", Keyword::False, CStd::C23},
-    {"float", Keyword::Float},
-    {"for", Keyword::For},
-    {"goto", Keyword::Goto},
-    {"if", Keyword::If},
-    {"inline", Keyword::Inline, CStd::C99, true},
-    {"int", Keyword::Int},
-    {"long", Keyword::Long},
-    {"nullptr", Keyword::Nullptr, CStd::C23},
-    {"register", Keyword::Register},
-    {"restrict", Keyword::Restrict, CStd::C99},
-    {"return", Keyword::Return},
-    {"short", Keyword::Short},
-    {"signed", Keyword::Signed},
-    {"sizeof", Keyword::Sizeof},
-    {"static", Keyword::Static},
-    {"static_assert", Keyword::StaticAssert, CStd::C23},
-    {"struct", Keyword::Struct},
-    {"switch", Keyword::Switch},
-    {"thread_local", Keyword::ThreadLocal, CStd::C23},
-    {"true", Keyword::True, CStd::C23},
-    {"typedef", Keyword::Typedef},
-    {"typeof", Keyword::Typeof, CStd::C23, true},
-    {"typeof_unqual", Keyword::TypeofUnqual, CStd::C23},
-    {"union", Keyword::Union},
-    {"unsigned", Keyword::Unsigned},
-    {"void", Keyword::Void},
-    {"volatile", Keyword::Volatile},
-    {"while", Keyword::While},
+class KeywordTable {
+public:
+  explicit KeywordTable(IdentTable &idents);
+
+  std::optional<Keyword> classify(IdentID id, const CompileOptions &options) const noexcept;
+  // Seed immediately after an identifier table reset to preserve keyword IDs.
+  void seed_identifiers();
+
+private:
+  IdentTable &_idents;
 };
-static_assert(std::ranges::is_sorted(keywords, {}, &KeywordEntry::text));
 
 } // namespace pepp::tc::c
