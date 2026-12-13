@@ -17,6 +17,9 @@
 
 #include <catch/catch.hpp>
 #include <cstddef>
+#include <limits>
+#include <memory>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 #include "core/compile/lex/token_buffer.hpp"
@@ -50,6 +53,41 @@ struct StubLexer {
   void release_tokens() { arena.reset(); }
 };
 } // namespace
+
+TEST_CASE("TokenBuffer rejects invalid operations", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
+  using Buffer = TokenBuffer<TokenHeader, StubLexer>;
+  StubLexer lexer({10, 20});
+  Buffer buffer(lexer);
+
+  SECTION("rejects lookahead offsets before adding them to the cursor") {
+    const auto &first = buffer.advance();
+    buffer.peek();
+    auto *replacement = buffer.make_token(TokenHeader{});
+    CHECK_THROWS_AS(buffer.replace(std::numeric_limits<std::size_t>::max(), replacement), std::out_of_range);
+    CHECK(buffer.matched().front() == &first);
+    CHECK(buffer.advance().value == 20);
+  }
+
+  SECTION("rejects early checkpoint destruction") {
+    Buffer::Checkpoint oldest(buffer);
+    auto middle = std::make_unique<Buffer::Checkpoint>(buffer);
+    Buffer::Savepoint youngest(buffer);
+    CHECK_THROWS_AS(buffer.release(), std::logic_error);
+    CHECK_THROWS_AS(delete middle.release(), std::logic_error);
+  }
+
+  SECTION("preserves the original exception during early checkpoint destruction") {
+    std::unique_ptr<Buffer::Savepoint> inner;
+    const auto unwind = [&] {
+      Buffer::Checkpoint outer(buffer);
+      inner = std::make_unique<Buffer::Savepoint>(buffer);
+      throw std::runtime_error("Original error");
+    };
+    CHECK_THROWS_AS(unwind(), std::runtime_error);
+    REQUIRE(inner);
+    CHECK_NOTHROW(delete inner.release());
+  }
+}
 
 TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   StubLexer lexer({10, 20, 30, 40});
