@@ -73,7 +73,6 @@ void Lexer::open(std::string_view text, bts::ObjectArena &text_arena) { open({},
 void Lexer::open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena) {
   _source = SplicedSource(text, text_arena);
   _file = file;
-  _leading = Leading{};
   _text_arena = &text_arena;
   resume_at(support::SeekableData(_source.text()));
 }
@@ -81,52 +80,44 @@ void Lexer::open(support::SourceFileID file, std::string_view text, bts::ObjectA
 Token *Lexer::next_token() { return _ctx.short_arena().make<Token>(read_next()); }
 
 Token Lexer::read_next() {
-  skip_trivia();
-  Token token;
-  if (input_remains()) token = read_token();
-  else {
-    token = make_token(lex::TokenCategory::Eof);
-    token.set_flag(lex::TokenFlag::AtBol);
-  }
+  const auto leading = skip_trivia();
+  auto token = input_remains() ? read_token() : make_token(lex::TokenCategory::Eof);
+  token.set_flag(lex::TokenFlag::AtBol, leading.at_bol || token.is_eof());
+  token.set_flag(lex::TokenFlag::HasSpace, leading.has_space);
   _cursor.skip(0);
   return token;
 }
 
-void Lexer::skip_trivia() {
+Lexer::Leading Lexer::skip_trivia() {
+  Leading leading{.at_bol = _cursor.end() == 0, .has_space = false};
   _cursor.skip(0);
   while (input_remains()) {
     const char c = _cursor.peek();
     if (c == '\n') {
       _cursor.skip(1);
       _cursor.newline();
-      _leading.at_bol = true;
-      _leading.has_space = false;
-    } else if (is_blank(c)) {
-      _cursor.skip(1);
-      _leading.has_space = true;
-    } else if (const auto text = _cursor.rest(); text.starts_with("//")) {
-      skip_line_comment();
-    } else if (text.starts_with("/*")) {
-      skip_block_comment();
-    } else {
-      return;
+      leading = {.at_bol = true, .has_space = false};
+      continue;
     }
+    if (is_blank(c)) _cursor.skip(1);
+    else if (const auto text = _cursor.rest(); text.starts_with("//")) skip_line_comment();
+    else if (text.starts_with("/*")) skip_block_comment();
+    else break;
+    leading.has_space = true;
   }
+  return leading;
 }
 
 void Lexer::skip_line_comment() {
   const auto text = _cursor.rest();
   const auto newline = text.find('\n', 2);
   _cursor.skip(newline == text.npos ? text.size() : newline);
-  // Phase 3 replaces every comment with a single space, preventing adjacent tokens from fusing.
-  _leading.has_space = true;
 }
 
 void Lexer::skip_block_comment() {
   if (!scan_block_comment())
     _ctx.report({_file, _source.interval(_cursor.start(), _cursor.end())}, Severity::Error, "unclosed block comment");
   _cursor.skip(0);
-  _leading.has_space = true;
 }
 
 Token Lexer::read_token() {
@@ -145,9 +136,6 @@ Token Lexer::make_token(lex::TokenCategory category) {
   Token out;
   const auto interval = _source.interval(_cursor.start(), _cursor.end());
   static_cast<lex::TokenHeader &>(out) = make_header(category, interval, _cursor.select());
-  out.set_flag(lex::TokenFlag::AtBol, _leading.at_bol);
-  out.set_flag(lex::TokenFlag::HasSpace, _leading.has_space);
-  _leading = {.at_bol = false, .has_space = false};
   return out;
 }
 

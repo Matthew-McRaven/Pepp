@@ -89,7 +89,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("comment trivia preserves leading flags and counts surviving newlines") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "x/**//**/\v\fy/*\n*/#// discard\\\ncontinued\nz");
+    const auto toks = tokenize(ctx, lexer, "x/**//**/\v\fy/*\n*/#// discard\\\ncontinued\n#");
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 5);
 
@@ -102,8 +102,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[2].is_punct(Punct::Hash));
     CHECK(!toks[2].at_bol());
     CHECK(toks[2].has_space());
-    CHECK(toks[3].text == "z");
-    CHECK(toks[3].at_bol());
+    CHECK(toks[3].starts_directive());
     CHECK(!toks[3].has_space());
     CHECK(toks[3].location.span.lower() == Location(3, 0));
     CHECK(lexer.cursor().location() == Location(3, 0));
@@ -198,12 +197,15 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("resumes after invalid tokens") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "u'a\nnext\n");
+    const auto toks = tokenize(ctx, lexer, " u'a\nnext\n");
     REQUIRE(toks.size() == 3);
     CHECK(toks[0].category == TokenCategory::Invalid);
     CHECK(toks[0].lex_error() == LexError::UnclosedChar);
     CHECK(toks[0].text == "u'a");
+    CHECK(toks[0].at_bol());
+    CHECK(toks[0].has_space());
     CHECK(toks[1].at_bol());
+    CHECK(!toks[1].has_space());
     CHECK(toks[1].text == "next");
 
     const auto nul = tokenize(ctx, lexer, std::string_view("1\0b", 3));
@@ -234,6 +236,8 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
 
     const auto *eof = lexer.next_token();
     CHECK(eof->is_eof());
+    CHECK(eof->at_bol());
+    CHECK(!eof->has_space());
     CHECK(eof->location.span.lower() == toks[1].location.span.lower());
     CHECK(lexer.cursor().select().empty());
     CHECK(ctx.diagnostics().count() == 1);
@@ -455,6 +459,8 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     lexer.open("\n a c\n", ctx.long_arena());
     const auto *first = lexer.next_token();
     CHECK(lexer.input_remains());
+    CHECK(first->at_bol());
+    CHECK(first->has_space());
     CHECK(lexer.cursor().location() == pepp::tc::support::Location(1, 2));
     CHECK(lexer.cursor().select().empty());
 

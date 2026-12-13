@@ -66,19 +66,17 @@ public:
 private:
   // The whitespace state before the next token.
   struct Leading {
-    bool at_bol = true;
-    bool has_space = false;
+    bool at_bol;
+    bool has_space;
   };
 
   void open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena);
-  // Skip whitespace and comments, recording whether a newline or space preceded the next token.
-  void skip_trivia();
+  Leading skip_trivia();
   void skip_line_comment();
   void skip_block_comment();
   Token read_token();
   // Reads the next token by value. next_token() moves it into the short arena.
   Token read_next();
-  // Consume the pending whitespace and line-start flags for the selected token.
   Token make_token(lex::TokenCategory category);
   Token make_invalid(LexError error);
   Token make_punct(Punct punct);
@@ -97,7 +95,6 @@ private:
   // Holds the spliced text and decoded strings that tokens point into.
   bts::ObjectArena *_text_arena;
   SplicedSource _source;
-  Leading _leading;
 };
 
 // Lex a text into tokens, omitting Eof. The arena holds the spliced text and the decoded strings.
