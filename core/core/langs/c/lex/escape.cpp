@@ -48,24 +48,20 @@
 namespace pepp::tc::c {
 namespace {
 
-// Read digits from the front of the text, consuming them. Returns nullopt if there are none or the value is too large.
-std::optional<u32> read_digits(std::string_view &input, u8 radix, u32 max,
+// Read up to max_count digits from the front of the text, consuming them. Returns nullopt if there are none or the value
+// exceeds max.
+std::optional<u32> read_digits(std::string_view &input, bits::Radix radix, u32 max,
                                std::size_t max_count = std::string_view::npos) noexcept {
-  u64 value = 0;
-  std::size_t count = 0;
-  for (; count < max_count && !input.empty(); ++count) {
-    const auto digit = bits::from_hex(input.front());
-    if (!digit || *digit >= radix) break;
-    // Saturate past max so that long digit runs cannot overflow.
-    value = std::min<u64>(value * radix + *digit, u64{max} + 1);
-    input.remove_prefix(1);
-  }
-  if (count == 0 || value > max) return std::nullopt;
+  const auto digits = input.substr(0, std::min(bits::digits_length(input, radix), max_count));
+  if (digits.empty()) return std::nullopt;
+  input.remove_prefix(digits.size());
+  const auto value = bits::saturating_u64(digits, bits::base_of(radix));
+  if (value > max) return std::nullopt;
   return static_cast<u32>(value);
 }
 
 // Read a braced digit run (e.g., {1F}) from the front of the text. Returns nullopt if it is malformed.
-std::optional<u32> read_braced_digits(std::string_view &input, u8 radix, u32 max) noexcept {
+std::optional<u32> read_braced_digits(std::string_view &input, bits::Radix radix, u32 max) noexcept {
   if (!input.starts_with('{')) return std::nullopt;
   input.remove_prefix(1);
   const auto value = read_digits(input, radix, max);
@@ -80,16 +76,12 @@ std::optional<char32_t> read_ucn(std::string_view &input) noexcept {
   if (!short_form && !input.starts_with('U')) return std::nullopt;
   input.remove_prefix(1);
 
+  constexpr auto hex = bits::Radix::Hexadecimal;
+  const std::size_t digits = short_form ? 4 : 8;
   std::optional<u32> value;
-  if (short_form && input.starts_with('{')) {
-    value = read_braced_digits(input, 16, 0x10FFFF);
-  } else {
-    const std::size_t digits = short_form ? 4 : 8;
-    const auto before = input.size();
-    value = read_digits(input, 16, std::numeric_limits<u32>::max(), digits);
-    if (before - input.size() != digits) return std::nullopt;
-  }
-  if (!value || *value > 0x10FFFF || (*value >= 0xD800 && *value <= 0xDFFF)) return std::nullopt;
+  if (short_form && input.starts_with('{')) value = read_braced_digits(input, hex, 0x10FFFF);
+  else if (bits::digits_length(input, hex) >= digits) value = read_digits(input, hex, 0x10FFFF, digits);
+  if (!value || (*value >= 0xD800 && *value <= 0xDFFF)) return std::nullopt;
   return static_cast<char32_t>(*value);
 }
 
@@ -104,6 +96,7 @@ u8 c_escape_value(char letter) noexcept {
 
 } // namespace
 
+// TODO: avoid the temporary std::string by writing straight into the caller's arena.
 std::string expand_ucns(std::string_view text) {
   std::string out;
   while (!text.empty()) {
@@ -151,12 +144,12 @@ std::optional<Escape> read_escape(std::string_view &input) noexcept {
     else return std::nullopt;
   } else if (const char ch = input.front(); input.starts_with("o{") || input.starts_with("x{")) {
     input.remove_prefix(1);
-    return unpack(read_braced_digits(input, ch == 'o' ? 8 : 16, u32_max));
+    return unpack(read_braced_digits(input, ch == 'o' ? bits::Radix::Octal : bits::Radix::Hexadecimal, u32_max));
   } else if (ch == 'x') {
     input.remove_prefix(1);
-    return unpack(read_digits(input, 16, u32_max));
+    return unpack(read_digits(input, bits::Radix::Hexadecimal, u32_max));
   } else if (ch >= '0' && ch <= '7') {
-    return unpack(read_digits(input, 8, u32_max, 3));
+    return unpack(read_digits(input, bits::Radix::Octal, u32_max, 3));
   } else {
     input.remove_prefix(1);
     return unpack(c_escape_value(ch));
