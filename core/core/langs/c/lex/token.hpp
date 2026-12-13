@@ -39,153 +39,18 @@
  */
 #pragma once
 
-#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <utility>
 #include "core/compile/lex/token_header.hpp"
 #include "core/integers.h"
-#include "core/langs/c/context.hpp"
 #include "core/langs/c/expansion_table.hpp"
+#include "core/langs/c/ident_table.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
+#include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
-
-// The kinds of token specific to C.
-enum class CCategory : u8 {
-  Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
-  Float,
-  PPNum,
-};
-
-enum class Punct : u16 {
-  Other,
-  LParen,
-  RParen,
-  Comma,
-  Semi,
-  QMark,
-  LBrack,
-  RBrack,
-  LCurly,
-  RCurly,
-  BitNot,
-  LAngle,
-  LAngleEq,
-  LAngle2,
-  RAngle,
-  RAngleEq,
-  RAngle2,
-  Bang,
-  BangEq,
-  Percent,
-  Star,
-  Slash,
-  Caret,
-  Eq2,
-  Hash,
-  Hash2,
-  Dot,
-  Dot3,
-  Colon,
-  Colon2,
-  Amp,
-  Amp2,
-  Plus,
-  Plus2,
-  Minus,
-  Minus2,
-  Pipe,
-  Pipe2,
-  Arrow,
-  Eq,
-  PlusEq,
-  MinusEq,
-  StarEq,
-  SlashEq,
-  PercentEq,
-  AmpEq,
-  PipeEq,
-  CaretEq,
-  LAngle2Eq,
-  RAngle2Eq,
-};
-
-enum class Keyword : u16 {
-  Return,
-  If,
-  Else,
-  For,
-  While,
-  Do,
-  Goto,
-  Break,
-  Continue,
-  Switch,
-  Case,
-  Default,
-  Sizeof,
-  Generic,
-  Countof,
-  Alignof,
-  Asm,
-  StaticAssert,
-  True,
-  False,
-  Nullptr,
-  Defer,
-  Func,
-  Label,
-
-  // Keep Void through AutoType contiguous, since is_type_keyword tests the range.
-  Void,
-  Char,
-  Short,
-  Int,
-  Long,
-  Float,
-  Double,
-  Unsigned,
-  Struct,
-  Union,
-  Enum,
-  Typedef,
-  Static,
-  Extern,
-  Auto,
-  Register,
-  Atomic,
-  Noreturn,
-  BitInt,
-  Alignas,
-  Bool,
-  Const,
-  Constexpr,
-  Inline,
-  Restrict,
-  Signed,
-  Typeof,
-  TypeofUnqual,
-  ThreadLocal,
-  Volatile,
-  AutoType,
-};
-
-enum class LiteralEncoding : u8 {
-  None,
-  Utf8,
-  Utf16,
-  Utf32,
-  Wide,
-};
-
-enum class CTokenFlag : u8 {
-  // Prevents re-expanding a macro name while that macro is active.
-  DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
-  HasUcn = DontExpand << 1,
-};
 
 // A token that extends TokenHeader with macro metadata.
 struct Token : lex::TokenHeader {
@@ -217,19 +82,7 @@ struct Token : lex::TokenHeader {
 
 static_assert(std::is_trivially_destructible_v<Token>);
 
-// Returns the non-digraph text of a punctuator, or an empty view for Punct::Other.
-std::string_view to_string(Punct kind) noexcept;
-// Returns the longest punctuator that starts text and its length, or nullopt. Includes digraphs only when requested.
-std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept;
-
 // Formats tok as Category(text) for diagnostics and tests.
 std::string token_repr(const Token &tok);
-
-// Maps an identifier to a Keyword, or nullopt if it is not a keyword.
-std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept;
-// Maps an identifier ID to a Keyword, or returns nullopt if the ID is not a keyword.
-std::optional<Keyword> classify_keyword(const IdentTable &idents, IdentID id, const CompileOptions &options) noexcept;
-
-bool is_type_keyword(Keyword kind) noexcept;
 
 } // namespace pepp::tc::c

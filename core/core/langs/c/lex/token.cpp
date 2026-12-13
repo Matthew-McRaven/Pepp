@@ -39,105 +39,9 @@
  */
 
 #include "core/langs/c/lex/token.hpp"
-#include <algorithm>
-#include "core/langs/c/lex/keywords.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
-namespace {
-
-// One textual variant of a given punctuator. e.g., %:%: and ## are the same because of di-graphs.
-struct PunctText {
-  std::string_view text;
-  Punct punct;
-  bool is_digraph = false;
-};
-
-// A longer entry precedes any shorter prefix of it, so the first match is the longest.
-constexpr PunctText punct_text[] = {
-    {"%:%:", Punct::Hash2, true},
-    {"<<=", Punct::LAngle2Eq},
-    {">>=", Punct::RAngle2Eq},
-    {"...", Punct::Dot3},
-    {"<:", Punct::LBrack, true},
-    {":>", Punct::RBrack, true},
-    {"<%", Punct::LCurly, true},
-    {"%>", Punct::RCurly, true},
-    {"%:", Punct::Hash, true},
-    {"->", Punct::Arrow},
-    {"++", Punct::Plus2},
-    {"--", Punct::Minus2},
-    {"<<", Punct::LAngle2},
-    {">>", Punct::RAngle2},
-    {"<=", Punct::LAngleEq},
-    {">=", Punct::RAngleEq},
-    {"==", Punct::Eq2},
-    {"!=", Punct::BangEq},
-    {"&&", Punct::Amp2},
-    {"||", Punct::Pipe2},
-    {"*=", Punct::StarEq},
-    {"/=", Punct::SlashEq},
-    {"%=", Punct::PercentEq},
-    {"+=", Punct::PlusEq},
-    {"-=", Punct::MinusEq},
-    {"&=", Punct::AmpEq},
-    {"^=", Punct::CaretEq},
-    {"|=", Punct::PipeEq},
-    {"##", Punct::Hash2},
-    {"::", Punct::Colon2},
-    {"(", Punct::LParen},
-    {")", Punct::RParen},
-    {",", Punct::Comma},
-    {";", Punct::Semi},
-    {"?", Punct::QMark},
-    {"[", Punct::LBrack},
-    {"]", Punct::RBrack},
-    {"{", Punct::LCurly},
-    {"}", Punct::RCurly},
-    {"~", Punct::BitNot},
-    {"<", Punct::LAngle},
-    {">", Punct::RAngle},
-    {"!", Punct::Bang},
-    {"%", Punct::Percent},
-    {"*", Punct::Star},
-    {"/", Punct::Slash},
-    {"^", Punct::Caret},
-    {"#", Punct::Hash},
-    {".", Punct::Dot},
-    {":", Punct::Colon},
-    {"&", Punct::Amp},
-    {"+", Punct::Plus},
-    {"-", Punct::Minus},
-    {"|", Punct::Pipe},
-    {"=", Punct::Eq},
-    {"@", Punct::Other},
-    {"`", Punct::Other},
-    {"\\", Punct::Other},
-};
-
-// Returns the keyword of an entry if the options reserve it, otherwise nullopt.
-std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
-  if ((entry.min_std && options.std >= *entry.min_std) || (entry.gnu_reserved && options.gnu_keywords))
-    return entry.kind;
-  return std::nullopt;
-}
-
-} // namespace
-
-std::string_view to_string(Punct kind) noexcept {
-  if (kind == Punct::Other) return {};
-  for (const auto &entry : punct_text)
-    if (entry.punct == kind && !entry.is_digraph) return entry.text;
-  return {};
-}
-
-std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept {
-  for (const auto &entry : punct_text) {
-    if (entry.is_digraph && !digraphs) continue;
-    if (text.starts_with(entry.text)) return {{entry.punct, entry.text.size()}};
-  }
-  return std::nullopt;
-}
 
 std::string token_repr(const Token &tok) {
   using lex::TokenCategory;
@@ -153,18 +57,5 @@ std::string token_repr(const Token &tok) {
   default: return fmt::format("Invalid({})", tok.text);
   }
 }
-
-std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept {
-  const auto it = std::ranges::lower_bound(keywords, text, {}, &KeywordEntry::text);
-  if (it == std::end(keywords) || it->text != text) return std::nullopt;
-  return reserved_keyword(*it, options);
-}
-
-std::optional<Keyword> classify_keyword(const IdentTable &idents, IdentID id, const CompileOptions &options) noexcept {
-  const auto *entry = idents.keyword(id);
-  return entry ? reserved_keyword(*entry, options) : std::nullopt;
-}
-
-bool is_type_keyword(Keyword kind) noexcept { return kind >= Keyword::Void && kind <= Keyword::AutoType; }
 
 } // namespace pepp::tc::c

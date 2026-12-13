@@ -19,7 +19,8 @@
 #include <algorithm>
 #include <optional>
 #include <string_view>
-#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/token_enum.hpp"
 
 namespace pepp::tc::c {
 
