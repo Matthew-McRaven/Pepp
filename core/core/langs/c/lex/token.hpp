@@ -45,7 +45,6 @@
 #include "core/compile/lex/token_header.hpp"
 #include "core/integers.h"
 #include "core/langs/c/expansion_table.hpp"
-#include "core/langs/c/ident_table.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/reserved_ident.hpp"
@@ -72,7 +71,7 @@ struct Token : lex::TokenHeader {
   constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
-  // Returns the IdentTable ID of an identifier. Meaningless for other tokens.
+  // Meaningful only for TokenCategory::Ident.
   constexpr IdentID ident_id() const noexcept { return IdentID{static_cast<u32>(value)}; }
   constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
   constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }

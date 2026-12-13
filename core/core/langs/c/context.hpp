@@ -22,9 +22,9 @@
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
-#include "core/langs/c/ident_table.hpp"
 #include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/source_manager.hpp"
 #include "core/langs/c/vfs.hpp"
@@ -75,8 +75,8 @@ public:
   VirtualFS &vfs() noexcept;
   const VirtualFS &vfs() const noexcept;
   // Interns each distinct identifier under one ID.
-  IdentTable &idents() noexcept;
-  const IdentTable &idents() const noexcept;
+  bts::HashedStringPool &idents() noexcept;
+  const bts::HashedStringPool &idents() const noexcept;
   const KeywordTable &keywords() const noexcept;
   SourceManager &locations() noexcept;
   const SourceManager &locations() const noexcept;
@@ -100,6 +100,8 @@ public:
   void reset_short();
 
 private:
+  void seed_identifiers();
+
   DataLayout _layout;
   CompileOptions _options;
   bts::ObjectArena _long_arena;
@@ -107,7 +109,7 @@ private:
   support::SourceFileTable _sources;
   VirtualFS _vfs;
   SourceManager _locations;
-  IdentTable _idents{_long_arena};
+  bts::HashedStringPool _idents{_long_arena};
   KeywordTable _keywords{_idents};
   DiagnosticTable _diagnostics;
   u32 _counter = 0;

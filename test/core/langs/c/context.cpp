@@ -17,6 +17,7 @@
 
 #include "core/langs/c/context.hpp"
 #include <catch/catch.hpp>
+#include "core/langs/c/reserved_ident.hpp"
 
 TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
@@ -48,7 +49,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
 
     CHECK(ctx.sources().size() == 0);
     CHECK(!ctx.idents().find("user_name"));
-    CHECK(ctx.idents().text(ctx.idents().find("defined")) == "defined");
+    CHECK(ctx.idents().find("defined") == id_of(ReservedIdent::Defined));
     CHECK(ctx.keywords().classify(ctx.idents().find("int"), ctx.options()) == Keyword::Int);
     CHECK(ctx.diagnostics().count() == 0);
     CHECK(!ctx.has_errors());

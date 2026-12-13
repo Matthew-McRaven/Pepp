@@ -158,8 +158,6 @@ std::optional<Keyword> classify_keyword(std::string_view text, const CompileOpti
   return reserved_keyword(*it, options);
 }
 
-KeywordTable::KeywordTable(IdentTable &idents) : _idents(idents) { seed_identifiers(); }
-
 std::optional<Keyword> KeywordTable::classify(IdentID id, const CompileOptions &options) const noexcept {
   return classify_keyword(_idents.text(id), options);
 }

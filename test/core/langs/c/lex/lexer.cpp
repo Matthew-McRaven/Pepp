@@ -444,7 +444,7 @@ TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.lan
   CHECK(ctx.idents().text(toks[1].ident_id()) == "bar");
 }
 
-TEST_CASE("C identifier table pre-interns reserved names and keywords",
+TEST_CASE("C context pre-interns reserved names and keywords",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
   CompileContext ctx(rv32());

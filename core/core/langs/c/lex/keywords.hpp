@@ -18,8 +18,9 @@
 
 #include <optional>
 #include <string_view>
-#include "core/langs/c/ident_table.hpp"
+#include "core/ds/hashed_string_pool.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
+#include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
 
@@ -30,14 +31,14 @@ std::optional<Keyword> classify_keyword(std::string_view text, const CompileOpti
 
 class KeywordTable {
 public:
-  explicit KeywordTable(IdentTable &idents);
+  explicit KeywordTable(bts::HashedStringPool &idents) noexcept : _idents(idents) {}
 
   std::optional<Keyword> classify(IdentID id, const CompileOptions &options) const noexcept;
-  // Seed immediately after an identifier table reset to preserve keyword IDs.
+  // Intern keywords after assigning the preprocessor's fixed IDs.
   void seed_identifiers();
 
 private:
-  IdentTable &_idents;
+  bts::HashedStringPool &_idents;
 };
 
 } // namespace pepp::tc::c

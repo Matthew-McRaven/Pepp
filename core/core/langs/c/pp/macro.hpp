@@ -47,6 +47,7 @@
 #include <string_view>
 #include <unordered_map>
 #include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/hashed_string_pool.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/error.hpp"
@@ -95,7 +96,7 @@ struct MacroArg {
 // arena resets. A lookup by identifier token uses the token's ID and does not hash text.
 class MacroTable {
 public:
-  MacroTable(bts::ObjectArena &arena, IdentTable &idents) : _arena(arena), _idents(idents) {}
+  MacroTable(bts::ObjectArena &arena, bts::HashedStringPool &idents) : _arena(arena), _idents(idents) {}
   // Returns null if the identifier is not a macro.
   Macro *find(const Token &name) const;
   bool contains(const Token &name) const { return find(name) != nullptr; }
@@ -114,7 +115,7 @@ private:
   void set(IdentID id, const Macro &macro);
 
   bts::ObjectArena &_arena;
-  IdentTable &_idents;
+  bts::HashedStringPool &_idents;
   std::unordered_map<IdentID, Macro *, pepp::handle_hash<IdentID>> _macros;
 };
 

@@ -16,11 +16,14 @@
  */
 
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
 
 CompileContext::CompileContext(DataLayout layout, CompileOptions options)
-    : _layout(layout), _options(std::move(options)) {}
+    : _layout(layout), _options(std::move(options)) {
+  seed_identifiers();
+}
 
 const DataLayout &CompileContext::layout() const noexcept { return _layout; }
 const CompileOptions &CompileContext::options() const noexcept { return _options; }
@@ -29,8 +32,8 @@ bts::ObjectArena &CompileContext::long_arena() noexcept { return _long_arena; }
 bts::ObjectArena &CompileContext::short_arena() noexcept { return _short_arena; }
 support::SourceFileTable &CompileContext::sources() noexcept { return _sources; }
 const support::SourceFileTable &CompileContext::sources() const noexcept { return _sources; }
-IdentTable &CompileContext::idents() noexcept { return _idents; }
-const IdentTable &CompileContext::idents() const noexcept { return _idents; }
+bts::HashedStringPool &CompileContext::idents() noexcept { return _idents; }
+const bts::HashedStringPool &CompileContext::idents() const noexcept { return _idents; }
 const KeywordTable &CompileContext::keywords() const noexcept { return _keywords; }
 SourceManager &CompileContext::locations() noexcept { return _locations; }
 const SourceManager &CompileContext::locations() const noexcept { return _locations; }
@@ -62,9 +65,14 @@ void CompileContext::reset() {
   _sources = support::SourceFileTable{};
   _locations.clear();
   _idents.reset();
-  _keywords.seed_identifiers();
+  seed_identifiers();
   _diagnostics = DiagnosticTable{};
   _counter = 0;
+}
+
+void CompileContext::seed_identifiers() {
+  for (const auto &entry : reserved_entries) _idents.intern(entry.text);
+  _keywords.seed_identifiers();
 }
 
 } // namespace pepp::tc::c

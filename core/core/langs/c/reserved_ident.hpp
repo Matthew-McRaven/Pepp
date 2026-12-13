@@ -19,13 +19,14 @@
 #include <array>
 #include <cstddef>
 #include <string_view>
+#include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
-#include "core/langs/c/ident_table.hpp"
 
 namespace pepp::tc::c {
 
-// Identifiers significant to the preprocessor. Inserted before keywords so that they have stable IDs, because the set
-// of keywords change across C standards.
+using IdentID = bts::StringID;
+
+// A preprocessor spelling with the same ID in every C standard.
 enum class ReservedIdent : u32 {
   Defined = 1,
   VaArgs,
