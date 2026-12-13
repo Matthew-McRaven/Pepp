@@ -46,15 +46,20 @@
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 
-namespace pepp::tc::c {
+namespace pepp::bts {
+class ObjectArena;
+} // namespace pepp::bts
 
-// Return the width of a code unit in bytes.
-u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept;
+namespace pepp::tc::c {
 
 // Read a character constant (assuming initial quote has been consumed).
 // Return its target bit pattern as an integer.
 // Consume the closing quote (if present) while leave newlines for trivia.
 std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEncoding enc,
                                             const DataLayout &layout) noexcept;
+
+// Read after the opening quote through the closing quote or up to a newline or EOF. The arena owns the decoded bytes.
+std::expected<std::string_view, LexError> read_string_value(std::string_view &body, LiteralEncoding enc,
+                                                          const DataLayout &layout, bts::ObjectArena &arena);
 
 } // namespace pepp::tc::c

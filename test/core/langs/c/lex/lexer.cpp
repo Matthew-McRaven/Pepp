@@ -149,23 +149,16 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[1].text == "\xCF\x80");
   }
 
-  SECTION("encodes wide and UTF-16 strings in target endianness") {
-    CompileContext pep_ctx(pep10());
-    Lexer pep_lexer(pep_ctx);
-    const auto pep_tok = tokenize(pep_ctx, pep_lexer, "u\"A\" U\"A\"\n");
-    REQUIRE(!pep_ctx.has_errors());
-    CHECK(pep_tok[0].category == TokenCategory::String);
-    CHECK(pep_tok[0].encoding() == LiteralEncoding::Utf16);
-    CHECK(pep_tok[0].decoded_str == std::string_view("\x00\x41", 2));
-    CHECK(pep_tok[1].encoding() == LiteralEncoding::Utf32);
-    CHECK(pep_tok[1].decoded_str == std::string_view("\x00\x00\x00\x41", 4));
-
-    CompileContext rv_ctx(rv32());
-    Lexer rv_lexer(rv_ctx);
-    const auto rv_tok = tokenize(rv_ctx, rv_lexer, "u\"A\" U\"A\"\n");
-    REQUIRE(!rv_ctx.has_errors());
-    CHECK(rv_tok[0].decoded_str == std::string_view("\x41\x00", 2));
-    CHECK(rv_tok[1].decoded_str == std::string_view("\x41\x00\x00\x00", 4));
+  SECTION("keeps the string prefix and decoded bytes on the token") {
+    CompileContext ctx(pep10());
+    Lexer lexer(ctx);
+    const auto toks = tokenize(ctx, lexer, "u\"A\" next\n");
+    REQUIRE(toks.size() == 3);
+    REQUIRE(toks[0].category == TokenCategory::String);
+    CHECK(toks[0].text == "u\"A\"");
+    CHECK(toks[0].encoding() == LiteralEncoding::Utf16);
+    CHECK(toks[0].decoded_str == std::string_view("\x00\x41", 2));
+    CHECK(toks[1].text == "next");
   }
 
   SECTION("recognizes the u8 character prefix from C23") {
@@ -359,22 +352,15 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(separated[0].text == "1'_a");
   }
 
-  SECTION("string literals") {
+  SECTION("marks a closed malformed string invalid and resumes after the quote") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    const auto ucn = tokenize(ctx, lexer, "\"\\u00E9\" u\"\\U0001F600\"\n");
-    REQUIRE(ucn[0].category == TokenCategory::String);
-    CHECK(ucn[0].decoded_str == "\xC3\xA9");
-    REQUIRE(ucn[1].category == TokenCategory::String);
-    CHECK(ucn[1].decoded_str == std::string_view("\x3D\xD8\x00\xDE", 4));
-
-    const auto escapes = tokenize(ctx, lexer, "\"\\o{101}\\x{42}\\103\\u{E9}\"\n");
-    REQUIRE(escapes[0].category == TokenCategory::String);
-    CHECK(escapes[0].decoded_str == "ABC\xC3\xA9");
-
-    // A hex escape gives one code unit, so a value past 0xFFFF cannot fit char16_t.
-    const auto hex = tokenize(ctx, lexer, "u\"\\x10000\"\n");
-    CHECK(hex[0].category == TokenCategory::Invalid);
+    const auto toks = tokenize(ctx, lexer, "u\"\\x10000\" next\n");
+    REQUIRE(toks.size() == 3);
+    CHECK(!ctx.has_errors());
+    CHECK(toks[0].category == TokenCategory::Invalid);
+    CHECK(toks[0].lex_error() == LexError::InvalidString);
+    CHECK(toks[1].text == "next");
   }
 
   SECTION("keywords") {

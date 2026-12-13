@@ -80,12 +80,8 @@ private:
   Token read_next();
   // Returns the offset of the next unread character in the spliced text.
   std::size_t pos() const noexcept;
-  // Move forward to an offset at or after the next unread character.
-  void advance_to(std::size_t offset);
   char peek(std::size_t delta) const noexcept;
   std::string_view rest() const noexcept;
-  // Returns the offset of a subslice of the text being lexed. The subslice must alias that text.
-  std::size_t offset_of(std::string_view view) const noexcept;
   // Consume the pending whitespace and line-start flags for the selected token.
   Token make_token(lex::TokenCategory category);
   Token make_invalid(LexError error);
@@ -103,7 +99,7 @@ private:
   std::optional<Token> read_ident();
   // Returns the punctuator starting at the cursor, if any.
   std::optional<Token> read_punct();
-  Token read_string(std::size_t quote_pos, LiteralEncoding enc);
+  Token read_string(std::size_t prefix_size, LiteralEncoding enc);
   Token read_char(std::size_t prefix_size, LiteralEncoding enc);
 
   CompileContext &_ctx;

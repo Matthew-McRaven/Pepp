@@ -18,6 +18,7 @@
 #include <catch/catch.hpp>
 #include <expected>
 #include <string_view>
+#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
 
 TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
@@ -55,6 +56,42 @@ TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][kind:un
   for (auto [body, layout, expected, encoding, remaining] : cases) {
     CAPTURE(body, encoding, layout.arch);
     CHECK(read_char_value(body, encoding, layout) == expected);
+    CHECK(body == remaining);
+  }
+}
+
+TEST_CASE("C string literal reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+  using namespace std::string_view_literals;
+  using enum LiteralEncoding;
+  const auto pep = pep10();
+  const auto rv = rv32();
+  pepp::bts::ObjectArena arena;
+
+  struct Case {
+    std::string_view body;
+    const DataLayout &layout;
+    std::expected<std::string_view, LexError> decoded;
+    LiteralEncoding encoding = None;
+    std::string_view remaining = "next";
+  };
+  const Case cases[] = {
+      {"\"next", rv, ""sv},
+      {"A\\0B\"next", rv, "A\0B"sv},
+      {"\\o{101}\\x{42}\\103\\u{E9}\"next", rv, "ABC\xC3\xA9"sv},
+      {"\xC2\"next", rv, "\xC2"sv},
+      {"\xC2\"next", rv, std::unexpected(LexError::InvalidString), Wide},
+      {"A\"next", pep, "\x00\x00\x00\x41"sv, Utf32},
+      {"A\"next", rv, "\x41\x00\x00\x00"sv, Utf32},
+      {"\\U0001F600\"next", pep, "\xD8\x3D\xDE\x00"sv, Utf16},
+      {"\\U0001F600\"next", rv, "\x3D\xD8\x00\xDE"sv, Utf16},
+      {"\\x10000\"next", rv, std::unexpected(LexError::InvalidString), Utf16},
+      {"\\x\nnext", rv, std::unexpected(LexError::UnclosedString), None, "\nnext"},
+      {"open", rv, std::unexpected(LexError::UnclosedString), None, ""},
+  };
+  for (auto [body, layout, expected, encoding, remaining] : cases) {
+    CAPTURE(body, encoding, layout.arch);
+    CHECK(read_string_value(body, encoding, layout, arena) == expected);
     CHECK(body == remaining);
   }
 }

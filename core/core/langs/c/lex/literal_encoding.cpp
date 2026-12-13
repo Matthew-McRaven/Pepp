@@ -39,12 +39,32 @@
  */
 
 #include "core/langs/c/lex/literal_encoding.hpp"
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cassert>
 #include <cstddef>
+#include <optional>
+#include <span>
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/unicode/utf16.hpp"
+#include "core/ds/unicode/utf8.hpp"
 #include "core/langs/c/lex/escape.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 namespace {
+
+u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
+  switch (enc) {
+  case LiteralEncoding::None:
+  case LiteralEncoding::Utf8: return 1;
+  case LiteralEncoding::Utf16: return 2;
+  case LiteralEncoding::Utf32: return 4;
+  case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
+  }
+  return 1;
+}
 
 // The packing rules for one character constant encoding.
 struct CharRules {
@@ -98,18 +118,94 @@ CharValue read_char_body(std::string_view &body, const CharRules &rules) noexcep
   return out;
 }
 
-} // namespace
-
-u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  switch (enc) {
-  case LiteralEncoding::None:
-  case LiteralEncoding::Utf8: return 1;
-  case LiteralEncoding::Utf16: return 2;
-  case LiteralEncoding::Utf32: return 4;
-  case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
-  }
-  return 1;
+// Consume the closing quote of a literal body. Returns false if the next character is not a quote.
+bool take_closing_quote(std::string_view &body, char quote) noexcept {
+  if (!body.starts_with(quote)) return false;
+  body.remove_prefix(1);
+  return true;
 }
+
+// The code units of one literal element, up to one UTF-8 sequence or one surrogate pair.
+struct CodeUnits {
+  std::array<u32, 4> units{};
+  u8 count = 0;
+
+  std::span<const u32> view() const noexcept { return std::span(units).first(count); }
+};
+
+// Encode a scalar as one or more code units of the given byte width.
+std::optional<CodeUnits> encode_code_point(char32_t code_point, u8 size) noexcept {
+  if (size == 1) {
+    std::array<char, 4> utf8;
+    const auto count = bts::encode_utf8(code_point, utf8);
+    if (count == 0) return std::nullopt;
+    CodeUnits ret{.count = static_cast<u8>(count)};
+    std::ranges::transform(std::span(utf8).first(count), ret.units.begin(), [](char c) { return static_cast<u8>(c); });
+    return ret;
+  } else if (size == 2) {
+    std::array<char16_t, 2> utf16;
+    const auto count = bts::encode_utf16(code_point, utf16);
+    if (count == 0) return std::nullopt;
+    CodeUnits ret{.count = static_cast<u8>(count)};
+    std::ranges::copy(std::span(utf16).first(count), ret.units.begin());
+    return ret;
+  } else if (code_point > bits::mask(size)) return std::nullopt;
+  else return CodeUnits{{code_point}, 1};
+}
+
+// One-byte encodings preserve malformed source bytes.
+std::optional<CodeUnits> encode_element(const LiteralElement &element, u8 size) noexcept {
+  using K = LiteralElement::Kind;
+  const bool is_source = element.kind == K::Source || element.kind == K::BadSource;
+  if (size == 1 && is_source) {
+    CodeUnits ret{.count = static_cast<u8>(element.text.size())};
+    std::ranges::transform(element.text, ret.units.begin(), [](char c) { return static_cast<u8>(c); });
+    return ret;
+  }
+  switch (element.kind) {
+  case K::Escape:
+    if (element.value > bits::mask(size)) return std::nullopt;
+    else return CodeUnits{{element.value}, 1};
+  case K::Ucn:
+  case K::Source: return encode_code_point(element.value, size);
+  case K::BadSource:
+  case K::BadEscape: break;
+  }
+  return std::nullopt;
+}
+
+// Write a code unit at the front of a buffer in the target's byte order, then advance the buffer past it.
+void store_unit(std::span<char> &out, u32 unit, u8 size, std::endian order) noexcept {
+  for (u8 i = 0; i < size; ++i)
+    out[i] = static_cast<char>(unit >> (8 * (order == std::endian::big ? size - 1 - i : i)));
+  out = out.subspan(size);
+}
+
+// Read the text of a string literal through its closing quote, consuming it. Returns the size of its decoded code
+// units in bytes.
+std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 size) {
+  std::size_t bytes = 0;
+  bool valid = true;
+  while (const auto element = read_source_element(body, '"')) {
+    if (const auto encoded = encode_element(*element, size)) bytes += encoded->count * size;
+    else valid = false;
+  }
+  if (!take_closing_quote(body, '"')) return std::unexpected(LexError::UnclosedString);
+  if (!valid) return std::unexpected(LexError::InvalidString);
+  return bytes;
+}
+
+// Write the code units of a string body already accepted by the measuring pass.
+void decode_string(std::string_view body, u8 size, std::endian order, std::span<char> out) noexcept {
+  while (const auto element = read_source_element(body, '"')) {
+    const auto encoded = encode_element(*element, size);
+    assert(encoded);
+    for (const u32 unit : encoded->view()) store_unit(out, unit, size, order);
+  }
+  assert(out.empty());
+}
+
+} // namespace
 
 std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEncoding enc,
                                             const DataLayout &layout) noexcept {
@@ -127,6 +223,19 @@ std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEnco
   if (rules.packs && chars.count == 1 && layout.char_is_signed)
     return bits::sign_extend(chars.value, 1) & bits::mask(rules.width);
   return chars.value;
+}
+
+std::expected<std::string_view, LexError> read_string_value(std::string_view &body, LiteralEncoding enc,
+                                                          const DataLayout &layout, bts::ObjectArena &arena) {
+  const auto text = body;
+  const u8 size = code_unit_size(enc, layout);
+  const auto bytes = measure_string(body, size);
+  if (!bytes) return std::unexpected(bytes.error());
+  if (*bytes == 0) return std::string_view{};
+
+  auto *decoded = static_cast<char *>(arena.allocate(*bytes, 1));
+  decode_string(text, size, layout.byte_order, {decoded, *bytes});
+  return std::string_view(decoded, *bytes);
 }
 
 } // namespace pepp::tc::c
