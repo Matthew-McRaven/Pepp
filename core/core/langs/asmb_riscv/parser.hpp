@@ -29,6 +29,7 @@
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/langs/asmb/conditionals.hpp"
+#include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
@@ -116,6 +117,8 @@ private:
   std::shared_ptr<pepp::langs::RISCVLexer> _root_lexer;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
   std::deque<std::string> _expansion_text;
+  // The expressions read by the statements being parsed, one scope per nested statement.
+  ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   std::shared_ptr<MacroRegistry> _macros;
   MacroCounters _counters;

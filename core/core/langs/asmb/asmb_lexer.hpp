@@ -18,7 +18,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <vector>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
@@ -42,13 +41,8 @@ public:
   // Returns the next token, valid until release_tokens() frees it.
   AsmbToken *next_token();
   // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
-  // release_tokens() frees it. The token keeps the expression read by the sub-parser.
-  AsmbToken *resume_after(support::SeekableData after, support::Location start,
-                          std::shared_ptr<const expr::Parsed> parsed);
-  // Returns the expression kept by a token from resume_after().
-  const std::shared_ptr<const expr::Parsed> &expression(const AsmbToken &placeholder) const;
-  // Frees every token returned so far, and the expressions they keep. The cursor calls this once it holds none of them.
-  void release_tokens() noexcept;
+  // release_tokens() frees it.
+  AsmbToken *resume_after(support::SeekableData after, support::Location start);
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
@@ -60,8 +54,6 @@ private:
   std::size_t identifier_length(std::string_view rest) const noexcept;
 
   AsmbOptions _opts;
-  // Indexed by AsmbToken::value of an ExpressionPlaceholder.
-  std::vector<std::shared_ptr<const expr::Parsed>> _expressions;
 };
 
 using AsmbCursor = TokenBuffer<AsmbToken, AsmbLexer>;

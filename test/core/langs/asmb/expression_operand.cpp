@@ -23,15 +23,16 @@ TEST_CASE("An expression operand replays after a rollback", "[scope:core][scope:
   using namespace pepp::tc;
   lex::AsmbLexer lexer(support::SeekableData("1+2,i\n"));
   lex::AsmbCursor cursor(lexer);
+  parser::ExpressionCache expressions;
   lex::AsmbCursor::Savepoint start(cursor);
 
-  const auto first = parser::parse_expression(cursor, lexer, {});
+  const auto first = parser::parse_expression(cursor, lexer, expressions, {});
   REQUIRE(first.has_value());
   REQUIRE(*first);
   CHECK(cursor.matched().size() == 1);
 
   start.rollback();
-  const auto second = parser::parse_expression(cursor, lexer, {});
+  const auto second = parser::parse_expression(cursor, lexer, expressions, {});
   REQUIRE(second.has_value());
   CHECK(*second == *first);
   CHECK(cursor.matched().size() == 1);
@@ -42,8 +43,9 @@ TEST_CASE("An expression operand's token covers its parentheses", "[scope:core][
   using namespace pepp::tc;
   lex::AsmbLexer lexer(support::SeekableData("LDWA  (1+2)*3,i\n"));
   lex::AsmbCursor cursor(lexer);
+  parser::ExpressionCache expressions;
   cursor.advance();
-  REQUIRE(*parser::parse_expression(cursor, lexer, {}));
+  REQUIRE(*parser::parse_expression(cursor, lexer, expressions, {}));
   CHECK(cursor.matched().back()->text == "(1+2)*3");
   CHECK(cursor.matched().back()->location.span.lower().column == 6);
 }

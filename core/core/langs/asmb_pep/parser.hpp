@@ -100,6 +100,8 @@ private:
   std::shared_ptr<lex::PepLexer> _root_lexer;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
   std::deque<std::string> _expansion_text;
+  // The expressions read by the statements being parsed, one scope per nested statement.
+  ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;

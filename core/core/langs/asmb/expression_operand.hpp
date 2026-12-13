@@ -17,6 +17,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <vector>
 #include "core/compile/ir_value/base.hpp"
 #include "core/compile/source/location.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
@@ -35,12 +36,29 @@ namespace pepp::tc::parser {
 // assembler.
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
 
+// The expressions read by one statement, indexed by the value of an ExpressionPlaceholder token.
+using ExpressionCache = std::vector<ExpressionResult>;
+
+// Drops the expressions cached since construction, which frees a statement's expressions and keeps an enclosing
+// statement's (e.g., around a macro expansion).
+class ExpressionScope {
+public:
+  explicit ExpressionScope(ExpressionCache &cache) : _cache(cache), _mark(cache.size()) {}
+  ~ExpressionScope() { _cache.erase(_cache.begin() + _mark, _cache.end()); }
+  ExpressionScope(const ExpressionScope &) = delete;
+  ExpressionScope &operator=(const ExpressionScope &) = delete;
+
+private:
+  ExpressionCache &_cache;
+  std::size_t _mark;
+};
+
 // Parse an expression from lexer's text, which must start at cursor's next token. Returns nullptr if none starts there.
-// Otherwise consumes an ExpressionPlaceholder token to force &lexer to skip over the text lexer by child parser If a
-// rollback replays that token, return the same expression. Errors if cursor holds a lookahead other than the
-// placeholder. Remaining args passed to expression parser.
+// Otherwise consumes an ExpressionPlaceholder token to force &lexer to skip over the text lexer by child parser, and
+// stores the expression in the cache. If a rollback replays that token, return the same expression. Errors if cursor
+// holds a lookahead other than the placeholder. Remaining args passed to expression parser.
 std::expected<ExpressionResult, expr::Error> parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer,
-                                                              const expr::Options &options,
+                                                              ExpressionCache &cache, const expr::Options &options,
                                                               const expr::NameLocationCounter &location_counter = {},
                                                               const expr::ValueOf &constant_of = {});
 

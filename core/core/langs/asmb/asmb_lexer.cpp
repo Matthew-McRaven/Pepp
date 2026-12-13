@@ -72,25 +72,12 @@ AsmbToken AsmbLexer::make_token(Kind kind, support::Location start, std::string_
   }
 }
 
-AsmbToken *AsmbLexer::resume_after(support::SeekableData after, support::Location start,
-                                   std::shared_ptr<const expr::Parsed> parsed) {
+AsmbToken *AsmbLexer::resume_after(support::SeekableData after, support::Location start) {
   resume_at(std::move(after));
-  auto tok = make_token(AsmbCategory::ExpressionPlaceholder, start, view(since(start)));
-  tok.value = _expressions.size();
-  _expressions.push_back(std::move(parsed));
-  return token_arena().make<AsmbToken>(tok);
-}
-
-const std::shared_ptr<const expr::Parsed> &AsmbLexer::expression(const AsmbToken &placeholder) const {
-  return _expressions[placeholder.value];
+  return token_arena().make<AsmbToken>(make_token(AsmbCategory::ExpressionPlaceholder, start, view(since(start))));
 }
 
 AsmbToken *AsmbLexer::next_token() { return token_arena().make<AsmbToken>(read_token()); }
-
-void AsmbLexer::release_tokens() noexcept {
-  LexerWithArena::release_tokens();
-  _expressions.clear();
-}
 
 std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
   const auto head = [&](char c) {

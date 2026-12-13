@@ -123,11 +123,9 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     const auto start = parsed->locations[parsed->tree.root()].lower();
     CHECK(start == Location(0, 8));
     const auto after = parsed->after;
-    const auto tree = std::make_shared<const pepp::tc::expr::Parsed>(std::move(*parsed));
-    const auto expression = lexer.resume_after(after, start, tree);
+    const auto expression = lexer.resume_after(after, start);
     CHECK(expression->is_category(pepp::tc::lex::AsmbCategory::ExpressionPlaceholder));
     CHECK(expression->text == "1+2");
-    CHECK(lexer.expression(*expression) == tree);
     CHECK(lexer.next_token()->is_punct(pepp::tc::lex::AsmbPunct::Comma));
     CHECK(lexer.next_token()->text == "i");
     CHECK(lexer.next_token()->category == TokenCategory::Newline);
