@@ -66,6 +66,28 @@ constexpr bool is_exponent_sign(char c, char previous) noexcept {
   return (c == '+' || c == '-') && (previous == 'e' || previous == 'E' || previous == 'p' || previous == 'P');
 }
 
+struct ScannedIdentifier {
+  std::size_t length;
+  bool has_ucn;
+  bool valid;
+};
+
+// Include disallowed code points so the lexer reports one invalid token for the whole identifier.
+ScannedIdentifier scan_identifier(std::string_view text) noexcept {
+  if (text.empty() || bits::is_ascii_digit(text.front())) return {0, false, true};
+  std::size_t length = 0;
+  bool has_ucn = false, valid = true;
+  while (length < text.size()) {
+    if (is_ident_char(text[length])) ++length;
+    else if (const auto ext = read_extended_char(text.substr(length))) {
+      const auto is_allowed = length == 0 ? is_extended_ident_start : is_extended_ident_continue;
+      if (!ext->code_point || !is_allowed(*ext->code_point)) valid = false;
+      has_ucn |= ext->is_ucn, length += ext->length;
+    } else break;
+  }
+  return {length, has_ucn, valid};
+}
+
 } // namespace
 
 Lexer::Lexer(CompileContext &ctx)
@@ -136,15 +158,14 @@ void Lexer::skip_block_comment() {
 }
 
 Token Lexer::read_token() {
-  const char c = _text[pos()];
-  if (bits::is_ascii_digit(c) || (c == '.' && bits::is_ascii_digit(peek(1)))) return read_pp_number();
+  using bits::is_ascii_digit;
+  if (const char c = _text[pos()]; is_ascii_digit(c) || (c == '.' && is_ascii_digit(peek(1)))) return read_pp_number();
   // Match literals before identifiers so the prefixes u8, u, L, and U do not scan as names. Match identifiers before
   // punctuators so a leading \u or \U UCN does not scan as a bare backslash.
-  if (auto tok = read_literal()) return *tok;
-  if (auto tok = read_ident()) return *tok;
-  if (auto tok = read_punct()) return *tok;
-  _cursor.advance(1);
-  return make_invalid(LexError::StrayCharacter);
+  else if (auto tok = read_literal()) return *tok;
+  else if (auto tok = read_ident()) return *tok;
+  else if (auto tok = read_punct()) return *tok;
+  else return _cursor.advance(1), make_invalid(LexError::StrayCharacter);
 }
 
 std::size_t Lexer::pos() const noexcept { return _cursor.end(); }
@@ -213,31 +234,14 @@ Token Lexer::read_pp_number() {
 }
 
 std::optional<Token> Lexer::read_ident() {
-  const std::size_t start = pos();
-  if (bits::is_ascii_digit(peek(0))) return std::nullopt;
-  bool has_ucn = false;
-  bool invalid = false;
-
-  for (;;) {
-    if (is_ident_char(peek(0))) {
-      _cursor.advance(1);
-      continue;
-    }
-    const auto ext = read_extended_char(rest());
-    if (!ext) break;
-    // Recover at the end of the run even after a disallowed code point.
-    const auto is_allowed = pos() == start ? is_extended_ident_start : is_extended_ident_continue;
-    if (!ext->code_point || !is_allowed(*ext->code_point)) invalid = true;
-    has_ucn |= ext->is_ucn;
-    _cursor.advance(ext->length);
-  }
-
-  if (pos() == start) return std::nullopt;
-  if (invalid) return make_invalid(LexError::InvalidIdentifier);
+  const auto ident = scan_identifier(rest());
+  if (ident.length == 0) return std::nullopt;
+  _cursor.advance(ident.length);
+  if (!ident.valid) return make_invalid(LexError::InvalidIdentifier);
   auto out = make_token(lex::TokenCategory::Ident);
-  out.set_has_ucn(has_ucn);
+  out.set_has_ucn(ident.has_ucn);
   // A universal character name and its UTF-8 form are one identifier, so intern the decoded text.
-  out.value = _ctx.idents().intern(has_ucn ? expand_ucns(out.text) : out.text).value;
+  out.value = _ctx.idents().intern(ident.has_ucn ? expand_ucns(out.text) : out.text).value;
   return out;
 }
 
@@ -252,9 +256,9 @@ std::optional<Token> Lexer::read_punct() {
 std::optional<Token> Lexer::read_literal() {
   for (const auto &[prefix, enc] : literal_prefixes) {
     if (!rest().starts_with(prefix)) continue;
-    if (peek(prefix.size()) == '"') return read_string(prefix.size(), enc);
+    else if (peek(prefix.size()) == '"') return read_string(prefix.size(), enc);
     // C23 added u8 character literals.
-    if (peek(prefix.size()) == '\'' && (enc != LiteralEncoding::Utf8 || _ctx.options().std >= CStd::C23))
+    else if (peek(prefix.size()) == '\'' && (enc != LiteralEncoding::Utf8 || _ctx.options().std >= CStd::C23))
       return read_char(prefix.size(), enc);
   }
   return std::nullopt;
