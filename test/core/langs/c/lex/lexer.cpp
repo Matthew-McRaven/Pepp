@@ -169,29 +169,56 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[1].text == "next");
   }
 
-  SECTION("recognizes the u8 character prefix from C23") {
+  SECTION("matches literal prefixes only before a quote") {
+    using enum TokenCategory;
+    using enum LiteralEncoding;
+    using enum LexError;
+    struct Case {
+      std::string_view text;
+      TokenCategory category;
+      LiteralEncoding encoding = None;
+      LexError error = StrayCharacter;
+    };
+    constexpr Case cases[] = {
+        {"\"", Invalid, None, UnclosedString},
+        {"'", Invalid, None, EmptyChar},
+        {"u8", Ident},
+        {"u8name", Ident},
+        {"Lvalue", Ident},
+        {"\"x\"", String},
+        {"u8\"x\"", String, Utf8},
+        {"U\"x\"", String, Utf32},
+        {"L\"x\"", String, Wide},
+        {"u8'x'", Char, Utf8},
+    };
+    CompileContext ctx(rv32());
+    Lexer lexer(ctx);
+    for (const auto &[text, category, encoding, error] : cases) {
+      CAPTURE(text);
+      const auto toks = tokenize(ctx, lexer, text);
+      REQUIRE(toks.size() == 2);
+      const auto &tok = toks.front();
+      CHECK(tok.category == category);
+      CHECK(tok.text == text);
+      if (category == String || category == Char) CHECK(tok.encoding() == encoding);
+      if (category == Invalid) CHECK(tok.lex_error() == error);
+    }
+  }
+
+  SECTION("C17 accepts u8 strings and splits u8 character constants") {
     CompileOptions c17;
     c17.std = CStd::C17;
     CompileContext old_ctx(rv32(), c17);
     Lexer old_lexer(old_ctx);
-    const auto old = tokenize(old_ctx, old_lexer, "u8'a' u8name\n");
+    const auto old = tokenize(old_ctx, old_lexer, "u8'x' u8\"x\"\n");
     REQUIRE(old.size() == 4);
     CHECK(old[0].category == TokenCategory::Ident);
     CHECK(old[0].text == "u8");
     CHECK(old[1].category == TokenCategory::Char);
     CHECK(old[1].encoding() == LiteralEncoding::None);
-
-    CompileContext ctx(rv32());
-    Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "u8'a' u8name u8");
-    REQUIRE(toks.size() == 4);
-    CHECK(toks[0].category == TokenCategory::Char);
-    CHECK(toks[0].encoding() == LiteralEncoding::Utf8);
-    CHECK(toks[0].text == "u8'a'");
-    CHECK(toks[1].category == TokenCategory::Ident);
-    CHECK(toks[1].text == "u8name");
-    CHECK(toks[2].category == TokenCategory::Ident);
-    CHECK(toks[2].text == "u8");
+    CHECK(old[1].text == "'x'");
+    CHECK(old[2].category == TokenCategory::String);
+    CHECK(old[2].encoding() == LiteralEncoding::Utf8);
   }
 
   SECTION("resumes after invalid tokens") {

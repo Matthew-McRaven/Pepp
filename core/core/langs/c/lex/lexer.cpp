@@ -59,6 +59,25 @@ constexpr LiteralPrefix literal_prefixes[] = {
     {"U", LiteralEncoding::Utf32}, {"", LiteralEncoding::None},
 };
 
+struct LiteralMatch {
+  LiteralEncoding encoding;
+  std::size_t prefix_size;
+  char quote;
+};
+
+std::optional<LiteralMatch> match_literal_prefix(std::string_view text, CStd standard) noexcept {
+  using LM = LiteralMatch;
+  for (const auto &[prefix, encoding] : literal_prefixes) {
+    if (!text.starts_with(prefix)) continue;
+    else if (const auto suffix = text.substr(prefix.size()); suffix.starts_with('"'))
+      return LiteralMatch{encoding, prefix.size(), '"'};
+    // C23 added u8 character literals.
+    else if (suffix.starts_with('\'') && (encoding != LiteralEncoding::Utf8 || standard >= CStd::C23))
+      return LiteralMatch{encoding, prefix.size(), '\''};
+  }
+  return std::nullopt;
+}
+
 constexpr bool is_blank(char c) noexcept { return c == ' ' || c == '\t' || c == '\v' || c == '\f'; }
 
 } // namespace
@@ -186,16 +205,9 @@ std::optional<Token> Lexer::read_punct() {
 }
 
 std::optional<Token> Lexer::read_literal() {
-  const auto text = _cursor.rest();
-  for (const auto &[prefix, enc] : literal_prefixes) {
-    if (text.size() <= prefix.size() || !text.starts_with(prefix)) continue;
-    const char quote = text[prefix.size()];
-    if (quote == '"') return read_string(prefix.size(), enc);
-    // C23 added u8 character literals.
-    if (quote == '\'' && (enc != LiteralEncoding::Utf8 || _ctx.options().std >= CStd::C23))
-      return read_char(prefix.size(), enc);
-  }
-  return std::nullopt;
+  if (const auto match = match_literal_prefix(_cursor.rest(), _ctx.options().std); !match) return std::nullopt;
+  else if (match->quote == '"') return read_string(match->prefix_size, match->encoding);
+  else return read_char(match->prefix_size, match->encoding);
 }
 
 Token Lexer::read_string(std::size_t prefix_size, LiteralEncoding enc) {
