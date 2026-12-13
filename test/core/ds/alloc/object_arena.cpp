@@ -89,9 +89,12 @@ TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   }
   SECTION("an arena is reusable after reset") {
     ObjectArena arena(64);
+    const auto generation = arena.generation();
     for (int i = 0; i < 100; i++) arena.make<int>(i);
+    CHECK(arena.generation() == generation);
     const auto before = arena.capacity();
     arena.reset();
+    CHECK(arena.generation() != generation);
     CHECK(arena.capacity() < before);
     CHECK(*arena.make<int>(7) == 7);
   }

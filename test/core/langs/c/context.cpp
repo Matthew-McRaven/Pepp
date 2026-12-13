@@ -37,6 +37,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     CompileContext ctx(pep10());
     ctx.vfs().add_file("/sys/stdbool.h", "#define bool _Bool\n");
     ctx.sources().set_contents(ctx.sources().find_or_add("main.c"), "int main(void) { return 0; }");
+    CHECK(ctx.idents().intern("user_name"));
     ctx.report({}, Severity::Error, "bad token");
     CHECK(ctx.next_counter() == 0);
     CHECK(ctx.next_counter() == 1);
@@ -46,6 +47,8 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     ctx.reset();
 
     CHECK(ctx.sources().size() == 0);
+    CHECK(!ctx.idents().find("user_name"));
+    CHECK(ctx.idents().text(ctx.idents().find("defined")) == "defined");
     CHECK(ctx.diagnostics().count() == 0);
     CHECK(!ctx.has_errors());
     CHECK(ctx.next_counter() == 0);

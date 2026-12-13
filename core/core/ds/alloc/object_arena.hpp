@@ -24,11 +24,13 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include "core/ds/opaque_handle.hpp"
 
 namespace pepp::bts {
 // A bump allocator that frees every object at once, destroying non-trivial objects in reverse creation order.
 class ObjectArena {
 public:
+  using Generation = pepp::OpaqueHandle<struct ObjectArenaGenerationTag, std::uint64_t>;
   static constexpr std::size_t DEFAULT_CHUNK_SIZE = 8192;
 
   explicit ObjectArena(std::size_t chunk_size = DEFAULT_CHUNK_SIZE);
@@ -42,6 +44,7 @@ public:
   void *allocate(std::size_t size, std::size_t align = alignof(std::max_align_t));
   // Destroy all objects and release extra chunks, keeping the first for reuse.
   void reset() noexcept;
+  Generation generation() const noexcept { return _generation; }
   // Return total chunk capacity in bytes, including unused tails.
   std::size_t capacity() const;
 
@@ -93,5 +96,6 @@ private:
   std::vector<Chunk> _chunks;
   std::byte *_cursor = nullptr, *_end = nullptr;
   Finalizer *_finalizers = nullptr;
+  Generation _generation{1};
 };
 } // namespace pepp::bts

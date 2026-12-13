@@ -69,6 +69,7 @@ void pepp::bts::ObjectArena::reset() noexcept {
     PEPP_ARENA_POISON(_cursor, _chunks.front().size);
 #endif
   }
+  ++_generation.value;
 }
 
 std::size_t pepp::bts::ObjectArena::capacity() const {

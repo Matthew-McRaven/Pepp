@@ -53,6 +53,7 @@ private:
   static constexpr u16 no_keyword = 0xFFFF;
 
   bts::ObjectArena &_arena;
+  bts::ObjectArena::Generation _arena_generation;
   std::unordered_map<std::string_view, IdentID> _ids;
   // Position 0 stores ID 1.
   std::vector<std::string_view> _text;
