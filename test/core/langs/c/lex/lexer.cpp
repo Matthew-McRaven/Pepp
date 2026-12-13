@@ -352,10 +352,14 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
 
     CompileOptions gnu89;
     gnu89.std = CStd::C89;
+    CHECK(classify_keyword("asm", gnu89) == Keyword::Asm);
     CHECK(classify_keyword("inline", gnu89) == Keyword::Inline);
     CHECK(classify_keyword("typeof", gnu89) == Keyword::Typeof);
 
     CompileOptions c23;
+    c23.gnu_keywords = false;
+    CHECK(!classify_keyword("asm", c23));
+    CHECK(classify_keyword("typeof", c23) == Keyword::Typeof);
     CHECK(classify_keyword("__thread", c23) == Keyword::ThreadLocal);
     CHECK(classify_keyword("__alignof", c23) == Keyword::Alignof);
     CHECK(classify_keyword("__typeof_unqual__", c23) == Keyword::TypeofUnqual);

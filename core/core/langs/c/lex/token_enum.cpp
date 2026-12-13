@@ -117,7 +117,7 @@ constexpr PunctText punct_text[] = {
 };
 
 std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
-  if ((entry.min_std && options.std >= *entry.min_std) || (entry.gnu_reserved && options.gnu_keywords))
+  if (options.std >= entry.min_std || (entry.gnu_reserved && options.gnu_keywords))
     return entry.kind;
   return std::nullopt;
 }
