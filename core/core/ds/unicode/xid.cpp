@@ -14,8 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
- * The xid_start, xid_cont, math_start, and math_cont range tables in this file
- * are copied from slimcc (unicode.c) under the MIT License:
+ * The xid_start and xid_cont range tables are copied from slimcc (unicode.c) under the MIT License.
  *
  * Copyright (c) 2019 Rui Ueyama
  * Copyright (c) 2023-2026 Hsiang-Ying Fu
@@ -40,18 +39,11 @@
  */
 
 #include "core/ds/unicode/xid.hpp"
-#include <algorithm>
-#include <span>
+#include "core/ds/unicode/code_point_range.hpp"
 
 namespace pepp::bts {
 namespace {
 
-struct CodePointRange {
-  char32_t first;
-  char32_t last;
-};
-
-// Unicode UAX #31 and C23 Annex D identifier ranges.
 // clang-format off
 constexpr CodePointRange xid_start[] = {
   {0x41, 0x5A},       {0x61, 0x7A},       {0xAA, 0xAA},       {0xB5, 0xB5},
@@ -321,32 +313,19 @@ constexpr CodePointRange xid_cont[] = {
   {0x1FBF0, 0x1FBF9}, {0xE0100, 0xE01EF},
 };
 
-constexpr CodePointRange math_start[] = {
-  {0x2202, 0x2202},   {0x2207, 0x2207},   {0x221E, 0x221E},   {0x1D6C1, 0x1D6C1},
-  {0x1D6DB, 0x1D6DB}, {0x1D6FB, 0x1D6FB}, {0x1D715, 0x1D715}, {0x1D735, 0x1D735},
-  {0x1D74F, 0x1D74F}, {0x1D76F, 0x1D76F}, {0x1D789, 0x1D789}, {0x1D7A9, 0x1D7A9},
-  {0x1D7C3, 0x1D7C3},
-};
-
-constexpr CodePointRange math_cont[] = {
-  {0xB2, 0xB3}, {0xB9, 0xB9}, {0x2070, 0x2070}, {0x2074, 0x207E}, {0x2080, 0x208E},
-};
 // clang-format on
 
-bool in_range(char32_t c, std::span<const CodePointRange> ranges) noexcept {
-  auto it = std::lower_bound(ranges.begin(), ranges.end(), c,
-                             [](const CodePointRange &r, char32_t val) { return r.last < val; });
-  return it != ranges.end() && it->first <= c;
-}
+static_assert(are_sorted_disjoint(xid_start));
+static_assert(are_sorted_disjoint(xid_cont));
 
 } // namespace
 
 bool is_xid_start(char32_t code_point) noexcept {
-  return in_range(code_point, xid_start) || in_range(code_point, math_start);
+  return contains_code_point(xid_start, code_point);
 }
 
 bool is_xid_continue(char32_t code_point) noexcept {
-  return is_xid_start(code_point) || in_range(code_point, xid_cont) || in_range(code_point, math_cont);
+  return is_xid_start(code_point) || contains_code_point(xid_cont, code_point);
 }
 
 } // namespace pepp::bts

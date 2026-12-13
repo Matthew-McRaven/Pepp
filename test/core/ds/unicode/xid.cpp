@@ -24,15 +24,19 @@ TEST_CASE("Identifier code point classification", "[scope:core][scope:core.ds][k
   CHECK(is_xid_start(U'a'));
   CHECK(is_xid_start(U'Z'));
   CHECK(is_xid_start(U'\u03B1'));
-  CHECK(is_xid_start(U'\u221E'));
+  CHECK(!is_xid_start(U'\u221E'));
+  CHECK(!is_xid_start(U'\u00B2'));
+  CHECK(!is_xid_start(U'\u0301'));
   CHECK(!is_xid_start(U'0'));
   CHECK(!is_xid_start(U'_'));
   CHECK(!is_xid_start(U' '));
 
   CHECK(is_xid_continue(U'a'));
+  CHECK(is_xid_continue(U'\u03B1'));
   CHECK(is_xid_continue(U'0'));
   CHECK(is_xid_continue(U'_'));
-  CHECK(is_xid_continue(U'\u00B2'));
+  CHECK(!is_xid_continue(U'\u221E'));
+  CHECK(!is_xid_continue(U'\u00B2'));
   CHECK(is_xid_continue(U'\u0301'));
   CHECK(!is_xid_continue(U'+'));
   CHECK(!is_xid_continue(U' '));

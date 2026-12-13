@@ -18,10 +18,10 @@
 
 namespace pepp::bts {
 
-// Returns true if code_point can start a Unicode identifier (UAX #31 XID_Start plus C23 math symbols).
+// Returns true for Unicode XID_Start.
 bool is_xid_start(char32_t code_point) noexcept;
 
-// Returns true if code_point can continue a Unicode identifier (UAX #31 XID_Continue plus C23 math symbols).
+// Returns true for Unicode XID_Continue, which includes XID_Start.
 bool is_xid_continue(char32_t code_point) noexcept;
 
 } // namespace pepp::bts

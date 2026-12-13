@@ -50,6 +50,11 @@
 
 namespace pepp::tc::c {
 
+// Classify decoded UTF-8 and UCN characters at the start of an identifier.
+bool is_extended_ident_start(char32_t code_point) noexcept;
+// Classify decoded UTF-8 and UCN characters after the start of an identifier.
+bool is_extended_ident_continue(char32_t code_point) noexcept;
+
 // The C89-C23 phase 1-3 tokenizer. Pull tokens with next_token().
 class Lexer : public lex::LexerBase {
 public:

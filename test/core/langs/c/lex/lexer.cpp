@@ -40,6 +40,21 @@ std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view 
 }
 } // namespace
 
+TEST_CASE("C extended identifier code points", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using pepp::tc::c::is_extended_ident_continue;
+  using pepp::tc::c::is_extended_ident_start;
+
+  CHECK(is_extended_ident_start(U'\u03B1'));
+  CHECK(is_extended_ident_start(U'\u221E'));
+  CHECK(!is_extended_ident_start(U'\u0301'));
+  CHECK(!is_extended_ident_start(U'\u00B2'));
+
+  CHECK(is_extended_ident_continue(U'\u03B1'));
+  CHECK(is_extended_ident_continue(U'\u221E'));
+  CHECK(is_extended_ident_continue(U'\u0301'));
+  CHECK(is_extended_ident_continue(U'\u00B2'));
+}
+
 TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::lex::TokenCategory;
   using pepp::tc::support::Location;

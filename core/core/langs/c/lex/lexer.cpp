@@ -45,6 +45,7 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include "core/ds/unicode/code_point_range.hpp"
 #include "core/ds/unicode/utf8.hpp"
 #include "core/ds/unicode/xid.hpp"
 #include "core/langs/c/lex/escape.hpp"
@@ -53,6 +54,23 @@
 
 namespace pepp::tc::c {
 namespace {
+
+// Additional identifier characters accepted by C.
+// clang-format off
+constexpr bts::CodePointRange math_start[] = {
+  {0x2202, 0x2202},   {0x2207, 0x2207},   {0x221E, 0x221E},   {0x1D6C1, 0x1D6C1},
+  {0x1D6DB, 0x1D6DB}, {0x1D6FB, 0x1D6FB}, {0x1D715, 0x1D715}, {0x1D735, 0x1D735},
+  {0x1D74F, 0x1D74F}, {0x1D76F, 0x1D76F}, {0x1D789, 0x1D789}, {0x1D7A9, 0x1D7A9},
+  {0x1D7C3, 0x1D7C3},
+};
+
+constexpr bts::CodePointRange math_cont[] = {
+  {0xB2, 0xB3}, {0xB9, 0xB9}, {0x2070, 0x2070}, {0x2074, 0x207E}, {0x2080, 0x208E},
+};
+// clang-format on
+
+static_assert(bts::are_sorted_disjoint(math_start));
+static_assert(bts::are_sorted_disjoint(math_cont));
 
 // An encoding prefix of a string or character literal.
 struct LiteralPrefix {
@@ -268,6 +286,15 @@ void decode_string(std::string_view body, u8 size, std::endian order, std::span<
 
 } // namespace
 
+bool is_extended_ident_start(char32_t code_point) noexcept {
+  return bts::is_xid_start(code_point) || bts::contains_code_point(math_start, code_point);
+}
+
+bool is_extended_ident_continue(char32_t code_point) noexcept {
+  return bts::is_xid_continue(code_point) || bts::contains_code_point(math_start, code_point) ||
+         bts::contains_code_point(math_cont, code_point);
+}
+
 Lexer::Lexer(CompileContext &ctx)
     : lex::LexerBase(support::SeekableData(std::string_view{})), _ctx(ctx), _text_arena(&ctx.long_arena()) {}
 
@@ -405,7 +432,7 @@ bool Lexer::at_digit_separator() const noexcept {
 std::size_t Lexer::pp_number_step() const noexcept {
   const char c = peek(0);
   if (is_ident_char(c) || c == '.' || is_exponent_sign(c, _text[pos() - 1])) return 1;
-  if (const auto ext = read_extended_char(rest()); ext && ext->code_point && bts::is_xid_continue(*ext->code_point))
+  if (const auto ext = read_extended_char(rest()); ext && ext->code_point && is_extended_ident_continue(*ext->code_point))
     return ext->length;
   return at_digit_separator() ? 2 : 0;
 }
@@ -431,9 +458,9 @@ std::optional<Token> Lexer::read_ident() {
     }
     const auto ext = read_extended_char(rest());
     if (!ext) break;
-    // Absorb characters outside XID so that the whole run becomes one invalid token.
-    const auto is_xid = (pos() == start) ? bts::is_xid_start : bts::is_xid_continue;
-    if (!ext->code_point || !is_xid(*ext->code_point)) invalid = true;
+    // Recover at the end of the run even after a disallowed code point.
+    const auto is_allowed = pos() == start ? is_extended_ident_start : is_extended_ident_continue;
+    if (!ext->code_point || !is_allowed(*ext->code_point)) invalid = true;
     has_ucn |= ext->is_ucn;
     _cursor.advance(ext->length);
   }
