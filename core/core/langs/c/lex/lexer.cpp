@@ -287,23 +287,27 @@ Token *Lexer::next_token() { return _ctx.short_arena().make<Token>(read_next());
 
 Token Lexer::read_next() {
   skip_trivia();
-  if (!input_remains()) {
-    auto eof = make_token(lex::TokenCategory::Eof, pos(), pos());
-    eof.set_flag(lex::TokenFlag::AtBol);
-    return eof;
+  Token token;
+  if (input_remains()) token = read_token();
+  else {
+    token = make_token(lex::TokenCategory::Eof, pos(), pos());
+    token.set_flag(lex::TokenFlag::AtBol);
   }
-  return read_token();
+  _cursor.skip(0);
+  return token;
 }
 
 void Lexer::skip_trivia() {
+  _cursor.skip(0);
   while (input_remains()) {
-    const char c = _text[pos()];
+    const char c = _cursor.peek();
     if (c == '\n') {
-      _cursor.advance(1);
+      _cursor.skip(1);
+      _cursor.newline();
       _leading.at_bol = true;
       _leading.has_space = false;
     } else if (is_blank(c)) {
-      _cursor.advance(1);
+      _cursor.skip(1);
       _leading.has_space = true;
     } else if (rest().starts_with("//")) {
       skip_line_comment();
@@ -316,16 +320,17 @@ void Lexer::skip_trivia() {
 }
 
 void Lexer::skip_line_comment() {
-  const auto newline = _text.find('\n', pos() + 2);
-  advance_to(newline == std::string_view::npos ? _text.size() : newline);
+  const auto text = rest();
+  const auto newline = text.find('\n', 2);
+  _cursor.skip(newline == text.npos ? text.size() : newline);
   // Phase 3 replaces every comment with a single space, preventing adjacent tokens from fusing.
   _leading.has_space = true;
 }
 
 void Lexer::skip_block_comment() {
-  const std::size_t start = pos();
-  // Skip an unclosed comment to EOF, so its body yields one error instead of tokens.
-  if (!scan_block_comment()) _ctx.report(location(start, pos()), Severity::Error, "unclosed block comment");
+  if (!scan_block_comment())
+    _ctx.report(location(_cursor.start(), _cursor.end()), Severity::Error, "unclosed block comment");
+  _cursor.skip(0);
   _leading.has_space = true;
 }
 

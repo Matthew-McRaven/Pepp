@@ -34,6 +34,7 @@ std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view 
   do {
     REQUIRE(out.size() < max_tokens);
     out.push_back(*lexer.next_token());
+    CHECK(lexer.cursor().select().empty());
   } while (!out.back().is_eof());
   return out;
 }
@@ -41,6 +42,7 @@ std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view 
 
 TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::lex::TokenCategory;
+  using pepp::tc::support::Location;
   using namespace pepp::tc::c;
 
   SECTION("preserves at_bol, has_space, comments, and backslash-newline line numbers") {
@@ -75,6 +77,29 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
 
     CHECK(toks[8].is_eof());
     CHECK(toks[8].at_bol());
+  }
+
+  SECTION("comment trivia preserves leading flags and counts surviving newlines") {
+    CompileContext ctx(rv32());
+    Lexer lexer(ctx);
+    const auto toks = tokenize(ctx, lexer, "x/**//**/\v\fy/*\n*/#// discard\\\ncontinued\nz");
+    REQUIRE(!ctx.has_errors());
+    REQUIRE(toks.size() == 5);
+
+    CHECK(toks[0].text == "x");
+    CHECK(toks[0].at_bol());
+    CHECK(!toks[0].has_space());
+    CHECK(toks[1].text == "y");
+    CHECK(!toks[1].at_bol());
+    CHECK(toks[1].has_space());
+    CHECK(toks[2].is_punct(Punct::Hash));
+    CHECK(!toks[2].at_bol());
+    CHECK(toks[2].has_space());
+    CHECK(toks[3].text == "z");
+    CHECK(toks[3].at_bol());
+    CHECK(!toks[3].has_space());
+    CHECK(toks[3].location.span.lower() == Location(3, 0));
+    CHECK(lexer.cursor().location() == Location(3, 0));
   }
 
   SECTION("recognizes multi-char punctuators, digraphs, and keywords by standard") {
@@ -162,8 +187,23 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("reports unclosed comments and marks unclosed strings invalid") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    (void)tokenize(ctx, lexer, "/* unclosed");
-    CHECK(ctx.has_errors());
+    const auto toks = tokenize(ctx, lexer, "x\\\n \t/* open\nend");
+    REQUIRE(toks.size() == 2);
+    CHECK(toks[0].text == "x");
+    CHECK(toks[1].at_bol());
+    CHECK(toks[1].has_space());
+    REQUIRE(ctx.diagnostics().count() == 1);
+    const auto diagnostic = ctx.diagnostics().begin();
+    CHECK(diagnostic->first.span.lower() == Location(1, 2));
+    CHECK(diagnostic->first.span.upper() == Location(2, 4));
+    CHECK(diagnostic->second.message == "unclosed block comment");
+    CHECK(lexer.cursor().location() == Location(2, 0));
+
+    const auto *eof = lexer.next_token();
+    CHECK(eof->is_eof());
+    CHECK(eof->location.span.lower() == toks[1].location.span.lower());
+    CHECK(lexer.cursor().select().empty());
+    CHECK(ctx.diagnostics().count() == 1);
 
     ctx.reset();
     const auto str = tokenize(ctx, lexer, "\"unclosed\nint\n");
@@ -413,10 +453,19 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   SECTION("lexing again reads the new text") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    const auto first = tokenize(ctx, lexer, "a\n");
+    lexer.open("\n a c\n", ctx.long_arena());
+    const auto *first = lexer.next_token();
+    CHECK(lexer.input_remains());
+    CHECK(lexer.cursor().location() == pepp::tc::support::Location(1, 2));
+    CHECK(lexer.cursor().select().empty());
+
     const auto second = tokenize(ctx, lexer, "b\n");
-    CHECK(first[0].text == "a");
+    REQUIRE(second.size() == 2);
+    CHECK(first->text == "a");
     CHECK(second[0].text == "b");
+    CHECK(second[0].at_bol());
+    CHECK(!second[0].has_space());
+    CHECK(lexer.cursor().location() == pepp::tc::support::Location(1, 0));
   }
 
   SECTION("digraphs need C94 and other characters lex as one-character punctuators") {
