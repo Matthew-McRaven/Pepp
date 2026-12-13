@@ -45,6 +45,13 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   using pepp::tc::support::Location;
   using namespace pepp::tc::c;
 
+  SECTION("empty input produces EOF") {
+    CompileContext ctx(rv32());
+    Lexer lexer(ctx);
+    CHECK(tokenize(ctx, lexer, {}).size() == 1);
+    CHECK_FALSE(lexer.input_remains());
+  }
+
   SECTION("preserves at_bol, has_space, comments, and backslash-newline line numbers") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
@@ -105,9 +112,9 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("recognizes multi-char punctuators, digraphs, and keywords by standard") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    auto toks = tokenize(ctx, lexer, "<<= >>= ... :: <: :> <% %> %: %:%:\n");
+    auto toks = tokenize(ctx, lexer, "<<= >>= ... :: <: :> <% %> %: %:%: .");
     REQUIRE(!ctx.has_errors());
-    REQUIRE(toks.size() == 11);
+    REQUIRE(toks.size() == 12);
     CHECK(toks[0].is_punct(Punct::LAngle2Eq));
     CHECK(toks[1].is_punct(Punct::RAngle2Eq));
     CHECK(toks[2].is_punct(Punct::Dot3));
@@ -118,6 +125,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[7].is_punct(Punct::RCurly));
     CHECK(toks[8].is_punct(Punct::Hash));
     CHECK(toks[9].is_punct(Punct::Hash2));
+    CHECK(toks[10].is_punct(Punct::Dot));
     CHECK(to_string(Punct::Hash2) == "##");
     CHECK(to_string(Punct::LBrack) == "[");
 
@@ -175,16 +183,18 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
 
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "u8'a' u8name\n");
-    REQUIRE(toks.size() == 3);
+    const auto toks = tokenize(ctx, lexer, "u8'a' u8name u8");
+    REQUIRE(toks.size() == 4);
     CHECK(toks[0].category == TokenCategory::Char);
     CHECK(toks[0].encoding() == LiteralEncoding::Utf8);
     CHECK(toks[0].text == "u8'a'");
     CHECK(toks[1].category == TokenCategory::Ident);
     CHECK(toks[1].text == "u8name");
+    CHECK(toks[2].category == TokenCategory::Ident);
+    CHECK(toks[2].text == "u8");
   }
 
-  SECTION("leaves a newline after an unclosed character constant") {
+  SECTION("resumes after invalid tokens") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "u'a\nnext\n");
@@ -194,6 +204,16 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[0].text == "u'a");
     CHECK(toks[1].at_bol());
     CHECK(toks[1].text == "next");
+
+    const auto nul = tokenize(ctx, lexer, std::string_view("1\0b", 3));
+    REQUIRE(nul.size() == 4);
+    CHECK(nul[0].is_category(CCategory::PPNum));
+    CHECK(nul[0].text == "1");
+    CHECK(nul[1].category == TokenCategory::Invalid);
+    CHECK(nul[1].lex_error() == LexError::StrayCharacter);
+    CHECK(nul[1].text == std::string_view("\0", 1));
+    CHECK(nul[2].category == TokenCategory::Ident);
+    CHECK(nul[2].text == "b");
   }
 
   SECTION("reports unclosed comments and marks unclosed strings invalid") {

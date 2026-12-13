@@ -99,7 +99,6 @@ void Lexer::open(std::string_view text, bts::ObjectArena &text_arena) { open({},
 
 void Lexer::open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena) {
   _source = SplicedSource(text, text_arena);
-  _text = _source.text();
   _file = file;
   _leading = Leading{};
   _text_arena = &text_arena;
@@ -132,9 +131,9 @@ void Lexer::skip_trivia() {
     } else if (is_blank(c)) {
       _cursor.skip(1);
       _leading.has_space = true;
-    } else if (rest().starts_with("//")) {
+    } else if (const auto text = _cursor.rest(); text.starts_with("//")) {
       skip_line_comment();
-    } else if (rest().starts_with("/*")) {
+    } else if (text.starts_with("/*")) {
       skip_block_comment();
     } else {
       return;
@@ -143,7 +142,7 @@ void Lexer::skip_trivia() {
 }
 
 void Lexer::skip_line_comment() {
-  const auto text = rest();
+  const auto text = _cursor.rest();
   const auto newline = text.find('\n', 2);
   _cursor.skip(newline == text.npos ? text.size() : newline);
   // Phase 3 replaces every comment with a single space, preventing adjacent tokens from fusing.
@@ -159,7 +158,9 @@ void Lexer::skip_block_comment() {
 
 Token Lexer::read_token() {
   using bits::is_ascii_digit;
-  if (const char c = _text[pos()]; is_ascii_digit(c) || (c == '.' && is_ascii_digit(peek(1)))) return read_pp_number();
+  const auto text = _cursor.rest();
+  if (const char c = _cursor.peek(); is_ascii_digit(c) || (c == '.' && text.size() > 1 && is_ascii_digit(text[1])))
+    return read_pp_number();
   // Match literals before identifiers so the prefixes u8, u, L, and U do not scan as names. Match identifiers before
   // punctuators so a leading \u or \U UCN does not scan as a bare backslash.
   else if (auto tok = read_literal()) return *tok;
@@ -167,14 +168,6 @@ Token Lexer::read_token() {
   else if (auto tok = read_punct()) return *tok;
   else return _cursor.advance(1), make_invalid(LexError::StrayCharacter);
 }
-
-std::size_t Lexer::pos() const noexcept { return _cursor.end(); }
-
-char Lexer::peek(std::size_t delta) const noexcept {
-  return pos() + delta < _text.size() ? _text[pos() + delta] : '\0';
-}
-
-std::string_view Lexer::rest() const noexcept { return _cursor.rest(); }
 
 Token Lexer::make_token(lex::TokenCategory category) {
   Token out;
@@ -214,27 +207,29 @@ Token Lexer::make_char(LiteralEncoding enc, u64 val) {
 
 bool Lexer::at_digit_separator() const noexcept {
   // Require an identifier character after a C23 digit separator so a trailing quote starts a char literal.
-  return peek(0) == '\'' && _ctx.options().std >= CStd::C23 && bits::is_ascii_ident(peek(1));
+  const auto text = _cursor.rest();
+  return text.size() > 1 && text.front() == '\'' && _ctx.options().std >= CStd::C23 && bits::is_ascii_ident(text[1]);
 }
 
 std::size_t Lexer::pp_number_step() const noexcept {
-  const char c = peek(0);
-  if (is_ident_char(c) || c == '.' || is_exponent_sign(c, _text[pos() - 1])) return 1;
-  if (const auto ext = read_extended_char(rest()); ext && ext->code_point && is_extended_ident_continue(*ext->code_point))
+  const auto text = _cursor.rest();
+  if (text.empty()) return 0;
+  const char c = text.front();
+  if (is_ident_char(c) || c == '.' || is_exponent_sign(c, _cursor.select().back())) return 1;
+  if (const auto ext = read_extended_char(text); ext && ext->code_point && is_extended_ident_continue(*ext->code_point))
     return ext->length;
   return at_digit_separator() ? 2 : 0;
 }
 
 Token Lexer::read_pp_number() {
-  const std::size_t start = pos();
-  if (_text[start] == '.') _cursor.advance(1);
+  if (_cursor.peek() == '.') _cursor.advance(1);
   _cursor.advance(1);
   while (const auto step = pp_number_step()) _cursor.advance(step);
   return make_token(lex::category_of(CCategory::PPNum));
 }
 
 std::optional<Token> Lexer::read_ident() {
-  const auto ident = scan_identifier(rest());
+  const auto ident = scan_identifier(_cursor.rest());
   if (ident.length == 0) return std::nullopt;
   _cursor.advance(ident.length);
   if (!ident.valid) return make_invalid(LexError::InvalidIdentifier);
@@ -247,25 +242,27 @@ std::optional<Token> Lexer::read_ident() {
 
 std::optional<Token> Lexer::read_punct() {
   // Amendment 1 (C94) added digraphs, and C99 is the first CStd that includes it.
-  const auto match = match_punct(rest(), _ctx.options().std >= CStd::C99);
+  const auto match = match_punct(_cursor.rest(), _ctx.options().std >= CStd::C99);
   if (!match) return std::nullopt;
   _cursor.advance(match->second);
   return make_punct(match->first);
 }
 
 std::optional<Token> Lexer::read_literal() {
+  const auto text = _cursor.rest();
   for (const auto &[prefix, enc] : literal_prefixes) {
-    if (!rest().starts_with(prefix)) continue;
-    else if (peek(prefix.size()) == '"') return read_string(prefix.size(), enc);
+    if (text.size() <= prefix.size() || !text.starts_with(prefix)) continue;
+    const char quote = text[prefix.size()];
+    if (quote == '"') return read_string(prefix.size(), enc);
     // C23 added u8 character literals.
-    else if (peek(prefix.size()) == '\'' && (enc != LiteralEncoding::Utf8 || _ctx.options().std >= CStd::C23))
+    if (quote == '\'' && (enc != LiteralEncoding::Utf8 || _ctx.options().std >= CStd::C23))
       return read_char(prefix.size(), enc);
   }
   return std::nullopt;
 }
 
 Token Lexer::read_string(std::size_t prefix_size, LiteralEncoding enc) {
-  const auto text = rest();
+  const auto text = _cursor.rest();
   auto body = text.substr(prefix_size + 1);
   const auto value = read_string_value(body, enc, _ctx.layout(), *_text_arena);
   _cursor.advance(text.size() - body.size());
@@ -274,7 +271,7 @@ Token Lexer::read_string(std::size_t prefix_size, LiteralEncoding enc) {
 }
 
 Token Lexer::read_char(std::size_t prefix_size, LiteralEncoding enc) {
-  const auto text = rest();
+  const auto text = _cursor.rest();
   auto body = text.substr(prefix_size + 1);
   const auto value = read_char_value(body, enc, _ctx.layout());
   _cursor.advance(text.size() - body.size());

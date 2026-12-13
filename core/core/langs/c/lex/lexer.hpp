@@ -78,10 +78,6 @@ private:
   Token read_token();
   // Reads the next token by value. next_token() moves it into the short arena.
   Token read_next();
-  // Returns the offset of the next unread character in the spliced text.
-  std::size_t pos() const noexcept;
-  char peek(std::size_t delta) const noexcept;
-  std::string_view rest() const noexcept;
   // Consume the pending whitespace and line-start flags for the selected token.
   Token make_token(lex::TokenCategory category);
   Token make_invalid(LexError error);
@@ -106,8 +102,6 @@ private:
   // Holds the spliced text and decoded strings that tokens point into.
   bts::ObjectArena *_text_arena;
   SplicedSource _source;
-  // The source text after splicing and CRLF folding.
-  std::string_view _text;
   Leading _leading;
 };
 
