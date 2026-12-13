@@ -49,8 +49,11 @@ public:
 
   // An index into the buffer, for recovering a construct's tokens (e.g., a macro body).
   // Valid until the next release().
-  struct TokenIndex {
-    std::size_t value = 0;
+  class TokenIndex {
+    friend class TokenBuffer;
+    friend class Savepoint;
+    explicit TokenIndex(std::size_t value) : _value(value) {}
+    std::size_t _value;
   };
 
   explicit TokenBuffer(Lexer &lexer);
@@ -149,7 +152,7 @@ public:
     _rewrite_count = _buffer->_rewrites.size();
   }
 
-  TokenIndex token_index() const noexcept { return TokenIndex{_pos}; }
+  TokenIndex token_index() const noexcept { return TokenIndex(_pos); }
 
 private:
   TokenBuffer *_buffer;
@@ -214,8 +217,8 @@ support::Location TokenBuffer<Token, Lexer>::end_location() const noexcept {
 
 template <BufferToken Token, TokenSource<Token> Lexer>
 std::span<Token *const> TokenBuffer<Token, Lexer>::matched_after(TokenIndex index) const noexcept {
-  if (index.value >= _pos) return {};
-  return std::span<Token *const>(_tokens).subspan(index.value, _pos - index.value);
+  if (index._value >= _pos) return {};
+  return std::span<Token *const>(_tokens).subspan(index._value, _pos - index._value);
 }
 
 template <BufferToken Token, TokenSource<Token> Lexer>
