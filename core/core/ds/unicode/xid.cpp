@@ -39,10 +39,9 @@
  * SOFTWARE.
  */
 
-#include "core/ds/utf8.hpp"
+#include "core/ds/unicode/xid.hpp"
 #include <algorithm>
-#include <array>
-#include "core/integers.h"
+#include <span>
 
 namespace pepp::bts {
 namespace {
@@ -334,8 +333,6 @@ constexpr CodePointRange math_cont[] = {
 };
 // clang-format on
 
-constexpr bool is_valid_scalar(char32_t c) noexcept { return c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF); }
-
 bool in_range(char32_t c, std::span<const CodePointRange> ranges) noexcept {
   auto it = std::lower_bound(ranges.begin(), ranges.end(), c,
                              [](const CodePointRange &r, char32_t val) { return r.last < val; });
@@ -343,73 +340,6 @@ bool in_range(char32_t c, std::span<const CodePointRange> ranges) noexcept {
 }
 
 } // namespace
-
-std::optional<DecodedCodePoint> decode_utf8(std::string_view input) noexcept {
-  if (input.empty()) return std::nullopt;
-  const auto b0 = static_cast<u8>(input[0]);
-  if (b0 < 0x80) return DecodedCodePoint{static_cast<char32_t>(b0), 1};
-
-  std::size_t len = 0;
-  char32_t c = 0;
-  // Smallest valid code-point for a given length. Helps detect clobbered data.
-  char32_t min_cp = 0;
-  if ((b0 & 0xE0) == 0xC0) {
-    len = 2;
-    c = b0 & 0x1F;
-    min_cp = 0x80;
-  } else if ((b0 & 0xF0) == 0xE0) {
-    len = 3;
-    c = b0 & 0x0F;
-    min_cp = 0x800;
-  } else if ((b0 & 0xF8) == 0xF0) {
-    len = 4;
-    c = b0 & 0x07;
-    min_cp = 0x10000;
-  } else {
-    return std::nullopt;
-  }
-
-  if (input.size() < len) return std::nullopt;
-  for (std::size_t i = 1; i < len; ++i) {
-    const auto bi = static_cast<u8>(input[i]);
-    if ((bi & 0xC0) != 0x80) return std::nullopt;
-    c = (c << 6) | (bi & 0x3F);
-  }
-  if (c < min_cp || !is_valid_scalar(c)) return std::nullopt;
-  return DecodedCodePoint{c, len};
-}
-
-std::size_t encode_utf8(char32_t code_point, std::span<char, 4> out) noexcept {
-  if (!is_valid_scalar(code_point)) return 0;
-  if (code_point <= 0x7F) {
-    out[0] = static_cast<char>(code_point);
-    return 1;
-  }
-  if (code_point <= 0x7FF) {
-    out[0] = static_cast<char>(0xC0 | (code_point >> 6));
-    out[1] = static_cast<char>(0x80 | (code_point & 0x3F));
-    return 2;
-  }
-  if (code_point <= 0xFFFF) {
-    out[0] = static_cast<char>(0xE0 | (code_point >> 12));
-    out[1] = static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
-    out[2] = static_cast<char>(0x80 | (code_point & 0x3F));
-    return 3;
-  }
-  out[0] = static_cast<char>(0xF0 | (code_point >> 18));
-  out[1] = static_cast<char>(0x80 | ((code_point >> 12) & 0x3F));
-  out[2] = static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
-  out[3] = static_cast<char>(0x80 | (code_point & 0x3F));
-  return 4;
-}
-
-bool append_utf8(std::string &out, char32_t code_point) {
-  std::array<char, 4> buf{};
-  const auto len = encode_utf8(code_point, buf);
-  if (len == 0) return false;
-  out.append(buf.data(), len);
-  return true;
-}
 
 bool is_xid_start(char32_t code_point) noexcept {
   return in_range(code_point, xid_start) || in_range(code_point, math_start);

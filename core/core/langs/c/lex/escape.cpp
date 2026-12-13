@@ -43,7 +43,7 @@
 #include <array>
 #include <limits>
 #include <string>
-#include "core/ds/utf8.hpp"
+#include "core/ds/unicode/utf8.hpp"
 
 namespace pepp::tc::c {
 namespace {

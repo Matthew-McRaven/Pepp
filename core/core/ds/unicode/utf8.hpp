@@ -38,10 +38,4 @@ std::size_t encode_utf8(char32_t code_point, std::span<char, 4> out) noexcept;
 // Appends code_point as UTF-8 to out, returning false for surrogates and out-of-range values.
 bool append_utf8(std::string &out, char32_t code_point);
 
-// Returns true if code_point can start a Unicode identifier (UAX #31 XID_Start plus C23 math symbols).
-bool is_xid_start(char32_t code_point) noexcept;
-
-// Returns true if code_point can continue a Unicode identifier (UAX #31 XID_Continue plus C23 math symbols).
-bool is_xid_continue(char32_t code_point) noexcept;
-
 } // namespace pepp::bts

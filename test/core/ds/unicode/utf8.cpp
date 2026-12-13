@@ -15,11 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/ds/utf8.hpp"
 #include <array>
 #include <catch/catch.hpp>
+#include <utility>
+#include "core/ds/unicode/utf8.hpp"
 
-TEST_CASE("UTF-8 codec and XID classification", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
+TEST_CASE("UTF-8 codec", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   using namespace pepp::bts;
 
   SECTION("round-trips 1-, 2-, 3-, and 4-byte code points") {
@@ -60,23 +61,5 @@ TEST_CASE("UTF-8 codec and XID classification", "[scope:core][scope:core.ds][kin
     CHECK(out == "ok");
     CHECK(append_utf8(out, U'\u03C0'));
     CHECK(out == "ok\xCF\x80");
-  }
-
-  SECTION("classifies ASCII, Unicode, and C23 math identifier code points") {
-    CHECK(is_xid_start(U'a'));
-    CHECK(is_xid_start(U'Z'));
-    CHECK(is_xid_start(U'\u03B1'));
-    CHECK(is_xid_start(U'\u221E'));
-    CHECK(!is_xid_start(U'0'));
-    CHECK(!is_xid_start(U'_'));
-    CHECK(!is_xid_start(U' '));
-
-    CHECK(is_xid_continue(U'a'));
-    CHECK(is_xid_continue(U'0'));
-    CHECK(is_xid_continue(U'_'));
-    CHECK(is_xid_continue(U'\u00B2'));
-    CHECK(is_xid_continue(U'\u0301'));
-    CHECK(!is_xid_continue(U'+'));
-    CHECK(!is_xid_continue(U' '));
   }
 }

@@ -45,7 +45,8 @@
 #include <expected>
 #include <optional>
 #include <span>
-#include "core/ds/utf8.hpp"
+#include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/xid.hpp"
 #include "core/langs/c/lex/escape.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
