@@ -66,6 +66,8 @@ TEST_CASE("C string literal reader", "[scope:core][scope:core.langs][kind:unit][
   using enum LiteralEncoding;
   const auto pep = pep10();
   const auto rv = rv32();
+  auto wide = rv;
+  wide.wchar_type = IntKind::LLong;
   pepp::bts::ObjectArena arena;
 
   struct Case {
@@ -83,6 +85,7 @@ TEST_CASE("C string literal reader", "[scope:core][scope:core.langs][kind:unit][
       {"\xC2\"next", rv, std::unexpected(LexError::InvalidString), Wide},
       {"A\"next", pep, "\x00\x00\x00\x41"sv, Utf32},
       {"A\"next", rv, "\x41\x00\x00\x00"sv, Utf32},
+      {"\\x12345678\"next", wide, "\x78\x56\x34\x12\x00\x00\x00\x00"sv, Wide},
       {"\\U0001F600\"next", pep, "\xD8\x3D\xDE\x00"sv, Utf16},
       {"\\U0001F600\"next", rv, "\x3D\xD8\x00\xDE"sv, Utf16},
       {"\\x10000\"next", rv, std::unexpected(LexError::InvalidString), Utf16},

@@ -50,7 +50,9 @@
 #include "core/ds/unicode/utf16.hpp"
 #include "core/ds/unicode/utf8.hpp"
 #include "core/langs/c/lex/escape.hpp"
+#include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -175,9 +177,10 @@ std::optional<CodeUnits> encode_element(const LiteralElement &element, u8 size) 
 }
 
 // Write a code unit at the front of a buffer in the target's byte order, then advance the buffer past it.
-void store_unit(std::span<char> &out, u32 unit, u8 size, std::endian order) noexcept {
-  for (u8 i = 0; i < size; ++i)
-    out[i] = static_cast<char>(unit >> (8 * (order == std::endian::big ? size - 1 - i : i)));
+void store_unit(std::span<u8> &out, u32 unit, u8 size, bits::Order order) noexcept {
+  if (size == 1) out.front() = static_cast<u8>(unit);
+  else if (size <= sizeof(unit)) bits::memcpy_endian(out.first(size), order, unit);
+  else bits::memcpy_endian(out.first(size), order, static_cast<u64>(unit));
   out = out.subspan(size);
 }
 
@@ -196,7 +199,7 @@ std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 s
 }
 
 // Write the code units of a string body already accepted by the measuring pass.
-void decode_string(std::string_view body, u8 size, std::endian order, std::span<char> out) noexcept {
+void decode_string(std::string_view body, u8 size, bits::Order order, std::span<u8> out) noexcept {
   while (const auto element = read_source_element(body, '"')) {
     const auto encoded = encode_element(*element, size);
     assert(encoded);
@@ -233,9 +236,10 @@ std::expected<std::string_view, LexError> read_string_value(std::string_view &bo
   if (!bytes) return std::unexpected(bytes.error());
   if (*bytes == 0) return std::string_view{};
 
-  auto *decoded = static_cast<char *>(arena.allocate(*bytes, 1));
-  decode_string(text, size, layout.byte_order, {decoded, *bytes});
-  return std::string_view(decoded, *bytes);
+  auto *decoded = static_cast<u8 *>(arena.allocate(*bytes, 1));
+  const auto order = layout.byte_order == std::endian::big ? bits::Order::BigEndian : bits::Order::LittleEndian;
+  decode_string(text, size, order, {decoded, *bytes});
+  return bits::as_string_view({decoded, *bytes});
 }
 
 } // namespace pepp::tc::c
