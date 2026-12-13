@@ -46,6 +46,8 @@ protected:
   std::optional<std::string_view> scan_block_comment();
   support::LocationInterval since(support::Location start) const noexcept;
   TokenHeader make_header(TokenCategory category, support::Location start, std::string_view text) const noexcept;
+  TokenHeader make_header(TokenCategory category, support::LocationInterval interval,
+                          std::string_view text) const noexcept;
 
   support::SeekableData _cursor;
   support::SourceFileID _file;

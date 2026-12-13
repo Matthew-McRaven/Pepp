@@ -432,13 +432,31 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("a token spanning a splice keeps its spelling and physical endpoints") {
+    using pepp::tc::support::Location;
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "\\\nab\\\nc\n");
-    REQUIRE(toks.size() == 2);
-    CHECK(toks[0].text == "abc");
-    CHECK(toks[0].location.span.lower() == pepp::tc::support::Location(1, 0));
-    CHECK(toks[0].location.span.upper() == pepp::tc::support::Location(2, 1));
+    const auto file = ctx.sources().find_or_add("spliced.c");
+    REQUIRE(ctx.sources().set_contents(file, "\\\nab\\\nc\n"));
+    lexer.open(file);
+    const auto &token = *lexer.next_token();
+    CHECK(token.text == "abc");
+    CHECK(token.location.file == file);
+    CHECK(token.location.span.lower() == Location(1, 0));
+    CHECK(token.location.span.upper() == Location(2, 1));
+    CHECK(lexer.cursor().location() == Location(0, 3));
+    CHECK(lexer.view({Location(0, 0), Location(0, 3)}) == token.text);
+
+    const auto &eof = *lexer.next_token();
+    REQUIRE(eof.is_eof());
+    CHECK(eof.text.empty());
+    CHECK(eof.location.file == file);
+    CHECK(eof.location.span.lower() == Location(3, 0));
+    CHECK(eof.location.span.upper() == Location(3, 0));
+
+    lexer.open("generated", ctx.short_arena());
+    const auto &generated = *lexer.next_token();
+    CHECK(generated.text == "generated");
+    CHECK_FALSE(generated.location.file);
   }
 
   SECTION("a byte-order mark counts as whitespace") {

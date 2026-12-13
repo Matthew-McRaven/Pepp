@@ -79,10 +79,15 @@ support::LocationInterval LexerBase::since(support::Location start) const noexce
 
 TokenHeader LexerBase::make_header(TokenCategory category, support::Location start,
                                    std::string_view text) const noexcept {
+  return make_header(category, since(start), text);
+}
+
+TokenHeader LexerBase::make_header(TokenCategory category, support::LocationInterval interval,
+                                   std::string_view text) const noexcept {
   TokenHeader header;
   header.category = category;
   header.text = text;
-  header.location = {_file, since(start)};
+  header.location = {_file, interval};
   return header;
 }
 

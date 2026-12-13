@@ -86,13 +86,12 @@ private:
   std::string_view rest() const noexcept;
   // Returns the offset of a subslice of the text being lexed. The subslice must alias that text.
   std::size_t offset_of(std::string_view view) const noexcept;
-  support::SourceLocation location(std::size_t start, std::size_t end) const noexcept;
-  // Returns a token spanning part of the text, and clears the pending whitespace and line-start flags.
-  Token make_token(lex::TokenCategory category, std::size_t start, std::size_t end);
-  Token make_invalid(LexError error, std::size_t start, std::size_t end);
-  Token make_punct(Punct punct, std::size_t start, std::size_t end);
-  Token make_string(LiteralEncoding enc, std::size_t start, std::size_t end, std::string_view decoded);
-  Token make_char(LiteralEncoding enc, std::size_t start, std::size_t end, u64 val);
+  // Consume the pending whitespace and line-start flags for the selected token.
+  Token make_token(lex::TokenCategory category);
+  Token make_invalid(LexError error);
+  Token make_punct(Punct punct);
+  Token make_string(LiteralEncoding enc, std::string_view decoded);
+  Token make_char(LiteralEncoding enc, u64 val);
   // Returns true if the cursor is at a C23 digit separator inside a pp-number.
   bool at_digit_separator() const noexcept;
   // Returns the length of the pp-number character at the cursor, or 0 if the number ends.
@@ -104,8 +103,8 @@ private:
   std::optional<Token> read_ident();
   // Returns the punctuator starting at the cursor, if any.
   std::optional<Token> read_punct();
-  Token read_string(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
-  Token read_char(std::size_t start, std::size_t quote_pos, LiteralEncoding enc);
+  Token read_string(std::size_t quote_pos, LiteralEncoding enc);
+  Token read_char(std::size_t quote_pos, LiteralEncoding enc);
 
   CompileContext &_ctx;
   // Holds the spliced text and decoded strings that tokens point into.
