@@ -93,10 +93,11 @@ PPError::PPError(ErrorSite site, LexError err) : site(site), code(err) {}
 namespace {
 
 // Returns the note for an argument, at the parameter that received it.
-DiagnosticNote argument_note(const CompileContext &ctx, const Expansion &argument) {
+DiagnosticNote argument_note(const CompileContext &ctx, const ArgumentExpansion &argument) {
   const auto parameter = ctx.idents().text(argument.parameter);
-  const auto macro = ctx.idents().text(ctx.locations().expansion(argument.parent).macro_name);
-  return {argument.call_site, fmt::format("in argument '{}' of macro '{}'", parameter, macro)};
+  const auto &parent = std::get<MacroExpansion>(ctx.locations().expansion(argument.parent));
+  const auto macro = ctx.idents().text(parent.macro_name);
+  return {argument.parameter_site, fmt::format("in argument '{}' of macro '{}'", parameter, macro)};
 }
 
 // Append a note for each expansion in a chain, innermost first, and skip expansions already noted. An argument's note
@@ -106,14 +107,16 @@ void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<
   while (id && std::ranges::find(seen, id) == seen.end()) {
     seen.push_back(id);
     const auto &expansion = ctx.locations().expansion(id);
-    if (expansion.kind == ExpansionKind::Macro) {
-      const auto name = ctx.idents().text(expansion.macro_name);
-      notes.push_back({expansion.call_site, fmt::format("in expansion of macro '{}'", name)});
+    if (const auto *macro = std::get_if<MacroExpansion>(&expansion)) {
+      const auto name = ctx.idents().text(macro->macro_name);
+      notes.push_back({macro->call_site, fmt::format("in expansion of macro '{}'", name)});
+      id = macro->parent;
     } else {
-      notes.push_back(argument_note(ctx, expansion));
-      add_expansion_notes(ctx, expansion.written, seen, notes);
+      const auto &argument = std::get<ArgumentExpansion>(expansion);
+      notes.push_back(argument_note(ctx, argument));
+      add_expansion_notes(ctx, argument.written, seen, notes);
+      id = argument.parent;
     }
-    id = expansion.parent;
   }
 }
 

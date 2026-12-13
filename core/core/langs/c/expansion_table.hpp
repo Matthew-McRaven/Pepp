@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <variant>
 #include <vector>
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/opaque_handle.hpp"
@@ -27,28 +28,26 @@ namespace pepp::tc::c {
 // Index of a macro expansion in an ExpansionTable. Zero means no expansion produced the token.
 using ExpansionID = pepp::OpaqueHandle<struct ExpansionTag, u32>;
 
-enum class ExpansionKind : u8 {
-  Macro,
-  // The tokens substituted for one parameter of a replacement list.
-  Argument,
+// A macro invocation.
+struct MacroExpansion {
+  support::SourceLocation call_site;
+  // The expansion producing the call token. Zero marks a call read from source.
+  ExpansionID parent;
+  IdentID macro_name;
 };
 
-// Either a macro invocation or a substituted macro argument.
-// Allows diagnostics to trace a token back to the original source line which produced it.
-struct Expansion {
-  ExpansionKind kind = ExpansionKind::Macro;
-  // For an argument, the location of the parameter in the replacement list.
-  support::SourceLocation call_site;
-  // The expansion producing the call, or invalid if written in source. For an argument, the macro receiving it.
+// The substitution of an argument for a parameter.
+struct ArgumentExpansion {
+  // The parameter's location in the replacement list.
+  support::SourceLocation parameter_site;
+  // The macro expansion receiving the argument.
   ExpansionID parent;
-  // The IdentTable ID of the macro name. Used only by a macro call.
-  IdentID macro_name;
-  // The IdentTable ID of the parameter. Used only by an argument.
   IdentID parameter;
-  // The expansion producing the argument's tokens before substitution, or invalid if written in source. Used only by
-  // an argument.
+  // The expansion producing the tokens before substitution. Zero marks tokens read from source.
   ExpansionID written;
 };
+
+using Expansion = std::variant<MacroExpansion, ArgumentExpansion>;
 
 // The macro expansions kept after their tokens are freed, until clear().
 class ExpansionTable {

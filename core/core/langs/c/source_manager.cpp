@@ -33,7 +33,8 @@ ExpansionID SourceManager::add_expansion(const Expansion &expansion) { return _e
 const Expansion &SourceManager::expansion(ExpansionID id) const { return _expansions.at(id); }
 ExpansionID SourceManager::root_expansion(ExpansionID id) const { return _expansions.root(id); }
 support::SourceLocation SourceManager::root_location(const Token &tok) const {
-  return tok.expansion ? _expansions.at(_expansions.root(tok.expansion)).call_site : tok.location;
+  if (!tok.expansion) return tok.location;
+  return std::get<MacroExpansion>(_expansions.at(_expansions.root(tok.expansion))).call_site;
 }
 
 DisplayLocation SourceManager::display_location(const Token &tok) const {

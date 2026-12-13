@@ -113,11 +113,10 @@ std::vector<Token> Substitution::receive_argument(std::span<const Token> tokens,
   for (Token &tok : out) {
     auto it = std::ranges::find(received, tok.expansion, &Received::written);
     if (it == received.end()) {
-      const auto entry = _ctx.locations().add_expansion({.kind = ExpansionKind::Argument,
-                                                         .call_site = parameter.location,
-                                                         .parent = _expansion,
-                                                         .parameter = parameter.ident_id(),
-                                                         .written = tok.expansion});
+      const auto entry = _ctx.locations().add_expansion(ArgumentExpansion{.parameter_site = parameter.location,
+                                                                         .parent = _expansion,
+                                                                         .parameter = parameter.ident_id(),
+                                                                         .written = tok.expansion});
       received.push_back({tok.expansion, entry});
       it = received.end() - 1;
     }

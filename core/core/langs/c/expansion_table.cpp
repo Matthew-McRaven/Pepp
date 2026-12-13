@@ -32,7 +32,7 @@ const Expansion &ExpansionTable::at(ExpansionID id) const {
 }
 
 ExpansionID ExpansionTable::root(ExpansionID id) const {
-  while (at(id).parent) id = at(id).parent;
+  while (const auto parent = std::visit([](const auto &expansion) { return expansion.parent; }, at(id))) id = parent;
   return id;
 }
 

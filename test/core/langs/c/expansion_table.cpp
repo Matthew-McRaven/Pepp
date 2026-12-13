@@ -15,24 +15,25 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <catch/catch.hpp>
+#include <variant>
 #include "core/langs/c/expansion_table.hpp"
 
 TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
 
   ExpansionTable table;
-  const auto outer = table.add({});
-  const auto middle = table.add({.parent = outer});
-  const auto inner = table.add({.parent = middle});
+  const auto outer = table.add(MacroExpansion{});
+  const auto middle = table.add(ArgumentExpansion{.parent = outer});
+  const auto inner = table.add(MacroExpansion{.parent = middle});
 
   CHECK(outer);
-  CHECK(table.at(inner).parent == middle);
-  CHECK(table.at(middle).parent == outer);
-  CHECK(!table.at(outer).parent);
+  CHECK(std::get<MacroExpansion>(table.at(inner)).parent == middle);
+  CHECK(std::get<ArgumentExpansion>(table.at(middle)).parent == outer);
+  CHECK(!std::get<MacroExpansion>(table.at(outer)).parent);
   CHECK(table.root(inner) == outer);
   CHECK(table.root(middle) == outer);
   CHECK(table.root(outer) == outer);
 
   table.clear();
-  CHECK(table.add({}).value == 1);
+  CHECK(table.add(MacroExpansion{}).value == 1);
 }
