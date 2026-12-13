@@ -84,11 +84,6 @@ private:
   Token make_punct(Punct punct);
   Token make_string(LiteralEncoding enc, std::string_view decoded);
   Token make_char(LiteralEncoding enc, u64 val);
-  // Returns true if the cursor is at a C23 digit separator inside a pp-number.
-  bool at_digit_separator() const noexcept;
-  // Returns the length of the pp-number character at the cursor, or 0 if the number ends.
-  std::size_t pp_number_step() const noexcept;
-  Token read_pp_number();
   // Returns the string or character literal starting at the cursor, if any.
   std::optional<Token> read_literal();
   // Returns the identifier starting at the cursor, if any.

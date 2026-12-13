@@ -42,6 +42,7 @@
 #include <optional>
 #include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
+#include "core/langs/c/lex/pp_number.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
@@ -60,11 +61,6 @@ constexpr LiteralPrefix literal_prefixes[] = {
 };
 
 constexpr bool is_blank(char c) noexcept { return c == ' ' || c == '\t' || c == '\v' || c == '\f'; }
-
-// Returns true if a sign directly after an exponent letter belongs to a pp-number (e.g., 1e+2, 0x1p-3).
-constexpr bool is_exponent_sign(char c, char previous) noexcept {
-  return (c == '+' || c == '-') && (previous == 'e' || previous == 'E' || previous == 'p' || previous == 'P');
-}
 
 struct ScannedIdentifier {
   std::size_t length;
@@ -157,13 +153,12 @@ void Lexer::skip_block_comment() {
 }
 
 Token Lexer::read_token() {
-  using bits::is_ascii_digit;
-  const auto text = _cursor.rest();
-  if (const char c = _cursor.peek(); is_ascii_digit(c) || (c == '.' && text.size() > 1 && is_ascii_digit(text[1])))
-    return read_pp_number();
-  // Match literals before identifiers so the prefixes u8, u, L, and U do not scan as names. Match identifiers before
-  // punctuators so a leading \u or \U UCN does not scan as a bare backslash.
-  else if (auto tok = read_literal()) return *tok;
+  // Match literals before identifiers so u8/U/L prefixes are not identifiers.
+  // Match identifiers before punctuators so a leading \u or \U UCN does not scan as a bare backslash.
+  if (const auto length = pp_number_length(_cursor.rest(), _ctx.options().std); length != 0) {
+    _cursor.advance(length);
+    return make_token(lex::category_of(CCategory::PPNum));
+  } else if (auto tok = read_literal()) return *tok;
   else if (auto tok = read_ident()) return *tok;
   else if (auto tok = read_punct()) return *tok;
   else return _cursor.advance(1), make_invalid(LexError::StrayCharacter);
@@ -203,29 +198,6 @@ Token Lexer::make_char(LiteralEncoding enc, u64 val) {
   out.set_subcategory(enc);
   out.value = val;
   return out;
-}
-
-bool Lexer::at_digit_separator() const noexcept {
-  // Require an identifier character after a C23 digit separator so a trailing quote starts a char literal.
-  const auto text = _cursor.rest();
-  return text.size() > 1 && text.front() == '\'' && _ctx.options().std >= CStd::C23 && bits::is_ascii_ident(text[1]);
-}
-
-std::size_t Lexer::pp_number_step() const noexcept {
-  const auto text = _cursor.rest();
-  if (text.empty()) return 0;
-  const char c = text.front();
-  if (is_ident_char(c) || c == '.' || is_exponent_sign(c, _cursor.select().back())) return 1;
-  if (const auto ext = read_extended_char(text); ext && ext->code_point && is_extended_ident_continue(*ext->code_point))
-    return ext->length;
-  return at_digit_separator() ? 2 : 0;
-}
-
-Token Lexer::read_pp_number() {
-  if (_cursor.peek() == '.') _cursor.advance(1);
-  _cursor.advance(1);
-  while (const auto step = pp_number_step()) _cursor.advance(step);
-  return make_token(lex::category_of(CCategory::PPNum));
 }
 
 std::optional<Token> Lexer::read_ident() {

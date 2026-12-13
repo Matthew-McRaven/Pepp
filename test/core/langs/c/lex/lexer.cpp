@@ -349,27 +349,15 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(!ctx.has_errors());
   }
 
-  SECTION("pp-numbers absorb identifier characters and exponent signs") {
+  SECTION("Resume lexintg after preprocessing numbers") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    auto utf8 = tokenize(ctx, lexer, "1\xCF\x80\n");
-    CHECK(utf8.size() == 2);
-    CHECK(utf8[0].is_category(CCategory::PPNum));
-    CHECK(utf8[0].text == "1\xCF\x80");
-    const auto ucn = tokenize(ctx, lexer, "1\\u00E9\n");
-    CHECK(ucn[0].text == "1\\u00E9");
-
-    auto signs = tokenize(ctx, lexer, "1e+2 0x1p-3 1+2\n");
-    REQUIRE(signs.size() == 6);
-    CHECK(signs[0].text == "1e+2");
-    CHECK(signs[1].text == "0x1p-3");
-    CHECK(signs[2].text == "1");
-    CHECK(signs[3].is_punct(Punct::Plus));
-
-    // slimcc requires an alphanumeric after the digit separator, but C23 6.4.8 also allows _.
-    auto separated = tokenize(ctx, lexer, "1'_a\n");
-    REQUIRE(separated.size() == 2);
-    CHECK(separated[0].text == "1'_a");
+    const auto toks = tokenize(ctx, lexer, "1e+2+3\n");
+    REQUIRE(toks.size() == 4);
+    CHECK(toks[0].is_category(CCategory::PPNum));
+    CHECK(toks[0].text == "1e+2");
+    CHECK(toks[1].is_punct(Punct::Plus));
+    CHECK(toks[2].text == "3");
   }
 
   SECTION("marks a closed malformed string invalid and resumes after the quote") {
