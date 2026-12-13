@@ -43,6 +43,7 @@
 #include <array>
 #include <limits>
 #include <string>
+#include "core/ds/unicode/scalar.hpp"
 #include "core/ds/unicode/utf8.hpp"
 
 namespace pepp::tc::c {
@@ -77,12 +78,14 @@ std::optional<char32_t> read_ucn(std::string_view &input) noexcept {
   input.remove_prefix(1);
 
   constexpr auto hex = bits::Radix::Hexadecimal;
+  constexpr auto u32_max = std::numeric_limits<u32>::max();
   const std::size_t digits = short_form ? 4 : 8;
   std::optional<u32> value;
-  if (short_form && input.starts_with('{')) value = read_braced_digits(input, hex, 0x10FFFF);
-  else if (bits::digits_length(input, hex) >= digits) value = read_digits(input, hex, 0x10FFFF, digits);
-  if (!value || (*value >= 0xD800 && *value <= 0xDFFF)) return std::nullopt;
-  return static_cast<char32_t>(*value);
+  if (short_form && input.starts_with('{')) value = read_braced_digits(input, hex, u32_max);
+  else if (bits::digits_length(input, hex) >= digits) value = read_digits(input, hex, u32_max, digits);
+  if (!value) return std::nullopt;
+  const auto code_point = static_cast<char32_t>(*value);
+  return bts::is_valid_scalar(code_point) ? std::optional(code_point) : std::nullopt;
 }
 
 // Returns the byte for a one-letter escape, or the letter itself if it is unknown.

@@ -40,14 +40,10 @@
 
 #include "core/ds/unicode/utf8.hpp"
 #include <array>
+#include "core/ds/unicode/scalar.hpp"
 #include "core/integers.h"
 
 namespace pepp::bts {
-namespace {
-
-constexpr bool is_valid_scalar(char32_t c) noexcept { return c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF); }
-
-} // namespace
 
 std::optional<DecodedCodePoint> decode_utf8(std::string_view input) noexcept {
   if (input.empty()) return std::nullopt;

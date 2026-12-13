@@ -17,11 +17,25 @@
 
 #include <array>
 #include <catch/catch.hpp>
+#include <limits>
+#include <random>
 #include <utility>
+#include "core/ds/unicode/scalar.hpp"
 #include "core/ds/unicode/utf8.hpp"
 
 TEST_CASE("UTF-8 codec", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   using namespace pepp::bts;
+
+  SECTION("checks scalar boundaries") {
+    CHECK(is_valid_scalar(0));
+    CHECK(is_valid_scalar(0xD7FF));
+    CHECK(!is_valid_scalar(0xD800));
+    CHECK(!is_valid_scalar(0xDFFF));
+    CHECK(is_valid_scalar(0xE000));
+    CHECK(is_valid_scalar(0x10FFFF));
+    CHECK(!is_valid_scalar(0x110000));
+    CHECK(!is_valid_scalar(std::numeric_limits<char32_t>::max()));
+  }
 
   SECTION("round-trips 1-, 2-, 3-, and 4-byte code points") {
     constexpr std::array<std::pair<char32_t, std::size_t>, 6> cases = {{
@@ -61,5 +75,37 @@ TEST_CASE("UTF-8 codec", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
     CHECK(out == "ok");
     CHECK(append_utf8(out, U'\u03C0'));
     CHECK(out == "ok\xCF\x80");
+  }
+
+  SECTION("round-trips every scalar value") {
+    for (char32_t code_point = 0; code_point <= 0x10FFFF; ++code_point) {
+      if (code_point >= 0xD800 && code_point <= 0xDFFF) continue;
+      std::array<char, 4> bytes{};
+      const auto size = encode_utf8(code_point, bytes);
+      const auto decoded = size <= bytes.size() ? decode_utf8({bytes.data(), size}) : std::nullopt;
+      if (!decoded || decoded->code_point != code_point || decoded->length != size) {
+        CAPTURE(static_cast<unsigned long>(code_point), size);
+        FAIL("UTF-8 round trip changed the code point or length");
+      }
+    }
+  }
+
+  SECTION("successful decodes re-encode to the consumed prefix") {
+    std::mt19937 random(0);
+    std::array<char, 8> bytes{};
+
+    for (std::size_t sample = 0; sample < 4096; ++sample) {
+      for (auto &byte : bytes) byte = static_cast<char>(random());
+      const std::string_view input(bytes.data(), sample % (bytes.size() + 1));
+      const auto decoded = decode_utf8(input);
+      if (!decoded) continue;
+
+      CAPTURE(input);
+      std::array<char, 4> encoded{};
+      const auto size = encode_utf8(decoded->code_point, encoded);
+      REQUIRE((size > 0 && size <= encoded.size()));
+      CHECK(decoded->length == size);
+      CHECK(input.starts_with(std::string_view(encoded.data(), size)));
+    }
   }
 }
