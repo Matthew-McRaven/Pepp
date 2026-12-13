@@ -42,7 +42,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <cstring>
 #include <expected>
 #include <optional>
 #include <span>
@@ -76,17 +75,6 @@ u8 unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
   case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
   }
   return 1;
-}
-
-// A source character, with CRLF and a lone CR folded to \n, and the number of raw bytes it spans.
-struct RawChar {
-  char value;
-  std::size_t width;
-};
-
-RawChar raw_char_at(std::string_view raw, std::size_t index) noexcept {
-  if (raw[index] != '\r') return {raw[index], 1};
-  return {'\n', index + 1 < raw.size() && raw[index + 1] == '\n' ? 2u : 1u};
 }
 
 constexpr bool is_blank(char c) noexcept { return c == ' ' || c == '\t' || c == '\v' || c == '\f'; }
@@ -287,44 +275,12 @@ void Lexer::open(support::SourceFileID file) { open(file, _ctx.sources().content
 void Lexer::open(std::string_view text, bts::ObjectArena &text_arena) { open({}, text, text_arena); }
 
 void Lexer::open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena) {
+  _source = SplicedSource(text, text_arena);
+  _text = _source.text();
   _file = file;
   _leading = Leading{};
   _text_arena = &text_arena;
-  prepare_source(text, text_arena);
-  resume_at(support::SeekableData(_text));
-}
-
-void Lexer::prepare_source(std::string_view raw, bts::ObjectArena &text_arena) {
-  // Splicing and CRLF folding never grow the buffer, so +1 covers a synthesized trailing '\n'.
-  auto *out = static_cast<char *>(text_arena.allocate(raw.size() + 1, 1));
-  std::size_t len = 0;
-  _splices.reset();
-
-  std::size_t i = 0;
-  // Replace a byte-order mark with spaces so first-line columns count bytes from the file start.
-  if (constexpr std::string_view bom = "\xEF\xBB\xBF"; raw.starts_with(bom)) {
-    std::memset(out, ' ', bom.size());
-    len = i = bom.size();
-  }
-  while (i < raw.size()) {
-    const auto [c, width] = raw_char_at(raw, i);
-    i += width;
-    if (c == '\\' && i < raw.size()) {
-      if (const auto next = raw_char_at(raw, i); next.value == '\n') {
-        i += next.width;
-        _splices.add_line(len);
-        continue;
-      }
-    }
-    out[len++] = c;
-    if (c == '\n') _splices.add_line(len);
-  }
-  // Append the trailing newline required by C23 5.1.1.2. It also ends line comments and unclosed literals.
-  if (len == 0 || out[len - 1] != '\n') {
-    out[len++] = '\n';
-    _splices.add_line(len);
-  }
-  _text = std::string_view(out, len);
+  resume_at(support::SeekableData(_source.text()));
 }
 
 Token *Lexer::next_token() { return _ctx.short_arena().make<Token>(read_next()); }
@@ -437,26 +393,8 @@ Token Lexer::make_char(LiteralEncoding enc, std::size_t start, std::size_t end, 
   return out;
 }
 
-void Lexer::SpliceMap::reset() { _starts.assign(1, 0); }
-
-void Lexer::SpliceMap::add_line(std::size_t offset) { _starts.push_back(offset); }
-
-u32 Lexer::SpliceMap::row(std::size_t offset) const noexcept {
-  // Empty physical lines (e.g., a lone backslash-newline) share a start, so take the last line at or before offset.
-  const auto next = std::upper_bound(_starts.begin(), _starts.end(), offset);
-  return static_cast<u32>(next - _starts.begin() - 1);
-}
-
-support::Location Lexer::SpliceMap::location(u32 row, std::size_t offset) const noexcept {
-  const auto clamp = [](std::size_t v) { return static_cast<u32>(std::min<std::size_t>(v, support::Location::MAX)); };
-  return {clamp(row), clamp(offset - _starts[row])};
-}
-
 support::SourceLocation Lexer::location(std::size_t start, std::size_t end) const noexcept {
-  // End on the row of the token's last byte, so a token before a splice does not end on the next row.
-  const u32 end_row = _splices.row(end > start ? end - 1 : start);
-  const auto lower = _splices.location(_splices.row(start), start);
-  return {_file, support::LocationInterval(lower, _splices.location(end_row, end))};
+  return {_file, _source.interval(start, end)};
 }
 
 bool Lexer::at_digit_separator() const noexcept {

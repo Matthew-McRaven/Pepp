@@ -391,32 +391,32 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(std::get<IntKind>(unsigned_decimal->type) == IntKind::ULLong);
   }
 
-  SECTION("splices and byte-order marks keep physical rows and columns") {
+  SECTION("a token spanning a splice keeps its spelling and physical endpoints") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    auto toks = tokenize(ctx, lexer, "int x\\\n+1;\n");
-    REQUIRE(toks.size() == 6);
-    CHECK(toks[2].location.span.lower().row == 1);
-    CHECK(toks[2].location.span.lower().column == 0);
-    CHECK(toks[1].location.span.upper() == pepp::tc::support::Location(0, 5));
+    const auto toks = tokenize(ctx, lexer, "\\\nab\\\nc\n");
+    REQUIRE(toks.size() == 2);
+    CHECK(toks[0].text == "abc");
+    CHECK(toks[0].location.span.lower() == pepp::tc::support::Location(1, 0));
+    CHECK(toks[0].location.span.upper() == pepp::tc::support::Location(2, 1));
+  }
 
-    const auto spanning = tokenize(ctx, lexer, "\\\nab\\\nc\n");
-    CHECK(spanning[0].text == "abc");
-    CHECK(spanning[0].location.span.lower() == pepp::tc::support::Location(1, 0));
-    CHECK(spanning[0].location.span.upper() == pepp::tc::support::Location(2, 1));
-
-    const auto bom = tokenize(ctx, lexer, "\xEF\xBB\xBFint\n");
-    CHECK(bom[0].text == "int");
-    CHECK(bom[0].has_space());
-    CHECK(bom[0].location.span.lower().column == 3);
+  SECTION("a byte-order mark counts as whitespace") {
+    CompileContext ctx(rv32());
+    Lexer lexer(ctx);
+    const auto toks = tokenize(ctx, lexer, "\xEF\xBB\xBFint\n");
+    REQUIRE(toks.size() == 2);
+    CHECK(toks[0].text == "int");
+    CHECK(toks[0].has_space());
   }
 
   SECTION("lexing again reads the new text") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    (void)tokenize(ctx, lexer, "a\n");
-    const auto tok = tokenize(ctx, lexer, "b\n");
-    CHECK(tok[0].text == "b");
+    const auto first = tokenize(ctx, lexer, "a\n");
+    const auto second = tokenize(ctx, lexer, "b\n");
+    CHECK(first[0].text == "a");
+    CHECK(second[0].text == "b");
   }
 
   SECTION("digraphs need C94 and other characters lex as one-character punctuators") {

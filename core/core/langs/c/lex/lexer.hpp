@@ -45,6 +45,7 @@
 #include <vector>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/spliced_source.hpp"
 #include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
@@ -63,22 +64,6 @@ public:
   Token *next_token();
 
 private:
-  // Maps an offset in a spliced buffer to its physical row and column.
-  class SpliceMap {
-  public:
-    // Start row 0 at offset 0.
-    void reset();
-    // Must be called with non-decreasing offsets.
-    void add_line(std::size_t offset);
-    // Returns the 0-based physical row of a spliced-buffer position.
-    u32 row(std::size_t offset) const noexcept;
-    // Returns the location of a spliced-buffer position, with row and column clamped to Location::MAX.
-    support::Location location(u32 row, std::size_t offset) const noexcept;
-
-  private:
-    std::vector<std::size_t> _starts;
-  };
-
   // The whitespace state before the next token.
   struct Leading {
     bool at_bol = true;
@@ -86,7 +71,6 @@ private:
   };
 
   void open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena);
-  void prepare_source(std::string_view raw, bts::ObjectArena &text_arena);
   // Skip whitespace and comments, recording whether a newline or space preceded the next token.
   void skip_trivia();
   void skip_line_comment();
@@ -126,7 +110,7 @@ private:
   CompileContext &_ctx;
   // Holds the spliced text and decoded strings that tokens point into.
   bts::ObjectArena *_text_arena;
-  SpliceMap _splices;
+  SplicedSource _source;
   // The source text after splicing and CRLF folding.
   std::string_view _text;
   Leading _leading;
