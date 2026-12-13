@@ -235,8 +235,8 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(!toks[1].has_space());
     CHECK(toks[1].text == "next");
 
-    const auto nul = tokenize(ctx, lexer, std::string_view("1\0b", 3));
-    REQUIRE(nul.size() == 4);
+    const auto nul = tokenize(ctx, lexer, std::string_view("1\0b\0", 4));
+    REQUIRE(nul.size() == 5);
     CHECK(nul[0].is_category(CCategory::PPNum));
     CHECK(nul[0].text == "1");
     CHECK(nul[1].category == TokenCategory::Invalid);
@@ -244,6 +244,8 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(nul[1].text == std::string_view("\0", 1));
     CHECK(nul[2].category == TokenCategory::Ident);
     CHECK(nul[2].text == "b");
+    CHECK(nul[3].category == TokenCategory::Invalid);
+    CHECK(nul[3].text == std::string_view("\0", 1));
   }
 
   SECTION("reports unclosed comments and marks unclosed strings invalid") {
@@ -480,16 +482,21 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(toks[0].has_space());
   }
 
-  SECTION("lexing again reads the new text") {
+  SECTION("resuming and reopening select only the next token") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    lexer.open("\n a c\n", ctx.long_arena());
+    lexer.open("\n a cd e\n", ctx.long_arena());
     const auto *first = lexer.next_token();
     CHECK(lexer.input_remains());
     CHECK(first->at_bol());
     CHECK(first->has_space());
     CHECK(lexer.cursor().location() == pepp::tc::support::Location(1, 2));
     CHECK(lexer.cursor().select().empty());
+
+    auto cursor = lexer.cursor();
+    cursor.advance(2);
+    lexer.resume_at(cursor);
+    CHECK(lexer.next_token()->text == "d");
 
     const auto second = tokenize(ctx, lexer, "b\n");
     REQUIRE(second.size() == 2);

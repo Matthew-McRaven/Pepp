@@ -93,11 +93,10 @@ std::expected<u64, IntLiteralError> read_value(std::string_view &text, bits::Rad
   u64 value = 0;
   bool has_digits = false;
   bool after_separator = false;
-  while (!text.empty()) {
+  for (; !text.empty(); text.remove_prefix(1)) {
     if (allow_separators && text.front() == '\'') {
       if (!has_digits || after_separator) return std::unexpected(IntLiteralError::InvalidDigits);
       after_separator = true;
-      text.remove_prefix(1);
       continue;
     }
     const auto digit = bits::from_hex(text.front());
@@ -106,7 +105,6 @@ std::expected<u64, IntLiteralError> read_value(std::string_view &text, bits::Rad
     value = value * base + *digit;
     has_digits = true;
     after_separator = false;
-    text.remove_prefix(1);
   }
   if (!has_digits || after_separator || (!text.empty() && bits::is_ascii_digit(text.front())))
     return std::unexpected(IntLiteralError::InvalidDigits);

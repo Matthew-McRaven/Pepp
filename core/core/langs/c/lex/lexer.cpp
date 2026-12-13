@@ -109,6 +109,7 @@ Token Lexer::read_next() {
 
 Lexer::Leading Lexer::skip_trivia() {
   Leading leading{.at_bol = _cursor.end() == 0, .has_space = false};
+  // A cursor passed to resume_at() can carry an earlier selection.
   _cursor.skip(0);
   while (input_remains()) {
     const char c = _cursor.peek();

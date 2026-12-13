@@ -90,13 +90,13 @@ struct CharRules {
 };
 
 CharRules char_rules(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  const bool plain = enc == LiteralEncoding::None;
-  const bool bytes = plain || enc == LiteralEncoding::Utf8;
-  const u8 width = plain ? layout.int_spec(IntKind::Int).size : code_unit_size(enc, layout);
+  // Plain literals accept universal character names up to 0xFF even though source characters must fit one UTF-8 unit.
+  if (enc == LiteralEncoding::None) return {0xFF, 0xFF, 0x7F, layout.int_spec(IntKind::Int).size, true};
   // Per C23 6.4.4.4, a u8 literal holds a source character only if it is one UTF-8 code unit.
-  // Plain literals apply the same limit to source characters but accept universal character names up to 0xFF.
-  const u64 escape_max = bytes ? 0xFF : bits::mask(width);
-  return {escape_max, plain ? 0xFF : (bytes ? 0x7F : escape_max), bytes ? 0x7F : escape_max, width, plain};
+  if (enc == LiteralEncoding::Utf8) return {0xFF, 0x7F, 0x7F, code_unit_size(enc, layout), false};
+  const auto width = code_unit_size(enc, layout);
+  const auto max = bits::mask(width);
+  return {max, max, max, width, false};
 }
 
 // The value accumulated from a character constant body.
@@ -217,8 +217,7 @@ std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEnco
 
   const auto rules = char_rules(enc, layout);
   const auto chars = read_char_body(body, rules);
-  if (!body.starts_with('\'')) return std::unexpected(LexError::UnclosedChar);
-  body.remove_prefix(1);
+  if (!take_closing_quote(body, '\'')) return std::unexpected(LexError::UnclosedChar);
 
   if (chars.count == 0) return std::unexpected(LexError::EmptyChar);
   if (!chars.valid || chars.count > (rules.packs ? rules.width : 1u))

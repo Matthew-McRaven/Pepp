@@ -56,6 +56,8 @@ TEST_CASE("C identifier scanning", "[scope:core][scope:core.langs][kind:unit][ar
 
 TEST_CASE("C identifier UCN expansion", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::c::expand_ucns;
+  using namespace std::string_view_literals;
 
   CHECK(expand_ucns("x\xCE\xB1\\uD800\\u03B1\\u{41") == "x\xCE\xB1\\uD800\xCE\xB1\\u{41");
+  CHECK(expand_ucns("\\u0000\\U0001F600") == "\0\xF0\x9F\x98\x80"sv);
 }
