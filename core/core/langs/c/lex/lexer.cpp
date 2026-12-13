@@ -40,10 +40,9 @@
 
 #include "core/langs/c/lex/lexer.hpp"
 #include <optional>
-#include "core/langs/c/lex/escape.hpp"
+#include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/pp_number.hpp"
-#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -61,28 +60,6 @@ constexpr LiteralPrefix literal_prefixes[] = {
 };
 
 constexpr bool is_blank(char c) noexcept { return c == ' ' || c == '\t' || c == '\v' || c == '\f'; }
-
-struct ScannedIdentifier {
-  std::size_t length;
-  bool has_ucn;
-  bool valid;
-};
-
-// Include disallowed code points so the lexer reports one invalid token for the whole identifier.
-ScannedIdentifier scan_identifier(std::string_view text) noexcept {
-  if (text.empty() || bits::is_ascii_digit(text.front())) return {0, false, true};
-  std::size_t length = 0;
-  bool has_ucn = false, valid = true;
-  while (length < text.size()) {
-    if (is_ident_char(text[length])) ++length;
-    else if (const auto ext = read_extended_char(text.substr(length))) {
-      const auto is_allowed = length == 0 ? is_extended_ident_start : is_extended_ident_continue;
-      if (!ext->code_point || !is_allowed(*ext->code_point)) valid = false;
-      has_ucn |= ext->is_ucn, length += ext->length;
-    } else break;
-  }
-  return {length, has_ucn, valid};
-}
 
 } // namespace
 

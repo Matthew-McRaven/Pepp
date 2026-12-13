@@ -40,33 +40,13 @@
 
 #include "core/langs/c/lex/escape.hpp"
 #include <algorithm>
-#include <array>
 #include <limits>
-#include <string>
-#include "core/ds/unicode/code_point_range.hpp"
 #include "core/ds/unicode/scalar.hpp"
 #include "core/ds/unicode/utf8.hpp"
-#include "core/ds/unicode/xid.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 namespace {
-
-// Additional identifier characters accepted by C.
-// clang-format off
-constexpr bts::CodePointRange math_start[] = {
-  {0x2202, 0x2202},   {0x2207, 0x2207},   {0x221E, 0x221E},   {0x1D6C1, 0x1D6C1},
-  {0x1D6DB, 0x1D6DB}, {0x1D6FB, 0x1D6FB}, {0x1D715, 0x1D715}, {0x1D735, 0x1D735},
-  {0x1D74F, 0x1D74F}, {0x1D76F, 0x1D76F}, {0x1D789, 0x1D789}, {0x1D7A9, 0x1D7A9},
-  {0x1D7C3, 0x1D7C3},
-};
-
-constexpr bts::CodePointRange math_cont[] = {
-  {0xB2, 0xB3}, {0xB9, 0xB9}, {0x2070, 0x2070}, {0x2074, 0x207E}, {0x2080, 0x208E},
-};
-// clang-format on
-
-static_assert(bts::are_sorted_disjoint(math_start));
-static_assert(bts::are_sorted_disjoint(math_cont));
 
 // Read up to max_count digits from the front of the text, consuming them. Returns nullopt if there are none or the value
 // exceeds max.
@@ -117,34 +97,6 @@ u8 c_escape_value(char letter) noexcept {
 }
 
 } // namespace
-
-// TODO: avoid the temporary std::string by writing straight into the caller's arena.
-std::string expand_ucns(std::string_view text) {
-  std::string out;
-  while (!text.empty()) {
-    if (text.starts_with("\\u") || text.starts_with("\\U")) {
-      auto after = text.substr(1);
-      if (const auto ucn = read_ucn(after)) {
-        std::array<char, 4> utf8;
-        out.append(utf8.data(), bts::encode_utf8(*ucn, utf8));
-        text = after;
-        continue;
-      }
-    }
-    out.push_back(text.front());
-    text.remove_prefix(1);
-  }
-  return out;
-}
-
-bool is_extended_ident_start(char32_t code_point) noexcept {
-  return bts::is_xid_start(code_point) || bts::contains_code_point(math_start, code_point);
-}
-
-bool is_extended_ident_continue(char32_t code_point) noexcept {
-  return bts::is_xid_continue(code_point) || bts::contains_code_point(math_start, code_point) ||
-         bts::contains_code_point(math_cont, code_point);
-}
 
 std::optional<ExtendedChar> read_extended_char(std::string_view text) noexcept {
   if (text.starts_with("\\u") || text.starts_with("\\U")) {
@@ -208,14 +160,6 @@ std::optional<Escape> read_escape(std::string_view &input) noexcept {
 std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept {
   if (body.empty() || body.front() == '\n' || body.front() == quote) return std::nullopt;
   return read_element(body);
-}
-
-std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok) {
-  if (!tok.has_ucn()) return tok.text;
-  const auto expanded = expand_ucns(tok.text);
-  char *const decoded = static_cast<char *>(arena.allocate(expanded.size(), 1));
-  std::ranges::copy(expanded, decoded);
-  return {decoded, expanded.size()};
 }
 
 } // namespace pepp::tc::c

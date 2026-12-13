@@ -42,21 +42,10 @@
 
 #include <cstddef>
 #include <optional>
-#include <string>
 #include <string_view>
-#include "core/ds/alloc/object_arena.hpp"
-#include "core/langs/c/lex/token.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/integers.h"
 
 namespace pepp::tc::c {
-
-// Returns true for ASCII identifier characters, including the GNU $ extension.
-constexpr bool is_ident_char(char c) noexcept { return bits::is_ascii_ident(c) || c == '$'; }
-
-// Classify decoded UTF-8 and UCN characters at the start of an identifier.
-bool is_extended_ident_start(char32_t code_point) noexcept;
-// Classify decoded UTF-8 and UCN characters after the start of an identifier.
-bool is_extended_ident_continue(char32_t code_point) noexcept;
 
 // A UTF-8 sequence or universal character name (UCN) in lieu of a normal identifier.
 struct ExtendedChar {
@@ -92,12 +81,5 @@ struct LiteralElement {
 
 // Consume one literal element, or return nullopt at EOF, newline, or the closing quote.
 std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept;
-
-// Returns an identifier's text, replacing UCNs with UTF-8 form.
-std::string expand_ucns(std::string_view text);
-
-// Expand the \u and \U universal character names of an identifier into UTF-8 in the arena. If not UCN, return its text
-// unchanged.
-std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok);
 
 } // namespace pepp::tc::c

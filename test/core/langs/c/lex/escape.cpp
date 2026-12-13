@@ -23,21 +23,6 @@
 #include <string_view>
 #include "core/langs/c/lex/escape.hpp"
 
-TEST_CASE("C extended identifier code points", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::c::is_extended_ident_continue;
-  using pepp::tc::c::is_extended_ident_start;
-
-  CHECK(is_extended_ident_start(U'\u03B1'));
-  CHECK(is_extended_ident_start(U'\u221E'));
-  CHECK(!is_extended_ident_start(U'\u0301'));
-  CHECK(!is_extended_ident_start(U'\u00B2'));
-
-  for (const auto code_point : {U'\u03B1', U'\u221E', U'\u0301', U'\u00B2'}) {
-    CAPTURE(static_cast<u32>(code_point));
-    CHECK(is_extended_ident_continue(code_point));
-  }
-}
-
 TEST_CASE("C literal element reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::c::LiteralElement;
   using pepp::tc::c::read_source_element;

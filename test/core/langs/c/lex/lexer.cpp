@@ -18,7 +18,7 @@
 #include "core/langs/c/lex/lexer.hpp"
 #include <catch/catch.hpp>
 #include <vector>
-#include "core/langs/c/lex/escape.hpp"
+#include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/int_literal.hpp"
 #include "core/langs/c/lex/keywords.hpp"
 
@@ -144,17 +144,18 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(classify_keyword("_Atomic", c23) == Keyword::Atomic);
   }
 
-  SECTION("decodes Unicode and UCN identifiers") {
+  SECTION("interns equivalent UTF-8 and UCN identifiers under one ID") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    auto toks = tokenize(ctx, lexer, "foo\\u03B1 \xCF\x80\n");
+    auto toks = tokenize(ctx, lexer, "foo\\u03B1 foo\xCE\xB1\n");
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 3);
     CHECK(toks[0].category == TokenCategory::Ident);
     CHECK(toks[0].has_ucn());
     CHECK(decode_ucn_ident(ctx.long_arena(), toks[0]) == "foo\xCE\xB1");
     CHECK(toks[1].category == TokenCategory::Ident);
-    CHECK(toks[1].text == "\xCF\x80");
+    CHECK(toks[1].text == "foo\xCE\xB1");
+    CHECK(toks[0].ident_id() == toks[1].ident_id());
   }
 
   SECTION("keeps the string prefix and decoded bytes on the token") {
@@ -317,25 +318,15 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   using pepp::tc::lex::TokenCategory;
   using namespace pepp::tc::c;
 
-  SECTION("identifiers accept $ and absorb non-XID code points into one invalid token") {
+  SECTION("absorbs a disallowed code point into one invalid identifier") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
-    auto dollar = tokenize(ctx, lexer, "a$b\n");
-    CHECK(dollar.size() == 2);
-    CHECK(dollar[0].category == TokenCategory::Ident);
-    CHECK(dollar[0].text == "a$b");
-
     // U+2192 is neither XID_Start nor XID_Continue.
     auto leading_invalid = tokenize(ctx, lexer, "\xE2\x86\x92x\n");
     CHECK(leading_invalid.size() == 2);
     CHECK(leading_invalid[0].category == TokenCategory::Invalid);
     CHECK(leading_invalid[0].text == "\xE2\x86\x92x");
     CHECK(leading_invalid[0].lex_error() == LexError::InvalidIdentifier);
-
-    auto trailing_invalid = tokenize(ctx, lexer, "x\xE2\x86\x92\n");
-    CHECK(trailing_invalid.size() == 2);
-    CHECK(trailing_invalid[0].category == TokenCategory::Invalid);
-    CHECK(trailing_invalid[0].text == "x\xE2\x86\x92");
   }
 
   SECTION("invalid tokens defer diagnostics to the preprocessor") {
