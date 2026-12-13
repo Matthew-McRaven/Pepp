@@ -139,19 +139,6 @@ std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, 
   return std::nullopt;
 }
 
-std::string_view to_string(LexError error) noexcept {
-  switch (error) {
-  case LexError::StrayCharacter: return "stray character in program";
-  case LexError::InvalidIdentifier: return "invalid character in identifier";
-  case LexError::UnclosedString: return "unclosed string literal";
-  case LexError::InvalidString: return "invalid escape or character in string literal";
-  case LexError::EmptyChar: return "empty character literal";
-  case LexError::UnclosedChar: return "unclosed character literal";
-  case LexError::InvalidChar: return "invalid character literal";
-  }
-  return {};
-}
-
 std::string token_repr(const Token &tok) {
   using lex::TokenCategory;
   switch (tok.category) {

@@ -48,6 +48,7 @@
 #include "core/integers.h"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/expansion_table.hpp"
+#include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/reserved_ident.hpp"
 
 namespace pepp::tc::c {
@@ -180,17 +181,6 @@ enum class LiteralEncoding : u8 {
   Wide,
 };
 
-// Why the lexer marked a token TokenCategory::Invalid.
-enum class LexError : u16 {
-  StrayCharacter,
-  InvalidIdentifier,
-  UnclosedString,
-  InvalidString,
-  EmptyChar,
-  UnclosedChar,
-  InvalidChar,
-};
-
 enum class CTokenFlag : u8 {
   // Prevents re-expanding a macro name while that macro is active.
   DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
@@ -231,9 +221,6 @@ static_assert(std::is_trivially_destructible_v<Token>);
 std::string_view to_string(Punct kind) noexcept;
 // Returns the longest punctuator that starts text and its length, or nullopt. Includes digraphs only when requested.
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept;
-
-// Returns the diagnostic message for error.
-std::string_view to_string(LexError error) noexcept;
 
 // Formats tok as Category(text) for diagnostics and tests.
 std::string token_repr(const Token &tok);

@@ -44,6 +44,7 @@
 #include <variant>
 #include "core/integers.h"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/lexer_error.hpp"
 
 namespace pepp::tc::c {
 
@@ -62,17 +63,6 @@ struct IntLiteral {
   std::variant<IntKind, BitIntType> type;
 
   bool is_unsigned() const noexcept;
-};
-
-// Why a preprocessing number is not a valid integer constant.
-enum class IntLiteralError : u8 {
-  // The text is a floating constant or some other pp-number.
-  NotInteger,
-  // A digit is missing, out of range for the base, or next to a misplaced separator.
-  InvalidDigits,
-  InvalidSuffix,
-  // No type of the target can represent the value.
-  TooLarge,
 };
 
 // Parse a preprocessing number as a typed integer constant.
