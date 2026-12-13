@@ -19,8 +19,8 @@
 #include <catch/catch.hpp>
 #include <vector>
 #include "core/langs/c/lex/identifier.hpp"
-#include "core/langs/c/lex/int_literal.hpp"
 #include "core/langs/c/lex/keywords.hpp"
+#include "core/langs/c/lex/literal_int.hpp"
 
 namespace {
 using namespace pepp::tc::c;

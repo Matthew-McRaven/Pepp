@@ -40,7 +40,7 @@
 #include "core/langs/c/pp/if_expr.hpp"
 #include <algorithm>
 #include <utility>
-#include "core/langs/c/lex/int_literal.hpp"
+#include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "fmt/format.h"
