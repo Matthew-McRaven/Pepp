@@ -46,6 +46,7 @@
 #include <optional>
 #include <span>
 #include "core/ds/unicode/code_point_range.hpp"
+#include "core/ds/unicode/utf16.hpp"
 #include "core/ds/unicode/utf8.hpp"
 #include "core/ds/unicode/xid.hpp"
 #include "core/langs/c/lex/escape.hpp"
@@ -157,8 +158,7 @@ struct CodeUnits {
   std::span<const u32> view() const noexcept { return std::span(units).first(count); }
 };
 
-// Encode a code point as UTF-8 for byte units, or as a surrogate pair for 16-bit units. Returns nullopt if the code
-// point is invalid or too wide for the code unit size.
+// Encode a scalar as one or more code units of the given byte width.
 std::optional<CodeUnits> encode_code_point(char32_t code_point, u8 size) noexcept {
   if (size == 1) {
     std::array<char, 4> utf8;
@@ -168,9 +168,13 @@ std::optional<CodeUnits> encode_code_point(char32_t code_point, u8 size) noexcep
     std::ranges::transform(std::span(utf8).first(count), ret.units.begin(), [](char c) { return static_cast<u8>(c); });
     return ret;
   }
-  if (size == 2 && code_point > 0xFFFF && code_point <= 0x10FFFF) {
-    const u32 offset = code_point - 0x10000;
-    return CodeUnits{{0xD800 + (offset >> 10), 0xDC00 + (offset & 0x3FF)}, 2};
+  if (size == 2) {
+    std::array<char16_t, 2> utf16;
+    const auto count = bts::encode_utf16(code_point, utf16);
+    if (count == 0) return std::nullopt;
+    CodeUnits ret{.count = static_cast<u8>(count)};
+    std::ranges::copy(std::span(utf16).first(count), ret.units.begin());
+    return ret;
   }
   if (code_point > bits::mask(size)) return std::nullopt;
   return CodeUnits{{code_point}, 1};
