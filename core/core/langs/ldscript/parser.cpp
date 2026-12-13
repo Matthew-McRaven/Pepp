@@ -14,9 +14,9 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/ldscript/parser.hpp"
-#include <cassert>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -303,7 +303,8 @@ std::optional<pepp::tc::ldscript::Assignment> Parser::assignment() {
   Cursor::Checkpoint cp(_cursor);
   const auto symbol = name();
   if (!symbol) return std::nullopt;
-  assert(_cursor.lookahead().empty() && "assignment parsing requires empty lookahead after the symbol");
+  if (!_cursor.lookahead().empty())
+    throw std::logic_error("Assignment parsing requires empty lookahead after the symbol");
   auto *op = _lexer.read_assignment_operator();
   if (!op) return cp.rollback(), std::nullopt;
   _cursor.push(op);
@@ -401,7 +402,7 @@ Token Parser::parenthesized_name() {
 
 std::optional<expr::Tree> Parser::expression() {
   const expr::NameLocationCounter dot = [] { return std::string("."); };
-  assert(_cursor.lookahead().empty() && "the expression parser reads text past any lookahead");
+  if (!_cursor.lookahead().empty()) throw std::logic_error("Expression parsing requires empty lookahead");
   _lexer.skip_comments();
   const auto start = _lexer.first_character();
   auto result = expr::parse(_lexer.cursor(), _options, dot);

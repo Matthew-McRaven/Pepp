@@ -43,6 +43,8 @@ public:
   void reset();
 
 private:
+  void check_generation() const;
+
   ObjectArena &_arena;
   ObjectArena::Generation _arena_generation;
   std::unordered_map<std::string_view, StringID> _ids;

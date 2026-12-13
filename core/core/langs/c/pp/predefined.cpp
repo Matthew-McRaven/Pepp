@@ -145,6 +145,6 @@ void Preprocessor::define(std::string_view name, std::string_view body) {
 
 void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
 
-bool Preprocessor::is_defined(std::string_view name) const noexcept { return _macros.contains(name); }
+bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 
 } // namespace pepp::tc::c

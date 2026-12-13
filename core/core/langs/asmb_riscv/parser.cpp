@@ -737,7 +737,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
   auto &lexer = active_lexer();
   std::shared_ptr<pepp::tc::LinearIR> ret = nullptr;
   {
-    // End the checkpoint before the skip loop, since release() asserts that no savepoint is open.
+    // Close the checkpoint before the skip loop so the buffer can release tokens.
     lex::AsmbCursor::Checkpoint cp(cursor);
 
     if (const auto next = cursor.peek(); match_line_end(cursor)) {

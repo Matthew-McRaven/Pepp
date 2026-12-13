@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <catch/catch.hpp>
+#include <stdexcept>
 #include <variant>
 #include "core/langs/c/expansion_table.hpp"
 
@@ -36,4 +37,14 @@ TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][kind:unit][
 
   table.clear();
   CHECK(table.add(MacroExpansion{}).value == 1);
+}
+
+TEST_CASE("C ExpansionTable rejects invalid IDs", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
+  using namespace pepp::tc::c;
+  ExpansionTable table;
+  const auto id = table.add(MacroExpansion{});
+  table.clear();
+
+  CHECK_THROWS_AS(table.at({}), std::out_of_range);
+  CHECK_THROWS_AS(table.at(id), std::out_of_range);
 }

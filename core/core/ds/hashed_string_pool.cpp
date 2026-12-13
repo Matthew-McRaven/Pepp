@@ -16,8 +16,8 @@
  */
 
 #include "core/ds/hashed_string_pool.hpp"
-#include <cassert>
 #include <span>
+#include <stdexcept>
 
 namespace pepp::bts {
 
@@ -35,13 +35,13 @@ StringID HashedStringPool::intern(std::string_view text) {
 }
 
 StringID HashedStringPool::find(std::string_view text) const {
-  assert(_arena_generation == _arena.generation());
+  check_generation();
   if (const auto it = _ids.find(text); it != _ids.end()) return it->second;
   return {};
 }
 
 std::string_view HashedStringPool::text(StringID id) const {
-  assert(_arena_generation == _arena.generation());
+  check_generation();
   return id && id.value <= _text.size() ? _text[id.value - 1] : std::string_view{};
 }
 
@@ -49,6 +49,10 @@ void HashedStringPool::reset() {
   _ids.clear();
   _text.clear();
   _arena_generation = _arena.generation();
+}
+
+void HashedStringPool::check_generation() const {
+  if (_arena_generation != _arena.generation()) throw std::logic_error("Reset the string pool after its arena resets");
 }
 
 } // namespace pepp::bts

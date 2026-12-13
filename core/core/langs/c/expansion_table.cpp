@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/expansion_table.hpp"
-#include <cassert>
+#include <stdexcept>
 
 namespace pepp::tc::c {
 
@@ -27,7 +27,7 @@ ExpansionID ExpansionTable::add(const Expansion &expansion) {
 }
 
 const Expansion &ExpansionTable::at(ExpansionID id) const {
-  assert(id && id.value < _entries.size());
+  if (!id || id.value >= _entries.size()) throw std::out_of_range("Invalid macro expansion ID");
   return _entries[id.value];
 }
 

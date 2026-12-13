@@ -74,7 +74,7 @@ public:
   // Define an object-like macro, lexing its replacement list from the given text.
   void define(std::string_view name, std::string_view body);
   void undef(std::string_view name);
-  bool is_defined(std::string_view name) const noexcept;
+  bool is_defined(std::string_view name) const;
 
   // Start preprocessing a file. Replaces any file being preprocessed.
   void open(support::SourceFileID file_id);

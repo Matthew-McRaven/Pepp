@@ -42,10 +42,10 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <cassert>
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/unicode/utf16.hpp"
 #include "core/ds/unicode/utf8.hpp"
@@ -177,7 +177,8 @@ std::optional<CodeUnits> encode_element(const LiteralElement &element, u8 size) 
 }
 
 // Write a code unit at the front of a buffer in the target's byte order, then advance the buffer past it.
-void store_unit(std::span<u8> &out, u32 unit, u8 size, bits::Order order) noexcept {
+void store_unit(std::span<u8> &out, u32 unit, u8 size, bits::Order order) {
+  if (out.size() < size) throw std::logic_error("String literal needs more bytes than measured");
   if (size == 1) out.front() = static_cast<u8>(unit);
   else if (size <= sizeof(unit)) bits::memcpy_endian(out.first(size), order, unit);
   else bits::memcpy_endian(out.first(size), order, static_cast<u64>(unit));
@@ -199,13 +200,13 @@ std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 s
 }
 
 // Write the code units of a string body already accepted by the measuring pass.
-void decode_string(std::string_view body, u8 size, bits::Order order, std::span<u8> out) noexcept {
+void decode_string(std::string_view body, u8 size, bits::Order order, std::span<u8> out) {
   while (const auto element = read_source_element(body, '"')) {
     const auto encoded = encode_element(*element, size);
-    assert(encoded);
+    if (!encoded) throw std::logic_error("String literal element failed to encode after measurement");
     for (const u32 unit : encoded->view()) store_unit(out, unit, size, order);
   }
-  assert(out.empty());
+  if (!out.empty()) throw std::logic_error("String literal wrote fewer bytes than measured");
 }
 
 } // namespace

@@ -33,7 +33,7 @@ class KeywordTable {
 public:
   explicit KeywordTable(bts::HashedStringPool &idents) noexcept : _idents(idents) {}
 
-  std::optional<Keyword> classify(IdentID id, const CompileOptions &options) const noexcept;
+  std::optional<Keyword> classify(IdentID id, const CompileOptions &options) const;
   // Intern keywords after assigning the preprocessor's fixed IDs.
   void seed_identifiers();
 
