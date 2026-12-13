@@ -20,6 +20,7 @@
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
+#include "core/langs/c/ident_table.hpp"
 
 namespace pepp::tc::c {
 
@@ -41,9 +42,9 @@ struct Expansion {
   // The expansion producing the call, or invalid if written in source. For an argument, the macro receiving it.
   ExpansionID parent;
   // The IdentTable ID of the macro name. Used only by a macro call.
-  u32 macro_name = 0;
+  IdentID macro_name;
   // The IdentTable ID of the parameter. Used only by an argument.
-  u32 parameter = 0;
+  IdentID parameter;
   // The expansion producing the argument's tokens before substitution, or invalid if written in source. Used only by
   // an argument.
   ExpansionID written;

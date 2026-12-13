@@ -21,9 +21,9 @@ TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][kind:unit][
   using namespace pepp::tc::c;
 
   ExpansionTable table;
-  const auto outer = table.add({.macro_name = 10});
-  const auto middle = table.add({.parent = outer, .macro_name = 11});
-  const auto inner = table.add({.parent = middle, .macro_name = 12});
+  const auto outer = table.add({});
+  const auto middle = table.add({.parent = outer});
+  const auto inner = table.add({.parent = middle});
 
   CHECK(outer);
   CHECK(table.at(inner).parent == middle);

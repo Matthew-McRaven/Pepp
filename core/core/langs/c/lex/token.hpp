@@ -207,7 +207,9 @@ struct Token : lex::TokenHeader {
   constexpr bool is_keyword(Keyword k) const noexcept {
     return is_category(CCategory::Keyword) && subcategory<Keyword>() == k;
   }
-  constexpr bool is_ident(u32 id) const noexcept { return category == lex::TokenCategory::Ident && ident_id() == id; }
+  constexpr bool is_ident(IdentID id) const noexcept {
+    return category == lex::TokenCategory::Ident && ident_id() == id;
+  }
   constexpr bool is_ident(ReservedIdent ident) const noexcept { return is_ident(id_of(ident)); }
   // Only a line-start # read from a file can begin a directive.
   constexpr bool starts_directive() const noexcept { return at_bol() && is_punct(Punct::Hash); }
@@ -216,7 +218,7 @@ struct Token : lex::TokenHeader {
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
   // Returns the IdentTable ID of an identifier. Meaningless for other tokens.
-  constexpr u32 ident_id() const noexcept { return static_cast<u32>(value); }
+  constexpr IdentID ident_id() const noexcept { return IdentID{static_cast<u32>(value)}; }
   constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
   constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
   constexpr bool has_ucn() const noexcept { return has_flag(CTokenFlag::HasUcn); }
@@ -239,7 +241,7 @@ std::string token_repr(const Token &tok);
 // Maps an identifier to a Keyword, or nullopt if it is not a keyword.
 std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept;
 // Maps an identifier ID to a Keyword, or returns nullopt if the ID is not a keyword.
-std::optional<Keyword> classify_keyword(const IdentTable &idents, u32 id, const CompileOptions &options) noexcept;
+std::optional<Keyword> classify_keyword(const IdentTable &idents, IdentID id, const CompileOptions &options) noexcept;
 
 bool is_type_keyword(Keyword kind) noexcept;
 

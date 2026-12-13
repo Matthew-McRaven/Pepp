@@ -173,9 +173,9 @@ std::optional<Keyword> classify_keyword(std::string_view text, const CompileOpti
   return reserved_keyword(*it, options);
 }
 
-std::optional<Keyword> classify_keyword(const IdentTable &idents, u32 id, const CompileOptions &options) noexcept {
-  const auto index = idents.keyword_index(id);
-  return index ? reserved_keyword(keywords[*index], options) : std::nullopt;
+std::optional<Keyword> classify_keyword(const IdentTable &idents, IdentID id, const CompileOptions &options) noexcept {
+  const auto *entry = idents.keyword(id);
+  return entry ? reserved_keyword(*entry, options) : std::nullopt;
 }
 
 bool is_type_keyword(Keyword kind) noexcept { return kind >= Keyword::Void && kind <= Keyword::AutoType; }

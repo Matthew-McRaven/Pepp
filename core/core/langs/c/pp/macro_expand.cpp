@@ -189,7 +189,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, s
       if (!macro.params.empty() && at_comma()) ++pos;
       va_tokens = take_arg(tokens, pos, true);
     }
-    args.push_back({*macro.va_args_id, va_tokens, std::nullopt, true});
+    args.push_back({macro.va_args_id, va_tokens, std::nullopt, true});
   }
 
   if (pos < tokens.size()) report_error(_ctx, {*call, PPUnaryError::TooManyArguments, call->text});

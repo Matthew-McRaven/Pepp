@@ -159,7 +159,7 @@ private:
 namespace {
 
 // Returns the argument bound to the parameter with an identifier ID, or null if there is none.
-MacroArg *find_arg(std::vector<MacroArg> &args, u32 id) {
+MacroArg *find_arg(std::vector<MacroArg> &args, IdentID id) {
   for (auto &arg : args)
     if (arg.ident_id == id) return &arg;
   return nullptr;
@@ -227,9 +227,9 @@ std::optional<std::size_t> Substitution::place_gnu_comma(const Replacement &r, s
   const Token *paste = token_ptr(r.body, i + 1);
   const Token *va_name = token_ptr(r.body, i + 2);
   if (!r.macro.is_variadic() || !r.body[i].is_punct(Punct::Comma) || !paste || !paste->is_punct(Punct::Hash2) ||
-      !va_name || !va_name->is_ident(*r.macro.va_args_id))
+      !va_name || !va_name->is_ident(r.macro.va_args_id))
     return std::nullopt;
-  const auto *va = find_arg(r.args, *r.macro.va_args_id);
+  const auto *va = find_arg(r.args, r.macro.va_args_id);
   if (va && !va->tokens.empty()) {
     placer.place(stamp(r.body[i]));
     placer.place_expansion(receive_argument(va->tokens, *va_name), *va_name);

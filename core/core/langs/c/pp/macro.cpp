@@ -54,9 +54,9 @@ using lex::TokenCategory;
 // The parameter list after a macro's name, empty for an object-like macro.
 struct MacroParams {
   bool function_like = false;
-  std::vector<u32> param_ids;
+  std::vector<IdentID> param_ids;
   // Unset for a non-variadic macro.
-  std::optional<u32> va_args_id;
+  IdentID va_args_id;
 };
 
 // Returns an error if a macro's replacement list is malformed.
@@ -67,7 +67,7 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
     const Token &operand = token_at(macro.body, i + 1);
     const bool is_param = operand.category == TokenCategory::Ident &&
                           (std::ranges::find(macro.params, operand.ident_id()) != macro.params.end() ||
-                           (macro.is_variadic() && (operand.is_ident(*macro.va_args_id) ||
+                           (macro.is_variadic() && (operand.is_ident(macro.va_args_id) ||
                                                     operand.is_ident(ReservedIdent::VaOpt))));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
   }
@@ -126,14 +126,14 @@ Macro *MacroTable::find(const Token &name) const {
 
 bool MacroTable::contains(std::string_view name) const {
   const auto id = _idents.find(name);
-  return id && _macros.contains(*id);
+  return id && _macros.contains(id);
 }
 
 void MacroTable::add(std::string_view name, const Macro &macro) { set(_idents.intern(name), macro); }
 
 void MacroTable::add(const Token &name, const Macro &macro) { set(name.ident_id(), macro); }
 
-void MacroTable::set(u32 id, const Macro &macro) {
+void MacroTable::set(IdentID id, const Macro &macro) {
   static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
   _macros[id] = _arena.make<Macro>(macro);
 }
@@ -143,7 +143,7 @@ void MacroTable::remove(const Token &name) {
 }
 
 void MacroTable::remove(std::string_view name) {
-  if (const auto id = _idents.find(name)) _macros.erase(*id);
+  if (const auto id = _idents.find(name)) _macros.erase(id);
 }
 
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {
@@ -154,7 +154,7 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
 
   Macro macro;
   macro.function_like = params->function_like;
-  macro.params = ctx.long_arena().copy_array(std::span<const u32>(params->param_ids));
+  macro.params = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
   macro.va_args_id = params->va_args_id;
   macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
   if (auto ok = check_macro_body(macro); !ok) return ok;

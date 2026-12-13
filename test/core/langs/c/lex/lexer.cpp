@@ -444,6 +444,16 @@ TEST_CASE("C identifier table pre-interns reserved names and keywords",
   using namespace pepp::tc::c;
   CompileContext ctx(rv32());
   const CompileOptions options;
+  const auto defined_id = ctx.idents().find("defined");
+  CHECK(defined_id);
+  CHECK(defined_id == id_of(ReservedIdent::Defined));
+  CHECK(ctx.idents().text(defined_id) == "defined");
+  const auto missing_id = ctx.idents().find("not_interned");
+  CHECK(!missing_id);
+  CHECK(ctx.idents().text(missing_id).empty());
+  CHECK(!classify_keyword(ctx.idents(), missing_id, options));
+  CHECK(classify_keyword(ctx.idents(), ctx.idents().find("_Alignas"), options) == Keyword::Alignas);
+
   // A directive name that is also a keyword keeps its reserved ID.
   const auto else_id = ctx.idents().intern("else");
   CHECK(else_id == id_of(ReservedIdent::Else));

@@ -71,20 +71,20 @@ enum class Builtin : u8 {
 struct Macro {
   bool function_like = false;
   // Unset for a non-variadic macro.
-  std::optional<u32> va_args_id;
+  IdentID va_args_id;
   // The parameter array and body are copied into the long arena. The body has no end-of-file token.
-  std::span<const u32> params;
+  std::span<const IdentID> params;
   std::span<const Token> body;
   Builtin builtin = Builtin::None;
   // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
   // unexpanded.
   bool locked = false;
 
-  bool is_variadic() const noexcept { return va_args_id.has_value(); }
+  bool is_variadic() const noexcept { return static_cast<bool>(va_args_id); }
 };
 
 struct MacroArg {
-  u32 ident_id;
+  IdentID ident_id;
   std::span<Token> tokens;
   // Unset until first use.
   std::optional<std::span<Token>> expanded;
@@ -111,11 +111,11 @@ public:
   void remove(std::string_view name);
 
 private:
-  void set(u32 id, const Macro &macro);
+  void set(IdentID id, const Macro &macro);
 
   bts::ObjectArena &_arena;
   IdentTable &_idents;
-  std::unordered_map<u32, Macro *> _macros;
+  std::unordered_map<IdentID, Macro *, pepp::handle_hash<IdentID>> _macros;
 };
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.

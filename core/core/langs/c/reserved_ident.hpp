@@ -20,13 +20,14 @@
 #include <cstddef>
 #include <string_view>
 #include "core/integers.h"
+#include "core/langs/c/ident_table.hpp"
 
 namespace pepp::tc::c {
 
 // Identifiers significant to the preprocessor. Inserted before keywords so that they have stable IDs, because the set
 // of keywords change across C standards.
 enum class ReservedIdent : u32 {
-  Defined,
+  Defined = 1,
   VaArgs,
   VaOpt,
   PragmaOperator,
@@ -55,8 +56,8 @@ struct ReservedEntry {
   std::string_view text;
 };
 
-// Ordered by ReservedIdent, so that an entry's position is its ID.
-inline constexpr std::array<ReservedEntry, static_cast<std::size_t>(ReservedIdent::Count)> reserved_entries = {{
+// Ordered by ReservedIdent. Position 0 stores ID 1.
+inline constexpr std::array<ReservedEntry, static_cast<std::size_t>(ReservedIdent::Count) - 1> reserved_entries = {{
     {ReservedIdent::Defined, "defined"},
     {ReservedIdent::VaArgs, "__VA_ARGS__"},
     {ReservedIdent::VaOpt, "__VA_OPT__"},
@@ -80,11 +81,11 @@ inline constexpr std::array<ReservedEntry, static_cast<std::size_t>(ReservedIden
     {ReservedIdent::Once, "once"},
 }};
 
-constexpr u32 id_of(ReservedIdent ident) noexcept { return static_cast<u32>(ident); }
+constexpr IdentID id_of(ReservedIdent ident) noexcept { return IdentID{static_cast<u32>(ident)}; }
 
 constexpr bool reserved_entries_are_ordered() noexcept {
   for (u32 i = 0; i < reserved_entries.size(); ++i)
-    if (id_of(reserved_entries[i].ident) != i) return false;
+    if (id_of(reserved_entries[i].ident).value != i + 1) return false;
   return true;
 }
 static_assert(reserved_entries_are_ordered(), "reserved_entries must list each ReservedIdent in enum order");

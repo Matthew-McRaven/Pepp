@@ -76,8 +76,10 @@ PPNullaryError conditional_error(ConditionalStack::Error error) {
 
 Directive directive_of(const Token &tok) {
   if (tok.is_category(CCategory::PPNum)) return Directive::LineMarker;
-  if (tok.category != TokenCategory::Ident || tok.ident_id() >= id_of(ReservedIdent::Count)) return Directive::Unknown;
-  switch (static_cast<ReservedIdent>(tok.ident_id())) {
+  if (tok.category != TokenCategory::Ident) return Directive::Unknown;
+  const auto id = tok.ident_id();
+  if (id >= id_of(ReservedIdent::Count)) return Directive::Unknown;
+  switch (static_cast<ReservedIdent>(id.value)) {
   case ReservedIdent::Include: return Directive::Include;
   case ReservedIdent::IncludeNext: return Directive::IncludeNext;
   case ReservedIdent::Define: return Directive::Define;

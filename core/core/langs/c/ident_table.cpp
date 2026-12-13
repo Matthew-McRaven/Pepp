@@ -24,26 +24,29 @@ namespace pepp::tc::c {
 
 IdentTable::IdentTable(bts::ObjectArena &arena) : _arena(arena) { reset(); }
 
-u32 IdentTable::intern(std::string_view text) {
-  if (const auto it = _ids.find(text); it != _ids.end()) return it->second;
+IdentID IdentTable::intern(std::string_view text) {
+  if (const auto id = find(text)) return id;
   // Duplicate text into arena to ensure that we don't cache a temporary.
   const auto copy = _arena.copy_array(std::span<const char>(text.data(), text.size()));
   const std::string_view stored(copy.data(), copy.size());
-  const u32 id = static_cast<u32>(_text.size());
+  const IdentID id{static_cast<u32>(_text.size() + 1)};
   _text.push_back(stored), _ids.emplace(stored, id);
   return id;
 }
 
-std::optional<u32> IdentTable::find(std::string_view text) const {
+IdentID IdentTable::find(std::string_view text) const {
   if (const auto it = _ids.find(text); it != _ids.end()) return it->second;
-  return std::nullopt;
+  return {};
 }
 
-std::string_view IdentTable::text(u32 id) const { return _text[id]; }
+std::string_view IdentTable::text(IdentID id) const {
+  return id && id.value <= _text.size() ? _text[id.value - 1] : std::string_view{};
+}
 
-std::optional<u32> IdentTable::keyword_index(u32 id) const noexcept {
-  if (id >= _keyword_indices.size() || _keyword_indices[id] == no_keyword) return std::nullopt;
-  return _keyword_indices[id];
+const KeywordEntry *IdentTable::keyword(IdentID id) const noexcept {
+  if (!id || id.value > _keyword_indices.size()) return nullptr;
+  const auto index = _keyword_indices[id.value - 1];
+  return index == no_keyword ? nullptr : &keywords[index];
 }
 
 void IdentTable::reset() {
@@ -52,10 +55,9 @@ void IdentTable::reset() {
   _keyword_indices.clear();
   static_assert(std::size(keywords) < no_keyword, "keyword table indices must fit in a u16");
   for (const auto &entry : reserved_entries) intern(entry.text);
-  // Every keyword ID is below the number of reserved identifiers plus keywords.
   _keyword_indices.assign(reserved_entries.size() + std::size(keywords), no_keyword);
   for (std::size_t i = 0; i < std::size(keywords); ++i)
-    _keyword_indices[intern(keywords[i].text)] = static_cast<u16>(i);
+    _keyword_indices[intern(keywords[i].text).value - 1] = static_cast<u16>(i);
 }
 
 } // namespace pepp::tc::c
