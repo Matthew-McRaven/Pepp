@@ -38,6 +38,7 @@
  * SOFTWARE.
  */
 #include "core/langs/c/pp/source_stack.hpp"
+#include <stdexcept>
 #include <utility>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/macro.hpp"
@@ -63,6 +64,12 @@ void SourceStack::enter_include(support::SourceFileID file, std::optional<std::s
   ++_include_depth;
 }
 
+void SourceStack::leave_include() {
+  if (_include_depth == 0 || !std::holds_alternative<FileSource>(_sources.back()))
+    throw std::logic_error("No included file at the top of the source stack");
+  pop();
+}
+
 Token *SourceStack::FileSource::read() {
   if (Token *tok = std::exchange(pushback, nullptr)) return tok;
   return lexer->next_token();
@@ -84,8 +91,15 @@ void SourceStack::push_ordinary(std::span<Token> list, Macro *macro) {
   }
 }
 
-void SourceStack::push_bounded(std::span<Token> list) {
+void SourceStack::begin_bounded(std::span<Token> list) {
   _sources.emplace_back(ListSource{.mode = ListSource::Mode::Bounded, .tokens = list});
+}
+
+void SourceStack::finish_bounded() {
+  const auto *list = _sources.empty() ? nullptr : std::get_if<ListSource>(&_sources.back());
+  if (!list || list->mode != ListSource::Mode::Bounded || !list->eof)
+    throw std::logic_error("No bounded EOF at the top of the source stack");
+  pop();
 }
 
 void SourceStack::push_verbatim(std::span<Token> list) {

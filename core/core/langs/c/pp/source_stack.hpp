@@ -81,15 +81,17 @@ public:
 
   void open(support::SourceFileID file);
   void enter_include(support::SourceFileID file, std::optional<std::size_t> search_index);
+  void leave_include();
   support::SourceFileID main_file() const noexcept { return _main_file; }
   std::string_view base_file() const noexcept { return _base_file; }
   u32 include_depth() const noexcept { return _include_depth; }
   std::optional<std::size_t> search_index() const noexcept { return _search_index; }
 
   void push_ordinary(std::span<Token> list, Macro *macro = nullptr);
-  void push_bounded(std::span<Token> list);
   void push_verbatim(std::span<Token> list);
-  void pop();
+  void begin_bounded(std::span<Token> list);
+  // Finish the current bounded list after reading its EOF.
+  void finish_bounded();
 
   // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
   Pulled pull();
@@ -134,6 +136,7 @@ private:
   };
 
   void push_file(support::SourceFileID file);
+  void pop();
   FileSource &top_file();
 
   CompileContext &_ctx;

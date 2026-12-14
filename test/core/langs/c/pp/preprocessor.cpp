@@ -414,8 +414,8 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
           std::vector<std::string>{"yes", "defined"});
   }
 
-  SECTION("conditional lookahead stops before the next source line") {
-    CHECK(pp_tokens("#define F(x) 0\n#define NAME F\n#if 1 || NAME\n(kept)\n#endif\n") ==
+  SECTION("nested prescan and conditional lookahead stop at their own EOFs") {
+    CHECK(pp_tokens("#define F(x) 0\n#define NAME F\n#define ID(x) x\n#if 1 || ID(NAME)\n(kept)\n#endif\n") ==
           std::vector<std::string>{"(", "kept", ")"});
   }
 }

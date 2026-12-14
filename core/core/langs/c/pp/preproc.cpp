@@ -83,7 +83,7 @@ Token *Preprocessor::next_token() {
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
       if (_sources.include_depth() > 0 && pulled.origin == SourceStack::TokenOrigin::File) {
-        _sources.pop();
+        _sources.leave_include();
         continue;
       }
       if (_conditionals.depth() != 0 && !_reported_unterminated) {

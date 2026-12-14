@@ -53,7 +53,7 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
 }
 
 std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, ExpansionMode mode) {
-  _sources.push_bounded(tokens);
+  _sources.begin_bounded(tokens);
   std::vector<Token> out;
   for (;;) {
     Token *tok = _sources.pull().tok;
@@ -62,7 +62,7 @@ std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, Expansi
     else if (try_expand(tok)) continue;
     out.push_back(*tok);
   }
-  _sources.pop();
+  _sources.finish_bounded();
   return out;
 }
 
@@ -121,7 +121,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
       if (pulled.origin == SourceStack::TokenOrigin::File && _sources.include_depth() > call_depth) {
-        _sources.pop();
+        _sources.leave_include();
         continue;
       }
       report_error(_ctx, {*call, PPUnaryError::UnterminatedInvocation, call->text});
