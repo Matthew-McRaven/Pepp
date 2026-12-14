@@ -27,8 +27,8 @@ def run_fuzzer(binary, test, duration, repro_dir):
 
 
 def replay(binary, test, reproducer):
-    """Runs one saved input through the test, so the sanitizer report appears again."""
-    env = {**os.environ, "FUZZTEST_REPLAY": str(reproducer)}
+    """Runs one saved input through the test, so the sanitizer report and the source text appear again."""
+    env = {**os.environ, "FUZZTEST_REPLAY": str(reproducer), "FUZZ_PRINT_INPUT": "1"}
     subprocess.run([binary, f"--gtest_filter={test}"], env=env)
 
 

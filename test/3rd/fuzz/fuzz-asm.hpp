@@ -15,13 +15,26 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <fuzztest/fuzztest.h>
 #include <gtest/gtest.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <optional>
 #include <cstddef>
 #include <string>
 #include "core/compile/source/seekable.hpp"
 #include <vector>
 
 namespace fuzz_asm {
+// Prints the text under test to stderr when FUZZ_PRINT_INPUT is set, so a replayed failure shows its source.
+inline void print_input(const std::string &text) {
+  if (!std::getenv("FUZZ_PRINT_INPUT")) return;
+  std::fputs("=== Input ===\n", stderr);
+  std::fwrite(text.data(), 1, text.size(), stderr);
+  std::fputs("\n=== End input ===\n", stderr);
+}
+
 // Concatenates fragments with no separator, so neighbors can merge into multi-character tokens.
 inline std::string join(const std::vector<std::string> &fragments) {
   std::string text;
@@ -31,6 +44,7 @@ inline std::string join(const std::vector<std::string> &fragments) {
 
 // Must reach Eof within two tokens per input byte, plus four for the boundary tokens.
 template <typename Lexer> void lexes_to_eof(const std::string &text) {
+  print_input(text);
   Lexer lexer(pepp::tc::support::SeekableData{text});
   const auto max_tokens = 2 * text.size() + 4;
   for (std::size_t count = 0; count < max_tokens; count++) {
@@ -40,6 +54,51 @@ template <typename Lexer> void lexes_to_eof(const std::string &text) {
     lexer.release_tokens();
   }
   FAIL() << "No Eof after " << max_tokens << " tokens";
+}
+
+// A line of assembly, given as random numbers that the fuzzer can shrink.
+struct Line {
+  std::optional<uint8_t> label;
+  uint32_t kind;
+  uint32_t which;
+  std::vector<uint32_t> choices;
+};
+
+inline auto line_domain() {
+  return fuzztest::StructOf<Line>(fuzztest::OptionalOf(fuzztest::Arbitrary<uint8_t>()),
+                                  fuzztest::Arbitrary<uint32_t>(), fuzztest::Arbitrary<uint32_t>(),
+                                  fuzztest::VectorOf(fuzztest::Arbitrary<uint32_t>()).WithMaxSize(8));
+}
+
+inline auto program_domain() { return fuzztest::VectorOf(line_domain()).WithMaxSize(64); }
+
+// A cursor over random numbers that wraps to the start when exhausted.
+class Choices {
+public:
+  explicit Choices(const std::vector<uint32_t> &values) : _values(values) {}
+  uint32_t next() { return _values.empty() ? 0 : _values[_next++ % _values.size()]; }
+  // Picks one entry of a non-empty list.
+  template <typename T> const T &pick(const std::vector<T> &list) { return list[next() % list.size()]; }
+
+private:
+  const std::vector<uint32_t> &_values;
+  std::size_t _next = 0;
+};
+
+inline const std::vector<std::string> &symbols() {
+  static const std::vector<std::string> names = {"a", "b", "loop", "L1", ".L2", "_start", "main", "x1y", "sp", "add"};
+  return names;
+}
+
+inline const std::vector<std::string> &strings() {
+  static const std::vector<std::string> names = {
+      "\"\"", "\"hi\"", "\"a\\n\\0\"", "\"\\x4\"", "\"unterminated", "\"\\\""};
+  return names;
+}
+
+inline std::string separator(Choices &c) {
+  static const std::vector<std::string> spaces = {"", " ", "  ", "\t"};
+  return c.pick(spaces);
 }
 
 // Returns fragments that both assemblers lex, plus bytes that stress identifiers, literals, and line handling.

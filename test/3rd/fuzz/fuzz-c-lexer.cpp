@@ -23,6 +23,7 @@
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/lexer.hpp"
+#include "fuzz-asm.hpp"
 
 namespace {
 using namespace pepp::tc::c;
@@ -33,6 +34,7 @@ const int report_registered = std::atexit([] { std::fprintf(stderr, "CLexer inpu
 
 // The lexer must consume every byte, never emit more than one token per byte, and end in Eof.
 void LexText(const std::string &text) {
+  fuzz_asm::print_input(text);
   inputs_run++;
   CompileContext ctx(rv32());
   Lexer lexer(ctx);

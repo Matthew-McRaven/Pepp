@@ -54,6 +54,7 @@ endforeach()
 #   fuzz-test.py output/fuzz_pep_lexer PepLexer.LexesFragments --for 30m
 #   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesAnyText --for 30m
 #   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesFragments --for 30m
+#   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesStructuredPrograms --for 30m
 #   fuzz-test.py output/fuzz_rv_lexer RiscvLexer.LexesAnyText --for 30m
 #   fuzz-test.py output/fuzz_rv_lexer RiscvLexer.LexesFragments --for 30m
 #   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesAnyText --for 30m

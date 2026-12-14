@@ -15,57 +15,25 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <fuzztest/fuzztest.h>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
-#include <tuple>
 #include <vector>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "fuzz-asm.hpp"
 
 // Generates RISC-V lines that follow each mnemonic's operand pattern, so the parser gets past its first-token checks.
 namespace fuzz_rv {
-// A line of assembly, given as random numbers that the fuzzer can shrink.
-struct Line {
-  std::optional<uint8_t> label;
-  uint32_t kind;
-  uint32_t which;
-  std::vector<uint32_t> choices;
-};
-
-inline auto line_domain() {
-  return fuzztest::StructOf<Line>(fuzztest::OptionalOf(fuzztest::Arbitrary<uint8_t>()),
-                                  fuzztest::Arbitrary<uint32_t>(), fuzztest::Arbitrary<uint32_t>(),
-                                  fuzztest::VectorOf(fuzztest::Arbitrary<uint32_t>()).WithMaxSize(8));
-}
-
-inline auto program_domain() { return fuzztest::VectorOf(line_domain()).WithMaxSize(64); }
-
 namespace detail {
-// A cursor over random numbers that wraps to the start when exhausted.
-class Choices {
-public:
-  explicit Choices(const std::vector<uint32_t> &values) : _values(values) {}
-  uint32_t next() { return _values.empty() ? 0 : _values[_next++ % _values.size()]; }
-  // Picks one entry of a non-empty list.
-  template <typename T> const T &pick(const std::vector<T> &list) { return list[next() % list.size()]; }
-
-private:
-  const std::vector<uint32_t> &_values;
-  std::size_t _next = 0;
-};
+using fuzz_asm::Choices;
+using fuzz_asm::separator;
+using fuzz_asm::strings;
+using fuzz_asm::symbols;
 
 inline const std::vector<std::string> &registers() {
   static const std::vector<std::string> names = {
       "x0",  "x1",  "x2",  "x3",  "x5",  "x8",  "x10", "x15", "x17", "x31", "x32", "zero", "ra", "sp", "gp", "tp",
       "t0",  "t6",  "s0",  "fp",  "s11", "a0",  "a7",  "A0",  "SP",  "r0",  "x",   "x-1"};
-  return names;
-}
-
-inline const std::vector<std::string> &symbols() {
-  static const std::vector<std::string> names = {"a", "b", "loop", "L1", ".L2", "_start", "main", "x1y", "sp", "add"};
   return names;
 }
 
@@ -91,12 +59,6 @@ inline const std::vector<std::string> &directives() {
   return names;
 }
 
-inline const std::vector<std::string> &strings() {
-  static const std::vector<std::string> names = {
-      "\"\"", "\"hi\"", "\"a\\n\\0\"", "\"\\x4\"", "\"unterminated", "\"\\\""};
-  return names;
-}
-
 // Returns a number, a symbol, or an expression over them, as an immediate operand.
 inline std::string immediate(Choices &c) {
   switch (c.next() % 5) {
@@ -105,11 +67,6 @@ inline std::string immediate(Choices &c) {
   case 2: return "(" + c.pick(numbers()) + ")";
   default: return c.pick(numbers());
   }
-}
-
-inline std::string separator(Choices &c) {
-  static const std::vector<std::string> spaces = {"", " ", "  ", "\t"};
-  return c.pick(spaces);
 }
 
 // Writes the operands listed by the descriptor, replacing an operand with a stray fragment one time in 32.
@@ -154,7 +111,7 @@ inline const std::vector<const riscv::Mnemonic *> &mnemonics() {
 }
 
 // Returns the text of one line, without a trailing newline.
-inline std::string render(const Line &line) {
+inline std::string render(const fuzz_asm::Line &line) {
   detail::Choices choices(line.choices);
   std::string text;
   if (line.label) text += "l" + std::to_string(*line.label % 8) + ":";
@@ -173,7 +130,7 @@ inline std::string render(const Line &line) {
   return text;
 }
 
-inline std::string render(const std::vector<Line> &program) {
+inline std::string render(const std::vector<fuzz_asm::Line> &program) {
   std::string text;
   for (const auto &line : program) text += render(line) + "\n";
   return text;
