@@ -2,6 +2,7 @@
 """Fuzzes one test, then replays and minimizes any inputs that crash it.
 
 Example: fuzz-test.py output/fuzz_c_lexer CLexer.LexFragments --for 30m
+With --replay FILE, only replays a saved input, printing its source text and the sanitizer report.
 """
 import argparse
 import os
@@ -48,8 +49,13 @@ def main():
     parser.add_argument("binary", help="fuzz executable")
     parser.add_argument("test", help="Suite.Test name")
     parser.add_argument("--for", dest="duration", default="10m", help="fuzzing time (default: 10m)")
+    parser.add_argument("--replay", type=Path, help="replay this reproducer instead of fuzzing")
     parser.add_argument("--out", default="repro", type=Path, help="directory for reproducers (default: repro)")
     args = parser.parse_args()
+
+    if args.replay:
+        replay(args.binary, args.test, args.replay)
+        return 0
 
     args.out.mkdir(parents=True, exist_ok=True)
     before = set(args.out.iterdir())

@@ -61,3 +61,11 @@ endforeach()
 #   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesFragments --for 30m
 #   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesStructuredPrograms --for 30m
 # Each run saves crashing inputs under repro/ and replays and minimizes them.
+#
+# To get the source text of a failure, replay its (minimized) reproducer. The
+# fuzzer prints the reproducer path, e.g.:
+#   Reproducer file was dumped at: repro/min/76101ec5cdfe8671/be02d04231567a0a
+# Replaying prints the program between "=== Input ===" and "=== End input ===",
+# followed by the sanitizer report:
+#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesStructuredPrograms \
+#     --replay repro/min/76101ec5cdfe8671/be02d04231567a0a
