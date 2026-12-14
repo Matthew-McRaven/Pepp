@@ -198,20 +198,11 @@ private:
   Token *expand_builtin(Builtin builtin, Token *tok);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
 
-  struct HeaderName {
-    std::string path;
-    bool is_angled = false;
-  };
-  // Read a quoted or angled header name, or return nothing if the next tokens are not one.
-  std::optional<HeaderName> read_header_name(SpanCursor &cursor);
-  // Expand the tokens, then read a header name from the expansion.
-  std::optional<HeaderName> read_expanded_header(std::span<const Token> tokens);
-  // Read a header name that is written directly or produced by macro expansion, and consume the rest of the line.
-  std::optional<HeaderName> read_include_header(SpanCursor &cursor);
   struct ResolvedHeader {
     std::string path;
     // Index into include_dirs of the header's directory, or empty if the header is absolute or beside its includer.
     std::optional<std::size_t> search_index;
+    std::shared_ptr<const std::string> contents;
   };
   // Search the includer's directory (quoted only), then include_dirs. #include_next starts after the current file's.
   std::optional<ResolvedHeader> resolve_header(std::string_view header, bool is_angled, support::SourceFileID includer,

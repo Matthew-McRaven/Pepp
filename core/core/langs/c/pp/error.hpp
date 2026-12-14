@@ -53,7 +53,6 @@ enum class PPNullaryError : u8 {
 enum class PPUnaryError : u8 {
   InvalidDirective,
   HeaderNotFound,
-  CannotOpenInclude,
   CannotOpenSource,
   SourceAlreadyRead,
   DuplicateParameter,

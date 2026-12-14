@@ -39,8 +39,6 @@
  */
 
 #include "core/langs/c/pp/preprocessor.hpp"
-#include <algorithm>
-#include "core/langs/c/pp/error.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
@@ -72,29 +70,6 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   case Builtin::None: break;
   }
   PEPP_UNREACHABLE();
-}
-
-Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_next) {
-  SpanCursor cursor(call, name->location);
-  cursor.advance();
-  if (!match(cursor, Punct::LParen)) {
-    report_error(_ctx, {*name, PPUnaryError::ExpectedLParenAfter, name->text});
-    return make_synthetic_int(_ctx.short_arena(), *name, 0);
-  }
-  const SpanCursor operand = cursor;
-  auto header = read_header_name(cursor);
-  if (!header) {
-    // Expand a computed operand up to its closing parenthesis.
-    cursor = operand;
-    const auto prefix = scan_balanced_prefix(cursor.rest(), CommaHandling::Keep);
-    header = read_expanded_header(prefix.tokens);
-    cursor.skip(prefix.tokens.size());
-  }
-  if (!match(cursor, Punct::RParen))
-    report_error(_ctx, {*name, PPUnaryError::ExpectedRParenAfterOperand, name->text});
-  const auto site_file = _ctx.locations().root_location(*name).file;
-  const bool found = header && resolve_header(header->path, header->is_angled, site_file, is_next);
-  return make_synthetic_int(_ctx.short_arena(), *name, found ? 1 : 0);
 }
 
 std::vector<Token> Preprocessor::collect_operand(Token *tok) {

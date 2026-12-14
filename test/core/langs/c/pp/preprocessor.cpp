@@ -385,20 +385,21 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     ctx.vfs().add_file("/sys/once.h", "#pragma once\nint x;\n");
     ctx.vfs().add_file("/proj/local.h", "#define FROM_LOCAL 7\n");
     ctx.vfs().add_file("/proj/main.c",
-                       "#include <once.h>\n"
-                       "#include <once.h>\n"
                        "#define HDR \"local.h\"\n"
                        "#define PICK(a, b) a\n"
-                       "#include HDR\n"
-                       "#if __has_include(<once.h>) && __has_include(PICK(HDR, (1, 2)))"
+                       "#define END >\n"
+                       "#if __has_include(<once.h END) && __has_include(PICK(HDR, (1, 2)))"
                        " && !__has_include(<missing.h>)\n"
-                       "FROM_LOCAL\n"
+                       "#include <once.h>\n"
+                       "#include <once.h>\n"
+                       "#include HDR\n"
+                       "FROM_LOCAL __INCLUDE_LEVEL__\n"
                        "#endif\n");
 
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/proj/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "7"});
+    CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "7", "0"});
   }
 
   SECTION("a computed __has_include operand needs a closing parenthesis") {
@@ -516,7 +517,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CompileContext ctx(rv32());
     ctx.vfs().add_file("/x\\q.h", "found\n");
     ctx.vfs().add_file("/d\\x.h", "too\n");
-    ctx.vfs().add_file("/main.c", "#include \"x\\q.h\"\n#include \"d\\x.h\"\n");
+    ctx.vfs().add_file("/main.c", "#include \"x\\q.h\"\n#if __has_include(\"d\\x.h\")\n#include \"d\\x.h\"\n#endif\n");
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());

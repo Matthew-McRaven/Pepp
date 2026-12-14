@@ -179,20 +179,6 @@ void Preprocessor::run_directive_line(Token *hash_tok, std::span<Token> line) {
   report_error(_ctx, {*hash_tok, PPUnaryError::InvalidDirective, name.text});
 }
 
-void Preprocessor::run_include(Token *hash_tok, SpanCursor &cursor, bool is_next) {
-  const auto header = read_include_header(cursor);
-  if (!header) {
-    report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedIncludeFilename});
-    return;
-  }
-  auto resolved = resolve_header(header->path, header->is_angled, hash_tok->location.file, is_next);
-  if (!resolved) {
-    report_error(_ctx, {*hash_tok, PPUnaryError::HeaderNotFound, header->path});
-    return;
-  }
-  enter_include(hash_tok, *resolved);
-}
-
 void Preprocessor::run_undef(Token *hash_tok, SpanCursor &cursor) {
   if (const Token *name = match(cursor, TokenCategory::Ident)) _macros.remove(*name);
   else report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedMacroNameAfterUndef});
