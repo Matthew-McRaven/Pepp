@@ -42,7 +42,7 @@
 #include <algorithm>
 #include <iterator>
 #include <limits>
-#include "core/langs/c/context.hpp"
+#include "core/langs/c/options.hpp"
 
 namespace pepp::tc::c {
 namespace {

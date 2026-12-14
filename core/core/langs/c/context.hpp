@@ -26,33 +26,11 @@
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/lex/keywords.hpp"
+#include "core/langs/c/options.hpp"
 #include "core/langs/c/source_manager.hpp"
 #include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {
-
-enum class CStd : u8 {
-  C89,
-  C99,
-  C11,
-  C17,
-  C23,
-};
-
-// A directory searched for #include files.
-struct IncludeDir {
-  std::string path;
-  // Searched only for #include "...", not #include <...>.
-  bool quote_only = false;
-};
-
-struct CompileOptions {
-  CStd std = CStd::C23;
-  bool warnings_as_errors = false;
-  bool gnu_keywords = true;
-  // Searched in order, so an index into this list identifies a directory.
-  std::vector<IncludeDir> include_dirs;
-};
 
 // The state and resources of one compilation run.
 class CompileContext {

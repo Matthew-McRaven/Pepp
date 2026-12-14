@@ -39,9 +39,9 @@
  */
 
 #include "core/langs/c/lex/pp_number.hpp"
-#include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/identifier.hpp"
+#include "core/langs/c/options.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {

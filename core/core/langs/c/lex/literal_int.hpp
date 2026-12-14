@@ -43,8 +43,9 @@
 #include <string_view>
 #include <variant>
 #include "core/integers.h"
-#include "core/langs/c/context.hpp"
+#include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
+#include "core/langs/c/options.hpp"
 
 namespace pepp::tc::c {
 

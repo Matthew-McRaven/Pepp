@@ -19,8 +19,8 @@
 #include <catch/catch.hpp>
 #include <random>
 #include <string_view>
-#include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/pp_number.hpp"
+#include "core/langs/c/options.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
