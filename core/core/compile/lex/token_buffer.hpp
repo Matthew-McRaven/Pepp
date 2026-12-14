@@ -94,12 +94,14 @@ private:
     std::size_t position;
     Token *removed;
     std::size_t inserted;
+    // A new rewrite at the same log index must have a different ID.
+    std::size_t id;
   };
 
   void release_stale_tokens();
   void rewrite(std::size_t ahead, std::span<Token *const> tokens);
   // Undo the newest rewrites until the given number remain.
-  void undo_rewrites(std::size_t keep);
+  void undo_rewrites(std::size_t keep) noexcept;
 
   Lexer &_lexer;
   // True while the source's tokens await freeing at the next peek(), so that advance() can return a reference.
@@ -112,6 +114,7 @@ private:
   support::Location _end_location;
   // Rewrites made under a savepoint, oldest first. Cleared by release().
   std::vector<Rewrite> _rewrites;
+  std::size_t _last_rewrite_id = 0;
 };
 
 // A rollback boundary. Savepoints close in reverse order of creation.
@@ -122,13 +125,9 @@ class TokenBuffer<Token, Lexer>::Savepoint {
   friend class Checkpoint;
 
 public:
-  explicit Savepoint(TokenBuffer &buffer)
-      : _buffer(&buffer),
-        _depth(buffer._savepoints),
-        _pos(buffer._pos),
-        _loc(buffer._end_location),
-        _rewrite_count(buffer._rewrites.size()) {
+  explicit Savepoint(TokenBuffer &buffer) : _buffer(&buffer), _depth(buffer._savepoints) {
     if (_depth == invalid_savepoint_depth) throw std::logic_error("Cannot open a savepoint after a failed close");
+    commit();
     ++buffer._savepoints;
   }
 
@@ -141,10 +140,15 @@ public:
         _depth(other._depth),
         _pos(other._pos),
         _loc(other._loc),
-        _rewrite_count(other._rewrite_count) {}
+        _rewrite_count(other._rewrite_count),
+        _rewrite_id(other._rewrite_id) {}
   Savepoint &operator=(Savepoint &&) = delete;
 
-  void rollback() noexcept {
+  // Throws if an earlier rollback discarded the rewrite history saved here.
+  void rollback() {
+    const auto &rewrites = _buffer->_rewrites;
+    if (_rewrite_count > rewrites.size() || (_rewrite_count != 0 && rewrites[_rewrite_count - 1].id != _rewrite_id))
+      throw std::logic_error("Cannot roll back a savepoint with discarded rewrites");
     _buffer->undo_rewrites(_rewrite_count);
     _buffer->_pos = _pos;
     _buffer->_end_location = _loc;
@@ -155,6 +159,7 @@ public:
     _pos = _buffer->_pos;
     _loc = _buffer->_end_location;
     _rewrite_count = _buffer->_rewrites.size();
+    _rewrite_id = _rewrite_count == 0 ? 0 : _buffer->_rewrites.back().id;
   }
 
   TokenIndex token_index() const noexcept { return TokenIndex(_pos); }
@@ -177,6 +182,7 @@ private:
   std::size_t _pos;
   support::Location _loc;
   std::size_t _rewrite_count;
+  std::size_t _rewrite_id;
 };
 
 // A savepoint that releases consumed tokens when it closes the outermost scope.
@@ -191,7 +197,7 @@ public:
   Checkpoint(const Checkpoint &) = delete;
   Checkpoint &operator=(const Checkpoint &) = delete;
 
-  void rollback() noexcept { _savepoint.rollback(); }
+  void rollback() { _savepoint.rollback(); }
   void commit() noexcept { _savepoint.commit(); }
   TokenIndex token_index() const noexcept { return _savepoint.token_index(); }
 
@@ -271,14 +277,17 @@ template <BufferToken Token, TokenSource<Token> Lexer>
 void TokenBuffer<Token, Lexer>::rewrite(std::size_t ahead, std::span<Token *const> tokens) {
   if (ahead >= _tokens.size() - _pos) throw std::out_of_range("Only buffered lookahead tokens may be rewritten");
   const std::size_t position = _pos + ahead;
-  // Without a savepoint nothing can roll back, so the log stays empty.
-  if (has_savepoints()) _rewrites.push_back({position, _tokens[position], tokens.size()});
+  if (has_savepoints()) {
+    if (_last_rewrite_id == std::numeric_limits<std::size_t>::max())
+      throw std::overflow_error("Token rewrite IDs exhausted");
+    _rewrites.push_back({position, _tokens[position], tokens.size(), ++_last_rewrite_id});
+  }
   const auto at = _tokens.begin() + static_cast<std::ptrdiff_t>(position);
   _tokens.insert(_tokens.erase(at), tokens.begin(), tokens.end());
 }
 
 template <BufferToken Token, TokenSource<Token> Lexer>
-void TokenBuffer<Token, Lexer>::undo_rewrites(std::size_t keep) {
+void TokenBuffer<Token, Lexer>::undo_rewrites(std::size_t keep) noexcept {
   while (_rewrites.size() > keep) {
     const Rewrite &entry = _rewrites.back();
     const auto first = _tokens.begin() + static_cast<std::ptrdiff_t>(entry.position);
@@ -296,6 +305,7 @@ template <BufferToken Token, TokenSource<Token> Lexer>
 void TokenBuffer<Token, Lexer>::release() {
   if (has_savepoints()) throw std::logic_error("Cannot release tokens with an open savepoint or after a failed close");
   _rewrites.clear();
+  _last_rewrite_id = 0;
   if (_pos == 0) return;
   if (_pos == _tokens.size()) {
     _tokens.clear();

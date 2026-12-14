@@ -68,6 +68,27 @@ TEST_CASE("TokenBuffer rejects invalid operations", "[scope:core][scope:core.com
     CHECK(buffer.advance().value == 20);
   }
 
+  SECTION("rejects rollback after an ancestor discards the saved rewrites") {
+    const auto *original = &buffer.peek();
+    Buffer::Savepoint outer(buffer);
+    TokenHeader *const halves[] = {buffer.make_token(*original), buffer.make_token(*original)};
+    buffer.split(0, halves);
+    CHECK(&buffer.advance() == halves[0]);
+    CHECK(&buffer.advance() == halves[1]);
+    Buffer::Savepoint inner(buffer);
+
+    outer.rollback();
+    REQUIRE_THROWS_AS(inner.rollback(), std::logic_error);
+    CHECK(buffer.matched().empty());
+    CHECK(&buffer.peek() == original);
+
+    TokenHeader *const reversed[] = {halves[1], halves[0]};
+    buffer.split(0, reversed);
+    REQUIRE_THROWS_AS(inner.rollback(), std::logic_error);
+    CHECK(buffer.matched().empty());
+    CHECK(&buffer.peek() == halves[1]);
+  }
+
   SECTION("rejects early checkpoint destruction") {
     Buffer::Checkpoint oldest(buffer);
     auto middle = std::make_unique<Buffer::Checkpoint>(buffer);
@@ -148,6 +169,18 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
       CHECK(buffer.matched().size() == 1);
     }
     CHECK(buffer.buffered_count() == 0);
+  }
+
+  SECTION("rolls back an outer checkpoint while an inner checkpoint is alive when tokens were only read") {
+    TokenBuffer<TokenHeader, StubLexer>::Checkpoint outer(buffer);
+    CHECK(buffer.advance().value == 10);
+    {
+      TokenBuffer<TokenHeader, StubLexer>::Checkpoint inner(buffer);
+      CHECK(buffer.advance().value == 20);
+      outer.rollback();
+    }
+    CHECK(buffer.matched().empty());
+    CHECK(buffer.peek().value == 10);
   }
 
   SECTION("replays a pushed token after a rollback") {
