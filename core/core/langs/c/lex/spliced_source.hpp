@@ -51,12 +51,11 @@ class ObjectArena;
 
 namespace pepp::tc::c {
 
-// Performs CR/CRLF folding and \n-splicing on a source string.
-// Also provides a fast lookup from offsets to physical line numbers.
+// Source text after newline folding and backslash-newline splicing, with its physical location map.
 class SplicedSource {
 public:
   SplicedSource() = default;
-  // A take in a non-spliced string, and build a spliced string into the arena.
+  // The arena owns the prepared text.
   SplicedSource(std::string_view raw, bts::ObjectArena &text_arena);
 
   std::string_view text() const noexcept { return _text; }

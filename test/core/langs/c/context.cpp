@@ -17,6 +17,8 @@
 
 #include "core/langs/c/context.hpp"
 #include <catch/catch.hpp>
+#include <initializer_list>
+#include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/reserved_ident.hpp"
 
 TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
@@ -56,5 +58,37 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     CHECK(ctx.next_counter() == 0);
     CHECK(ctx.layout().byte_order == std::endian::big);
     CHECK(ctx.vfs().exists("/sys/stdbool.h"));
+  }
+}
+
+TEST_CASE("C context pre-interns reserved names and keywords",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+  CompileContext ctx(rv32());
+  const CompileOptions options;
+  const auto defined_id = ctx.idents().find("defined");
+  CHECK(defined_id);
+  CHECK(defined_id == id_of(ReservedIdent::Defined));
+  CHECK(ctx.idents().text(defined_id) == "defined");
+  const auto missing_id = ctx.idents().find("not_interned");
+  CHECK(!missing_id);
+  CHECK(ctx.idents().text(missing_id).empty());
+  CHECK(!ctx.keywords().classify(missing_id, options));
+  CHECK(ctx.keywords().classify(ctx.idents().find("_Alignas"), options) == Keyword::Alignas);
+
+  // A directive name that is also a keyword keeps its reserved ID.
+  const auto else_id = ctx.idents().intern("else");
+  CHECK(else_id == id_of(ReservedIdent::Else));
+  CHECK(ctx.keywords().classify(else_id, options) == Keyword::Else);
+  CHECK(ctx.keywords().classify(ctx.idents().intern("int"), options) == Keyword::Int);
+  CHECK(!ctx.keywords().classify(ctx.idents().intern("include"), options));
+  CHECK(!ctx.keywords().classify(ctx.idents().intern("not_a_keyword"), options));
+  // Compare both keyword lookups in C89 and C23.
+  CompileOptions c89;
+  c89.std = CStd::C89;
+  for (const char *text : {"constexpr", "__asm__", "typeof", "inline", "while"}) {
+    const auto id = ctx.idents().intern(text);
+    for (const auto &opts : {options, c89})
+      CHECK(ctx.keywords().classify(id, opts) == classify_keyword(text, opts));
   }
 }

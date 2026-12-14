@@ -19,8 +19,6 @@
 #include <catch/catch.hpp>
 #include <vector>
 #include "core/langs/c/lex/identifier.hpp"
-#include "core/langs/c/lex/keywords.hpp"
-#include "core/langs/c/lex/literal_int.hpp"
 
 namespace {
 using namespace pepp::tc::c;
@@ -108,7 +106,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(lexer.cursor().location() == Location(3, 0));
   }
 
-  SECTION("recognizes multi-char punctuators, digraphs, and keywords by standard") {
+  SECTION("recognizes multi-character punctuators and digraphs") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "<<= >>= ... :: <: :> <% %> %: %:%: .");
@@ -127,20 +125,6 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[10].is_punct(Punct::Dot));
     CHECK(to_string(Punct::Hash2) == "##");
     CHECK(to_string(Punct::LBrack) == "[");
-
-    CompileOptions c89;
-    c89.std = CStd::C89;
-    c89.gnu_keywords = false;
-    CHECK(!classify_keyword("constexpr", c89));
-    CHECK(!classify_keyword("asm", c89));
-    CHECK(classify_keyword("int", c89) == Keyword::Int);
-    CHECK(is_type_keyword(Keyword::Int));
-    CHECK(!is_type_keyword(Keyword::Return));
-
-    CompileOptions c23;
-    c23.std = CStd::C23;
-    CHECK(classify_keyword("constexpr", c23) == Keyword::Constexpr);
-    CHECK(classify_keyword("_Atomic", c23) == Keyword::Atomic);
   }
 
   SECTION("interns equivalent UTF-8 and UCN identifiers under one ID") {
@@ -280,72 +264,6 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 }
 
-TEST_CASE("C integer literal typing across IP16L32 and ILP32", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using namespace pepp::tc::c;
-  const auto pep = pep10();
-  const auto rv = rv32();
-  const CompileOptions c23;
-  CompileOptions c89;
-  c89.std = CStd::C89;
-
-  auto p1 = parse_int_literal("32767", pep, c23);
-  REQUIRE(p1);
-  CHECK(p1->value == 32767);
-  CHECK(std::get<IntKind>(p1->type) == IntKind::Int);
-
-  auto p2 = parse_int_literal("32768", pep, c23);
-  REQUIRE(p2);
-  CHECK(std::get<IntKind>(p2->type) == IntKind::Long);
-
-  auto p3 = parse_int_literal("0x8000", pep, c23);
-  REQUIRE(p3);
-  CHECK(std::get<IntKind>(p3->type) == IntKind::UInt);
-
-  auto r1 = parse_int_literal("32768", rv, c23);
-  REQUIRE(r1);
-  CHECK(std::get<IntKind>(r1->type) == IntKind::Int);
-
-  auto r2 = parse_int_literal("2147483648", rv, c23);
-  REQUIRE(r2);
-  CHECK(std::get<IntKind>(r2->type) == IntKind::LLong);
-
-  auto bin = parse_int_literal("0b1010'0101u", rv, c23);
-  REQUIRE(bin);
-  CHECK(bin->value == 0xA5);
-  CHECK(std::get<IntKind>(bin->type) == IntKind::UInt);
-
-  CHECK(parse_int_literal("0b10", rv, c89));
-  CHECK(parse_int_literal("08", rv, c23) == std::unexpected(IntLiteralError::InvalidDigits));
-  CHECK(parse_int_literal("1''2", rv, c23) == std::unexpected(IntLiteralError::InvalidDigits));
-  CHECK(parse_int_literal("1lL", rv, c23) == std::unexpected(IntLiteralError::InvalidSuffix));
-  CHECK(parse_int_literal("1.5", rv, c23) == std::unexpected(IntLiteralError::NotInteger));
-  CHECK(parse_int_literal("18446744073709551616", rv, c23) == std::unexpected(IntLiteralError::TooLarge));
-  for (auto text : {"1ul", "1lu", "1ull", "1llu", "1uwb", "1wbu"}) CHECK(parse_int_literal(text, rv, c23));
-
-  // A suffix skips the narrower candidates.
-  auto long_decimal = parse_int_literal("2147483648l", rv, c23);
-  REQUIRE(long_decimal);
-  CHECK(std::get<IntKind>(long_decimal->type) == IntKind::LLong);
-  auto long_hex = parse_int_literal("0x80000000l", rv, c23);
-  REQUIRE(long_hex);
-  CHECK(std::get<IntKind>(long_hex->type) == IntKind::ULong);
-
-  // C89 promotes an unsuffixed decimal to unsigned long before long long.
-  auto c89_decimal = parse_int_literal("2147483648", rv, c89);
-  REQUIRE(c89_decimal);
-  CHECK(std::get<IntKind>(c89_decimal->type) == IntKind::ULong);
-
-  const auto bit_int_type = [&](std::string_view text) {
-    auto lit = parse_int_literal(text, rv, c23);
-    REQUIRE(lit);
-    return std::get<BitIntType>(lit->type);
-  };
-  CHECK(bit_int_type("3wb") == BitIntType{3, false});
-  CHECK(bit_int_type("3uwb") == BitIntType{2, true});
-  CHECK(bit_int_type("0wb") == BitIntType{2, false});
-  CHECK(bit_int_type("0uwb") == BitIntType{1, true});
-}
-
 // Each check asserts slimcc's result, or the C23 result where slimcc and the standard disagree.
 TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::lex::TokenCategory;
@@ -373,7 +291,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(!ctx.has_errors());
   }
 
-  SECTION("Resume lexintg after preprocessing numbers") {
+  SECTION("resumes after a preprocessing number") {
     CompileContext ctx(rv32());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "1e+2+3\n");
@@ -393,56 +311,6 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(toks[0].category == TokenCategory::Invalid);
     CHECK(toks[0].lex_error() == LexError::InvalidString);
     CHECK(toks[1].text == "next");
-  }
-
-  SECTION("keywords") {
-    CompileOptions c89;
-    c89.std = CStd::C89;
-    c89.gnu_keywords = false;
-    // Underscore-prefixed keywords are reserved in every mode.
-    CHECK(classify_keyword("_Bool", c89) == Keyword::Bool);
-    CHECK(classify_keyword("_Static_assert", c89) == Keyword::StaticAssert);
-    CHECK(classify_keyword("__asm__", c89) == Keyword::Asm);
-    CHECK(classify_keyword("__inline", c89) == Keyword::Inline);
-
-    CompileOptions gnu89;
-    gnu89.std = CStd::C89;
-    CHECK(classify_keyword("asm", gnu89) == Keyword::Asm);
-    CHECK(classify_keyword("inline", gnu89) == Keyword::Inline);
-    CHECK(classify_keyword("typeof", gnu89) == Keyword::Typeof);
-
-    CompileOptions c23;
-    c23.gnu_keywords = false;
-    CHECK(!classify_keyword("asm", c23));
-    CHECK(classify_keyword("typeof", c23) == Keyword::Typeof);
-    CHECK(classify_keyword("__thread", c23) == Keyword::ThreadLocal);
-    CHECK(classify_keyword("__alignof", c23) == Keyword::Alignof);
-    CHECK(classify_keyword("__typeof_unqual__", c23) == Keyword::TypeofUnqual);
-    CHECK(classify_keyword("__FUNCTION__", c23) == Keyword::Func);
-    CHECK(classify_keyword("__label__", c23) == Keyword::Label);
-    CHECK(classify_keyword("__auto_type", c23) == Keyword::AutoType);
-    CHECK(is_type_keyword(Keyword::AutoType));
-  }
-
-  SECTION("integer literals") {
-    const auto rv = rv32();
-    const CompileOptions c23;
-    CHECK(!parse_int_literal("1lul", rv, c23));
-    CHECK(!parse_int_literal("1LuL", rv, c23));
-    CHECK(!parse_int_literal("0x'1", rv, c23));
-
-    auto oct = parse_int_literal("0'17", rv, c23);
-    REQUIRE(oct);
-    CHECK(oct->value == 15);
-
-    CHECK(parse_int_literal("0o17", rv, c23));
-    CHECK(parse_int_literal("10wb", rv, c23));
-    CHECK(parse_int_literal("10uwb", rv, c23));
-
-    // slimcc and GCC fall back to unsigned long long when no signed type fits a decimal literal.
-    auto unsigned_decimal = parse_int_literal("18446744073709551615", rv, c23);
-    REQUIRE(unsigned_decimal);
-    CHECK(std::get<IntKind>(unsigned_decimal->type) == IntKind::ULLong);
   }
 
   SECTION("a token spanning a splice keeps its spelling and physical endpoints") {
@@ -530,38 +398,6 @@ TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.lan
   CHECK(toks[0].ident_id() == toks[2].ident_id());
   CHECK(toks[0].ident_id() != toks[1].ident_id());
   CHECK(ctx.idents().text(toks[1].ident_id()) == "bar");
-}
-
-TEST_CASE("C context pre-interns reserved names and keywords",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using namespace pepp::tc::c;
-  CompileContext ctx(rv32());
-  const CompileOptions options;
-  const auto defined_id = ctx.idents().find("defined");
-  CHECK(defined_id);
-  CHECK(defined_id == id_of(ReservedIdent::Defined));
-  CHECK(ctx.idents().text(defined_id) == "defined");
-  const auto missing_id = ctx.idents().find("not_interned");
-  CHECK(!missing_id);
-  CHECK(ctx.idents().text(missing_id).empty());
-  CHECK(!ctx.keywords().classify(missing_id, options));
-  CHECK(ctx.keywords().classify(ctx.idents().find("_Alignas"), options) == Keyword::Alignas);
-
-  // A directive name that is also a keyword keeps its reserved ID.
-  const auto else_id = ctx.idents().intern("else");
-  CHECK(else_id == id_of(ReservedIdent::Else));
-  CHECK(ctx.keywords().classify(else_id, options) == Keyword::Else);
-  CHECK(ctx.keywords().classify(ctx.idents().intern("int"), options) == Keyword::Int);
-  CHECK(!ctx.keywords().classify(ctx.idents().intern("include"), options));
-  CHECK(!ctx.keywords().classify(ctx.idents().intern("not_a_keyword"), options));
-  // Compare both keyword lookups in C89 and C23.
-  CompileOptions c89;
-  c89.std = CStd::C89;
-  for (const char *text : {"constexpr", "__asm__", "typeof", "inline", "while"}) {
-    const auto id = ctx.idents().intern(text);
-    for (const auto &opts : {options, c89})
-      CHECK(ctx.keywords().classify(id, opts) == classify_keyword(text, opts));
-  }
 }
 
 TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

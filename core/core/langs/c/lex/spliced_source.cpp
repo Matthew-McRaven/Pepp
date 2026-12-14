@@ -77,7 +77,10 @@ SplicedSource::SplicedSource(std::string_view raw, bts::ObjectArena &text_arena)
   // Record the start of each physical row in the spliced text.
   while (!raw.empty()) {
     if (const char c = read_source_byte(raw); c == '\\' && take_newline(raw)) _row_starts.push_back(len);
-    else if (out[len++] = c; c == '\n') _row_starts.push_back(len);
+    else {
+      out[len++] = c;
+      if (c == '\n') _row_starts.push_back(len);
+    }
   }
   // Ensure the file ends in a trailing newline, required by C23 5.1.1.2. It also ends line comments and unclosed
   // literals.
@@ -89,7 +92,7 @@ SplicedSource::SplicedSource(std::string_view raw, bts::ObjectArena &text_arena)
 }
 
 std::size_t SplicedSource::row(std::size_t offset) const noexcept {
-  // A splice can place several physical row at one offset.
+  // A splice can place several physical rows at one offset.
   const auto next = std::upper_bound(_row_starts.begin(), _row_starts.end(), offset);
   return static_cast<std::size_t>(next - _row_starts.begin() - 1);
 }
