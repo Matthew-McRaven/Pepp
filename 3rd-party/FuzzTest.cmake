@@ -4,7 +4,7 @@ set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     fuzztest
     GIT_REPOSITORY https://github.com/google/fuzztest.git
-    GIT_TAG main
+    GIT_TAG 2026-06-29
     GIT_SHALLOW TRUE)
 # Build only the FuzzTest targets that we actually needs. The LLVM libFuzzer
 # adaptors in "all" require user-provided LLVMFuzzer* symbols which fail to
