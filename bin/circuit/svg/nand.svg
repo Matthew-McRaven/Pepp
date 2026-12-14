@@ -6,13 +6,13 @@
   <g id="nand">
    <path
 	d="
-	M 21 1
-	a 15 15 0 0 1 0 30
+	M 21 .5
+	a 15.5 15.5 0 0 1 0 31
 	H 5
-	V 1
+	V .5
 	Z"
 	style="fill:white;stroke:#000000;stroke-width:1" />
-	<circle cx="40" cy="15" r="3"
+	<circle cx="40" cy="16" r="3"
 	style="fill:white;stroke:#000000;stroke-width:1" />
   </g>
 </svg>
