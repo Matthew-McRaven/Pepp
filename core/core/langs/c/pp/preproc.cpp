@@ -189,7 +189,7 @@ Token *Preprocessor::next_token() {
     }
     if (pulled.verbatim) return tok;
     if (pulled.from_file && tok->starts_directive()) {
-      run_directive(tok);
+      if (const auto pragma = run_directive(tok)) push_verbatim(*pragma);
       continue;
     }
     if (tok->is_ident(ReservedIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
@@ -275,7 +275,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   line[0].set_flag(lex::TokenFlag::AtBol);
   // The pragma ends its line. A # after it did not start a line, so it must not start a directive.
   if (Token *after = peek(); !after->is_punct(Punct::Hash)) after->set_flag(lex::TokenFlag::AtBol);
-  run_directive_line(&line[0], line.subspan(1));
+  if (const auto pragma = run_directive_line(&line[0], line.subspan(1))) push_verbatim(*pragma);
   return true;
 }
 

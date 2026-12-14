@@ -123,9 +123,10 @@ Directive directive_of(const Token &tok) {
   }
 }
 
-void Preprocessor::run_directive(Token *hash_tok) {
-  run_directive_line(hash_tok, read_line());
+std::optional<std::span<Token>> Preprocessor::run_directive(Token *hash_tok) {
+  const auto pragma = run_directive_line(hash_tok, read_line());
   skip_untaken_groups();
+  return pragma;
 }
 
 void Preprocessor::skip_untaken_groups() {
@@ -143,10 +144,10 @@ void Preprocessor::skip_untaken_groups() {
   }
 }
 
-void Preprocessor::run_directive_line(Token *hash_tok, std::span<Token> line) {
+std::optional<std::span<Token>> Preprocessor::run_directive_line(Token *hash_tok, std::span<Token> line) {
   SpanCursor cursor(line, hash_tok->location);
   // Null directive (# alone on a line).
-  if (cursor.at_end()) return;
+  if (cursor.at_end()) return std::nullopt;
   const Token &name = cursor.peek();
   const Directive kind = directive_of(name);
   // A line marker has its number where a directive has its name.
@@ -154,29 +155,48 @@ void Preprocessor::run_directive_line(Token *hash_tok, std::span<Token> line) {
 
   switch (kind) {
   case Directive::Include:
-  case Directive::IncludeNext: return run_include(hash_tok, cursor, kind == Directive::IncludeNext);
+  case Directive::IncludeNext:
+    run_include(hash_tok, cursor, kind == Directive::IncludeNext);
+    break;
   case Directive::Define:
     if (const auto defined = read_macro_definition(_ctx, _macros, cursor); !defined)
       report_error(_ctx, defined.error());
-    return;
-  case Directive::Undef: return run_undef(hash_tok, cursor);
-  case Directive::If: return run_if(cursor);
+    break;
+  case Directive::Undef:
+    run_undef(hash_tok, cursor);
+    break;
+  case Directive::If:
+    run_if(cursor);
+    break;
   case Directive::Ifdef:
-  case Directive::Ifndef: return run_ifdef(hash_tok, cursor, kind == Directive::Ifndef);
+  case Directive::Ifndef:
+    run_ifdef(hash_tok, cursor, kind == Directive::Ifndef);
+    break;
   case Directive::Elif:
   case Directive::Elifdef:
-  case Directive::Elifndef: return run_elif(hash_tok, cursor, kind);
-  case Directive::Else: return run_else(hash_tok);
-  case Directive::Endif: return run_endif(hash_tok);
+  case Directive::Elifndef:
+    run_elif(hash_tok, cursor, kind);
+    break;
+  case Directive::Else:
+    run_else(hash_tok);
+    break;
+  case Directive::Endif:
+    run_endif(hash_tok);
+    break;
   case Directive::Line:
-  case Directive::LineMarker: return run_line(hash_tok, cursor);
+  case Directive::LineMarker:
+    run_line(hash_tok, cursor);
+    break;
   case Directive::Error:
   case Directive::Warning:
-    return run_diagnostic(hash_tok, cursor, kind == Directive::Error ? Severity::Error : Severity::Warning);
+    run_diagnostic(hash_tok, cursor, kind == Directive::Error ? Severity::Error : Severity::Warning);
+    break;
   case Directive::Pragma: return run_pragma(hash_tok, cursor);
-  case Directive::Unknown: break;
+  case Directive::Unknown:
+    report_error(_ctx, {*hash_tok, PPUnaryError::InvalidDirective, name.text});
+    break;
   }
-  report_error(_ctx, {*hash_tok, PPUnaryError::InvalidDirective, name.text});
+  return std::nullopt;
 }
 
 void Preprocessor::run_undef(Token *hash_tok, SpanCursor &cursor) {
@@ -234,16 +254,16 @@ void Preprocessor::run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity 
   _ctx.report(hash_tok->location, severity, join_tokens(cursor.rest()));
 }
 
-void Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
+std::optional<std::span<Token>> Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
   if (match_ident(cursor, ReservedIdent::Once)) {
     if (hash_tok->location.file)
       _includes.pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
-    return;
+    return std::nullopt;
   }
   // Keep any other pragma for later stages and -E output.
   std::vector<Token> kept{*hash_tok};
   for (const Token &t : cursor.line()) kept.push_back(t);
-  push_verbatim(_ctx.short_arena().copy_array(std::span<const Token>(kept)));
+  return _ctx.short_arena().copy_array(std::span<const Token>(kept));
 }
 
 } // namespace pepp::tc::c

@@ -81,13 +81,13 @@ bool Preprocessor::try_expand(Token *tok) {
   }
 
   std::vector<MacroArg> args;
-  std::vector<ListSource> pragmas;
+  std::vector<std::span<Token>> pragmas;
   if (macro->function_like) {
     if (!peek()->is_punct(Punct::LParen)) return false;
     Token *lparen = pull().tok;
     auto collected = collect_args(tok, lparen);
     if (!collected.run) {
-      restore_pragmas(collected.pragmas);
+      push_pragmas(collected.pragmas);
       return false;
     }
     args = read_args(*macro, tok, *collected.run);
@@ -96,7 +96,7 @@ bool Preprocessor::try_expand(Token *tok) {
   const ExpansionID expansion = _ctx.locations().add_expansion(
       MacroExpansion{.call_site = tok->location, .parent = tok->expansion, .macro_name = tok->ident_id()});
   push_expansion(macro, _subst.run(*macro, macro->body, args, expansion), tok);
-  restore_pragmas(pragmas);
+  push_pragmas(pragmas);
   return true;
 }
 
@@ -112,7 +112,7 @@ void Preprocessor::refeed_unterminated(Token *lparen, const std::vector<Token> &
 // unterminated, and the pragmas read among the arguments.
 Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lparen) {
   std::vector<Token> run;
-  std::vector<ListSource> pragmas;
+  std::vector<std::span<Token>> pragmas;
   int depth = 0;
   // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
   const u32 call_depth = _includes.depth;
@@ -130,10 +130,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
       return {std::nullopt, std::move(pragmas)};
     }
     if (pulled.from_file && tok->starts_directive()) {
-      const auto depth_before = _sources.size();
-      run_directive(tok);
-      // Hold the tokens of a #pragma, so that they are not read as arguments.
-      if (auto pragma = take_pushed_pragma(depth_before)) pragmas.push_back(std::move(*pragma));
+      if (const auto pragma = run_directive(tok)) pragmas.push_back(*pragma);
       continue;
     }
     if (depth == 0 && tok->is_punct(Punct::RParen))
@@ -148,19 +145,9 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
   }
 }
 
-std::optional<Preprocessor::ListSource> Preprocessor::take_pushed_pragma(std::size_t depth_before) {
-  if (_sources.size() <= depth_before) return std::nullopt;
-  const auto *list = std::get_if<ListSource>(&_sources.back());
-  if (!list || !list->verbatim) return std::nullopt;
-  auto pragma = *list;
-  pop_source();
-  return pragma;
-}
-
-void Preprocessor::restore_pragmas(std::vector<ListSource> &pragmas) {
+void Preprocessor::push_pragmas(std::span<const std::span<Token>> pragmas) {
   // The first pragma leaves first, so it goes on top.
-  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it) _sources.emplace_back(std::move(*it));
-  pragmas.clear();
+  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it) push_verbatim(*it);
 }
 
 // Splits the run collected by collect_args at its top-level commas.

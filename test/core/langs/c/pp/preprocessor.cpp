@@ -630,8 +630,8 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
                                    "x", ";"});
     CHECK(pp_tokens("#define P(x) _Pragma(#x) y\nP(a \"b\")\n") ==
           std::vector<std::string>{"#", "pragma", "a", "\"b\"", "y"});
-    CHECK(pp_tokens("_Pragma(\"first\") # define X 1\nX\n") ==
-          std::vector<std::string>{"#", "pragma", "first", "#", "define", "X", "1", "X"});
+    CHECK(pp_tokens("#define first changed\n_Pragma(\"first\") # define X 1\nfirst X\n") ==
+          std::vector<std::string>{"#", "pragma", "first", "#", "define", "X", "1", "changed", "X"});
   }
 
   SECTION("malformed _Pragma operands replay tokens through EOF") {

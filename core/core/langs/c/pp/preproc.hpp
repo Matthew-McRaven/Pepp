@@ -124,7 +124,7 @@ private:
     // The argument tokens, or nothing when the invocation is unterminated.
     std::optional<std::span<const Token>> run;
     // In the order read.
-    std::vector<ListSource> pragmas;
+    std::vector<std::span<Token>> pragmas;
   };
 
   void init_predefined_macros();
@@ -155,10 +155,8 @@ private:
   // Collect the tokens of an invocation's argument list after its parenthesis, or leave the run unset if it is
   // unterminated.
   CollectedArgs collect_args(Token *call, Token *lparen);
-  // Remove and return the #pragma tokens that a directive pushed above the given source count, if any.
-  std::optional<ListSource> take_pushed_pragma(std::size_t depth_before);
   // Push pragma tokens held during argument collection, so that they leave ahead of the expansion.
-  void restore_pragmas(std::vector<ListSource> &pragmas);
+  void push_pragmas(std::span<const std::span<Token>> pragmas);
   // Read the tokens of an unterminated invocation again as plain text.
   void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
   std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<const Token> remaining);
@@ -176,11 +174,10 @@ private:
   // Returns a copy of a built-in macro's name followed by its parenthesized operand.
   std::vector<Token> collect_operand(Token *tok);
 
-  // Run a directive after its #, then skip the untaken groups that follow.
-  void run_directive(Token *hash_tok);
-  // Run a directive from the tokens after its #. The first token is the directive name, and an empty line is a null
-  // directive. Each run_ function after this one consumes the tokens after the directive's name.
-  void run_directive_line(Token *hash_tok, std::span<Token> line);
+  // Run a directive, skip untaken groups, and return any retained pragma tokens in the short arena.
+  std::optional<std::span<Token>> run_directive(Token *hash_tok);
+  // Run a directive from the tokens after its #. Returns pragma tokens for verbatim output, if any.
+  std::optional<std::span<Token>> run_directive_line(Token *hash_tok, std::span<Token> line);
   void run_include(Token *hash_tok, SpanCursor &cursor, bool is_next);
   void run_undef(Token *hash_tok, SpanCursor &cursor);
   void run_if(SpanCursor &cursor);
@@ -189,7 +186,7 @@ private:
   void run_else(Token *hash_tok);
   void run_endif(Token *hash_tok);
   void run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity severity);
-  void run_pragma(Token *hash_tok, SpanCursor &cursor);
+  std::optional<std::span<Token>> run_pragma(Token *hash_tok, SpanCursor &cursor);
   // Apply a #line directive, expanding its operand tokens first.
   void run_line(Token *hash_tok, SpanCursor &cursor);
   // Skip the lines of untaken conditional groups, running the directive that ends each.
