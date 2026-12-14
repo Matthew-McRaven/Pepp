@@ -18,6 +18,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
 
@@ -31,6 +32,11 @@ const DataLayout &CompileContext::layout() const noexcept { return _layout; }
 BuiltinTypes &CompileContext::builtin_types() {
   if (!_builtin_types) _builtin_types = _long_arena.make<BuiltinTypes>(_layout, _long_arena);
   return *_builtin_types;
+}
+
+TypeInfo &CompileContext::types() {
+  if (!_types) _types = _long_arena.make<TypeInfo>(_layout, _long_arena);
+  return *_types;
 }
 
 const CompileOptions &CompileContext::options() const noexcept { return _options; }
@@ -68,6 +74,7 @@ void CompileContext::reset_short() { _short_arena.reset(); }
 
 void CompileContext::reset() {
   _builtin_types = nullptr;
+  _types = nullptr;
   _long_arena.reset();
   _short_arena.reset();
   _sources = support::SourceFileTable{};

@@ -1,0 +1,64 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <catch/catch.hpp>
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/type_info.hpp"
+
+TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto *int_type = ctx.builtin_types().get(IntKind::Int);
+    auto &types = ctx.types();
+
+    const auto const_int = qualify(int_type, {.is_const = true});
+    REQUIRE(const_int);
+    const auto *pointer_to_const = types.pointer_to(*const_int);
+    const auto *pointer_to_int = types.pointer_to({int_type, {}});
+    const auto const_pointer = qualify(pointer_to_int, {.is_const = true});
+    REQUIRE(const_pointer);
+
+    CHECK(pointer_to_const != pointer_to_int);
+    CHECK(pointer_to_const->pointee == *const_int);
+    CHECK_FALSE(pointer_to_int->pointee.qualifiers.is_const);
+    CHECK(const_pointer->qualifiers.is_const);
+    CHECK(const_pointer->type == TypeRef{pointer_to_int});
+    CHECK(types.pointer_to(*const_int) == pointer_to_const);
+    CHECK(pointer_to_const->spec == (layout.arch == pepp::Architecture::PEP10 ? TypeSpec{2, 2} : TypeSpec{4, 4}));
+
+    const auto restricted_pointer = qualify(pointer_to_int, {.is_volatile = true, .is_restrict = true});
+    REQUIRE(restricted_pointer);
+    CHECK(restricted_pointer->qualifiers.is_volatile);
+    CHECK(restricted_pointer->qualifiers.is_restrict);
+    CHECK(qualify(int_type, {.is_restrict = true}) == std::unexpected(TypeQualifierError::RestrictRequiresPointer));
+
+    const auto *outer_pointer = types.pointer_to(*const_pointer);
+    CHECK(outer_pointer->pointee == *const_pointer);
+    ctx.reset_short();
+    CHECK(ctx.types().pointer_to(*const_pointer) == outer_pointer);
+
+    ctx.reset();
+    const auto *void_type = ctx.builtin_types().get(BuiltinKind::Void);
+    const auto *pointer_to_void = ctx.types().pointer_to({void_type, {}});
+    CHECK(qualify(pointer_to_void, {.is_restrict = true}));
+    CHECK(pointer_to_void->spec == layout.ptr_t);
+  }
+}

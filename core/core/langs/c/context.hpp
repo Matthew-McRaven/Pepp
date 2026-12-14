@@ -33,6 +33,7 @@
 namespace pepp::tc::c {
 
 class BuiltinTypes;
+class TypeInfo;
 
 // The state and resources of one compilation run.
 class CompileContext {
@@ -46,6 +47,7 @@ public:
   const DataLayout &layout() const noexcept;
   // Return the run's canonical types, valid until reset().
   BuiltinTypes &builtin_types();
+  TypeInfo &types();
   const CompileOptions &options() const noexcept;
   CompileOptions &options() noexcept;
   // Memory that lives until reset(), such as macro definitions and source text.
@@ -89,6 +91,7 @@ private:
   bts::ObjectArena _long_arena;
   // Allocated in _long_arena on first reference.
   BuiltinTypes *_builtin_types = nullptr;
+  TypeInfo *_types = nullptr;
   bts::ObjectArena _short_arena;
   support::SourceFileTable _sources;
   VirtualFS _vfs;
