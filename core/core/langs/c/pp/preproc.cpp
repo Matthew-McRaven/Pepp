@@ -82,16 +82,20 @@ void Preprocessor::push_file(support::SourceFileID file, std::optional<std::size
   _sources.emplace_back(FileSource{.lexer = std::move(lexer), .saved_search_index = saved_search_index});
 }
 
-void Preprocessor::push_list(std::span<Token> list, Macro *macro, bool barrier) {
-  _sources.emplace_back(ListSource{.tokens = list, .macro = macro, .barrier = barrier});
+void Preprocessor::push_ordinary(std::span<Token> list, Macro *macro) {
+  _sources.emplace_back(ListSource{.mode = ListSource::Mode::Ordinary, .tokens = list, .macro = macro});
   if (macro) {
     macro->locked = true;
     ++_lock_count;
   }
 }
 
+void Preprocessor::push_bounded(std::span<Token> list) {
+  _sources.emplace_back(ListSource{.mode = ListSource::Mode::Bounded, .tokens = list});
+}
+
 void Preprocessor::push_verbatim(std::span<Token> list) {
-  _sources.emplace_back(ListSource{.tokens = list, .verbatim = true});
+  _sources.emplace_back(ListSource{.mode = ListSource::Mode::Verbatim, .tokens = list});
 }
 
 void Preprocessor::pop_source() {
@@ -120,10 +124,7 @@ void Preprocessor::open(support::SourceFileID file_id) {
 
 Preprocessor::Pulled Preprocessor::pull() {
   for (;;) {
-    if (auto *file = std::get_if<FileSource>(&_sources.back())) {
-      Token *tok = file->read();
-      return {.tok = tok, .from_file = true};
-    }
+    if (auto *file = std::get_if<FileSource>(&_sources.back())) return {file->read(), TokenOrigin::File};
     auto &list = std::get<ListSource>(_sources.back());
     if (Token *tok = list.read()) {
       // Tag an identifier of a locked macro, so that it stays unexpanded.
@@ -131,11 +132,11 @@ Preprocessor::Pulled Preprocessor::pull() {
         const Macro *macro = _macros.find(*tok);
         if (macro && macro->locked) tok->set_dont_expand();
       }
-      return {.tok = tok, .from_file = false, .verbatim = list.verbatim};
+      return {tok, list.mode == ListSource::Mode::Verbatim ? TokenOrigin::Verbatim : TokenOrigin::List};
     }
-    if (list.barrier) {
+    if (list.mode == ListSource::Mode::Bounded) {
       if (!list.eof) list.eof = _ctx.short_arena().make<Token>(eof_token());
-      return {.tok = list.eof, .from_file = false};
+      return {list.eof, TokenOrigin::BoundedEof};
     }
     pop_source();
   }
@@ -148,14 +149,13 @@ Token *Preprocessor::peek() {
 }
 
 void Preprocessor::unpull(const Pulled &pulled) {
-  if (pulled.from_file) top_file().pushback = pulled.tok;
-  // A barrier supplies its Eof again by itself.
-  else if (!pulled.tok->is_eof()) --std::get<ListSource>(_sources.back()).index;
+  if (pulled.origin == TokenOrigin::File) top_file().pushback = pulled.tok;
+  else if (pulled.origin != TokenOrigin::BoundedEof) --std::get<ListSource>(_sources.back()).index;
 }
 
 void Preprocessor::refeed(const std::vector<Token> &tokens) {
   if (tokens.empty()) return;
-  push_list(_ctx.short_arena().copy_array(std::span<const Token>(tokens)));
+  push_ordinary(_ctx.short_arena().copy_array(std::span<const Token>(tokens)));
 }
 
 std::span<Token> Preprocessor::read_line() {
@@ -177,7 +177,7 @@ Token *Preprocessor::next_token() {
     const Pulled pulled = pull();
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
-      if (_includes.depth > 0 && pulled.from_file) {
+      if (_includes.depth > 0 && pulled.origin == TokenOrigin::File) {
         pop_source();
         continue;
       }
@@ -187,8 +187,8 @@ Token *Preprocessor::next_token() {
       }
       return tok;
     }
-    if (pulled.verbatim) return tok;
-    if (pulled.from_file && tok->starts_directive()) {
+    if (pulled.origin == TokenOrigin::Verbatim) return tok;
+    if (pulled.origin == TokenOrigin::File && tok->starts_directive()) {
       if (const auto pragma = run_directive(tok)) push_verbatim(*pragma);
       continue;
     }

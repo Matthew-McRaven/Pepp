@@ -99,25 +99,37 @@ private:
     Token *read();
   };
   struct ListSource {
+    enum class Mode {
+      // Rescan the tokens, then resume the source below.
+      Ordinary,
+      // Rescan the tokens, then yield EOF until the caller pops the list.
+      Bounded,
+      // Return the tokens directly to the caller, then resume the source below.
+      Verbatim,
+    };
+    Mode mode;
     std::span<Token> tokens;
     std::size_t index = 0;
-    // The Eof token a barrier reports, allocated on first use.
+    // Cache EOF on the first read past the end of a bounded list.
     Token *eof = nullptr;
-    // The macro locked until the list holding its expansion ends.
+    // The macro locked by an ordinary list until its expansion ends.
     Macro *macro = nullptr;
-    // An exhausted barrier yields its own EOF and leaves the source below it unread.
-    bool barrier = false;
-    // Set if the tokens leave the preprocessor as they are, neither expanded nor starting a directive.
-    bool verbatim = false;
 
     Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
   };
+  enum class TokenOrigin {
+    // A file token or EOF. Only file tokens may start directives.
+    File,
+    // A stored token from an ordinary or bounded list.
+    List,
+    // A list token that bypasses directive handling and expansion.
+    Verbatim,
+    // A synthetic EOF with no list position to rewind.
+    BoundedEof,
+  };
   struct Pulled {
     Token *tok;
-    // Set for a token lexed from a file, the only kind that may start a directive.
-    bool from_file;
-    // Set for a token of a held #pragma.
-    bool verbatim = false;
+    TokenOrigin origin;
   };
   // The arguments of an invocation, and the pragmas read among them.
   struct CollectedArgs {
@@ -130,12 +142,13 @@ private:
   void init_predefined_macros();
 
   void push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index);
-  void push_list(std::span<Token> list, Macro *macro = nullptr, bool barrier = false);
+  void push_ordinary(std::span<Token> list, Macro *macro = nullptr);
+  void push_bounded(std::span<Token> list);
   void push_verbatim(std::span<Token> list);
   void pop_source();
   // Returns the top source, which must be a file.
   FileSource &top_file();
-  // Pops exhausted lists and returns EOF at the end of a file or barrier.
+  // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
   Pulled pull();
   Token *peek();
   // Give a token back to its source. Must immediately follow the pull that returned it.

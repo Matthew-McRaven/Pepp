@@ -53,7 +53,7 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
 }
 
 std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, ExpansionMode mode) {
-  push_list(tokens, nullptr, true);
+  push_bounded(tokens);
   std::vector<Token> out;
   for (;;) {
     Token *tok = pull().tok;
@@ -76,7 +76,7 @@ bool Preprocessor::try_expand(Token *tok) {
   }
 
   if (macro->builtin != Builtin::None) {
-    push_list(std::span<Token>(expand_builtin(macro->builtin, tok), 1));
+    push_ordinary(std::span<Token>(expand_builtin(macro->builtin, tok), 1));
     return true;
   }
 
@@ -120,7 +120,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
     const Pulled pulled = pull();
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
-      if (pulled.from_file && _includes.depth > call_depth) {
+      if (pulled.origin == TokenOrigin::File && _includes.depth > call_depth) {
         pop_source();
         continue;
       }
@@ -129,7 +129,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
       refeed_unterminated(lparen, run);
       return {std::nullopt, std::move(pragmas)};
     }
-    if (pulled.from_file && tok->starts_directive()) {
+    if (pulled.origin == TokenOrigin::File && tok->starts_directive()) {
       if (const auto pragma = run_directive(tok)) pragmas.push_back(*pragma);
       continue;
     }
@@ -186,7 +186,7 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
   }
   body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
-  push_list(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);
+  push_ordinary(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);
 }
 
 } // namespace pepp::tc::c

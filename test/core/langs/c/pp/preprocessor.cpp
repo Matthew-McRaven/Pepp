@@ -415,7 +415,8 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
   }
 
   SECTION("conditional lookahead stops before the next source line") {
-    CHECK(pp_tokens("#define F(x) 0\n#if 1 || F\n(kept)\n#endif\n") == std::vector<std::string>{"(", "kept", ")"});
+    CHECK(pp_tokens("#define F(x) 0\n#define NAME F\n#if 1 || NAME\n(kept)\n#endif\n") ==
+          std::vector<std::string>{"(", "kept", ")"});
   }
 }
 
