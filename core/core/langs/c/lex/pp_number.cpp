@@ -59,11 +59,11 @@ bool at_digit_separator(std::string_view text, CStd standard) noexcept {
   return standard >= CStd::C23 && text.size() > 1 && text.front() == '\'' && bits::is_ascii_ident(text[1]);
 }
 
-// Returns the number of byte in the next portion of the number. Remaining text must be non-empty.
-// If at the end of a number, return 0.
-std::size_t pp_number_step(std::string_view text, char previous, CStd standard) noexcept {
+// Return the length of the next part of the number, or zero at the end.
+std::size_t pp_number_step(std::string_view text, CStd standard) noexcept {
   if (text.empty()) return 0;
-  else if (const char c = text.front(); is_ident_char(c) || c == '.' || is_exponent_sign(c, previous)) return 1;
+  else if (const char c = text.front(); text.size() > 1 && is_exponent_sign(text[1], c)) return 2;
+  else if (is_ident_char(c) || c == '.') return 1;
   else if (const auto ext = read_extended_char(text);
            ext && ext->code_point && is_extended_ident_continue(*ext->code_point))
     return ext->length;
@@ -75,7 +75,7 @@ std::size_t pp_number_step(std::string_view text, char previous, CStd standard) 
 std::size_t pp_number_length(std::string_view text, CStd standard) noexcept {
   std::size_t length = number_start_length(text);
   if (length == 0) return 0;
-  while (const auto step = pp_number_step(text.substr(length), text[length - 1], standard)) length += step;
+  while (const auto step = pp_number_step(text.substr(length), standard)) length += step;
   return length;
 }
 

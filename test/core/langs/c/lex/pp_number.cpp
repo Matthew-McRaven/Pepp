@@ -34,6 +34,7 @@ TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][kind:unit][
     constexpr Case cases[] = {
         {"", 0}, {"x", 0}, {".", 0}, {".5", 2}, {"1e+2", 4}, {"0x1p-3", 6}, {"1+2", 1}, {"1'", 1},
         {"1'$", 1}, {"1$", 2}, {"1\xCF\x80", 3}, {"1\\u00E9", 7}, {"1\xC2", 1}, {"1\\u", 1},
+        {"1\xC3\x8E+2", 3}, {"1\\u00CE+2", 7}, {"1\\u00CEe+2", 10},
     };
     for (const auto &[text, length] : cases) {
       CAPTURE(text);
@@ -42,6 +43,7 @@ TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][kind:unit][
     }
     CHECK(pp_number_length("1'_a", CStd::C17) == 1);
     CHECK(pp_number_length("1'_a", CStd::C23) == 4);
+    CHECK(pp_number_length("1'e+2", CStd::C23) == 3);
   }
 
   // TODO: better off as a fuzz test when we move to that.
