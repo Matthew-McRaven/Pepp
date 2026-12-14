@@ -38,9 +38,9 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/pp/preprocessor.hpp"
 #include <bit>
 #include <utility>
+#include "core/langs/c/pp/preproc.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {

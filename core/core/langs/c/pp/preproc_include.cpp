@@ -38,10 +38,10 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/pp/preprocessor.hpp"
 #include <filesystem>
 #include <optional>
 #include <utility>
+#include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {

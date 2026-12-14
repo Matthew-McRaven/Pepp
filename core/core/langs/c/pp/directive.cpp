@@ -47,7 +47,7 @@
 #include <string_view>
 #include "core/compile/conditional_stack.hpp"
 #include "core/langs/c/pp/error.hpp"
-#include "core/langs/c/pp/preprocessor.hpp"
+#include "core/langs/c/pp/preproc.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/strings.hpp"
 

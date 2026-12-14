@@ -37,7 +37,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/pp/preprocessor.hpp"
+#include "core/langs/c/pp/preproc.hpp"
 
 namespace pepp::tc::c {
 

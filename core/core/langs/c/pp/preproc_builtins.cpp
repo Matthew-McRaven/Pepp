@@ -38,7 +38,7 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/pp/preprocessor.hpp"
+#include "core/langs/c/pp/preproc.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {

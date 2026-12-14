@@ -15,15 +15,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/lex/token_buffer.hpp"
-#include "core/langs/c/pp/output.hpp"
-#include "core/langs/c/pp/preprocessor.hpp"
 #include <catch/catch.hpp>
 #include <cstring>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
+#include "core/compile/lex/token_buffer.hpp"
+#include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/pp/preproc.hpp"
 
 namespace {
 

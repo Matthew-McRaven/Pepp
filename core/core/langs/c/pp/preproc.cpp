@@ -38,7 +38,7 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/pp/preprocessor.hpp"
+#include "core/langs/c/pp/preproc.hpp"
 #include <utility>
 #include "core/langs/c/pp/if_expr.hpp"
 

@@ -28,7 +28,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/output.hpp"
-#include "core/langs/c/pp/preprocessor.hpp"
+#include "core/langs/c/pp/preproc.hpp"
 
 namespace {
 
