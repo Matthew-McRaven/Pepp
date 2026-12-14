@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/pp/error.hpp"
-#include <algorithm>
 #include "core/macros.hpp"
 #include "fmt/format.h"
 
@@ -89,43 +88,8 @@ PPError::PPError(ErrorSite site, PPBinaryError err, std::string_view lhs, std::s
 
 PPError::PPError(ErrorSite site, LexError err) : site(site), code(err) {}
 
-namespace {
-
-// Returns the note for an argument, at the parameter that received it.
-DiagnosticNote argument_note(const CompileContext &ctx, const ArgumentExpansion &argument) {
-  const auto parameter = ctx.idents().text(argument.parameter);
-  const auto &parent = std::get<MacroExpansion>(ctx.locations().expansion(argument.parent));
-  const auto macro = ctx.idents().text(parent.macro_name);
-  return {argument.parameter_site, fmt::format("in argument '{}' of macro '{}'", parameter, macro)};
-}
-
-// Append a note for each expansion in a chain, innermost first, and skip expansions already noted. An argument's note
-// comes first, followed by the chain of the expansion that produced the argument's tokens.
-void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<ExpansionID> &seen,
-                         std::vector<DiagnosticNote> &notes) {
-  while (id && std::ranges::find(seen, id) == seen.end()) {
-    seen.push_back(id);
-    const auto &expansion = ctx.locations().expansion(id);
-    if (const auto *macro = std::get_if<MacroExpansion>(&expansion)) {
-      const auto name = ctx.idents().text(macro->macro_name);
-      notes.push_back({macro->call_site, fmt::format("in expansion of macro '{}'", name)});
-      id = macro->parent;
-    } else {
-      const auto &argument = std::get<ArgumentExpansion>(expansion);
-      notes.push_back(argument_note(ctx, argument));
-      add_expansion_notes(ctx, argument.prior_expansion, seen, notes);
-      id = argument.parent;
-    }
-  }
-}
-
-} // namespace
-
 void report_error(CompileContext &ctx, const PPError &error, Severity severity) {
-  std::vector<DiagnosticNote> notes;
-  std::vector<ExpansionID> seen;
-  add_expansion_notes(ctx, error.site.expansion, seen, notes);
-  ctx.report(error.site.location, severity, error.message(), std::move(notes));
+  report_diagnostic(ctx, error.site, severity, error.message());
 }
 
 } // namespace pepp::tc::c

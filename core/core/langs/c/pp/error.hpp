@@ -19,9 +19,9 @@
 #include <string>
 #include <string_view>
 #include <variant>
-#include "core/compile/source/location.hpp"
 #include "core/integers.h"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
@@ -71,15 +71,6 @@ std::string to_string(PPNullaryError err);
 std::string to_string(PPUnaryError err, std::string_view arg);
 std::string to_string(PPBinaryError err, std::string_view lhs, std::string_view rhs);
 std::string to_string(const PPErrorCode &code, std::string_view arg, std::string_view second_arg);
-
-// The location of a diagnostic, and the macro expansion its token came from.
-struct ErrorSite {
-  ErrorSite() = default;
-  ErrorSite(support::SourceLocation location, ExpansionID expansion = {}) : location(location), expansion(expansion) {}
-  ErrorSite(const Token &tok) : location(tok.location), expansion(tok.expansion) {}
-  support::SourceLocation location;
-  ExpansionID expansion;
-};
 
 // A diagnostic raised while preprocessing.
 struct PPError {
