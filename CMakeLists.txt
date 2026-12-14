@@ -13,10 +13,27 @@ option(BUILD_SHARED_LIBS
        "Build using shared libraries. May be ignored on some platforms" ON)
 option(PEPP_BUILD_PYTHON "Build only Python bindings" OFF)
 option(PEPP_BUILD_GUI "Build GUI applications" ON)
+option(PEPP_ENABLE_FUZZING
+       "Build only the fuzz tests, with sanitizers and coverage" OFF)
 option(PEPP_PRECOMPILE_HEADERS "Enable precompiled headers" ON)
 option(SANITIZE "Enable sanitizers" OFF)
 option(CODECOV "Enable code coverage" OFF)
 option(TIME_TRACE "Enable clang time trace" OFF)
+
+# Fuzzing instruments pepp-core with specialized coverage only provided by the
+# fuzzing runtime library. Must not build any non-library targets or you get
+# strange link errors.
+if(PEPP_ENABLE_FUZZING)
+  # cmake-format: off
+  set(PEPP_BUILD_GUIOFF CACHE BOOL "Build GUI applications" FORCE)
+  set(PEPP_BUILD_PYTHON OFF CACHE BOOL "Build only Python bindings" FORCE)
+  # Builds FuzzTest and the fuzz targets with coverage instrumentation. Without
+  # it, FuzzTest only runs in unit-test mode.
+  set(FUZZTEST_FUZZING_MODE ON CACHE BOOL "Build FuzzTest in fuzzing mode" FORCE)
+  set(SANITIZE ON CACHE BOOL "Enable sanitizers" FORCE)
+  set(CODECOV ON CACHE BOOL "Enable code coverage" FORCE)
+  # cmake-format: on
+endif()
 
 # DO NOT AUTO-FORMAT. CI looks for a line with this format to extract the
 # version.
@@ -29,6 +46,13 @@ project(Pepp VERSION 0.17.0 LANGUAGES C CXX)
 # pay attention.
 include_directories(${CMAKE_CURRENT_LIST_DIR}/lib)
 
+if(PEPP_ENABLE_FUZZING AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  # FuzzTest needs real  clang. Apple hands forever as of dec 2026
+  message(
+    FATAL_ERROR
+      "PEPP_ENABLE_FUZZING requires Clang, found ${CMAKE_CXX_COMPILER_ID}.")
+endif()
+
 # As of 2026-12-13, AppleClang's ASAN is broken.
 if(SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang")
   add_compile_options(-fsanitize=undefined)
@@ -36,6 +60,11 @@ if(SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang")
 elseif(SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-fsanitize=undefined -fsanitize=address)
   add_link_options(-fsanitize=undefined -fsanitize=address)
+  if(PEPP_ENABLE_FUZZING)
+    # Pick more aggressize error strategy for UBSan when fuzzing.
+    add_compile_options(-fno-sanitize-recover=undefined)
+    add_link_options(-fno-sanitize-recover=undefined)
+  endif()
 endif()
 if(TIME_TRACE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   message(STATUS "Enabling clang time trace")

@@ -16,6 +16,12 @@ target_link_libraries(
          zpp_bits
          cnl
          rapidxml)
+if(PEPP_ENABLE_FUZZING AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  # Provide edge feedback for FuzzTest.
+  target_compile_options(
+    pepp-core
+    PRIVATE -fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp)
+endif()
 target_include_directories(pepp-core PUBLIC ${CMAKE_CURRENT_LIST_DIR})
 
 if(PEPP_PRECOMPILE_HEADERS)
