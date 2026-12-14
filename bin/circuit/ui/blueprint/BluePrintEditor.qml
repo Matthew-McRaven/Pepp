@@ -15,7 +15,7 @@ SplitView {
         Bp.BluePrintPopOut {
             anchors.fill: parent
         }
-        width: parent.width * 3 / 4
+        width: parent.width * .7
         height: parent.height * 3 / 4
     }
 

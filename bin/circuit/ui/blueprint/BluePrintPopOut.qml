@@ -10,6 +10,10 @@ Item {
     anchors.margins: 0
     anchors.fill: parent
 
+    //  Background grid dimensions
+    property int rowGridHeight: 3
+    property int colGridWidth: 5
+
     Rectangle {
         anchors.fill: root
         color: "transparent"
@@ -23,26 +27,25 @@ Item {
             anchors.left: parent.left
             Repeater {
                 anchors.fill: parent
-                model: 3
+                model: root.rowGridHeight
                 Row {
                     id: rows
                     required property int index
                     spacing: 0
                     Repeater {
-                        id: cols
-                        model: 6
+                        model: root.colGridWidth
 
                         PinGridLines {
-                            id: pins
+                            id: cols
                             required property int index
 
-                            height: root.height / 3
-                            width: root.width / 6
+                            height: root.height / root.rowGridHeight
+                            width: root.width / root.colGridWidth
                             //  Applies to first and last column. Note, output has limited pin lines
-                            isActive: pins.index === 0 || (pins.index === 5 && rows.index === 1)
+                            isActive: cols.index === 0 || (cols.index === 4 && rows.index === 1)
 
                             //  Only applies to top row
-                            ignorePin: rows.index === 0 || (pins.index === 5 && rows.index === 1)
+                            ignorePin: rows.index === 0 || (cols.index === 4 && rows.index === 1)
                         }
                     }
                 }
@@ -58,7 +61,7 @@ Item {
         anchors.margins: 0
 
         source: "qrc:/or"
-        fillMode: Image.PreserveAspectFit
+        //fillMode: Image.PreserveAspectFit
         preferredRendererType: VectorImage.CurveRenderer
     }
 }   //  Item
