@@ -49,9 +49,9 @@ namespace {
 
 // Returns the #pragma line written in a string literal, after dropping its encoding prefix and quotes and unescaping
 // \" and \\.
-std::string destringize(const Token *str) {
+std::string destringize(const Token &str) {
   std::string text = "#pragma ";
-  std::string_view body = str->text.substr(str->text.find('"') + 1);
+  std::string_view body = str.text.substr(str.text.find('"') + 1);
   body.remove_suffix(1);
   for (std::size_t i = 0; i < body.size(); ++i) {
     if (body[i] == '\\' && i + 1 < body.size() && (body[i + 1] == '\\' || body[i + 1] == '"')) ++i;
@@ -236,33 +236,35 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
   return make_synthetic_int(_ctx.short_arena(), *defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
 }
 
-Token *Preprocessor::read_pragma_string(std::vector<Token> &taken) {
-  // Takes the next token unless it is Eof, and returns it only if it satisfies the test.
-  const auto take = [&](bool (*fits)(const Token &)) -> Token * {
-    const Pulled pulled = pull();
-    Token *t = pulled.tok;
-    if (t->is_eof()) {
-      unpull(pulled);
-      return nullptr;
-    }
-    taken.push_back(*t);
-    return fits(*t) ? t : nullptr;
+Preprocessor::PragmaOperand Preprocessor::read_pragma_operand() {
+  constexpr bool (*predicates[])(const Token &) = {
+      [](const Token &tok) { return tok.is_punct(Punct::LParen); },
+      [](const Token &tok) { return tok.category == TokenCategory::String; },
+      [](const Token &tok) { return tok.is_punct(Punct::RParen); },
   };
-  if (!take([](const Token &t) { return t.is_punct(Punct::LParen); })) return nullptr;
-  Token *str = take([](const Token &t) { return t.category == TokenCategory::String; });
-  if (!str || !take([](const Token &t) { return t.is_punct(Punct::RParen); })) return nullptr;
-  return str;
+  PragmaOperand operand;
+  for (const auto matches : predicates) {
+    const Pulled pulled = pull();
+    const Token &tok = *pulled.tok;
+    if (tok.is_eof()) {
+      unpull(pulled);
+      return operand;
+    }
+    operand.tokens.push_back(tok);
+    if (!matches(tok)) return operand;
+  }
+  operand.complete = true;
+  return operand;
 }
 
 bool Preprocessor::run_pragma_operator(Token *tok) {
-  std::vector<Token> taken;
-  const Token *str = read_pragma_string(taken);
-  if (!str) {
+  const auto operand = read_pragma_operand();
+  if (!operand.complete) {
     report_error(_ctx, {*tok, PPNullaryError::PragmaOperand});
-    refeed(taken);
+    refeed(operand.tokens);
     return false;
   }
-  const std::string text = destringize(str);
+  const std::string text = destringize(operand.tokens[1]);
 
   auto lexed = lex_text(_ctx, text, _ctx.short_arena());
   for (Token &t : lexed) {

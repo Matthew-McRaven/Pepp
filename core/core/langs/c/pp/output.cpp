@@ -39,6 +39,8 @@
  */
 #include "core/langs/c/pp/output.hpp"
 #include <string_view>
+#include "core/langs/c/lex/identifier.hpp"
+#include "core/langs/c/lex/pp_number.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
@@ -50,7 +52,7 @@ using lex::TokenCategory;
 
 // Returns true if a character may continue an identifier or pp-number, including bytes that start a UCN or a \ escape.
 constexpr bool continues_word(char c) noexcept {
-  return bits::is_ascii_ident(c) || c == '$' || c == '\\' || static_cast<unsigned char>(c) >= 0x80;
+  return is_ident_char(c) || c == '\\' || static_cast<unsigned char>(c) >= 0x80;
 }
 
 // Returns true if printing a token right after the previous one would lex differently (e.g., + then + as ++).
@@ -63,9 +65,7 @@ bool would_paste(const Token &prev, const Token &tok) {
   // An identifier may become an encoding prefix, and a number may take a digit separator.
   if (continues_word(last_char) && (continues_word(first_char) || first_char == '"' || first_char == '\''))
     return true;
-  if (is_number && (first_char == '.' || ((first_char == '+' || first_char == '-') &&
-                                          std::string_view("eEpP").contains(last_char))))
-    return true;
+  if (is_number && (first_char == '.' || is_exponent_sign(first_char, last_char))) return true;
   if (prev.category != TokenCategory::Punct) return false;
   if (last_char == '.' && (bits::is_ascii_digit(first_char) || first_char == '.')) return true;
   if (last_char == '/' && (first_char == '/' || first_char == '*')) return true;

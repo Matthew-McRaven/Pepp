@@ -508,9 +508,20 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
                                   "#define E\n"
                                   "#define N 1e\n"
                                   "#define I(x) x\n"
-                                  "P+ -E- a/E/b N+ I(.)5 I(x)1 I(L)\"s\" I(.). a+++b\n");
+                                  "P+ -E- a/E/b N+ I(.)5 I(x)1 I(L)\"s\" I(.). a+++b\n"
+                                  "I(1e)+ /I(*) .I(1) I(foo)bar <I(:) :I(>)\n");
+    REQUIRE(!ctx.has_errors());
+    const auto written = format(list, ctx);
+    CHECK(written == "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n"
+                     "1e + / * . 1 foo bar < : : >\n");
+    const auto relexed = lex_text(ctx, written, ctx.short_arena());
+    REQUIRE(relexed.size() == list.size());
+    for (std::size_t i = 0; i < list.size(); ++i) {
+      CAPTURE(i);
+      CHECK(relexed[i].category == list[i].category);
+      CHECK(relexed[i].text == list[i].text);
+    }
     CHECK(!ctx.has_errors());
-    CHECK(format(list, ctx) == "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n");
   }
 
   SECTION("a quoted header name ignores escape sequences") {
@@ -576,6 +587,19 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
                                    "x", ";"});
     CHECK(pp_tokens("#define P(x) _Pragma(#x) y\nP(a \"b\")\n") ==
           std::vector<std::string>{"#", "pragma", "a", "\"b\"", "y"});
+    CHECK(pp_tokens("_Pragma(\"first\") # define X 1\nX\n") ==
+          std::vector<std::string>{"#", "pragma", "first", "#", "define", "X", "1", "X"});
+  }
+
+  SECTION("malformed _Pragma operands replay tokens through EOF") {
+    CompileContext ctx(rv32());
+    Preprocessor pp(ctx);
+    const auto list = preprocess_string(pp, "pragma.c", "_Pragma(\"first\" # tail\n_Pragma(\"last\"");
+    CHECK(token_texts(list) ==
+          std::vector<std::string>{"_Pragma", "(", "\"first\"", "#", "tail", "_Pragma", "(", "\"last\""});
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 2);
+    for (const auto &diagnostic : diagnostics) CHECK(diagnostic.message == to_string(PPNullaryError::PragmaOperand));
   }
 }
 

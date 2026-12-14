@@ -165,8 +165,12 @@ private:
   void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
-  // Returns the string of a _Pragma operand, collecting its tokens, or nullptr if the operand is malformed.
-  Token *read_pragma_string(std::vector<Token> &taken);
+  struct PragmaOperand {
+    std::vector<Token> tokens;
+    bool complete = false;
+  };
+  // Collects tokens through the first mismatch. EOF stays on its source.
+  PragmaOperand read_pragma_operand();
   // Returns 1 if the macro tested by a defined operator exists, otherwise 0. Reads the operator's operand with pull().
   Token *read_defined(Token *defined_tok);
   // Returns a copy of a built-in macro's name followed by its parenthesized operand.
