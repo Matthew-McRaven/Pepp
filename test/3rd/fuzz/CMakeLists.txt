@@ -33,3 +33,7 @@ target_compile_options(
   fuzz_smoke PRIVATE -fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp
                      -fno-sanitize-recover=undefined)
 target_link_options(fuzz_smoke PRIVATE -fno-sanitize-recover=undefined)
+
+add_executable(fuzz_c_lexer fuzz-c-lexer.cpp)
+target_link_libraries(fuzz_c_lexer PRIVATE pepp-core
+  fuzztest::fuzztest_gtest_main)
