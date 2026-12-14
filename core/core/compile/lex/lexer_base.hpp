@@ -31,6 +31,7 @@ public:
 
   bool input_remains() const noexcept;
   const support::SeekableData &cursor() const noexcept;
+  // Slice the cursor's input using its row and byte-column coordinates.
   std::string_view view(support::LocationInterval interval) const noexcept;
   // Returns the location of the first non-whitespace character, counting newlines as whitespace. Block comments are
   // not skipped.

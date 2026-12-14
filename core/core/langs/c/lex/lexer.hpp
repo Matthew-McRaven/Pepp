@@ -61,6 +61,7 @@ public:
   // referenced by returned tokens.
   void open(std::string_view text, bts::ObjectArena &text_arena);
   // Returns the next token of the open text in the short arena, or an Eof token once the text ends.
+  // Token locations use physical source coordinates. Token::text comes from the prepared source.
   Token *next_token();
 
 private:
