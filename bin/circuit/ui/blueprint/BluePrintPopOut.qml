@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import QtQuick.VectorImage
 
 Item {
@@ -13,6 +11,7 @@ Item {
     //  Background grid dimensions
     property int rowGridHeight: 3
     property int colGridWidth: 5
+    property string gateType: "qrc:/xor"
 
     Rectangle {
         anchors.fill: root
@@ -47,10 +46,10 @@ Item {
                             //  Only applies to top row
                             ignorePin: rows.index === 0 || (cols.index === 4 && rows.index === 1)
                         }
-                    }
-                }
-            }
-        }   //  contentItem
+                    }   //  Repeater
+                }   //  Row
+            }   //  Repeater
+        }   //  Column
     }
 
     VectorImage {
@@ -60,7 +59,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 0
 
-        source: "qrc:/or"
+        source: root.gateType //"qrc:/xor"
         //fillMode: Image.PreserveAspectFit
         preferredRendererType: VectorImage.CurveRenderer
     }
