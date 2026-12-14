@@ -17,6 +17,7 @@
 
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp_ident.hpp"
+#include "core/langs/c/types/builtin.hpp"
 
 namespace pepp::tc::c {
 
@@ -26,6 +27,12 @@ CompileContext::CompileContext(DataLayout layout, CompileOptions options)
 }
 
 const DataLayout &CompileContext::layout() const noexcept { return _layout; }
+
+const BuiltinTypes &CompileContext::builtin_types() {
+  if (!_builtin_types) _builtin_types = _long_arena.make<BuiltinTypes>(_layout);
+  return *_builtin_types;
+}
+
 const CompileOptions &CompileContext::options() const noexcept { return _options; }
 CompileOptions &CompileContext::options() noexcept { return _options; }
 bts::ObjectArena &CompileContext::long_arena() noexcept { return _long_arena; }
@@ -60,6 +67,7 @@ u32 CompileContext::next_counter() noexcept { return _counter++; }
 void CompileContext::reset_short() { _short_arena.reset(); }
 
 void CompileContext::reset() {
+  _builtin_types = nullptr;
   _long_arena.reset();
   _short_arena.reset();
   _sources = support::SourceFileTable{};
