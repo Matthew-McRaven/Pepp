@@ -17,17 +17,25 @@
 #include <fuzztest/fuzztest.h>
 #include <gtest/gtest.h>
 #include <climits>
+#include <memory>
 #include <string>
 
 namespace {
-// Overflows a signed integer only after the input starts with "FUZZ", so finding it requires coverage feedback.
-int Checksum(const std::string &text) {
+// Overflows a signed integer when the input starts with "FUZZ".
+void SignedOverflow(const std::string &text) {
   volatile int value = INT_MAX;
-  if (text.size() >= 4 && text[0] == 'F' && text[1] == 'U' && text[2] == 'Z' && text[3] == 'Z') value = value + 1;
-  return value;
+  if (text.starts_with("FUZZ")) value = value + 1;
 }
 
-void ChecksumNeverOverflows(const std::string &text) { Checksum(text); }
+// Reads one byte past a heap allocation when the input starts with "ASAN".
+void HeapOverflow(const std::string &text) {
+  if (!text.starts_with("ASAN")) return;
+  const auto buffer = std::make_unique<char[]>(4);
+  volatile char *bytes = buffer.get();
+  [[maybe_unused]] volatile char past_end = bytes[4];
+}
 } // namespace
 
-FUZZ_TEST(Smoke, ChecksumNeverOverflows);
+// The seeds hold each trigger, so both tests fail on their first input instead of waiting for coverage feedback.
+FUZZ_TEST(Smoke, SignedOverflow).WithDomains(fuzztest::Arbitrary<std::string>()).WithSeeds({{"FUZZ"}});
+FUZZ_TEST(Smoke, HeapOverflow).WithDomains(fuzztest::Arbitrary<std::string>()).WithSeeds({{"ASAN"}});
