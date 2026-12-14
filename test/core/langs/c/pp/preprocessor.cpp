@@ -544,9 +544,29 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
 
   SECTION("#line and GNU line markers set the line and file") {
     CHECK(pp_tokens("# 7 \"g.c\" 1\n__LINE__ __FILE__\n") == std::vector<std::string>{"7", "\"g.c\""});
-    CHECK(pp_tokens("#line 010\n__LINE__\n") == std::vector<std::string>{"10"});
+    CHECK(pp_tokens("#define NUM 010\n#define LINE NUM\n#define FILE \"virt.c\"\n"
+                    "#line \\\nLINE FILE\n__LINE__ __FILE__\n") == std::vector<std::string>{"10", "\"virt.c\""});
     // Rows past 65535 saturate in Location.
     CHECK(pp_tokens(std::string(70000, '\n') + "#line 5\n__LINE__\n") == std::vector<std::string>{"5"});
+  }
+
+  SECTION("missing and invalid #line numbers leave the previous mapping in effect") {
+    CompileContext ctx(rv32());
+    Preprocessor pp(ctx);
+    const auto list = preprocess_string(pp, "line.c",
+                                        "#define BAD 2147483648\n#line 20 \"mapped.c\"\n"
+                                        "#line\n#line BAD\n__LINE__ __FILE__\n");
+    CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\""});
+    const auto &diagnostics = ctx.diagnostics();
+    REQUIRE(diagnostics.count() == 2);
+    auto diagnostic = diagnostics.begin();
+    CHECK(diagnostic->second.message == to_string(PPNullaryError::InvalidLineNumber));
+    CHECK(diagnostic->first.span.lower() == support::Location(0, 12));
+    REQUIRE(diagnostic->second.notes.size() == 1);
+    CHECK(diagnostic->second.notes.front().where.span.lower() == support::Location(3, 6));
+    ++diagnostic;
+    CHECK(diagnostic->second.message == to_string(PPNullaryError::ExpectedLineNumber));
+    CHECK(diagnostic->first.span.lower() == support::Location(2, 0));
   }
 
   SECTION("pragmas other than once stay in the output") {

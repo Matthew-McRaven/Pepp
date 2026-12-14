@@ -41,7 +41,6 @@
 #include "core/langs/c/pp/preprocessor.hpp"
 #include <utility>
 #include "core/langs/c/pp/if_expr.hpp"
-#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 using lex::TokenCategory;
@@ -235,28 +234,6 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
     else report_error(_ctx, {*defined_tok, PPNullaryError::ExpectedRParenAfterDefined});
   }
   return make_synthetic_int(_ctx.short_arena(), *defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
-}
-
-void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
-  const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
-  const u32 next_line = first.location.physical_line() + 1;
-  const std::span<Token> line = expand_tokens(cursor.rest());
-  if (line.empty() || !line[0].is_category(CCategory::PPNum)) {
-    report_error(_ctx, {first, PPNullaryError::ExpectedLineNumber});
-    return;
-  }
-  // The line number is a decimal digit sequence, even with a leading 0.
-  const auto value = bits::from_chars_exact<u32>(line[0].text);
-  if (!value || *value > 2147483647) {
-    report_error(_ctx, {line[0], PPNullaryError::InvalidLineNumber});
-    return;
-  }
-  support::SourceFileID display_file;
-  if (const Token &file = token_at(line, 1);
-      file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
-    display_file = _ctx.sources().find_or_add(std::string(file.decoded_str));
-  _ctx.locations().add_line_directive(hash_tok->location.file, next_line, static_cast<i64>(*value) - next_line,
-                                      display_file);
 }
 
 Token *Preprocessor::read_pragma_string(std::vector<Token> &taken) {

@@ -40,12 +40,16 @@
 
 #include "core/langs/c/pp/directive.hpp"
 #include <cstddef>
+#include <expected>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include "core/compile/conditional_stack.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preprocessor.hpp"
 #include "core/macros.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -70,6 +74,25 @@ PPNullaryError conditional_error(ConditionalStack::Error error) {
   case ConditionalStack::Error::UnmatchedEndif: return PPNullaryError::StrayEndif;
   }
   PEPP_UNREACHABLE();
+}
+
+struct LineDirective {
+  u32 number;
+  std::optional<std::string_view> display_name;
+};
+
+// Read the operands shared by #line and GNU line markers.
+std::expected<LineDirective, PPError> read_line_directive(std::span<const Token> tokens, const Token &first) {
+  const Token &number = token_at(tokens, 0);
+  if (!number.is_category(CCategory::PPNum)) return std::unexpected(PPError(first, PPNullaryError::ExpectedLineNumber));
+  // A leading zero still denotes a decimal line number.
+  const auto value = bits::from_chars_exact<u32>(number.text);
+  if (!value || *value > 2147483647) return std::unexpected(PPError(number, PPNullaryError::InvalidLineNumber));
+
+  const Token &file = token_at(tokens, 1);
+  if (file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
+    return LineDirective{*value, file.decoded_str};
+  return LineDirective{*value, std::nullopt};
 }
 
 } // namespace
@@ -207,6 +230,18 @@ void Preprocessor::run_else(Token *hash_tok) {
 void Preprocessor::run_endif(Token *hash_tok) {
   if (const auto ok = _conditionals.on_endif(); !ok)
     report_error(_ctx, {*hash_tok, conditional_error(ok.error())});
+}
+
+void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
+  const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
+  const u32 next_line = first.location.physical_line() + 1;
+  const auto directive = read_line_directive(expand_tokens(cursor.rest()), first);
+  if (!directive) return report_error(_ctx, directive.error());
+
+  support::SourceFileID display_file;
+  if (directive->display_name) display_file = _ctx.sources().find_or_add(std::string(*directive->display_name));
+  _ctx.locations().add_line_directive(hash_tok->location.file, next_line,
+                                      static_cast<i64>(directive->number) - next_line, display_file);
 }
 
 void Preprocessor::run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity severity) {
