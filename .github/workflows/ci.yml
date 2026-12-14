@@ -122,6 +122,14 @@ jobs:
           path: /rv_install
           retention-days: 1
 
+  # Builds the core under ASan and UBSan, in preparation for fuzzing in CI. It is slow, so it stays out of the build
+  # matrix, and it has no dependencies on other jobs.
+  sanitizers:
+    name: Sanitizers (ASan + UBSan)
+    uses: $/.github/workflows/build_sanitizers.yml
+    with:
+      image: ghcr.io/matthew-mcraven/pepp/clang-fuzz:v0.18.3
+
   build_python_wheels:
     name: Build pypepp wheels ${{ matrix.name }}
     uses: $/.github/workflows/build_py_wheel.yml
