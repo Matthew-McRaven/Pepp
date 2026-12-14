@@ -25,8 +25,8 @@ set(BUILD_SHARED_LIBS ${_pepp_shared_libs})
 enable_testing()
 fuzztest_setup_fuzzing_flags()
 
-# Proves FuzzTest, coverage, and UBSan work before the lexer is involved. It
-# must fail by finding its planted bug.
+# Proves FuzzTest, coverage, ASan, and UBSan work before any lexer is involved.
+# Each test must fail, because its seed triggers a planted bug.
 add_executable(fuzz_smoke fuzz-smoke.cpp)
 target_link_libraries(fuzz_smoke PRIVATE fuzztest::fuzztest_gtest_main)
 target_compile_options(
@@ -37,3 +37,25 @@ target_link_options(fuzz_smoke PRIVATE -fno-sanitize-recover=undefined)
 add_executable(fuzz_c_lexer fuzz-c-lexer.cpp)
 target_link_libraries(fuzz_c_lexer PRIVATE pepp-core
   fuzztest::fuzztest_gtest_main)
+
+# Builds one executable per source, replacing hyphens with underscores (e.g., fuzz-pep-lexer.cpp builds
+# fuzz_pep_lexer).
+foreach(name pep-lexer pep-parser rv-lexer rv-parser)
+  string(REPLACE "-" "_" target "fuzz_${name}")
+  add_executable(${target} fuzz-${name}.cpp)
+  target_link_libraries(${target} PRIVATE pepp-core
+                                          fuzztest::fuzztest_gtest_main)
+endforeach()
+
+# Run inside the fuzz container (config/docker/fuzz.sh) from /b, after build-fuzz.sh:
+#   fuzz-test.py output/fuzz_c_lexer CLexer.LexText --for 30m
+#   fuzz-test.py output/fuzz_c_lexer CLexer.LexFragments --for 30m
+#   fuzz-test.py output/fuzz_pep_lexer PepLexer.LexesAnyText --for 30m
+#   fuzz-test.py output/fuzz_pep_lexer PepLexer.LexesFragments --for 30m
+#   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesAnyText --for 30m
+#   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesFragments --for 30m
+#   fuzz-test.py output/fuzz_rv_lexer RiscvLexer.LexesAnyText --for 30m
+#   fuzz-test.py output/fuzz_rv_lexer RiscvLexer.LexesFragments --for 30m
+#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesAnyText --for 30m
+#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesFragments --for 30m
+# Each run saves crashing inputs under repro/ and replays and minimizes them.
