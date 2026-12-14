@@ -22,7 +22,7 @@ void LineTable::clear() { _entries.clear(); }
 
 void LineTable::add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID display_file) {
   if (const Entry *previous = display_file ? nullptr : find(file, first_line)) display_file = previous->display_file;
-  auto &entries = _entries[file.value];
+  auto &entries = _entries[file];
   const auto at = std::ranges::lower_bound(entries, first_line, {}, &Entry::first_line);
   const Entry entry{first_line, delta, display_file};
   if (at != entries.end() && at->first_line == first_line) *at = entry;
@@ -30,7 +30,7 @@ void LineTable::add(support::SourceFileID file, u32 first_line, i64 delta, suppo
 }
 
 const LineTable::Entry *LineTable::find(support::SourceFileID file, u32 line) const {
-  const auto it = _entries.find(file.value);
+  const auto it = _entries.find(file);
   if (it == _entries.end()) return nullptr;
   const auto after = std::ranges::upper_bound(it->second, line, {}, &Entry::first_line);
   return after == it->second.begin() ? nullptr : &*(after - 1);

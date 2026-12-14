@@ -19,6 +19,7 @@
 #include <unordered_map>
 #include <vector>
 #include "core/compile/source/source_table.hpp"
+#include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::c {
@@ -51,7 +52,7 @@ private:
   const Entry *find(support::SourceFileID file, u32 line) const;
 
   // Directives of each file sorted by first_line, keyed by file ID.
-  std::unordered_map<u32, std::vector<Entry>> _entries;
+  std::unordered_map<support::SourceFileID, std::vector<Entry>, pepp::handle_hash<support::SourceFileID>> _entries;
 };
 
 } // namespace pepp::tc::c
