@@ -71,13 +71,13 @@ std::string stringize_text(std::span<const Token> tokens) {
 
 Substitution::Substitution(CompileContext &ctx, Expander expand) : _ctx(ctx), _expand(std::move(expand)) {}
 
-Token Substitution::stringize(const Token &hash_tok, std::span<const Token> arg) {
+Token Substitution::stringize(const Token &hash_tok, std::span<const Token> arg, ExpansionID expansion) {
   Token tok = lex_single_token(_ctx, stringize_text(arg), _ctx.short_arena()).value();
-  set_replacement_site(tok, hash_tok, _expansion);
+  set_replacement_site(tok, hash_tok, expansion);
   return tok;
 }
 
-Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
+Token Substitution::paste_tokens(const Token &lhs, const Token &rhs, ExpansionID expansion) {
   std::string combined;
   combined.reserve(lhs.text.size() + rhs.text.size());
   combined.append(lhs.text);
@@ -87,16 +87,17 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
     report_error(_ctx, {lhs, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
     return lhs;
   }
-  set_replacement_site(*lexed, lhs, _expansion);
+  set_replacement_site(*lexed, lhs, expansion);
   return *lexed;
 }
 
-Token Substitution::stamp(Token tok) const {
-  tok.expansion = _expansion;
+Token Substitution::stamp(Token tok, ExpansionID expansion) {
+  tok.expansion = expansion;
   return tok;
 }
 
-std::vector<Token> Substitution::receive_argument(std::span<const Token> tokens, const Token &parameter) {
+std::vector<Token> Substitution::receive_argument(std::span<const Token> tokens, const Token &parameter,
+                                                  ExpansionID expansion) {
   struct Received {
     ExpansionID written;
     ExpansionID entry;
@@ -107,7 +108,7 @@ std::vector<Token> Substitution::receive_argument(std::span<const Token> tokens,
     auto it = std::ranges::find(received, tok.expansion, &Received::written);
     if (it == received.end()) {
       const auto entry = _ctx.locations().add_expansion(ArgumentExpansion{.parameter_site = parameter.location,
-                                                                         .parent = _expansion,
+                                                                         .parent = expansion,
                                                                          .parameter = parameter.ident_id(),
                                                                          .written = tok.expansion});
       received.push_back({tok.expansion, entry});
@@ -151,7 +152,7 @@ private:
 namespace {
 
 // Returns the argument bound to the parameter with an identifier ID, or null if there is none.
-MacroArg *find_arg(std::vector<MacroArg> &args, IdentID id) {
+MacroArg *find_arg(std::span<MacroArg> args, IdentID id) {
   for (auto &arg : args)
     if (arg.ident_id == id) return &arg;
   return nullptr;
@@ -164,13 +165,9 @@ const Token *token_ptr(std::span<const Token> tokens, std::size_t i) {
 
 } // namespace
 
-std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args,
+std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args,
                                      ExpansionID expansion) {
-  // Expanding an argument can run another substitution, so restore the outer expansion afterward.
-  const ExpansionID outer = std::exchange(_expansion, expansion);
-  auto result = substitute({macro, body, args});
-  _expansion = outer;
-  return result;
+  return substitute({macro, body, args, expansion});
 }
 
 std::vector<Token> Substitution::substitute(const Replacement &r) {
@@ -185,12 +182,12 @@ std::size_t Substitution::place_at(const Replacement &r, std::size_t i, Placer &
   if (const auto resume = place_paste_chain(r, i, placer)) return *resume;
   if (const auto resume = place_stringized(r, i, placer)) return *resume;
   if (const auto resume = place_argument(r, i, placer)) return *resume;
-  placer.place(stamp(r.body[i]));
+  placer.place(stamp(r.body[i], r.expansion));
   return i + 1;
 }
 
 // Returns true if the variadic arguments are empty. Expands them first, so an argument that expands to nothing counts.
-bool Substitution::va_is_empty(std::vector<MacroArg> &args) {
+bool Substitution::va_is_empty(std::span<MacroArg> args) {
   for (auto &arg : args)
     if (arg.is_va_args) return expand_arg(arg).empty();
   return true;
@@ -209,7 +206,11 @@ std::optional<std::size_t> Substitution::place_va_opt(const Replacement &r, std:
     else if (r.body[end].is_punct(Punct::RParen) && --depth == 0) break;
   }
   std::vector<Token> operand;
-  if (!va_is_empty(r.args)) operand = substitute({r.macro, r.body.subspan(first, end - first), r.args});
+  if (!va_is_empty(r.args)) {
+    auto nested = r;
+    nested.body = r.body.subspan(first, end - first);
+    operand = substitute(nested);
+  }
   placer.place_expansion(operand, r.body[i]);
   return end < r.body.size() ? end + 1 : end;
 }
@@ -223,8 +224,8 @@ std::optional<std::size_t> Substitution::place_gnu_comma(const Replacement &r, s
     return std::nullopt;
   const auto *va = find_arg(r.args, r.macro.va_args_id);
   if (va && !va->tokens.empty()) {
-    placer.place(stamp(r.body[i]));
-    placer.place_expansion(receive_argument(va->tokens, *va_name), *va_name);
+    placer.place(stamp(r.body[i], r.expansion));
+    placer.place_expansion(receive_argument(va->tokens, *va_name, r.expansion), *va_name);
   }
   return i + 3;
 }
@@ -234,22 +235,22 @@ Substitution::Operand Substitution::read_operand(const Replacement &r, std::size
   const Token &t = r.body[i];
   const Token *name = token_ptr(r.body, i + 1);
   if (t.is_punct(Punct::Hash) && name && name->category == TokenCategory::Ident) {
-    if (const auto *arg = find_arg(r.args, name->ident_id())) return {{stringize(t, arg->tokens)}, i + 1};
+    if (const auto *arg = find_arg(r.args, name->ident_id())) return {{stringize(t, arg->tokens, r.expansion)}, i + 1};
   }
   if (t.category == TokenCategory::Ident) {
-    if (const auto *arg = find_arg(r.args, t.ident_id())) return {receive_argument(arg->tokens, t), i};
+    if (const auto *arg = find_arg(r.args, t.ident_id())) return {receive_argument(arg->tokens, t, r.expansion), i};
   }
-  return {{stamp(t)}, i};
+  return {{stamp(t, r.expansion)}, i};
 }
 
 std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs,
-                                                const Token &rhs_replaced, Placer &placer) {
+                                                const Token &rhs_replaced, ExpansionID expansion, Placer &placer) {
   if (lhs.empty()) {
     placer.take_space(rhs, rhs_replaced);
     return rhs;
   }
   if (!rhs.empty()) {
-    lhs.back() = paste_tokens(lhs.back(), rhs.front());
+    lhs.back() = paste_tokens(lhs.back(), rhs.front(), expansion);
     lhs.insert(lhs.end(), rhs.begin() + 1, rhs.end());
   }
   return lhs;
@@ -276,7 +277,7 @@ std::optional<std::size_t> Substitution::place_paste_chain(const Replacement &r,
       break;
     }
     Operand rhs = read_operand(r, last + 2);
-    acc = paste_operands(std::move(acc), std::move(rhs.tokens), *rhs_replaced, placer);
+    acc = paste_operands(std::move(acc), std::move(rhs.tokens), *rhs_replaced, r.expansion, placer);
     last = rhs.last;
   }
   for (const Token &tok : acc) placer.place(tok);
@@ -289,7 +290,7 @@ std::optional<std::size_t> Substitution::place_stringized(const Replacement &r, 
   if (!r.body[i].is_punct(Punct::Hash) || !name || name->category != TokenCategory::Ident) return std::nullopt;
   const auto *arg = find_arg(r.args, name->ident_id());
   if (!arg) return std::nullopt;
-  placer.place(stringize(r.body[i], arg->tokens));
+  placer.place(stringize(r.body[i], arg->tokens, r.expansion));
   return i + 2;
 }
 
@@ -298,12 +299,12 @@ std::optional<std::size_t> Substitution::place_argument(const Replacement &r, st
   if (r.body[i].category != TokenCategory::Ident) return std::nullopt;
   auto *arg = find_arg(r.args, r.body[i].ident_id());
   if (!arg) return std::nullopt;
-  placer.place_expansion(receive_argument(expand_arg(*arg), r.body[i]), r.body[i]);
+  placer.place_expansion(receive_argument(expand_arg(*arg), r.body[i], r.expansion), r.body[i]);
   return i + 1;
 }
 
 std::span<Token> Substitution::expand_arg(MacroArg &arg) {
-  if (!arg.expanded) arg.expanded = _expand(_ctx.short_arena().copy_array(std::span<const Token>(arg.tokens)));
+  if (!arg.expanded) arg.expanded = _expand(_ctx.short_arena().copy_array(arg.tokens));
   return *arg.expanded;
 }
 

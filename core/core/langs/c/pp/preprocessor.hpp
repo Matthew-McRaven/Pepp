@@ -122,7 +122,7 @@ private:
   // The arguments of an invocation, and the pragmas read among them.
   struct CollectedArgs {
     // The argument tokens, or nothing when the invocation is unterminated.
-    std::optional<std::span<Token>> run;
+    std::optional<std::span<const Token>> run;
     // In the order read.
     std::vector<ListSource> pragmas;
   };
@@ -161,7 +161,7 @@ private:
   void restore_pragmas(std::vector<ListSource> &pragmas);
   // Read the tokens of an unterminated invocation again as plain text.
   void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
-  std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<Token> tokens);
+  std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<const Token> tokens);
   void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);

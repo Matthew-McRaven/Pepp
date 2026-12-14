@@ -46,7 +46,7 @@ using lex::TokenCategory;
 
 // Returns the tokens up to the next top-level comma, or up to the end if the argument is variadic, and advances past
 // them.
-std::span<Token> take_arg(std::span<Token> run, std::size_t &pos, bool take_rest) {
+std::span<const Token> take_arg(std::span<const Token> run, std::size_t &pos, bool take_rest) {
   const std::size_t start = pos;
   int depth = 0;
   for (; pos < run.size(); ++pos) {
@@ -170,7 +170,7 @@ void Preprocessor::restore_pragmas(std::vector<ListSource> &pragmas) {
 }
 
 // Splits the run collected by collect_args at its top-level commas.
-std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, std::span<Token> tokens) {
+std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, std::span<const Token> tokens) {
   std::vector<MacroArg> args;
   std::size_t pos = 0;
   const auto at_comma = [&] { return pos < tokens.size() && tokens[pos].is_punct(Punct::Comma); };
@@ -184,7 +184,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, s
   }
 
   if (macro.is_variadic()) {
-    std::span<Token> va_tokens;
+    std::span<const Token> va_tokens;
     if (pos < tokens.size()) {
       if (!macro.params.empty() && at_comma()) ++pos;
       va_tokens = take_arg(tokens, pos, true);

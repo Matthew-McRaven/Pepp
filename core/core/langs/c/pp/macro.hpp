@@ -86,7 +86,7 @@ struct Macro {
 
 struct MacroArg {
   IdentID ident_id;
-  std::span<Token> tokens;
+  std::span<const Token> tokens;
   // Unset until first use.
   std::optional<std::span<Token>> expanded;
   bool is_va_args = false;

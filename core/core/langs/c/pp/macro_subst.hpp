@@ -61,7 +61,7 @@ public:
 
   // Returns the replacement list with arguments substituted. Must be passed a macro's whole replacement list or a
   // __VA_OPT__ operand. Errors cite the expansion directly, since none of its tokens exist yet to supply it.
-  std::vector<Token> run(const Macro &macro, std::span<const Token> body, std::vector<MacroArg> &args,
+  std::vector<Token> run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args,
                          ExpansionID expansion);
 
 private:
@@ -70,7 +70,8 @@ private:
   struct Replacement {
     const Macro &macro;
     std::span<const Token> body;
-    std::vector<MacroArg> &args;
+    std::span<MacroArg> args;
+    ExpansionID expansion;
   };
   // The tokens of a paste operand, and the index of the body token where it ends.
   struct Operand {
@@ -89,21 +90,20 @@ private:
   std::optional<std::size_t> place_argument(const Replacement &r, std::size_t i, Placer &placer);
   Operand read_operand(const Replacement &r, std::size_t i);
   // Returns a copy of a token marked as produced by the current expansion.
-  Token stamp(Token tok) const;
+  static Token stamp(Token tok, ExpansionID expansion);
   // Returns the tokens of an argument, each marked as received by the parameter replaced. Tokens sharing a prior
   // expansion share one Argument entry.
-  std::vector<Token> receive_argument(std::span<const Token> tokens, const Token &parameter);
+  std::vector<Token> receive_argument(std::span<const Token> tokens, const Token &parameter, ExpansionID expansion);
   // Paste the last token of the left operand to the first of the right, and keep the rest of both.
   std::vector<Token> paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, const Token &rhs_replaced,
-                                    Placer &placer);
-  bool va_is_empty(std::vector<MacroArg> &args);
-  Token stringize(const Token &hash_tok, std::span<const Token> arg);
-  Token paste_tokens(const Token &lhs, const Token &rhs);
+                                    ExpansionID expansion, Placer &placer);
+  bool va_is_empty(std::span<MacroArg> args);
+  Token stringize(const Token &hash_tok, std::span<const Token> arg, ExpansionID expansion);
+  Token paste_tokens(const Token &lhs, const Token &rhs, ExpansionID expansion);
   std::span<Token> expand_arg(MacroArg &arg);
 
   CompileContext &_ctx;
   Expander _expand;
-  ExpansionID _expansion;
 };
 
 } // namespace pepp::tc::c

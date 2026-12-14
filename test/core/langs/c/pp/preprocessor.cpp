@@ -206,8 +206,9 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(pp_tokens("#define S(x) #x\nS(a \\ \"b\\n\")\n") == std::vector<std::string>{"\"a \\ \\\"b\\\\n\\\"\""});
   }
 
-  SECTION("reusing an argument expands __COUNTER__ only once") {
-    CHECK(pp_tokens("#define TWICE(x) x x\nTWICE(__COUNTER__)\n") == std::vector<std::string>{"0", "0"});
+  SECTION("stringizing keeps the raw argument while repeated substitutions share its expansion") {
+    CHECK(pp_tokens("#define TWICE(x) #x x x\n#define EMPTY\nTWICE(__COUNTER__) TWICE(EMPTY) __COUNTER__\n") ==
+          std::vector<std::string>{"\"__COUNTER__\"", "0", "0", "\"EMPTY\"", "1"});
   }
 
   SECTION("malformed definitions are errors") {
@@ -662,6 +663,13 @@ TEST_CASE("C Preprocessor places arguments under their own expansion entries",
   // An expanded argument keeps the expansion its tokens had before substitution.
   REQUIRE(list[4].expansion);
   const auto &expanded = std::get<ArgumentExpansion>(locations.expansion(list[4].expansion));
+  REQUIRE(list[3].expansion);
+  const auto &outer = std::get<MacroExpansion>(locations.expansion(list[3].expansion));
+  CHECK(ctx.idents().text(outer.macro_name) == "F");
+  CHECK(expanded.parent == list[3].expansion);
+  CHECK(expanded.parameter_site == entry.parameter_site);
+  CHECK(expanded.parameter_site.span.lower() == support::Location(0, 14));
+  CHECK(list[5].expansion == list[3].expansion);
   REQUIRE(expanded.written);
   CHECK(ctx.idents().text(std::get<MacroExpansion>(locations.expansion(expanded.written)).macro_name) == "G");
 }
