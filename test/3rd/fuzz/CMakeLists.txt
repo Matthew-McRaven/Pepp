@@ -58,4 +58,5 @@ endforeach()
 #   fuzz-test.py output/fuzz_rv_lexer RiscvLexer.LexesFragments --for 30m
 #   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesAnyText --for 30m
 #   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesFragments --for 30m
+#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesStructuredPrograms --for 30m
 # Each run saves crashing inputs under repro/ and replays and minimizes them.

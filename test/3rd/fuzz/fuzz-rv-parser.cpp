@@ -14,10 +14,11 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <fuzztest/fuzztest.h>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
-#include <fuzztest/fuzztest.h>
 #include "fuzz-asm.hpp"
+#include "fuzz-rv-program.hpp"
 
 namespace {
 // The parser must turn any text into IR plus diagnostics, without throwing or crashing.
@@ -29,8 +30,11 @@ void ParsesAnyText(const std::string &text) {
 }
 
 void ParsesFragments(const std::vector<std::string> &fragments) { ParsesAnyText(fuzz_asm::join(fragments)); }
+
+void ParsesStructuredPrograms(const std::vector<fuzz_rv::Line> &program) { ParsesAnyText(fuzz_rv::render(program)); }
 } // namespace
 
 FUZZ_TEST(RiscvParser, ParsesAnyText).WithDomains(fuzztest::Arbitrary<std::string>().WithMaxSize(4096));
 FUZZ_TEST(RiscvParser, ParsesFragments)
     .WithDomains(fuzztest::VectorOf(fuzztest::ElementOf(fuzz_asm::rv_fragments())).WithMaxSize(256));
+FUZZ_TEST(RiscvParser, ParsesStructuredPrograms).WithDomains(fuzz_rv::program_domain());
