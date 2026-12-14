@@ -19,9 +19,8 @@ RUN apt update \
 RUN wget -q -O cmake.sh "https://github.com/Kitware/CMake/releases/download/v3.27.7/cmake-3.27.7-linux-$(arch).sh" \
     && chmod +x cmake.sh && mkdir /cmake && ./cmake.sh --skip-license --exclude-subdir --prefix=/cmake && rm cmake.sh \
     && cp -r /cmake/* /usr && rm -rf /cmake && rm -rf /usr/doc/cmake
-# Install ninja, which supports modules (for future development) and generally should be faster than make.
-RUN wget -q -O ninja.zip "https://github.com/ninja-build/ninja/releases/download/v1.11.1/ninja-linux.zip" \
-    && unzip ninja.zip -d /bin && rm ninja.zip
+# Install ninja from apt, because the upstream ninja-linux.zip is x86-64 only and breaks arm64 images.
+RUN apt update && apt install -y --no-install-recommends ninja-build && rm -rf /var/lib/apt/lists/*
 
 # Need to pick this locale otherwise Qt complains and overrides the locale anyway.
 ENV LANG="C.UTF-8"
@@ -168,3 +167,14 @@ RUN apt update && apt install  --no-install-recommends -y \
     && ln -s /usr/bin/clang-$LLVM_VERSION /usr/bin/clang \
     && rm -rf /var/lib/apt/lists/*
 LABEL description="A clang $LLVM_VERSION build container using Qt $QT_VERSION."
+
+# Fuzzing needs only a Clang with its sanitizer runtimes, not Qt, because the fuzz build disables the GUI.
+FROM base-gcc AS output-fuzz
+ARG LLVM_VERSION="20"
+RUN apt update && apt install --no-install-recommends -y \
+    ca-certificates clang-$LLVM_VERSION lld-$LLVM_VERSION llvm-$LLVM_VERSION libclang-rt-$LLVM_VERSION-dev \
+    && ln -s /usr/bin/clang++-$LLVM_VERSION /usr/bin/clang++ \
+    && ln -s /usr/bin/clang-$LLVM_VERSION /usr/bin/clang \
+    && rm -rf /var/lib/apt/lists/*
+ENV CC=clang CXX=clang++
+LABEL description="A clang $LLVM_VERSION container for building and running the fuzz tests."

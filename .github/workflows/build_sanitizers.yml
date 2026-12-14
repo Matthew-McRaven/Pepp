@@ -1,0 +1,52 @@
+name: Build sanitizers
+on:
+  workflow_call:
+    inputs:
+      image: { required: True, type: string }
+jobs:
+  sanitizers:
+    name: Build and test under ASan + UBSan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: ${{ inputs.image }}
+    env:
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      # PEPP_ENABLE_FUZZING instruments the code with LLVM coverage, so keep profile output out of the source tree.
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%p-%m.profraw
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+          # LFS defaults to disabled, but accidental LFS bandwidth would be bad.
+          lfs: 'false'
+      - name: Enable caching object files between builds
+        # Corresponds to v1.2.23
+        uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          key: ubuntu-clang-fuzz
+      - name: Configure CMake
+        run: >
+          cmake -B build -S . -G Ninja
+          -D CMAKE_C_COMPILER_LAUNCHER=ccache
+          -D CMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -D CMAKE_C_COMPILER=clang
+          -D CMAKE_CXX_COMPILER=clang++
+          -D CMAKE_BUILD_TYPE=RelWithDebInfo
+          -D PEPP_ENABLE_FUZZING=ON
+          -D PEPP_FUZZING_MODE=OFF
+      - name: Run build
+        run: cmake --build build -j6
+      - name: Run tests
+        run: ctest --test-dir build -j6 --output-on-failure
+        env:
+          # Failing fuzz tests will write their outputs here. Download this file and use fuzz-test.py to recover the failing input.
+          FUZZTEST_REPRODUCERS_OUT_DIR: ${{ github.workspace }}/repro
+      - name: Upload fuzz reproducers
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fuzz-reproducers
+          path: repro
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,9 +1,9 @@
 
 group "default" {
-  targets = ["gcc", "dev-gcc", "wasm", "wasm-dbg", "dev-wasm-dbg", "clang", "image_utils", "gcc-riscv"]
+  targets = ["gcc", "dev-gcc", "wasm", "wasm-dbg", "dev-wasm-dbg", "clang", "clang-fuzz", "image_utils", "gcc-riscv"]
 }
 group "cpp" {
-  targets = ["gcc", "dev-gcc", "wasm", "wasm-dbg", "dev-wasm-dbg", "clang", "gcc-riscv" ]
+  targets = ["gcc", "dev-gcc", "wasm", "wasm-dbg", "dev-wasm-dbg", "clang", "clang-fuzz", "gcc-riscv" ]
 }
 group "cross" {
   targets = ["gcc-riscv" ]
@@ -12,9 +12,13 @@ group "img" {
   targets = ["image_utils" ]
 }
 
+group "fuzz" {
+  targets = ["clang-fuzz" ]
+}
+
 
 variable "VERSION" {
-  default = "v0.18.2"
+  default = "v0.18.3"
 }
 
 target "gcc-riscv" {
@@ -81,6 +85,14 @@ target "clang" {
   tags = ["ghcr.io/matthew-mcraven/pepp/clang:${VERSION}"]
   platforms = ["linux/amd64", "linux/arm64"]
   target = "output-clang"
+}
+
+target "clang-fuzz" {
+  context = "./cpp_build"
+  dockerfile = "Dockerfile"
+  tags = ["ghcr.io/matthew-mcraven/pepp/clang-fuzz:${VERSION}"]
+  platforms = ["linux/amd64", "linux/arm64"]
+  target = "output-fuzz"
 }
 
 target "image_utils" {
