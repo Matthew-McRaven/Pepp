@@ -21,10 +21,10 @@
 #include <variant>
 #include <vector>
 #include "core/arch/pepx/asmb/pep9.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/formats/elf/enums.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
@@ -33,7 +33,7 @@
 #include "core/math/bitmanip/enums.hpp"
 
 namespace {
-auto data = [](std::string str) { return pepp::tc::support::SeekableData{std::move(str)}; };
+auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {

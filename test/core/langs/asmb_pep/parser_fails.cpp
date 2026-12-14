@@ -15,12 +15,12 @@
  */
 
 #include <catch.hpp>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/parser_error.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Pepp ASM parser errors",

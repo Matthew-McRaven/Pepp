@@ -19,11 +19,11 @@
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <string>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{std::string(str)}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 
 // Parse one line and format it. Failure to parse terminates test.
 std::string parse_format(const std::string &source) {

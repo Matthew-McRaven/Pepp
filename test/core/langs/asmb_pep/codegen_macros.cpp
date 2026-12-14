@@ -16,19 +16,19 @@
 
 #include <catch.hpp>
 #include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "spdlog/spdlog.h"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 // First line is empty!!
 static const auto ex1 = R"(
 .macro HELLO amt

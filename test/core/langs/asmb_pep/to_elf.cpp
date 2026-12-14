@@ -24,6 +24,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/driver/asmb_driver.hpp"
@@ -33,7 +34,6 @@
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_line.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
@@ -82,7 +82,7 @@ const Symbol &symbol_named(const std::vector<Symbol> &symbols, std::string_view 
   return *it;
 }
 
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 // First line is empty!!
 static const auto ex1 = R"(
 .SECTION ".text", "rwx"

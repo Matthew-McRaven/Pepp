@@ -19,12 +19,9 @@
 #include "core/compile/ir_value/numeric.hpp"
 #include "core/compile/ir_value/symbolic.hpp"
 #include "core/compile/ir_value/text.hpp"
-#include "core/compile/lex/buffer.hpp"
-#include "core/compile/lex/lexer.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/langs/expr/traversal.hpp"
 
 namespace {
@@ -43,7 +40,7 @@ pepp::tc::parser::lower(const expr::Parsed &operand, std::shared_ptr<core::symbo
   const auto &tree = operand.tree;
   const auto &kinds = tree.kinds();
   const auto *integer = std::get_if<expr::Integer>(&tree[0]);
-  const bool decimal = integer && integer->format == expr::Integer::Format::Decimal;
+  const bool decimal = integer && integer->radix == bits::Radix::Decimal;
 
   if (expr::matches(kinds, lone_integer) && decimal)
     return std::make_shared<ast::UnsignedDecimal>(integer->value, size);
@@ -90,4 +87,36 @@ pepp::tc::parser::equate_value(ast::IRValue &arg, support::LocationInterval loca
     return std::unexpected(expr::Error{location, result.error()});
   }
   return arg.value_as<u64>();
+}
+
+std::expected<pepp::tc::parser::ExpressionResult, pepp::tc::expr::Error>
+pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, ExpressionCache &cache,
+                                   const expr::Options &options,
+                                   const expr::NameLocationCounter &location_counter,
+                                   const expr::ValueOf &constant_of) {
+  if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
+    // Re-use the previously-parsed result.
+    if (lookahead.front()->is_category(lex::AsmbCategory::ExpressionPlaceholder))
+      return cache[cursor.advance().value];
+    // Host lexer already consumed so text. Expression parser can't "unwind" the parent. This is a bug in the caller,
+    // but is reported as an error in the source rather than ending the program.
+    return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
+  }
+
+  // Record the current location so that the host lexer knows the correct line number
+  const auto start = lexer.first_character();
+  auto result = expr::parse(lexer.cursor(), options, location_counter, constant_of);
+  if (const auto *error = std::get_if<expr::Error>(&result)) return std::unexpected(*error);
+  auto *parsed = std::get_if<expr::Parsed>(&result);
+  if (!parsed) return nullptr;
+
+  const auto after = parsed->after;
+  auto tree = std::make_shared<const expr::Parsed>(std::move(*parsed));
+  // Force host lexer to skip over the text consumed by the child.
+  auto *placeholder = lexer.resume_after(after, start);
+  placeholder->value = cache.size();
+  cache.push_back(tree);
+  cursor.push(placeholder);
+  cursor.advance();
+  return tree;
 }

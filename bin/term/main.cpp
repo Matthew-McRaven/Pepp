@@ -17,8 +17,10 @@
 #include <CLI11.hpp>
 #include <QtCore>
 #include <iostream>
+#include <memory>
 #include <spdlog/sinks/stdout_sinks.h>
 #include <spdlog/spdlog.h>
+#include <vector>
 #include "./shared.hpp"
 #include "./task.hpp"
 #include "commands/about.hpp"
@@ -30,6 +32,7 @@
 #include "commands/binutils/emu.hpp"
 #include "commands/binutils/ld.hpp"
 #include "commands/binutils/readelf.hpp"
+#include "commands/cpp.hpp"
 #include "commands/dumpbooks.hpp"
 #include "commands/dumptex.hpp"
 #include "commands/get-qrc.hpp"
@@ -89,6 +92,7 @@ int main(int argc, char **argv) {
   registerGet(app, task, shared_flags);
 
   registerAsm(app, task, shared_flags);
+  registerCpp(app, task, shared_flags);
   registerMicroAsm(app, task, shared_flags);
   registerRun(app, task, shared_flags);
   registerMicroRun(app, task, shared_flags);

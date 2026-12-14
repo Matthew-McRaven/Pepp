@@ -20,7 +20,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/ldscript/parser.hpp"
 
 pepp::tc::ldscript::Script pepp::link::default_pep_script() { return {}; }

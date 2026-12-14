@@ -104,8 +104,10 @@ void AsTask::run() {
     diag_lines.reserve(result.diagnostics.count() + 1);
     if (result.ok()) diag_lines.push_back("Assembly succeeded with " + warnings);
     else diag_lines.push_back("Assembly failed with " + std::to_string(errors) + " error(s) and " + warnings);
-    for (const auto &[_, diag] : result.diagnostics)
+    for (const auto &[_, diag] : result.diagnostics) {
       diag_lines.push_back((diag.severity == Severity::Warning ? "Warning: " : "Error: ") + diag.message);
+      for (const auto &note : diag.notes) diag_lines.push_back("Note: " + note.message);
+    }
     write_lines(_opts.file_errs, diag_lines, std::cerr);
   }
   if (!result.ok()) return emit finished(1);

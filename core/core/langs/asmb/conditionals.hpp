@@ -15,40 +15,20 @@
  */
 #pragma once
 #include <cstddef>
-#include <expected>
-#include <functional>
-#include <vector>
+#include "core/compile/conditional_stack.hpp"
 
 namespace pepp::tc::lex {
-struct Token;
+struct AsmbToken;
 }
 
 namespace pepp::tc::parser {
 
-// Nesting of .IF / .ELSEIF / .ELSE / .ENDIF while parsing, and whether the current line is in a taken branch
-class Conditionals {
+// The assembler's .IF, .ELSEIF, .ELSE, and .ENDIF groups, with the check for ending a skip.
+class Conditionals : public ConditionalStack {
 public:
-  enum class Error { UnmatchedElseif, UnmatchedElse, MultipleElse, UnmatchedEndif };
-  void on_if(bool holds);
-  // condition is only evaluated if no earlier branch was taken, so an untaken .ELSEIF need not be constant.
-  std::expected<void, Error> on_elseif(const std::function<bool()> &condition);
-  std::expected<void, Error> on_else();
-  std::expected<void, Error> on_endif();
-
-  // True while inside a branch which was not taken. Its lines must be skipped rather than parsed.
-  bool skipping() const;
-  std::size_t depth() const { return _levels.size(); }
-  // Track nesting for a token read while skipping from depth. Returns true if the token may end the skip: an .ELSEIF or
-  // .ELSE at depth when no branch has been taken yet, or the .ENDIF closing depth. That token must then be parsed.
-  bool resumes_at(const lex::Token &token, std::size_t depth);
-
-private:
-  struct Level {
-    bool matched_any = false;  // A branch at this level was taken, so no later .ELSEIF / .ELSE may be.
-    bool matched_this = false; // The current branch is the one taken.
-    bool matched_else = false; // An .ELSE was seen, so no .ELSEIF / .ELSE may follow.
-  };
-  std::vector<Level> _levels;
+  // Track nesting for a token read while skipping. Returns true if the token is an .ELSEIF or .ELSE at the depth where
+  // skipping began with no group taken yet, or the .ENDIF closing that depth. The caller then parses the token.
+  bool resumes_at(const lex::AsmbToken &token, std::size_t skip_depth);
 };
 
 } // namespace pepp::tc::parser

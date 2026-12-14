@@ -15,22 +15,23 @@
  */
 #include "core/langs/ldscript/lexer.hpp"
 #include <catch.hpp>
-#include <memory>
 #include <string>
-#include <unordered_set>
+#include <variant>
 #include <vector>
-#include "core/compile/lex/tokens.hpp"
+#include "core/compile/lex/token_buffer.hpp"
+#include "core/langs/expr/parser.hpp"
 
 namespace {
 using pepp::tc::ldscript::Lexer;
+using pepp::tc::ldscript::token_repr;
 using pepp::tc::support::SeekableData;
 
-// Return the repr() of each token up to EoF.
+// Return the token_repr() of each token up to EoF.
 std::vector<std::string> reprs(std::string text) {
-  Lexer lexer(std::make_shared<std::unordered_set<std::string>>(), SeekableData(std::move(text)));
+  Lexer lexer{SeekableData(text)};
   std::vector<std::string> ret;
   do {
-    ret.push_back(lexer.next_token()->repr());
+    ret.push_back(token_repr(*lexer.next_token()));
     REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
   } while (ret.back() != "EoF()");
   return ret;
@@ -48,4 +49,22 @@ TEST_CASE("ld script lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]"
   CHECK(reprs("a /* b") == V{"Identifier(a)", "Invalid(/* b)", "EoF()"});
   CHECK(pepp::tc::ldscript::is_unquoted_identifier(".text.*"));
   CHECK(!pepp::tc::ldscript::is_unquoted_identifier("a b"));
+}
+
+TEST_CASE("ld script lexer preserves the source span of an expression",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  ldscript::Lexer lexer{support::SeekableData("1+2;")};
+  lex::TokenBuffer<ldscript::Token, ldscript::Lexer> buffer(lexer);
+
+  const auto first = lexer.first_character();
+  auto result = expr::parse(lexer.cursor());
+  auto *parsed = std::get_if<expr::Parsed>(&result);
+  REQUIRE(parsed);
+  buffer.push(lexer.resume_after(parsed->after, first));
+  const auto &placeholder = buffer.advance();
+  CHECK(token_repr(placeholder) == "ExpressionPlaceholder(1+2)");
+  CHECK(placeholder.location.span.lower() == first);
+  CHECK(buffer.end_location() == parsed->after.location());
+  CHECK(token_repr(buffer.advance()) == "Literal(;)");
 }

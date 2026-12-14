@@ -1,0 +1,125 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from slimcc under the MIT License.
+ *
+ * Copyright (c) 2019 Rui Ueyama
+ * Copyright (c) 2023-2026 Hsiang-Ying Fu
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+#pragma once
+
+#include <expected>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/hashed_string_pool.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/pp/error.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
+
+namespace pepp::tc::c {
+
+enum class Builtin : u8 {
+  None,
+  File,
+  Line,
+  Counter,
+  BaseFile,
+  IncludeLevel,
+  Date,
+  Time,
+  HasInclude,
+  HasIncludeNext,
+  HasFeature,
+};
+
+struct Macro {
+  bool function_like = false;
+  // Unset for a non-variadic macro.
+  IdentID va_args_id;
+  // The parameter array and body are copied into the long arena. The body has no end-of-file token.
+  std::span<const IdentID> params;
+  std::span<const Token> body;
+  Builtin builtin = Builtin::None;
+  // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
+  // unexpanded.
+  bool locked = false;
+
+  bool is_variadic() const noexcept { return static_cast<bool>(va_args_id); }
+};
+
+struct MacroArg {
+  IdentID ident_id;
+  std::span<Token> tokens;
+  // Unset until first use.
+  std::optional<std::span<Token>> expanded;
+  bool is_va_args = false;
+};
+
+// The defined macros, stored in an arena that must outlive the table. Removed or replaced macros stay there until the
+// arena resets. A lookup by identifier token uses the token's ID and does not hash text.
+class MacroTable {
+public:
+  MacroTable(bts::ObjectArena &arena, bts::HashedStringPool &idents) : _arena(arena), _idents(idents) {}
+  // Returns null if the identifier is not a macro.
+  Macro *find(const Token &name) const;
+  bool contains(const Token &name) const { return find(name) != nullptr; }
+  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
+  bool contains(std::string_view name) const;
+  // Add a macro, replacing any existing macro with the same name.
+  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
+  void add(std::string_view name, const Macro &macro);
+  // Add a macro under the ID of an identifier token, so that a UCN and its UTF-8 form find the same macro.
+  void add(const Token &name, const Macro &macro);
+  void remove(const Token &name);
+  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
+  void remove(std::string_view name);
+
+private:
+  void set(IdentID id, const Macro &macro);
+
+  bts::ObjectArena &_arena;
+  bts::HashedStringPool &_idents;
+  std::unordered_map<IdentID, Macro *, pepp::handle_hash<IdentID>> _macros;
+};
+
+// Parse the tokens after #define and add the macro, or return why the definition is malformed.
+std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor);
+
+} // namespace pepp::tc::c

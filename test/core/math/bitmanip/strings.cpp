@@ -48,30 +48,38 @@ TEST_CASE("Extract C strings from span", "[scope:core][scope:core.math][kind:uni
   CHECK(view(""sv).empty());
 }
 
+TEST_CASE("Saturating integer parse", "[scope:core][scope:core.math][kind:unit][arch:*]") {
+  constexpr u64 max = std::numeric_limits<u64>::max();
+  CHECK(bits::saturating_u64("42", 10) == 42);
+  CHECK(bits::saturating_u64("FFFFFFFFFFFFFFFF", 16) == max);
+  CHECK(bits::saturating_u64("18446744073709551616", 10) == max);
+  CHECK(bits::saturating_u64("10000000000000000", 16) == max);
+}
+
 TEST_CASE("Integer literals", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   SECTION("C") {
-    CHECK(bits::c_integer("42") == bits::ParsedInteger{42, 10});
-    CHECK(bits::c_integer("0XfF") == bits::ParsedInteger{0xFF, 16});
-    CHECK(bits::c_integer("0xFFFFFFFFFFFFFFFF") == bits::ParsedInteger{~u64{0}, 16});
-    CHECK(bits::c_integer("010") == bits::ParsedInteger{10, 10});
+    CHECK(bits::c_integer("42") == bits::ParsedInteger{42, bits::Radix::Decimal});
+    CHECK(bits::c_integer("0XfF") == bits::ParsedInteger{0xFF, bits::Radix::Hexadecimal});
+    CHECK(bits::c_integer("0xFFFFFFFFFFFFFFFF") == bits::ParsedInteger{~u64{0}, bits::Radix::Hexadecimal});
+    CHECK(bits::c_integer("010") == bits::ParsedInteger{10, bits::Radix::Decimal});
     for (const auto *word : {"", "0x", "12ab", "-5", "18446744073709551616"}) {
       INFO(word);
       CHECK(!bits::c_integer(word));
     }
   }
   SECTION("ld") {
-    CHECK(bits::ld_integer("$10K") == bits::ParsedInteger{0x4000, 16});
-    CHECK(bits::ld_integer("0x10M") == bits::ParsedInteger{0x1000000, 16});
-    CHECK(bits::ld_integer("4k") == bits::ParsedInteger{4096, 10});
-    CHECK(bits::ld_integer("010") == bits::ParsedInteger{8, 8});
-    CHECK(bits::ld_integer("10h") == bits::ParsedInteger{0x10, 16});
-    CHECK(bits::ld_integer("ax") == bits::ParsedInteger{0xA, 16});
-    CHECK(bits::ld_integer("deadh") == bits::ParsedInteger{0xDEAD, 16});
-    CHECK(bits::ld_integer("101b") == bits::ParsedInteger{5, 2});
-    CHECK(bits::ld_integer("17o") == bits::ParsedInteger{15, 8});
-    CHECK(bits::ld_integer("25d") == bits::ParsedInteger{25, 10});
-    CHECK(bits::ld_integer("1bh") == bits::ParsedInteger{0x1B, 16});
-    CHECK(bits::ld_integer("0x") == bits::ParsedInteger{0, 16}); // 0 with an x suffix.
+    CHECK(bits::ld_integer("$10K") == bits::ParsedInteger{0x4000, bits::Radix::Hexadecimal});
+    CHECK(bits::ld_integer("0x10M") == bits::ParsedInteger{0x1000000, bits::Radix::Hexadecimal});
+    CHECK(bits::ld_integer("4k") == bits::ParsedInteger{4096, bits::Radix::Decimal});
+    CHECK(bits::ld_integer("010") == bits::ParsedInteger{8, bits::Radix::Octal});
+    CHECK(bits::ld_integer("10h") == bits::ParsedInteger{0x10, bits::Radix::Hexadecimal});
+    CHECK(bits::ld_integer("ax") == bits::ParsedInteger{0xA, bits::Radix::Hexadecimal});
+    CHECK(bits::ld_integer("deadh") == bits::ParsedInteger{0xDEAD, bits::Radix::Hexadecimal});
+    CHECK(bits::ld_integer("101b") == bits::ParsedInteger{5, bits::Radix::Binary});
+    CHECK(bits::ld_integer("17o") == bits::ParsedInteger{15, bits::Radix::Octal});
+    CHECK(bits::ld_integer("25d") == bits::ParsedInteger{25, bits::Radix::Decimal});
+    CHECK(bits::ld_integer("1bh") == bits::ParsedInteger{0x1B, bits::Radix::Hexadecimal});
+    CHECK(bits::ld_integer("0x") == bits::ParsedInteger{0, bits::Radix::Hexadecimal}); // 0 with an x suffix.
     // Names, invalid digits for the base, and values past 64 bits.
     for (const auto *word : {"bad", "fade", "08", "0b11", "12b", "1fd", "19o", "$", "17592186044416M"}) {
       INFO(word);

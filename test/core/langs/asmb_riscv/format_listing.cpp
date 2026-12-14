@@ -19,16 +19,16 @@
 #include <string>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb/debug_line.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 #include "core/langs/asmb_riscv/text_format.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{std::string(str)}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 
 // Assemble a program, then list it from its ELF. Addresses are offsets in its only section.
 // Failure to assemble terminates test.

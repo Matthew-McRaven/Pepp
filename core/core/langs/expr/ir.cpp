@@ -53,14 +53,6 @@ std::string_view pepp::tc::expr::to_string(UnaryOp op) {
   return "?";
 }
 
-std::optional<pepp::tc::expr::UnaryOp> pepp::tc::expr::unary_op(std::string_view text) {
-  if (text == "+") return UnaryOp::Plus;
-  else if (text == "-") return UnaryOp::Minus;
-  else if (text == "~") return UnaryOp::BitNot;
-  else if (text == "!") return UnaryOp::LogicalNot;
-  return std::nullopt;
-}
-
 std::string_view pepp::tc::expr::to_string(BinaryOp op) {
   switch (op) {
   case BinaryOp::Multiply: return "*";
@@ -148,7 +140,7 @@ using pepp::tc::expr::Integer;
 using pepp::tc::expr::LocationCounter;
 
 void append(std::string &out, const Integer &n) {
-  if (n.format == Integer::Format::Hexadecimal) fmt::format_to(std::back_inserter(out), "0x{:X}", n.value);
+  if (n.radix == bits::Radix::Hexadecimal) fmt::format_to(std::back_inserter(out), "0x{:X}", n.value);
   else fmt::format_to(std::back_inserter(out), "{}", n.value);
 }
 void append(std::string &out, const Character &n) { fmt::format_to(std::back_inserter(out), "'{}'", n.text); }
