@@ -100,18 +100,16 @@ public:
   // Returns null if the identifier is not a macro.
   Macro *find(const Token &name) const;
   bool contains(const Token &name) const { return find(name) != nullptr; }
-  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
   bool contains(std::string_view name) const;
   // Add a macro, replacing any existing macro with the same name.
-  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
   void add(std::string_view name, const Macro &macro);
   // Add a macro under the ID of an identifier token, so that a UCN and its UTF-8 form find the same macro.
   void add(const Token &name, const Macro &macro);
   void remove(const Token &name);
-  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
   void remove(std::string_view name);
 
 private:
+  IdentID find_id(std::string_view name) const;
   void set(IdentID id, const Macro &macro);
 
   bts::ObjectArena &_arena;

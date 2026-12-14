@@ -43,6 +43,7 @@
 #include <expected>
 #include <type_traits>
 #include <utility>
+#include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
@@ -125,11 +126,13 @@ Macro *MacroTable::find(const Token &name) const {
 }
 
 bool MacroTable::contains(std::string_view name) const {
-  const auto id = _idents.find(name);
+  const auto id = find_id(name);
   return id && _macros.contains(id);
 }
 
-void MacroTable::add(std::string_view name, const Macro &macro) { set(_idents.intern(name), macro); }
+void MacroTable::add(std::string_view name, const Macro &macro) {
+  set(_idents.intern(name.contains('\\') ? expand_ucns(name) : name), macro);
+}
 
 void MacroTable::add(const Token &name, const Macro &macro) { set(name.ident_id(), macro); }
 
@@ -143,7 +146,11 @@ void MacroTable::remove(const Token &name) {
 }
 
 void MacroTable::remove(std::string_view name) {
-  if (const auto id = _idents.find(name)) _macros.erase(id);
+  if (const auto id = find_id(name)) _macros.erase(id);
+}
+
+IdentID MacroTable::find_id(std::string_view name) const {
+  return _idents.find(name.contains('\\') ? expand_ucns(name) : name);
 }
 
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {

@@ -117,10 +117,23 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     CompileContext ctx(rv32(), opts);
     Preprocessor pp(ctx);
     pp.define_cli("FLAG");
-    pp.define_cli("VAL=42");
-    auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG VAL");
+    pp.define_cli("caf\\u00e9=42");
+    pp.define_cli("na\u00efve");
+    CHECK(pp.is_defined("caf\u00e9"));
+    CHECK(pp.is_defined("na\\u00efve"));
+    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG caf\u00e9 na\\u00efve");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42"});
+    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "1"});
+
+    pp.undef("caf\u00e9");
+    pp.undef("na\\u00efve");
+    CHECK_FALSE(pp.is_defined("caf\u00e9"));
+    CHECK_FALSE(pp.is_defined("na\\u00efve"));
+
+    const auto ident_count = ctx.idents().size();
+    CHECK_FALSE(pp.is_defined("r\\u00e9sum\\u00e9"));
+    pp.undef("r\\u00e9sum\\u00e9");
+    CHECK(ctx.idents().size() == ident_count);
   }
 }
 
