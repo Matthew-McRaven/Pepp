@@ -214,4 +214,8 @@ if(PEPP_BUILD_GUI)
 endif()
 
 add_subdirectory(bin)
-add_subdirectory(test)
+# Avoid building tests with python bindings. Test cases use some modern C++
+# features which older compilers reject.
+if(NOT PEPP_BUILD_PYTHON)
+  add_subdirectory(test)
+endif()
