@@ -237,6 +237,32 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(token_texts(list) == std::vector<std::string>{"1", "3", "x"});
   }
 
+  SECTION("directives inside an invocation run once and pragmas precede the replacement") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/main.c",
+                       "#define F(x) x x\n"
+                       "#define first changed\n"
+                       "F(\n"
+                       "#pragma first\n"
+                       "#include \"arg.h\"\n"
+                       "#pragma last\n"
+                       ")\n"
+                       "tail\n");
+    ctx.vfs().add_file("/arg.h", "#warning w\n__COUNTER__\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/main.c");
+    REQUIRE(token_texts(list) ==
+            std::vector<std::string>{"#", "pragma", "first", "#", "pragma", "last", "0", "0", "tail"});
+    CHECK(list.front().at_bol());
+
+    const auto &diagnostics = ctx.diagnostics();
+    REQUIRE(diagnostics.count() == 1);
+    const auto diagnostic = diagnostics.begin();
+    CHECK(diagnostic->first.file == ctx.sources().find("/arg.h"));
+    CHECK(diagnostic->second.severity == Severity::Warning);
+    CHECK(diagnostic->second.message == "w");
+  }
+
   SECTION("an unterminated invocation runs each directive in its arguments once") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
@@ -249,6 +275,23 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     REQUIRE(diagnostics.size() == 2);
     CHECK(diagnostics[0].message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
     CHECK(diagnostics[1].message == "w");
+  }
+
+  SECTION("an invocation ending at header EOF leaves the includer's closing parenthesis unread") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/main.c", "#define F(x) x x\n#include \"open.h\"\n) tail\n");
+    ctx.vfs().add_file("/open.h", "F(1\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/main.c");
+    REQUIRE(token_texts(list) == std::vector<std::string>{"F", "(", "1", ")", "tail"});
+    CHECK(list[3].location.file == ctx.sources().find("/main.c"));
+
+    const auto &diagnostics = ctx.diagnostics();
+    REQUIRE(diagnostics.count() == 1);
+    const auto diagnostic = diagnostics.begin();
+    CHECK(diagnostic->first.file == ctx.sources().find("/open.h"));
+    CHECK(diagnostic->second.severity == Severity::Error);
+    CHECK(diagnostic->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
   }
 }
 
