@@ -17,10 +17,19 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <utility>
+#include <variant>
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/types/bit_int.hpp"
+
+namespace pepp::bts {
+class ObjectArena;
+}
 
 namespace pepp::tc::c {
+
+struct IntLiteral;
 
 enum class BuiltinKind : u8 {
   SChar = std::to_underlying(IntKind::SChar),
@@ -51,15 +60,19 @@ struct BuiltinType {
   bool is_signed_integer = false;
 };
 
-// The canonical built-in types for one compilation.
+using IntegerLiteralType = std::variant<const BuiltinType *, const BitIntType *>;
+
+// The canonical built-in and bit-precise integer types for one compilation.
 class BuiltinTypes {
 public:
-  explicit BuiltinTypes(const DataLayout &layout) noexcept;
+  BuiltinTypes(const DataLayout &layout, bts::ObjectArena &arena);
   BuiltinTypes(const BuiltinTypes &) = delete;
   BuiltinTypes &operator=(const BuiltinTypes &) = delete;
 
   const BuiltinType *get(BuiltinKind kind) const noexcept;
   const BuiltinType *get(IntKind kind) const noexcept;
+  const BitIntType *get(BitIntType type);
+  IntegerLiteralType type_of(const IntLiteral &literal);
 
   const BuiltinType *size_type() const noexcept;
   const BuiltinType *ptrdiff_type() const noexcept;
@@ -74,6 +87,8 @@ private:
   IntKind _intmax_type;
   IntKind _uintmax_type;
   IntKind _wchar_type;
+  bts::ObjectArena &_arena;
+  std::map<std::pair<u16, bool>, const BitIntType *> _bit_ints;
 };
 
 } // namespace pepp::tc::c

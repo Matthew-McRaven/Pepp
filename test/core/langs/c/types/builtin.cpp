@@ -16,7 +16,9 @@
  */
 
 #include <catch/catch.hpp>
+#include <string_view>
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
@@ -80,5 +82,43 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
     CHECK(fresh_int->spec == layout.int_t);
     CHECK(ctx.builtin_types().get(IntKind::Int) == fresh_int);
     CHECK(fresh_int->kind == BuiltinKind::Int);
+  }
+}
+
+TEST_CASE("C integer literals resolve to canonical types", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    auto &types = ctx.builtin_types();
+    const auto read_literal = [&](std::string_view spelling) {
+      const auto literal = parse_int_literal(spelling, layout, ctx.options());
+      REQUIRE(literal);
+      return *literal;
+    };
+    const auto bit_int_type = [&](std::string_view spelling) {
+      const auto type = ctx.builtin_types().type_of(read_literal(spelling));
+      const auto *bit_int = std::get_if<const BitIntType *>(&type);
+      REQUIRE(bit_int);
+      return *bit_int;
+    };
+
+    const auto standard_kind = layout.arch == pepp::Architecture::PEP10 ? IntKind::Long : IntKind::Int;
+    CHECK(types.type_of(read_literal("32768")) == IntegerLiteralType{types.get(standard_kind)});
+
+    const auto *signed_three_bit_type = bit_int_type("3wb");
+    const auto *unsigned_two_bit_type = bit_int_type("3uwb");
+    CHECK(*signed_three_bit_type == BitIntType{3, false});
+    CHECK(*unsigned_two_bit_type == BitIntType{2, true});
+    CHECK(bit_int_type("2wb") == signed_three_bit_type);
+    CHECK(bit_int_type("7uwb") != signed_three_bit_type);
+    CHECK(bit_int_type("7wb") != signed_three_bit_type);
+    CHECK(*bit_int_type("18446744073709551615wb") == BitIntType{65, false});
+
+    ctx.reset_short();
+    CHECK(bit_int_type("3wb") == signed_three_bit_type);
+    ctx.reset();
+    CHECK(*bit_int_type("3wb") == BitIntType{3, false});
   }
 }

@@ -15,13 +15,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 namespace pepp::tc::c {
 
-BuiltinTypes::BuiltinTypes(const DataLayout &layout) noexcept
+BuiltinTypes::BuiltinTypes(const DataLayout &layout, bts::ObjectArena &arena)
     : _size_type(layout.size_type), _ptrdiff_type(layout.ptrdiff_type), _intmax_type(layout.intmax_type),
-      _uintmax_type(layout.uintmax_type), _wchar_type(layout.wchar_type) {
+      _uintmax_type(layout.uintmax_type), _wchar_type(layout.wchar_type), _arena(arena) {
   using enum BuiltinKind;
   _builtins[std::to_underlying(Void)] = {Void, {0, 0}};
   _builtins[std::to_underlying(Bool)] = {Bool, layout.bool_t, StandardIntRank::Bool};
@@ -46,6 +48,18 @@ BuiltinTypes::BuiltinTypes(const DataLayout &layout) noexcept
 const BuiltinType *BuiltinTypes::get(BuiltinKind kind) const noexcept { return &_builtins[std::to_underlying(kind)]; }
 
 const BuiltinType *BuiltinTypes::get(IntKind kind) const noexcept { return &_builtins[std::to_underlying(kind)]; }
+
+const BitIntType *BuiltinTypes::get(BitIntType type) {
+  const auto key = std::pair{type.width, type.is_unsigned};
+  const auto entry = _bit_ints.lower_bound(key);
+  if (entry != _bit_ints.end() && entry->first == key) return entry->second;
+  return _bit_ints.emplace_hint(entry, key, _arena.make<BitIntType>(type))->second;
+}
+
+IntegerLiteralType BuiltinTypes::type_of(const IntLiteral &literal) {
+  if (const auto *kind = std::get_if<IntKind>(&literal.type)) return get(*kind);
+  return get(std::get<BitIntType>(literal.type));
+}
 
 const BuiltinType *BuiltinTypes::size_type() const noexcept { return get(_size_type); }
 const BuiltinType *BuiltinTypes::ptrdiff_type() const noexcept { return get(_ptrdiff_type); }

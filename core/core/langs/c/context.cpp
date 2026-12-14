@@ -28,8 +28,8 @@ CompileContext::CompileContext(DataLayout layout, CompileOptions options)
 
 const DataLayout &CompileContext::layout() const noexcept { return _layout; }
 
-const BuiltinTypes &CompileContext::builtin_types() {
-  if (!_builtin_types) _builtin_types = _long_arena.make<BuiltinTypes>(_layout);
+BuiltinTypes &CompileContext::builtin_types() {
+  if (!_builtin_types) _builtin_types = _long_arena.make<BuiltinTypes>(_layout, _long_arena);
   return *_builtin_types;
 }
 

@@ -46,21 +46,15 @@
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/options.hpp"
+#include "core/langs/c/types/bit_int.hpp"
 
 namespace pepp::tc::c {
-
-// TODO: Drop BitIntType and the variant in IntLiteral once types are merged. A literal then holds the interned Type*.
-// The type of a bit-precise integer constant (e.g., 3wb has type _BitInt(3)).
-struct BitIntType {
-  u16 width;
-  bool is_unsigned;
-  bool operator==(const BitIntType &) const = default;
-};
 
 // An integer constant, typed by the target and the C standard.
 struct IntLiteral {
   // Values above 2^64 - 1 are rejected, even with a wb suffix.
   u64 value;
+  // Preprocessing can inspect the type without interning it.
   std::variant<IntKind, BitIntType> type;
 
   bool is_unsigned() const noexcept;

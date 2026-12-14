@@ -18,6 +18,7 @@
 #include <catch/catch.hpp>
 #include <expected>
 #include <initializer_list>
+#include <limits>
 #include <string_view>
 #include <variant>
 #include "core/langs/c/lex/literal_int.hpp"
@@ -86,6 +87,11 @@ TEST_CASE("C integer literal typing across IP16L32 and ILP32", "[scope:core][sco
   CHECK(bit_int_type("3uwb") == BitIntType{2, true});
   CHECK(bit_int_type("0wb") == BitIntType{2, false});
   CHECK(bit_int_type("0uwb") == BitIntType{1, true});
+
+  const auto max_magnitude_literal = parse_int_literal("18446744073709551615wb", rv, c23);
+  REQUIRE(max_magnitude_literal);
+  CHECK(max_magnitude_literal->value == std::numeric_limits<u64>::max());
+  CHECK(parse_int_literal("18446744073709551616wb", rv, c23) == std::unexpected(IntLiteralError::TooLarge));
 }
 
 TEST_CASE("C integer literal separators, suffixes, and decimal fallback", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
