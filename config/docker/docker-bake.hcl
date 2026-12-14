@@ -90,7 +90,7 @@ target "clang" {
 target "clang-fuzz" {
   context = "./cpp_build"
   dockerfile = "Dockerfile"
-  tags = ["ghcr.io/matthew-mcraven/pepp/fuzz:${VERSION}"]
+  tags = ["ghcr.io/matthew-mcraven/pepp/clang-fuzz:${VERSION}"]
   platforms = ["linux/amd64", "linux/arm64"]
   target = "output-fuzz"
 }
