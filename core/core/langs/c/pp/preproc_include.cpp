@@ -38,16 +38,12 @@
  * SOFTWARE.
  */
 
-#include <filesystem>
-#include <optional>
-#include <utility>
+#include "core/langs/c/pp/header_search.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {
 namespace {
-
-using lex::TokenCategory;
 
 constexpr u32 MAX_INCLUDE_DEPTH = 200;
 
@@ -55,36 +51,6 @@ support::SourceFileID register_file(support::SourceFileTable &sources, const std
   const auto id = sources.find_or_add(path);
   sources.set_contents(id, text);
   return id;
-}
-
-struct HeaderName {
-  std::string path;
-  bool is_angled;
-};
-
-// Advance the cursor only after reading a complete header name.
-std::optional<HeaderName> read_header_name(SpanCursor &cursor) {
-  auto trial = cursor;
-  const Token &tok = trial.peek();
-  // A quoted header name is not a string literal, so a backslash in it does not start an escape sequence. The lexer
-  // marks the token invalid if a backslash looks like a malformed escape (e.g., "dir\x.h").
-  const bool quoted = (tok.category == TokenCategory::String && tok.encoding() == LiteralEncoding::None) ||
-                      tok.category == TokenCategory::Invalid;
-  if (quoted && tok.text.size() >= 2 && tok.text.starts_with('"') && tok.text.ends_with('"')) {
-    auto path = std::string(tok.text.substr(1, tok.text.size() - 2));
-    cursor.advance();
-    return HeaderName{std::move(path), false};
-  }
-  if (!match(trial, Punct::LAngle)) return std::nullopt;
-  std::string path;
-  while (!trial.at_end() && !trial.peek().is_punct(Punct::RAngle)) {
-    const Token &part = trial.advance();
-    if (!path.empty() && part.has_space()) path.push_back(' ');
-    path.append(part.text);
-  }
-  if (!match(trial, Punct::RAngle)) return std::nullopt;
-  cursor = trial;
-  return HeaderName{std::move(path), true};
 }
 
 } // namespace
@@ -104,7 +70,9 @@ void Preprocessor::run_include(Token *hash_tok, SpanCursor &cursor, bool is_next
     header = read_header_name(expanded);
   }
   if (!header) return report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedIncludeFilename});
-  const auto resolved = resolve_header(header->path, header->is_angled, hash_tok->location.file, is_next);
+  const bool is_main_file = _sources.include_depth() == 0;
+  const auto resolved = resolve_header(_ctx, *header, is_next, hash_tok->location.file, is_main_file,
+                                       _sources.search_index());
   if (!resolved) return report_error(_ctx, {*hash_tok, PPUnaryError::HeaderNotFound, header->path});
   enter_include(hash_tok, *resolved);
 }
@@ -126,38 +94,9 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   if (!match(cursor, Punct::RParen))
     report_error(_ctx, {*name, PPUnaryError::ExpectedRParenAfterOperand, name->text});
   const auto site_file = _ctx.locations().root_location(*name).file;
-  const bool found = header && resolve_header(header->path, header->is_angled, site_file, is_next);
+  const bool is_main_file = _sources.include_depth() == 0;
+  const bool found = header && resolve_header(_ctx, *header, is_next, site_file, is_main_file, _sources.search_index());
   return make_synthetic_int(_ctx.short_arena(), *name, found ? 1 : 0);
-}
-
-std::optional<Preprocessor::ResolvedHeader> Preprocessor::resolve_header(std::string_view header, bool is_angled,
-                                                                         support::SourceFileID includer, bool is_next) {
-  if (header.empty()) return std::nullopt;
-  const auto find_header = [this](const std::filesystem::path &candidate,
-                                 std::optional<std::size_t> search_index) -> std::optional<ResolvedHeader> {
-    auto path = candidate.lexically_normal().generic_string();
-    auto contents = _ctx.vfs().read(path);
-    if (!contents) return std::nullopt;
-    return ResolvedHeader{std::move(path), search_index, std::move(contents)};
-  };
-  const std::filesystem::path header_path(VirtualFS::normalize_path(header));
-  if (header_path.is_absolute()) return find_header(header_path, std::nullopt);
-  // The main file has no search directory, so #include_next acts as #include there.
-  const bool is_continuing = is_next && _sources.include_depth() > 0;
-  if (!is_angled && !is_continuing) {
-    const auto includer_path = includer ? _ctx.sources().name(includer) : std::string_view{};
-    const auto includer_dir = std::filesystem::path(VirtualFS::normalize_path(includer_path)).parent_path();
-    if (auto found = find_header(includer_dir / header_path, std::nullopt)) return found;
-  }
-  const auto &dirs = _ctx.options().include_dirs;
-  const auto search_index = _sources.search_index();
-  const std::size_t start = is_continuing && search_index ? *search_index + 1 : 0;
-  for (std::size_t i = start; i < dirs.size(); ++i) {
-    if (is_angled && dirs[i].quote_only) continue;
-    if (auto found = find_header(std::filesystem::path(VirtualFS::normalize_path(dirs[i].path)) / header_path, i))
-      return found;
-  }
-  return std::nullopt;
 }
 
 void Preprocessor::enter_include(Token *directive_tok, const ResolvedHeader &header) {

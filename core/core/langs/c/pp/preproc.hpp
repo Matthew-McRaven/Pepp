@@ -40,7 +40,6 @@
 #pragma once
 
 #include <expected>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -59,6 +58,8 @@
 #include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
+
+struct ResolvedHeader;
 
 // The C89-C23 preprocessor. It pulls tokens from a stack of sources and yields fully expanded tokens.
 class Preprocessor {
@@ -152,15 +153,6 @@ private:
   Token *expand_builtin(Builtin builtin, Token *tok);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
 
-  struct ResolvedHeader {
-    std::string path;
-    // Index into include_dirs of the header's directory, or empty if the header is absolute or beside its includer.
-    std::optional<std::size_t> search_index;
-    std::shared_ptr<const std::string> contents;
-  };
-  // Search the includer's directory (quoted only), then include_dirs. #include_next starts after the current file's.
-  std::optional<ResolvedHeader> resolve_header(std::string_view header, bool is_angled, support::SourceFileID includer,
-                                               bool is_next);
   // Switch to scanning an included file. Reports why and does nothing if the file cannot be included.
   void enter_include(Token *directive_tok, const ResolvedHeader &header);
   // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
