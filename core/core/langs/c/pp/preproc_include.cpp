@@ -143,14 +143,15 @@ std::optional<Preprocessor::ResolvedHeader> Preprocessor::resolve_header(std::st
   const std::filesystem::path header_path(VirtualFS::normalize_path(header));
   if (header_path.is_absolute()) return find_header(header_path, std::nullopt);
   // The main file has no search directory, so #include_next acts as #include there.
-  const bool is_continuing = is_next && _includes.depth > 0;
+  const bool is_continuing = is_next && _sources.include_depth() > 0;
   if (!is_angled && !is_continuing) {
     const auto includer_path = includer ? _ctx.sources().name(includer) : std::string_view{};
     const auto includer_dir = std::filesystem::path(VirtualFS::normalize_path(includer_path)).parent_path();
     if (auto found = find_header(includer_dir / header_path, std::nullopt)) return found;
   }
   const auto &dirs = _ctx.options().include_dirs;
-  const std::size_t start = is_continuing && _includes.search_index ? *_includes.search_index + 1 : 0;
+  const auto search_index = _sources.search_index();
+  const std::size_t start = is_continuing && search_index ? *search_index + 1 : 0;
   for (std::size_t i = start; i < dirs.size(); ++i) {
     if (is_angled && dirs[i].quote_only) continue;
     if (auto found = find_header(std::filesystem::path(VirtualFS::normalize_path(dirs[i].path)) / header_path, i))
@@ -160,15 +161,13 @@ std::optional<Preprocessor::ResolvedHeader> Preprocessor::resolve_header(std::st
 }
 
 void Preprocessor::enter_include(Token *directive_tok, const ResolvedHeader &header) {
-  if (_includes.pragma_once.contains(header.path)) return;
-  if (_includes.depth >= MAX_INCLUDE_DEPTH) {
+  if (_pragma_once.contains(header.path)) return;
+  if (_sources.include_depth() >= MAX_INCLUDE_DEPTH) {
     report_error(_ctx, {*directive_tok, PPNullaryError::IncludeDepthExceeded});
     return;
   }
   const auto id = register_file(_ctx.sources(), header.path, *header.contents);
-  _sources.push_file(id, _includes.search_index);
-  _includes.search_index = header.search_index;
-  ++_includes.depth;
+  _sources.enter_include(id, header.search_index);
 }
 
 } // namespace pepp::tc::c

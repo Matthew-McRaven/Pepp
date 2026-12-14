@@ -45,13 +45,13 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/directive.hpp"
 #include "core/langs/c/pp/error.hpp"
-#include "core/langs/c/pp/include_state.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
@@ -168,12 +168,11 @@ private:
 
   CompileContext &_ctx;
   MacroTable _macros;
-  IncludeState _includes;
   SourceStack _sources;
   Substitution _subst;
   Conditionals _conditionals;
-  std::string _base_file;
-  support::SourceFileID _main_file;
+  // Normalized paths of files containing #pragma once.
+  std::unordered_set<std::string> _pragma_once;
   bool _reported_unterminated = false;
 };
 

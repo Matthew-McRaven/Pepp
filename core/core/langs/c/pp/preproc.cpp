@@ -66,19 +66,15 @@ std::string destringize(const Token &str) {
 Preprocessor::Preprocessor(CompileContext &ctx)
     : _ctx(ctx),
       _macros(ctx.long_arena(), ctx.idents()),
-      _sources(ctx, _macros, _includes),
+      _sources(ctx, _macros),
       _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
   init_predefined_macros();
 }
 
 void Preprocessor::open(support::SourceFileID file_id) {
-  _sources.clear();
-  _main_file = file_id;
-  _base_file = std::string(_ctx.sources().name(file_id));
-  _includes.search_index.reset();
+  _sources.open(file_id);
   _conditionals = {};
   _reported_unterminated = false;
-  _sources.push_file(file_id, std::nullopt);
 }
 
 Token *Preprocessor::next_token() {
@@ -86,12 +82,13 @@ Token *Preprocessor::next_token() {
     const auto pulled = _sources.pull();
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
-      if (_includes.depth > 0 && pulled.origin == SourceStack::TokenOrigin::File) {
+      if (_sources.include_depth() > 0 && pulled.origin == SourceStack::TokenOrigin::File) {
         _sources.pop();
         continue;
       }
       if (_conditionals.depth() != 0 && !_reported_unterminated) {
-        report_error(_ctx, {support::SourceLocation{_main_file, {}}, PPNullaryError::UnterminatedConditional});
+        const support::SourceLocation location{_sources.main_file(), {}};
+        report_error(_ctx, {location, PPNullaryError::UnterminatedConditional});
         _reported_unterminated = true;
       }
       return tok;

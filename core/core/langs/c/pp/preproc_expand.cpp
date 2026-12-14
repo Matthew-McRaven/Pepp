@@ -115,12 +115,12 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
   std::vector<std::span<Token>> pragmas;
   int depth = 0;
   // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
-  const u32 call_depth = _includes.depth;
+  const u32 call_depth = _sources.include_depth();
   for (;;) {
     const auto pulled = _sources.pull();
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
-      if (pulled.origin == SourceStack::TokenOrigin::File && _includes.depth > call_depth) {
+      if (pulled.origin == SourceStack::TokenOrigin::File && _sources.include_depth() > call_depth) {
         _sources.pop();
         continue;
       }

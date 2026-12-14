@@ -40,7 +40,6 @@
 #include "core/langs/c/pp/source_stack.hpp"
 #include <utility>
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/pp/include_state.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
@@ -48,8 +47,21 @@ namespace pepp::tc::c {
 
 using lex::TokenCategory;
 
-SourceStack::SourceStack(CompileContext &ctx, MacroTable &macros, IncludeState &includes)
-    : _ctx(ctx), _macros(macros), _includes(includes) {}
+SourceStack::SourceStack(CompileContext &ctx, MacroTable &macros) : _ctx(ctx), _macros(macros) {}
+
+void SourceStack::open(support::SourceFileID file) {
+  while (!_sources.empty()) pop();
+  _main_file = file;
+  _base_file = _ctx.sources().name(file);
+  _search_index.reset();
+  push_file(file);
+}
+
+void SourceStack::enter_include(support::SourceFileID file, std::optional<std::size_t> search_index) {
+  push_file(file);
+  _search_index = search_index;
+  ++_include_depth;
+}
 
 Token *SourceStack::FileSource::read() {
   if (Token *tok = std::exchange(pushback, nullptr)) return tok;
@@ -58,10 +70,10 @@ Token *SourceStack::FileSource::read() {
 
 SourceStack::FileSource &SourceStack::top_file() { return std::get<FileSource>(_sources.back()); }
 
-void SourceStack::push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index) {
+void SourceStack::push_file(support::SourceFileID file) {
   auto lexer = std::make_unique<Lexer>(_ctx);
   lexer->open(file);
-  _sources.emplace_back(FileSource{.lexer = std::move(lexer), .saved_search_index = saved_search_index});
+  _sources.emplace_back(FileSource{.lexer = std::move(lexer), .saved_search_index = _search_index});
 }
 
 void SourceStack::push_ordinary(std::span<Token> list, Macro *macro) {
@@ -87,15 +99,11 @@ void SourceStack::pop() {
       list->macro->locked = false;
       --_lock_count;
     }
-  } else if (_includes.depth > 0) {
-    _includes.search_index = std::get<FileSource>(source).saved_search_index;
-    --_includes.depth;
+  } else if (_include_depth > 0) {
+    _search_index = std::get<FileSource>(source).saved_search_index;
+    --_include_depth;
   }
   _sources.pop_back();
-}
-
-void SourceStack::clear() {
-  while (!_sources.empty()) pop();
 }
 
 SourceStack::Pulled SourceStack::pull() {

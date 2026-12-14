@@ -43,6 +43,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 #include "core/compile/source/source_table.hpp"
@@ -52,7 +54,6 @@
 namespace pepp::tc::c {
 
 class CompileContext;
-struct IncludeState;
 struct Macro;
 class MacroTable;
 
@@ -74,16 +75,21 @@ public:
     TokenOrigin origin;
   };
 
-  SourceStack(CompileContext &ctx, MacroTable &macros, IncludeState &includes);
+  SourceStack(CompileContext &ctx, MacroTable &macros);
   SourceStack(const SourceStack &) = delete;
   SourceStack &operator=(const SourceStack &) = delete;
 
-  void push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index);
+  void open(support::SourceFileID file);
+  void enter_include(support::SourceFileID file, std::optional<std::size_t> search_index);
+  support::SourceFileID main_file() const noexcept { return _main_file; }
+  std::string_view base_file() const noexcept { return _base_file; }
+  u32 include_depth() const noexcept { return _include_depth; }
+  std::optional<std::size_t> search_index() const noexcept { return _search_index; }
+
   void push_ordinary(std::span<Token> list, Macro *macro = nullptr);
   void push_bounded(std::span<Token> list);
   void push_verbatim(std::span<Token> list);
   void pop();
-  void clear();
 
   // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
   Pulled pull();
@@ -127,11 +133,16 @@ private:
     Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
   };
 
+  void push_file(support::SourceFileID file);
   FileSource &top_file();
 
   CompileContext &_ctx;
   MacroTable &_macros;
-  IncludeState &_includes;
+  support::SourceFileID _main_file;
+  std::string _base_file;
+  u32 _include_depth = 0;
+  // Index into include_dirs when the search path supplied the current file.
+  std::optional<std::size_t> _search_index;
   std::vector<std::variant<FileSource, ListSource>> _sources;
   // Skip macro lookups while no expansion holds a lock.
   std::size_t _lock_count = 0;

@@ -497,7 +497,9 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CompileOptions opts;
     opts.include_dirs = {{"/inc"}, {"/inc2"}, {"/inc3"}};
     CompileContext ctx(rv32(), opts);
-    ctx.vfs().add_file("/inc2/w.h", "two\n#include_next <w.h>\n#include_next <tail.h>\n");
+    ctx.vfs().add_file("/inc2/w.h", "two\n#include_next <w.h>\n#include \"local.h\"\n#include_next <tail.h>\n");
+    ctx.vfs().add_file("/inc2/local.h", "local\n#include_next \"local.h\"\n");
+    ctx.vfs().add_file("/inc/local.h", "continued\n");
     ctx.vfs().add_file("/inc2/tail.h", "skipped\n");
     ctx.vfs().add_file("/inc3/w.h", "three\n");
     ctx.vfs().add_file("/inc3/tail.h", "tail\n");
@@ -506,7 +508,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"two", "three", "tail", "done"});
+    CHECK(token_texts(list) == std::vector<std::string>{"two", "three", "local", "continued", "tail", "done"});
   }
 
   SECTION("#line, call-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
@@ -677,13 +679,14 @@ TEST_CASE("C Preprocessor can reopen during an included macro expansion",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   ctx.vfs().add_file("/main.c", "#include \"sub.h\"\nold\n");
-  ctx.vfs().add_file("/sub.h", "#define LEAF first second\n#define PAIR LEAF third\nPAIR\n");
+  ctx.vfs().add_file("/sub.h", "#define LEAF first second\n#define PAIR LEAF third\n__BASE_FILE__ PAIR\n");
   Preprocessor pp(ctx);
   REQUIRE(pp.open_file("/main.c"));
+  REQUIRE(pp.next_token()->text == "\"/main.c\"");
   REQUIRE(pp.next_token()->text == "first");
 
-  const auto list = preprocess_string(pp, "new.c", "PAIR __INCLUDE_LEVEL__\n");
-  CHECK(token_texts(list) == std::vector<std::string>{"first", "second", "third", "0"});
+  const auto list = preprocess_string(pp, "new.c", "PAIR __INCLUDE_LEVEL__ __BASE_FILE__\n");
+  CHECK(token_texts(list) == std::vector<std::string>{"first", "second", "third", "0", "\"new.c\""});
   CHECK_FALSE(ctx.has_errors());
 }
 

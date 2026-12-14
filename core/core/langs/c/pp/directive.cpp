@@ -254,7 +254,7 @@ void Preprocessor::run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity 
 std::optional<std::span<Token>> Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
   if (match_ident(cursor, ReservedIdent::Once)) {
     if (hash_tok->location.file)
-      _includes.pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
+      _pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
     return std::nullopt;
   }
   // Keep any other pragma for later stages and -E output.

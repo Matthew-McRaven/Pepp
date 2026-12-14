@@ -51,8 +51,8 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   }
   case Builtin::Line: return make_synthetic_int(_ctx.short_arena(), *tok, _ctx.locations().line_of(*tok));
   case Builtin::Counter: return make_synthetic_int(_ctx.short_arena(), *tok, _ctx.next_counter());
-  case Builtin::BaseFile: return make_synthetic_string(_ctx.short_arena(), *tok, _base_file);
-  case Builtin::IncludeLevel: return make_synthetic_int(_ctx.short_arena(), *tok, _includes.depth);
+  case Builtin::BaseFile: return make_synthetic_string(_ctx.short_arena(), *tok, _sources.base_file());
+  case Builtin::IncludeLevel: return make_synthetic_int(_ctx.short_arena(), *tok, _sources.include_depth());
   // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
   case Builtin::Date: return make_synthetic_string(_ctx.short_arena(), *tok, "Jan  1 1970");
   case Builtin::Time: return make_synthetic_string(_ctx.short_arena(), *tok, "00:00:00");
