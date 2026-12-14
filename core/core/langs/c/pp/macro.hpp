@@ -125,4 +125,9 @@ private:
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor);
 
+// Store the replacement tokens and their text in the long arena.
+void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body);
+// Install macros selected by the target layout and language standard, along with built-in IDs.
+void install_predefined_macros(CompileContext &ctx, MacroTable &macros);
+
 } // namespace pepp::tc::c

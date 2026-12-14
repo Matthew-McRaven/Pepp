@@ -40,13 +40,11 @@
 
 #include <bit>
 #include <utility>
-#include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/macro.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
-
-using lex::TokenCategory;
 
 std::string_view int_kind_name(IntKind kind) noexcept {
   switch (kind) {
@@ -66,8 +64,11 @@ std::string_view int_kind_name(IntKind kind) noexcept {
 
 } // namespace
 
-void Preprocessor::init_predefined_macros() {
-  const auto &layout = _ctx.layout();
+void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
+  const auto define = [&](std::string_view name, std::string_view body) {
+    define_object_like_macro(ctx, macros, name, body);
+  };
+  const auto &layout = ctx.layout();
   define("__STDC__", "1");
   define("__STDC_HOSTED__", "0");
   define("__STDC_UTF_16__", "1");
@@ -76,7 +77,7 @@ void Preprocessor::init_predefined_macros() {
   define("__STDC_NO_THREADS__", "1");
   if (!layout.has_atomics) define("__STDC_NO_ATOMICS__", "1");
 
-  switch (_ctx.options().std) {
+  switch (ctx.options().std) {
   case CStd::C89: break;
   case CStd::C99: define("__STDC_VERSION__", "199901L"); break;
   case CStd::C11: define("__STDC_VERSION__", "201112L"); break;
@@ -127,24 +128,7 @@ void Preprocessor::init_predefined_macros() {
       {"__has_c_attribute", Builtin::HasFeature},
       {"__has_builtin", Builtin::HasFeature},
   };
-  for (const auto &[name, builtin] : builtins) _macros.add(name, {.builtin = builtin});
+  for (const auto &[name, builtin] : builtins) macros.add(name, {.builtin = builtin});
 }
-
-void Preprocessor::define_cli(std::string_view spec) {
-  const auto eq = spec.find('=');
-  if (eq == std::string_view::npos) define(spec, "1");
-  else define(spec.substr(0, eq), spec.substr(eq + 1));
-}
-
-void Preprocessor::define(std::string_view name, std::string_view body) {
-  Macro m;
-  const auto tokens = lex_text(_ctx, body, _ctx.long_arena());
-  m.body = _ctx.long_arena().copy_array(std::span<const Token>(tokens));
-  _macros.add(name, m);
-}
-
-void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
-
-bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 
 } // namespace pepp::tc::c

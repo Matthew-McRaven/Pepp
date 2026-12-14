@@ -68,8 +68,22 @@ Preprocessor::Preprocessor(CompileContext &ctx)
       _macros(ctx.long_arena(), ctx.idents()),
       _sources(ctx, _macros),
       _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
-  init_predefined_macros();
+  install_predefined_macros(ctx, _macros);
 }
+
+void Preprocessor::define_cli(std::string_view spec) {
+  const auto eq = spec.find('=');
+  if (eq == std::string_view::npos) define(spec, "1");
+  else define(spec.substr(0, eq), spec.substr(eq + 1));
+}
+
+void Preprocessor::define(std::string_view name, std::string_view body) {
+  define_object_like_macro(_ctx, _macros, name, body);
+}
+
+void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
+
+bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 
 void Preprocessor::open(support::SourceFileID file_id) {
   _sources.open(file_id);

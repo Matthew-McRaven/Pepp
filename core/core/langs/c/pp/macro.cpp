@@ -44,6 +44,7 @@
 #include <type_traits>
 #include <utility>
 #include "core/langs/c/lex/identifier.hpp"
+#include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
@@ -192,6 +193,12 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   if (auto ok = check_macro_body(macro); !ok) return ok;
   macros.add(**name, macro);
   return {};
+}
+
+void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {
+  auto &arena = ctx.long_arena();
+  const auto tokens = lex_text(ctx, body, arena);
+  macros.add(name, {.body = arena.copy_array(std::span<const Token>(tokens))});
 }
 
 } // namespace pepp::tc::c

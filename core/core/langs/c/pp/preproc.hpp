@@ -97,8 +97,6 @@ private:
     std::vector<std::span<Token>> pragmas;
   };
 
-  void init_predefined_macros();
-
   enum class ExpansionMode { Ordinary, Conditional };
   // Expand the span without reading from the sources below it.
   std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);

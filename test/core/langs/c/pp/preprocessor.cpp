@@ -117,13 +117,15 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     CompileContext ctx(rv32(), opts);
     Preprocessor pp(ctx);
     pp.define_cli("FLAG");
-    pp.define_cli("caf\\u00e9=42");
+    pp.define_cli("EMPTY=");
+    pp.define_cli("caf\\u00e9=42==42");
     pp.define_cli("na\u00efve");
+    CHECK(pp.is_defined("EMPTY"));
     CHECK(pp.is_defined("caf\u00e9"));
     CHECK(pp.is_defined("na\\u00efve"));
-    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG caf\u00e9 na\\u00efve");
+    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG EMPTY caf\u00e9 na\\u00efve");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "1"});
+    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "==", "42", "1"});
 
     pp.undef("caf\u00e9");
     pp.undef("na\\u00efve");
@@ -752,16 +754,18 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
   Preprocessor pp(ctx);
   pp.define("S", "\"x\"");
   // Ending on a macro use checks that its lock is released with the tokens it points to.
-  preprocess_string(pp, "defs.c", "#define ADD(a, b) ((a) + (b))\n#define FOUR ADD(2, 2)\n#define T \"t\"\nFOUR\n");
+  preprocess_string(pp, "defs.c",
+                    "#define ADD(a, b) ((a) + (b))\n#define FOUR ADD(2, 2)\n#define T \"t\"\n"
+                    "#undef __STDC_HOSTED__\nFOUR\n");
 
   // The arena reuses its first chunk unchanged, so overwrite it to expose any dangling token.
   ctx.reset_short();
   for (int i = 0; i < 16; ++i) std::memset(ctx.short_arena().allocate(512, 8), 0xAA, 512);
 
-  const auto list = preprocess_string(pp, "use.c", "FOUR S T\n");
+  const auto list = preprocess_string(pp, "use.c", "__SIZEOF_POINTER__ __STDC_HOSTED__ FOUR S T\n");
   CHECK(!ctx.has_errors());
-  CHECK(token_texts(list) ==
-        std::vector<std::string>{"(", "(", "2", ")", "+", "(", "2", ")", ")", "\"x\"", "\"t\""});
+  CHECK(token_texts(list) == std::vector<std::string>{"4", "__STDC_HOSTED__", "(", "(", "2", ")", "+", "(", "2", ")",
+                                                      ")", "\"x\"", "\"t\""});
   std::vector<std::string> decoded;
   for (const auto &tok : list)
     if (tok.category == lex::TokenCategory::String) decoded.emplace_back(tok.decoded_str);
