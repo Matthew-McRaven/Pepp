@@ -148,6 +148,9 @@ private:
   // Deliver tokens again, ahead of the sources below, after a reader consumed more than it could use.
   void refeed(const std::vector<Token> &tokens);
 
+  enum class ExpansionMode { Ordinary, Conditional };
+  // Expand the span without reading from the sources below it.
+  std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);
   // Returns the tokens with macros expanded.
   std::span<Token> expand_tokens(std::span<Token> tokens);
   // Returns true if the token invokes a macro, after pushing its expansion.

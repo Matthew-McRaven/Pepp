@@ -247,19 +247,6 @@ Token *Preprocessor::read_defined(Token *defined_tok) {
   return make_synthetic_int(_ctx.short_arena(), *defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
 }
 
-std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
-  push_list(tokens, nullptr, true);
-  std::vector<Token> out;
-  for (;;) {
-    Token *t = pull().tok;
-    if (t->is_eof()) break;
-    if (t->is_ident(ReservedIdent::Defined)) out.push_back(*read_defined(t));
-    else if (!try_expand(t)) out.push_back(*t);
-  }
-  pop_source();
-  return out;
-}
-
 void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
   const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
   const u32 next_line = first.location.physical_line() + 1;

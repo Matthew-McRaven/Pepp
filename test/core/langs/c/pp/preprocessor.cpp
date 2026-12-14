@@ -364,8 +364,12 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
 
   SECTION("defined produced by macro expansion is evaluated") {
     CHECK(pp_tokens("#define D defined(X)\n#define X\n#if D\nyes\n#endif\n") == std::vector<std::string>{"yes"});
-    CHECK(pp_tokens("#define D defined\n#define X\n#if D X\nyes\n#endif\nD\n") ==
+    CHECK(pp_tokens("#define D defined\n#define ID(x) x\n#define X\n#if ID(D) X\nyes\n#endif\nID(D)\n") ==
           std::vector<std::string>{"yes", "defined"});
+  }
+
+  SECTION("conditional lookahead stops before the next source line") {
+    CHECK(pp_tokens("#define F(x) 0\n#if 1 || F\n(kept)\n#endif\n") == std::vector<std::string>{"(", "kept", ")"});
   }
 }
 

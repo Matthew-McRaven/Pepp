@@ -44,16 +44,26 @@ namespace pepp::tc::c {
 using lex::TokenCategory;
 
 std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
+  const auto expanded = expand_bounded(tokens, ExpansionMode::Ordinary);
+  return _ctx.short_arena().copy_array(std::span<const Token>(expanded));
+}
+
+std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
+  return expand_bounded(tokens, ExpansionMode::Conditional);
+}
+
+std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, ExpansionMode mode) {
   push_list(tokens, nullptr, true);
   std::vector<Token> out;
   for (;;) {
     Token *tok = pull().tok;
     if (tok->is_eof()) break;
-    if (try_expand(tok)) continue;
+    if (mode == ExpansionMode::Conditional && tok->is_ident(ReservedIdent::Defined)) tok = read_defined(tok);
+    else if (try_expand(tok)) continue;
     out.push_back(*tok);
   }
   pop_source();
-  return _ctx.short_arena().copy_array(std::span<const Token>(out));
+  return out;
 }
 
 bool Preprocessor::try_expand(Token *tok) {
