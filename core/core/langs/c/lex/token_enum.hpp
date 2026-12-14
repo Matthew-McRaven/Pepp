@@ -180,6 +180,8 @@ enum class LiteralEncoding : u8 {
 enum class CTokenFlag : u8 {
   // Suppress expansion after reading the name of an active macro.
   DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
+  // The preprocessor reported an error and kept the token for recovery.
+  Diagnosed = static_cast<u8>(lex::TokenFlag::FirstUser) << 1,
 };
 
 // Returns the non-digraph text of a punctuator, or an empty view for Punct::Other.

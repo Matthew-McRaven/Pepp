@@ -50,8 +50,9 @@ namespace pepp::tc::c {
 // Quote a string as a C string literal, escaping \ and ".
 std::string quote_string(std::string_view text);
 
+// Return true after reporting an invalid token or if preprocessing already diagnosed it.
 // Must run after preprocessing, so skipped groups, #error text, and -E output stay silent.
-void report_if_invalid(const Token &tok, CompileContext &ctx);
+bool report_if_invalid(const Token &tok, CompileContext &ctx);
 
 // Formats preprocessed tokens as C source text, adding #line markers when the caller asks for them.
 class PreprocessedWriter {

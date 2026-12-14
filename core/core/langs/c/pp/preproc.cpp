@@ -117,6 +117,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   const auto operand = read_pragma_operand(_sources);
   if (!operand.complete) {
     report_error(_ctx, {*tok, PPNullaryError::PragmaOperand});
+    tok->set_flag(CTokenFlag::Diagnosed);
     _sources.replay(operand.tokens);
     return false;
   }
