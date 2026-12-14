@@ -1,0 +1,117 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <compare>
+#include <utility>
+#include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/c/types/builtin.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+
+struct IntegerOperand {
+  TypeRef type;
+  u16 width;
+  StandardIntRank rank;
+  bool is_signed;
+
+  u16 value_bits() const noexcept { return static_cast<u16>(width - is_signed); }
+};
+
+// Get the width and rank of a standard integer without counting bool padding.
+IntegerOperand standard_integer(const BuiltinType *type) noexcept {
+  const auto width = static_cast<u16>(type->kind == BuiltinKind::Bool ? 1 : type->spec.size * 8);
+  return {type, width, type->rank, type->is_signed_integer};
+}
+
+// Get the integer conversion properties if the type is integral.
+std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
+  if (const auto *bit_int = std::get_if<const BitIntType *>(&type))
+    return IntegerOperand{type, (*bit_int)->width, StandardIntRank::None, !(*bit_int)->is_unsigned};
+  else if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
+           builtin && (*builtin)->rank != StandardIntRank::None)
+    return standard_integer(*builtin);
+  else return std::nullopt;
+}
+
+// Select the real floating type if the operand has one.
+const BuiltinType *floating_type(TypeRef type) noexcept {
+  if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
+      builtin && (*builtin)->kind >= BuiltinKind::Float && (*builtin)->kind <= BuiltinKind::LongDouble)
+    return *builtin;
+  else return nullptr;
+}
+
+// Apply the C23 6.3.1.1 promotions for operands outside bit-fields.
+IntegerOperand promote(IntegerOperand operand, const BuiltinTypes &builtins) noexcept {
+  if (operand.rank == StandardIntRank::None || operand.rank >= StandardIntRank::Int) return operand;
+  else if (const auto int_type = standard_integer(builtins.get(IntKind::Int));
+           int_type.value_bits() >= operand.value_bits())
+    return int_type;
+  else return standard_integer(builtins.get(IntKind::UInt));
+}
+
+// Standard integers outrank bit-precise integers of the same width (C23 6.3.1.1).
+std::strong_ordering compare_rank(IntegerOperand lhs, IntegerOperand rhs) noexcept {
+  if (lhs.rank == StandardIntRank::None || rhs.rank == StandardIntRank::None) {
+    if (const auto width_order = lhs.width <=> rhs.width; width_order != 0) return width_order;
+  }
+  return lhs.rank <=> rhs.rank;
+}
+
+// Select the unsigned counterpart when the higher-ranked signed type has too few value bits.
+const BuiltinType *unsigned_counterpart(StandardIntRank rank, const BuiltinTypes &builtins) noexcept {
+  switch (rank) {
+  case StandardIntRank::Int: return builtins.get(IntKind::UInt);
+  case StandardIntRank::Long: return builtins.get(IntKind::ULong);
+  case StandardIntRank::LongLong: return builtins.get(IntKind::ULLong);
+  // A signed bit-precise type with higher rank has a wider width and can represent the unsigned range.
+  default: std::unreachable();
+  }
+}
+
+// Apply the signedness and rank rules of C23 6.3.1.8 to promoted integers.
+TypeRef common_integer_type(IntegerOperand lhs, IntegerOperand rhs, const BuiltinTypes &builtins) noexcept {
+  const auto &signed_operand = lhs.is_signed ? lhs : rhs;
+  const auto &unsigned_operand = lhs.is_signed ? rhs : lhs;
+
+  if (lhs.is_signed == rhs.is_signed) return compare_rank(lhs, rhs) >= 0 ? lhs.type : rhs.type;
+  else if (compare_rank(unsigned_operand, signed_operand) >= 0) return unsigned_operand.type;
+  else if (signed_operand.value_bits() >= unsigned_operand.value_bits()) return signed_operand.type;
+  else return unsigned_counterpart(signed_operand.rank, builtins);
+}
+
+} // namespace
+
+std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {
+  if (const auto operand = integer_operand(type); !operand) return std::nullopt;
+  else return promote(*operand, builtins).type;
+}
+
+std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept {
+  const auto lhs_integer = integer_operand(lhs);
+  const auto rhs_integer = integer_operand(rhs);
+  const auto *lhs_float = floating_type(lhs);
+  const auto *rhs_float = floating_type(rhs);
+  if ((!lhs_integer && !lhs_float) || (!rhs_integer && !rhs_float)) return std::nullopt;
+  else if (lhs_float && (!rhs_float || lhs_float->kind > rhs_float->kind)) return TypeRef{lhs_float};
+  else if (rhs_float) return TypeRef{rhs_float};
+  else return common_integer_type(promote(*lhs_integer, builtins), promote(*rhs_integer, builtins), builtins);
+}
+
+} // namespace pepp::tc::c

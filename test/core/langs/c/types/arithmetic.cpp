@@ -1,0 +1,85 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <catch/catch.hpp>
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/c/types/builtin.hpp"
+
+TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    auto &builtins = ctx.builtin_types();
+    const auto *int_type = builtins.get(IntKind::Int);
+    const auto *promoted_ushort_type =
+        builtins.get(layout.arch == pepp::Architecture::PEP10 ? IntKind::UInt : IntKind::Int);
+    CHECK(integer_promotion(builtins.get(IntKind::UShort), builtins) == TypeRef{promoted_ushort_type});
+    CHECK(integer_promotion(builtins.get(IntKind::Short), builtins) == TypeRef{int_type});
+    CHECK(integer_promotion(builtins.get(BuiltinKind::Char), builtins) == TypeRef{int_type});
+    CHECK(integer_promotion(builtins.get(BuiltinKind::Bool), builtins) == TypeRef{int_type});
+    CHECK(integer_promotion(builtins.get(IntKind::Long), builtins) == TypeRef{builtins.get(IntKind::Long)});
+
+    const auto *bit_int = builtins.get(BitIntType{3, false});
+    CHECK(integer_promotion(bit_int, builtins) == TypeRef{bit_int});
+    CHECK_FALSE(integer_promotion(builtins.get(BuiltinKind::Float), builtins));
+    CHECK_FALSE(integer_promotion(TypeRef{}, builtins));
+  }
+}
+
+TEST_CASE("C usual arithmetic conversions use rank and representability",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    auto &builtins = ctx.builtin_types();
+    const auto check_common_type = [&](TypeRef lhs, TypeRef rhs, TypeRef expected_type) {
+      CHECK(usual_arithmetic_type(lhs, rhs, builtins) == expected_type);
+      CHECK(usual_arithmetic_type(rhs, lhs, builtins) == expected_type);
+    };
+
+    const auto *int_type = builtins.get(IntKind::Int);
+    const auto *uint_type = builtins.get(IntKind::UInt);
+    const auto *long_type = builtins.get(IntKind::Long);
+    const auto *ulong_type = builtins.get(IntKind::ULong);
+    check_common_type(int_type, long_type, long_type);
+    check_common_type(int_type, uint_type, uint_type);
+    check_common_type(uint_type, long_type, layout.arch == pepp::Architecture::PEP10 ? long_type : ulong_type);
+
+    const auto *narrow_bit_int = builtins.get(BitIntType{3, true});
+    const auto *equal_width_bit_int = builtins.get(BitIntType{static_cast<u16>(layout.int_t.size * 8), true});
+    const auto *wide_bit_int = builtins.get(BitIntType{65, false});
+    check_common_type(narrow_bit_int, int_type, int_type);
+    check_common_type(equal_width_bit_int, int_type, uint_type);
+    check_common_type(narrow_bit_int, equal_width_bit_int, equal_width_bit_int);
+    check_common_type(wide_bit_int, builtins.get(IntKind::ULLong), wide_bit_int);
+
+    const auto *float_type = builtins.get(BuiltinKind::Float);
+    const auto *double_type = builtins.get(BuiltinKind::Double);
+    const auto *long_double_type = builtins.get(BuiltinKind::LongDouble);
+    check_common_type(int_type, float_type, float_type);
+    check_common_type(float_type, double_type, double_type);
+    check_common_type(double_type, long_double_type, long_double_type);
+    CHECK_FALSE(usual_arithmetic_type(builtins.get(BuiltinKind::Void), float_type, builtins));
+    CHECK_FALSE(usual_arithmetic_type(TypeRef{}, float_type, builtins));
+    CHECK_FALSE(usual_arithmetic_type(int_type, ctx.types().pointer_to({int_type, {}}), builtins));
+  }
+}
