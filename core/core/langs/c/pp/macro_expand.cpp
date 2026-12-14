@@ -121,7 +121,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
       if (pulled.from_file && _includes.depth > call_depth) {
-        pop_file();
+        pop_source();
         continue;
       }
       report_error(_ctx, {*call, PPUnaryError::UnterminatedInvocation, call->text});
@@ -153,7 +153,7 @@ std::optional<Preprocessor::ListSource> Preprocessor::take_pushed_pragma(std::si
   const auto *list = std::get_if<ListSource>(&_sources.back());
   if (!list || !list->verbatim) return std::nullopt;
   auto pragma = *list;
-  _sources.pop_back();
+  pop_source();
   return pragma;
 }
 

@@ -135,9 +135,6 @@ private:
   void pop_source();
   // Returns the top source, which must be a file.
   FileSource &top_file();
-  // Return to the includer once an included file ends.
-  void pop_file();
-  void clear_sources();
   // Pops exhausted lists and returns EOF at the end of a file or barrier.
   Pulled pull();
   Token *peek();

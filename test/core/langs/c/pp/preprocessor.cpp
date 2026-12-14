@@ -240,8 +240,11 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
   SECTION("an unterminated invocation runs each directive in its arguments once") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
-    (void)preprocess_string(pp, "open.c", "#define F(a) a\nF(\n#warning w\n");
-    // Diagnostics sort by position, so the invocation on line 2 precedes the #warning on line 3.
+    const auto list = preprocess_string(pp, "open.c",
+                                        "#define F(a) a\nF(1\n#pragma first\n#warning w\n#pragma second\n");
+    CHECK(token_texts(list) ==
+          std::vector<std::string>{"F", "#", "pragma", "first", "#", "pragma", "second", "(", "1"});
+    // Diagnostics sort by source position even though the warning runs before the invocation fails.
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 2);
     CHECK(diagnostics[0].message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
@@ -449,14 +452,16 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CompileOptions opts;
     opts.include_dirs = {{"/inc"}, {"/inc2"}, {"/inc3"}};
     CompileContext ctx(rv32(), opts);
-    ctx.vfs().add_file("/inc2/w.h", "two\n#include_next <w.h>\n");
+    ctx.vfs().add_file("/inc2/w.h", "two\n#include_next <w.h>\n#include_next <tail.h>\n");
+    ctx.vfs().add_file("/inc2/tail.h", "skipped\n");
     ctx.vfs().add_file("/inc3/w.h", "three\n");
-    ctx.vfs().add_file("/main.c", "#include <w.h>\n");
+    ctx.vfs().add_file("/inc3/tail.h", "tail\n");
+    ctx.vfs().add_file("/main.c", "#include <w.h>\ndone\n");
 
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/main.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"two", "three"});
+    CHECK(token_texts(list) == std::vector<std::string>{"two", "three", "tail", "done"});
   }
 
   SECTION("#line, call-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
@@ -579,6 +584,20 @@ TEST_CASE("C Preprocessor open reports why a source cannot be read",
   CHECK(again.error().matches(PPUnaryError::SourceAlreadyRead, "once.c"));
 }
 
+TEST_CASE("C Preprocessor can reopen during an included macro expansion",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  ctx.vfs().add_file("/main.c", "#include \"sub.h\"\nold\n");
+  ctx.vfs().add_file("/sub.h", "#define LEAF first second\n#define PAIR LEAF third\nPAIR\n");
+  Preprocessor pp(ctx);
+  REQUIRE(pp.open_file("/main.c"));
+  REQUIRE(pp.next_token()->text == "first");
+
+  const auto list = preprocess_string(pp, "new.c", "PAIR __INCLUDE_LEVEL__\n");
+  CHECK(token_texts(list) == std::vector<std::string>{"first", "second", "third", "0"});
+  CHECK_FALSE(ctx.has_errors());
+}
+
 TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileContext ctx(rv32());
@@ -617,6 +636,10 @@ TEST_CASE("C Preprocessor lookahead returns tokens to their source",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   SECTION("a built-in without an operand keeps the token after it in order") {
     CHECK(pp_tokens("__has_attribute x\n") == std::vector<std::string>{"0", "x"});
+  }
+
+  SECTION("a function name from a macro can consume a parenthesis from the file") {
+    CHECK(pp_tokens("#define ALIAS F\n#define F(x) x\nALIAS(kept) tail\n") == std::vector<std::string>{"kept", "tail"});
   }
 
   SECTION("tokens read again after an unterminated invocation keep their #line mapping") {

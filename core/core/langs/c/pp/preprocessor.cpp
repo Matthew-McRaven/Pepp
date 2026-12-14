@@ -70,13 +70,6 @@ Preprocessor::Preprocessor(CompileContext &ctx)
   init_predefined_macros();
 }
 
-void Preprocessor::clear_sources() {
-  for (auto &source : _sources)
-    if (const auto *list = std::get_if<ListSource>(&source); list && list->macro) list->macro->locked = false;
-  _sources.clear();
-  _lock_count = 0;
-}
-
 Token *Preprocessor::FileSource::read() {
   if (Token *tok = std::exchange(pushback, nullptr)) return tok;
   return lexer->next_token();
@@ -85,19 +78,17 @@ Token *Preprocessor::FileSource::read() {
 Preprocessor::FileSource &Preprocessor::top_file() { return std::get<FileSource>(_sources.back()); }
 
 void Preprocessor::push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index) {
-  auto &source = _sources.emplace_back(std::in_place_type<FileSource>);
-  auto &pushed = std::get<FileSource>(source);
-  pushed.lexer = std::make_unique<Lexer>(_ctx);
-  pushed.lexer->open(file);
-  pushed.saved_search_index = saved_search_index;
+  auto lexer = std::make_unique<Lexer>(_ctx);
+  lexer->open(file);
+  _sources.emplace_back(FileSource{.lexer = std::move(lexer), .saved_search_index = saved_search_index});
 }
 
 void Preprocessor::push_list(std::span<Token> list, Macro *macro, bool barrier) {
+  _sources.emplace_back(ListSource{.tokens = list, .macro = macro, .barrier = barrier});
   if (macro) {
     macro->locked = true;
     ++_lock_count;
   }
-  _sources.emplace_back(ListSource{.tokens = list, .macro = macro, .barrier = barrier});
 }
 
 void Preprocessor::push_verbatim(std::span<Token> list) {
@@ -105,26 +96,25 @@ void Preprocessor::push_verbatim(std::span<Token> list) {
 }
 
 void Preprocessor::pop_source() {
-  if (const auto *list = std::get_if<ListSource>(&_sources.back()); list && list->macro) {
-    list->macro->locked = false;
-    --_lock_count;
+  const auto &source = _sources.back();
+  if (const auto *list = std::get_if<ListSource>(&source)) {
+    if (list->macro) {
+      list->macro->locked = false;
+      --_lock_count;
+    }
+  } else if (_includes.depth > 0) {
+    _includes.search_index = std::get<FileSource>(source).saved_search_index;
+    --_includes.depth;
   }
   _sources.pop_back();
 }
 
-void Preprocessor::pop_file() {
-  _includes.search_index = top_file().saved_search_index;
-  --_includes.depth;
-  _sources.pop_back();
-}
-
 void Preprocessor::open(support::SourceFileID file_id) {
+  while (!_sources.empty()) pop_source();
   _main_file = file_id;
   _base_file = std::string(_ctx.sources().name(file_id));
-  _includes.depth = 0;
   _includes.search_index.reset();
   _conditionals = {};
-  clear_sources();
   _reported_unterminated = false;
   push_file(file_id, std::nullopt);
 }
@@ -189,7 +179,7 @@ Token *Preprocessor::next_token() {
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
       if (_includes.depth > 0 && pulled.from_file) {
-        pop_file();
+        pop_source();
         continue;
       }
       if (_conditionals.depth() != 0 && !_reported_unterminated) {
