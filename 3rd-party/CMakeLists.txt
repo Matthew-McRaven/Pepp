@@ -10,11 +10,6 @@ if(PEPP_ENABLE_FUZZING)
   include(FuzzTest.cmake)
 endif()
 
-# qbe and slimcc rely on GNU extensions and POSIX headers that MSVC lacks.
-if(NOT MSVC)
-  include(slimcc.cmake)
-  include(qbe.cmake)
-endif()
 add_subdirectory(catch)
 set(FMT_INSTALL
     OFF
