@@ -51,6 +51,8 @@ namespace pepp::tc::c {
 const Token &eof_token();
 // Returns the token at an index, or Eof past the end of the tokens.
 const Token &token_at(std::span<const Token> tokens, std::size_t i);
+// Copy the leading flags with the location. The caller selects the expansion.
+void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion);
 // Returns an integer token that replaces a given token and inherits its location.
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value);
 // Returns a string literal token for text that replaces a given token and inherits its location.

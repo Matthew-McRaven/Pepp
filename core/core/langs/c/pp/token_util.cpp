@@ -39,7 +39,6 @@
  */
 
 #include "core/langs/c/pp/token_util.hpp"
-#include <algorithm>
 #include "core/langs/c/pp/output.hpp"
 #include "fmt/format.h"
 
@@ -51,9 +50,8 @@ namespace {
 
 // Returns a view of the copy, valid until arena reset or destruction.
 std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
-  auto *mem = static_cast<char *>(arena.allocate(text.size(), 1));
-  std::ranges::copy(text, mem);
-  return {mem, text.size()};
+  const auto copy = arena.copy_array(std::span(text.data(), text.size()));
+  return {copy.data(), copy.size()};
 }
 
 } // namespace
@@ -72,14 +70,18 @@ const Token &token_at(std::span<const Token> tokens, std::size_t i) {
   return i < tokens.size() ? tokens[i] : eof_token();
 }
 
+void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion) {
+  tok.location = replaced.location;
+  tok.set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
+  tok.set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
+  tok.expansion = expansion;
+}
+
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value) {
   auto *tok = arena.make<Token>();
   tok->category = lex::category_of(CCategory::PPNum);
   tok->text = copy_to_arena(arena, fmt::to_string(value));
-  tok->location = replaced.location;
-  tok->set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
-  tok->set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
-  tok->expansion = replaced.expansion;
+  set_replacement_site(*tok, replaced, replaced.expansion);
   return tok;
 }
 
@@ -89,10 +91,7 @@ Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std
   tok->set_subcategory(LiteralEncoding::None);
   tok->text = copy_to_arena(arena, quote_string(text));
   tok->decoded_str = copy_to_arena(arena, text);
-  tok->location = replaced.location;
-  tok->set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
-  tok->set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
-  tok->expansion = replaced.expansion;
+  set_replacement_site(*tok, replaced, replaced.expansion);
   return tok;
 }
 

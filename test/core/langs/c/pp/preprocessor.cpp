@@ -443,14 +443,20 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     ctx.vfs().add_file("/sub.h", "__INCLUDE_LEVEL__\n");
     ctx.vfs().add_file("/top.c",
                        "#define HERE __LINE__\n"
+                       "#define FILE __FILE__\n"
                        "#line 100 \"virt.c\"\n"
-                       "HERE __FILE__ __COUNTER__ __COUNTER__ __INCLUDE_LEVEL__\n"
+                       "HERE FILE __COUNTER__ __COUNTER__ __INCLUDE_LEVEL__\n"
                        "#include \"sub.h\"\n");
 
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/top.c");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"100", "\"virt.c\"", "0", "1", "0", "1"});
+    REQUIRE(token_texts(list) == std::vector<std::string>{"100", "\"virt.c\"", "0", "1", "0", "1"});
+    CHECK(list[0].expansion);
+    CHECK(list[0].at_bol());
+    CHECK(list[1].expansion);
+    CHECK(list[1].has_space());
+    CHECK(list[1].decoded_str == "virt.c");
   }
 
   SECTION("PreprocessedWriter emits plain text and optional #line markers") {
@@ -666,6 +672,10 @@ TEST_CASE("C Preprocessor places new tokens under the macro's entry",
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "#define S(a) #a\n#define C(a) a ## 1\nS(x) C(x)\n");
   REQUIRE(list.size() == 2);
+  CHECK(list[0].decoded_str == "x");
+  CHECK(list[0].location.span.lower() == support::Location(0, 13));
+  CHECK(list[1].location.span.lower() == support::Location(2, 7));
+  CHECK(list[1].location.span.upper() == support::Location(2, 8));
   for (const auto &tok : list) {
     REQUIRE(tok.expansion);
     CHECK(std::holds_alternative<MacroExpansion>(ctx.locations().expansion(tok.expansion)));

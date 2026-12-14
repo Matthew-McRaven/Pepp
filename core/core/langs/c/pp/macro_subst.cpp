@@ -73,10 +73,7 @@ Substitution::Substitution(CompileContext &ctx, Expander expand) : _ctx(ctx), _e
 
 Token Substitution::stringize(const Token &hash_tok, std::span<const Token> arg) {
   Token tok = lex_single_token(_ctx, stringize_text(arg), _ctx.short_arena()).value();
-  tok.location = hash_tok.location;
-  tok.set_flag(lex::TokenFlag::AtBol, hash_tok.at_bol());
-  tok.set_flag(lex::TokenFlag::HasSpace, hash_tok.has_space());
-  tok.expansion = _expansion;
+  set_replacement_site(tok, hash_tok, _expansion);
   return tok;
 }
 
@@ -90,12 +87,8 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs) {
     report_error(_ctx, {lhs, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
     return lhs;
   }
-  Token tok = *lexed;
-  tok.location = lhs.location;
-  tok.set_flag(lex::TokenFlag::AtBol, lhs.at_bol());
-  tok.set_flag(lex::TokenFlag::HasSpace, lhs.has_space());
-  tok.expansion = _expansion;
-  return tok;
+  set_replacement_site(*lexed, lhs, _expansion);
+  return *lexed;
 }
 
 Token Substitution::stamp(Token tok) const {
