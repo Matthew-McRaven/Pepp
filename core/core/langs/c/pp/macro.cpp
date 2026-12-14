@@ -119,6 +119,31 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
 
 } // namespace
 
+std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
+                                      std::span<const Token> remaining) {
+  std::vector<MacroArg> args;
+  auto stop = BalancedStop::Exhausted;
+
+  for (const IdentID parameter : macro.params) {
+    if (!args.empty()) {
+      if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+      else report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
+    }
+    const auto arg = scan_balanced_prefix(remaining, CommaHandling::Stop);
+    args.push_back({parameter, arg.tokens});
+    remaining = remaining.subspan(arg.tokens.size());
+    stop = arg.stop;
+  }
+
+  if (macro.is_variadic()) {
+    if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+    args.push_back({macro.va_args_id, remaining, std::nullopt, true});
+  } else if (!remaining.empty()) {
+    report_error(ctx, {call, PPUnaryError::TooManyArguments, call.text});
+  }
+  return args;
+}
+
 Macro *MacroTable::find(const Token &name) const {
   if (name.category != TokenCategory::Ident) return nullptr;
   const auto it = _macros.find(name.ident_id());

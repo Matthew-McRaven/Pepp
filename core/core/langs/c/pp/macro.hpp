@@ -46,6 +46,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/langs/c/context.hpp"
@@ -91,6 +92,10 @@ struct MacroArg {
   std::optional<std::span<Token>> expanded;
   bool is_va_args = false;
 };
+
+// Return spans into the tokens supplied between the invocation's parentheses.
+std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
+                                      std::span<const Token> remaining);
 
 // The defined macros, stored in an arena that must outlive the table. Removed or replaced macros stay there until the
 // arena resets. A lookup by identifier token uses the token's ID and does not hash text.

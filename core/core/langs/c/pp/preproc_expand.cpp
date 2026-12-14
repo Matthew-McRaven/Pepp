@@ -90,7 +90,7 @@ bool Preprocessor::try_expand(Token *tok) {
       push_pragmas(collected.pragmas);
       return false;
     }
-    args = read_args(*macro, tok, *collected.run);
+    args = bind_macro_args(_ctx, *macro, *tok, *collected.run);
     pragmas = std::move(collected.pragmas);
   }
   const ExpansionID expansion = _ctx.locations().add_expansion(
@@ -148,31 +148,6 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
 void Preprocessor::push_pragmas(std::span<const std::span<Token>> pragmas) {
   // The first pragma leaves first, so it goes on top.
   for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it) _sources.push_verbatim(*it);
-}
-
-// Splits the run collected by collect_args at its top-level commas.
-std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, std::span<const Token> remaining) {
-  std::vector<MacroArg> args;
-  auto stop = BalancedStop::Exhausted;
-
-  for (const IdentID parameter : macro.params) {
-    if (!args.empty()) {
-      if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
-      else report_error(_ctx, {*call, PPUnaryError::TooFewArguments, call->text});
-    }
-    const auto arg = scan_balanced_prefix(remaining, CommaHandling::Stop);
-    args.push_back({parameter, arg.tokens});
-    remaining = remaining.subspan(arg.tokens.size());
-    stop = arg.stop;
-  }
-
-  if (macro.is_variadic()) {
-    if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
-    args.push_back({macro.va_args_id, remaining, std::nullopt, true});
-  } else if (!remaining.empty()) {
-    report_error(_ctx, {*call, PPUnaryError::TooManyArguments, call->text});
-  }
-  return args;
 }
 
 // Pushes an expansion ahead of the token after the call. An empty expansion copies the call's spacing onto that token.

@@ -113,7 +113,6 @@ private:
   void push_pragmas(std::span<const std::span<Token>> pragmas);
   // Read the tokens of an unterminated invocation again as plain text.
   void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
-  std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<const Token> remaining);
   void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
