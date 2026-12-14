@@ -74,13 +74,13 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
 
 std::vector<Token> Preprocessor::collect_operand(Token *tok) {
   std::vector<Token> list{*tok};
-  if (peek()->is_punct(Punct::LParen)) {
+  if (_sources.peek()->is_punct(Punct::LParen)) {
     int depth = 0;
     do {
-      const Pulled pulled = pull();
+      const auto pulled = _sources.pull();
       Token *t = pulled.tok;
       if (t->is_eof()) {
-        unpull(pulled);
+        _sources.unpull(pulled);
         break;
       }
       list.push_back(*t);

@@ -728,7 +728,8 @@ TEST_CASE("C Preprocessor lookahead returns tokens to their source",
   }
 
   SECTION("a function name from a macro can consume a parenthesis from the file") {
-    CHECK(pp_tokens("#define ALIAS F\n#define F(x) x\nALIAS(kept) tail\n") == std::vector<std::string>{"kept", "tail"});
+    CHECK(pp_tokens("#define ALIAS F\n#define F(x) x\nALIAS(kept) ALIAS(again) tail\n") ==
+          std::vector<std::string>{"kept", "again", "tail"});
   }
 
   SECTION("tokens read again after an unterminated invocation keep their #line mapping") {

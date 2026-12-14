@@ -45,10 +45,8 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/directive.hpp"
@@ -56,6 +54,7 @@
 #include "core/langs/c/pp/include_state.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"
+#include "core/langs/c/pp/source_stack.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
@@ -89,48 +88,6 @@ public:
   std::expected<void, PPError> open_string(std::string name, std::string contents);
 
 private:
-  struct FileSource {
-    std::unique_ptr<Lexer> lexer;
-    // One-token pushback, also used to save the first token after a directive line.
-    Token *pushback = nullptr;
-    // The includer's search directory, restored when the file ends.
-    std::optional<std::size_t> saved_search_index;
-
-    Token *read();
-  };
-  struct ListSource {
-    enum class Mode {
-      // Rescan the tokens, then resume the source below.
-      Ordinary,
-      // Rescan the tokens, then yield EOF until the caller pops the list.
-      Bounded,
-      // Return the tokens directly to the caller, then resume the source below.
-      Verbatim,
-    };
-    Mode mode;
-    std::span<Token> tokens;
-    std::size_t index = 0;
-    // Cache EOF on the first read past the end of a bounded list.
-    Token *eof = nullptr;
-    // The macro locked by an ordinary list until its expansion ends.
-    Macro *macro = nullptr;
-
-    Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
-  };
-  enum class TokenOrigin {
-    // A file token or EOF. Only file tokens may start directives.
-    File,
-    // A stored token from an ordinary or bounded list.
-    List,
-    // A list token that bypasses directive handling and expansion.
-    Verbatim,
-    // A synthetic EOF with no list position to rewind.
-    BoundedEof,
-  };
-  struct Pulled {
-    Token *tok;
-    TokenOrigin origin;
-  };
   // The arguments of an invocation, and the pragmas read among them.
   struct CollectedArgs {
     // The argument tokens, or nothing when the invocation is unterminated.
@@ -140,23 +97,6 @@ private:
   };
 
   void init_predefined_macros();
-
-  void push_file(support::SourceFileID file, std::optional<std::size_t> saved_search_index);
-  void push_ordinary(std::span<Token> list, Macro *macro = nullptr);
-  void push_bounded(std::span<Token> list);
-  void push_verbatim(std::span<Token> list);
-  void pop_source();
-  // Returns the top source, which must be a file.
-  FileSource &top_file();
-  // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
-  Pulled pull();
-  Token *peek();
-  // Give a token back to its source. Must immediately follow the pull that returned it.
-  void unpull(const Pulled &pulled);
-  // Returns the tokens after a #, up to the end of its line.
-  std::span<Token> read_line();
-  // Deliver tokens again, ahead of the sources below, after a reader consumed more than it could use.
-  void refeed(const std::vector<Token> &tokens);
 
   enum class ExpansionMode { Ordinary, Conditional };
   // Expand the span without reading from the sources below it.
@@ -228,15 +168,12 @@ private:
 
   CompileContext &_ctx;
   MacroTable _macros;
-  Substitution _subst;
   IncludeState _includes;
+  SourceStack _sources;
+  Substitution _subst;
   Conditionals _conditionals;
   std::string _base_file;
   support::SourceFileID _main_file;
-  // The main file lies at the bottom, and the innermost source lies at the back.
-  std::vector<std::variant<FileSource, ListSource>> _sources;
-  // The number of locked macros, so that tokens are checked against locks only while one is held.
-  std::size_t _lock_count = 0;
   bool _reported_unterminated = false;
 };
 

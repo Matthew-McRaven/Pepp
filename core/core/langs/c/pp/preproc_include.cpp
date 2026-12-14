@@ -166,7 +166,7 @@ void Preprocessor::enter_include(Token *directive_tok, const ResolvedHeader &hea
     return;
   }
   const auto id = register_file(_ctx.sources(), header.path, *header.contents);
-  push_file(id, _includes.search_index);
+  _sources.push_file(id, _includes.search_index);
   _includes.search_index = header.search_index;
   ++_includes.depth;
 }

@@ -53,16 +53,16 @@ std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
 }
 
 std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, ExpansionMode mode) {
-  push_bounded(tokens);
+  _sources.push_bounded(tokens);
   std::vector<Token> out;
   for (;;) {
-    Token *tok = pull().tok;
+    Token *tok = _sources.pull().tok;
     if (tok->is_eof()) break;
     if (mode == ExpansionMode::Conditional && tok->is_ident(ReservedIdent::Defined)) tok = read_defined(tok);
     else if (try_expand(tok)) continue;
     out.push_back(*tok);
   }
-  pop_source();
+  _sources.pop();
   return out;
 }
 
@@ -76,15 +76,15 @@ bool Preprocessor::try_expand(Token *tok) {
   }
 
   if (macro->builtin != Builtin::None) {
-    push_ordinary(std::span<Token>(expand_builtin(macro->builtin, tok), 1));
+    _sources.push_ordinary(std::span<Token>(expand_builtin(macro->builtin, tok), 1));
     return true;
   }
 
   std::vector<MacroArg> args;
   std::vector<std::span<Token>> pragmas;
   if (macro->function_like) {
-    if (!peek()->is_punct(Punct::LParen)) return false;
-    Token *lparen = pull().tok;
+    if (!_sources.peek()->is_punct(Punct::LParen)) return false;
+    Token *lparen = _sources.pull().tok;
     auto collected = collect_args(tok, lparen);
     if (!collected.run) {
       push_pragmas(collected.pragmas);
@@ -104,7 +104,7 @@ bool Preprocessor::try_expand(Token *tok) {
 void Preprocessor::refeed_unterminated(Token *lparen, const std::vector<Token> &run) {
   std::vector<Token> plain{*lparen};
   plain.insert(plain.end(), run.begin(), run.end());
-  refeed(plain);
+  _sources.replay(plain);
 }
 
 // Reads the arguments of an invocation as one run of tokens, executing directives between them while the file
@@ -117,19 +117,19 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
   // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
   const u32 call_depth = _includes.depth;
   for (;;) {
-    const Pulled pulled = pull();
+    const auto pulled = _sources.pull();
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
-      if (pulled.origin == TokenOrigin::File && _includes.depth > call_depth) {
-        pop_source();
+      if (pulled.origin == SourceStack::TokenOrigin::File && _includes.depth > call_depth) {
+        _sources.pop();
         continue;
       }
       report_error(_ctx, {*call, PPUnaryError::UnterminatedInvocation, call->text});
-      unpull(pulled);
+      _sources.unpull(pulled);
       refeed_unterminated(lparen, run);
       return {std::nullopt, std::move(pragmas)};
     }
-    if (pulled.origin == TokenOrigin::File && tok->starts_directive()) {
+    if (pulled.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
       if (const auto pragma = run_directive(tok)) pragmas.push_back(*pragma);
       continue;
     }
@@ -147,7 +147,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
 
 void Preprocessor::push_pragmas(std::span<const std::span<Token>> pragmas) {
   // The first pragma leaves first, so it goes on top.
-  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it) push_verbatim(*it);
+  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it) _sources.push_verbatim(*it);
 }
 
 // Splits the run collected by collect_args at its top-level commas.
@@ -178,7 +178,7 @@ std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, s
 // Pushes an expansion ahead of the token after the call. An empty expansion copies the call's spacing onto that token.
 void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *call) {
   if (body.empty()) {
-    Token *stop = peek();
+    Token *stop = _sources.peek();
     if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);
     // A # after an empty expansion did not start its line, so it must not start a directive.
     if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::TokenFlag::AtBol);
@@ -186,7 +186,7 @@ void Preprocessor::push_expansion(Macro *macro, std::vector<Token> body, Token *
   }
   body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
-  push_ordinary(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);
+  _sources.push_ordinary(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);
 }
 
 } // namespace pepp::tc::c
