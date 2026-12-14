@@ -5,6 +5,11 @@ include(Json.cmake)
 include(zpp_bits.cmake)
 include(Flat.cmake)
 include(cnl.cmake)
+
+if(PEPP_ENABLE_FUZZING)
+  include(FuzzTest.cmake)
+endif()
+
 # qbe and slimcc rely on GNU extensions and POSIX headers that MSVC lacks.
 if(NOT MSVC)
   include(slimcc.cmake)

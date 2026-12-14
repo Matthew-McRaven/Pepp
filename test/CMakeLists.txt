@@ -16,8 +16,9 @@ function(pepp_add_run_tests prefix)
   endforeach()
 endfunction()
 
+add_subdirectory(core)
+
 if(PEPP_BUILD_GUI)
-  add_subdirectory(core)
   add_subdirectory(builtin-data)
   add_subdirectory(binutils)
   add_subdirectory(term)
