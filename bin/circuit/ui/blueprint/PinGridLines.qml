@@ -150,7 +150,7 @@ Shape {
         onClicked: {
             root.row1Clicked = !root.row1Clicked;
             //console.log("Row1 clicked:", root.row1Clicked, m1.height, root.ignorePin);
-            console.log("Row1 clicked:", root.row1Clicked, "ignorePin:", root.ignorePin);
+            //console.log("Row1 clicked:", root.row1Clicked, "ignorePin:", root.ignorePin);
         }
     }
     MouseArea {
@@ -165,7 +165,7 @@ Shape {
 
         onClicked: {
             root.row2Clicked = !root.row2Clicked;
-            console.log("Row2 clicked:", root.row2Clicked, m2.height);
+            //console.log("Row2 clicked:", root.row2Clicked, m2.height);
         }
     }
     MouseArea {
@@ -180,7 +180,7 @@ Shape {
 
         onClicked: {
             root.row3Clicked = !root.row3Clicked;
-            console.log("Row3 clicked:", root.row3Clicked, m3.height);
+            //console.log("Row3 clicked:", root.row3Clicked, m3.height);
         }
     }
     MouseArea {
@@ -195,7 +195,7 @@ Shape {
 
         onClicked: {
             root.row4Clicked = !root.row4Clicked;
-            console.log("Row4 clicked:", root.row4Clicked, m4.height);
+            //console.log("Row4 clicked:", root.row4Clicked, m4.height);
         }
     }
 }
