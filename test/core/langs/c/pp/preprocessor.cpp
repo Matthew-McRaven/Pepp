@@ -426,7 +426,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CompileOptions opts;
     opts.include_dirs.push_back({"/sys"});
     CompileContext ctx(rv32(), opts);
-    ctx.vfs().add_file("/sys/once.h", "#pragma once\nint x;\n");
+    ctx.vfs().add_file("/sys/once.h", "#pragma once\n#define FROM_ONCE 9\nint x;\n");
     ctx.vfs().add_file("/sys/probe.h", "#define PROBE __has_include\n");
     ctx.vfs().add_file("/proj/local.h", "#define FROM_LOCAL 7\n");
     ctx.vfs().add_file("/proj/main.c",
@@ -436,16 +436,22 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
                        "#define END >\n"
                        "#if __has_include(<once.h END) && PROBE(PICK(HDR, (1, 2)))"
                        " && !__has_include(<missing.h>)\n"
+                       "__INCLUDE_LEVEL__\n"
                        "#include <once.h>\n"
                        "#include <once.h>\n"
                        "#include HDR\n"
-                       "FROM_LOCAL __INCLUDE_LEVEL__\n"
+                       "FROM_ONCE FROM_LOCAL __INCLUDE_LEVEL__\n"
                        "#endif\n");
 
     Preprocessor pp(ctx);
-    auto list = preprocess_file(pp, "/proj/main.c");
+    REQUIRE(pp.open_file("/proj/main.c"));
+    REQUIRE(pp.next_token()->text == "0");
+    CHECK_FALSE(pp.is_defined("FROM_ONCE"));
+    CHECK_FALSE(ctx.sources().find("/sys/once.h"));
+
+    const auto list = drain(pp);
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "7", "0"});
+    CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "9", "7", "0"});
   }
 
   SECTION("a computed __has_include operand needs a closing parenthesis") {
@@ -667,14 +673,23 @@ TEST_CASE("C Preprocessor open reports why a source cannot be read",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileContext ctx(rv32());
   Preprocessor pp(ctx);
+  REQUIRE(pp.open_string("once.c", "first second third"));
+  REQUIRE(pp.next_token()->text == "first");
+
   const auto missing = pp.open_file("/missing.c");
   REQUIRE(!missing);
   CHECK(missing.error().matches(PPUnaryError::CannotOpenSource, "/missing.c"));
+  REQUIRE(pp.next_token()->text == "second");
 
-  REQUIRE(pp.open_string("once.c", ""));
-  const auto again = pp.open_string("once.c", "");
+  const auto again = pp.open_string("once.c", "replacement");
   REQUIRE(!again);
   CHECK(again.error().matches(PPUnaryError::SourceAlreadyRead, "once.c"));
+  CHECK(token_texts(drain(pp)) == std::vector<std::string>{"third"});
+
+  REQUIRE(pp.open_file("once.c"));
+  const auto list = drain(pp);
+  REQUIRE(token_texts(list) == std::vector<std::string>{"first", "second", "third"});
+  CHECK(list.front().location.file == ctx.sources().find("once.c"));
 }
 
 TEST_CASE("C Preprocessor can reopen during an included macro expansion",
