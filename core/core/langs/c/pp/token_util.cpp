@@ -70,6 +70,21 @@ const Token &token_at(std::span<const Token> tokens, std::size_t i) {
   return i < tokens.size() ? tokens[i] : eof_token();
 }
 
+BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas) {
+  std::size_t depth = 0;
+  for (std::size_t i = 0; i < tokens.size(); ++i) {
+    const Token &tok = tokens[i];
+    if (tok.is_punct(Punct::LParen)) ++depth;
+    else if (tok.is_punct(Punct::RParen)) {
+      if (depth == 0) return {tokens.first(i), BalancedStop::RParen};
+      --depth;
+    } else if (depth == 0 && commas == CommaHandling::Stop && tok.is_punct(Punct::Comma)) {
+      return {tokens.first(i), BalancedStop::Comma};
+    }
+  }
+  return {tokens, BalancedStop::Exhausted};
+}
+
 void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion) {
   tok.location = replaced.location;
   tok.set_flag(lex::TokenFlag::AtBol, replaced.at_bol());

@@ -40,24 +40,8 @@
 #include "core/langs/c/pp/preprocessor.hpp"
 
 namespace pepp::tc::c {
-namespace {
 
 using lex::TokenCategory;
-
-// Returns the tokens up to the next top-level comma, or up to the end if the argument is variadic, and advances past
-// them.
-std::span<const Token> take_arg(std::span<const Token> run, std::size_t &pos, bool take_rest) {
-  const std::size_t start = pos;
-  int depth = 0;
-  for (; pos < run.size(); ++pos) {
-    if (depth == 0 && !take_rest && run[pos].is_punct(Punct::Comma)) break;
-    if (run[pos].is_punct(Punct::LParen)) ++depth;
-    else if (run[pos].is_punct(Punct::RParen)) --depth;
-  }
-  return run.subspan(start, pos - start);
-}
-
-} // namespace
 
 std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
   push_list(tokens, nullptr, true);
@@ -170,29 +154,27 @@ void Preprocessor::restore_pragmas(std::vector<ListSource> &pragmas) {
 }
 
 // Splits the run collected by collect_args at its top-level commas.
-std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, std::span<const Token> tokens) {
+std::vector<MacroArg> Preprocessor::read_args(const Macro &macro, Token *call, std::span<const Token> remaining) {
   std::vector<MacroArg> args;
-  std::size_t pos = 0;
-  const auto at_comma = [&] { return pos < tokens.size() && tokens[pos].is_punct(Punct::Comma); };
+  auto stop = BalancedStop::Exhausted;
 
-  for (std::size_t i = 0; i < macro.params.size(); ++i) {
-    if (i > 0) {
-      if (at_comma()) ++pos;
+  for (const IdentID parameter : macro.params) {
+    if (!args.empty()) {
+      if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
       else report_error(_ctx, {*call, PPUnaryError::TooFewArguments, call->text});
     }
-    args.push_back({macro.params[i], take_arg(tokens, pos, false)});
+    const auto arg = scan_balanced_prefix(remaining, CommaHandling::Stop);
+    args.push_back({parameter, arg.tokens});
+    remaining = remaining.subspan(arg.tokens.size());
+    stop = arg.stop;
   }
 
   if (macro.is_variadic()) {
-    std::span<const Token> va_tokens;
-    if (pos < tokens.size()) {
-      if (!macro.params.empty() && at_comma()) ++pos;
-      va_tokens = take_arg(tokens, pos, true);
-    }
-    args.push_back({macro.va_args_id, va_tokens, std::nullopt, true});
+    if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+    args.push_back({macro.va_args_id, remaining, std::nullopt, true});
+  } else if (!remaining.empty()) {
+    report_error(_ctx, {*call, PPUnaryError::TooManyArguments, call->text});
   }
-
-  if (pos < tokens.size()) report_error(_ctx, {*call, PPUnaryError::TooManyArguments, call->text});
   return args;
 }
 

@@ -194,20 +194,16 @@ std::optional<std::size_t> Substitution::place_va_opt(const Replacement &r, std:
       !token_at(r.body, i + 1).is_punct(Punct::LParen))
     return std::nullopt;
   const std::size_t first = i + 2;
-  std::size_t end = first;
-  int depth = 1;
-  for (; end < r.body.size(); ++end) {
-    if (r.body[end].is_punct(Punct::LParen)) ++depth;
-    else if (r.body[end].is_punct(Punct::RParen) && --depth == 0) break;
-  }
-  std::vector<Token> operand;
+  const auto operand = scan_balanced_prefix(r.body.subspan(first), CommaHandling::Keep);
+  std::vector<Token> expanded;
   if (!va_is_empty(r.args)) {
-    auto nested = r;
-    nested.body = r.body.subspan(first, end - first);
-    operand = substitute(nested);
+    auto replacement = r;
+    replacement.body = operand.tokens;
+    expanded = substitute(replacement);
   }
-  placer.place_expansion(operand, r.body[i]);
-  return end < r.body.size() ? end + 1 : end;
+  placer.place_expansion(expanded, r.body[i]);
+  const std::size_t end = first + operand.tokens.size();
+  return operand.stop == BalancedStop::RParen ? end + 1 : end;
 }
 
 // For , ## __VA_ARGS__ with empty variadic arguments, GNU drops the comma.

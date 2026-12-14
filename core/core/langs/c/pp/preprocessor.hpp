@@ -161,7 +161,7 @@ private:
   void restore_pragmas(std::vector<ListSource> &pragmas);
   // Read the tokens of an unterminated invocation again as plain text.
   void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
-  std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<const Token> tokens);
+  std::vector<MacroArg> read_args(const Macro &macro, Token *call, std::span<const Token> remaining);
   void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
@@ -205,7 +205,7 @@ private:
   // Read a quoted or angled header name, or return nothing if the next tokens are not one.
   std::optional<HeaderName> read_header_name(SpanCursor &cursor);
   // Expand the tokens, then read a header name from the expansion.
-  std::optional<HeaderName> read_expanded_header(std::span<Token> tokens);
+  std::optional<HeaderName> read_expanded_header(std::span<const Token> tokens);
   // Read a header name that is written directly or produced by macro expansion, and consume the rest of the line.
   std::optional<HeaderName> read_include_header(SpanCursor &cursor);
   struct ResolvedHeader {

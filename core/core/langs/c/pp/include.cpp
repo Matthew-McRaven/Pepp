@@ -93,8 +93,8 @@ std::optional<Preprocessor::HeaderName> Preprocessor::read_header_name(SpanCurso
   return HeaderName{std::move(path), true};
 }
 
-std::optional<Preprocessor::HeaderName> Preprocessor::read_expanded_header(std::span<Token> tokens) {
-  SpanCursor expanded(expand_tokens(_ctx.short_arena().copy_array(std::span<const Token>(tokens))), {});
+std::optional<Preprocessor::HeaderName> Preprocessor::read_expanded_header(std::span<const Token> tokens) {
+  SpanCursor expanded(expand_tokens(_ctx.short_arena().copy_array(tokens)), {});
   return read_header_name(expanded);
 }
 

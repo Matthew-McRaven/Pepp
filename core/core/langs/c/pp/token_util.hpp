@@ -51,6 +51,18 @@ namespace pepp::tc::c {
 const Token &eof_token();
 // Returns the token at an index, or Eof past the end of the tokens.
 const Token &token_at(std::span<const Token> tokens, std::size_t i);
+
+enum class CommaHandling { Keep, Stop };
+enum class BalancedStop { Comma, RParen, Exhausted };
+
+struct BalancedPrefix {
+  std::span<const Token> tokens;
+  BalancedStop stop;
+};
+
+// Returns the prefix before the first top-level ')' or, when requested, ','.
+BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas);
+
 // Copy the leading flags with the location. The caller selects the expansion.
 void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion);
 // Returns an integer token that replaces a given token and inherits its location.

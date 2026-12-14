@@ -172,8 +172,8 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
         "#define XSTR(x) STR(x)\n"
         "#define NUM 99\n"
         "#define CAT3(a, b, c) a ## b ## c\n"
-        "STR(NUM) XSTR(NUM) CAT3(foo, _, bar)\n");
-    CHECK(toks == std::vector<std::string>{"\"NUM\"", "\"99\"", "foo_bar"});
+        "STR(NUM) XSTR(NUM) STR((1, 2)) CAT3(foo, _, bar) CAT3(,foo,) CAT3(foo,,bar)\n");
+    CHECK(toks == std::vector<std::string>{"\"NUM\"", "\"99\"", "\"(1, 2)\"", "foo_bar", "foo", "foobar"});
   }
 
   SECTION("variadic __VA_ARGS__, C23 __VA_OPT__, and GNU comma elision") {
@@ -199,7 +199,8 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
   }
 
   SECTION("__VA_OPT__ tests the expanded variable arguments") {
-    CHECK(pp_tokens("#define E\n#define F(...) a __VA_OPT__(b)\nF(E)\n") == std::vector<std::string>{"a"});
+    CHECK(pp_tokens("#define E\n#define F(...) a __VA_OPT__(b(c, d) e) f\nF(E) F(x)\n") ==
+          std::vector<std::string>{"a", "f", "a", "b", "(", "c", ",", "d", ")", "e", "f"});
   }
 
   SECTION("stringizing escapes only inside string and character literals") {
@@ -225,12 +226,15 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(!has_errors("#define H(a, ...) #a #__VA_ARGS__\n#define O #b\n"));
   }
 
-  SECTION("excess macro arguments are an error and are not emitted") {
+  SECTION("argument count errors preserve the available fixed arguments") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
-    auto list = preprocess_string(pp, "args.c", "#define F(a) a\nF(1, 2) x\n");
-    CHECK(ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"1", "x"});
+    const auto list = preprocess_string(pp, "args.c", "#define F(a) a\n#define G(a, b) a b\nF(1, 2) G(3) x\n");
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 2);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::TooManyArguments, "F"));
+    CHECK(diagnostics[1].message == to_string(PPUnaryError::TooFewArguments, "G"));
+    CHECK(token_texts(list) == std::vector<std::string>{"1", "3", "x"});
   }
 
   SECTION("an unterminated invocation runs each directive in its arguments once") {
@@ -377,8 +381,10 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
                        "#include <once.h>\n"
                        "#include <once.h>\n"
                        "#define HDR \"local.h\"\n"
+                       "#define PICK(a, b) a\n"
                        "#include HDR\n"
-                       "#if __has_include(<once.h>) && !__has_include(<missing.h>)\n"
+                       "#if __has_include(<once.h>) && __has_include(PICK(HDR, (1, 2)))"
+                       " && !__has_include(<missing.h>)\n"
                        "FROM_LOCAL\n"
                        "#endif\n");
 
@@ -386,6 +392,16 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     auto list = preprocess_file(pp, "/proj/main.c");
     CHECK(!ctx.has_errors());
     CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "7"});
+  }
+
+  SECTION("a computed __has_include operand needs a closing parenthesis") {
+    CompileContext ctx(rv32());
+    Preprocessor pp(ctx);
+    const auto list = preprocess_string(pp, "open.c", "#define HDR \"missing.h\"\n__has_include(HDR");
+    CHECK(token_texts(list) == std::vector<std::string>{"0"});
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::ExpectedRParenAfterOperand, "__has_include"));
   }
 
   SECTION("quoted includes search the includer's directory, then quote-only and shared directories in order") {

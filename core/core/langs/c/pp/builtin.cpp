@@ -74,20 +74,6 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
   PEPP_UNREACHABLE();
 }
 
-namespace {
-
-// Returns the count of tokens before the parenthesis closing an operand.
-std::size_t operand_length(std::span<const Token> tokens) {
-  std::size_t length = 0;
-  for (int depth = 0; length < tokens.size() && (depth > 0 || !tokens[length].is_punct(Punct::RParen)); ++length) {
-    if (tokens[length].is_punct(Punct::LParen)) ++depth;
-    else if (tokens[length].is_punct(Punct::RParen)) --depth;
-  }
-  return length;
-}
-
-} // namespace
-
 Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_next) {
   SpanCursor cursor(call, name->location);
   cursor.advance();
@@ -100,9 +86,9 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   if (!header) {
     // Expand a computed operand up to its closing parenthesis.
     cursor = operand;
-    const std::size_t length = operand_length(cursor.rest());
-    header = read_expanded_header(cursor.rest().first(length));
-    cursor.skip(length);
+    const auto prefix = scan_balanced_prefix(cursor.rest(), CommaHandling::Keep);
+    header = read_expanded_header(prefix.tokens);
+    cursor.skip(prefix.tokens.size());
   }
   if (!match(cursor, Punct::RParen))
     report_error(_ctx, {*name, PPUnaryError::ExpectedRParenAfterOperand, name->text});
