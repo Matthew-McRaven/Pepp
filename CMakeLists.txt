@@ -15,6 +15,8 @@ option(PEPP_BUILD_PYTHON "Build only Python bindings" OFF)
 option(PEPP_BUILD_GUI "Build GUI applications" ON)
 option(PEPP_ENABLE_FUZZING
        "Build only the fuzz tests, with sanitizers and coverage" OFF)
+option(PEPP_FUZZING_MODE
+       "Run the fuzz tests as coverage-guided fuzzers; OFF runs them as unit tests" OFF)
 option(PEPP_PRECOMPILE_HEADERS "Enable precompiled headers" ON)
 option(SANITIZE "Enable sanitizers" OFF)
 option(CODECOV "Enable code coverage" OFF)
@@ -25,11 +27,11 @@ option(TIME_TRACE "Enable clang time trace" OFF)
 # strange link errors.
 if(PEPP_ENABLE_FUZZING)
   # cmake-format: off
-  set(PEPP_BUILD_GUIOFF CACHE BOOL "Build GUI applications" FORCE)
+  set(PEPP_BUILD_GUI OFF CACHE BOOL "Build GUI applications" FORCE)
   set(PEPP_BUILD_PYTHON OFF CACHE BOOL "Build only Python bindings" FORCE)
   # Builds FuzzTest and the fuzz targets with coverage instrumentation. Without
   # it, FuzzTest only runs in unit-test mode.
-  set(FUZZTEST_FUZZING_MODE ON CACHE BOOL "Build FuzzTest in fuzzing mode" FORCE)
+  set(FUZZTEST_FUZZING_MODE ${PEPP_FUZZING_MODE} CACHE BOOL "Build FuzzTest in fuzzing mode" FORCE)
   set(SANITIZE ON CACHE BOOL "Enable sanitizers" FORCE)
   set(CODECOV ON CACHE BOOL "Enable code coverage" FORCE)
   # cmake-format: on

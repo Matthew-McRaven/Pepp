@@ -34,7 +34,19 @@ jobs:
           -D CMAKE_CXX_COMPILER=clang++
           -D CMAKE_BUILD_TYPE=RelWithDebInfo
           -D PEPP_ENABLE_FUZZING=ON
+          -D PEPP_FUZZING_MODE=OFF
       - name: Run build
         run: cmake --build build -j6
       - name: Run tests
         run: ctest --test-dir build -j6 --output-on-failure
+        env:
+          # Failing fuzz tests will write their outputs here. Download this file and use fuzz-test.py to recover the failing input.
+          FUZZTEST_REPRODUCERS_OUT_DIR: ${{ github.workspace }}/repro
+      - name: Upload fuzz reproducers
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fuzz-reproducers
+          path: repro
+          if-no-files-found: ignore
+          retention-days: 7

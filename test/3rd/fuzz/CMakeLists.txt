@@ -4,9 +4,11 @@ fuzztest_setup_fuzzing_flags()
 # Each test must fail, because its seed triggers a planted bug.
 add_executable(fuzz_smoke fuzz-smoke.cpp)
 target_link_libraries(fuzz_smoke PRIVATE fuzztest::fuzztest_gtest_main)
-target_compile_options(
-  fuzz_smoke PRIVATE -fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp
-                     -fno-sanitize-recover=undefined)
+if(PEPP_FUZZING_MODE)
+  target_compile_options(
+    fuzz_smoke PRIVATE -fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp)
+endif()
+target_compile_options(fuzz_smoke PRIVATE -fno-sanitize-recover=undefined)
 target_link_options(fuzz_smoke PRIVATE -fno-sanitize-recover=undefined)
 
 add_executable(fuzz_c_lexer fuzz-c-lexer.cpp)
@@ -21,6 +23,15 @@ foreach(name pep-lexer pep-parser rv-lexer rv-parser)
   target_link_libraries(${target} PRIVATE pepp-core
                                           fuzztest::fuzztest_gtest_main)
 endforeach()
+
+# In unit-test mode, ctest runs each fuzz test briefly on its seeds and random inputs. The smoke test plants bugs,
+# so it passes only when it fails.
+# TODO: enable once we have a way convert failing inputs to text / uploading for repro behavior in CI.
+#foreach(target fuzz_smoke fuzz_c_lexer fuzz_pep_lexer fuzz_pep_parser fuzz_rv_lexer fuzz_rv_parser)
+#  add_test(NAME ${target} COMMAND ${target})
+#endforeach()
+add_test(NAME fuzz_smoke COMMAND fuzz_smoke)
+set_tests_properties(fuzz_smoke PROPERTIES WILL_FAIL TRUE)
 
 # Run inside the fuzz container (config/docker/fuzz.sh) from /b, after build-fuzz.sh:
 #   fuzz-test.py output/fuzz_c_lexer CLexer.LexText --for 30m

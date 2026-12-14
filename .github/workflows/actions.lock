@@ -27,6 +27,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/build_sanitizers.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'hendrikmuhs/ccache-action@v1.2.23'
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
