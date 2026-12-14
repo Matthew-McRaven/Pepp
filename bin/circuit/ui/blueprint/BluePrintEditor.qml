@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -6,14 +8,19 @@ import "./" as Bp
 import "../pins" as Pins
 
 SplitView {
+    id: root
+    property string gateType: "qrc:/xor"
+    property int preferredWidth: 200
+
     orientation: Qt.Horizontal
 
     Dialog {
-        id: pineditDialog
+        id: pinEditDialog
         modal: false
         standardButtons: Dialog.Ok
         Bp.BluePrintPopOut {
             anchors.fill: parent
+            gateType: root.gateType
         }
         width: parent.width * .7
         height: parent.height * 3 / 4
@@ -32,11 +39,12 @@ SplitView {
         Bp.BluePrintThumbNail {
             Layout.preferredWidth: root.preferredWidth
             Layout.preferredHeight: root.preferredWidth
+            gateType: root.gateType
             MouseArea {
                 anchors.fill: parent
                 onClicked: {
                     console.log("Thumbnail clicked");
-                    pineditDialog.open();
+                    pinEditDialog.open();
                 }
             }
         }
