@@ -18,25 +18,13 @@
 
 #include <string>
 #include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/source/source_table.hpp"
-#include "core/langs/c/expansion_table.hpp"
+#include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
 
 class CompileContext;
-struct Token;
-
-// A diagnostic site before resolving macro notes or line directives.
-struct ErrorSite {
-  ErrorSite() = default;
-  ErrorSite(support::SourceLocation location, ExpansionID expansion = {}) : location(location), expansion(expansion) {}
-  ErrorSite(const Token &tok);
-
-  support::SourceLocation location;
-  ExpansionID expansion;
-};
 
 // Report at the original site and append notes for its macro expansions.
-void report_diagnostic(CompileContext &ctx, ErrorSite site, Severity severity, std::string message);
+void report_diagnostic(CompileContext &ctx, SourceSite site, Severity severity, std::string message);
 
 } // namespace pepp::tc::c

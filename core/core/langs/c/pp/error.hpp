@@ -74,17 +74,17 @@ std::string to_string(const PPErrorCode &code, std::string_view arg, std::string
 
 // A diagnostic raised while preprocessing.
 struct PPError {
-  PPError(ErrorSite site, PPNullaryError err);
-  PPError(ErrorSite site, PPUnaryError err, std::string_view arg);
-  PPError(ErrorSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs);
-  PPError(ErrorSite site, LexError err);
+  PPError(SourceSite site, PPNullaryError err);
+  PPError(SourceSite site, PPUnaryError err, std::string_view arg);
+  PPError(SourceSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs);
+  PPError(SourceSite site, LexError err);
   // Returns true if the error has the given code and arguments.
   bool matches(PPErrorCode code, std::string_view arg = {}, std::string_view second_arg = {}) const {
     return this->code == code && argument == arg && second_argument == second_arg;
   }
   std::string message() const { return to_string(code, argument, second_argument); }
 
-  ErrorSite site;
+  SourceSite site;
   PPErrorCode code;
   std::string argument;
   std::string second_argument;

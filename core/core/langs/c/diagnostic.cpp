@@ -20,12 +20,9 @@
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/diagnostic.hpp"
-#include "core/langs/c/lex/token.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
-
-ErrorSite::ErrorSite(const Token &tok) : location(tok.location), expansion(tok.expansion) {}
 
 namespace {
 
@@ -57,7 +54,7 @@ void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<
 
 } // namespace
 
-void report_diagnostic(CompileContext &ctx, ErrorSite site, Severity severity, std::string message) {
+void report_diagnostic(CompileContext &ctx, SourceSite site, Severity severity, std::string message) {
   std::vector<DiagnosticNote> notes;
   std::vector<ExpansionID> seen;
   add_expansion_notes(ctx, site.expansion, seen, notes);

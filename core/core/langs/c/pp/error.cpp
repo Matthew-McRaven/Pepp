@@ -78,15 +78,15 @@ std::string to_string(const PPErrorCode &code, std::string_view arg, std::string
   return std::string(to_string(std::get<LexError>(code)));
 }
 
-PPError::PPError(ErrorSite site, PPNullaryError err) : site(site), code(err) {}
+PPError::PPError(SourceSite site, PPNullaryError err) : site(site), code(err) {}
 
-PPError::PPError(ErrorSite site, PPUnaryError err, std::string_view arg)
+PPError::PPError(SourceSite site, PPUnaryError err, std::string_view arg)
     : site(site), code(err), argument(arg) {}
 
-PPError::PPError(ErrorSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs)
+PPError::PPError(SourceSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs)
     : site(site), code(err), argument(lhs), second_argument(rhs) {}
 
-PPError::PPError(ErrorSite site, LexError err) : site(site), code(err) {}
+PPError::PPError(SourceSite site, LexError err) : site(site), code(err) {}
 
 void report_error(CompileContext &ctx, const PPError &error, Severity severity) {
   report_diagnostic(ctx, error.site, severity, error.message());

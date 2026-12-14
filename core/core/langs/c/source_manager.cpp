@@ -14,10 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/source_manager.hpp"
 #include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/source_manager.hpp"
+#include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
+
+SourceSite::SourceSite(const Token &tok) : location(tok.location), expansion(tok.expansion) {}
 
 void SourceManager::clear() {
   _lines.clear();
