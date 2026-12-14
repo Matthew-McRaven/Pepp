@@ -29,7 +29,11 @@ project(Pepp VERSION 0.17.0 LANGUAGES C CXX)
 # pay attention.
 include_directories(${CMAKE_CURRENT_LIST_DIR}/lib)
 
-if(SANITIZE AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+# As of 2026-12-13, AppleClang's ASAN is broken.
+if(SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang")
+  add_compile_options(-fsanitize=undefined)
+  add_link_options(-fsanitize=undefined)
+elseif(SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-fsanitize=undefined -fsanitize=address)
   add_link_options(-fsanitize=undefined -fsanitize=address)
 endif()
