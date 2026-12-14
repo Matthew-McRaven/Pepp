@@ -39,13 +39,10 @@
  */
 
 #include "core/langs/c/lex/identifier.hpp"
-#include <algorithm>
-#include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/unicode/code_point_range.hpp"
 #include "core/ds/unicode/utf8.hpp"
 #include "core/ds/unicode/xid.hpp"
 #include "core/langs/c/lex/escape.hpp"
-#include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -108,14 +105,6 @@ std::string expand_ucns(std::string_view text) {
     text.remove_prefix(1);
   }
   return out;
-}
-
-std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok) {
-  if (!tok.has_ucn()) return tok.text;
-  const auto expanded = expand_ucns(tok.text);
-  char *const decoded = static_cast<char *>(arena.allocate(expanded.size(), 1));
-  std::ranges::copy(expanded, decoded);
-  return {decoded, expanded.size()};
 }
 
 } // namespace pepp::tc::c

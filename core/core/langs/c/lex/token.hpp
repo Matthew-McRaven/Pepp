@@ -75,8 +75,6 @@ struct Token : lex::TokenHeader {
   constexpr IdentID ident_id() const noexcept { return IdentID{static_cast<u32>(value)}; }
   constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
   constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
-  constexpr bool has_ucn() const noexcept { return has_flag(CTokenFlag::HasUcn); }
-  constexpr void set_has_ucn(bool on = true) noexcept { set_flag(CTokenFlag::HasUcn, on); }
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);

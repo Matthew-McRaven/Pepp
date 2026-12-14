@@ -18,7 +18,6 @@
 #include "core/langs/c/lex/lexer.hpp"
 #include <catch/catch.hpp>
 #include <vector>
-#include "core/langs/c/lex/identifier.hpp"
 
 namespace {
 using namespace pepp::tc::c;
@@ -134,11 +133,11 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 3);
     CHECK(toks[0].category == TokenCategory::Ident);
-    CHECK(toks[0].has_ucn());
-    CHECK(decode_ucn_ident(ctx.long_arena(), toks[0]) == "foo\xCE\xB1");
+    CHECK(toks[0].text == "foo\\u03B1");
     CHECK(toks[1].category == TokenCategory::Ident);
     CHECK(toks[1].text == "foo\xCE\xB1");
     CHECK(toks[0].ident_id() == toks[1].ident_id());
+    CHECK(ctx.idents().text(toks[0].ident_id()) == "foo\xCE\xB1");
   }
 
   SECTION("keeps the string prefix and decoded bytes on the token") {

@@ -45,13 +45,7 @@
 #include <string_view>
 #include "core/math/bitmanip/strings.hpp"
 
-namespace pepp::bts {
-class ObjectArena;
-}
-
 namespace pepp::tc::c {
-
-struct Token;
 
 // Returns true for ASCII identifier characters, including the GNU $ extension.
 constexpr bool is_ident_char(char c) noexcept { return bits::is_ascii_ident(c) || c == '$'; }
@@ -71,9 +65,5 @@ ScannedIdentifier scan_identifier(std::string_view text) noexcept;
 
 // Returns an identifier's text, replacing UCNs with UTF-8 form.
 std::string expand_ucns(std::string_view text);
-
-// Expand the \u and \U universal character names of an identifier into UTF-8 in the arena. If not UCN, return its text
-// unchanged.
-std::string_view decode_ucn_ident(bts::ObjectArena &arena, const Token &tok);
 
 } // namespace pepp::tc::c

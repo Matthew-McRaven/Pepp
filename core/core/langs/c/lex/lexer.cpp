@@ -191,7 +191,6 @@ std::optional<Token> Lexer::read_ident() {
   _cursor.advance(ident.length);
   if (!ident.valid) return make_invalid(LexError::InvalidIdentifier);
   auto out = make_token(lex::TokenCategory::Ident);
-  out.set_has_ucn(ident.has_ucn);
   // A universal character name and its UTF-8 form are one identifier, so intern the decoded text.
   out.value = _ctx.idents().intern(ident.has_ucn ? expand_ucns(out.text) : out.text).value;
   return out;
