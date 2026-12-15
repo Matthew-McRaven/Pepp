@@ -178,7 +178,7 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
           std::vector<std::string>{"a", "f", "a", "b", "(", "c", ",", "d", ")", "e", "f"});
   }
 
-  SECTION("stringizing keeps the raw argument while repeated substitutions share its expansion") {
+  SECTION("stringizing uses unexpanded tokens and repeated substitutions share the prescan result") {
     CHECK(pp_tokens("#define TWICE(x) #x x x\n#define EMPTY\nTWICE(__COUNTER__) TWICE(EMPTY) __COUNTER__\n") ==
           std::vector<std::string>{"\"__COUNTER__\"", "0", "0", "\"EMPTY\"", "1"});
   }

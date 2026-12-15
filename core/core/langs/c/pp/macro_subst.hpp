@@ -100,7 +100,7 @@ private:
   bool va_is_empty(std::span<MacroArg> args);
   Token stringize(const Token &hash_tok, std::span<const Token> arg, ExpansionID expansion);
   Token paste_tokens(const Token &lhs, const Token &rhs, ExpansionID expansion);
-  std::span<Token> expand_arg(MacroArg &arg);
+  std::span<Token> prescan_argument(MacroArg &arg);
 
   CompileContext &_ctx;
   Expander _expand;

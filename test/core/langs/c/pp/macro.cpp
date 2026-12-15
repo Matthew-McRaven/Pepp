@@ -36,14 +36,14 @@ TEST_CASE("C macro arguments borrow the invocation's unexpanded tokens",
     const auto args = bind_macro_args(ctx, macro, tokens.front(), run);
     REQUIRE(args.size() == 3);
     CHECK(args[0].ident_id == params[0]);
-    CHECK(args[0].tokens.data() == run.data());
-    CHECK(args[0].tokens.size() == 5);
+    CHECK(args[0].unexpanded.data() == run.data());
+    CHECK(args[0].unexpanded.size() == 5);
     CHECK(args[1].ident_id == params[1]);
-    CHECK(args[1].tokens.empty());
+    CHECK(args[1].unexpanded.empty());
     CHECK(args[2].ident_id == macro.va_args_id);
     CHECK(args[2].is_va_args);
-    CHECK(args[2].tokens.data() == run.subspan(7).data());
-    CHECK(args[2].tokens.size() == 3);
+    CHECK(args[2].unexpanded.data() == run.subspan(7).data());
+    CHECK(args[2].unexpanded.size() == 3);
     for (const auto &arg : args) CHECK_FALSE(arg.expanded);
     CHECK_FALSE(ctx.has_errors());
   }
@@ -54,8 +54,8 @@ TEST_CASE("C macro arguments borrow the invocation's unexpanded tokens",
     CAPTURE(count);
     const auto args = bind_macro_args(ctx, macro, tokens.front(), run.first(count));
     REQUIRE(args.size() == 2);
-    CHECK(args[0].tokens.size() == 5);
-    CHECK(args[1].tokens.empty());
+    CHECK(args[0].unexpanded.size() == 5);
+    CHECK(args[1].unexpanded.empty());
     REQUIRE(ctx.error_count() == 1);
     CHECK(ctx.diagnostics().begin()->second.message == to_string(error, "F"));
   }
