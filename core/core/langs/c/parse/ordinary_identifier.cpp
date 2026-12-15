@@ -38,6 +38,10 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
 
 } // namespace
 
+SourceSite site_of(const OrdinaryIdentifier &identifier) {
+  return std::visit([](const auto &name) { return name.site; }, identifier);
+}
+
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx) {
   if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
@@ -45,8 +49,8 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
     return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx.options().std);
   else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
     return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
-  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type};
-  else return FunctionName{*type};
+  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type, site_of(next)};
+  else return FunctionName{*type, site_of(next)};
 }
 
 } // namespace pepp::tc::c

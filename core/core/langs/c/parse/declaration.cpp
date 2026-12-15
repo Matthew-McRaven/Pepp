@@ -56,10 +56,10 @@ StorageClass storage_class_of(StorageSpecifier storage) {
 }
 
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
-OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type) {
-  if (storage == StorageSpecifier::Typedef) return TypedefName{type};
-  else if (is_function(type.type)) return FunctionName{type};
-  else return ObjectName{type};
+OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site) {
+  if (storage == StorageSpecifier::Typedef) return TypedefName{type, site};
+  else if (is_function(type.type)) return FunctionName{type, site};
+  else return ObjectName{type, site};
 }
 
 // Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
@@ -75,7 +75,9 @@ std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token 
                                         CompileContext &ctx) {
   const auto *previous = symbols.lookup_innermost(name.ident_id());
   const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
-  if (!declared) return std::unexpected(ParseError{.code = declared.error(), .site = name, .name = name.text});
+  if (!declared)
+    return std::unexpected(
+        ParseError{.code = declared.error(), .site = name, .name = name.text, .previous_site = site_of(*previous)});
   symbols.define(name.ident_id(), *declared);
   return {};
 }
@@ -93,7 +95,7 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
-  const auto entity = identifier_of(properties.storage, *type);
+  const auto entity = identifier_of(properties.storage, *type, name);
   if (const auto declared = declare(symbols, name, entity, ctx); !declared) return declared;
   if (!is_typedef)
     declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,

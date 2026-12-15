@@ -17,6 +17,8 @@
 #pragma once
 
 #include <string>
+#include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/langs/c/source_site.hpp"
 
@@ -24,7 +26,8 @@ namespace pepp::tc::c {
 
 class CompileContext;
 
-// Report at the original site and append notes for its macro expansions.
-void report_diagnostic(CompileContext &ctx, SourceSite site, Severity severity, std::string message);
+// Report at the original site. Notes for its macro expansions come first, then the extra notes.
+void report_diagnostic(CompileContext &ctx, SourceSite site, Severity severity, std::string message,
+                       std::vector<DiagnosticNote> notes = {});
 
 } // namespace pepp::tc::c

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include "core/langs/c/source_site.hpp"
@@ -66,6 +67,8 @@ struct ParseError {
   bool prefer_token_diagnostic = false;
   // The identifier declared twice, as written. Empty for other errors.
   std::string_view name = {};
+  // Where the name was last declared. Set only for a redeclaration or a duplicate parameter.
+  std::optional<SourceSite> previous_site = {};
 };
 
 // Return an empty site just past the token, keeping its file and expansion.

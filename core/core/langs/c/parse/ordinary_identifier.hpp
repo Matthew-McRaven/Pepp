@@ -19,6 +19,7 @@
 #include <expected>
 #include <variant>
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
@@ -27,18 +28,27 @@ class CompileContext;
 
 struct ObjectName {
   QualifiedType type;
+  // Where the name was last declared.
+  SourceSite site;
 };
 
 struct TypedefName {
   QualifiedType type;
+  // Where the name was last declared.
+  SourceSite site;
 };
 
 struct FunctionName {
   QualifiedType type;
+  // Where the name was last declared.
+  SourceSite site;
 };
 
 // Associate between an ordinary identifier (C11 6.2.3) and its type in a single scope.
 using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName>;
+
+// Returns where the identifier was last declared.
+SourceSite site_of(const OrdinaryIdentifier &identifier);
 
 // Returns the entry that replaces an earlier declaration in the same scope, or the reason the two conflict.
 // An object or function with linkage takes the composite of the two types (C23 6.2.7p4).

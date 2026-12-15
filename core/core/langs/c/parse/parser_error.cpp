@@ -66,8 +66,11 @@ SourceSite site_after_token(SourceSite site) {
 }
 
 void report_parse_error(CompileContext &ctx, const ParseError &error, const Token &token) {
-  if (!error.prefer_token_diagnostic || !report_if_invalid(token, ctx))
-    report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.name));
+  if (error.prefer_token_diagnostic && report_if_invalid(token, ctx)) return;
+  std::vector<DiagnosticNote> notes;
+  if (error.previous_site)
+    notes.push_back({error.previous_site->location, fmt::format("previous declaration of '{}' is here", error.name)});
+  report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.name), std::move(notes));
 }
 
 } // namespace pepp::tc::c

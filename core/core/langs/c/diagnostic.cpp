@@ -54,11 +54,13 @@ void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<
 
 } // namespace
 
-void report_diagnostic(CompileContext &ctx, SourceSite site, Severity severity, std::string message) {
-  std::vector<DiagnosticNote> notes;
+void report_diagnostic(CompileContext &ctx, SourceSite site, Severity severity, std::string message,
+                       std::vector<DiagnosticNote> notes) {
+  std::vector<DiagnosticNote> expansion_notes;
   std::vector<ExpansionID> seen;
-  add_expansion_notes(ctx, site.expansion, seen, notes);
-  ctx.report(site.location, severity, std::move(message), std::move(notes));
+  add_expansion_notes(ctx, site.expansion, seen, expansion_notes);
+  expansion_notes.insert(expansion_notes.end(), notes.begin(), notes.end());
+  ctx.report(site.location, severity, std::move(message), std::move(expansion_notes));
 }
 
 } // namespace pepp::tc::c

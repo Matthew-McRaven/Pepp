@@ -75,9 +75,12 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
 
   const Token &name = *declarator->name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
-  if (symbols.lookup_innermost(name.ident_id()))
-    return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateParameter, .site = name, .name = name.text});
-  symbols.define(name.ident_id(), ObjectName{*type});
+  if (const auto *previous = symbols.lookup_innermost(name.ident_id()))
+    return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateParameter,
+                                      .site = name,
+                                      .name = name.text,
+                                      .previous_site = site_of(*previous)});
+  symbols.define(name.ident_id(), ObjectName{*type, name});
   return Parameter{name.ident_id(), *type};
 }
 

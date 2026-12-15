@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
 #include <optional>
@@ -204,6 +205,13 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   auto diagnostic = ctx.diagnostics().begin();
   CHECK(diagnostic->first.span.lower() == support::Location(0, 6));
   for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
+  // The note points at the latest earlier declaration.
+  const auto conflict = std::ranges::find_if(
+      ctx.diagnostics(), [&](const auto &entry) { return entry.second.message == redeclared("ra"); });
+  REQUIRE(conflict != ctx.diagnostics().end());
+  REQUIRE(conflict->second.notes.size() == 1);
+  CHECK(conflict->second.notes.front().message == "previous declaration of 'ra' is here");
+  CHECK(conflict->second.notes.front().where.span.lower() == support::Location(12, 21));
 }
 
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
