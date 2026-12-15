@@ -14,10 +14,10 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/primary_expression.hpp"
+#include "core/langs/c/parse/expression_primary.hpp"
 #include <variant>
 #include "core/langs/c/lex/literal_int.hpp"
-#include "core/langs/c/parse/assignment_expression.hpp"
+#include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
 
