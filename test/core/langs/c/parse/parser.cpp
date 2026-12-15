@@ -180,9 +180,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
                         "static int la; int la; int lb; static int lb; static int lc; extern int lc;\n"
                         "static int ld(); int ld();\n");
-  // Good, then each valid redeclaration and linkage case.
-  REQUIRE(unit.declarations.size() == 11);
-  const auto &good = unit.declarations.front();
+  // partial and missing (each read before its error), good, then each valid redeclaration and linkage case.
+  REQUIRE(unit.declarations.size() == 13);
+  CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
+  CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
+  const auto &good = unit.declarations[2];
   CHECK(ctx.idents().text(good.name) == "good");
   CHECK(good.type.type == TypeRef{ctx.builtin_types().get(IntKind::UInt)});
   CHECK(good.type.qualifiers.is_const);
@@ -313,7 +315,8 @@ TEST_CASE("C preprocessor counter output survives token buffer rollback",
 TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "#define DECL(n) int n\nDECL(value)\n");
-  CHECK(unit.declarations.empty());
+  REQUIRE(unit.declarations.size() == 1);
+  CHECK(ctx.idents().text(unit.declarations.front().name) == "value");
   REQUIRE(ctx.diagnostics().count() == 1);
   const auto &[site, diagnostic] = *ctx.diagnostics().begin();
   const auto file = ctx.sources().find("main.c");
@@ -333,6 +336,8 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   std::string input;
   std::string expected_message;
   std::optional<u32> invocation_row;
+  // The declarator `lost` is declared before an error in three sections.
+  std::size_t expected_count = 1;
 
   SECTION("missing identifier before semicolon") {
     input = "int (*; int good;";
@@ -356,14 +361,17 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   }
   SECTION("missing semicolon before the next declaration") {
     input = "int lost int good;";
+    expected_count = 2;
     expected_message = "expected ';' after declaration";
   }
   SECTION("missing semicolon before a typedef name") {
     input = "typedef int T; int lost T good;";
+    expected_count = 2;
     expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
   }
   SECTION("qualifier and typedef name after '*' do not restart a declaration") {
     input = "typedef int T; int lost *const T; int good;";
+    expected_count = 2;
     expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
   }
   SECTION("typedef name is in scope before its semicolon") {
@@ -391,8 +399,9 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   }
 
   const auto unit = parse_source(ctx, std::move(input));
-  REQUIRE(unit.declarations.size() == 1);
-  CHECK(ctx.idents().text(unit.declarations.front().name) == "good");
+  REQUIRE(unit.declarations.size() == expected_count);
+  CHECK(ctx.idents().text(unit.declarations.back().name) == "good");
+  if (expected_count == 2) CHECK(ctx.idents().text(unit.declarations.front().name) == "lost");
   REQUIRE(ctx.diagnostics().count() == 1);
   const auto &[site, diagnostic] = *ctx.diagnostics().begin();
   CHECK(diagnostic.severity == Severity::Error);

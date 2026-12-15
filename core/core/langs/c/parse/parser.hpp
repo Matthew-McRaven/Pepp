@@ -30,7 +30,8 @@ public:
   // The preprocessor must be open and share the parser's context.
   Parser(CompileContext &ctx, Preprocessor &preprocessor);
 
-  // Return the next object or function, or nullopt at EOF. Report and skip failed declarations.
+  // Return the next object or function, or nullopt at EOF. Report a failed declaration and skip to its end. Still
+  // return the objects and functions of declarators read before the error.
   std::optional<Declaration> next_declaration();
   // Collect the remaining declarations.
   TranslationUnit parse_translation_unit();
