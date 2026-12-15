@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <expected>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <variant>
 #include "core/langs/c/data_layout.hpp"
@@ -68,12 +69,17 @@ struct ArrayType {
   bool operator==(const ArrayType &) const = default;
 };
 
+// A function type's prototype form. None is () before C23.
+enum class Prototype : u8 { None, Fixed, Variadic };
+
 struct FunctionType {
   // Unqualified (C23 6.7.6.3p4).
   TypeRef result;
-  bool has_prototype;
+  // Parameter types after adjustment and without qualifiers, as comapred by C23 6.7.6.3p14. Owned by long arena..
+  std::span<const TypeRef> parameters;
+  Prototype prototype;
 
-  bool operator==(const FunctionType &) const = default;
+  bool operator==(const FunctionType &other) const noexcept;
 };
 
 enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction };
@@ -94,7 +100,10 @@ public:
   // Intern an array type. Pass nullopt if its size is unknown. The descriptor lives until arena reset.
   std::expected<const ArrayType *, ArrayTypeError> array_of(QualifiedType element, std::optional<u64> count);
   // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
-  std::expected<const FunctionType *, FunctionTypeError> function_of(QualifiedType result, bool has_prototype);
+  std::expected<const FunctionType *, FunctionTypeError>
+  function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
+  // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
+  QualifiedType adjust_parameter(QualifiedType type);
   // For an array, qualify the element (C23 6.7.3p10).
   std::expected<QualifiedType, TypeQualifierError> qualify(QualifiedType type, TypeQualifiers added);
 

@@ -38,6 +38,7 @@
  * SOFTWARE.
  */
 
+#include <variant>
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
@@ -47,7 +48,7 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Do not pass Typedef, which has no StorageClass.
+// Requires None, Extern, or Static, since StorageClass lacks the other specifiers.
 StorageClass storage_class_of(StorageSpecifier storage) {
   if (storage == StorageSpecifier::Extern) return StorageClass::Extern;
   else if (storage == StorageSpecifier::Static) return StorageClass::Static;
@@ -59,6 +60,14 @@ OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type) {
   if (storage == StorageSpecifier::Typedef) return TypedefName{type};
   else if (is_function(type.type)) return FunctionName{type};
   else return ObjectName{type};
+}
+
+// Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
+std::span<const Parameter> parameters_of(const Declarator &declarator, CompileContext &ctx) {
+  if (declarator.operations.empty()) return {};
+  else if (const auto *function = std::get_if<FunctionOperation>(&declarator.operations.front()))
+    return ctx.long_arena().copy_array(std::span<const Parameter>(function->list.parameters));
+  else return {};
 }
 
 // Declare the name unless it conflicts in the innermost scope.
@@ -78,17 +87,18 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
                                                      const DeclarationProperties &properties,
                                                      std::vector<Declaration> &declarations) {
   const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
-  const auto declarator = read_declarator(tokens, ctx);
+  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto &[name, operations] = *declarator;
-  const auto type = derive_type(properties.type, operations, ctx);
+  const Token &name = *declarator->name;
+  const auto type = derive_type(properties.type, declarator->operations, ctx);
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
   const auto entity = identifier_of(properties.storage, *type);
   if (const auto declared = declare(symbols, name, entity, ctx.options().std); !declared) return declared;
   if (!is_typedef)
-    declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name});
+    declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,
+                            parameters_of(*declarator, ctx)});
   return {};
 }
 
@@ -111,6 +121,9 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
                                                  std::vector<Declaration> &declarations) {
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
+  // C23 6.9p2
+  else if (properties->storage == StorageSpecifier::Register)
+    return std::unexpected(ParseError{ParseErrorCode::FileScopeRegister, properties->storage_site});
   else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }
 

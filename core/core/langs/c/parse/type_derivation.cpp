@@ -16,6 +16,7 @@
  */
 
 #include <variant>
+#include <vector>
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
@@ -53,9 +54,13 @@ std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, con
 // Returns a function type. Rejects an array or function as its result (C23 6.7.6.3p1).
 std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, const FunctionOperation &function,
                                                          CompileContext &ctx) {
-  // Before C23, () declares no prototype. C23 6.7.6.3p13 reads it as (void).
-  const bool has_prototype = function.has_void || ctx.options().std >= CStd::C23;
-  if (const auto type = ctx.types().function_of(result, has_prototype); !type)
+  const auto &[parameters, list_prototype] = function.list;
+  // C23 6.7.6.3p13 reads () as (void). Before C23, () declares no prototype.
+  const auto prototype =
+      list_prototype == Prototype::None && ctx.options().std >= CStd::C23 ? Prototype::Fixed : list_prototype;
+  std::vector<TypeRef> types;
+  for (const auto &parameter : parameters) types.push_back(parameter.type.type);
+  if (const auto type = ctx.types().function_of(result, types, prototype); !type)
     return std::unexpected(ParseError{ParseErrorCode::InvalidReturnType, function.site});
   else return QualifiedType{*type, {}};
 }

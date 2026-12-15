@@ -48,13 +48,15 @@
 
 namespace pepp::tc::c {
 
-// A declaration's storage-class specifier (C23 6.7.1). Unlike a Declaration's StorageClass, it can be Typedef.
-enum class StorageSpecifier : u8 { None, Extern, Static, Typedef };
+// A declaration's storage-class specifier (C23 6.7.1). Unlike StorageClass, it includes Typedef and Register.
+enum class StorageSpecifier : u8 { None, Extern, Static, Typedef, Register };
 
 struct DeclarationProperties {
   QualifiedType type;
   StorageSpecifier storage;
   SourceSite type_site;
+  // Unset for StorageSpecifier::None.
+  SourceSite storage_site;
 };
 
 // Returns true for const, volatile, restrict, and _Atomic.

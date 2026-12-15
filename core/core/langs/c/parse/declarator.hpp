@@ -43,8 +43,10 @@
 #include <optional>
 #include <variant>
 #include <vector>
+#include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
@@ -66,7 +68,7 @@ struct ArrayOperation {
 
 // One parenthesized parameter list.
 struct FunctionOperation {
-  bool has_void = false;
+  ParameterList list;
   // The '('.
   SourceSite site;
 };
@@ -74,14 +76,19 @@ struct FunctionOperation {
 using DeclaratorOperation = std::variant<PointerOperation, ArrayOperation, FunctionOperation>;
 
 struct Declarator {
-  Token name;
+  // Unset in an abstract declarator.
+  std::optional<Token> name = {};
   // The first operation is nearest to the name, so apply the last one to the base type first.
   std::vector<DeclaratorOperation> operations;
 };
 
-// <declarator> ::= ('*' <qualifier>*)* (<name> | '(' <declarator> ')') <suffix>*
-// <suffix> ::= '[' [<number>] ']' | '(' ['void'] ')'
+// Whether a declarator may omit its name.
+enum class DeclaratorName : u8 { Required, Optional };
+
+// <declarator> ::= ('*' <qualifier>*)* [<name> | '(' <declarator> ')'] <suffix>*
+// <suffix> ::= '[' [<number>] ']' | '(' <parameter-list> ')'
 // Consume a token before calling, since errors for missing syntax point just past it.
-std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, const CompileContext &ctx);
+std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, CompileContext &ctx,
+                                                      ScopedSymbolTable &symbols, DeclaratorName name_rule);
 
 } // namespace pepp::tc::c

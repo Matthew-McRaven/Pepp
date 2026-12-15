@@ -81,15 +81,39 @@ std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileCo
   return token;
 }
 
-// Consume and return a name or a parenthesized declarator. A bare name has no operations.
-std::expected<Declarator, ParseError> read_direct_declarator(ParserTokens &tokens, const CompileContext &ctx) {
+// Returns true for a parameter list and false for a parenthesized declarator. Call just after the '('.
+bool starts_parameter_list(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+  // A typedef name starts a parameter list, since C23 6.7.6.3p10 takes it as a type.
+  return next_is(tokens, Punct::RParen) || next_is(tokens, Punct::Dot3) || specifier_keyword_at(tokens.peek(), ctx) ||
+         typedef_type_at(tokens.peek(), symbols);
+}
+
+// Consume the parameter list after a '(' and return a function operation located at that '('.
+std::expected<DeclaratorOperation, ParseError> read_function_suffix(ParserTokens &tokens, CompileContext &ctx,
+                                                                    ScopedSymbolTable &symbols, SourceSite open) {
+  auto list = read_parameter_list(tokens, ctx, symbols);
+  if (!list) return std::unexpected(list.error());
+  else return FunctionOperation{std::move(*list), open};
+}
+
+// Consume and return a name, a parenthesized declarator, or an abstract declarator's parameter list. With an optional
+// name, there may be none.
+std::expected<Declarator, ParseError> read_direct_declarator(ParserTokens &tokens, CompileContext &ctx,
+                                                             ScopedSymbolTable &symbols, DeclaratorName name_rule) {
   if (!next_is(tokens, Punct::LParen)) {
+    if (name_rule == DeclaratorName::Optional && tokens.peek().category != lex::TokenCategory::Ident)
+      return Declarator{};
     const auto name = read_name(tokens, ctx);
     if (!name) return std::unexpected(name.error());
     else return Declarator{*name, {}};
   }
-  tokens.advance();
-  auto grouped = read_declarator(tokens, ctx);
+  const SourceSite open = tokens.advance();
+  if (name_rule == DeclaratorName::Optional && starts_parameter_list(tokens, ctx, symbols)) {
+    const auto function = read_function_suffix(tokens, ctx, symbols, open);
+    if (!function) return std::unexpected(function.error());
+    else return Declarator{std::nullopt, {*function}};
+  }
+  auto grouped = read_declarator(tokens, ctx, symbols, name_rule);
   if (!grouped) return grouped;
   else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
     return std::unexpected(closed.error());
@@ -109,27 +133,12 @@ std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserTokens &t
   else return array;
 }
 
-// Consume and return one parameter list. Accept only () and (void).
-std::expected<DeclaratorOperation, ParseError> read_function_suffix(ParserTokens &tokens, const CompileContext &ctx) {
-  FunctionOperation function{.site = tokens.advance()};
-  if (specifier_keyword_at(tokens.peek(), ctx) == Keyword::Void) {
-    tokens.advance();
-    function.has_void = true;
-  }
-  const auto &token = tokens.peek();
-  if (!token.is_eof() && !next_is(tokens, Punct::RParen))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::UnsupportedDeclarator, .site = token, .prefer_token_diagnostic = true});
-  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
-    return std::unexpected(closed.error());
-  else return function;
-}
-
 // Consume array and function suffixes, appending their operations left to right.
-std::expected<void, ParseError> read_suffixes(ParserTokens &tokens, const CompileContext &ctx,
+std::expected<void, ParseError> read_suffixes(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                               std::vector<DeclaratorOperation> &operations) {
   while (next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen)) {
-    const auto suffix = next_is(tokens, Punct::LBrack) ? read_array_suffix(tokens) : read_function_suffix(tokens, ctx);
+    const auto suffix = next_is(tokens, Punct::LBrack) ? read_array_suffix(tokens)
+                                                       : read_function_suffix(tokens, ctx, symbols, tokens.advance());
     if (!suffix) return std::unexpected(suffix.error());
     operations.push_back(*suffix);
   }
@@ -138,12 +147,13 @@ std::expected<void, ParseError> read_suffixes(ParserTokens &tokens, const Compil
 
 } // namespace
 
-std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, const CompileContext &ctx) {
+std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, CompileContext &ctx,
+                                                      ScopedSymbolTable &symbols, DeclaratorName name_rule) {
   const auto pointers = read_pointers(tokens, ctx);
   if (!pointers) return std::unexpected(pointers.error());
-  auto declarator = read_direct_declarator(tokens, ctx);
+  auto declarator = read_direct_declarator(tokens, ctx, symbols, name_rule);
   if (!declarator) return declarator;
-  else if (const auto suffixes = read_suffixes(tokens, ctx, declarator->operations); !suffixes)
+  else if (const auto suffixes = read_suffixes(tokens, ctx, symbols, declarator->operations); !suffixes)
     return std::unexpected(suffixes.error());
   // The last '*' is nearest to the name.
   declarator->operations.insert(declarator->operations.end(), pointers->rbegin(), pointers->rend());

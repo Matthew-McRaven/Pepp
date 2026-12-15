@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/c/types/type_info.hpp"
+#include <algorithm>
 #include <functional>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -45,6 +46,10 @@ const T *intern(Map &table, const typename Map::key_type &key, const T &value, b
 
 } // namespace
 
+bool FunctionType::operator==(const FunctionType &other) const noexcept {
+  return result == other.result && prototype == other.prototype && std::ranges::equal(parameters, other.parameters);
+}
+
 bool is_function(TypeRef type) noexcept { return std::holds_alternative<const FunctionType *>(type); }
 
 bool is_void(TypeRef type) noexcept {
@@ -66,7 +71,9 @@ std::size_t TypeInfo::ArrayHash::operator()(const ArrayType &array) const noexce
 }
 
 std::size_t TypeInfo::FunctionHash::operator()(const FunctionType &function) const noexcept {
-  return std::hash<TypeRef>{}(function.result) ^ static_cast<std::size_t>(function.has_prototype);
+  auto hash = std::hash<TypeRef>{}(function.result) ^ static_cast<std::size_t>(function.prototype);
+  for (const auto &parameter : function.parameters) hash = hash * 31 + std::hash<TypeRef>{}(parameter);
+  return hash;
 }
 
 const PointerType *TypeInfo::pointer_to(QualifiedType pointee) {
@@ -80,11 +87,21 @@ std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedTyp
   return intern(_arrays, array, array, _arena);
 }
 
-std::expected<const FunctionType *, FunctionTypeError> TypeInfo::function_of(QualifiedType result, bool has_prototype) {
+std::expected<const FunctionType *, FunctionTypeError>
+TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype) {
   if (std::holds_alternative<const ArrayType *>(result.type) || is_function(result.type))
     return std::unexpected(FunctionTypeError::ArrayOrFunctionResult);
-  const FunctionType function{result.type, has_prototype};
+  const FunctionType key{result.type, parameters, prototype};
+  if (const auto entry = _functions.find(key); entry != _functions.end()) return entry->second;
+  // Copy the parameters, since the caller's span may expire before arena reset.
+  const FunctionType function{result.type, _arena.copy_array(parameters), prototype};
   return intern(_functions, function, function, _arena);
+}
+
+QualifiedType TypeInfo::adjust_parameter(QualifiedType type) {
+  if (const auto *array = std::get_if<const ArrayType *>(&type.type)) return {pointer_to((*array)->element), {}};
+  else if (is_function(type.type)) return {pointer_to(type), {}};
+  else return type;
 }
 
 std::expected<QualifiedType, TypeQualifierError> TypeInfo::qualify(QualifiedType type, TypeQualifiers added) {

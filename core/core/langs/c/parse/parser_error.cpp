@@ -47,6 +47,10 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
   case ParseErrorCode::FunctionElement: return "array element cannot be a function";
   case ParseErrorCode::InvalidReturnType: return "function cannot return an array or a function";
   case ParseErrorCode::QualifiedFunction: return "function type cannot be qualified";
+  case ParseErrorCode::FileScopeRegister: return "'register' is not allowed at file scope";
+  case ParseErrorCode::ParameterStorage: return "'register' is the only storage class allowed on a parameter";
+  case ParseErrorCode::VoidParameter: return "'void' must be the only parameter, unnamed and unqualified";
+  case ParseErrorCode::DuplicateParameter: return fmt::format("redefinition of parameter '{}'", name);
   }
   PEPP_UNREACHABLE();
 }

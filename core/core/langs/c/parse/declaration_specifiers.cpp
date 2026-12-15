@@ -76,6 +76,7 @@ StorageSpecifier storage_specifier_of(Keyword keyword) {
   case Keyword::Extern: return StorageSpecifier::Extern;
   case Keyword::Static: return StorageSpecifier::Static;
   case Keyword::Typedef: return StorageSpecifier::Typedef;
+  case Keyword::Register: return StorageSpecifier::Register;
   default: return StorageSpecifier::None;
   }
 }
@@ -109,15 +110,21 @@ Specifiers read_specifiers(ParserTokens &tokens, const CompileContext &ctx, cons
   return result;
 }
 
-// Returns the storage-class specifier, or None. Rejects a second specifier.
-std::expected<StorageSpecifier, ParseError> select_storage(std::span<const Specifier> specifiers) {
-  auto storage = StorageSpecifier::None;
+struct Storage {
+  StorageSpecifier specifier = StorageSpecifier::None;
+  // Unset for None.
+  SourceSite site = {};
+};
+
+// Returns the storage-class specifier, or None, and its site. Rejects a second specifier.
+std::expected<Storage, ParseError> select_storage(std::span<const Specifier> specifiers) {
+  Storage storage;
   for (const auto &[keyword, site] : specifiers) {
     const auto selected = storage_specifier_of(keyword);
     if (selected == StorageSpecifier::None) continue;
-    else if (storage != StorageSpecifier::None)
+    else if (storage.specifier != StorageSpecifier::None)
       return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
-    else storage = selected;
+    else storage = {selected, site};
   }
   return storage;
 }
@@ -177,7 +184,7 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
   // A typedef's type is already valid, so only this declaration's qualifiers can fail.
   if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
-    return DeclarationProperties{*type, *storage, base->site};
+    return DeclarationProperties{*type, storage->specifier, base->site, storage->site};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
   else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});

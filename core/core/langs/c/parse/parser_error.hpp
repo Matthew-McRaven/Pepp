@@ -46,9 +46,13 @@ enum class ParseErrorCode {
   FunctionElement,
   InvalidReturnType,
   QualifiedFunction,
+  FileScopeRegister,
+  ParameterStorage,
+  VoidParameter,
+  DuplicateParameter,
 };
 
-// Only redeclaration messages quote an identifier.
+// Only redeclaration and duplicate-parameter messages quote an identifier.
 std::string to_string(ParseErrorCode code, std::string_view name = {});
 
 struct ParseError {
@@ -56,7 +60,7 @@ struct ParseError {
   SourceSite site;
   // If set, an invalid token's lexical diagnostic replaces this error.
   bool prefer_token_diagnostic = false;
-  // The redeclared identifier as written. Empty for other errors.
+  // The identifier declared twice, as written. Empty for other errors.
   std::string_view name = {};
 };
 

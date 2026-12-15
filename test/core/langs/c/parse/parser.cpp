@@ -21,6 +21,7 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -82,15 +83,18 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
-                                        "extern volatile long double d;\nchar (e); signed char ((f));\n"
-                                        "typedef const unsigned long Fixed;\n"
-                                        "typedef const unsigned long Fixed; volatile Fixed g;\n"
-                                        "int *x[3], (*p)[3], grid[2][3], *q, i, open[];\n"
-                                        "typedef int *Row[2]; const restrict Row row; void *volatile *v;\n"
-                                        "int fn(void), *get(), (*op[2])(void); typedef int F(void); F h;\n");
+    const auto unit =
+        parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
+                          "extern volatile long double d;\nchar (e); signed char ((f));\n"
+                          "typedef const unsigned long Fixed;\n"
+                          "typedef const unsigned long Fixed; volatile Fixed g;\n"
+                          "int *x[3], (*p)[3], grid[2][3], *q, i, open[];\n"
+                          "typedef int *Row[2]; const restrict Row row; void *volatile *v;\n"
+                          "int fn(void), *get(), (*op[2])(void); typedef int F(void); F h;\n"
+                          "int (*binary)(int, int), take(int a[4], void g(void), register const char *s),\n"
+                          "    many(int (Fixed), int (*)[3], int[], ...);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 19);
+    REQUIRE(unit.declarations.size() == 22);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -126,11 +130,26 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
           array_of({pointer_to(int_type).type, {.is_const = true, .is_restrict = true}}, 2));
     const auto void_pointer = pointer_to({builtins.get(BuiltinKind::Void), {}});
     CHECK(unit.declarations[14].type == pointer_to({void_pointer.type, {.is_volatile = true}}));
-    const auto function = [&](QualifiedType result) { return QualifiedType{*types.function_of(result, true), {}}; };
+    const auto function = [&](QualifiedType result, std::vector<TypeRef> parameters = {},
+                              Prototype prototype = Prototype::Fixed) {
+      return QualifiedType{*types.function_of(result, parameters, prototype), {}};
+    };
     CHECK(unit.declarations[15].type == function(int_type));
     CHECK(unit.declarations[16].type == function(pointer_to(int_type)));
     CHECK(unit.declarations[17].type == array_of(pointer_to(function(int_type)), 2));
     CHECK(unit.declarations[18].type == function(int_type));
+    CHECK(unit.declarations[19].type == pointer_to(function(int_type, {int_type.type, int_type.type})));
+    CHECK(unit.declarations[19].parameters.empty());
+    const auto char_pointer = pointer_to({builtins.get(BuiltinKind::Char), {.is_const = true}});
+    const auto callback = pointer_to(function({builtins.get(BuiltinKind::Void), {}}));
+    CHECK(unit.declarations[20].type ==
+          function(int_type, {pointer_to(int_type).type, callback.type, char_pointer.type}));
+    REQUIRE(unit.declarations[20].parameters.size() == 3);
+    CHECK(unit.declarations[20].parameters[0].name == unit.declarations[0].name);
+    const auto taker = pointer_to(function(int_type, {unsigned_long}));
+    CHECK(unit.declarations[21].type ==
+          function(int_type, {taker.type, pointer_to(array_of(int_type, 3)).type, pointer_to(int_type).type},
+                   Prototype::Variadic));
   }
 }
 
@@ -140,27 +159,29 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                                       "int missing\nconst unsigned good;\n"
                                       "typedef void V; typedef int T; typedef long T; T int y;\n"
                                       "typedef int \\u00e9t; int \\u00e9t;\n"
-                                      "int f(int); int (*p int a[3][] int b[2 int *_Atomic const q;\n"
+                                      "int f[n]; int (*p int a[3][] int b[2 int *_Atomic const q;\n"
                                       "void v[2]; int z[0]; int h[1.5];\n"
                                       "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
-                                      "typedef int F(void); const F k;\n");
+                                      "typedef int F(void); const F k;\n"
+                                      "void d(int x, int x); void m(int, void); register int n; void s(static int);\n");
   REQUIRE(unit.declarations.size() == 1);
   const auto &good = unit.declarations.front();
   CHECK(ctx.idents().text(good.name) == "good");
   CHECK(good.type.type == TypeRef{ctx.builtin_types().get(IntKind::UInt)});
   CHECK(good.type.qualifiers.is_const);
   using enum ParseErrorCode;
-  // Redeclaration messages quote the identifier as written.
-  const std::array messages{to_string(ConflictingTypes),      to_string(ConflictingStorage),
-                            to_string(ExpectedName),          to_string(UnsupportedSpecifier),
-                            to_string(ExpectedSemicolon),     to_string(ConflictingTypedef, "T"),
-                            to_string(ConflictingTypes),      to_string(RedeclaredKind, "\\u00e9t"),
-                            to_string(UnsupportedDeclarator), to_string(ExpectedRightParen),
-                            to_string(IncompleteElement),     to_string(ExpectedRightBracket),
-                            to_string(UnsupportedSpecifier),  to_string(IncompleteElement),
-                            to_string(InvalidArrayBound),     to_string(InvalidArrayBound),
-                            to_string(FunctionElement),       to_string(InvalidReturnType),
-                            to_string(RestrictedObject),      to_string(QualifiedFunction)};
+  // Redeclaration and duplicate-parameter messages quote the identifier as written.
+  // clang-format off
+  const std::array messages{
+      to_string(ConflictingTypes),     to_string(ConflictingStorage),         to_string(ExpectedName),
+      to_string(UnsupportedSpecifier), to_string(ExpectedSemicolon),          to_string(ConflictingTypedef, "T"),
+      to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"), to_string(UnsupportedDeclarator),
+      to_string(ExpectedRightParen),   to_string(IncompleteElement),          to_string(ExpectedRightBracket),
+      to_string(UnsupportedSpecifier), to_string(IncompleteElement),          to_string(InvalidArrayBound),
+      to_string(InvalidArrayBound),    to_string(FunctionElement),            to_string(InvalidReturnType),
+      to_string(RestrictedObject),     to_string(QualifiedFunction),          to_string(DuplicateParameter, "x"),
+      to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage)};
+  // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
   CHECK(diagnostic->first.span.lower() == support::Location(0, 6));
@@ -187,18 +208,19 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     options.std = CStd::C99;
     CompileContext ctx(rv32(), options);
     const auto unit = parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
-                                        "typedef int T; typedef int T; int old(), none(void);");
+                                        "typedef int T; typedef int T; int old(), none(void); void dots(...);");
     REQUIRE(unit.declarations.size() == 3);
-    CHECK_FALSE(std::get<const FunctionType *>(unit.declarations[1].type.type)->has_prototype);
-    CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->has_prototype);
+    CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
+    CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
-    REQUIRE(ctx.diagnostics().count() == 4);
+    REQUIRE(ctx.diagnostics().count() == 5);
     auto diagnostic = ctx.diagnostics().begin();
     CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::VoidObject));
     CHECK(diagnostic->first.span.lower() == support::Location(0, 38));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::TypedefRedefinitionRequiresC11, "T"));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ExpectedSpecifier));
   }
 }
 

@@ -25,6 +25,14 @@ namespace pepp::tc::c {
 
 enum class StorageClass : u8 { None, Extern, Static };
 
+// A parameter in a function declarator.
+struct Parameter {
+  // Zero for an unnamed parameter.
+  IdentID name;
+  // A pointer type replaces a declared array or function type (C23 6.7.6.3p6, p7).
+  QualifiedType type;
+};
+
 // A declared object or function.
 struct Declaration {
   IdentID name;
@@ -32,6 +40,8 @@ struct Declaration {
   StorageClass storage;
   SourceSite type_site;
   SourceSite name_site;
+  // Empty for an object, and for a function declared through a typedef name.
+  std::span<const Parameter> parameters;
 };
 
 struct TranslationUnit {
