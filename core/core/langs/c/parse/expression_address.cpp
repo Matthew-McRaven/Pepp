@@ -48,9 +48,10 @@ ValueCategory category_of_pointee(TypeRef pointee) {
   else return ValueCategory::LValue;
 }
 
-// Returns the object or function pointed to by the operand (C23 6.5.3.2p4), or InvalidOperand at the '*' unless the
-// operand has pointer type after decay (p2).
-std::expected<Expression, ParseError> indirection(const Token &op, const Expression &operand, CompileContext &ctx) {
+} // namespace
+
+std::expected<Expression, ParseError> apply_indirection(const Token &op, const Expression &operand,
+                                                        CompileContext &ctx) {
   const auto value = convert_to_rvalue(operand, ctx);
   const auto *pointer = std::get_if<const PointerType *>(&value.type.type);
   if (!pointer) return invalid_operand(op);
@@ -58,15 +59,13 @@ std::expected<Expression, ParseError> indirection(const Token &op, const Express
   return Expression{(*pointer)->pointee, category_of_pointee((*pointer)->pointee.type), op, node};
 }
 
-} // namespace
-
 std::expected<Expression, ParseError> read_address_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols) {
   const Token &op = tokens.advance();
   const auto operand = read_cast_expression(tokens, ctx, symbols);
   if (!operand) return operand;
   else if (op.is_punct(Punct::Amp)) return address_of(op, *operand, ctx);
-  else return indirection(op, *operand, ctx);
+  else return apply_indirection(op, *operand, ctx);
 }
 
 } // namespace pepp::tc::c

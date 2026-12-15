@@ -24,6 +24,13 @@
 
 namespace pepp::tc::c {
 
+// Return the rvalue of a binary operator applied to two operands, sited at the operator token. Decay each operand,
+// then convert each to the operand types chosen for the operator. Return InvalidOperands at the token if the
+// operator rejects the types.
+std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, const Token &token,
+                                                            const Expression &lhs, const Expression &rhs,
+                                                            CompileContext &ctx);
+
 // Read an expression built from cast expressions and binary operators (C23 6.5.5 to 6.5.14). Operators of equal
 // precedence group to the left. Return InvalidOperands at an operator that rejects its operands. Any other error comes
 // from reading a cast expression. The buffer must hold a consumed token, as for read_primary_expression.

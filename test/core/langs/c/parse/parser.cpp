@@ -443,9 +443,11 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "int (*pf)[3] = &*&mat; unsigned vq = sizeof(&**v);\n"
                                         "int *pn = 0, *pq = &(one), *pw = (&one);\n"
                                         "unsigned ad = sizeof(mat + 1), ag = sizeof(*(x + 1));\n"
-                                        "unsigned ai = sizeof(pa -= sh), ak = sizeof(mat - mat);\n");
+                                        "unsigned ai = sizeof(pa -= sh), ak = sizeof(mat - mat);\n"
+                                        "unsigned sa = sizeof(mat[1]), sb = sizeof(1[mat]), sc = sizeof(x[1][2]);\n"
+                                        "unsigned sd = sizeof(&mat[1]);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 35);
+    REQUIRE(unit.declarations.size() == 39);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -527,6 +529,18 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     CHECK(sizeof_operand("ad").type == int_pointer);
     CHECK(std::get<Conversion>(std::get<BinaryExpression>(sizeof_operand("ad").node).lhs->node).kind ==
           ConversionKind::Decay);
+    // A subscript is the indirection of a sum whose pointer operand comes first or second. A subscript can be
+    // subscripted again.
+    const auto sum_of = [&](std::string_view name) -> const BinaryExpression & {
+      return std::get<BinaryExpression>(std::get<IndirectionExpression>(sizeof_operand(name).node).operand->node);
+    };
+    CHECK(sizeof_operand("sa").type == int_type);
+    CHECK(sizeof_operand("sa").category == ValueCategory::LValue);
+    CHECK(sum_of("sa").op == expr::BinaryOp::Add);
+    CHECK(std::get<Conversion>(sum_of("sa").lhs->node).kind == ConversionKind::Decay);
+    CHECK(std::get<Conversion>(sum_of("sb").rhs->node).kind == ConversionKind::Decay);
+    CHECK(sizeof_operand("sc").type == int_type);
+    CHECK(std::get<AddressOfExpression>(sizeof_operand("sd").node).operand->type == int_type);
     CHECK(sizeof_operand("ak").type == QualifiedType{builtins.ptrdiff_type(), {}});
     CHECK(std::get<Conversion>(std::get<BinaryExpression>(sizeof_operand("ak").node).rhs->node).kind ==
           ConversionKind::Decay);
@@ -737,7 +751,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int ph = &1; int pi = *1;\n"
       "int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr; float fy = fv + 1;\n"
       "int *nt = &*nr;\n"
-      "int *nv = nr + nr;\n"
+      "int *nv = nr + nr; int sx = qa[1]; int sy = nr[1;\n"
       "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
       "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
       "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
@@ -745,7 +759,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 54);
+  REQUIRE(unit.declarations.size() == 56);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -779,7 +793,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(ArrayTooLarge),        to_string(InvalidCast),                to_string(InvalidOperand, "&"),
       to_string(InvalidOperand, "*"),  to_string(NotConstantInitializer),     to_string(ConstantDivisionByZero),
       to_string(NotConstantInitializer), to_string(NotConstantInitializer),   to_string(NotConstantInitializer),
-      to_string(InvalidOperands, "+"),
+      to_string(InvalidOperands, "+"),    to_string(InvalidOperands, "["),       to_string(ExpectedRightBracket),
       to_string(InvalidArrayBound),    to_string(InvalidArrayBound),
       to_string(NotConstant),          to_string(ConstantDivisionByZero),     to_string(ConstantShiftOutOfRange),
       to_string(ConstantOverflow),     to_string(NotConstant),                to_string(NotConstant),

@@ -22,12 +22,9 @@
 
 namespace pepp::tc::c {
 
-namespace {
-
-// Returns the rvalue of a binary operation after decaying and converting each operand, or InvalidOperands at the
-// operator token if the operator rejects their types.
-std::expected<Expression, ParseError> apply_operator(expr::BinaryOp op, const Token &token, const Expression &lhs,
-                                                     const Expression &rhs, CompileContext &ctx) {
+std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, const Token &token,
+                                                            const Expression &lhs, const Expression &rhs,
+                                                            CompileContext &ctx) {
   const auto decayed_lhs = decay(lhs, ctx);
   const auto decayed_rhs = decay(rhs, ctx);
   const auto types =
@@ -41,6 +38,8 @@ std::expected<Expression, ParseError> apply_operator(expr::BinaryOp op, const To
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }
 
+namespace {
+
 // Read a cast expression and the operators after it whose precedence is at least the given minimum.
 std::expected<Expression, ParseError> read_operators(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols, int min_precedence) {
@@ -53,7 +52,7 @@ std::expected<Expression, ParseError> read_operators(ParserTokens &tokens, Compi
     // Read the right operand one precedence level higher, so that operators of equal precedence group to the left.
     const auto rhs = read_operators(tokens, ctx, symbols, expr::precedence(*op) + 1);
     if (!rhs) return rhs;
-    const auto applied = apply_operator(*op, token, lhs, *rhs, ctx);
+    const auto applied = apply_binary_operator(*op, token, lhs, *rhs, ctx);
     if (!applied) return applied;
     lhs = *applied;
   }

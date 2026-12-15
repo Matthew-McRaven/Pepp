@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/c/parse/expression_postfix.hpp"
+#include <variant>
+#include "core/langs/c/parse/expression_address.hpp"
+#include "core/langs/c/parse/expression_binary.hpp"
+#include "core/langs/c/parse/expression_comma.hpp"
+#include "core/langs/c/parse/expression_primary.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+
+// Returns the indirection of the sum of the two operands (C23 6.5.2.1p2), or InvalidOperands at the '[' unless the sum
+// has pointer type (C23 6.5.2.1p1).
+std::expected<Expression, ParseError> subscript(const Token &open, const Expression &operand, const Expression &index,
+                                                CompileContext &ctx) {
+  const auto sum = apply_binary_operator(expr::BinaryOp::Add, open, operand, index, ctx);
+  if (!sum || !std::holds_alternative<const PointerType *>(sum->type.type))
+    return std::unexpected(ParseError{.code = ParseErrorCode::InvalidOperands, .site = open, .quoted_text = open.text});
+  else return apply_indirection(open, *sum, ctx);
+}
+
+// Read '[' <expression> ']' and return the operand subscripted by the expression.
+std::expected<Expression, ParseError> read_subscript(ParserTokens &tokens, CompileContext &ctx,
+                                                     ScopedSymbolTable &symbols, const Expression &operand) {
+  const Token &open = tokens.advance();
+  const auto index = read_comma_expression(tokens, ctx, symbols);
+  if (!index) return index;
+  else if (const auto close = read_punct(tokens, Punct::RBrack, ParseErrorCode::ExpectedRightBracket); !close)
+    return std::unexpected(close.error());
+  else return subscript(open, operand, *index, ctx);
+}
+
+} // namespace
+
+std::expected<Expression, ParseError> read_postfix_expression(ParserTokens &tokens, CompileContext &ctx,
+                                                              ScopedSymbolTable &symbols) {
+  auto operand = read_primary_expression(tokens, ctx, symbols);
+  while (operand && next_is(tokens, Punct::LBrack)) operand = read_subscript(tokens, ctx, symbols, *operand);
+  return operand;
+}
+
+} // namespace pepp::tc::c

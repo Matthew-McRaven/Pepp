@@ -24,6 +24,11 @@
 
 namespace pepp::tc::c {
 
+// Return the object or function pointed to by the operand (C23 6.5.3.2p4), sited at the operator. Return InvalidOperand
+// at the operator unless the operand has pointer type after decay (C23 6.5.3.2p2).
+std::expected<Expression, ParseError> apply_indirection(const Token &op, const Expression &operand,
+                                                        CompileContext &ctx);
+
 // ('&' | '*') <cast-expression> (C23 6.5.3.2)
 // Read an address-of or indirection expression, sited at the operator. '&' yields an rvalue pointer to the operand,
 // which must be a function designator, an lvalue, or the result of '*'. '*' yields the object or function pointed to by
