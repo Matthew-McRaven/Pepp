@@ -88,6 +88,8 @@ enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
 
 bool is_void(TypeRef type) noexcept;
 bool is_function(TypeRef type) noexcept;
+// Returns true unless the type is void, a function, or an array of unknown size.
+bool is_complete_object(TypeRef type) noexcept;
 
 class TypeInfo {
 public:

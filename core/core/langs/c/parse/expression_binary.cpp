@@ -24,17 +24,19 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the rvalue of a binary operation after converting each operand, or InvalidOperands at the operator token if
-// the operator rejects their types.
+// Returns the rvalue of a binary operation after decaying and converting each operand, or InvalidOperands at the
+// operator token if the operator rejects their types.
 std::expected<Expression, ParseError> apply_operator(expr::BinaryOp op, const Token &token, const Expression &lhs,
                                                      const Expression &rhs, CompileContext &ctx) {
-  const auto types = binary_operand_types(op, lhs.type.type, rhs.type.type, ctx.builtin_types());
+  const auto decayed_lhs = decay(lhs, ctx);
+  const auto decayed_rhs = decay(rhs, ctx);
+  const auto types = binary_operand_types(op, decayed_lhs.type.type, decayed_rhs.type.type, ctx.builtin_types());
   if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = expr::to_string(op)});
   auto &arena = ctx.long_arena();
-  const BinaryExpression node{op, arena.make<Expression>(convert_implicitly(lhs, types->lhs, ctx)),
-                              arena.make<Expression>(convert_implicitly(rhs, types->rhs, ctx))};
+  const BinaryExpression node{op, arena.make<Expression>(convert_implicitly(decayed_lhs, types->lhs, ctx)),
+                              arena.make<Expression>(convert_implicitly(decayed_rhs, types->rhs, ctx))};
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }
 

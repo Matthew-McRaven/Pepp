@@ -94,6 +94,26 @@ TypeRef common_integer_type(IntegerOperand lhs, IntegerOperand rhs, const Builti
   else return unsigned_counterpart(signed_operand.rank, builtins);
 }
 
+bool points_to_complete_object(TypeRef type) noexcept {
+  const auto *pointer = std::get_if<const PointerType *>(&type);
+  return pointer && is_complete_object((*pointer)->pointee.type);
+}
+
+// Returns the converted operand types and result type of '+' or '-' on a pointer to a complete object type and an
+// integer, or an empty result for any other operand types. '+' takes the integer on either side and '-' only on the
+// right (C23 6.5.6p2, p3). The result has the pointer type (C23 6.5.6p9). The integer promotes.
+std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
+                                                        const BuiltinTypes &builtins) noexcept {
+  using enum expr::BinaryOp;
+  const auto promoted_lhs = integer_promotion(lhs, builtins);
+  const auto promoted_rhs = integer_promotion(rhs, builtins);
+  if ((op == Add || op == Subtract) && points_to_complete_object(lhs) && promoted_rhs)
+    return BinaryOperandTypes{lhs, *promoted_rhs, lhs};
+  else if (op == Add && promoted_lhs && points_to_complete_object(rhs))
+    return BinaryOperandTypes{*promoted_lhs, rhs, rhs};
+  else return std::nullopt;
+}
+
 } // namespace
 
 std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {
@@ -142,6 +162,8 @@ std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef o
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
                                                        const BuiltinTypes &builtins) noexcept {
   using enum expr::BinaryOp;
+  if (std::holds_alternative<const PointerType *>(lhs) || std::holds_alternative<const PointerType *>(rhs))
+    return pointer_operand_types(op, lhs, rhs, builtins);
   const auto common = usual_arithmetic_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
   const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
@@ -173,6 +195,15 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   case LogicalOr: return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
   }
   std::unreachable();
+}
+
+std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
+                                                            const BuiltinTypes &builtins) noexcept {
+  const auto types = binary_operand_types(op, lhs, rhs, builtins);
+  if (!types) return std::nullopt;
+  else if (std::holds_alternative<const PointerType *>(lhs)) return types->result == lhs ? types : std::nullopt;
+  else if (is_arithmetic(lhs) && is_arithmetic(rhs)) return types;
+  else return std::nullopt;
 }
 
 bool can_cast(TypeRef target, TypeRef operand) noexcept {

@@ -106,6 +106,24 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(binary_operand_types(Modulo, int_type, float_type, builtins));
     CHECK_FALSE(binary_operand_types(ShiftLeft, float_type, int_type, builtins));
     CHECK_FALSE(binary_operand_types(Add, TypeRef{}, int_type, builtins));
+    // '+' and '-' take a pointer to a complete object type and an integer. The integer promotes, the result is the
+    // pointer, and only '+' accepts the integer on the left.
+    const auto void_pointer = TypeRef{ctx.types().pointer_to({builtins.get(BuiltinKind::Void), {}})};
+    check_operands(Add, pointer, builtins.get(IntKind::Short), pointer, int_type, pointer);
+    check_operands(Add, long_type, pointer, long_type, pointer, pointer);
+    check_operands(Subtract, pointer, long_type, pointer, long_type, pointer);
+    CHECK_FALSE(binary_operand_types(Subtract, int_type, pointer, builtins));
+    CHECK_FALSE(binary_operand_types(Add, pointer, pointer, builtins));
+    CHECK_FALSE(binary_operand_types(Add, pointer, float_type, builtins));
+    CHECK_FALSE(binary_operand_types(Add, void_pointer, int_type, builtins));
+    CHECK_FALSE(binary_operand_types(Multiply, pointer, int_type, builtins));
+    // A compound assignment accepts a pointer on the left only for '+=' and '-=', and rejects a pointer on the right.
+    const auto pointer_sum = compound_assignment_types(Add, pointer, long_type, builtins);
+    REQUIRE(pointer_sum);
+    CHECK(pointer_sum->result == pointer);
+    CHECK(compound_assignment_types(Add, long_type, double_type, builtins));
+    CHECK_FALSE(compound_assignment_types(Add, long_type, pointer, builtins));
+    CHECK_FALSE(compound_assignment_types(Multiply, pointer, long_type, builtins));
     // Unary '+' and '-' promote an integer, '~' rejects a float, and '!' converts nothing.
     const auto unary = [&](pepp::tc::expr::UnaryOp op, TypeRef operand) {
       return unary_operand_types(op, operand, builtins);

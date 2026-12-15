@@ -40,13 +40,13 @@ struct AssignmentOperands {
 };
 
 // Returns the converted right operand, with the computation types of a compound operator. Returns InvalidOperands at
-// the operator token if the operator rejects the operand types (C23 6.5.16.2p2).
+// the operator token if the operator rejects the operand types (C23 6.5.16.2p1, p2).
 std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<expr::BinaryOp> op, const Token &token,
                                                                const Expression &target, const Expression &value,
                                                                CompileContext &ctx) {
   // Simple assignment converts to the unqualified type of the left operand (C23 6.5.16.1p2).
   if (!op) return AssignmentOperands{convert_for_assignment(value, target.type, ctx), {}, {}};
-  const auto types = binary_operand_types(*op, target.type.type, value.type.type, ctx.builtin_types());
+  const auto types = compound_assignment_types(*op, target.type.type, value.type.type, ctx.builtin_types());
   if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = to_string(token.punct())});

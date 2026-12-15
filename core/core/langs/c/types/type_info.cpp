@@ -25,12 +25,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns false for void and arrays of unknown size.
-bool is_complete(TypeRef type) noexcept {
-  if (const auto *array = std::get_if<const ArrayType *>(&type)) return (*array)->count.has_value();
-  else return !is_void(type);
-}
-
 bool is_object_pointer(TypeRef type) noexcept {
   const auto *pointer = std::get_if<const PointerType *>(&type);
   return pointer && !is_function((*pointer)->pointee.type);
@@ -55,6 +49,11 @@ bool is_function(TypeRef type) noexcept { return std::holds_alternative<const Fu
 bool is_void(TypeRef type) noexcept {
   const auto *builtin = std::get_if<const BuiltinType *>(&type);
   return builtin && (*builtin)->kind == BuiltinKind::Void;
+}
+
+bool is_complete_object(TypeRef type) noexcept {
+  if (const auto *array = std::get_if<const ArrayType *>(&type)) return (*array)->count.has_value();
+  else return !is_void(type) && !is_function(type);
 }
 
 TypeInfo::TypeInfo(const DataLayout &layout, bts::ObjectArena &arena) : _pointer_spec(layout.ptr_t), _arena(arena) {}
@@ -82,7 +81,7 @@ const PointerType *TypeInfo::pointer_to(QualifiedType pointee) {
 
 std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedType element, std::optional<u64> count) {
   if (is_function(element.type)) return std::unexpected(ArrayTypeError::FunctionElement);
-  else if (!is_complete(element.type)) return std::unexpected(ArrayTypeError::IncompleteElement);
+  else if (!is_complete_object(element.type)) return std::unexpected(ArrayTypeError::IncompleteElement);
   const ArrayType array{element, count};
   return intern(_arrays, array, array, _arena);
 }

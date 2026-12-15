@@ -441,9 +441,11 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "int *pa = &one, **pb = &pa, (*pd)(void) = &fn, (*pe)(void) = *fn;\n"
                                         "unsigned pc = sizeof(*pa), pg = sizeof(**x + 1), ph = sizeof((**v, 2));\n"
                                         "int (*pf)[3] = &*&mat; unsigned vq = sizeof(&**v);\n"
-                                        "int *pn = 0, *pq = &(one), *pw = (&one);\n");
+                                        "int *pn = 0, *pq = &(one), *pw = (&one);\n"
+                                        "unsigned ad = sizeof(mat + 1), ag = sizeof(*(x + 1));\n"
+                                        "unsigned ai = sizeof(pa -= sh);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 31);
+    REQUIRE(unit.declarations.size() == 34);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -519,6 +521,15 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     CHECK(sizeof_operand("vq").category == ValueCategory::RValue);
     CHECK(void_address.operand->category == ValueCategory::RValue);
     CHECK(std::holds_alternative<IndirectionExpression>(void_address.operand->node));
+    // Pointer arithmetic decays an array operand and yields the pointer type, as does a compound assignment on a
+    // pointer.
+    const QualifiedType int_pointer{ctx.types().pointer_to(int_type), {}};
+    CHECK(sizeof_operand("ad").type == int_pointer);
+    CHECK(std::get<Conversion>(std::get<BinaryExpression>(sizeof_operand("ad").node).lhs->node).kind ==
+          ConversionKind::Decay);
+    CHECK(sizeof_operand("ag").type == int_pointer);
+    CHECK(sizeof_operand("ag").category == ValueCategory::LValue);
+    CHECK(std::get<AssignmentExpression>(sizeof_operand("ai").node).computation_result == decl("pa").type.type);
   }
 }
 
@@ -723,6 +734,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int ph = &1; int pi = *1;\n"
       "int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr; float fy = fv + 1;\n"
       "int *nt = &*nr;\n"
+      "int *nv = nr + nr;\n"
       "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
       "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
       "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
@@ -730,7 +742,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 53);
+  REQUIRE(unit.declarations.size() == 54);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -764,6 +776,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(ArrayTooLarge),        to_string(InvalidCast),                to_string(InvalidOperand, "&"),
       to_string(InvalidOperand, "*"),  to_string(NotConstantInitializer),     to_string(ConstantDivisionByZero),
       to_string(NotConstantInitializer), to_string(NotConstantInitializer),   to_string(NotConstantInitializer),
+      to_string(InvalidOperands, "+"),
       to_string(InvalidArrayBound),    to_string(InvalidArrayBound),
       to_string(NotConstant),          to_string(ConstantDivisionByZero),     to_string(ConstantShiftOutOfRange),
       to_string(ConstantOverflow),     to_string(NotConstant),                to_string(NotConstant),
