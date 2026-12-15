@@ -69,10 +69,6 @@ std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
   return _ctx.short_arena().copy_array(std::span<const Token>(expanded));
 }
 
-std::vector<Token> Preprocessor::read_const_expr(std::span<Token> tokens) {
-  return expand_bounded(tokens, ExpansionMode::Conditional);
-}
-
 std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, ExpansionMode mode) {
   _sources.begin_bounded(tokens);
   std::vector<Token> out;
@@ -152,7 +148,7 @@ Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lpare
       return {std::nullopt, std::move(pragmas)};
     }
     if (pulled.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
-      if (const auto pragma = run_directive(tok)) pragmas.push_back(*pragma);
+      if (const auto pragma = _directives.run_directive(*tok)) pragmas.push_back(*pragma);
       continue;
     }
     if (depth == 0 && tok->is_punct(Punct::RParen))

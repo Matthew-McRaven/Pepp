@@ -41,7 +41,6 @@
 #include "core/langs/c/pp/preproc.hpp"
 #include <utility>
 #include "core/langs/c/lex/lexer.hpp"
-#include "core/langs/c/pp/if_expr.hpp"
 #include "core/langs/c/pp/pragma.hpp"
 
 namespace pepp::tc::c {
@@ -72,8 +71,7 @@ bool Preprocessor::is_defined(std::string_view name) const { return _macros.cont
 
 void Preprocessor::open(support::SourceFileID file_id) {
   _sources.open(file_id);
-  _conditionals = {};
-  _reported_unterminated = false;
+  _directives.reset();
 }
 
 Token *Preprocessor::next_token() {
@@ -85,16 +83,12 @@ Token *Preprocessor::next_token() {
         _sources.leave_include();
         continue;
       }
-      if (_conditionals.depth() != 0 && !_reported_unterminated) {
-        const support::SourceLocation location{_sources.main_file(), {}};
-        report_error(_ctx, {location, PPNullaryError::UnterminatedConditional});
-        _reported_unterminated = true;
-      }
+      if (pulled.origin == SourceStack::TokenOrigin::File) _directives.finish(_sources.main_file());
       return tok;
     }
     if (pulled.origin == SourceStack::TokenOrigin::Verbatim) return tok;
     if (pulled.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
-      if (const auto pragma = run_directive(tok)) _sources.push_verbatim(*pragma);
+      if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
       continue;
     }
     if (tok->is_ident(ReservedIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
@@ -118,13 +112,6 @@ std::expected<void, PPError> Preprocessor::open_string(std::string name, std::st
   return {};
 }
 
-bool Preprocessor::eval_const_expr(const SpanCursor &cursor) {
-  const auto &last = cursor.line().back().location;
-  const support::SourceLocation line_end{last.file, support::LocationInterval(last.span.upper())};
-  const auto tokens = read_const_expr(cursor.rest());
-  return evaluate_if(_ctx, tokens, line_end) != 0;
-}
-
 bool Preprocessor::run_pragma_operator(Token *tok) {
   const auto operand = read_pragma_operand(_sources);
   if (!operand.complete) {
@@ -143,7 +130,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   line[0].set_flag(lex::TokenFlag::AtBol);
   // The pragma ends its line. A # after it did not start a line, so it must not start a directive.
   if (Token *after = _sources.peek(); !after->is_punct(Punct::Hash)) after->set_flag(lex::TokenFlag::AtBol);
-  if (const auto pragma = run_directive_line(&line[0], line.subspan(1))) _sources.push_verbatim(*pragma);
+  if (const auto pragma = _directives.run_directive_line(line[0], line.subspan(1))) _sources.push_verbatim(*pragma);
   return true;
 }
 

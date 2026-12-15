@@ -46,6 +46,7 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
@@ -67,19 +68,36 @@ public:
   using Expander = std::function<std::vector<Token>(std::span<Token>, ExpansionMode)>;
   DirectiveProcessor(CompileContext &ctx, MacroTable &macros, SourceStack &sources, Expander expand);
 
+  // Clear conditional state on a successful open.
+  void reset();
+  // Report an unclosed conditional once at main-file EOF.
+  void finish(support::SourceFileID main_file);
+  // Read the file directive and skip inactive groups before returning.
+  std::optional<std::span<Token>> run_directive(const Token &hash);
+  // Execute the supplied tokens after the hash. Macro definitions borrow spellings from the long arena.
+  // Any retained pragma lives in the short arena.
+  std::optional<std::span<Token>> run_directive_line(const Token &hash, std::span<Token> line);
+
+private:
   void run_define(SpanCursor &cursor);
   void run_undef(const Token &hash, SpanCursor &cursor);
   void run_include(const Token &hash, SpanCursor &cursor, bool is_next);
-  // Return a retained pragma in the short arena for verbatim output.
   std::optional<std::span<Token>> run_pragma(const Token &hash, SpanCursor &cursor);
-
-private:
+  void run_if(SpanCursor &cursor);
+  void run_ifdef(const Token &hash, SpanCursor &cursor, bool negated);
+  void run_elif(const Token &hash, SpanCursor &cursor, Directive kind);
+  void run_else(const Token &hash);
+  void run_endif(const Token &hash);
+  void skip_untaken_groups();
+  bool eval_const_expr(const SpanCursor &cursor);
   void enter_include(const Token &hash, const ResolvedHeader &header);
 
   CompileContext &_ctx;
   MacroTable &_macros;
   SourceStack &_sources;
   Expander _expand;
+  Conditionals _conditionals;
+  bool _reported_unterminated = false;
   // Normalized paths of files containing #pragma once.
   std::unordered_set<std::string> _pragma_once;
 };

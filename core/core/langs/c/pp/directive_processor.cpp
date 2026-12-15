@@ -39,15 +39,212 @@
  */
 
 #include "core/langs/c/pp/directive_processor.hpp"
+#include <expected>
+#include <string_view>
 #include <utility>
+#include "core/compile/conditional_stack.hpp"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/pp/if_expr.hpp"
 #include "core/langs/c/pp/macro.hpp"
+#include "core/langs/c/pp/source_stack.hpp"
 #include "core/langs/c/vfs.hpp"
+#include "core/macros.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
+namespace {
+
+using lex::TokenCategory;
+
+std::string join_tokens(std::span<const Token> tokens) {
+  std::string out;
+  for (const Token &t : tokens) {
+    if (!out.empty() && t.has_space()) out.push_back(' ');
+    out.append(t.text);
+  }
+  return out;
+}
+
+void report_user_diagnostic(CompileContext &ctx, support::SourceLocation location, Severity severity,
+                            std::span<const Token> tokens) {
+  ctx.report(location, severity, join_tokens(tokens));
+}
+
+// Returns the diagnostic for a conditional stack error.
+PPNullaryError conditional_error(ConditionalStack::Error error) {
+  switch (error) {
+  case ConditionalStack::Error::UnmatchedElseif: return PPNullaryError::StrayElif;
+  case ConditionalStack::Error::UnmatchedElse:
+  case ConditionalStack::Error::MultipleElse: return PPNullaryError::StrayElse;
+  case ConditionalStack::Error::UnmatchedEndif: return PPNullaryError::StrayEndif;
+  }
+  PEPP_UNREACHABLE();
+}
+
+struct LineDirective {
+  u32 number;
+  std::optional<std::string_view> display_name;
+};
+
+// Read the operands shared by #line and GNU line markers.
+std::expected<LineDirective, PPError> read_line_directive(std::span<const Token> tokens, const Token &first) {
+  const Token &number = token_at(tokens, 0);
+  if (!number.is_category(CCategory::PPNum)) return std::unexpected(PPError(first, PPNullaryError::ExpectedLineNumber));
+  // A leading zero still denotes a decimal line number.
+  const auto value = bits::from_chars_exact<u32>(number.text);
+  if (!value || *value > 2147483647) return std::unexpected(PPError(number, PPNullaryError::InvalidLineNumber));
+
+  const Token &file = token_at(tokens, 1);
+  if (file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
+    return LineDirective{*value, file.decoded_str};
+  return LineDirective{*value, std::nullopt};
+}
+
+// Use the original operand's physical line even when expansion supplies the line number.
+void apply_line_directive(CompileContext &ctx, const Token &hash, const Token &first, std::span<const Token> expanded) {
+  const auto directive = read_line_directive(expanded, first);
+  if (!directive) return report_error(ctx, directive.error());
+
+  support::SourceFileID display_file;
+  if (directive->display_name) display_file = ctx.sources().find_or_add(std::string(*directive->display_name));
+  const u32 next_line = first.location.physical_line() + 1;
+  ctx.locations().add_line_directive(hash.location.file, next_line, static_cast<i64>(directive->number) - next_line,
+                                     display_file);
+}
+
+} // namespace
 
 DirectiveProcessor::DirectiveProcessor(CompileContext &ctx, MacroTable &macros, SourceStack &sources, Expander expand)
     : _ctx(ctx), _macros(macros), _sources(sources), _expand(std::move(expand)) {}
+
+void DirectiveProcessor::reset() {
+  _conditionals = {};
+  _reported_unterminated = false;
+}
+
+void DirectiveProcessor::finish(support::SourceFileID main_file) {
+  if (_conditionals.depth() == 0 || _reported_unterminated) return;
+  const support::SourceLocation location{main_file, {}};
+  report_error(_ctx, {location, PPNullaryError::UnterminatedConditional});
+  _reported_unterminated = true;
+}
+
+std::optional<std::span<Token>> DirectiveProcessor::run_directive(const Token &hash) {
+  const auto pragma = run_directive_line(hash, _sources.read_line());
+  skip_untaken_groups();
+  return pragma;
+}
+
+void DirectiveProcessor::skip_untaken_groups() {
+  const std::size_t skip_depth = _conditionals.depth();
+  while (_conditionals.skipping()) {
+    Token *hash_tok = _sources.read_file();
+    if (hash_tok->is_eof()) return;
+    if (!hash_tok->starts_directive()) continue;
+    const std::span<Token> line = _sources.read_line();
+    const Directive kind = line.empty() ? Directive::Unknown : directive_of(line[0]);
+    if (_conditionals.resumes_at(kind, skip_depth)) run_directive_line(*hash_tok, line);
+  }
+}
+
+std::optional<std::span<Token>> DirectiveProcessor::run_directive_line(const Token &hash, std::span<Token> line) {
+  SpanCursor cursor(line, hash.location);
+  // Null directive (# alone on a line).
+  if (cursor.at_end()) return std::nullopt;
+  const Token &name = cursor.peek();
+  const Directive kind = directive_of(name);
+  // A line marker has its number where a directive has its name.
+  if (kind != Directive::LineMarker) cursor.advance();
+
+  switch (kind) {
+  case Directive::Include:
+  case Directive::IncludeNext:
+    run_include(hash, cursor, kind == Directive::IncludeNext);
+    break;
+  case Directive::Define:
+    run_define(cursor);
+    break;
+  case Directive::Undef:
+    run_undef(hash, cursor);
+    break;
+  case Directive::If:
+    run_if(cursor);
+    break;
+  case Directive::Ifdef:
+  case Directive::Ifndef:
+    run_ifdef(hash, cursor, kind == Directive::Ifndef);
+    break;
+  case Directive::Elif:
+  case Directive::Elifdef:
+  case Directive::Elifndef:
+    run_elif(hash, cursor, kind);
+    break;
+  case Directive::Else:
+    run_else(hash);
+    break;
+  case Directive::Endif:
+    run_endif(hash);
+    break;
+  case Directive::Line:
+  case Directive::LineMarker: {
+    const Token &first = cursor.at_end() ? hash : cursor.peek();
+    const auto expanded = _expand(cursor.rest(), ExpansionMode::Ordinary);
+    apply_line_directive(_ctx, hash, first, expanded);
+    break;
+  }
+  case Directive::Error:
+  case Directive::Warning:
+    report_user_diagnostic(_ctx, hash.location, kind == Directive::Error ? Severity::Error : Severity::Warning,
+                           cursor.rest());
+    break;
+  case Directive::Pragma: return run_pragma(hash, cursor);
+  case Directive::Unknown:
+    report_error(_ctx, {hash, PPUnaryError::InvalidDirective, name.text});
+    break;
+  }
+  return std::nullopt;
+}
+
+void DirectiveProcessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_expr(cursor)); }
+
+void DirectiveProcessor::run_ifdef(const Token &hash, SpanCursor &cursor, bool negated) {
+  bool val = false;
+  if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
+  else report_error(_ctx, {hash, PPNullaryError::ExpectedMacroNameAfterIfdef});
+  _conditionals.on_if(negated ? !val : val);
+}
+
+void DirectiveProcessor::run_elif(const Token &hash, SpanCursor &cursor, Directive kind) {
+  const bool has_expression = kind == Directive::Elif;
+  const bool negated = kind == Directive::Elifndef;
+  // Read the group's condition only if no earlier group was taken.
+  const auto holds = [&]() -> bool {
+    if (has_expression) return eval_const_expr(cursor);
+    bool val = false;
+    if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
+    else report_error(_ctx, {hash, PPNullaryError::ExpectedMacroNameAfterElifdef});
+    return negated ? !val : val;
+  };
+  if (const auto ok = _conditionals.on_elseif(holds); !ok)
+    report_error(_ctx, {hash, conditional_error(ok.error())});
+}
+
+void DirectiveProcessor::run_else(const Token &hash) {
+  if (const auto ok = _conditionals.on_else(); !ok)
+    report_error(_ctx, {hash, conditional_error(ok.error())});
+}
+
+void DirectiveProcessor::run_endif(const Token &hash) {
+  if (const auto ok = _conditionals.on_endif(); !ok)
+    report_error(_ctx, {hash, conditional_error(ok.error())});
+}
+
+bool DirectiveProcessor::eval_const_expr(const SpanCursor &cursor) {
+  const auto &last = cursor.line().back().location;
+  const support::SourceLocation line_end{last.file, support::LocationInterval(last.span.upper())};
+  const auto tokens = _expand(cursor.rest(), ExpansionMode::Conditional);
+  return evaluate_if(_ctx, tokens, line_end) != 0;
+}
 
 void DirectiveProcessor::run_define(SpanCursor &cursor) {
   if (const auto defined = read_macro_definition(_ctx, _macros, cursor); !defined)

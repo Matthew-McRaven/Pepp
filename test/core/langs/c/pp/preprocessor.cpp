@@ -22,6 +22,7 @@
 #include <variant>
 #include <vector>
 #include "core/compile/lex/token_buffer.hpp"
+#include "core/langs/c/pp/directive_processor.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/pragma.hpp"
@@ -713,6 +714,65 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     REQUIRE(diagnostics.size() == 2);
     for (const auto &diagnostic : diagnostics) CHECK(diagnostic.message == to_string(PPNullaryError::PragmaOperand));
   }
+}
+
+TEST_CASE("C directive processor dispatches supplied lines without an open file",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  CompileContext ctx(rv32());
+  MacroTable macros(ctx.long_arena(), ctx.idents());
+  SourceStack sources(ctx, macros);
+  const auto file = ctx.sources().find_or_add("directives.c");
+  int expansions = 0;
+  DirectiveProcessor directives(ctx, macros, sources, [&](std::span<Token> tokens, ExpansionMode mode) {
+    ++expansions;
+    CHECK(mode == ExpansionMode::Ordinary);
+    REQUIRE_FALSE(tokens.empty());
+    CHECK(tokens.front().text == "7");
+    std::vector<Token> expanded(tokens.begin(), tokens.end());
+    expanded.front().text = "12";
+    return expanded;
+  });
+  const auto run = [&](std::string_view text) {
+    auto tokens = lex_text(ctx, text, ctx.long_arena());
+    REQUIRE_FALSE(tokens.empty());
+    for (auto &token : tokens) token.location.file = file;
+    return directives.run_directive_line(tokens.front(), std::span(tokens).subspan(1));
+  };
+
+  CHECK_FALSE(run("#"));
+  CHECK_FALSE(run("#unknown"));
+  CHECK_FALSE(run("#define NAME 1"));
+  CHECK(macros.contains("NAME"));
+  CHECK_FALSE(run("#undef NAME"));
+  CHECK_FALSE(macros.contains("NAME"));
+  CHECK_FALSE(run("  #undef"));
+
+  CHECK_FALSE(run("# 7 \"mapped.c\" 1"));
+  auto next_line = lex_text(ctx, "\nx", ctx.short_arena());
+  REQUIRE(next_line.size() == 1);
+  auto &next = next_line.front();
+  next.location.file = file;
+  CHECK(ctx.locations().line_of(next) == 12);
+  const auto mapped = ctx.sources().find("mapped.c");
+  REQUIRE(mapped);
+  CHECK(ctx.locations().file_of(next) == mapped);
+
+  const auto pragma = run("#pragma pack");
+  REQUIRE(pragma);
+  REQUIRE(pragma->size() == 3);
+  CHECK((*pragma)[0].is_punct(Punct::Hash));
+  CHECK((*pragma)[1].is_ident(ReservedIdent::Pragma));
+  CHECK((*pragma)[2].text == "pack");
+  CHECK(expansions == 1);
+
+  const auto &diagnostics = ctx.diagnostics();
+  REQUIRE(diagnostics.count() == 2);
+  auto diagnostic = diagnostics.begin();
+  CHECK(diagnostic->second.message == to_string(PPUnaryError::InvalidDirective, "unknown"));
+  ++diagnostic;
+  CHECK(diagnostic->first.file == file);
+  CHECK(diagnostic->first.span.lower() == support::Location(0, 2));
+  CHECK(diagnostic->second.message == to_string(PPNullaryError::ExpectedMacroNameAfterUndef));
 }
 
 TEST_CASE("C pragma operands stop after the closing parenthesis or first mismatch",

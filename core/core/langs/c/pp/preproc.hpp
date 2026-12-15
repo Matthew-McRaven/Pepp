@@ -47,8 +47,6 @@
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
-#include "core/langs/c/pp/conditionals.hpp"
-#include "core/langs/c/pp/directive.hpp"
 #include "core/langs/c/pp/directive_processor.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/macro.hpp"
@@ -112,21 +110,6 @@ private:
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
 
-  // Run a directive, skip untaken groups, and return any retained pragma tokens in the short arena.
-  std::optional<std::span<Token>> run_directive(Token *hash_tok);
-  // Run a directive from the tokens after its #. Returns pragma tokens for verbatim output, if any.
-  std::optional<std::span<Token>> run_directive_line(Token *hash_tok, std::span<Token> line);
-  void run_if(SpanCursor &cursor);
-  void run_ifdef(Token *hash_tok, SpanCursor &cursor, bool negated);
-  void run_elif(Token *hash_tok, SpanCursor &cursor, Directive kind);
-  void run_else(Token *hash_tok);
-  void run_endif(Token *hash_tok);
-  // Skip the lines of untaken conditional groups, running the directive that ends each.
-  void skip_untaken_groups();
-  bool eval_const_expr(const SpanCursor &cursor);
-  // Expand macros in an #if expression and replace each defined operator by its value.
-  std::vector<Token> read_const_expr(std::span<Token> tokens);
-
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(Builtin builtin, Token *tok);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
@@ -139,8 +122,6 @@ private:
   SourceStack _sources;
   Substitution _subst;
   DirectiveProcessor _directives;
-  Conditionals _conditionals;
-  bool _reported_unterminated = false;
 };
 
 } // namespace pepp::tc::c
