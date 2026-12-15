@@ -91,6 +91,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("the width of a _BitInt cannot exceed {}", max_bit_int_width);
   case ParseErrorCode::BitIntRequiresC23: return "'_BitInt' requires C23";
   case ParseErrorCode::ConstantTooWide: return "constant expressions wider than 64 bits are unsupported";
+  case ParseErrorCode::NotConstantInitializer: return "initializer element is not constant";
   }
   PEPP_UNREACHABLE();
 }

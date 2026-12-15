@@ -40,6 +40,7 @@
 
 #include "core/langs/c/parse/declaration.hpp"
 #include <variant>
+#include "core/langs/c/parse/constant_initializer.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declaration_static_assert.hpp"
@@ -82,9 +83,18 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
   else return {};
 }
 
+// Convert the initializer for the object, and reject it unless it is a constant expression (C23 6.7.10p5).
+std::expected<Expression, ParseError> convert_constant_initializer(const Expression &value, QualifiedType object,
+                                                                   CompileContext &ctx) {
+  const auto converted = convert_for_assignment(value, object, ctx);
+  if (const auto constant = check_constant_initializer(converted); !constant) return std::unexpected(constant.error());
+  else return converted;
+}
+
 // Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4) and a
 // typedef. Reject an array, since braced lists and strings are unsupported. Convert an arithmetic initializer to the
-// unqualified type of an arithmetic object, and read any other initializer as an rvalue.
+// unqualified type of an arithmetic object, and read any other initializer as an rvalue. Require a constant
+// initializer, since the parser reads only file-scope objects, which have static storage duration.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols, QualifiedType type,
                                                                       bool is_typedef) {
@@ -95,7 +105,7 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
-  else return convert_for_assignment(*value, type, ctx);
+  else return convert_constant_initializer(*value, type, ctx);
 }
 
 // Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.

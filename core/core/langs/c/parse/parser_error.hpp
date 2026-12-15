@@ -85,6 +85,7 @@ enum class ParseErrorCode {
   BitIntWidthTooLarge,
   BitIntRequiresC23,
   ConstantTooWide,
+  NotConstantInitializer,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

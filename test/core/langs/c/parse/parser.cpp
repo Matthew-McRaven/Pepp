@@ -55,14 +55,22 @@ const Expression &initializer_of(const Declaration &declaration) {
   return *declaration.initializer;
 }
 
+// Returns the operand of the 'sizeof' initializing the declaration, without the parentheses around it. A static
+// initializer cannot read an object, but 'sizeof' does not evaluate its operand.
+const Expression &sizeof_operand_of(const Declaration &declaration) {
+  const auto &query = std::get<SizeQueryExpression>(initializer_of(declaration).node);
+  REQUIRE(query.operand);
+  return *std::get<ParenthesizedExpression>(query.operand->node).inner;
+}
+
 const Expression &unconverted(const Expression &expression) {
   const auto *conversion = std::get_if<Conversion>(&expression.node);
   return conversion ? *conversion->operand : expression;
 }
 
-// Returns the comma expression inside a parenthesized initializer. The initializer may carry a conversion.
-const CommaExpression &comma_in_parentheses(const Expression &initializer) {
-  const auto &group = std::get<ParenthesizedExpression>(unconverted(initializer).node);
+// Returns the comma expression inside a parenthesized expression, which may carry a conversion.
+const CommaExpression &comma_in_parentheses(const Expression &expression) {
+  const auto &group = std::get<ParenthesizedExpression>(unconverted(expression).node);
   return std::get<CommaExpression>(group.inner->node);
 }
 
@@ -198,10 +206,11 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int fn(void);\n"
                                         "int one = 42, two = 1wb;\n"
-                                        "int copy = one, (*fp)(void) = fn;\n"
-                                        "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n");
+                                        "unsigned copy = sizeof(-one); int (*fp)(void) = fn;\n"
+                                        "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
+                                        "float fa = 1, fb = (float)1 + -(float)2, fc = ((float)1);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 10);
+    REQUIRE(unit.declarations.size() == 13);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -217,8 +226,8 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
     CHECK(std::get<Conversion>(two.node).kind == ConversionKind::Implicit);
     CHECK(std::get<IntegerConstant>(unconverted(two).node).value == 1);
     CHECK(unconverted(two).type.type == TypeRef{ctx.builtin_types().get(BitIntType{2, false})});
-    // An initializer converts an object lvalue to a value, and decays a function designator to a pointer.
-    const auto &copy = init("copy");
+    // A unary operator reads an object lvalue as a value, and an initializer decays a function designator to a pointer.
+    const auto &copy = *std::get<UnaryExpression>(sizeof_operand_of(decl("copy")).node).operand;
     CHECK(copy.type == int_type);
     CHECK(copy.category == ValueCategory::RValue);
     const auto &object = unconverted(copy);
@@ -254,15 +263,18 @@ TEST_CASE("C parser types binary and unary expressions", "[scope:core][scope:cor
     const auto unit =
         parse_source(ctx, "int one = 42; short sh; const int cn = 4;\n"
                           "int sum = 1 + 2 * 3, diff = 8 - 3 - 2, cmp = 1u < 2L, shl = 1 << 2L; long wide = 1 + 2L;\n"
-                          "int rd = cn + 1;\n"
-                          "int neg = -1, flip = ~1u, nt = !2L, grp = (1 + 2) * 3, mix = -1 + 2, pv = (one);\n"
-                          "int pr = -sh;\n");
+                          "unsigned rd = sizeof(cn + 1);\n"
+                          "int neg = -1, flip = ~1u, nt = !2L, grp = (1 + 2) * 3, mix = -1 + 2;\n"
+                          "unsigned pv = sizeof((one)), pr = sizeof(-sh);\n");
     REQUIRE_FALSE(ctx.has_errors());
     REQUIRE(unit.declarations.size() == 16);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto init = [&](std::string_view name) -> const Expression & {
       return initializer_of(find_declaration(ctx, unit, name));
+    };
+    const auto sizeof_operand = [&](std::string_view name) -> const Expression & {
+      return sizeof_operand_of(find_declaration(ctx, unit, name));
     };
     // Multiplication binds tighter than addition, and subtraction groups to the left. The tree keeps each operation.
     const auto operands = [&](std::string_view name) {
@@ -296,22 +308,22 @@ TEST_CASE("C parser types binary and unary expressions", "[scope:core][scope:cor
     CHECK(std::get<Conversion>(widened.lhs->node).operand->type == int_type);
     CHECK_FALSE(std::holds_alternative<Conversion>(widened.rhs->node));
     // Reading a const object gives an unqualified rvalue.
-    const auto &read = *std::get<BinaryExpression>(init("rd").node).lhs;
+    const auto &read = *std::get<BinaryExpression>(sizeof_operand("rd").node).lhs;
     CHECK(read.type == int_type);
     CHECK(read.category == ValueCategory::RValue);
     CHECK(unconverted(read).type.qualifiers.is_const);
     // A unary operation yields the promoted operand type ('!' yields int) and groups before a binary operator.
-    const auto unary_of = [&](std::string_view name) -> const UnaryExpression & {
-      return std::get<UnaryExpression>(init(name).node);
+    const auto unary_in = [](const Expression &expression) -> const UnaryExpression & {
+      return std::get<UnaryExpression>(expression.node);
     };
-    CHECK(unary_of("neg").op == expr::UnaryOp::Minus);
+    CHECK(unary_in(init("neg")).op == expr::UnaryOp::Minus);
     CHECK(init("neg").type == int_type);
-    CHECK(unary_of("neg").operand->type == int_type);
+    CHECK(unary_in(init("neg")).operand->type == int_type);
     CHECK(unconverted(init("flip")).type.type == TypeRef{builtins.get(IntKind::UInt)});
     CHECK(init("nt").type == int_type);
-    CHECK(unary_of("nt").operand->type.type == TypeRef{builtins.get(IntKind::Long)});
-    CHECK(init("pr").type == int_type);
-    CHECK(std::get<Conversion>(unary_of("pr").operand->node).operand->type.type ==
+    CHECK(unary_in(init("nt")).operand->type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(sizeof_operand("pr").type == int_type);
+    CHECK(std::get<Conversion>(unary_in(sizeof_operand("pr")).operand->node).operand->type.type ==
           TypeRef{builtins.get(IntKind::Short)});
     CHECK(std::holds_alternative<UnaryExpression>(std::get<BinaryExpression>(init("mix").node).lhs->node));
     // Parentheses keep the type and category of the expression inside.
@@ -320,7 +332,7 @@ TEST_CASE("C parser types binary and unary expressions", "[scope:core][scope:cor
     CHECK(group.category == ValueCategory::RValue);
     CHECK(std::get<BinaryExpression>(std::get<ParenthesizedExpression>(group.node).inner->node).op ==
           expr::BinaryOp::Add);
-    const auto &parenthesized_object = unconverted(init("pv"));
+    const auto &parenthesized_object = sizeof_operand("pv");
     CHECK(parenthesized_object.category == ValueCategory::LValue);
     CHECK(std::holds_alternative<ParenthesizedExpression>(parenthesized_object.node));
   }
@@ -334,60 +346,64 @@ TEST_CASE("C parser types conditional, assignment, and comma expressions",
     const auto unit =
         parse_source(ctx, "int one = 42; short sh;\n"
                           "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5, cm = 1 ? 2 ? 3 : 4 : 5;\n"
-                          "int at = one = 2, au = one += 3 * 2, av = sh <<= 1L, aw = one = sh = 3, ax = sh += 5L;\n"
-                          "int ka = (1, 2L), kb = (one, sh, 3), kc = (1, one), kd = 1 ? 2, 3L : 4;\n");
+                          "unsigned at = sizeof(one = 2), au = sizeof(one += 3 * 2), av = sizeof(sh <<= 1L);\n"
+                          "unsigned aw = sizeof(one = sh = 3), ax = sizeof(sh += 5L);\n"
+                          "unsigned ka = sizeof((1, 2L)), kb = sizeof((one, sh, 3)), kc = sizeof((1, one));\n"
+                          "unsigned kd = sizeof(1 ? 2, 3L : 4);\n");
     REQUIRE_FALSE(ctx.has_errors());
     REQUIRE(unit.declarations.size() == 15);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
     const auto init = [&](std::string_view name) -> const Expression & { return initializer_of(decl(name)); };
+    const auto sizeof_operand = [&](std::string_view name) -> const Expression & {
+      return sizeof_operand_of(decl(name));
+    };
     // A conditional converts its second and third operands to their common type. A conditional in the last operand
     // nests to the right, and one in the middle operand nests inside the '?' and ':'.
-    const auto conditional_of = [&](std::string_view name) -> const ConditionalExpression & {
-      return std::get<ConditionalExpression>(unconverted(init(name)).node);
+    const auto conditional_in = [](const Expression &expression) -> const ConditionalExpression & {
+      return std::get<ConditionalExpression>(unconverted(expression).node);
     };
     CHECK(init("cd").type == int_type);
     CHECK(init("cd").category == ValueCategory::RValue);
     CHECK(unconverted(init("ce")).type.type == TypeRef{builtins.get(IntKind::Long)});
-    CHECK(std::get<Conversion>(conditional_of("ce").when_true->node).operand->type == int_type);
-    CHECK_FALSE(std::holds_alternative<Conversion>(conditional_of("ce").when_false->node));
-    CHECK(std::holds_alternative<ConditionalExpression>(conditional_of("cr").when_false->node));
-    CHECK(std::holds_alternative<IntegerConstant>(conditional_of("cr").when_true->node));
-    CHECK(std::holds_alternative<ConditionalExpression>(conditional_of("cm").when_true->node));
+    CHECK(std::get<Conversion>(conditional_in(init("ce")).when_true->node).operand->type == int_type);
+    CHECK_FALSE(std::holds_alternative<Conversion>(conditional_in(init("ce")).when_false->node));
+    CHECK(std::holds_alternative<ConditionalExpression>(conditional_in(init("cr")).when_false->node));
+    CHECK(std::holds_alternative<IntegerConstant>(conditional_in(init("cr")).when_true->node));
+    CHECK(std::holds_alternative<ConditionalExpression>(conditional_in(init("cm")).when_true->node));
     // An assignment stores into its left operand, keeps its compound operator, converts the right operand to the
     // operator's right operand type, and groups to the right. A compound assignment also records its computation types
     // and yields the type of its left operand.
     const auto assignment_of = [&](std::string_view name) -> const AssignmentExpression & {
-      return std::get<AssignmentExpression>(unconverted(init(name)).node);
+      return std::get<AssignmentExpression>(sizeof_operand(name).node);
     };
     CHECK_FALSE(assignment_of("at").op);
     CHECK(assignment_of("at").target->category == ValueCategory::LValue);
     CHECK(std::get<IdentifierReference>(assignment_of("at").target->node).name == decl("one").name);
-    CHECK(init("at").category == ValueCategory::RValue);
+    CHECK(sizeof_operand("at").category == ValueCategory::RValue);
     CHECK(assignment_of("at").computation_lhs == TypeRef{});
     CHECK(assignment_of("au").op == expr::BinaryOp::Add);
     CHECK(std::get<BinaryExpression>(assignment_of("au").value->node).op == expr::BinaryOp::Multiply);
     CHECK(assignment_of("av").op == expr::BinaryOp::ShiftLeft);
     CHECK(assignment_of("av").value->type.type == TypeRef{builtins.get(IntKind::Long)});
     CHECK(assignment_of("av").computation_lhs == TypeRef{builtins.get(IntKind::Int)});
-    CHECK(unconverted(init("av")).type.type == TypeRef{builtins.get(IntKind::Short)});
+    CHECK(sizeof_operand("av").type.type == TypeRef{builtins.get(IntKind::Short)});
     CHECK(assignment_of("ax").computation_lhs == TypeRef{builtins.get(IntKind::Long)});
     CHECK(assignment_of("ax").computation_result == TypeRef{builtins.get(IntKind::Long)});
-    CHECK(unconverted(init("ax")).type.type == TypeRef{builtins.get(IntKind::Short)});
+    CHECK(sizeof_operand("ax").type.type == TypeRef{builtins.get(IntKind::Short)});
     const auto &inner = *std::get<Conversion>(assignment_of("aw").value->node).operand;
     CHECK(std::get<IdentifierReference>(std::get<AssignmentExpression>(inner.node).target->node).name ==
           decl("sh").name);
     // A comma yields an rvalue of its right operand's type after lvalue conversion and decay, and a chain groups to the
     // left. A comma is also valid inside parentheses and as the middle operand of '?:'.
-    CHECK(std::get<Conversion>(init("ka").node).operand->type.type == TypeRef{builtins.get(IntKind::Long)});
-    CHECK(unconverted(init("ka")).category == ValueCategory::RValue);
-    CHECK_FALSE(std::holds_alternative<Conversion>(init("kb").node));
-    CHECK(std::holds_alternative<CommaExpression>(comma_in_parentheses(init("kb")).lhs->node));
+    CHECK(sizeof_operand("ka").type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(sizeof_operand("ka").category == ValueCategory::RValue);
+    CHECK(std::holds_alternative<CommaExpression>(comma_in_parentheses(sizeof_operand("kb")).lhs->node));
     CHECK(std::holds_alternative<IdentifierReference>(
-        std::get<CommaExpression>(comma_in_parentheses(init("kb")).lhs->node).lhs->node));
-    CHECK(std::holds_alternative<Conversion>(comma_in_parentheses(init("kc")).rhs->node));
-    CHECK(std::holds_alternative<CommaExpression>(conditional_of("kd").when_true->node));
+        std::get<CommaExpression>(comma_in_parentheses(sizeof_operand("kb")).lhs->node).lhs->node));
+    CHECK(std::holds_alternative<Conversion>(comma_in_parentheses(sizeof_operand("kc")).rhs->node));
+    CHECK(std::holds_alternative<CommaExpression>(conditional_in(sizeof_operand("kd")).when_true->node));
   }
 }
 
@@ -396,22 +412,26 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "int *x[3], (*p)[3]; typedef int *Row[2]; const restrict Row row;\n"
+    const auto unit = parse_source(ctx, "int *x[3], mat[3]; typedef int *Row[2]; const restrict Row row;\n"
                                         "int fn(void), one = 42; short sh; void *volatile *v;\n"
                                         "unsigned sq = sizeof(int (*)[3]), sr = sizeof row, ss = alignof(long);\n"
                                         "unsigned st = sizeof(Row) * 2, su = sizeof (one) + 1;\n"
-                                        "int **da = x, **dc = (1, x), (*dd)(void) = (1, fn);\n"
-                                        "long ya = (const long)one + 1, yb = (unsigned char)300;\n"
-                                        "int yc = (int)(short)-sh, yd = ((void)one, 2);\n"
-                                        "int *pa = &one, **pb = &pa, pc = *pa, (*pd)(void) = &fn, (*pe)(void) = *fn;\n"
-                                        "int (*pf)[3] = &*p, pg = **x + 1, ph = (**v, 2);\n"
-                                        "void *vq = &**v;\n");
+                                        "int **da = x; unsigned dc = sizeof((1, x)), dd = sizeof((1, fn));\n"
+                                        "unsigned ya = sizeof((const long)one + 1); long yb = (unsigned char)300;\n"
+                                        "unsigned yc = sizeof((int)(short)-sh), yd = sizeof(((void)one, 2));\n"
+                                        "int *pa = &one, **pb = &pa, (*pd)(void) = &fn, (*pe)(void) = *fn;\n"
+                                        "unsigned pc = sizeof(*pa), pg = sizeof(**x + 1), ph = sizeof((**v, 2));\n"
+                                        "int (*pf)[3] = &*&mat; unsigned vq = sizeof(&**v);\n"
+                                        "int *pn = 0, *pq = &(one), *pw = (&one);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 28);
+    REQUIRE(unit.declarations.size() == 31);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
     const auto init = [&](std::string_view name) -> const Expression & { return initializer_of(decl(name)); };
+    const auto sizeof_operand = [&](std::string_view name) -> const Expression & {
+      return sizeof_operand_of(decl(name));
+    };
     // A size query is a size_t rvalue. 'sizeof' gives an array operand the size of the whole array, and accepts a
     // parenthesized type name or expression.
     const auto query_of = [&](const Expression &expression) -> const SizeQueryExpression & {
@@ -435,8 +455,8 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     const auto &array_decay = decay_of(init("da"), "da");
     CHECK(array_decay.kind == ConversionKind::Decay);
     CHECK(array_decay.operand->category == ValueCategory::LValue);
-    for (const std::string_view name : {"dc", "dd"})
-      CHECK(decay_of(*comma_in_parentheses(init(name)).rhs, name).kind == ConversionKind::Decay);
+    CHECK(decay_of(*comma_in_parentheses(sizeof_operand("dc")).rhs, "da").kind == ConversionKind::Decay);
+    CHECK(decay_of(*comma_in_parentheses(sizeof_operand("dd")).rhs, "pd").kind == ConversionKind::Decay);
     // A cast yields an rvalue of its type without qualifiers. It converts its operand to an rvalue first, binds tighter
     // than a binary operator, groups to the right, and accepts void.
     const auto cast_of = [&](const Expression &cast, TypeRef type) -> const Conversion & {
@@ -445,13 +465,14 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
       CHECK(std::get<Conversion>(cast.node).kind == ConversionKind::Explicit);
       return std::get<Conversion>(cast.node);
     };
-    const auto &to_long = cast_of(*std::get<BinaryExpression>(init("ya").node).lhs, builtins.get(IntKind::Long));
+    const auto &to_long =
+        cast_of(*std::get<BinaryExpression>(sizeof_operand("ya").node).lhs, builtins.get(IntKind::Long));
     CHECK(std::get<Conversion>(to_long.operand->node).kind == ConversionKind::Implicit);
     const auto &narrowed = cast_of(unconverted(init("yb")), builtins.get(IntKind::UChar));
     CHECK(std::get<IntegerConstant>(narrowed.operand->node).value == 300);
-    const auto &outer = cast_of(init("yc"), int_type.type);
+    const auto &outer = cast_of(sizeof_operand("yc"), int_type.type);
     cast_of(*outer.operand, builtins.get(IntKind::Short));
-    cast_of(*comma_in_parentheses(init("yd")).lhs, builtins.get(BuiltinKind::Void));
+    cast_of(*comma_in_parentheses(sizeof_operand("yd")).lhs, builtins.get(BuiltinKind::Void));
     // '&' yields an rvalue pointer to its operand, without converting the operand. '*' yields an lvalue for an object,
     // a function designator for a function, and an rvalue for void.
     const auto address_of = [&](std::string_view name) -> const AddressOfExpression & {
@@ -460,7 +481,7 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     CHECK(init("pa").type == decl("pa").type);
     CHECK(address_of("pa").operand->category == ValueCategory::LValue);
     CHECK(address_of("pb").operand->type == decl("pa").type);
-    const auto &dereferenced = *std::get<Conversion>(init("pc").node).operand;
+    const auto &dereferenced = sizeof_operand("pc");
     CHECK(dereferenced.category == ValueCategory::LValue);
     CHECK(dereferenced.type == int_type);
     CHECK(std::holds_alternative<IndirectionExpression>(dereferenced.node));
@@ -471,14 +492,14 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     CHECK(address_of("pf").operand->category == ValueCategory::LValue);
     CHECK(init("pf").type == decl("pf").type);
     CHECK(std::holds_alternative<IndirectionExpression>(
-        unconverted(*std::get<BinaryExpression>(init("pg").node).lhs).node));
-    CHECK(comma_in_parentheses(init("ph")).lhs->category == ValueCategory::RValue);
-    CHECK(comma_in_parentheses(init("ph")).lhs->type.type == TypeRef{builtins.get(BuiltinKind::Void)});
+        unconverted(*std::get<BinaryExpression>(sizeof_operand("pg").node).lhs).node));
+    CHECK(comma_in_parentheses(sizeof_operand("ph")).lhs->category == ValueCategory::RValue);
+    CHECK(comma_in_parentheses(sizeof_operand("ph")).lhs->type.type == TypeRef{builtins.get(BuiltinKind::Void)});
     // '&' accepts the result of '*' even when it is an rvalue, and keeps both nodes.
-    CHECK(init("vq").type == decl("vq").type);
-    CHECK(init("vq").category == ValueCategory::RValue);
-    CHECK(address_of("vq").operand->category == ValueCategory::RValue);
-    CHECK(std::holds_alternative<IndirectionExpression>(address_of("vq").operand->node));
+    const auto &void_address = std::get<AddressOfExpression>(sizeof_operand("vq").node);
+    CHECK(sizeof_operand("vq").category == ValueCategory::RValue);
+    CHECK(void_address.operand->category == ValueCategory::RValue);
+    CHECK(std::holds_alternative<IndirectionExpression>(void_address.operand->node));
   }
 }
 
@@ -608,7 +629,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "static int la; int la; int lb; static int lb; static int lc; extern int lc;\n"
                         "static int ld(); int ld();\n"
                         "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
-                        "int qa, qb qc; int use = qa; int ua = nothing; int ub = T;\n"
+                        "int qa, qb qc; unsigned use = sizeof qa; int ua = nothing; int ub = T;\n"
                         "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
                         "float fq; int ni = ~fq; int mp = (1 + 2;\n"
                         "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
@@ -616,13 +637,15 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
                         "int sz = alignof 4; char huge[4294967296]; int yz = (int)(void)1;\n"
                         "int ph = &1; int pi = *1;\n"
+                        "int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr; float fy = fv + 1;\n"
+                        "int *nt = &*nr;\n"
                         "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
                         "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
                         "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 44);
+  REQUIRE(unit.declarations.size() == 50);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -654,7 +677,9 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(InvalidSizeOperand, "sizeof"),
       to_string(NameInTypeName, "x"),  to_string(StorageInTypeName),          to_string(ExpectedTypeName),
       to_string(ArrayTooLarge),        to_string(InvalidCast),                to_string(InvalidOperand, "&"),
-      to_string(InvalidOperand, "*"),  to_string(InvalidArrayBound),          to_string(InvalidArrayBound),
+      to_string(InvalidOperand, "*"),  to_string(NotConstantInitializer),     to_string(ConstantDivisionByZero),
+      to_string(NotConstantInitializer), to_string(NotConstantInitializer),   to_string(NotConstantInitializer),
+      to_string(InvalidArrayBound),    to_string(InvalidArrayBound),
       to_string(NotConstant),          to_string(ConstantDivisionByZero),     to_string(ConstantShiftOutOfRange),
       to_string(ConstantOverflow),     to_string(NotConstant),                to_string(NotConstant),
       to_string(ConstantOverflow),     to_string(InvalidNumber, "1.5"),
@@ -668,7 +693,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   // A name declared before an error stays in scope, so `qa` resolves in a later initializer.
   const auto &use = unit.declarations[17].initializer;
   REQUIRE(use);
-  const auto &read = *std::get<Conversion>(use->node).operand;
+  const auto &read = *std::get<SizeQueryExpression>(use->node).operand;
   CHECK(std::get<IdentifierReference>(read.node).name == unit.declarations[15].name);
   // The note points at the latest earlier declaration.
   const auto conflict = std::ranges::find_if(

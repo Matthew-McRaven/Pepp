@@ -1,0 +1,89 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/c/parse/constant_initializer.hpp"
+#include <variant>
+#include "core/langs/c/parse/constant_expression.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+
+std::unexpected<ParseError> not_constant(const Expression &expression) {
+  return std::unexpected(ParseError{.code = ParseErrorCode::NotConstantInitializer, .site = expression.site});
+}
+
+// Replace the evaluator's NotConstant, which reports an integer constant expression, with NotConstantInitializer. Other
+// errors pass through.
+std::expected<void, ParseError> check_integer(const Expression &expression) {
+  const auto value = evaluate_integer_constant(expression);
+  if (value) return {};
+  auto error = value.error();
+  if (error.code == ParseErrorCode::NotConstant) error.code = ParseErrorCode::NotConstantInitializer;
+  return std::unexpected(error);
+}
+
+// Require every operand to be constant, since floating values have no evaluator yet.
+std::expected<void, ParseError> check_floating(const Expression &expression) {
+  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
+    return check_constant_initializer(*group->inner);
+  else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
+    return check_constant_initializer(*conversion->operand);
+  else if (const auto *unary = std::get_if<UnaryExpression>(&expression.node))
+    return check_constant_initializer(*unary->operand);
+  else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node)) {
+    if (const auto lhs = check_constant_initializer(*binary->lhs); !lhs) return lhs;
+    else return check_constant_initializer(*binary->rhs);
+  } else return not_constant(expression);
+}
+
+std::expected<void, ParseError> check_address_constant(const Expression &expression);
+
+// Every named object has static storage duration at file scope, so any identifier has a constant address.
+std::expected<void, ParseError> check_designator(const Expression &expression) {
+  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
+    return check_designator(*group->inner);
+  else if (std::holds_alternative<IdentifierReference>(expression.node)) return {};
+  else if (const auto *indirection = std::get_if<IndirectionExpression>(&expression.node))
+    return check_address_constant(*indirection->operand);
+  else return not_constant(expression);
+}
+
+// Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept '&', a decay, or a conversion of
+// another address constant.
+std::expected<void, ParseError> check_address_constant(const Expression &expression) {
+  if (expression.category != ValueCategory::RValue) return not_constant(expression);
+  else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
+    return check_address_constant(*group->inner);
+  else if (const auto *address = std::get_if<AddressOfExpression>(&expression.node))
+    return check_designator(*address->operand);
+  else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
+    return conversion->kind == ConversionKind::Decay ? check_designator(*conversion->operand)
+                                                     : check_constant_initializer(*conversion->operand);
+  else return not_constant(expression);
+}
+
+} // namespace
+
+std::expected<void, ParseError> check_constant_initializer(const Expression &initializer) {
+  if (std::holds_alternative<const PointerType *>(initializer.type.type)) return check_address_constant(initializer);
+  else if (integer_traits(initializer.type.type)) return check_integer(initializer);
+  else if (is_arithmetic(initializer.type.type)) return check_floating(initializer);
+  else return not_constant(initializer);
+}
+
+} // namespace pepp::tc::c
