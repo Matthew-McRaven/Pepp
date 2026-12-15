@@ -15,18 +15,38 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
+#include "core/langs/c/types/composite.hpp"
 
 namespace pepp::tc::c {
 
-std::expected<void, ParseErrorCode> check_redeclaration(const OrdinaryIdentifier &previous,
-                                                        const OrdinaryIdentifier &next, CStd standard) {
-  if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
-  else if (!std::holds_alternative<TypedefName>(next)) return {}; // TODO: reject incompatible types in item 10.
-  else if (std::get<TypedefName>(previous).type != std::get<TypedefName>(next).type)
-    return std::unexpected(ParseErrorCode::ConflictingTypedef);
+namespace {
+
+// Returns the type that the identifier carries.
+QualifiedType type_of(const OrdinaryIdentifier &identifier) {
+  return std::visit([](const auto &name) { return name.type; }, identifier);
+}
+
+// Returns the typedef if it has the same type as the earlier one and the standard allows redefinition.
+std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const TypedefName &previous, const TypedefName &next,
+                                                                   CStd standard) {
+  if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
   else if (standard < CStd::C11) return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
-  else return {};
+  else return next;
+}
+
+} // namespace
+
+std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
+                                                            const OrdinaryIdentifier &next, CompileContext &ctx) {
+  if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
+  else if (const auto *typedef_name = std::get_if<TypedefName>(&next))
+    return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx.options().std);
+  else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
+    return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
+  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type};
+  else return FunctionName{*type};
 }
 
 } // namespace pepp::tc::c

@@ -164,23 +164,27 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
 
 TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "short float bad; static extern int lost; int partial, ; inline int alias;\n"
-                                      "int missing\nconst unsigned good;\n"
-                                      "typedef void V; typedef int T; typedef long T; T int y;\n"
-                                      "typedef int \\u00e9t; int \\u00e9t;\n"
-                                      "int f[n]; int (*p int a[3][] int b[2 int *_Atomic const q;\n"
-                                      "void v[2]; int z[0]; int h[1.5];\n"
-                                      "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
-                                      "typedef int F(void); const F k;\n"
-                                      "void d(int x, int x); void m(int, void); register int n; void s(static int);\n"
-                                      "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
-                                      "void pc(int a[static]);\n");
-  REQUIRE(unit.declarations.size() == 1);
+  const auto unit =
+      parse_source(ctx, "short float bad; static extern int lost; int partial, ; inline int alias;\n"
+                        "int missing\nconst unsigned good;\n"
+                        "typedef void V; typedef int T; typedef long T; T int y;\n"
+                        "typedef int \\u00e9t; int \\u00e9t;\n"
+                        "int f[n]; int (*p int a[3][] int b[2 int *_Atomic const q;\n"
+                        "void v[2]; int z[0]; int h[1.5];\n"
+                        "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
+                        "typedef int F(void); const F k;\n"
+                        "void d(int x, int x); void m(int, void); register int n; void s(static int);\n"
+                        "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
+                        "void pc(int a[static]);\n"
+                        "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n");
+  // Good, then the valid declarations among the redeclarations.
+  REQUIRE(unit.declarations.size() == 5);
   const auto &good = unit.declarations.front();
   CHECK(ctx.idents().text(good.name) == "good");
   CHECK(good.type.type == TypeRef{ctx.builtin_types().get(IntKind::UInt)});
   CHECK(good.type.qualifiers.is_const);
   using enum ParseErrorCode;
+  const auto redeclared = [](std::string_view name) { return to_string(IncompatibleRedeclaration, name); };
   // Redeclaration and duplicate-parameter messages quote the identifier as written.
   // clang-format off
   const std::array messages{
@@ -193,7 +197,8 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(RestrictedObject),     to_string(QualifiedFunction),          to_string(DuplicateParameter, "x"),
       to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage),
       to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword),
-      to_string(StaticWithoutBound)};
+      to_string(StaticWithoutBound),   redeclared("ra"),                      redeclared("re"),
+      redeclared("rg")};
   // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
@@ -223,8 +228,9 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     options.std = CStd::C99;
     CompileContext ctx(rv32(), options);
     const auto unit = parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
-                                        "typedef int T; typedef int T; int old(), none(void); void dots(...);");
-    REQUIRE(unit.declarations.size() == 3);
+                                        "typedef int T; typedef int T; int old(), none(void); void dots(...);"
+                                        "extern const int arr[]; const int arr[2]; int part(); int part(int);");
+    REQUIRE(unit.declarations.size() == 7);
     CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
     CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});

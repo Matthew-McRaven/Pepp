@@ -34,6 +34,7 @@ enum class ParseErrorCode {
   RestrictedObject,
   VoidObject,
   RedeclaredKind,
+  IncompatibleRedeclaration,
   ConflictingTypedef,
   TypedefRedefinitionRequiresC11,
   ExpectedName,

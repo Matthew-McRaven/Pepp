@@ -18,11 +18,12 @@
 
 #include <expected>
 #include <variant>
-#include "core/langs/c/options.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
+
+class CompileContext;
 
 struct ObjectName {
   QualifiedType type;
@@ -39,8 +40,9 @@ struct FunctionName {
 // Associate between an ordinary identifier (C11 6.2.3) and its type in a single scope.
 using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName>;
 
-// Returns the error, if any, for redeclaring a name in one scope.
-std::expected<void, ParseErrorCode> check_redeclaration(const OrdinaryIdentifier &previous,
-                                                        const OrdinaryIdentifier &next, CStd standard);
+// Returns the entry that replaces an earlier declaration in the same scope, or the reason the two conflict.
+// An object or function with linkage takes the composite of the two types (C23 6.2.7p4).
+std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
+                                                            const OrdinaryIdentifier &next, CompileContext &ctx);
 
 } // namespace pepp::tc::c

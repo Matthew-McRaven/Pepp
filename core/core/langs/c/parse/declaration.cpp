@@ -70,14 +70,13 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
   else return {};
 }
 
-// Declare the name unless it conflicts in the innermost scope.
+// Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.
 std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, const OrdinaryIdentifier &entity,
-                                        CStd standard) {
-  if (const auto *previous = symbols.lookup_innermost(name.ident_id())) {
-    if (const auto allowed = check_redeclaration(*previous, entity, standard); !allowed)
-      return std::unexpected(ParseError{.code = allowed.error(), .site = name, .name = name.text});
-  }
-  symbols.define(name.ident_id(), entity);
+                                        CompileContext &ctx) {
+  const auto *previous = symbols.lookup_innermost(name.ident_id());
+  const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
+  if (!declared) return std::unexpected(ParseError{.code = declared.error(), .site = name, .name = name.text});
+  symbols.define(name.ident_id(), *declared);
   return {};
 }
 
@@ -95,7 +94,7 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
   const auto entity = identifier_of(properties.storage, *type);
-  if (const auto declared = declare(symbols, name, entity, ctx.options().std); !declared) return declared;
+  if (const auto declared = declare(symbols, name, entity, ctx); !declared) return declared;
   if (!is_typedef)
     declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,
                             parameters_of(*declarator, ctx)});
