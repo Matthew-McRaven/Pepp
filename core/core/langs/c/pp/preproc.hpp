@@ -85,27 +85,14 @@ public:
   std::expected<void, PPError> open_string(std::string name, std::string contents);
 
 private:
-  // The arguments of an invocation, and the pragmas read among them.
-  struct CollectedArgs {
-    // The argument tokens, or nothing when the invocation is unterminated.
-    std::optional<std::span<const Token>> run;
-    // In the order read.
-    std::vector<std::span<Token>> pragmas;
-  };
-
   // Expand the span without reading from the sources below it.
   std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);
   // Returns the tokens with macros expanded.
   std::span<Token> expand_tokens(std::span<Token> tokens);
   // Returns true if the token invokes a macro, after pushing its expansion.
   bool try_expand(Token *tok);
-  // Collect the tokens of an invocation's argument list after its parenthesis, or leave the run unset if it is
-  // unterminated.
-  CollectedArgs collect_args(Token *call, Token *lparen);
   // Push pragma tokens held during argument collection, so that they leave ahead of the expansion.
   void push_pragmas(std::span<const std::span<Token>> pragmas);
-  // Read the tokens of an unterminated invocation again as plain text.
-  void refeed_unterminated(Token *lparen, const std::vector<Token> &run);
   void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);

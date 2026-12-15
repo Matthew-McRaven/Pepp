@@ -216,10 +216,11 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     const auto toks = pp_tokens(
         "#define STR(x) #x\n"
         "#define XSTR(x) STR(x)\n"
+        "#define ID(x) x\n"
         "#define NUM 99\n"
         "#define CAT3(a, b, c) a ## b ## c\n"
-        "STR(NUM) XSTR(NUM) STR((1, 2)) CAT3(foo, _, bar) CAT3(,foo,) CAT3(foo,,bar)\n");
-    CHECK(toks == std::vector<std::string>{"\"NUM\"", "\"99\"", "\"(1, 2)\"", "foo_bar", "foo", "foobar"});
+        "STR(NUM) XSTR(ID(NUM)) STR((1,\n2)) STR() CAT3(foo, _, bar) CAT3(,foo,) CAT3(foo,,bar)\n");
+    CHECK(toks == std::vector<std::string>{"\"NUM\"", "\"99\"", "\"(1, 2)\"", "\"\"", "foo_bar", "foo", "foobar"});
   }
 
   SECTION("variadic __VA_ARGS__, C23 __VA_OPT__, and GNU comma elision") {
@@ -314,9 +315,10 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     const auto list = preprocess_string(pp, "open.c",
-                                        "#define F(a) a\nF(1\n#pragma first\n#warning w\n#pragma second\n");
-    CHECK(token_texts(list) ==
-          std::vector<std::string>{"F", "#", "pragma", "first", "#", "pragma", "second", "(", "1"});
+                                        "#line 50\n#define F(a) a\nF(1\n#pragma first\n#warning w\n#pragma second\n");
+    REQUIRE(token_texts(list) ==
+            std::vector<std::string>{"F", "#", "pragma", "first", "#", "pragma", "second", "(", "1"});
+    for (const auto &tok : std::span(list).last(2)) CHECK(ctx.locations().line_of(tok) == 51);
     // Diagnostics sort by source position even though the warning runs before the invocation fails.
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 2);
@@ -937,16 +939,6 @@ TEST_CASE("C Preprocessor lookahead returns tokens to their source",
   SECTION("a function name from a macro can consume a parenthesis from the file") {
     CHECK(pp_tokens("#define ALIAS F\n#define F(x) x\nALIAS(kept) ALIAS(again) tail\n") ==
           std::vector<std::string>{"kept", "again", "tail"});
-  }
-
-  SECTION("tokens read again after an unterminated invocation keep their #line mapping") {
-    CompileContext ctx(rv32());
-    Preprocessor pp(ctx);
-    const auto list = preprocess_string(pp, "open.c", "#line 50\n#define F(a) a\nF(1\n");
-    REQUIRE(ctx.has_errors());
-    std::vector<u32> lines;
-    for (const auto &tok : list) lines.push_back(ctx.locations().line_of(tok));
-    CHECK(lines == std::vector<u32>{51, 51, 51});
   }
 }
 

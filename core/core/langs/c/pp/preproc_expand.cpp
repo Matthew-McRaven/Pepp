@@ -38,6 +38,8 @@
  * SOFTWARE.
  */
 #include "core/langs/c/pp/preproc.hpp"
+#include <utility>
+#include "core/langs/c/pp/invocation.hpp"
 
 namespace pepp::tc::c {
 
@@ -102,8 +104,8 @@ bool Preprocessor::try_expand(Token *tok) {
   std::vector<std::span<Token>> pragmas;
   if (macro->function_like) {
     if (!_sources.peek()->is_punct(Punct::LParen)) return false;
-    Token *lparen = _sources.pull().tok;
-    auto collected = collect_args(tok, lparen);
+    const Token &lparen = *_sources.pull().tok;
+    auto collected = collect_args(_sources, _directives, _ctx, *tok, lparen);
     if (!collected.run) {
       push_pragmas(collected.pragmas);
       return false;
@@ -116,51 +118,6 @@ bool Preprocessor::try_expand(Token *tok) {
   push_expansion(macro, _subst.run(*macro, macro->body, args, expansion), tok);
   push_pragmas(pragmas);
   return true;
-}
-
-// Puts back the parenthesis and the tokens read after it.
-void Preprocessor::refeed_unterminated(Token *lparen, const std::vector<Token> &run) {
-  std::vector<Token> plain{*lparen};
-  plain.insert(plain.end(), run.begin(), run.end());
-  _sources.replay(plain);
-}
-
-// Reads the arguments of an invocation as one run of tokens, executing directives between them while the file
-// supplies the tokens. Returns the run without the closing parenthesis, which is unset when the invocation is
-// unterminated, and the pragmas read among the arguments.
-Preprocessor::CollectedArgs Preprocessor::collect_args(Token *call, Token *lparen) {
-  std::vector<Token> run;
-  std::vector<std::span<Token>> pragmas;
-  int depth = 0;
-  // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
-  const u32 call_depth = _sources.include_depth();
-  for (;;) {
-    const auto pulled = _sources.pull();
-    Token *tok = pulled.tok;
-    if (tok->is_eof()) {
-      if (pulled.origin == SourceStack::TokenOrigin::File && _sources.include_depth() > call_depth) {
-        _sources.leave_include();
-        continue;
-      }
-      report_error(_ctx, {*call, PPUnaryError::UnterminatedInvocation, call->text});
-      _sources.unpull(pulled);
-      refeed_unterminated(lparen, run);
-      return {std::nullopt, std::move(pragmas)};
-    }
-    if (pulled.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
-      if (const auto pragma = _directives.run_directive(*tok)) pragmas.push_back(*pragma);
-      continue;
-    }
-    if (depth == 0 && tok->is_punct(Punct::RParen))
-      return {_ctx.short_arena().copy_array(std::span<const Token>(run)), std::move(pragmas)};
-    if (tok->at_bol()) {
-      tok->set_flag(lex::TokenFlag::AtBol, false);
-      tok->set_flag(lex::TokenFlag::HasSpace);
-    }
-    run.push_back(*tok);
-    if (tok->is_punct(Punct::LParen)) ++depth;
-    else if (tok->is_punct(Punct::RParen)) --depth;
-  }
 }
 
 void Preprocessor::push_pragmas(std::span<const std::span<Token>> pragmas) {
