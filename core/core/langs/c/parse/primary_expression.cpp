@@ -37,15 +37,40 @@ std::expected<Expression, ParseError> integer_constant(const Token &token, Compi
   else return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
 }
 
+Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
+                        const OrdinaryIdentifier &entity) {
+  return {type, category, token, IdentifierReference{token.ident_id(), site_of(entity)}};
+}
+
+// Returns a reference to the object or function the identifier denotes, or UnknownIdentifier or TypedefAsExpression
+// (C23 6.5.1 Constraints, p2).
+std::expected<Expression, ParseError> identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
+  const auto *entity = symbols.lookup(token.ident_id());
+  if (!entity)
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::UnknownIdentifier, .site = token, .quoted_text = token.text});
+  else if (const auto *object = std::get_if<ObjectName>(entity))
+    return reference_to(object->type, ValueCategory::LValue, token, *entity);
+  else if (const auto *function = std::get_if<FunctionName>(entity))
+    return reference_to(function->type, ValueCategory::FunctionDesignator, token, *entity);
+  else
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::TypedefAsExpression, .site = token, .quoted_text = token.text});
+}
+
 } // namespace
 
-std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx) {
+std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx,
+                                                              const ScopedSymbolTable &symbols) {
   const auto &token = tokens.peek();
+  const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
-  else if (!token.is_category(CCategory::PPNum) || token.has_flag(CTokenFlag::Diagnosed))
+  else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return integer_constant(tokens.advance(), ctx);
+  else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword_at(token, ctx))
+    return identifier_reference(tokens.advance(), symbols);
+  else
     return std::unexpected(
         ParseError{.code = ParseErrorCode::ExpectedExpression, .site = token, .prefer_token_diagnostic = true});
-  else return integer_constant(tokens.advance(), ctx);
 }
 
 } // namespace pepp::tc::c

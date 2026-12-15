@@ -59,6 +59,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::DuplicateParameter: return fmt::format("redefinition of parameter '{}'", quoted_text);
   case ParseErrorCode::ExpectedExpression: return "expected expression";
   case ParseErrorCode::InvalidNumber: return fmt::format("invalid number '{}'", quoted_text);
+  case ParseErrorCode::UnknownIdentifier: return fmt::format("use of undeclared identifier '{}'", quoted_text);
+  case ParseErrorCode::TypedefAsExpression:
+    return fmt::format("'{}' is a typedef name, not an object or function", quoted_text);
   case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   }

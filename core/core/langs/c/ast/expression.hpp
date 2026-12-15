@@ -17,6 +17,7 @@
 #pragma once
 #include <variant>
 #include "core/integers.h"
+#include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
@@ -26,10 +27,18 @@ struct IntegerConstant {
   u64 value;
 };
 
-using ExpressionNode = std::variant<IntegerConstant>;
+// An identifier primary expression that designates an object or function (C23 6.5.1).
+struct IdentifierReference {
+  IdentID name;
+  // Where the name was last declared.
+  SourceSite declaration;
+};
 
-// An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1), otherwise an rvalue.
-enum class ValueCategory : u8 { RValue, LValue };
+using ExpressionNode = std::variant<IntegerConstant, IdentifierReference>;
+
+// An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
+// has function type (C23 6.3.2.1p4). Any other expression is an rvalue.
+enum class ValueCategory : u8 { RValue, LValue, FunctionDesignator };
 
 struct Expression {
   QualifiedType type;

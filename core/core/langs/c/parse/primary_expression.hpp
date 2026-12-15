@@ -20,11 +20,14 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
 
-// Read an integer constant as a primary expression (C23 6.5.1p1). Leave any other token unconsumed for recovery. The
-// buffer must hold a consumed token, since the error for missing input lies just past it.
-std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx);
+// Read an integer constant or an identifier as a primary expression (C23 6.5.1p1). Consume an identifier even if it is
+// undeclared or a typedef name, since recovery would start a new declaration at a typedef name. Leave any other token
+// unconsumed for recovery. The buffer must hold a consumed token, since the error for missing input lies just past it.
+std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx,
+                                                              const ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

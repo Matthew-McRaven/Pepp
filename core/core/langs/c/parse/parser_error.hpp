@@ -58,11 +58,13 @@ enum class ParseErrorCode {
   DuplicateParameter,
   ExpectedExpression,
   InvalidNumber,
+  UnknownIdentifier,
+  TypedefAsExpression,
   NotInitializable,
   UnsupportedInitializer,
 };
 
-// Only redeclaration, duplicate-parameter and invalid-number messages quote the given text.
+// Messages that include an identifier or a number quote the given text.
 std::string to_string(ParseErrorCode code, std::string_view quoted_text = {});
 
 struct ParseError {
