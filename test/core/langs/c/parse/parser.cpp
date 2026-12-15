@@ -109,9 +109,11 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "int ka = (1, 2L), kb = (one, sh, 3), kc = (1, one), kd = 1 ? 2, 3L : 4;\n"
                           "unsigned sq = sizeof(int (*)[3]), sr = sizeof row, ss = alignof(long);\n"
                           "unsigned st = sizeof(Row) * 2, su = sizeof (one) + 1;\n"
-                          "int **da = x, **dc = (1, x), (*dd)(void) = (1, fn);\n");
+                          "int **da = x, **dc = (1, x), (*dd)(void) = (1, fn);\n"
+                          "long ya = (const long)one + 1, yb = (unsigned char)300;\n"
+                          "int yc = (int)(short)-sh, yd = ((void)one, 2);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 68);
+    REQUIRE(unit.declarations.size() == 72);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -359,6 +361,24 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     }
     for (const std::size_t index : {66uz, 67uz})
       CHECK(decay_of(*comma_in_parentheses(index).rhs, index).kind == ConversionKind::Decay);
+    // A cast yields an rvalue of its type without qualifiers. It converts its operand to an rvalue first, binds tighter
+    // than a binary operator, groups to the right, and accepts void.
+    const auto cast_of = [&](const Expression &cast, TypeRef type) -> const Conversion & {
+      CHECK(cast.category == ValueCategory::RValue);
+      CHECK(cast.type == QualifiedType{type, {}});
+      CHECK(std::get<Conversion>(cast.node).kind == ConversionKind::Explicit);
+      return std::get<Conversion>(cast.node);
+    };
+    const auto long_type = TypeRef{builtins.get(IntKind::Long)};
+    const auto short_type = TypeRef{builtins.get(IntKind::Short)};
+    const auto &to_long = cast_of(*std::get<BinaryExpression>(unit.declarations[68].initializer->node).lhs, long_type);
+    CHECK(std::get<Conversion>(to_long.operand->node).kind == ConversionKind::Implicit);
+    const auto &narrowed =
+        cast_of(unconverted(*unit.declarations[69].initializer), TypeRef{builtins.get(IntKind::UChar)});
+    CHECK(std::get<IntegerConstant>(narrowed.operand->node).value == 300);
+    const auto &outer = cast_of(*unit.declarations[70].initializer, int_type.type);
+    cast_of(*outer.operand, short_type);
+    cast_of(*comma_in_parentheses(71).lhs, TypeRef{builtins.get(BuiltinKind::Void)});
   }
 }
 
@@ -386,11 +406,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
                         "int an = 1 = 2; const int cq = 1; int ao = cq = 3; int ar = fv %= 2;\n"
                         "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
-                        "int sz = alignof 4; char huge[4294967296];\n"
+                        "int sz = alignof 4; char huge[4294967296]; int yz = (int)(void)1;\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 41);
+  REQUIRE(unit.declarations.size() == 42);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -421,7 +441,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(NotAssignable),        to_string(NotAssignable),              to_string(InvalidOperands, "%="),
       to_string(InvalidSizeOperand, "sizeof"),
       to_string(NameInTypeName, "x"),  to_string(StorageInTypeName),          to_string(ExpectedTypeName),
-      to_string(ArrayTooLarge),        to_string(InvalidNumber, "1.5"),
+      to_string(ArrayTooLarge),        to_string(InvalidCast),                to_string(InvalidNumber, "1.5"),
       to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on

@@ -62,6 +62,11 @@ struct BinaryOperandTypes {
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
                                                        const BuiltinTypes &builtins) noexcept;
 
+// Returns true if the cast constraints (C23 6.5.4p2) allow converting the operand type to the target type. Any operand
+// converts to void, and an arithmetic operand converts to an arithmetic target. Reject pointers until pointer casts are
+// checked.
+bool can_cast(TypeRef target, TypeRef operand) noexcept;
+
 // The part of a conditional operation rejected by its type rule.
 enum class ConditionalError : u8 { Condition, Operands };
 

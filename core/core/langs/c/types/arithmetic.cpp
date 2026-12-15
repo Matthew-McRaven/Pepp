@@ -172,6 +172,10 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   std::unreachable();
 }
 
+bool can_cast(TypeRef target, TypeRef operand) noexcept {
+  return is_void(target) || (is_arithmetic(target) && is_arithmetic(operand));
+}
+
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
                                                                  TypeRef when_false,
                                                                  const BuiltinTypes &builtins) noexcept {

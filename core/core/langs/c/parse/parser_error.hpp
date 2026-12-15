@@ -71,6 +71,7 @@ enum class ParseErrorCode {
   NameInTypeName,
   InvalidSizeOperand,
   ArrayTooLarge,
+  InvalidCast,
   NotInitializable,
   UnsupportedInitializer,
 };

@@ -17,6 +17,7 @@
 #include "core/langs/c/parse/expression_unary.hpp"
 #include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/parse/expression_cast.hpp"
 #include "core/langs/c/parse/expression_primary.hpp"
 #include "core/langs/c/parse/expression_size_query.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -45,7 +46,7 @@ std::expected<Expression, ParseError> read_unary_expression(ParserTokens &tokens
   const auto op = unary_op_of(tokens.peek());
   if (!op) return read_primary_expression(tokens, ctx, symbols);
   const Token &token = tokens.advance();
-  const auto operand = read_unary_expression(tokens, ctx, symbols);
+  const auto operand = read_cast_expression(tokens, ctx, symbols);
   if (!operand) return operand;
   else return apply_operator(*op, token, *operand, ctx);
 }

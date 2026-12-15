@@ -80,7 +80,12 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     check_common_type(double_type, long_double_type, long_double_type);
     CHECK_FALSE(usual_arithmetic_type(builtins.get(BuiltinKind::Void), float_type, builtins));
     CHECK_FALSE(usual_arithmetic_type(TypeRef{}, float_type, builtins));
-    CHECK_FALSE(usual_arithmetic_type(int_type, ctx.types().pointer_to({int_type, {}}), builtins));
+    const auto pointer = TypeRef{ctx.types().pointer_to({int_type, {}})};
+    CHECK_FALSE(usual_arithmetic_type(int_type, pointer, builtins));
+    // A cast converts arithmetic to arithmetic, or anything to void.
+    CHECK(can_cast(float_type, int_type));
+    CHECK(can_cast(builtins.get(BuiltinKind::Void), pointer));
+    CHECK_FALSE(can_cast(int_type, builtins.get(BuiltinKind::Void)));
 
     // A shift promotes each operand. A comparison converts both to a common type and yields int. A logical operator
     // converts neither. % rejects floating operands.
@@ -112,7 +117,6 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK(unary(LogicalNot, long_type)->result == TypeRef{int_type});
     CHECK_FALSE(unary(BitNot, float_type));
     // A conditional converts its second and third operands to their common type and rejects a non-arithmetic part.
-    const auto pointer = ctx.types().pointer_to({int_type, {}});
     CHECK(conditional_result_type(int_type, int_type, long_type, builtins) == TypeRef{long_type});
     CHECK(conditional_result_type(pointer, int_type, int_type, builtins).error() == ConditionalError::Condition);
     CHECK(conditional_result_type(int_type, TypeRef{}, int_type, builtins).error() == ConditionalError::Operands);

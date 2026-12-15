@@ -38,18 +38,6 @@ std::expected<Expression, ParseError> size_query(const Token &keyword, Qualified
   return Expression{{ctx.builtin_types().size_type(), {}}, ValueCategory::RValue, keyword, node};
 }
 
-// Returns the type of a parenthesized type name, or ExpectedRightParen if the ')' is missing. Any other error comes
-// from the type name. The next token must be the '(' accepted by starts_parenthesized_type_name.
-std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserTokens &tokens, CompileContext &ctx,
-                                                                      ScopedSymbolTable &symbols) {
-  tokens.advance();
-  const auto type = read_type_name(tokens, ctx, symbols);
-  if (!type) return type;
-  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
-    return std::unexpected(closed.error());
-  else return type;
-}
-
 } // namespace
 
 bool is_size_query(const Token &token, const CompileContext &ctx) {
