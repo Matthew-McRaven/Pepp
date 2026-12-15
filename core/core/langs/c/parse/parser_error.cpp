@@ -80,6 +80,11 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ConstantShiftOutOfRange: return "shift count is out of range in a constant expression";
   case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
+  case ParseErrorCode::ExpectedLeftParen: return "expected '('";
+  case ParseErrorCode::ExpectedStringLiteral: return "expected a string literal";
+  case ParseErrorCode::StaticAssertFailed:
+    return quoted_text.empty() ? "static assertion failed" : fmt::format("static assertion failed: {}", quoted_text);
+  case ParseErrorCode::StaticAssertMessageRequiresC23: return "a static assertion without a message requires C23";
   }
   PEPP_UNREACHABLE();
 }

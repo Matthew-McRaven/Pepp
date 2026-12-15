@@ -520,6 +520,36 @@ TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope
   }
 }
 
+TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit =
+        parse_source(ctx, "_Static_assert(sizeof(long) == 4, \"long is four\"); static_assert(1 || 1 / 0);\n"
+                          "_Static_assert(sizeof(int) == 4, \"int is four\");\n"
+                          "static_assert(sizeof(int) == 2); static_assert(0, \"a\" \"b\"); int after;\n"
+                          "static_assert(after, \"x\"); static_assert(1, 2); static_assert 1;\n"
+                          "static_assert(1 / 0, \"d\"); static_assert(1, \"ok\"); int tail;\n");
+    // An assertion declares nothing, and recovery after a failed one consumes its ';'.
+    CHECK(unit.declarations.size() == 2);
+    // Each int size fails a different assertion: the second on Pep/10, the first of the third line on RV32. The
+    // diagnostic quotes the first of adjacent literals as written.
+    using enum ParseErrorCode;
+    const bool is_pep10 = layout.arch == pep10().arch;
+    const std::array messages{
+        is_pep10 ? to_string(StaticAssertFailed, "\"int is four\"") : to_string(StaticAssertFailed),
+        to_string(StaticAssertFailed, "\"a\""),
+        to_string(NotConstant),
+        to_string(ExpectedStringLiteral),
+        to_string(ExpectedLeftParen),
+        to_string(ConstantDivisionByZero),
+    };
+    REQUIRE(ctx.diagnostics().count() == messages.size());
+    auto diagnostic = ctx.diagnostics().begin();
+    for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
+  }
+}
+
 TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit =
@@ -630,14 +660,15 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CompileOptions options;
     options.std = CStd::C99;
     CompileContext ctx(rv32(), options);
-    const auto unit = parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
-                                        "typedef int T; typedef int T; int old(), none(void); void dots(...);"
-                                        "extern const int arr[]; const int arr[2]; int part(); int part(int);");
+    const auto unit =
+        parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
+                          "typedef int T; typedef int T; int old(), none(void); void dots(...);"
+                          "extern const int arr[]; const int arr[2]; int part(); int part(int); _Static_assert(1);");
     REQUIRE(unit.declarations.size() == 7);
     CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
     CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
-    REQUIRE(ctx.diagnostics().count() == 5);
+    REQUIRE(ctx.diagnostics().count() == 6);
     auto diagnostic = ctx.diagnostics().begin();
     CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
@@ -645,6 +676,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CHECK(diagnostic->first.span.lower() == support::Location(0, 38));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::TypedefRedefinitionRequiresC11, "T"));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ExpectedSpecifier));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::StaticAssertMessageRequiresC23));
   }
 }
 

@@ -42,6 +42,7 @@
 #include <variant>
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
+#include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
@@ -151,6 +152,8 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
 
 std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  std::vector<Declaration> &declarations) {
+  if (keyword_at(tokens.peek(), ctx) == Keyword::StaticAssert)
+    return read_declaration_static_assert(tokens, ctx, symbols);
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   // C23 6.9p2
