@@ -56,18 +56,20 @@ enum class ParseErrorCode {
   BracketKeywordRequiresC99,
   VoidParameter,
   DuplicateParameter,
+  ExpectedExpression,
+  InvalidNumber,
 };
 
-// Only redeclaration and duplicate-parameter messages quote an identifier.
-std::string to_string(ParseErrorCode code, std::string_view name = {});
+// Only redeclaration, duplicate-parameter and invalid-number messages quote the given text.
+std::string to_string(ParseErrorCode code, std::string_view quoted_text = {});
 
 struct ParseError {
   ParseErrorCode code;
   SourceSite site;
   // If set, an invalid token's lexical diagnostic replaces this error.
   bool prefer_token_diagnostic = false;
-  // The identifier declared twice, as written. Empty for other errors.
-  std::string_view name = {};
+  // The text quoted by the message (e.g., a redeclared identifier), as written. Empty for other errors.
+  std::string_view quoted_text = {};
   // Where the name was last declared. Set only for a redeclaration or a duplicate parameter.
   std::optional<SourceSite> previous_site = {};
 };

@@ -78,7 +78,7 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   if (const auto *previous = symbols.lookup_innermost(name.ident_id()))
     return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateParameter,
                                       .site = name,
-                                      .name = name.text,
+                                      .quoted_text = name.text,
                                       .previous_site = site_of(*previous)});
   symbols.define(name.ident_id(), ObjectName{*type, name});
   return Parameter{name.ident_id(), *type};

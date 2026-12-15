@@ -23,7 +23,7 @@
 
 namespace pepp::tc::c {
 
-std::string to_string(ParseErrorCode code, std::string_view name) {
+std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   switch (code) {
   case ParseErrorCode::ExpectedSpecifier: return "expected declaration specifier";
   case ParseErrorCode::UnsupportedSpecifier: return "unsupported declaration specifier";
@@ -33,12 +33,12 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
   case ParseErrorCode::LongLongRequiresC99: return "'long long' requires C99";
   case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer to an object type";
   case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
-  case ParseErrorCode::RedeclaredKind: return fmt::format("'{}' redeclared as a different kind of symbol", name);
-  case ParseErrorCode::IncompatibleRedeclaration: return fmt::format("conflicting types for '{}'", name);
-  case ParseErrorCode::ConflictingLinkage: return fmt::format("'{}' redeclared with a different linkage", name);
-  case ParseErrorCode::ConflictingTypedef: return fmt::format("conflicting types for typedef '{}'", name);
+  case ParseErrorCode::RedeclaredKind: return fmt::format("'{}' redeclared as a different kind of symbol", quoted_text);
+  case ParseErrorCode::IncompatibleRedeclaration: return fmt::format("conflicting types for '{}'", quoted_text);
+  case ParseErrorCode::ConflictingLinkage: return fmt::format("'{}' redeclared with a different linkage", quoted_text);
+  case ParseErrorCode::ConflictingTypedef: return fmt::format("conflicting types for typedef '{}'", quoted_text);
   case ParseErrorCode::TypedefRedefinitionRequiresC11:
-    return fmt::format("redefinition of typedef '{}' requires C11", name);
+    return fmt::format("redefinition of typedef '{}' requires C11", quoted_text);
   case ParseErrorCode::ExpectedName: return "expected identifier in declaration";
   case ParseErrorCode::ExpectedSemicolon: return "expected ';' after declaration";
   case ParseErrorCode::ExpectedRightParen: return "expected ')' in declarator";
@@ -56,7 +56,9 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
     return "'static' and qualifiers in array brackets apply only to a parameter's outermost array";
   case ParseErrorCode::BracketKeywordRequiresC99: return "'static' and qualifiers in array brackets require C99";
   case ParseErrorCode::VoidParameter: return "'void' must be the only parameter, unnamed and unqualified";
-  case ParseErrorCode::DuplicateParameter: return fmt::format("redefinition of parameter '{}'", name);
+  case ParseErrorCode::DuplicateParameter: return fmt::format("redefinition of parameter '{}'", quoted_text);
+  case ParseErrorCode::ExpectedExpression: return "expected expression";
+  case ParseErrorCode::InvalidNumber: return fmt::format("invalid number '{}'", quoted_text);
   }
   PEPP_UNREACHABLE();
 }
@@ -70,8 +72,9 @@ void report_parse_error(CompileContext &ctx, const ParseError &error, const Toke
   if (error.prefer_token_diagnostic && report_if_invalid(token, ctx)) return;
   std::vector<DiagnosticNote> notes;
   if (error.previous_site)
-    notes.push_back({error.previous_site->location, fmt::format("previous declaration of '{}' is here", error.name)});
-  report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.name), std::move(notes));
+    notes.push_back(
+        {error.previous_site->location, fmt::format("previous declaration of '{}' is here", error.quoted_text)});
+  report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.quoted_text), std::move(notes));
 }
 
 } // namespace pepp::tc::c
