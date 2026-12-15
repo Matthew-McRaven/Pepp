@@ -45,6 +45,14 @@ bool short_circuits(expr::BinaryOp op, IntegerValue lhs) noexcept {
   return (op == expr::BinaryOp::LogicalAnd && lhs.bits == 0) || (op == expr::BinaryOp::LogicalOr && lhs.bits != 0);
 }
 
+// Returns the floating constant the expression denotes, looking through parentheses (C23 6.5.1p5), or null if there is
+// none.
+const FloatConstant *floating_constant_of(const Expression &expression) noexcept {
+  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
+    return floating_constant_of(*group->inner);
+  else return std::get_if<FloatConstant>(&expression.node);
+}
+
 // Returns the value, or an error located at the expression if the operation failed.
 std::expected<IntegerValue, ParseError> attach_site(std::expected<IntegerValue, IntegerError> value,
                                                     const Expression &expression) {
@@ -92,6 +100,8 @@ struct Evaluate {
 
   std::expected<IntegerValue, ParseError> operator()(const Conversion &conversion) const {
     if (conversion.kind == ConversionKind::Decay) return failure(ParseErrorCode::NotConstant, expression);
+    else if (const auto *constant = cast_floating_constant(conversion))
+      return attach_site(convert_floating(constant->value, expression.type.type), expression);
     const auto operand = evaluate(*conversion.operand);
     if (!operand) return operand;
     else return convert_integer(*operand, expression.type.type);
@@ -112,6 +122,10 @@ std::expected<IntegerValue, ParseError> evaluate(const Expression &expression) {
 }
 
 } // namespace
+
+const FloatConstant *cast_floating_constant(const Conversion &conversion) noexcept {
+  return conversion.kind == ConversionKind::Explicit ? floating_constant_of(*conversion.operand) : nullptr;
+}
 
 std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression) {
   return evaluate(expression);

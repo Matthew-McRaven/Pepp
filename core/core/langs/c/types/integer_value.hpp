@@ -41,6 +41,11 @@ bool is_negative(IntegerValue value) noexcept;
 // 6.3.1.3p3 lets an implementation define.
 IntegerValue convert_integer(IntegerValue value, TypeRef target) noexcept;
 
+// Convert a floating value to an integer type, discarding the fraction (C23 6.3.1.4p1). Return Overflow if the
+// target cannot hold the integral part or the value is infinite or NaN. Convert any nonzero value to 1 in _Bool (C23
+// 6.3.1.2p1).
+std::expected<IntegerValue, IntegerError> convert_floating(double value, TypeRef target) noexcept;
+
 // Apply a unary operator to an operand already converted as `unary_operand_types` chooses. Negating the most negative
 // signed number returns Overflow.
 std::expected<IntegerValue, IntegerError> apply_unary(expr::UnaryOp op, IntegerValue operand, TypeRef result) noexcept;

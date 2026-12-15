@@ -22,9 +22,14 @@
 
 namespace pepp::tc::c {
 
+// Returns the floating constant converted by an explicit cast, looking through parentheses, or null if the conversion
+// is not an explicit cast of a floating constant (C23 6.6p8, 6.5.1p5).
+const FloatConstant *cast_floating_constant(const Conversion &conversion) noexcept;
+
 // Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Evaluation skips the unselected
-// arm of a conditional and the right operand of an '&&' or '||' that the left operand decides. NotConstant reports an
-// operand that is not an integer constant. ConstantTooWide reports an integer type wider than 64 bits.
+// arm of a conditional and the right operand of an '&&' or '||' that the left operand decides. A cast truncates a
+// floating constant that is its immediate operand (C23 6.6p8). Any other floating operand is NotConstant, which reports
+// an operand that is not an integer constant. ConstantTooWide reports an integer type wider than 64 bits.
 // ConstantOverflow, ConstantDivisionByZero and ConstantShiftOutOfRange report an operation with no value.
 std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression);
 

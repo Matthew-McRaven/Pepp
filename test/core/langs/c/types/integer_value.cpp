@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/types/integer_value.hpp"
 #include <catch/catch.hpp>
+#include <cmath>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -84,5 +85,19 @@ TEST_CASE("C integer values follow C semantics for each type", "[scope:core][sco
     CHECK(convert_integer(number(300), builtins.get(IntKind::UChar)) == IntegerValue{44, builtins.get(IntKind::UChar)});
     CHECK(convert_integer(number(256), builtins.get(BuiltinKind::Bool)) ==
           IntegerValue{1, builtins.get(BuiltinKind::Bool)});
+    // Conversion from a floating value truncates toward zero and rejects an integral part outside the target.
+    const TypeRef bool_type = builtins.get(BuiltinKind::Bool);
+    const double int_limit = std::ldexp(1.0, 8 * size - 1);
+    CHECK(convert_floating(-2.9, int_type) == negative(2));
+    CHECK(convert_floating(-int_limit, int_type) == IntegerValue{int_min, int_type});
+    CHECK(convert_floating(int_limit, int_type) == std::unexpected(IntegerError::Overflow));
+    CHECK(convert_floating(-int_limit - 1.0, int_type) == std::unexpected(IntegerError::Overflow));
+    CHECK(convert_floating(std::nan(""), int_type) == std::unexpected(IntegerError::Overflow));
+    CHECK(convert_floating(-0.5, uint_type) == IntegerValue{0, uint_type});
+    CHECK(convert_floating(-1.0, uint_type) == std::unexpected(IntegerError::Overflow));
+    CHECK(convert_floating(std::ldexp(1.0, 64), builtins.get(IntKind::ULLong)) ==
+          std::unexpected(IntegerError::Overflow));
+    CHECK(convert_floating(0.5, bool_type) == IntegerValue{1, bool_type});
+    CHECK(convert_floating(0.0, bool_type) == IntegerValue{0, bool_type});
   }
 }

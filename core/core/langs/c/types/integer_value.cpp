@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/types/integer_value.hpp"
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -154,6 +155,17 @@ bool compare(expr::BinaryOp op, IntegerValue lhs, IntegerValue rhs) noexcept {
 bool is_negative(IntegerValue value) noexcept { return integer_traits(value.type)->is_signed && as_signed(value) < 0; }
 
 IntegerValue convert_integer(IntegerValue value, TypeRef target) noexcept { return make(extended(value), target); }
+
+std::expected<IntegerValue, IntegerError> convert_floating(double value, TypeRef target) noexcept {
+  if (is_bool(target)) return IntegerValue{value != 0, target};
+  const auto traits = *integer_traits(target);
+  const double whole = std::trunc(value);
+  const double upper_bound = std::ldexp(1.0, traits.is_signed ? traits.width - 1 : traits.width);
+  const double lowest = traits.is_signed ? -upper_bound : 0.0;
+  // Negate the range test, since a NaN fails every comparison and must overflow.
+  if (!(whole >= lowest && whole < upper_bound)) return std::unexpected(IntegerError::Overflow);
+  else return make(whole < 0 ? static_cast<u64>(static_cast<i64>(whole)) : static_cast<u64>(whole), target);
+}
 
 std::expected<IntegerValue, IntegerError> apply_unary(expr::UnaryOp op, IntegerValue operand, TypeRef result) noexcept {
   using enum expr::UnaryOp;

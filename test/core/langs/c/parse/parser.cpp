@@ -210,9 +210,10 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
                           "unsigned copy = sizeof(-one); int (*fp)(void) = fn;\n"
                           "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
                           "float fa = 1, fb = (float)1 + -(float)2, fc = ((float)1);\n"
-                          "float fg = 1.5f; double dg = .5e1; long double lg = 0x1p-1L; int fi = 2.5 + 1;\n");
+                          "float fg = 1.5f; double dg = .5e1; long double lg = 0x1p-1L; int fi = 2.5 + 1;\n"
+                          "int ci = (int)1.5, cj = ((int)2.5); int ck = (float)1.5;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 17);
+    REQUIRE(unit.declarations.size() == 20);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -524,11 +525,13 @@ TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope
     const auto unit = parse_source(
         ctx, "char ba[1 + 2 * 3], bb[(3 > 2) && (0 || 5)], bc[1 ? 2 : 1 / 0], bd[1 || 1 / 0], be[-1u > 0];\n"
              "char bf[(unsigned char)300], bg[sizeof(long) * 2], bh[7 % 3 << 1], bi[~0u >> 4], bj[5 > 3 ? 10 : 20];\n"
-             "char bm[1 + (0 && 1 / 0)], bn[1 + (1uwb + 1uwb)], bk[2][3][2 * 2];\n");
+             "char bm[1 + (0 && 1 / 0)], bn[1 + (1uwb + 1uwb)], bk[2][3][2 * 2];\n"
+             "char bp[(int)2.9 + 1], bq[(int)(2.9)];\n");
     REQUIRE_FALSE(ctx.has_errors());
     // A conditional skips its unselected arm, and '&&' and '||' skip their right operand once the left decides, because
-    // evaluating any of them would divide by zero. A bit-precise sum wraps at its own width.
-    const std::array<std::pair<std::string_view, u64>, 12> counts{{
+    // evaluating any of them would divide by zero. A bit-precise sum wraps at its own width. A cast truncates a
+    // floating constant, even inside parentheses.
+    const std::array<std::pair<std::string_view, u64>, 14> counts{{
         {"ba", 7},
         {"bb", 1},
         {"bc", 2},
@@ -541,6 +544,8 @@ TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope
         {"bj", 10},
         {"bm", 1},
         {"bn", 1},
+        {"bp", 3},
+        {"bq", 2},
     }};
     for (const auto &[name, count] : counts) {
       const auto type = find_declaration(ctx, unit, name).type.type;
@@ -564,7 +569,8 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
                           "_Static_assert(sizeof(int) == 4, \"int is four\");\n"
                           "static_assert(sizeof(int) == 2); static_assert(0, \"a\" \"b\"); int after;\n"
                           "static_assert(after, \"x\"); static_assert(1, 2); static_assert 1;\n"
-                          "static_assert(1 / 0, \"d\"); static_assert(1, \"ok\"); int tail;\n");
+                          "static_assert(1 / 0, \"d\"); static_assert(1, \"ok\"); int tail;\n"
+                          "static_assert((int)1.5 == 1);\n");
     // An assertion declares nothing, and recovery after a failed one consumes its ';'.
     CHECK(unit.declarations.size() == 2);
     // Each int size fails a different assertion: the second on Pep/10, the first of the third line on RV32. The
@@ -657,10 +663,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
       "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
       "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
+      "int nf[(int)(1.5 + 1)]; int ov = (int)1e10;\n"
       "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 52);
+  REQUIRE(unit.declarations.size() == 53);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -697,8 +704,10 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(InvalidArrayBound),    to_string(InvalidArrayBound),
       to_string(NotConstant),          to_string(ConstantDivisionByZero),     to_string(ConstantShiftOutOfRange),
       to_string(ConstantOverflow),     to_string(NotConstant),                to_string(NotConstant),
-      to_string(ConstantOverflow),     to_string(InvalidFloatSuffix, "x"),    to_string(FloatOutOfRange, "1e999"),
-      to_string(InvalidNumber, "1.5e+"), to_string(InvalidNumber, "99999999999999999999"),
+      to_string(ConstantOverflow),     to_string(NotConstant),                to_string(ConstantOverflow),
+      to_string(InvalidFloatSuffix, "x"),
+      to_string(FloatOutOfRange, "1e999"), to_string(InvalidNumber, "1.5e+"),
+      to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());

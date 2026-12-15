@@ -37,10 +37,12 @@ std::expected<void, ParseError> check_integer(const Expression &expression) {
   return std::unexpected(error);
 }
 
-// Returns true if the expression converts a floating operand, since the integer evaluator has no floating values.
+// Returns true if the expression converts a floating operand, which the integer evaluator cannot read, unless the
+// expression is an explicit cast of a floating constant.
 bool converts_floating(const Expression &expression) noexcept {
   const auto *conversion = std::get_if<Conversion>(&expression.node);
-  return conversion && is_arithmetic(conversion->operand->type.type) && !integer_traits(conversion->operand->type.type);
+  return conversion && is_arithmetic(conversion->operand->type.type) &&
+         !integer_traits(conversion->operand->type.type) && !cast_floating_constant(*conversion);
 }
 
 // Require every operand to be constant, since floating values have no evaluator yet.
