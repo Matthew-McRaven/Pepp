@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/parse/binary_expression.hpp"
 #include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/primary_expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
@@ -23,17 +24,18 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the rvalue of a binary operation, or InvalidOperands at the operator token if the operator rejects the
-// operand types.
+// Returns the rvalue of a binary operation after converting each operand, or InvalidOperands at the operator token if
+// the operator rejects their types.
 std::expected<Expression, ParseError> apply_operator(expr::BinaryOp op, const Token &token, const Expression &lhs,
                                                      const Expression &rhs, CompileContext &ctx) {
-  const auto type = binary_result_type(op, lhs.type.type, rhs.type.type, ctx.builtin_types());
-  if (!type)
+  const auto types = binary_operand_types(op, lhs.type.type, rhs.type.type, ctx.builtin_types());
+  if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = expr::to_string(op)});
   auto &arena = ctx.long_arena();
-  const BinaryExpression node{op, arena.make<Expression>(lhs), arena.make<Expression>(rhs)};
-  return Expression{{*type, {}}, ValueCategory::RValue, token, node};
+  const BinaryExpression node{op, arena.make<Expression>(convert_implicitly(lhs, types->lhs, ctx)),
+                              arena.make<Expression>(convert_implicitly(rhs, types->rhs, ctx))};
+  return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }
 
 // Read a primary expression and the operators after it whose precedence is at least the given minimum.

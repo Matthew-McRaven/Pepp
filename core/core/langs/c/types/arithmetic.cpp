@@ -114,31 +114,40 @@ std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const Bui
   else return common_integer_type(promote(*lhs_integer, builtins), promote(*rhs_integer, builtins), builtins);
 }
 
-std::optional<TypeRef> binary_result_type(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
-                                          const BuiltinTypes &builtins) noexcept {
+bool is_arithmetic(TypeRef type) noexcept { return integer_operand(type) || floating_type(type); }
+
+std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
+                                                       const BuiltinTypes &builtins) noexcept {
   using enum expr::BinaryOp;
+  const auto common = usual_arithmetic_type(lhs, rhs, builtins);
+  if (!common) return std::nullopt;
   const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
   switch (op) {
   case Multiply: [[fallthrough]];
   case Divide: [[fallthrough]];
   case Add: [[fallthrough]];
-  case Subtract: return usual_arithmetic_type(lhs, rhs, builtins);
+  case Subtract: return BinaryOperandTypes{*common, *common, *common};
   case Modulo: [[fallthrough]];
   case BitAnd: [[fallthrough]];
   case BitXor: [[fallthrough]];
-  case BitOr: return are_integers ? usual_arithmetic_type(lhs, rhs, builtins) : std::nullopt;
+  case BitOr:
+    if (are_integers) return BinaryOperandTypes{*common, *common, *common};
+    else return std::nullopt;
   case ShiftLeft: [[fallthrough]];
-  case ShiftRight: return are_integers ? integer_promotion(lhs, builtins) : std::nullopt;
+  case ShiftRight: {
+    const auto promoted_lhs = integer_promotion(lhs, builtins);
+    const auto promoted_rhs = integer_promotion(rhs, builtins);
+    if (promoted_lhs && promoted_rhs) return BinaryOperandTypes{*promoted_lhs, *promoted_rhs, *promoted_lhs};
+    else return std::nullopt;
+  }
   case Less: [[fallthrough]];
   case LessEqual: [[fallthrough]];
   case Greater: [[fallthrough]];
   case GreaterEqual: [[fallthrough]];
   case Equal: [[fallthrough]];
-  case NotEqual: [[fallthrough]];
+  case NotEqual: return BinaryOperandTypes{*common, *common, TypeRef{builtins.get(IntKind::Int)}};
   case LogicalAnd: [[fallthrough]];
-  case LogicalOr:
-    if (usual_arithmetic_type(lhs, rhs, builtins)) return TypeRef{builtins.get(IntKind::Int)};
-    else return std::nullopt;
+  case LogicalOr: return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
   }
   std::unreachable();
 }

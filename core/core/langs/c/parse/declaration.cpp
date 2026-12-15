@@ -41,6 +41,7 @@
 #include <variant>
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/binary_expression.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
@@ -81,7 +82,8 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 }
 
 // Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4) and a
-// typedef. Reject an array, since braced lists and strings are unsupported.
+// typedef. Reject an array, since braced lists and strings are unsupported. Convert an arithmetic initializer to the
+// unqualified type of an arithmetic object.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                       const ScopedSymbolTable &symbols,
                                                                       QualifiedType type, bool is_typedef) {
@@ -90,7 +92,9 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   if (is_typedef || is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
   else if (std::holds_alternative<const ArrayType *>(type.type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
-  else return read_binary_expression(tokens, ctx, symbols);
+  else if (const auto value = read_binary_expression(tokens, ctx, symbols); !value)
+    return std::unexpected(value.error());
+  else return convert_for_assignment(*value, type, ctx);
 }
 
 // Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.

@@ -26,6 +26,7 @@
 #include <vector>
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 namespace {
@@ -99,9 +100,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "int one = 42, two = 1wb;\n"
                           "int copy = one, (*fp)(void) = fn;\n"
                           "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
-                          "int sum = 1 + 2 * 3, diff = 8 - 3 - 2, wide = 1 + 2L, cmp = 1u < 2L, shl = 1 << 2L;\n");
+                          "int sum = 1 + 2 * 3, diff = 8 - 3 - 2, cmp = 1u < 2L, shl = 1 << 2L; long wide = 1 + 2L;\n"
+                          "const int cn = 4; int rd = cn + 1;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 37);
+    REQUIRE(unit.declarations.size() == 39);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -172,16 +174,27 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(one.type == int_type);
     CHECK(one.category == ValueCategory::RValue);
     CHECK(one.site.location.span.lower() == support::Location(12, 10));
+    // The operand of a conversion, or the expression itself.
+    const auto unconverted = [](const Expression &expression) -> const Expression & {
+      const auto *conversion = std::get_if<Conversion>(&expression.node);
+      return conversion ? *conversion->operand : expression;
+    };
+    // An initializer converts to the object's type.
     REQUIRE(unit.declarations[24].initializer);
-    CHECK(std::get<IntegerConstant>(unit.declarations[24].initializer->node).value == 1);
-    CHECK(unit.declarations[24].initializer->type.type == TypeRef{ctx.builtin_types().get(BitIntType{2, false})});
-    // An object gives an lvalue and a function gives a function designator.
+    const auto &two = *unit.declarations[24].initializer;
+    CHECK(two.type == int_type);
+    CHECK(std::get<Conversion>(two.node).kind == ConversionKind::Implicit);
+    CHECK(std::get<IntegerConstant>(unconverted(two).node).value == 1);
+    CHECK(unconverted(two).type.type == TypeRef{ctx.builtin_types().get(BitIntType{2, false})});
+    // An object gives an lvalue that the initializer reads, and a function gives a function designator.
     REQUIRE(unit.declarations[25].initializer);
     const auto &copy = *unit.declarations[25].initializer;
     CHECK(copy.type == int_type);
-    CHECK(copy.category == ValueCategory::LValue);
-    CHECK(std::get<IdentifierReference>(copy.node).name == unit.declarations[23].name);
-    CHECK(std::get<IdentifierReference>(copy.node).declaration.location == unit.declarations[23].name_site.location);
+    CHECK(copy.category == ValueCategory::RValue);
+    const auto &object = unconverted(copy);
+    CHECK(object.category == ValueCategory::LValue);
+    CHECK(std::get<IdentifierReference>(object.node).name == unit.declarations[23].name);
+    CHECK(std::get<IdentifierReference>(object.node).declaration.location == unit.declarations[23].name_site.location);
     REQUIRE(unit.declarations[26].initializer);
     CHECK(unit.declarations[26].initializer->type == unit.declarations[15].type);
     CHECK(unit.declarations[26].initializer->category == ValueCategory::FunctionDesignator);
@@ -196,8 +209,8 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     for (std::size_t i = 0; i < characters.size(); ++i) {
       const auto &initializer = unit.declarations[27 + i].initializer;
       REQUIRE(initializer);
-      CHECK(initializer->type.type == TypeRef{characters[i].first});
-      CHECK(std::get<IntegerConstant>(initializer->node).value == characters[i].second);
+      CHECK(unconverted(*initializer).type.type == TypeRef{characters[i].first});
+      CHECK(std::get<IntegerConstant>(unconverted(*initializer).node).value == characters[i].second);
     }
     // Multiplication binds tighter than addition, and subtraction groups to the left. The tree keeps each operation.
     const auto operands = [&](std::size_t index) {
@@ -215,12 +228,26 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(std::get<BinaryExpression>(diff_lhs->node).op == expr::BinaryOp::Subtract);
     CHECK(std::get<IntegerConstant>(diff_rhs->node).value == 2);
     // A binary operation is an rvalue. Its type is the common type (wide), int (cmp), or the promoted left operand
-    // (shl).
+    // (shl). Each operand converts to the common type (wide, cmp).
     CHECK(unit.declarations[32].initializer->type == int_type);
     CHECK(unit.declarations[32].initializer->category == ValueCategory::RValue);
-    CHECK(unit.declarations[34].initializer->type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(unit.declarations[36].initializer->type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(unit.declarations[34].initializer->type == int_type);
     CHECK(unit.declarations[35].initializer->type == int_type);
-    CHECK(unit.declarations[36].initializer->type == int_type);
+    const auto &compared = std::get<BinaryExpression>(unit.declarations[34].initializer->node);
+    const auto common = usual_arithmetic_type(builtins.get(IntKind::UInt), builtins.get(IntKind::Long), builtins);
+    CHECK(compared.lhs->type.type == *common);
+    CHECK(compared.rhs->type.type == *common);
+    CHECK(std::get<Conversion>(compared.lhs->node).operand->type.type == TypeRef{builtins.get(IntKind::UInt)});
+    const auto &widened = std::get<BinaryExpression>(unit.declarations[36].initializer->node);
+    CHECK(std::get<Conversion>(widened.lhs->node).kind == ConversionKind::Implicit);
+    CHECK(std::get<Conversion>(widened.lhs->node).operand->type == int_type);
+    CHECK_FALSE(std::holds_alternative<Conversion>(widened.rhs->node));
+    // An operand that is a const object reads as an unqualified rvalue.
+    const auto &read = *std::get<BinaryExpression>(unit.declarations[38].initializer->node).lhs;
+    CHECK(read.type == int_type);
+    CHECK(read.category == ValueCategory::RValue);
+    CHECK(unconverted(read).type.qualifiers.is_const);
   }
 }
 
@@ -283,7 +310,8 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   // A name declared before an error stays in scope, so `qa` resolves in a later initializer.
   const auto &use = unit.declarations[17].initializer;
   REQUIRE(use);
-  CHECK(std::get<IdentifierReference>(use->node).name == unit.declarations[15].name);
+  const auto &read = *std::get<Conversion>(use->node).operand;
+  CHECK(std::get<IdentifierReference>(read.node).name == unit.declarations[15].name);
   // The note points at the latest earlier declaration.
   const auto conflict = std::ranges::find_if(
       ctx.diagnostics(), [&](const auto &entry) { return entry.second.message == redeclared("ra"); });

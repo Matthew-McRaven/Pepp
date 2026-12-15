@@ -82,15 +82,26 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(usual_arithmetic_type(TypeRef{}, float_type, builtins));
     CHECK_FALSE(usual_arithmetic_type(int_type, ctx.types().pointer_to({int_type, {}}), builtins));
 
-    // A shift yields the promoted left operand, a comparison yields int, and % rejects floating operands.
+    // A shift promotes each operand. A comparison converts both to a common type and yields int. A logical operator
+    // converts neither. % rejects floating operands.
     using enum pepp::tc::expr::BinaryOp;
-    CHECK(binary_result_type(ShiftLeft, builtins.get(IntKind::Short), long_type, builtins) == TypeRef{int_type});
-    CHECK(binary_result_type(ShiftRight, long_type, int_type, builtins) == TypeRef{long_type});
-    CHECK(binary_result_type(Less, long_type, float_type, builtins) == TypeRef{int_type});
-    CHECK(binary_result_type(LogicalAnd, long_type, double_type, builtins) == TypeRef{int_type});
-    CHECK(binary_result_type(Modulo, int_type, long_type, builtins) == TypeRef{long_type});
-    CHECK_FALSE(binary_result_type(Modulo, int_type, float_type, builtins));
-    CHECK_FALSE(binary_result_type(ShiftLeft, float_type, int_type, builtins));
-    CHECK_FALSE(binary_result_type(Add, TypeRef{}, int_type, builtins));
+    const auto check_operands = [&](pepp::tc::expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeRef converted_lhs,
+                                    TypeRef converted_rhs, TypeRef result) {
+      const auto types = binary_operand_types(op, lhs, rhs, builtins);
+      REQUIRE(types);
+      CHECK(types->lhs == converted_lhs);
+      CHECK(types->rhs == converted_rhs);
+      CHECK(types->result == result);
+    };
+    check_operands(Add, int_type, long_type, long_type, long_type, long_type);
+    check_operands(Less, int_type, uint_type, uint_type, uint_type, int_type);
+    check_operands(ShiftLeft, builtins.get(IntKind::Short), long_type, int_type, long_type, int_type);
+    check_operands(LogicalAnd, long_type, double_type, long_type, double_type, int_type);
+    check_operands(Modulo, int_type, long_type, long_type, long_type, long_type);
+    CHECK_FALSE(binary_operand_types(Modulo, int_type, float_type, builtins));
+    CHECK_FALSE(binary_operand_types(ShiftLeft, float_type, int_type, builtins));
+    CHECK_FALSE(binary_operand_types(Add, TypeRef{}, int_type, builtins));
+    CHECK(is_arithmetic(float_type));
+    CHECK_FALSE(is_arithmetic(ctx.types().pointer_to({int_type, {}})));
   }
 }

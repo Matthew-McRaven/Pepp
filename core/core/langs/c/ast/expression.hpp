@@ -46,7 +46,18 @@ struct BinaryExpression {
   const Expression *rhs;
 };
 
-using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, BinaryExpression>;
+// An implicit conversion comes from an operator or assignment (C23 6.3). An explicit conversion comes from a cast
+// (C23 6.5.4).
+enum class ConversionKind : u8 { Implicit, Explicit };
+
+// An operand converted to the type of the expression holding this node. An lvalue operand marks reading its object.
+struct Conversion {
+  // Never null. Owned by the long arena.
+  const Expression *operand;
+  ConversionKind kind;
+};
+
+using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, BinaryExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

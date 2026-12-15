@@ -1,0 +1,34 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
+
+namespace pepp::tc::c {
+
+Expression convert_implicitly(const Expression &expression, TypeRef type, CompileContext &ctx) {
+  if (expression.category == ValueCategory::RValue && expression.type == QualifiedType{type, {}}) return expression;
+  const Conversion node{ctx.long_arena().make<Expression>(expression), ConversionKind::Implicit};
+  return {{type, {}}, ValueCategory::RValue, expression.site, node};
+}
+
+Expression convert_for_assignment(const Expression &expression, QualifiedType object, CompileContext &ctx) {
+  if (is_arithmetic(object.type) && is_arithmetic(expression.type.type))
+    return convert_implicitly(expression, object.type, ctx);
+  else return expression;
+}
+
+} // namespace pepp::tc::c
