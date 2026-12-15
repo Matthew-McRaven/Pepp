@@ -70,6 +70,14 @@ struct AssignmentExpression {
   TypeRef computation_result;
 };
 
+// A comma operation, which yields an rvalue with the type and value of its right operand (C23 6.5.17p2, footnote 128).
+struct CommaExpression {
+  // The operands in source order. A chain nests in lhs. The right operand is lvalue-converted, and the left is as
+  // written. Never null. Owned by the long arena.
+  const Expression *lhs;
+  const Expression *rhs;
+};
+
 // A conditional operation, which yields an rvalue (C23 6.5.15, footnote 123).
 struct ConditionalExpression {
   // The operands in source order. Never null. Owned by the long arena.
@@ -96,8 +104,9 @@ struct Conversion {
   ConversionKind kind;
 };
 
-using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
-                                    BinaryExpression, ConditionalExpression, AssignmentExpression, Conversion>;
+using ExpressionNode =
+    std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression,
+                 ConditionalExpression, AssignmentExpression, CommaExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

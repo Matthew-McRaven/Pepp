@@ -105,9 +105,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "int neg = -1, flip = ~1u, nt = !2L, grp = (1 + 2) * 3, mix = -1 + 2, pv = (one);\n"
                           "short sh; int pr = -sh;\n"
                           "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5, cm = 1 ? 2 ? 3 : 4 : 5;\n"
-                          "int at = one = 2, au = one += 3 * 2, av = sh <<= 1L, aw = one = sh = 3, ax = sh += 5L;\n");
+                          "int at = one = 2, au = one += 3 * 2, av = sh <<= 1L, aw = one = sh = 3, ax = sh += 5L;\n"
+                          "int ka = (1, 2L), kb = (one, sh, 3), kc = (1, one), kd = 1 ? 2, 3L : 4;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 56);
+    REQUIRE(unit.declarations.size() == 60);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -311,6 +312,21 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     const auto &inner = *std::get<Conversion>(assignment_of(54).value->node).operand;
     CHECK(std::get<IdentifierReference>(std::get<AssignmentExpression>(inner.node).target->node).name ==
           unit.declarations[45].name);
+    // A comma yields an rvalue of its right operand's type after lvalue conversion, and a chain groups to the left. A
+    // comma is also valid inside parentheses and as the middle operand of '?:'.
+    const auto comma_in_parentheses = [&](std::size_t index) -> const CommaExpression & {
+      const auto &group = std::get<ParenthesizedExpression>(unconverted(*unit.declarations[index].initializer).node);
+      return std::get<CommaExpression>(group.inner->node);
+    };
+    CHECK(std::get<Conversion>(unit.declarations[56].initializer->node).operand->type.type ==
+          TypeRef{builtins.get(IntKind::Long)});
+    CHECK(unconverted(*unit.declarations[56].initializer).category == ValueCategory::RValue);
+    CHECK_FALSE(std::holds_alternative<Conversion>(unit.declarations[57].initializer->node));
+    CHECK(std::holds_alternative<CommaExpression>(comma_in_parentheses(57).lhs->node));
+    CHECK(std::holds_alternative<IdentifierReference>(
+        std::get<CommaExpression>(comma_in_parentheses(57).lhs->node).lhs->node));
+    CHECK(std::holds_alternative<Conversion>(comma_in_parentheses(58).rhs->node));
+    CHECK(std::holds_alternative<CommaExpression>(conditional_of(59).when_true->node));
   }
 }
 

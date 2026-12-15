@@ -24,11 +24,11 @@
 
 namespace pepp::tc::c {
 
-// Read a binary expression, optionally followed by '?', an assignment expression, ':' and a conditional expression
-// (C23 6.5.15). '?:' groups to the right. Return InvalidCondition
-// at the '?' if the condition is not arithmetic, InvalidConditionalOperands if the second and third operands are not
-// both arithmetic, and ExpectedColon if the ':' is missing. Any other error comes from reading an operand. The buffer
-// must hold a consumed token, as for read_primary_expression.
+// Read a binary expression, optionally followed by '?', a comma expression, ':' and a conditional expression
+// (C23 6.5.15). '?:' groups to the right. Return InvalidCondition at the '?' if the condition is not arithmetic,
+// InvalidConditionalOperands if the second and third operands are not both arithmetic, and ExpectedColon if the ':' is
+// missing. Any other error comes from reading an operand. The buffer must hold a consumed token, as for
+// read_primary_expression.
 std::expected<Expression, ParseError> read_conditional_expression(ParserTokens &tokens, CompileContext &ctx,
                                                                   const ScopedSymbolTable &symbols);
 

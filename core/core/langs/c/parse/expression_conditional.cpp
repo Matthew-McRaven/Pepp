@@ -16,8 +16,8 @@
  */
 #include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/parse/expression_binary.hpp"
+#include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -50,8 +50,7 @@ std::expected<Expression, ParseError> read_conditional_expression(ParserTokens &
   const auto condition = read_binary_expression(tokens, ctx, symbols);
   if (!condition || !next_is(tokens, Punct::QMark)) return condition;
   const Token &question = tokens.advance();
-  // TODO: read the middle operand as an expression (C23 6.5.15p1) once the comma operator exists.
-  const auto when_true = read_assignment_expression(tokens, ctx, symbols);
+  const auto when_true = read_comma_expression(tokens, ctx, symbols);
   if (!when_true) return when_true;
   else if (const auto colon = read_punct(tokens, Punct::Colon, ParseErrorCode::ExpectedColon); !colon)
     return std::unexpected(colon.error());
