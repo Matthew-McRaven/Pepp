@@ -138,7 +138,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_directive(const Token &h
 void DirectiveProcessor::skip_untaken_groups() {
   const std::size_t skip_depth = _conditionals.depth();
   while (_conditionals.skipping()) {
-    Token *hash_tok = _sources.read_file();
+    Token *hash_tok = _sources.read_file_token();
     if (hash_tok->is_eof()) return;
     if (!hash_tok->starts_directive()) continue;
     const std::span<Token> line = _sources.read_line();

@@ -50,16 +50,16 @@ namespace {
 
 // Replace the operator with a synthetic integer. Leave the first mismatching token pending.
 Token *read_defined(CompileContext &ctx, SourceStack &sources, const MacroTable &macros, const Token &defined_tok) {
-  auto name = sources.pull();
+  auto name = sources.read();
   const bool has_paren = name.tok->is_punct(Punct::LParen);
-  if (has_paren) name = sources.pull();
+  if (has_paren) name = sources.read();
   const bool has_name = name.tok->category == TokenCategory::Ident;
   if (!has_name) {
     report_error(ctx, {defined_tok, PPNullaryError::ExpectedMacroNameAfterDefined});
-    sources.unpull(name);
+    sources.put_back(name);
   }
   if (has_paren) {
-    if (has_name && sources.peek()->is_punct(Punct::RParen)) sources.pull();
+    if (has_name && sources.peek()->is_punct(Punct::RParen)) sources.read();
     else report_error(ctx, {defined_tok, PPNullaryError::ExpectedRParenAfterDefined});
   }
   return make_synthetic_int(ctx.short_arena(), defined_tok, has_name && macros.contains(*name.tok) ? 1 : 0);
@@ -76,7 +76,7 @@ std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, Expansi
   _sources.begin_bounded(tokens);
   std::vector<Token> out;
   for (;;) {
-    Token *tok = _sources.pull().tok;
+    Token *tok = _sources.read().tok;
     if (tok->is_eof()) break;
     if (mode == ExpansionMode::Conditional && tok->is_ident(PPIdent::Defined))
       tok = read_defined(_ctx, _sources, _macros, *tok);
@@ -105,7 +105,7 @@ bool Preprocessor::try_expand(Token *tok) {
   std::vector<std::span<Token>> pragmas;
   if (macro->function_like) {
     if (!_sources.peek()->is_punct(Punct::LParen)) return false;
-    const Token &lparen = *_sources.pull().tok;
+    const Token &lparen = *_sources.read().tok;
     auto collected = collect_args(_sources, _directives, _ctx, *tok, lparen);
     if (!collected.run) {
       push_pragmas(collected.pragmas);

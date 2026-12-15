@@ -52,10 +52,10 @@ PragmaOperand read_pragma_operand(SourceStack &sources) {
   };
   PragmaOperand operand;
   for (const auto matches : predicates) {
-    const auto pulled = sources.pull();
-    const Token &tok = *pulled.tok;
+    const auto input = sources.read();
+    const Token &tok = *input.tok;
     if (tok.is_eof()) {
-      sources.unpull(pulled);
+      sources.put_back(input);
       return operand;
     }
     operand.tokens.push_back(tok);

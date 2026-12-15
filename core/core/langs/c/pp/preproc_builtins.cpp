@@ -70,10 +70,10 @@ std::vector<Token> collect_operand(SourceStack &sources, const Token &name) {
   if (sources.peek()->is_punct(Punct::LParen)) {
     int depth = 0;
     do {
-      const auto pulled = sources.pull();
-      const Token *t = pulled.tok;
+      const auto input = sources.read();
+      const Token *t = input.tok;
       if (t->is_eof()) {
-        sources.unpull(pulled);
+        sources.put_back(input);
         break;
       }
       list.push_back(*t);

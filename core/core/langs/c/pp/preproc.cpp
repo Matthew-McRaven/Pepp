@@ -76,10 +76,10 @@ void Preprocessor::open(support::SourceFileID file_id) {
 
 Token *Preprocessor::next_token() {
   for (;;) {
-    const auto pulled = _sources.pull();
-    Token *tok = pulled.tok;
+    const auto input = _sources.read();
+    Token *tok = input.tok;
     if (tok->is_eof()) {
-      if (pulled.origin != SourceStack::TokenOrigin::File) return tok;
+      if (input.origin != SourceStack::TokenOrigin::File) return tok;
       if (_sources.include_depth() > 0) {
         _sources.leave_include();
         continue;
@@ -87,8 +87,8 @@ Token *Preprocessor::next_token() {
       _directives.finish(_sources.main_file());
       return tok;
     }
-    if (pulled.origin == SourceStack::TokenOrigin::Verbatim) return tok;
-    if (pulled.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
+    if (input.origin == SourceStack::TokenOrigin::Verbatim) return tok;
+    if (input.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
       if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
       continue;
     }

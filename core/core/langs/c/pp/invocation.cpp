@@ -65,19 +65,19 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
   // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
   const u32 call_depth = sources.include_depth();
   for (;;) {
-    const auto pulled = sources.pull();
-    Token *tok = pulled.tok;
+    const auto input = sources.read();
+    Token *tok = input.tok;
     if (tok->is_eof()) {
-      if (pulled.origin == SourceStack::TokenOrigin::File && sources.include_depth() > call_depth) {
+      if (input.origin == SourceStack::TokenOrigin::File && sources.include_depth() > call_depth) {
         sources.leave_include();
         continue;
       }
       report_error(ctx, {call, PPUnaryError::UnterminatedInvocation, call.text});
-      sources.unpull(pulled);
+      sources.put_back(input);
       replay_unterminated(sources, lparen, run);
       return {std::nullopt, std::move(pragmas)};
     }
-    if (pulled.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
+    if (input.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
       if (const auto pragma = directives.run_directive(*tok)) pragmas.push_back(*pragma);
       continue;
     }

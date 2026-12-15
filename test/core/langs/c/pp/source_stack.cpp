@@ -38,7 +38,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
 
   sources.begin_bounded({});
   sources.push_ordinary(tokens, original);
-  const auto skipped = sources.pull();
+  const auto skipped = sources.read();
   CHECK(original->disabled);
   CHECK(skipped.tok->dont_expand());
 
@@ -47,7 +47,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   REQUIRE(replacement);
   REQUIRE(replacement != original);
   CHECK_FALSE(replacement->disabled);
-  REQUIRE(sources.pull().origin == SourceStack::TokenOrigin::BoundedEof);
+  REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
   CHECK_FALSE(original->disabled);
   CHECK(skipped.tok->dont_expand());
   sources.finish_bounded();
@@ -59,18 +59,36 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
 
+  SECTION("lookahead past an ordinary list puts the next token back on the file") {
+    const auto file = ctx.sources().find_or_add("main.c");
+    REQUIRE(ctx.sources().set_contents(file, "first second\n"));
+    sources.open(file);
+    auto tokens = lex_text(ctx, "replacement", ctx.short_arena());
+    sources.push_ordinary(tokens);
+
+    REQUIRE(sources.read().tok->text == "replacement");
+    const Token *first = sources.peek();
+    REQUIRE(first->text == "first");
+    const auto input = sources.read();
+    REQUIRE(input.origin == SourceStack::TokenOrigin::File);
+    CHECK(input.tok == first);
+    sources.put_back(input);
+    CHECK(sources.read().tok == first);
+    CHECK(sources.read_file_token()->text == "second");
+  }
+
   SECTION("bounded EOF stays pending until its frame finishes") {
     auto outer = lex_text(ctx, "tail", ctx.short_arena());
     sources.push_ordinary(outer);
     sources.begin_bounded({});
-    const auto eof = sources.pull();
+    const auto eof = sources.read();
     REQUIRE(eof.origin == SourceStack::TokenOrigin::BoundedEof);
     REQUIRE(eof.tok->is_eof());
-    sources.unpull(eof);
+    sources.put_back(eof);
     CHECK(sources.peek() == eof.tok);
-    CHECK(sources.pull().tok == eof.tok);
+    CHECK(sources.read().tok == eof.tok);
     sources.finish_bounded();
-    CHECK(sources.pull().tok->text == "tail");
+    CHECK(sources.read().tok->text == "tail");
   }
 
   SECTION("an unterminated invocation replays before bounded EOF") {
@@ -82,9 +100,9 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
     CHECK_FALSE(collected.run);
     CHECK(collected.pragmas.empty());
-    CHECK(sources.pull().tok->is_punct(Punct::LParen));
-    CHECK(sources.pull().tok->text == "1");
-    REQUIRE(sources.pull().origin == SourceStack::TokenOrigin::BoundedEof);
+    CHECK(sources.read().tok->is_punct(Punct::LParen));
+    CHECK(sources.read().tok->text == "1");
+    REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
     sources.finish_bounded();
     REQUIRE(ctx.diagnostics().count() == 1);
     CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
@@ -108,8 +126,8 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     for (std::size_t i = 0; i < consumed; ++i) CHECK(operand.tokens[i].text == tokens[i].text);
     REQUIRE(operand.complete == !pragma_line.empty());
     if (operand.complete) CHECK(destringize(operand.tokens[1]) == pragma_line);
-    CHECK(sources.pull().tok->text == "tail");
-    REQUIRE(sources.pull().tok->is_eof());
+    CHECK(sources.read().tok->text == "tail");
+    REQUIRE(sources.read().tok->is_eof());
     sources.finish_bounded();
   }
 }

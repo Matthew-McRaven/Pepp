@@ -120,7 +120,7 @@ void SourceStack::pop() {
   _sources.pop_back();
 }
 
-SourceStack::Pulled SourceStack::pull() {
+SourceStack::InputToken SourceStack::read() {
   for (;;) {
     if (auto *file = std::get_if<FileSource>(&_sources.back())) return {file->read(), TokenOrigin::File};
     auto &list = std::get<ListSource>(_sources.back());
@@ -141,17 +141,17 @@ SourceStack::Pulled SourceStack::pull() {
 }
 
 Token *SourceStack::peek() {
-  const Pulled pulled = pull();
-  unpull(pulled);
-  return pulled.tok;
+  const InputToken input = read();
+  put_back(input);
+  return input.tok;
 }
 
-void SourceStack::unpull(const Pulled &pulled) {
-  if (pulled.origin == TokenOrigin::File) top_file().pushback = pulled.tok;
-  else if (pulled.origin != TokenOrigin::BoundedEof) --std::get<ListSource>(_sources.back()).index;
+void SourceStack::put_back(const InputToken &input) {
+  if (input.origin == TokenOrigin::File) top_file().pushback = input.tok;
+  else if (input.origin != TokenOrigin::BoundedEof) --std::get<ListSource>(_sources.back()).index;
 }
 
-Token *SourceStack::read_file() {
+Token *SourceStack::read_file_token() {
   auto &file = top_file();
   Token *tok = file.read();
   if (tok->is_eof()) file.pushback = tok;

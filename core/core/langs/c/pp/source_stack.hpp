@@ -70,7 +70,7 @@ public:
     // A synthetic EOF with no list position to rewind.
     BoundedEof,
   };
-  struct Pulled {
+  struct InputToken {
     Token *tok;
     TokenOrigin origin;
   };
@@ -94,12 +94,12 @@ public:
   void finish_bounded();
 
   // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
-  Pulled pull();
+  InputToken read();
   Token *peek();
-  // Give a token back to its source. Must immediately follow the pull that returned it.
-  void unpull(const Pulled &pulled);
+  // Call immediately after the read. The token stays in its original storage.
+  void put_back(const InputToken &input);
   // Read from the file at the top of the stack and leave its EOF pending.
-  Token *read_file();
+  Token *read_file_token();
   // Returns the current file's tokens after a # up to the end of the line.
   std::span<Token> read_line();
   // Copy tokens into the short arena for replay ahead of the current input.
