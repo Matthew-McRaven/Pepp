@@ -40,7 +40,6 @@
 #pragma once
 
 #include <expected>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -52,8 +51,6 @@
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
-#include "core/langs/c/pp/span_cursor.hpp"
-#include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
 
@@ -89,7 +86,7 @@ private:
   std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);
   // Returns the tokens with macros expanded.
   std::span<Token> expand_tokens(std::span<Token> tokens);
-  // Returns true if the token invokes a macro, after pushing its expansion.
+  // Return true when a macro expansion replaces the token, even if the replacement is empty.
   bool try_expand(Token *tok);
   // Push pragma tokens held during argument collection, so that they leave ahead of the expansion.
   void push_pragmas(std::span<const std::span<Token>> pragmas);

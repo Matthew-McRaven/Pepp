@@ -79,11 +79,12 @@ Token *Preprocessor::next_token() {
     const auto pulled = _sources.pull();
     Token *tok = pulled.tok;
     if (tok->is_eof()) {
-      if (_sources.include_depth() > 0 && pulled.origin == SourceStack::TokenOrigin::File) {
+      if (pulled.origin != SourceStack::TokenOrigin::File) return tok;
+      if (_sources.include_depth() > 0) {
         _sources.leave_include();
         continue;
       }
-      if (pulled.origin == SourceStack::TokenOrigin::File) _directives.finish(_sources.main_file());
+      _directives.finish(_sources.main_file());
       return tok;
     }
     if (pulled.origin == SourceStack::TokenOrigin::Verbatim) return tok;

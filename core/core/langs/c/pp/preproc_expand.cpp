@@ -40,6 +40,7 @@
 #include "core/langs/c/pp/preproc.hpp"
 #include <utility>
 #include "core/langs/c/pp/invocation.hpp"
+#include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
 

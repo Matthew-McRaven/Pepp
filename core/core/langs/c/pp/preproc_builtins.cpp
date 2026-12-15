@@ -39,6 +39,7 @@
  */
 
 #include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/token_util.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
