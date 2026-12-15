@@ -1,0 +1,60 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/c/types/layout.hpp"
+#include <algorithm>
+#include <catch/catch.hpp>
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/types/builtin.hpp"
+#include "core/math/bitmanip/mask.hpp"
+
+TEST_CASE("C object layout derives size and alignment from the target",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    auto &types = ctx.types();
+    auto &builtins = ctx.builtin_types();
+    const auto layout_of = [&](TypeRef type) { return object_layout(type, layout); };
+    const auto array_of = [&](QualifiedType element, std::optional<u64> count) {
+      return TypeRef{*types.array_of(element, count)};
+    };
+    const QualifiedType int_type{builtins.get(IntKind::Int), {}};
+    const QualifiedType long_type{builtins.get(IntKind::Long), {}};
+    const bool is_pep10 = layout.arch == pepp::Architecture::PEP10;
+
+    CHECK(layout_of(int_type.type) == ObjectLayout{layout.int_t.size, layout.int_t.align});
+    CHECK(layout_of(types.pointer_to(int_type)) == ObjectLayout{layout.ptr_t.size, layout.ptr_t.align});
+    CHECK(layout_of(array_of(int_type, 3)) == ObjectLayout{3u * layout.int_t.size, layout.int_t.align});
+    CHECK(layout_of(array_of({array_of(long_type, 2), {}}, 3)) ==
+          ObjectLayout{6u * layout.long_t.size, layout.long_t.align});
+
+    // Round the byte width up to a power of two for alignment, cap it at the maximum alignment, then pad the size.
+    CHECK(layout_of(builtins.get(BitIntType{3, false})) == ObjectLayout{1, 1});
+    CHECK(layout_of(builtins.get(BitIntType{24, true})) == ObjectLayout{4, std::min<u8>(4, layout.max_align)});
+    CHECK(layout_of(builtins.get(BitIntType{100, false})) == ObjectLayout{is_pep10 ? 14u : 16u, layout.max_align});
+
+    CHECK(layout_of(builtins.get(BuiltinKind::Void)) == std::unexpected(LayoutError::Unsized));
+    CHECK(layout_of(array_of(int_type, std::nullopt)) == std::unexpected(LayoutError::Unsized));
+    CHECK(layout_of(*types.function_of(int_type, {}, Prototype::Fixed)) == std::unexpected(LayoutError::Unsized));
+    const u64 size_limit = bits::mask(layout.int_spec(layout.size_type).size);
+    CHECK(layout_of(array_of(int_type, size_limit)) == std::unexpected(LayoutError::TooLarge));
+    CHECK(layout_of(array_of({array_of(int_type, size_limit / layout.int_t.size), {}}, 2)) ==
+          std::unexpected(LayoutError::TooLarge));
+  }
+}

@@ -1,0 +1,40 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+#include <expected>
+#include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/types/type_info.hpp"
+
+namespace pepp::tc::c {
+
+// The size in bytes and the alignment of a complete object type.
+struct ObjectLayout {
+  u64 size;
+  u8 align;
+  bool operator==(const ObjectLayout &) const = default;
+};
+
+// Void, a function and an array of unknown bound are Unsized (C23 6.5.3.4p1). A type larger than the maximum value of
+// size_t is TooLarge, since sizeof cannot yield it (C23 6.5.3.4p5).
+enum class LayoutError : u8 { Unsized, TooLarge };
+
+// Returns the size and alignment of an object type on the target, or why it has none. A bit-precise integer's alignment
+// is its byte width rounded up to a power of two, capped at the target's maximum alignment. Its size is padded to a
+// multiple of that alignment.
+std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept;
+
+} // namespace pepp::tc::c
