@@ -237,7 +237,7 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
                                         "#line 50\n#define F(a) a\nF(1\n#pragma first\n#warning w\n#pragma second\n");
     REQUIRE(token_texts(list) ==
             std::vector<std::string>{"F", "#", "pragma", "first", "#", "pragma", "second", "(", "1"});
-    for (const auto &tok : std::span(list).last(2)) CHECK(ctx.locations().line_of(tok) == 51);
+    for (const auto &tok : std::span(list).last(2)) CHECK(ctx.locations().presumed_line(tok) == 51);
     // Diagnostics sort by source position even though the warning runs before the invocation fails.
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 2);
@@ -487,6 +487,33 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(list[1].decoded_str == "virt.c");
   }
 
+  SECTION("line control changes the reported location of a macro invocation") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/defs/probe.h",
+                       "#define REPORT DETAILS\n#define DETAILS __FILE__ __LINE__ __has_include(\"local.h\")\n");
+    ctx.vfs().add_file("/src/local.h", "");
+    ctx.vfs().add_file("/src/main.c", "#include \"/defs/probe.h\"\n#line 120 \"virtual.c\"\nREPORT __LINE__\n");
+
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/src/main.c");
+    REQUIRE(token_texts(list) == std::vector<std::string>{"\"virtual.c\"", "120", "1", "120"});
+    CHECK_FALSE(ctx.has_errors());
+
+    const auto &locations = ctx.locations();
+    REQUIRE(list[0].expansion);
+    const auto invocation = locations.expansion_location(list[0]);
+    CHECK(invocation.file == ctx.sources().find("/src/main.c"));
+    CHECK(invocation.span.lower() == support::Location(2, 0));
+    CHECK(locations.presumed_file(list[0]) == ctx.sources().find("virtual.c"));
+    CHECK(locations.presumed_line(list[0]) == 120);
+    CHECK_FALSE(list[3].expansion);
+    CHECK(locations.expansion_location(list[3]) == list[3].location);
+
+    PreprocessedWriter writer(ctx, true);
+    for (const auto &tok : list) writer.add(tok);
+    CHECK(writer.finish() == "# 120 \"virtual.c\"\n\"virtual.c\" 120 1 120\n");
+  }
+
   SECTION("PreprocessedWriter separates tokens that would lex as one") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
@@ -703,7 +730,7 @@ TEST_CASE("C Preprocessor places arguments under their own expansion entries",
   CHECK(!entry.prior_expansion);
   CHECK(ctx.idents().text(entry.parameter) == "a");
   CHECK(locations.root_expansion(argument) == macro);
-  for (std::size_t i = 0; i < 3; ++i) CHECK(locations.line_of(list[i]) == 3);
+  for (std::size_t i = 0; i < 3; ++i) CHECK(locations.presumed_line(list[i]) == 3);
 
   REQUIRE(list[4].expansion);
   const auto &expanded = std::get<ArgumentExpansion>(locations.expansion(list[4].expansion));

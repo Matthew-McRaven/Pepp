@@ -83,7 +83,7 @@ PPNullaryError conditional_error(ConditionalStack::Error error) {
 
 struct LineDirective {
   u32 number;
-  std::optional<std::string_view> display_name;
+  std::optional<std::string_view> presumed_name;
 };
 
 // Read the operands shared by #line and GNU line markers.
@@ -105,11 +105,11 @@ void apply_line_directive(CompileContext &ctx, const Token &hash, const Token &f
   const auto directive = read_line_directive(expanded, first);
   if (!directive) return report_error(ctx, directive.error());
 
-  support::SourceFileID display_file;
-  if (directive->display_name) display_file = ctx.sources().find_or_add(std::string(*directive->display_name));
+  support::SourceFileID presumed_file;
+  if (directive->presumed_name) presumed_file = ctx.sources().find_or_add(std::string(*directive->presumed_name));
   const u32 next_line = first.location.physical_line() + 1;
   ctx.locations().add_line_directive(hash.location.file, next_line, static_cast<i64>(directive->number) - next_line,
-                                     display_file);
+                                     presumed_file);
 }
 
 } // namespace

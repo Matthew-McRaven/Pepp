@@ -97,9 +97,9 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   }
   if (!match(cursor, Punct::RParen))
     report_error(_ctx, {*name, PPUnaryError::ExpectedRParenAfterOperand, name->text});
-  const auto site_file = _ctx.locations().root_location(*name).file;
+  const auto expansion_file = _ctx.locations().expansion_location(*name).file;
   const bool is_main_file = _sources.include_depth() == 0;
-  const bool found = header && resolve_header(_ctx, *header, is_next, site_file, is_main_file, _sources.search_index());
+  const bool found = header && resolve_header(_ctx, *header, is_next, expansion_file, is_main_file, _sources.search_index());
   return make_synthetic_int(_ctx.short_arena(), *name, found ? 1 : 0);
 }
 

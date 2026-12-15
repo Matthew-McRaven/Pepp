@@ -25,21 +25,21 @@ namespace pepp::tc::c {
 
 struct Token;
 
-// Helper class to synchronize line and expansion tables.
+// Location lookup for macro expansions and line control.
 class SourceManager {
 public:
   void clear();
-  void add_line_directive(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID display_file);
+  void add_line_directive(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID presumed_file);
   ExpansionID add_expansion(const Expansion &expansion);
   const Expansion &expansion(ExpansionID id) const;
   // Returns the outermost ancestor of an expansion, or the expansion itself if it has none.
   ExpansionID root_expansion(ExpansionID id) const;
-  // Returns the location #line lookups use for a token, which is its outermost macro call if it came from one.
-  support::SourceLocation root_location(const Token &tok) const;
-  // Returns the line and file of a token after #line renumbering.
-  DisplayLocation display_location(const Token &tok) const;
-  u32 line_of(const Token &tok) const;
-  support::SourceFileID file_of(const Token &tok) const;
+  // Return the outermost call site for a macro expansion, or the token's location if it has no expansion.
+  support::SourceLocation expansion_location(const Token &tok) const;
+  // Apply line control to the token's expansion location.
+  PresumedLocation presumed_location(const Token &tok) const;
+  u32 presumed_line(const Token &tok) const;
+  support::SourceFileID presumed_file(const Token &tok) const;
 
 private:
   LineTable _lines;

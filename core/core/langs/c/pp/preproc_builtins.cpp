@@ -50,10 +50,10 @@ Token *eval_simple_builtin(CompileContext &ctx, Builtin builtin, const Token &ca
   auto &arena = ctx.short_arena();
   switch (builtin) {
   case Builtin::File: {
-    const auto id = ctx.locations().file_of(call);
+    const auto id = ctx.locations().presumed_file(call);
     return make_synthetic_string(arena, call, id ? ctx.sources().name(id) : "<stdin>");
   }
-  case Builtin::Line: return make_synthetic_int(arena, call, ctx.locations().line_of(call));
+  case Builtin::Line: return make_synthetic_int(arena, call, ctx.locations().presumed_line(call));
   case Builtin::Counter: return make_synthetic_int(arena, call, ctx.next_counter());
   case Builtin::BaseFile: return make_synthetic_string(arena, call, base_file);
   case Builtin::IncludeLevel: return make_synthetic_int(arena, call, include_depth);

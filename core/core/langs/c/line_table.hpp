@@ -24,7 +24,7 @@
 
 namespace pepp::tc::c {
 
-struct DisplayLocation {
+struct PresumedLocation {
   support::SourceFileID file;
   u32 line;
 };
@@ -38,15 +38,15 @@ public:
   void clear();
   // Record a #line directive. Later lines shift by a delta and report a new file, or the previous directive's file if
   // none is given.
-  void add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID display_file);
+  void add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID presumed_file);
   // Apply the latest #line directive at or before the physical line.
-  DisplayLocation display_location(support::SourceFileID file, u32 line) const;
+  PresumedLocation presumed_location(support::SourceFileID file, u32 line) const;
 
 private:
   struct Entry {
     u32 first_line;
     i64 delta;
-    support::SourceFileID display_file;
+    support::SourceFileID presumed_file;
   };
   // Returns the last directive starting at or before a line, or null if there is none.
   const Entry *find(support::SourceFileID file, u32 line) const;

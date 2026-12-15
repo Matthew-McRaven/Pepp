@@ -101,7 +101,7 @@ void PreprocessedWriter::add(const Token &tok) {
     if (!_at_line_start) _out.push_back('\n');
     u32 next_line = _at_line_start ? _cur_line : _cur_line + 1;
     if (_line_markers) {
-      const auto [file, line] = _ctx.locations().display_location(tok);
+      const auto [file, line] = _ctx.locations().presumed_location(tok);
       if (file != _cur_file || line != _cur_line) {
         const std::string_view filename = file ? _ctx.sources().name(file) : "<stdin>";
         _out.append(fmt::format("# {} {}\n", line, quote_string(filename)));

@@ -59,10 +59,10 @@ TEST_CASE("C directive processor dispatches supplied lines without an open file"
   REQUIRE(next_line.size() == 1);
   auto &next = next_line.front();
   next.location.file = file;
-  CHECK(ctx.locations().line_of(next) == 12);
+  CHECK(ctx.locations().presumed_line(next) == 12);
   const auto mapped = ctx.sources().find("mapped.c");
   REQUIRE(mapped);
-  CHECK(ctx.locations().file_of(next) == mapped);
+  CHECK(ctx.locations().presumed_file(next) == mapped);
 
   const auto pragma = run("#pragma pack");
   REQUIRE(pragma);
