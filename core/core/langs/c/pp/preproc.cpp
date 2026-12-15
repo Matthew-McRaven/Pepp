@@ -42,26 +42,9 @@
 #include <utility>
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/if_expr.hpp"
+#include "core/langs/c/pp/pragma.hpp"
 
 namespace pepp::tc::c {
-using lex::TokenCategory;
-
-namespace {
-
-// Returns the #pragma line written in a string literal, after dropping its encoding prefix and quotes and unescaping
-// \" and \\.
-std::string destringize(const Token &str) {
-  std::string text = "#pragma ";
-  std::string_view body = str.text.substr(str.text.find('"') + 1);
-  body.remove_suffix(1);
-  for (std::size_t i = 0; i < body.size(); ++i) {
-    if (body[i] == '\\' && i + 1 < body.size() && (body[i + 1] == '\\' || body[i + 1] == '"')) ++i;
-    text.push_back(body[i]);
-  }
-  return text;
-}
-
-} // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
     : _ctx(ctx),
@@ -140,29 +123,8 @@ bool Preprocessor::eval_const_expr(const SpanCursor &cursor) {
   return evaluate_if(_ctx, tokens, line_end) != 0;
 }
 
-Preprocessor::PragmaOperand Preprocessor::read_pragma_operand() {
-  constexpr bool (*predicates[])(const Token &) = {
-      [](const Token &tok) { return tok.is_punct(Punct::LParen); },
-      [](const Token &tok) { return tok.category == TokenCategory::String; },
-      [](const Token &tok) { return tok.is_punct(Punct::RParen); },
-  };
-  PragmaOperand operand;
-  for (const auto matches : predicates) {
-    const auto pulled = _sources.pull();
-    const Token &tok = *pulled.tok;
-    if (tok.is_eof()) {
-      _sources.unpull(pulled);
-      return operand;
-    }
-    operand.tokens.push_back(tok);
-    if (!matches(tok)) return operand;
-  }
-  operand.complete = true;
-  return operand;
-}
-
 bool Preprocessor::run_pragma_operator(Token *tok) {
-  const auto operand = read_pragma_operand();
+  const auto operand = read_pragma_operand(_sources);
   if (!operand.complete) {
     report_error(_ctx, {*tok, PPNullaryError::PragmaOperand});
     _sources.replay(operand.tokens);

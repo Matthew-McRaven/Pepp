@@ -114,12 +114,6 @@ private:
   void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
-  struct PragmaOperand {
-    std::vector<Token> tokens;
-    bool complete = false;
-  };
-  // Collects tokens through the first mismatch. EOF stays on its source.
-  PragmaOperand read_pragma_operand();
 
   // Run a directive, skip untaken groups, and return any retained pragma tokens in the short arena.
   std::optional<std::span<Token>> run_directive(Token *hash_tok);

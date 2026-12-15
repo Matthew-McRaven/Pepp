@@ -22,8 +22,11 @@
 #include <variant>
 #include <vector>
 #include "core/compile/lex/token_buffer.hpp"
+#include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/pp/pragma.hpp"
 #include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/source_stack.hpp"
 
 namespace {
 
@@ -700,6 +703,33 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     REQUIRE(diagnostics.size() == 2);
     for (const auto &diagnostic : diagnostics) CHECK(diagnostic.message == to_string(PPNullaryError::PragmaOperand));
   }
+}
+
+TEST_CASE("C pragma operands stop after the closing parenthesis or first mismatch",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  const auto [source, consumed, pragma_line] =
+      GENERATE(Catch::Generators::table<std::string_view, std::size_t, std::string_view>(
+          {{"wrong tail", 1, ""},
+           {"(wrong tail", 2, ""},
+           {"(\"once\" wrong tail", 3, ""},
+           {R"src((L"pack\\value\t") tail)src", 3, R"(#pragma pack\value\t)"},
+           {"(\"\") tail", 3, "#pragma "}}));
+  CAPTURE(source);
+  CompileContext ctx(rv32());
+  MacroTable macros(ctx.long_arena(), ctx.idents());
+  SourceStack sources(ctx, macros);
+  auto tokens = lex_text(ctx, source, ctx.short_arena());
+  REQUIRE(tokens.size() == consumed + 1);
+  sources.begin_bounded(tokens);
+
+  const auto operand = read_pragma_operand(sources);
+  REQUIRE(operand.tokens.size() == consumed);
+  for (std::size_t i = 0; i < consumed; ++i) CHECK(operand.tokens[i].text == tokens[i].text);
+  REQUIRE(operand.complete == !pragma_line.empty());
+  if (operand.complete) CHECK(destringize(operand.tokens[1]) == pragma_line);
+  CHECK(sources.pull().tok->text == "tail");
+  REQUIRE(sources.pull().tok->is_eof());
+  sources.finish_bounded();
 }
 
 TEST_CASE("C Preprocessor accepts sources with empty output",
