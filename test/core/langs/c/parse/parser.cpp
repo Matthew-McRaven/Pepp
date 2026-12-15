@@ -28,6 +28,7 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/lex/literal_encoding.hpp"
+#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/string_run.hpp"
@@ -215,9 +216,13 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
                           "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
                           "float fa = 1, fb = (float)1 + -(float)2, fc = ((float)1);\n"
                           "float fg = 1.5f; double dg = .5e1; long double lg = 0x1p-1L; int fi = 2.5 + 1;\n"
-                          "int ci = (int)1.5, cj = ((int)2.5); int ck = (float)1.5;\n");
+                          "int ci = (int)1.5, cj = ((int)2.5); int ck = (float)1.5;\n"
+                          "int *z1 = 0, *z2 = (void *)0, *z3 = ((void *)(1 - 1)), *z4 = (void *)0L;\n"
+                          "char *y1 = (char *)0; void *y2 = (void *)1, *y4 = (void *)(void *)0;\n"
+                          "const void *y3 = (const void *)0;\n"
+                          "unsigned wa = sizeof(1), wc = sizeof(0.0);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 20);
+    REQUIRE(unit.declarations.size() == 30);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -259,6 +264,10 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
       CHECK(std::holds_alternative<FloatConstant>(init(name).node));
     }
     CHECK(unconverted(init("fi")).type.type == TypeRef{builtins.get(BuiltinKind::Double)});
+    // Not null pointer constants: a qualified pointee, a nonzero value, a nested cast, and a floating zero.
+    for (const auto *name : {"z1", "z2", "z3", "z4"}) CHECK(is_null_pointer_constant(init(name)));
+    for (const auto *name : {"y1", "y2", "y3", "y4"}) CHECK_FALSE(is_null_pointer_constant(init(name)));
+    for (const auto *name : {"wa", "wc"}) CHECK_FALSE(is_null_pointer_constant(sizeof_operand_of(decl(name))));
     // A character constant takes its type from its prefix.
     const std::array<std::pair<const BuiltinType *, u64>, 5> characters{{
         {builtins.get(IntKind::Int), 'a'},

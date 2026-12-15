@@ -33,4 +33,8 @@ const FloatConstant *cast_floating_constant(const Conversion &conversion) noexce
 // ConstantOverflow, ConstantDivisionByZero and ConstantShiftOutOfRange report an operation with no value.
 std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression);
 
+// Returns true if the expression is an integer constant expression with the value 0, or one cast to void * (C23
+// 6.3.2.3p3). Parentheses around the expression are allowed.
+bool is_null_pointer_constant(const Expression &expression);
+
 } // namespace pepp::tc::c

@@ -121,6 +121,18 @@ std::expected<IntegerValue, ParseError> evaluate(const Expression &expression) {
   else return std::visit(Evaluate{expression}, expression.node);
 }
 
+// Returns true if the expression is an integer constant expression with the value 0.
+bool is_zero_constant(const Expression &expression) {
+  const auto value = evaluate(expression);
+  return value && value->bits == 0;
+}
+
+// Returns true if the type is a pointer to void with no qualifiers on void.
+bool is_unqualified_void_pointer(const QualifiedType &type) noexcept {
+  const auto *pointer = std::get_if<const PointerType *>(&type.type);
+  return pointer && is_void((*pointer)->pointee.type) && (*pointer)->pointee.qualifiers == TypeQualifiers{};
+}
+
 } // namespace
 
 const FloatConstant *cast_floating_constant(const Conversion &conversion) noexcept {
@@ -129,6 +141,15 @@ const FloatConstant *cast_floating_constant(const Conversion &conversion) noexce
 
 std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression) {
   return evaluate(expression);
+}
+
+bool is_null_pointer_constant(const Expression &expression) {
+  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
+    return is_null_pointer_constant(*group->inner);
+  else if (const auto *cast = std::get_if<Conversion>(&expression.node);
+           cast && cast->kind == ConversionKind::Explicit && is_unqualified_void_pointer(expression.type))
+    return is_zero_constant(*cast->operand);
+  else return is_zero_constant(expression);
 }
 
 } // namespace pepp::tc::c
