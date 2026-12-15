@@ -67,11 +67,13 @@ enum class Op : u8 {
   Copy,
   // Compares two values using the predicate and data type of the Operation.
   Cmp,
+  // Writes a value of the Operation's data type to memory. With no result, the instruction's class is I16.
+  Store,
 };
 
-// The constraint on one operand, selected by the class of the result.
+// The constraint on one operand, selected by the class of the instruction.
 enum class OperandKind : u8 {
-  // The operation rejects the result class.
+  // The operation rejects the instruction class.
   Invalid,
   // The operation takes no operand in this position.
   None,
@@ -79,6 +81,8 @@ enum class OperandKind : u8 {
   Pointer,
   // The class of the data type of the operation.
   Typed,
+  // The class of the data type of the operation, promoted to I16 if narrower.
+  Promoted,
   I16,
   I32,
   I64,
@@ -102,7 +106,7 @@ struct OpFlags {
 struct OpInfo {
   Op op;
   std::string_view name;
-  // The operand constraint, selected by the class of the result.
+  // The operand constraint, selected by the class of the instruction.
   ClassTable<OperandKind> first_operand;
   ClassTable<OperandKind> second_operand;
   OpFlags flags;
@@ -112,7 +116,7 @@ struct OpInfo {
 const OpInfo &op_info(Op op) noexcept;
 
 // Returns the class selected by an operand constraint, or nullopt for Invalid and None. Pointer takes its class from
-// the layout and Typed from the data type, and either gives nullopt if that source has no class.
+// the layout, and Typed and Promoted from the data type. Each gives nullopt if that source has no class.
 std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout, DataType type) noexcept;
 
 } // namespace pepp::tc::ssa

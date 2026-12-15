@@ -37,4 +37,9 @@ struct DataType {
 // Returns the class matching the type's width and integer-or-floating kind, or nullopt if no class matches both.
 std::optional<ValueClass> value_class(DataType type) noexcept;
 
+// Returns the class of a temporary that holds a value of the type, or nullopt if there is none. Integers of 16 bits or
+// fewer are promoted to I16, the narrowest class. Wider integers and floats must have the width of a class. A type with
+// 0 bits is no type and has no class.
+std::optional<ValueClass> promoted_class(DataType type) noexcept;
+
 } // namespace pepp::tc::ssa

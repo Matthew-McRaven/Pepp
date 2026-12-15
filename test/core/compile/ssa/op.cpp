@@ -59,4 +59,19 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(!compare_flags(Predicate::Slt, {DataKind::Float, 64}));
   CHECK(!compare_flags(Predicate::Eq, {DataKind::Int, 8}));
   CHECK(flags(Operation{Op::Add}).commutative);
+
+  const auto &store = op_info(Op::Store);
+  CHECK(store.flags.pinned);
+  CHECK(store.second_operand[ValueClass::I16] == OperandKind::Pointer);
+  CHECK(operand_class(store.first_operand[ValueClass::I16], pep, {DataKind::Int, 8}) == ValueClass::I16);
+  CHECK(operand_class(store.first_operand[ValueClass::I16], pep, {DataKind::Float, 64}) == ValueClass::F64);
+  CHECK(operand_class(OperandKind::Promoted, pep, {DataKind::Int, 32}) == ValueClass::I32);
+  CHECK(!operand_class(OperandKind::Promoted, pep, {DataKind::Float, 16}));
+  CHECK(!operand_class(OperandKind::Promoted, pep, {}));
+  CHECK(accepts_class(Operation{Op::Store, {DataKind::Int, 32}}, ValueClass::I16));
+  CHECK(!accepts_class(Operation{Op::Store, {DataKind::Int, 32}}, ValueClass::I32));
+  CHECK(accepts_class(Operation{Op::Load}, ValueClass::F32));
+  CHECK(!accepts_class(Operation{Op::Load, {DataKind::Signed, 32}}, ValueClass::I16));
+  CHECK(accepts_class(Operation{Op::Load, {DataKind::Signed, 32}}, ValueClass::I64));
+  CHECK(!accepts_class(Operation{Op::Load, {DataKind::Signed, 16}}, ValueClass::F64));
 }

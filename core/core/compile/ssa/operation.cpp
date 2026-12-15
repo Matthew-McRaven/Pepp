@@ -24,4 +24,11 @@ OpFlags flags(const Operation &operation) noexcept {
   return op_info(operation.op).flags;
 }
 
+bool accepts_class(const Operation &operation, ValueClass cls) noexcept {
+  if (op_info(operation.op).first_operand[cls] == OperandKind::Invalid) return false;
+  else if (operation.op == Op::Load && operation.type.bits != 0)
+    return is_integer(cls) && operation.type.bits <= 8 * size_of(cls);
+  return true;
+}
+
 } // namespace pepp::tc::ssa

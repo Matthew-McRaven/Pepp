@@ -52,6 +52,9 @@ constexpr ClassTable<OperandKind> shift_count{I16, I16, I16, Invalid, Invalid};
 constexpr ClassTable<OperandKind> pointer_operand{Pointer, Pointer, Pointer, Pointer, Pointer};
 constexpr ClassTable<OperandKind> no_operand{None, None, None, None, None};
 constexpr ClassTable<OperandKind> typed_operand{Typed, Typed, Typed, Invalid, Invalid};
+// An operation with no result carries I16, so only that column is valid.
+constexpr ClassTable<OperandKind> promoted_operand_i16{Promoted, Invalid, Invalid, Invalid, Invalid};
+constexpr ClassTable<OperandKind> pointer_operand_i16{Pointer, Invalid, Invalid, Invalid, Invalid};
 
 // Indexed by Op.
 constexpr std::array table{
@@ -97,13 +100,14 @@ constexpr std::array table{
     OpInfo{Op::Copy, "copy", same_class, no_operand, {}},
     // The text form appends a predicate and data type to the name. Flags come from flags(Operation).
     OpInfo{Op::Cmp, "c", typed_operand, typed_operand, {}},
+    OpInfo{Op::Store, "store", promoted_operand_i16, pointer_operand_i16, {.pinned = true}},
 };
 
 // Returns true if each table entry sits at the index of its Op.
 constexpr bool in_enum_order() {
   for (std::size_t i = 0; i < table.size(); ++i)
     if (std::to_underlying(table[i].op) != i) return false;
-  return table.size() == std::to_underlying(Op::Cmp) + 1u;
+  return table.size() == std::to_underlying(Op::Store) + 1u;
 }
 static_assert(in_enum_order());
 } // namespace
@@ -116,6 +120,7 @@ std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &l
   case OperandKind::None: return std::nullopt;
   case OperandKind::Pointer: return pointer_class(layout);
   case OperandKind::Typed: return value_class(type);
+  case OperandKind::Promoted: return promoted_class(type);
   case OperandKind::I16: return ValueClass::I16;
   case OperandKind::I32: return ValueClass::I32;
   case OperandKind::I64: return ValueClass::I64;

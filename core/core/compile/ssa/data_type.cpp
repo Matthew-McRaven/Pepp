@@ -32,4 +32,10 @@ std::optional<ValueClass> value_class(DataType type) noexcept {
   return std::nullopt;
 }
 
+std::optional<ValueClass> promoted_class(DataType type) noexcept {
+  if (type.bits == 0) return std::nullopt;
+  else if (type.kind != DataKind::Float && type.bits <= 8 * size_of(ValueClass::I16)) return ValueClass::I16;
+  return value_class(type);
+}
+
 } // namespace pepp::tc::ssa
