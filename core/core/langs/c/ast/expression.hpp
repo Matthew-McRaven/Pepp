@@ -54,6 +54,18 @@ struct UnaryExpression {
   const Expression *operand;
 };
 
+// The address of an object or function, which yields an rvalue pointer to the operand's type (C23 6.5.3.2p3).
+struct AddressOfExpression {
+  // Never null. Owned by the long arena.
+  const Expression *operand;
+};
+
+// Indirection through a pointer, which yields the object or function it points to (C23 6.5.3.2p4).
+struct IndirectionExpression {
+  // The pointer value, after lvalue conversion and decay. Never null. Owned by the long arena.
+  const Expression *operand;
+};
+
 // A simple or compound assignment, which yields an rvalue of the unqualified type of the left operand (C23 6.5.16p3).
 struct AssignmentExpression {
   // The operator applied by a compound assignment, or empty for '='.
@@ -117,9 +129,9 @@ struct Conversion {
   ConversionKind kind;
 };
 
-using ExpressionNode =
-    std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression,
-                 ConditionalExpression, AssignmentExpression, CommaExpression, SizeQueryExpression, Conversion>;
+using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
+                                    BinaryExpression, ConditionalExpression, AssignmentExpression, CommaExpression,
+                                    SizeQueryExpression, AddressOfExpression, IndirectionExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

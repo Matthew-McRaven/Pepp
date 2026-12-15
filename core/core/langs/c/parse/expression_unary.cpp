@@ -17,6 +17,7 @@
 #include "core/langs/c/parse/expression_unary.hpp"
 #include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/parse/expression_address.hpp"
 #include "core/langs/c/parse/expression_cast.hpp"
 #include "core/langs/c/parse/expression_primary.hpp"
 #include "core/langs/c/parse/expression_size_query.hpp"
@@ -43,6 +44,8 @@ std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Tok
 std::expected<Expression, ParseError> read_unary_expression(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols) {
   if (is_size_query(tokens.peek(), ctx)) return read_size_query_expression(tokens, ctx, symbols);
+  else if (next_is(tokens, Punct::Amp) || next_is(tokens, Punct::Star))
+    return read_address_expression(tokens, ctx, symbols);
   const auto op = unary_op_of(tokens.peek());
   if (!op) return read_primary_expression(tokens, ctx, symbols);
   const Token &token = tokens.advance();
