@@ -55,11 +55,20 @@ StorageClass storage_class_of(StorageSpecifier storage) {
   else return StorageClass::None;
 }
 
+// Returns the linkage of a file-scope declaration (C23 6.2.2p3-5). An 'extern' declaration, or a function without a
+// storage class, copies the earlier declaration's linkage.
+Linkage file_scope_linkage(StorageSpecifier storage, QualifiedType type, const OrdinaryIdentifier *previous) {
+  const auto earlier = previous ? linkage_of(*previous) : Linkage::None;
+  if (storage == StorageSpecifier::Static) return Linkage::Internal;
+  else if ((storage == StorageSpecifier::Extern || is_function(type.type)) && earlier != Linkage::None) return earlier;
+  else return Linkage::External;
+}
+
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
-OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site) {
+OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site, Linkage linkage) {
   if (storage == StorageSpecifier::Typedef) return TypedefName{type, site};
-  else if (is_function(type.type)) return FunctionName{type, site};
-  else return ObjectName{type, site};
+  else if (is_function(type.type)) return FunctionName{type, site, linkage};
+  else return ObjectName{type, site, linkage};
 }
 
 // Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
@@ -71,9 +80,10 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 }
 
 // Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.
-std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, const OrdinaryIdentifier &entity,
-                                        CompileContext &ctx) {
+std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, StorageSpecifier storage,
+                                        QualifiedType type, CompileContext &ctx) {
   const auto *previous = symbols.lookup_innermost(name.ident_id());
+  const auto entity = identifier_of(storage, type, name, file_scope_linkage(storage, type, previous));
   const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
   if (!declared)
     return std::unexpected(
@@ -95,8 +105,7 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
-  const auto entity = identifier_of(properties.storage, *type, name);
-  if (const auto declared = declare(symbols, name, entity, ctx); !declared) return declared;
+  if (const auto declared = declare(symbols, name, properties.storage, *type, ctx); !declared) return declared;
   if (!is_typedef)
     declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,
                             parameters_of(*declarator, ctx)});

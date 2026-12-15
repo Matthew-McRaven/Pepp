@@ -26,10 +26,15 @@ namespace pepp::tc::c {
 
 class CompileContext;
 
+// The linkage of an identifier (C23 6.2.2p1).
+enum class Linkage : u8 { None, Internal, External };
+
 struct ObjectName {
   QualifiedType type;
   // Where the name was last declared.
   SourceSite site;
+  // None for a parameter.
+  Linkage linkage = Linkage::None;
 };
 
 struct TypedefName {
@@ -42,6 +47,7 @@ struct FunctionName {
   QualifiedType type;
   // Where the name was last declared.
   SourceSite site;
+  Linkage linkage = Linkage::None;
 };
 
 // Associate between an ordinary identifier (C11 6.2.3) and its type in a single scope.
@@ -50,8 +56,12 @@ using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName>;
 // Returns where the identifier was last declared.
 SourceSite site_of(const OrdinaryIdentifier &identifier);
 
+// Returns the identifier's linkage, or None for a typedef name.
+Linkage linkage_of(const OrdinaryIdentifier &identifier);
+
 // Returns the entry that replaces an earlier declaration in the same scope, or the reason the two conflict.
-// An object or function with linkage takes the composite of the two types (C23 6.2.7p4).
+// An object or function with linkage takes the composite of the two types (C23 6.2.7p4). Reject declarations with
+// different linkage (C23 6.2.2p7).
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx);
 

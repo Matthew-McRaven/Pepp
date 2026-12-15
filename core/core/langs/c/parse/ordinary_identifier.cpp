@@ -42,6 +42,12 @@ SourceSite site_of(const OrdinaryIdentifier &identifier) {
   return std::visit([](const auto &name) { return name.site; }, identifier);
 }
 
+Linkage linkage_of(const OrdinaryIdentifier &identifier) {
+  if (const auto *object = std::get_if<ObjectName>(&identifier)) return object->linkage;
+  else if (const auto *function = std::get_if<FunctionName>(&identifier)) return function->linkage;
+  else return Linkage::None;
+}
+
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx) {
   if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
@@ -49,8 +55,9 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
     return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx.options().std);
   else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
     return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
-  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type, site_of(next)};
-  else return FunctionName{*type, site_of(next)};
+  else if (linkage_of(previous) != linkage_of(next)) return std::unexpected(ParseErrorCode::ConflictingLinkage);
+  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type, site_of(next), linkage_of(next)};
+  else return FunctionName{*type, site_of(next), linkage_of(next)};
 }
 
 } // namespace pepp::tc::c

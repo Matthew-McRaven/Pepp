@@ -35,6 +35,7 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
   case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
   case ParseErrorCode::RedeclaredKind: return fmt::format("'{}' redeclared as a different kind of symbol", name);
   case ParseErrorCode::IncompatibleRedeclaration: return fmt::format("conflicting types for '{}'", name);
+  case ParseErrorCode::ConflictingLinkage: return fmt::format("'{}' redeclared with a different linkage", name);
   case ParseErrorCode::ConflictingTypedef: return fmt::format("conflicting types for typedef '{}'", name);
   case ParseErrorCode::TypedefRedefinitionRequiresC11:
     return fmt::format("redefinition of typedef '{}' requires C11", name);

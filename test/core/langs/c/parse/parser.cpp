@@ -177,9 +177,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "void d(int x, int x); void m(int, void); register int n; void s(static int);\n"
                         "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
                         "void pc(int a[static]);\n"
-                        "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n");
-  // Good, then the valid declarations among the redeclarations.
-  REQUIRE(unit.declarations.size() == 5);
+                        "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
+                        "static int la; int la; int lb; static int lb; static int lc; extern int lc;\n"
+                        "static int ld(); int ld();\n");
+  // Good, then each valid redeclaration and linkage case.
+  REQUIRE(unit.declarations.size() == 11);
   const auto &good = unit.declarations.front();
   CHECK(ctx.idents().text(good.name) == "good");
   CHECK(good.type.type == TypeRef{ctx.builtin_types().get(IntKind::UInt)});
@@ -199,7 +201,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage),
       to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword),
       to_string(StaticWithoutBound),   redeclared("ra"),                      redeclared("re"),
-      redeclared("rg")};
+      redeclared("rg"),                to_string(ConflictingLinkage, "la"),   to_string(ConflictingLinkage, "lb")};
   // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
