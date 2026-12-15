@@ -30,7 +30,22 @@ bool is_complete(TypeRef type) noexcept {
   else return !is_void(type);
 }
 
+bool is_object_pointer(TypeRef type) noexcept {
+  const auto *pointer = std::get_if<const PointerType *>(&type);
+  return pointer && !is_function((*pointer)->pointee.type);
+}
+
+// Intern a descriptor under a key, copying it into the arena on first use. Returns the interned copy.
+template <typename Map, typename T>
+const T *intern(Map &table, const typename Map::key_type &key, const T &value, bts::ObjectArena &arena) {
+  if (const auto entry = table.find(key); entry != table.end()) return entry->second;
+  const auto *descriptor = arena.make<T>(value);
+  return table.emplace(key, descriptor).first->second;
+}
+
 } // namespace
+
+bool is_function(TypeRef type) noexcept { return std::holds_alternative<const FunctionType *>(type); }
 
 bool is_void(TypeRef type) noexcept {
   const auto *builtin = std::get_if<const BuiltinType *>(&type);
@@ -50,36 +65,45 @@ std::size_t TypeInfo::ArrayHash::operator()(const ArrayType &array) const noexce
   return QualifiedTypeHash{}(array.element) ^ (std::hash<std::optional<u64>>{}(array.count) << 3);
 }
 
+std::size_t TypeInfo::FunctionHash::operator()(const FunctionType &function) const noexcept {
+  return std::hash<TypeRef>{}(function.result) ^ static_cast<std::size_t>(function.has_prototype);
+}
+
 const PointerType *TypeInfo::pointer_to(QualifiedType pointee) {
-  if (const auto entry = _pointers.find(pointee); entry != _pointers.end()) return entry->second;
-  const auto *pointer_type = _arena.make<PointerType>(PointerType{pointee, _pointer_spec});
-  return _pointers.emplace(pointee, pointer_type).first->second;
+  return intern(_pointers, pointee, PointerType{pointee, _pointer_spec}, _arena);
 }
 
 std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedType element, std::optional<u64> count) {
-  if (!is_complete(element.type)) return std::unexpected(ArrayTypeError::IncompleteElement);
-  return intern({element, count});
+  if (is_function(element.type)) return std::unexpected(ArrayTypeError::FunctionElement);
+  else if (!is_complete(element.type)) return std::unexpected(ArrayTypeError::IncompleteElement);
+  const ArrayType array{element, count};
+  return intern(_arrays, array, array, _arena);
+}
+
+std::expected<const FunctionType *, FunctionTypeError> TypeInfo::function_of(QualifiedType result, bool has_prototype) {
+  if (std::holds_alternative<const ArrayType *>(result.type) || is_function(result.type))
+    return std::unexpected(FunctionTypeError::ArrayOrFunctionResult);
+  const FunctionType function{result.type, has_prototype};
+  return intern(_functions, function, function, _arena);
 }
 
 std::expected<QualifiedType, TypeQualifierError> TypeInfo::qualify(QualifiedType type, TypeQualifiers added) {
   if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
     const auto element = qualify((*array)->element, added);
     if (!element) return element;
-    return QualifiedType{intern({*element, (*array)->count}), {}};
+    const ArrayType qualified_array{*element, (*array)->count};
+    return QualifiedType{intern(_arrays, qualified_array, qualified_array, _arena), {}};
   }
   const auto [is_const, is_volatile, is_restrict] = type.qualifiers;
   const TypeQualifiers qualifiers{is_const || added.is_const, is_volatile || added.is_volatile,
                                   is_restrict || added.is_restrict};
-  // Every supported pointee is an object type, so C23 6.7.3p2 allows restrict on any pointer.
-  if (qualifiers.is_restrict && !std::holds_alternative<const PointerType *>(type.type))
+  // Qualifying a function type is undefined behavior (C23 6.7.3p10).
+  if (is_function(type.type) && qualifiers != TypeQualifiers{})
+    return std::unexpected(TypeQualifierError::QualifiedFunction);
+  // C23 6.7.3p2 allows restrict on pointers to object types and arrays of such pointers.
+  else if (qualifiers.is_restrict && !is_object_pointer(type.type))
     return std::unexpected(TypeQualifierError::RestrictRequiresPointer);
-  return QualifiedType{type.type, qualifiers};
-}
-
-const ArrayType *TypeInfo::intern(const ArrayType &array) {
-  if (const auto entry = _arrays.find(array); entry != _arrays.end()) return entry->second;
-  const auto *array_type = _arena.make<ArrayType>(array);
-  return _arrays.emplace(array, array_type).first->second;
+  else return QualifiedType{type.type, qualifiers};
 }
 
 } // namespace pepp::tc::c

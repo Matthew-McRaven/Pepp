@@ -28,27 +28,27 @@ Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor) : _ctx(ctx), _to
   _symbols.push_scope(); // File scope.
 }
 
-std::optional<ObjectDeclaration> Parser::next_declaration() {
-  if (_next_object_index < _pending_objects.size()) return _pending_objects[_next_object_index++];
-  _pending_objects.clear();
-  _next_object_index = 0;
-  // Keep reading past typedefs and failed declarations, which yield no object.
+std::optional<Declaration> Parser::next_declaration() {
+  if (_next_pending_index < _pending_declarations.size()) return _pending_declarations[_next_pending_index++];
+  _pending_declarations.clear();
+  _next_pending_index = 0;
+  // Keep reading past typedefs and failed declarations, which yield no object or function.
   while (!_tokens.peek().is_eof()) {
     ParserTokens::Checkpoint checkpoint(_tokens);
-    const auto result = read_declaration(_tokens, _ctx, _symbols, _pending_objects);
+    const auto result = read_declaration(_tokens, _ctx, _symbols, _pending_declarations);
     if (!result) {
-      _pending_objects.clear();
+      _pending_declarations.clear();
       report_parse_error(_ctx, result.error(), _tokens.peek());
       recover_declaration(_tokens, _ctx, _symbols, result.error().code);
-    } else if (!_pending_objects.empty()) return _pending_objects[_next_object_index++];
+    } else if (!_pending_declarations.empty()) return _pending_declarations[_next_pending_index++];
   }
   return std::nullopt;
 }
 
 TranslationUnit Parser::parse_translation_unit() {
-  std::vector<ObjectDeclaration> declarations;
+  std::vector<Declaration> declarations;
   while (const auto declaration = next_declaration()) declarations.push_back(*declaration);
-  return {_ctx.long_arena().copy_array(std::span<const ObjectDeclaration>(declarations))};
+  return {_ctx.long_arena().copy_array(std::span<const Declaration>(declarations))};
 }
 
 } // namespace pepp::tc::c

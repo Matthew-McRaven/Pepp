@@ -30,8 +30,8 @@ public:
   // The preprocessor must be open and share the parser's context.
   Parser(CompileContext &ctx, Preprocessor &preprocessor);
 
-  // Return the next object, or nullopt at EOF. Report and skip failed declarations.
-  std::optional<ObjectDeclaration> next_declaration();
+  // Return the next object or function, or nullopt at EOF. Report and skip failed declarations.
+  std::optional<Declaration> next_declaration();
   // Collect the remaining declarations.
   TranslationUnit parse_translation_unit();
 
@@ -39,8 +39,8 @@ private:
   CompileContext &_ctx;
   ParserTokens _tokens;
   ScopedSymbolTable _symbols;
-  std::vector<ObjectDeclaration> _pending_objects;
-  std::size_t _next_object_index = 0;
+  std::vector<Declaration> _pending_declarations;
+  std::size_t _next_pending_index = 0;
 };
 
 } // namespace pepp::tc::c

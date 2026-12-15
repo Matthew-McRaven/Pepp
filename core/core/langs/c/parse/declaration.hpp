@@ -48,9 +48,9 @@
 
 namespace pepp::tc::c {
 
-// Add one declaration's names to the innermost scope and append its objects. On failure, the caller must discard the
-// objects, but names declared before the error stay in scope.
+// Add one declaration's names to the innermost scope and append its objects and functions. On failure, the caller must
+// discard the appended elements, but names declared before the error stay in scope.
 std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 std::vector<ObjectDeclaration> &objects);
+                                                 std::vector<Declaration> &declarations);
 
 } // namespace pepp::tc::c

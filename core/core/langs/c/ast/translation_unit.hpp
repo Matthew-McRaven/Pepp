@@ -25,7 +25,8 @@ namespace pepp::tc::c {
 
 enum class StorageClass : u8 { None, Extern, Static };
 
-struct ObjectDeclaration {
+// A declared object or function.
+struct Declaration {
   IdentID name;
   QualifiedType type;
   StorageClass storage;
@@ -35,7 +36,7 @@ struct ObjectDeclaration {
 
 struct TranslationUnit {
   // In source order. Full context reset invalidates the span.
-  std::span<const ObjectDeclaration> declarations;
+  std::span<const Declaration> declarations;
 };
 
 } // namespace pepp::tc::c

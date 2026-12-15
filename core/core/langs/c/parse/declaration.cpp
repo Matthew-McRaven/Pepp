@@ -47,11 +47,18 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Do not pass Typedef, which declares no object.
-StorageClass object_storage(StorageSpecifier storage) {
+// Do not pass Typedef, which has no StorageClass.
+StorageClass storage_class_of(StorageSpecifier storage) {
   if (storage == StorageSpecifier::Extern) return StorageClass::Extern;
   else if (storage == StorageSpecifier::Static) return StorageClass::Static;
   else return StorageClass::None;
+}
+
+// Returns the identifier's kind. Typedef storage takes precedence over a function type.
+OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type) {
+  if (storage == StorageSpecifier::Typedef) return TypedefName{type};
+  else if (is_function(type.type)) return FunctionName{type};
+  else return ObjectName{type};
 }
 
 // Declare the name unless it conflicts in the innermost scope.
@@ -65,11 +72,11 @@ std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token 
   return {};
 }
 
-// Read one declarator and declare its identifier. Appends an object unless the declaration is a typedef.
+// Read one declarator and declare its identifier. Appends the object or function unless it is a typedef name.
 std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols,
                                                      const DeclarationProperties &properties,
-                                                     std::vector<ObjectDeclaration> &objects) {
+                                                     std::vector<Declaration> &declarations) {
   const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
   const auto declarator = read_declarator(tokens, ctx);
   if (!declarator) return std::unexpected(declarator.error());
@@ -78,21 +85,21 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
-  const auto entity = is_typedef ? OrdinaryIdentifier{TypedefName{*type}} : OrdinaryIdentifier{ObjectName{*type}};
+  const auto entity = identifier_of(properties.storage, *type);
   if (const auto declared = declare(symbols, name, entity, ctx.options().std); !declared) return declared;
   if (!is_typedef)
-    objects.push_back({name.ident_id(), *type, object_storage(properties.storage), properties.type_site, name});
+    declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name});
   return {};
 }
 
 // Read comma-separated declarators, then require a semicolon.
 std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  const DeclarationProperties &properties,
-                                                 std::vector<ObjectDeclaration> &objects) {
-  auto result = read_init_declarator(tokens, ctx, symbols, properties, objects);
+                                                 std::vector<Declaration> &declarations) {
+  auto result = read_init_declarator(tokens, ctx, symbols, properties, declarations);
   while (result && next_is(tokens, Punct::Comma)) {
     tokens.advance();
-    result = read_init_declarator(tokens, ctx, symbols, properties, objects);
+    result = read_init_declarator(tokens, ctx, symbols, properties, declarations);
   }
   if (!result) return result;
   else return read_punct(tokens, Punct::Semi, ParseErrorCode::ExpectedSemicolon);
@@ -101,10 +108,10 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
 } // namespace
 
 std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 std::vector<ObjectDeclaration> &objects) {
+                                                 std::vector<Declaration> &declarations) {
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
-  else return read_declarators(tokens, ctx, symbols, *properties, objects);
+  else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }
 
 } // namespace pepp::tc::c

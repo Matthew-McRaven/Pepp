@@ -32,9 +32,11 @@ namespace pepp::tc::c {
 struct ArrayType;
 struct BitIntType;
 struct BuiltinType;
+struct FunctionType;
 struct PointerType;
 
-using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *>;
+using TypeRef =
+    std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *, const FunctionType *>;
 
 struct TypeQualifiers {
   bool is_const = false;
@@ -66,10 +68,20 @@ struct ArrayType {
   bool operator==(const ArrayType &) const = default;
 };
 
-enum class TypeQualifierError : u8 { RestrictRequiresPointer };
-enum class ArrayTypeError : u8 { IncompleteElement };
+struct FunctionType {
+  // Unqualified (C23 6.7.6.3p4).
+  TypeRef result;
+  bool has_prototype;
+
+  bool operator==(const FunctionType &) const = default;
+};
+
+enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction };
+enum class ArrayTypeError : u8 { IncompleteElement, FunctionElement };
+enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
 
 bool is_void(TypeRef type) noexcept;
+bool is_function(TypeRef type) noexcept;
 
 class TypeInfo {
 public:
@@ -81,6 +93,8 @@ public:
   const PointerType *pointer_to(QualifiedType pointee);
   // Intern an array type. Pass nullopt if its size is unknown. The descriptor lives until arena reset.
   std::expected<const ArrayType *, ArrayTypeError> array_of(QualifiedType element, std::optional<u64> count);
+  // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
+  std::expected<const FunctionType *, FunctionTypeError> function_of(QualifiedType result, bool has_prototype);
   // For an array, qualify the element (C23 6.7.3p10).
   std::expected<QualifiedType, TypeQualifierError> qualify(QualifiedType type, TypeQualifiers added);
 
@@ -91,13 +105,15 @@ private:
   struct ArrayHash {
     std::size_t operator()(const ArrayType &array) const noexcept;
   };
-
-  const ArrayType *intern(const ArrayType &array);
+  struct FunctionHash {
+    std::size_t operator()(const FunctionType &function) const noexcept;
+  };
 
   TypeSpec _pointer_spec;
   bts::ObjectArena &_arena;
   std::unordered_map<QualifiedType, const PointerType *, QualifiedTypeHash> _pointers;
   std::unordered_map<ArrayType, const ArrayType *, ArrayHash> _arrays;
+  std::unordered_map<FunctionType, const FunctionType *, FunctionHash> _functions;
 };
 
 } // namespace pepp::tc::c

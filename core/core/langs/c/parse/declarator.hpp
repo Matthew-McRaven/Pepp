@@ -64,7 +64,14 @@ struct ArrayOperation {
   SourceSite site;
 };
 
-using DeclaratorOperation = std::variant<PointerOperation, ArrayOperation>;
+// One parenthesized parameter list.
+struct FunctionOperation {
+  bool has_void = false;
+  // The '('.
+  SourceSite site;
+};
+
+using DeclaratorOperation = std::variant<PointerOperation, ArrayOperation, FunctionOperation>;
 
 struct Declarator {
   Token name;
@@ -72,7 +79,8 @@ struct Declarator {
   std::vector<DeclaratorOperation> operations;
 };
 
-// <declarator> ::= ('*' <qualifier>*)* (<name> | '(' <declarator> ')') ('[' [<number>] ']')*
+// <declarator> ::= ('*' <qualifier>*)* (<name> | '(' <declarator> ')') <suffix>*
+// <suffix> ::= '[' [<number>] ']' | '(' ['void'] ')'
 // Consume a token before calling, since errors for missing syntax point just past it.
 std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, const CompileContext &ctx);
 

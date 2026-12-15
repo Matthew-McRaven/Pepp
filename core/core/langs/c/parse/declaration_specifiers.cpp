@@ -152,15 +152,17 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
 
 struct Qualifiers {
   TypeQualifiers qualifiers;
-  // Report an invalid qualification at the first `restrict`.
+  // The first qualifier.
+  std::optional<SourceSite> first_site;
+  // The first `restrict`.
   std::optional<SourceSite> restrict_site;
 };
 
-// Returns the specifiers' qualifiers and the site of the first `restrict`.
+// Returns the specifiers' qualifiers and error sites.
 Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
   Qualifiers result;
   for (const auto &[keyword, site] : specifiers) {
-    add_qualifier(result.qualifiers, keyword);
+    if (add_qualifier(result.qualifiers, keyword) && !result.first_site) result.first_site = site;
     if (keyword == Keyword::Restrict && !result.restrict_site) result.restrict_site = site;
   }
   return result;
@@ -172,11 +174,13 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   if (!storage) return std::unexpected(storage.error());
   const auto base = select_base_type(specifiers, ctx);
   if (!base) return std::unexpected(base.error());
-  const auto [qualifiers, restrict_site] = collect_qualifiers(specifiers.keywords);
-  // A typedef's restrict already qualifies a pointer, so only a `restrict` written here can fail.
-  const auto type = ctx.types().qualify(base->type, qualifiers);
-  if (!type) return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
-  return DeclarationProperties{*type, *storage, base->site};
+  const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
+  // A typedef's type is already valid, so only this declaration's qualifiers can fail.
+  if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
+    return DeclarationProperties{*type, *storage, base->site};
+  else if (type.error() == TypeQualifierError::QualifiedFunction)
+    return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
+  else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
 }
 
 } // namespace

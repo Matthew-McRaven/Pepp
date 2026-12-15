@@ -22,7 +22,7 @@
 
 namespace pepp::tc::c {
 
-// Returns the type derived from a base type by pointer and array operations (C23 6.7.6.1p1, 6.7.6.2p3).
+// Returns the type derived from a base type by declarator operations (C23 6.7.6.1p1, 6.7.6.2p3, 6.7.6.3p4).
 std::expected<QualifiedType, ParseError>
 derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx);
 

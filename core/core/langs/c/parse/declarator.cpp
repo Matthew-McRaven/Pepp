@@ -96,21 +96,43 @@ std::expected<Declarator, ParseError> read_direct_declarator(ParserTokens &token
   else return grouped;
 }
 
-// Consume array suffixes, appending their operations left to right. Reject parameter lists and non-numeric bounds.
-std::expected<void, ParseError> read_suffixes(ParserTokens &tokens, std::vector<DeclaratorOperation> &operations) {
-  while (next_is(tokens, Punct::LBrack)) {
-    ArrayOperation array{.site = tokens.advance()};
-    const auto &token = tokens.peek();
-    if (token.is_category(CCategory::PPNum) && !token.has_flag(CTokenFlag::Diagnosed)) array.bound = tokens.advance();
-    else if (!token.is_eof() && !next_is(tokens, Punct::RBrack))
-      return std::unexpected(
-          ParseError{.code = ParseErrorCode::UnsupportedDeclarator, .site = token, .prefer_token_diagnostic = true});
-    if (const auto closed = read_punct(tokens, Punct::RBrack, ParseErrorCode::ExpectedRightBracket); !closed)
-      return closed;
-    operations.push_back(array);
+// Consume and return one array suffix. Reject non-numeric bounds.
+std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserTokens &tokens) {
+  ArrayOperation array{.site = tokens.advance()};
+  const auto &token = tokens.peek();
+  if (token.is_category(CCategory::PPNum) && !token.has_flag(CTokenFlag::Diagnosed)) array.bound = tokens.advance();
+  else if (!token.is_eof() && !next_is(tokens, Punct::RBrack))
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::UnsupportedDeclarator, .site = token, .prefer_token_diagnostic = true});
+  if (const auto closed = read_punct(tokens, Punct::RBrack, ParseErrorCode::ExpectedRightBracket); !closed)
+    return std::unexpected(closed.error());
+  else return array;
+}
+
+// Consume and return one parameter list. Accept only () and (void).
+std::expected<DeclaratorOperation, ParseError> read_function_suffix(ParserTokens &tokens, const CompileContext &ctx) {
+  FunctionOperation function{.site = tokens.advance()};
+  if (specifier_keyword_at(tokens.peek(), ctx) == Keyword::Void) {
+    tokens.advance();
+    function.has_void = true;
   }
-  if (next_is(tokens, Punct::LParen))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedDeclarator, tokens.peek()});
+  const auto &token = tokens.peek();
+  if (!token.is_eof() && !next_is(tokens, Punct::RParen))
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::UnsupportedDeclarator, .site = token, .prefer_token_diagnostic = true});
+  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
+    return std::unexpected(closed.error());
+  else return function;
+}
+
+// Consume array and function suffixes, appending their operations left to right.
+std::expected<void, ParseError> read_suffixes(ParserTokens &tokens, const CompileContext &ctx,
+                                              std::vector<DeclaratorOperation> &operations) {
+  while (next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen)) {
+    const auto suffix = next_is(tokens, Punct::LBrack) ? read_array_suffix(tokens) : read_function_suffix(tokens, ctx);
+    if (!suffix) return std::unexpected(suffix.error());
+    operations.push_back(*suffix);
+  }
   return {};
 }
 
@@ -121,7 +143,7 @@ std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, cons
   if (!pointers) return std::unexpected(pointers.error());
   auto declarator = read_direct_declarator(tokens, ctx);
   if (!declarator) return declarator;
-  else if (const auto suffixes = read_suffixes(tokens, declarator->operations); !suffixes)
+  else if (const auto suffixes = read_suffixes(tokens, ctx, declarator->operations); !suffixes)
     return std::unexpected(suffixes.error());
   // The last '*' is nearest to the name.
   declarator->operations.insert(declarator->operations.end(), pointers->rbegin(), pointers->rend());

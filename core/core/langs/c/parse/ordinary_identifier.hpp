@@ -32,8 +32,12 @@ struct TypedefName {
   QualifiedType type;
 };
 
+struct FunctionName {
+  QualifiedType type;
+};
+
 // Associate between an ordinary identifier (C11 6.2.3) and its type in a single scope.
-using OrdinaryIdentifier = std::variant<ObjectName, TypedefName>;
+using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName>;
 
 // Returns the error, if any, for redeclaring a name in one scope.
 std::expected<void, ParseErrorCode> check_redeclaration(const OrdinaryIdentifier &previous,

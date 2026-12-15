@@ -32,12 +32,31 @@ std::expected<std::optional<u64>, ParseError> read_bound(const std::optional<Tok
   else return literal->value;
 }
 
-// Returns an array of the element type. Rejects an invalid bound or an incomplete element (C23 6.7.6.2p1).
+// Returns a qualified pointer to the type. For a function type, rejects restrict (C23 6.7.3p2).
+std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, const PointerOperation &pointer,
+                                                        CompileContext &ctx) {
+  if (const auto type = ctx.types().qualify({ctx.types().pointer_to(pointee), {}}, pointer.qualifiers); !type)
+    return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, pointer.site});
+  else return *type;
+}
+
+// Returns an array of the element type. Rejects an invalid bound or element (C23 6.7.6.2p1).
 std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
                                                       CompileContext &ctx) {
   if (const auto count = read_bound(array.bound, ctx); !count) return std::unexpected(count.error());
-  else if (const auto type = ctx.types().array_of(element, *count); !type)
-    return std::unexpected(ParseError{ParseErrorCode::IncompleteElement, array.site});
+  else if (const auto type = ctx.types().array_of(element, *count); type) return QualifiedType{*type, {}};
+  else if (type.error() == ArrayTypeError::FunctionElement)
+    return std::unexpected(ParseError{ParseErrorCode::FunctionElement, array.site});
+  else return std::unexpected(ParseError{ParseErrorCode::IncompleteElement, array.site});
+}
+
+// Returns a function type. Rejects an array or function as its result (C23 6.7.6.3p1).
+std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, const FunctionOperation &function,
+                                                         CompileContext &ctx) {
+  // Before C23, () declares no prototype. C23 6.7.6.3p13 reads it as (void).
+  const bool has_prototype = function.has_void || ctx.options().std >= CStd::C23;
+  if (const auto type = ctx.types().function_of(result, has_prototype); !type)
+    return std::unexpected(ParseError{ParseErrorCode::InvalidReturnType, function.site});
   else return QualifiedType{*type, {}};
 }
 
@@ -47,9 +66,9 @@ std::expected<QualifiedType, ParseError>
 derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {
   std::expected<QualifiedType, ParseError> type = base;
   for (auto operation = operations.rbegin(); type && operation != operations.rend(); ++operation) {
-    if (const auto *pointer = std::get_if<PointerOperation>(&*operation))
-      type = QualifiedType{ctx.types().pointer_to(*type), pointer->qualifiers};
-    else type = derive_array(*type, std::get<ArrayOperation>(*operation), ctx);
+    if (const auto *pointer = std::get_if<PointerOperation>(&*operation)) type = derive_pointer(*type, *pointer, ctx);
+    else if (const auto *array = std::get_if<ArrayOperation>(&*operation)) type = derive_array(*type, *array, ctx);
+    else type = derive_function(*type, std::get<FunctionOperation>(*operation), ctx);
   }
   return type;
 }

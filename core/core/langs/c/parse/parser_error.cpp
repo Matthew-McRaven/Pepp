@@ -31,7 +31,7 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
   case ParseErrorCode::ConflictingTypes: return "conflicting type specifiers";
   case ParseErrorCode::ConflictingStorage: return "multiple storage class specifiers";
   case ParseErrorCode::LongLongRequiresC99: return "'long long' requires C99";
-  case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer type";
+  case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer to an object type";
   case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
   case ParseErrorCode::RedeclaredKind: return fmt::format("'{}' redeclared as a different kind of symbol", name);
   case ParseErrorCode::ConflictingTypedef: return fmt::format("conflicting types for typedef '{}'", name);
@@ -44,6 +44,9 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
   case ParseErrorCode::UnsupportedDeclarator: return "unsupported declarator";
   case ParseErrorCode::IncompleteElement: return "array element cannot have an incomplete type";
   case ParseErrorCode::InvalidArrayBound: return "array bound must be a positive integer constant";
+  case ParseErrorCode::FunctionElement: return "array element cannot be a function";
+  case ParseErrorCode::InvalidReturnType: return "function cannot return an array or a function";
+  case ParseErrorCode::QualifiedFunction: return "function type cannot be qualified";
   }
   PEPP_UNREACHABLE();
 }

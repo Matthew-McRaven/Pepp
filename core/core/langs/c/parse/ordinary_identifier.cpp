@@ -22,7 +22,7 @@ namespace pepp::tc::c {
 std::expected<void, ParseErrorCode> check_redeclaration(const OrdinaryIdentifier &previous,
                                                         const OrdinaryIdentifier &next, CStd standard) {
   if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
-  else if (std::holds_alternative<ObjectName>(next)) return {}; // TODO: reject incompatible object types in item 10.
+  else if (!std::holds_alternative<TypedefName>(next)) return {}; // TODO: reject incompatible types in item 10.
   else if (std::get<TypedefName>(previous).type != std::get<TypedefName>(next).type)
     return std::unexpected(ParseErrorCode::ConflictingTypedef);
   else if (standard < CStd::C11) return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
