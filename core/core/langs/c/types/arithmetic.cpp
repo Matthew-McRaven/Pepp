@@ -174,7 +174,7 @@ std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef o
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                        const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
-  if (std::holds_alternative<const PointerType *>(lhs) || std::holds_alternative<const PointerType *>(rhs))
+  if (is_pointer(lhs) || is_pointer(rhs))
     return pointer_operand_types(op, lhs, rhs, types, builtins);
   const auto common = usual_arithmetic_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
@@ -213,14 +213,17 @@ std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, T
                                                             TypeInfo &types, const BuiltinTypes &builtins) {
   const auto operand_types = binary_operand_types(op, lhs, rhs, types, builtins);
   if (!operand_types) return std::nullopt;
-  else if (std::holds_alternative<const PointerType *>(lhs))
+  else if (is_pointer(lhs))
     return operand_types->result == lhs ? operand_types : std::nullopt;
   else if (is_arithmetic(lhs) && is_arithmetic(rhs)) return operand_types;
   else return std::nullopt;
 }
 
 bool can_cast(TypeRef target, TypeRef operand) noexcept {
-  return is_void(target) || (is_arithmetic(target) && is_arithmetic(operand));
+  if (is_void(target) || (is_arithmetic(target) && is_arithmetic(operand))) return true;
+  else if (is_pointer(target)) return is_pointer(operand) || integer_traits(operand).has_value();
+  else if (is_pointer(operand)) return integer_traits(target).has_value();
+  else return false;
 }
 
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,

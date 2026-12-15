@@ -74,7 +74,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidSizeOperand:
     return fmt::format("invalid application of '{}' to a function or incomplete type", quoted_text);
   case ParseErrorCode::ArrayTooLarge: return "array is too large for the target";
-  case ParseErrorCode::InvalidCast: return "a cast must convert an arithmetic value to an arithmetic type or to 'void'";
+  case ParseErrorCode::InvalidCast:
+    return "a cast converts a scalar to a scalar type or 'void', and never a pointer to or from a floating type";
   case ParseErrorCode::NotConstant: return "expression is not an integer constant expression";
   case ParseErrorCode::ConstantOverflow: return "integer overflow in a constant expression";
   case ParseErrorCode::ConstantDivisionByZero: return "division by zero in a constant expression";

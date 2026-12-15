@@ -46,6 +46,8 @@ bool FunctionType::operator==(const FunctionType &other) const noexcept {
 
 bool is_function(TypeRef type) noexcept { return std::holds_alternative<const FunctionType *>(type); }
 
+bool is_pointer(TypeRef type) noexcept { return std::holds_alternative<const PointerType *>(type); }
+
 bool is_void(TypeRef type) noexcept {
   const auto *builtin = std::get_if<const BuiltinType *>(&type);
   return builtin && (*builtin)->kind == BuiltinKind::Void;

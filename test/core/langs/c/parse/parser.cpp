@@ -445,9 +445,10 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "unsigned ad = sizeof(mat + 1), ag = sizeof(*(x + 1));\n"
                                         "unsigned ai = sizeof(pa -= sh), ak = sizeof(mat - mat);\n"
                                         "unsigned sa = sizeof(mat[1]), sb = sizeof(1[mat]), sc = sizeof(x[1][2]);\n"
-                                        "unsigned sd = sizeof(&mat[1]);\n");
+                                        "unsigned sd = sizeof(&mat[1]), ce = sizeof((long)mat);\n"
+                                        "unsigned cf = sizeof((char *)one); int *cg = (int *)1;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 39);
+    REQUIRE(unit.declarations.size() == 42);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -539,6 +540,14 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     CHECK(sum_of("sa").op == expr::BinaryOp::Add);
     CHECK(std::get<Conversion>(sum_of("sa").lhs->node).kind == ConversionKind::Decay);
     CHECK(std::get<Conversion>(sum_of("sb").rhs->node).kind == ConversionKind::Decay);
+    // An array operand decays before the cast. An integer constant cast to a pointer type is an address constant (C23
+    // 6.6p11).
+    CHECK(sizeof_operand("ce").type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(std::get<Conversion>(std::get<Conversion>(sizeof_operand("ce").node).operand->node).kind ==
+          ConversionKind::Decay);
+    CHECK(sizeof_operand("cf").type ==
+          QualifiedType{ctx.types().pointer_to({builtins.get(BuiltinKind::Char), {}}), {}});
+    CHECK(decl("cg").initializer);
     CHECK(sizeof_operand("sc").type == int_type);
     CHECK(std::get<AddressOfExpression>(sizeof_operand("sd").node).operand->type == int_type);
     CHECK(sizeof_operand("ak").type == QualifiedType{builtins.ptrdiff_type(), {}});

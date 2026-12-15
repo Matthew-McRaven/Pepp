@@ -86,6 +86,13 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK(can_cast(float_type, int_type));
     CHECK(can_cast(builtins.get(BuiltinKind::Void), pointer));
     CHECK_FALSE(can_cast(int_type, builtins.get(BuiltinKind::Void)));
+    const auto void_pointer = TypeRef{ctx.types().pointer_to({builtins.get(BuiltinKind::Void), {}})};
+    CHECK(can_cast(void_pointer, pointer));
+    CHECK(can_cast(int_type, pointer));
+    CHECK(can_cast(pointer, builtins.get(BuiltinKind::Bool)));
+    // A cast never converts a pointer to or from a floating type.
+    CHECK_FALSE(can_cast(float_type, pointer));
+    CHECK_FALSE(can_cast(pointer, float_type));
 
     // A shift promotes each operand. A comparison converts both to a common type and yields int. A logical operator
     // converts neither. % rejects floating operands.
@@ -108,7 +115,6 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(binary_operand_types(Add, TypeRef{}, int_type, ctx.types(), builtins));
     // '+' and '-' take a pointer to a complete object type and an integer. The integer promotes, the result is the
     // pointer, and only '+' accepts the integer on the left.
-    const auto void_pointer = TypeRef{ctx.types().pointer_to({builtins.get(BuiltinKind::Void), {}})};
     check_operands(Add, pointer, builtins.get(IntKind::Short), pointer, int_type, pointer);
     check_operands(Add, long_type, pointer, long_type, pointer, pointer);
     check_operands(Subtract, pointer, long_type, pointer, long_type, pointer);
