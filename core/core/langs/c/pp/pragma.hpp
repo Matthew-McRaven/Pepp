@@ -55,7 +55,7 @@ struct PragmaOperand {
 
 // Read a parenthesized string through the first mismatch. Leave EOF pending on its source.
 PragmaOperand read_pragma_operand(SourceStack &sources);
-// Form a #pragma line from the string literal's spelling, unescaping only quotes and backslashes.
+// Form a #pragma line from the string literal's token text, unescaping only quotes and backslashes.
 std::string destringize(const Token &str);
 
 } // namespace pepp::tc::c

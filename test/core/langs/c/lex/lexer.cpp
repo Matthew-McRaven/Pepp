@@ -140,13 +140,13 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(ctx.idents().text(toks[0].ident_id()) == "foo\xCE\xB1");
   }
 
-  SECTION("keeps the string prefix and decoded bytes on the token") {
+  SECTION("keeps the string spelling and decoded bytes on the token") {
     CompileContext ctx(pep10());
     Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "u\"A\" next\n");
+    const auto toks = tokenize(ctx, lexer, "u\"\\x41\" next\n");
     REQUIRE(toks.size() == 3);
     REQUIRE(toks[0].category == TokenCategory::String);
-    CHECK(toks[0].text == "u\"A\"");
+    CHECK(toks[0].text == "u\"\\x41\"");
     CHECK(toks[0].encoding() == LiteralEncoding::Utf16);
     CHECK(toks[0].decoded_str == std::string_view("\x00\x41", 2));
     CHECK(toks[1].text == "next");

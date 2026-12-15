@@ -148,6 +148,10 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(pp_tokens("#define STR(x) #x\nSTR((1,\n2))\n") == std::vector<std::string>{"\"(1, 2)\""});
   }
 
+  SECTION("stringizing preserves a digraph's spelling") {
+    CHECK(pp_tokens("#define STR(x) #x\nSTR(<:) STR([)\n") == std::vector<std::string>{"\"<:\"", "\"[\""});
+  }
+
   SECTION("GNU comma elision supports named variadic arguments") {
     CHECK(pp_tokens("#define GLOG(fmt, args...) g(fmt, ## args)\nGLOG(\"c\") GLOG(\"d\", 3)\n") ==
           std::vector<std::string>{"g", "(", "\"c\"", ")", "g", "(", "\"d\"", ",", "3", ")"});

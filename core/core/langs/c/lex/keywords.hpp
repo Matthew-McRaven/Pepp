@@ -26,8 +26,8 @@ namespace pepp::tc::c {
 
 struct CompileOptions;
 
-// Return a keyword only when the active dialect reserves the spelling.
-std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept;
+// Return the keyword if the active dialect reserves the identifier name.
+std::optional<Keyword> classify_keyword(std::string_view name, const CompileOptions &options) noexcept;
 
 class KeywordTable {
 public:

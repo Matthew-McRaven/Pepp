@@ -74,7 +74,8 @@ public:
   void finish(support::SourceFileID main_file);
   // Read the file directive and skip inactive groups before returning.
   std::optional<std::span<Token>> run_directive(const Token &hash);
-  // Execute the supplied tokens after the hash. Macro definitions borrow spellings from the long arena.
+  // Execute the supplied tokens after the hash.
+  // The processor copies a macro's replacement tokens. Token text and decoded string bytes must outlive the definition.
   // Any retained pragma lives in the short arena.
   std::optional<std::span<Token>> run_directive_line(const Token &hash, std::span<Token> line);
 

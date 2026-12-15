@@ -47,15 +47,15 @@
 namespace pepp::tc::c {
 namespace {
 
-// A reserved spelling and its dialect requirements.
+// An identifier name reserved as a keyword in one or more dialects.
 struct KeywordEntry {
   static constexpr CStd no_standard = static_cast<CStd>(std::numeric_limits<u8>::max());
 
-  std::string_view text;
+  std::string_view name;
   Keyword kind;
-  // The earliest standard reserving the spelling. GNU-only spellings use no_standard.
+  // The earliest standard reserving the name. GNU-only names use no_standard.
   CStd min_std = CStd::C89;
-  // Reserves the keyword in every standard when options.gnu_keywords is set.
+  // Reserve the name whenever GNU keywords are enabled.
   bool gnu_reserved = false;
 };
 
@@ -142,7 +142,7 @@ constexpr KeywordEntry keywords[] = {
     {"volatile", Keyword::Volatile},
     {"while", Keyword::While},
 };
-static_assert(std::ranges::is_sorted(keywords, {}, &KeywordEntry::text));
+static_assert(std::ranges::is_sorted(keywords, {}, &KeywordEntry::name));
 
 std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
   if (options.std >= entry.min_std || (entry.gnu_reserved && options.gnu_keywords))
@@ -152,9 +152,9 @@ std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const Compile
 
 } // namespace
 
-std::optional<Keyword> classify_keyword(std::string_view text, const CompileOptions &options) noexcept {
-  const auto it = std::ranges::lower_bound(keywords, text, {}, &KeywordEntry::text);
-  if (it == std::end(keywords) || it->text != text) return std::nullopt;
+std::optional<Keyword> classify_keyword(std::string_view name, const CompileOptions &options) noexcept {
+  const auto it = std::ranges::lower_bound(keywords, name, {}, &KeywordEntry::name);
+  if (it == std::end(keywords) || it->name != name) return std::nullopt;
   return reserved_keyword(*it, options);
 }
 
@@ -163,7 +163,7 @@ std::optional<Keyword> KeywordTable::classify(IdentID id, const CompileOptions &
 }
 
 void KeywordTable::seed_identifiers() {
-  for (const auto &entry : keywords) _idents.intern(entry.text);
+  for (const auto &entry : keywords) _idents.intern(entry.name);
 }
 
 } // namespace pepp::tc::c
