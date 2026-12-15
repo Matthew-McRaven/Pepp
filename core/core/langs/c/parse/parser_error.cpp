@@ -39,6 +39,9 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
     return fmt::format("redefinition of typedef '{}' requires C11", name);
   case ParseErrorCode::ExpectedName: return "expected identifier in declaration";
   case ParseErrorCode::ExpectedSemicolon: return "expected ';' after declaration";
+  case ParseErrorCode::ExpectedRightParen: return "expected ')' in declarator";
+  case ParseErrorCode::ExpectedRightBracket: return "expected ']' in declarator";
+  case ParseErrorCode::UnsupportedDeclarator: return "unsupported declarator";
   }
   PEPP_UNREACHABLE();
 }

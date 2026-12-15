@@ -39,7 +39,7 @@ std::optional<ObjectDeclaration> Parser::next_declaration() {
     if (!result) {
       _pending_objects.clear();
       report_parse_error(_ctx, result.error(), _tokens.peek());
-      recover_declaration(_tokens, _ctx, _symbols);
+      recover_declaration(_tokens, _ctx, _symbols, result.error().code);
     } else if (!_pending_objects.empty()) return _pending_objects[_next_object_index++];
   }
   return std::nullopt;

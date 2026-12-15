@@ -55,11 +55,12 @@ struct DeclarationProperties {
   QualifiedType type;
   StorageSpecifier storage;
   SourceSite type_site;
-  SourceSite last_specifier_site;
 };
 
 // Returns true for const, volatile, restrict, and _Atomic.
 bool is_type_qualifier(Keyword keyword);
+// Set the keyword's qualifier, and return true. Returns false for non-qualifiers and for _Atomic, which is unsupported.
+bool add_qualifier(TypeQualifiers &qualifiers, Keyword keyword);
 // Returns the keyword of an undiagnosed declaration specifier, otherwise nullopt.
 std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileContext &ctx);
 // Returns the type of an undiagnosed typedef name, otherwise nullopt.

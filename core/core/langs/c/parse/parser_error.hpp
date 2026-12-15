@@ -38,6 +38,9 @@ enum class ParseErrorCode {
   TypedefRedefinitionRequiresC11,
   ExpectedName,
   ExpectedSemicolon,
+  ExpectedRightParen,
+  ExpectedRightBracket,
+  UnsupportedDeclarator,
 };
 
 // Only redeclaration messages quote an identifier.

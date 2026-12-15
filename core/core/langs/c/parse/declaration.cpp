@@ -39,42 +39,14 @@
  */
 
 #include <variant>
-#include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
+#include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
-
-// Read a non-keyword identifier. At EOF, place the error after the preceding token.
-std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx, SourceSite preceding_site) {
-  const auto &token = tokens.peek();
-  if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed) || keyword_at(token, ctx)) {
-    const auto site = token.is_eof() ? site_after_token(preceding_site) : SourceSite{token};
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::ExpectedName, .site = site, .prefer_token_diagnostic = true});
-  }
-  tokens.advance();
-  return token;
-}
-
-// Returns true if the next token is the given punctuator and has no preprocessing diagnostic.
-bool next_is(ParserTokens &tokens, Punct punct) {
-  const auto &token = tokens.peek();
-  return token.is_punct(punct) && !token.has_flag(CTokenFlag::Diagnosed);
-}
-
-// If the semicolon is missing, leave the next token for recovery.
-std::expected<void, ParseError> read_semicolon(ParserTokens &tokens, SourceSite name_site) {
-  if (!next_is(tokens, Punct::Semi))
-    return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedSemicolon,
-                                      .site = site_after_token(name_site),
-                                      .prefer_token_diagnostic = true});
-  tokens.advance();
-  return {};
-}
 
 bool is_void(const QualifiedType &type) {
   const auto *builtin = std::get_if<const BuiltinType *>(&type.type);
@@ -99,40 +71,45 @@ std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token 
   return {};
 }
 
-// Read and declare one declarator, and return its identifier's site. Appends an object unless the declaration is a
-// typedef.
-std::expected<SourceSite, ParseError> read_declarator(ParserTokens &tokens, const CompileContext &ctx,
-                                                      ScopedSymbolTable &symbols,
-                                                      const DeclarationProperties &properties,
-                                                      SourceSite preceding_site,
-                                                      std::vector<ObjectDeclaration> &objects) {
+SourceSite site_of(const DeclaratorOperation &operation) {
+  return std::visit([](const auto &alternative) { return alternative.site; }, operation);
+}
+
+// Read one declarator and declare its identifier. Appends an object unless the declaration is a typedef.
+std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, const CompileContext &ctx,
+                                                     ScopedSymbolTable &symbols,
+                                                     const DeclarationProperties &properties,
+                                                     std::vector<ObjectDeclaration> &objects) {
   const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
-  const auto name = read_name(tokens, ctx, preceding_site);
-  if (!name) return std::unexpected(name.error());
+  const auto declarator = read_declarator(tokens, ctx);
+  if (!declarator) return std::unexpected(declarator.error());
+  const auto &[name, operations] = *declarator;
+  // TODO: apply the operations to the base type.
+  if (!operations.empty())
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedDeclarator, site_of(operations.front())});
   else if (!is_typedef && is_void(properties.type))
-    return std::unexpected(ParseError{ParseErrorCode::VoidObject, *name});
+    return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
   const auto entity =
       is_typedef ? OrdinaryIdentifier{TypedefName{properties.type}} : OrdinaryIdentifier{ObjectName{properties.type}};
-  if (const auto declared = declare(symbols, *name, entity, ctx.options().std); !declared)
-    return std::unexpected(declared.error());
+  if (const auto declared = declare(symbols, name, entity, ctx.options().std); !declared) return declared;
   if (!is_typedef)
     objects.push_back(
-        {name->ident_id(), properties.type, object_storage(properties.storage), properties.type_site, *name});
-  return SourceSite{*name};
+        {name.ident_id(), properties.type, object_storage(properties.storage), properties.type_site, name});
+  return {};
 }
 
 // Read comma-separated declarators, then require a semicolon.
 std::expected<void, ParseError> read_declarators(ParserTokens &tokens, const CompileContext &ctx,
                                                  ScopedSymbolTable &symbols, const DeclarationProperties &properties,
                                                  std::vector<ObjectDeclaration> &objects) {
-  auto name_site = read_declarator(tokens, ctx, symbols, properties, properties.last_specifier_site, objects);
-  while (name_site && next_is(tokens, Punct::Comma)) {
-    const SourceSite comma_site = tokens.advance();
-    name_site = read_declarator(tokens, ctx, symbols, properties, comma_site, objects);
+  auto result = read_init_declarator(tokens, ctx, symbols, properties, objects);
+  while (result && next_is(tokens, Punct::Comma)) {
+    tokens.advance();
+    result = read_init_declarator(tokens, ctx, symbols, properties, objects);
   }
-  if (!name_site) return std::unexpected(name_site.error());
-  else return read_semicolon(tokens, *name_site);
+  if (!result) return result;
+  else return read_punct(tokens, Punct::Semi, ParseErrorCode::ExpectedSemicolon);
 }
 
 } // namespace

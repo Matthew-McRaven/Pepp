@@ -66,8 +66,14 @@ struct RecoveryScan {
 
 } // namespace
 
-void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
+                         ParseErrorCode code) {
   RecoveryScan scan;
+  // Restore the open brackets and trailing '*' from the consumed tokens, none of which ends the declaration.
+  // Skip this after a missing closer (whose bracket never closes) and before a ';' (which ends the declaration).
+  if (code != ParseErrorCode::ExpectedRightParen && code != ParseErrorCode::ExpectedRightBracket &&
+      !next_is(tokens, Punct::Semi))
+    for (const Token *token : tokens.matched()) scan.ends_after(*token, ctx);
   bool ended = false;
   // Peeking pulls the next token from the preprocessor, so test ended first.
   while (!ended && !tokens.peek().is_eof() && !scan.starts_next(tokens.peek(), ctx, symbols))

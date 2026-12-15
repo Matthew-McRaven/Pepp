@@ -16,8 +16,11 @@
  */
 #pragma once
 
+#include <expected>
 #include <optional>
 #include "core/compile/lex/token_buffer.hpp"
+#include "core/langs/c/lex/token_enum.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 
 namespace pepp::tc::c {
@@ -28,6 +31,24 @@ using ParserTokens = lex::TokenBuffer<Token, Preprocessor>;
 inline std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx) {
   if (token.category != lex::TokenCategory::Ident) return std::nullopt;
   else return ctx.keywords().classify(token.ident_id(), ctx.options());
+}
+
+// Returns true if the next token is the given punctuator and has no preprocessing diagnostic.
+inline bool next_is(ParserTokens &tokens, Punct punct) {
+  const auto &token = tokens.peek();
+  return token.is_punct(punct) && !token.has_flag(CTokenFlag::Diagnosed);
+}
+
+// Returns an error for syntax missing just past the last consumed token, which must exist.
+inline ParseError missing_syntax(ParseErrorCode code, const ParserTokens &tokens) {
+  return {.code = code, .site = site_after_token(*tokens.matched().back()), .prefer_token_diagnostic = true};
+}
+
+// Consume the punctuator. If it is missing, return an error and leave the next token for recovery.
+inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct punct, ParseErrorCode code) {
+  if (!next_is(tokens, punct)) return std::unexpected(missing_syntax(code, tokens));
+  tokens.advance();
+  return {};
 }
 
 } // namespace pepp::tc::c

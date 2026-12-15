@@ -160,12 +160,8 @@ struct Qualifiers {
 Qualifiers collect_qualifiers(std::span<const Specifier> specifiers, TypeQualifiers inherited) {
   Qualifiers result{inherited, std::nullopt};
   for (const auto &[keyword, site] : specifiers) {
-    if (keyword == Keyword::Const) result.qualifiers.is_const = true;
-    else if (keyword == Keyword::Volatile) result.qualifiers.is_volatile = true;
-    else if (keyword == Keyword::Restrict) {
-      result.qualifiers.is_restrict = true;
-      if (!result.restrict_site) result.restrict_site = site;
-    }
+    add_qualifier(result.qualifiers, keyword);
+    if (keyword == Keyword::Restrict && !result.restrict_site) result.restrict_site = site;
   }
   return result;
 }
@@ -180,7 +176,7 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   // A typedef's restrict already qualifies a pointer, so only a `restrict` written here can fail.
   const auto type = qualify(base->type.type, qualifiers);
   if (!type) return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
-  return DeclarationProperties{*type, *storage, base->site, specifiers.last_site};
+  return DeclarationProperties{*type, *storage, base->site};
 }
 
 } // namespace
@@ -191,6 +187,15 @@ bool is_type_qualifier(Keyword keyword) {
   case Keyword::Volatile:
   case Keyword::Restrict:
   case Keyword::Atomic: return true;
+  default: return false;
+  }
+}
+
+bool add_qualifier(TypeQualifiers &qualifiers, Keyword keyword) {
+  switch (keyword) {
+  case Keyword::Const: qualifiers.is_const = true; return true;
+  case Keyword::Volatile: qualifiers.is_volatile = true; return true;
+  case Keyword::Restrict: qualifiers.is_restrict = true; return true;
   default: return false;
   }
 }

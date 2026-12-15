@@ -83,7 +83,7 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
-                                        "extern volatile long double d;\nchar e; signed char f;\n"
+                                        "extern volatile long double d;\nchar (e); signed char ((f));\n"
                                         "typedef const unsigned long Fixed;\n"
                                         "typedef const unsigned long Fixed; volatile Fixed g;\n");
     REQUIRE_FALSE(ctx.has_errors());
@@ -103,18 +103,19 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(unit.declarations[3].type.qualifiers.is_volatile);
     CHECK(unit.declarations[3].storage == StorageClass::Extern);
     CHECK(unit.declarations[4].type.type == TypeRef{builtins.get(BuiltinKind::Char)});
+    CHECK(ctx.idents().text(unit.declarations[5].name) == "f");
     CHECK(unit.declarations[5].type.type == TypeRef{builtins.get(IntKind::SChar)});
     CHECK(unit.declarations[6].type == QualifiedType{unsigned_long, {.is_const = true, .is_volatile = true}});
   }
 }
 
-TEST_CASE("C parser diagnoses conflicting declarations and resumes",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "short float bad; static extern int lost; int partial, ; inline int alias;\n"
                                       "int *const pointer; int missing\nconst unsigned good;\n"
                                       "typedef void V; typedef int T; typedef long T; T int y;\n"
-                                      "typedef int \\u00e9t; int \\u00e9t;\n");
+                                      "typedef int \\u00e9t; int \\u00e9t;\n"
+                                      "int f(void); int (*p int a[3][] int b[2 int *_Atomic const q;\n");
   REQUIRE(unit.declarations.size() == 1);
   const auto &good = unit.declarations.front();
   CHECK(ctx.idents().text(good.name) == "good");
@@ -123,9 +124,11 @@ TEST_CASE("C parser diagnoses conflicting declarations and resumes",
   using enum ParseErrorCode;
   // Redeclaration messages quote the identifier as written.
   const std::array messages{
-      to_string(ConflictingTypes),        to_string(ConflictingStorage), to_string(ExpectedName),
-      to_string(UnsupportedSpecifier),    to_string(ExpectedName),       to_string(ExpectedSemicolon),
-      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),   to_string(RedeclaredKind, "\\u00e9t")};
+      to_string(ConflictingTypes),        to_string(ConflictingStorage),    to_string(ExpectedName),
+      to_string(UnsupportedSpecifier),    to_string(UnsupportedDeclarator), to_string(ExpectedSemicolon),
+      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),      to_string(RedeclaredKind, "\\u00e9t"),
+      to_string(UnsupportedDeclarator),   to_string(ExpectedRightParen),    to_string(UnsupportedDeclarator),
+      to_string(ExpectedRightBracket),    to_string(UnsupportedSpecifier)};
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
   CHECK(diagnostic->first.span.lower() == support::Location(0, 6));
@@ -245,7 +248,7 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   std::optional<u32> invocation_row;
 
   SECTION("missing identifier before semicolon") {
-    input = "int ; int good;";
+    input = "int (*; int good;";
     expected_message = "expected identifier in declaration";
   }
   SECTION("keyword cannot name an object") {
@@ -254,7 +257,7 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   }
   SECTION("nested semicolon and int do not restart an external declaration") {
     input = "int (int hidden;); int good;";
-    expected_message = "expected identifier in declaration";
+    expected_message = to_string(ParseErrorCode::ExpectedName);
   }
   SECTION("missing semicolon before the next declaration") {
     input = "int lost int good;";
@@ -264,9 +267,9 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
     input = "typedef int T; int lost T good;";
     expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
   }
-  SECTION("typedef name after '*' does not restart a declaration") {
-    input = "typedef int T; int *T; int good;";
-    expected_message = to_string(ParseErrorCode::ExpectedName);
+  SECTION("qualifier and typedef name after '*' do not restart a declaration") {
+    input = "typedef int T; int lost *const T; int good;";
+    expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
   }
   SECTION("typedef name is in scope before its semicolon") {
     input = "typedef int T, ; T good;";
