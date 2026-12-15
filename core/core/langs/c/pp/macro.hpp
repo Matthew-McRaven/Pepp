@@ -78,9 +78,8 @@ struct Macro {
   std::span<const IdentID> params;
   std::span<const Token> body;
   Builtin builtin = Builtin::None;
-  // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
-  // unexpanded.
-  bool locked = false;
+  // The source stack disables the macro until it removes the replacement list.
+  bool disabled = false;
 
   bool is_variadic() const noexcept { return static_cast<bool>(va_args_id); }
 };

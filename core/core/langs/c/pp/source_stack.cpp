@@ -86,8 +86,8 @@ void SourceStack::push_file(support::SourceFileID file) {
 void SourceStack::push_ordinary(std::span<Token> list, Macro *macro) {
   _sources.emplace_back(ListSource{.mode = ListSource::Mode::Ordinary, .tokens = list, .macro = macro});
   if (macro) {
-    macro->locked = true;
-    ++_lock_count;
+    macro->disabled = true;
+    ++_disabled_macro_count;
   }
 }
 
@@ -110,8 +110,8 @@ void SourceStack::pop() {
   const auto &source = _sources.back();
   if (const auto *list = std::get_if<ListSource>(&source)) {
     if (list->macro) {
-      list->macro->locked = false;
-      --_lock_count;
+      list->macro->disabled = false;
+      --_disabled_macro_count;
     }
   } else if (_include_depth > 0) {
     _search_index = std::get<FileSource>(source).saved_search_index;
@@ -125,10 +125,10 @@ SourceStack::Pulled SourceStack::pull() {
     if (auto *file = std::get_if<FileSource>(&_sources.back())) return {file->read(), TokenOrigin::File};
     auto &list = std::get<ListSource>(_sources.back());
     if (Token *tok = list.read()) {
-      // Tag an identifier of a locked macro, so that it stays unexpanded.
-      if (_lock_count != 0 && tok->category == TokenCategory::Ident) {
+      // An occurrence of a disabled macro stays ineligible after the replacement list ends.
+      if (_disabled_macro_count != 0 && tok->category == TokenCategory::Ident) {
         const Macro *macro = _macros.find(*tok);
-        if (macro && macro->locked) tok->set_dont_expand();
+        if (macro && macro->disabled) tok->set_dont_expand();
       }
       return {tok, list.mode == ListSource::Mode::Verbatim ? TokenOrigin::Verbatim : TokenOrigin::List};
     }

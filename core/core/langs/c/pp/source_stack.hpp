@@ -129,7 +129,7 @@ private:
     std::size_t index = 0;
     // Cache EOF on the first read past the end of a bounded list.
     Token *eof = nullptr;
-    // The macro locked by an ordinary list until its expansion ends.
+    // Re-enable this definition when the list leaves the stack, even after redefinition.
     Macro *macro = nullptr;
 
     Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
@@ -147,8 +147,8 @@ private:
   // Index into include_dirs when the search path supplied the current file.
   std::optional<std::size_t> _search_index;
   std::vector<std::variant<FileSource, ListSource>> _sources;
-  // Skip macro lookups while no expansion holds a lock.
-  std::size_t _lock_count = 0;
+  // Skip lookups for disabled macros when the count is zero.
+  std::size_t _disabled_macro_count = 0;
 };
 
 } // namespace pepp::tc::c

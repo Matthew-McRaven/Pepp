@@ -91,7 +91,7 @@ bool Preprocessor::try_expand(Token *tok) {
   if (tok->category != TokenCategory::Ident || tok->dont_expand()) return false;
   Macro *macro = _macros.find(*tok);
   if (!macro) return false;
-  if (macro->locked) {
+  if (macro->disabled) {
     tok->set_dont_expand();
     return false;
   }

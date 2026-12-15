@@ -152,6 +152,15 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(pp_tokens("#define STR(x) #x\nSTR(<:) STR([)\n") == std::vector<std::string>{"\"<:\"", "\"[\""});
   }
 
+  SECTION("nested calls expand during argument prescan") {
+    CHECK(pp_tokens("#define F(x) x\nF(F(1))\n") == std::vector<std::string>{"1"});
+  }
+
+  SECTION("the last replacement token remains ineligible across lookahead") {
+    CHECK(pp_tokens("#define F(x) bar x\nF(F) (2) F(3)\n") ==
+          std::vector<std::string>{"bar", "F", "(", "2", ")", "bar", "3"});
+  }
+
   SECTION("GNU comma elision supports named variadic arguments") {
     CHECK(pp_tokens("#define GLOG(fmt, args...) g(fmt, ## args)\nGLOG(\"c\") GLOG(\"d\", 3)\n") ==
           std::vector<std::string>{"g", "(", "\"c\"", ")", "g", "(", "\"d\"", ",", "3", ")"});
@@ -596,7 +605,7 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
   CompileContext ctx(rv32());
   Preprocessor pp(ctx);
   pp.define("S", "\"x\"");
-  // Ending on a macro use checks that its lock is released with the tokens it points to.
+  // End on an expansion to check that reaching EOF re-enables the macro.
   preprocess_string(pp, "defs.c",
                     "#define ADD(a, b) ((a) + (b))\n#define FOUR ADD(2, 2)\n#define T \"t\"\n"
                     "#undef __STDC_HOSTED__\nFOUR\n");

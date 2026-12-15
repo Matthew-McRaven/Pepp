@@ -25,6 +25,34 @@
 using namespace pepp::tc;
 using namespace pepp::tc::c;
 
+TEST_CASE("C source stack re-enables the original macro after redefinition",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  CompileContext ctx(rv32());
+  MacroTable macros(ctx.long_arena(), ctx.idents());
+  SourceStack sources(ctx, macros);
+  auto tokens = lex_text(ctx, "F", ctx.short_arena());
+  REQUIRE(tokens.size() == 1);
+  macros.add(tokens.front(), {});
+  Macro *original = macros.find(tokens.front());
+  REQUIRE(original);
+
+  sources.begin_bounded({});
+  sources.push_ordinary(tokens, original);
+  const auto skipped = sources.pull();
+  CHECK(original->disabled);
+  CHECK(skipped.tok->dont_expand());
+
+  macros.add(tokens.front(), {});
+  const Macro *replacement = macros.find(tokens.front());
+  REQUIRE(replacement);
+  REQUIRE(replacement != original);
+  CHECK_FALSE(replacement->disabled);
+  REQUIRE(sources.pull().origin == SourceStack::TokenOrigin::BoundedEof);
+  CHECK_FALSE(original->disabled);
+  CHECK(skipped.tok->dont_expand());
+  sources.finish_bounded();
+}
+
 TEST_CASE("C source stack bounds lookahead and operand recovery",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileContext ctx(rv32());
