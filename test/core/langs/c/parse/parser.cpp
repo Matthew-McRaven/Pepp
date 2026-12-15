@@ -29,6 +29,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace {
 
@@ -481,6 +482,44 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
   }
 }
 
+TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(
+        ctx, "char ba[1 + 2 * 3], bb[(3 > 2) && (0 || 5)], bc[1 ? 2 : 1 / 0], bd[1 || 1 / 0], be[-1u > 0];\n"
+             "char bf[(unsigned char)300], bg[sizeof(long) * 2], bh[7 % 3 << 1], bi[~0u >> 4], bj[5 > 3 ? 10 : 20];\n"
+             "char bm[1 + (0 && 1 / 0)], bn[1 + (1uwb + 1uwb)], bk[2][3][2 * 2];\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    // A conditional skips its unselected arm, and '&&' and '||' skip their right operand once the left decides, because
+    // evaluating any of them would divide by zero. A bit-precise sum wraps at its own width.
+    const std::array<std::pair<std::string_view, u64>, 12> counts{{
+        {"ba", 7},
+        {"bb", 1},
+        {"bc", 2},
+        {"bd", 1},
+        {"be", 1},
+        {"bf", 44},
+        {"bg", 2u * layout.long_t.size},
+        {"bh", 2},
+        {"bi", bits::mask(layout.int_t.size) >> 4},
+        {"bj", 10},
+        {"bm", 1},
+        {"bn", 1},
+    }};
+    for (const auto &[name, count] : counts) {
+      const auto type = find_declaration(ctx, unit, name).type.type;
+      CHECK(std::get<const ArrayType *>(type)->count == count);
+    }
+    const auto *outer = std::get<const ArrayType *>(find_declaration(ctx, unit, "bk").type.type);
+    const auto *middle = std::get<const ArrayType *>(outer->element.type);
+    const auto *inner = std::get<const ArrayType *>(middle->element.type);
+    CHECK(outer->count == 2);
+    CHECK(middle->count == 3);
+    CHECK(inner->count == 4);
+  }
+}
+
 TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit =
@@ -507,6 +546,9 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
                         "int sz = alignof 4; char huge[4294967296]; int yz = (int)(void)1;\n"
                         "int ph = &1; int pi = *1;\n"
+                        "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
+                        "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
+                        "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
@@ -524,10 +566,10 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   const std::array messages{
       to_string(ConflictingTypes),     to_string(ConflictingStorage),         to_string(ExpectedName),
       to_string(UnsupportedSpecifier), to_string(ExpectedSemicolon),          to_string(ConflictingTypedef, "T"),
-      to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"), to_string(UnsupportedDeclarator),
+      to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"), to_string(UnknownIdentifier, "n"),
       to_string(ExpectedRightParen),   to_string(IncompleteElement),          to_string(ExpectedRightBracket),
       to_string(UnsupportedSpecifier), to_string(IncompleteElement),          to_string(InvalidArrayBound),
-      to_string(InvalidArrayBound),    to_string(FunctionElement),            to_string(InvalidReturnType),
+      to_string(InvalidNumber, "1.5"), to_string(FunctionElement),            to_string(InvalidReturnType),
       to_string(RestrictedObject),     to_string(QualifiedFunction),          to_string(DuplicateParameter, "x"),
       to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage),
       to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword),
@@ -542,7 +584,10 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(InvalidSizeOperand, "sizeof"),
       to_string(NameInTypeName, "x"),  to_string(StorageInTypeName),          to_string(ExpectedTypeName),
       to_string(ArrayTooLarge),        to_string(InvalidCast),                to_string(InvalidOperand, "&"),
-      to_string(InvalidOperand, "*"),  to_string(InvalidNumber, "1.5"),
+      to_string(InvalidOperand, "*"),  to_string(InvalidArrayBound),          to_string(InvalidArrayBound),
+      to_string(NotConstant),          to_string(ConstantDivisionByZero),     to_string(ConstantShiftOutOfRange),
+      to_string(ConstantOverflow),     to_string(NotConstant),                to_string(NotConstant),
+      to_string(ConstantOverflow),     to_string(InvalidNumber, "1.5"),
       to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on

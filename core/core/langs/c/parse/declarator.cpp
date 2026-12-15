@@ -41,6 +41,7 @@
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
+#include "core/langs/c/parse/expression_conditional.hpp"
 
 namespace pepp::tc::c {
 
@@ -126,8 +127,9 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
   else return qualifier_at(token, ctx);
 }
 
-// Consume one array suffix, rejecting _Atomic, a non-numeric bound, and 'static' without a bound (C23 6.7.6.2p3).
-std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserTokens &tokens, const CompileContext &ctx) {
+// Consume one array suffix, rejecting _Atomic and 'static' without a bound (C23 6.7.6.2p3).
+std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserTokens &tokens, CompileContext &ctx,
+                                                                 ScopedSymbolTable &symbols) {
   ArrayOperation array{.site = tokens.advance()};
   while (const auto keyword = bracket_keyword_at(tokens.peek(), ctx, array.is_static)) {
     if (ctx.options().std < CStd::C99)
@@ -137,11 +139,11 @@ std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserTokens &t
       return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()});
     tokens.advance();
   }
-  const auto &token = tokens.peek();
-  if (token.is_category(CCategory::PPNum) && !token.has_flag(CTokenFlag::Diagnosed)) array.bound = tokens.advance();
-  else if (!token.is_eof() && !next_is(tokens, Punct::RBrack))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::UnsupportedDeclarator, .site = token, .prefer_token_diagnostic = true});
+  if (!tokens.peek().is_eof() && !next_is(tokens, Punct::RBrack)) {
+    auto bound = read_conditional_expression(tokens, ctx, symbols);
+    if (!bound) return std::unexpected(bound.error());
+    array.bound = ctx.long_arena().make<Expression>(std::move(*bound));
+  }
   if (const auto closed = read_punct(tokens, Punct::RBrack, ParseErrorCode::ExpectedRightBracket); !closed)
     return std::unexpected(closed.error());
   else if (array.is_static && !array.bound)
@@ -153,7 +155,7 @@ std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserTokens &t
 std::expected<void, ParseError> read_suffixes(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                               std::vector<DeclaratorOperation> &operations) {
   while (next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen)) {
-    const auto suffix = next_is(tokens, Punct::LBrack) ? read_array_suffix(tokens, ctx)
+    const auto suffix = next_is(tokens, Punct::LBrack) ? read_array_suffix(tokens, ctx, symbols)
                                                        : read_function_suffix(tokens, ctx, symbols, tokens.advance());
     if (!suffix) return std::unexpected(suffix.error());
     operations.push_back(*suffix);

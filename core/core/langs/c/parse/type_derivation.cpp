@@ -17,7 +17,7 @@
 
 #include <variant>
 #include <vector>
-#include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/layout.hpp"
 
@@ -25,13 +25,15 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the element count, or nullopt for empty brackets. A bound must be a positive integer (C23 6.7.6.2p1).
-std::expected<std::optional<u64>, ParseError> read_bound(const std::optional<Token> &bound, const CompileContext &ctx) {
+// Returns the element count, or nullopt for empty brackets. Evaluates the bound as an integer constant expression and
+// rejects zero or a negative value (C23 6.7.6.2p1).
+std::expected<std::optional<u64>, ParseError> evaluate_bound(const Expression *bound) {
   if (!bound) return std::nullopt;
-  else if (const auto literal = parse_int_literal(bound->text, ctx.layout(), ctx.options());
-           !literal || literal->value == 0)
-    return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, *bound});
-  else return literal->value;
+  const auto value = evaluate_integer_constant(*bound);
+  if (!value) return std::unexpected(value.error());
+  else if (is_negative(*value) || value->bits == 0)
+    return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, bound->site});
+  else return value->bits;
 }
 
 // Returns a qualified pointer to the type. For a function type, rejects restrict (C23 6.7.3p2).
@@ -42,13 +44,13 @@ std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, c
   else return *type;
 }
 
-// Returns an array of the element type. Rejects an invalid bound or element, a size above the maximum of size_t
-// (C23 6.5.3.4p5), and 'static' or qualifiers where the brackets may not hold them (C23 6.7.6.2p1).
+// Returns an array of the element type. Rejects an invalid bound, an incomplete or function element, a size above the
+// maximum of size_t (C23 6.5.3.4p5), and 'static' or qualifiers where the brackets may not hold them (C23 6.7.6.2p1).
 std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
                                                       bool allows_keywords, CompileContext &ctx) {
   if (!allows_keywords && (array.is_static || array.qualifiers != TypeQualifiers{}))
     return std::unexpected(ParseError{ParseErrorCode::MisplacedBracketKeyword, array.site});
-  else if (const auto count = read_bound(array.bound, ctx); !count) return std::unexpected(count.error());
+  else if (const auto count = evaluate_bound(array.bound); !count) return std::unexpected(count.error());
   else if (const auto type = ctx.types().array_of(element, *count); !type)
     return std::unexpected(ParseError{type.error() == ArrayTypeError::FunctionElement
                                           ? ParseErrorCode::FunctionElement

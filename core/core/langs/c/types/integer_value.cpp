@@ -151,6 +151,8 @@ bool compare(expr::BinaryOp op, IntegerValue lhs, IntegerValue rhs) noexcept {
 
 } // namespace
 
+bool is_negative(IntegerValue value) noexcept { return integer_traits(value.type)->is_signed && as_signed(value) < 0; }
+
 IntegerValue convert_integer(IntegerValue value, TypeRef target) noexcept { return make(extended(value), target); }
 
 std::expected<IntegerValue, IntegerError> apply_unary(expr::UnaryOp op, IntegerValue operand, TypeRef result) noexcept {

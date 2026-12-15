@@ -43,6 +43,7 @@
 #include <optional>
 #include <variant>
 #include <vector>
+#include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -60,8 +61,8 @@ struct PointerOperation {
 
 // One pair of array brackets.
 struct ArrayOperation {
-  // Unset for empty brackets.
-  std::optional<Token> bound = {};
+  // Owned by the long arena. Null for empty brackets.
+  const Expression *bound = nullptr;
   // Qualifiers in the brackets.
   TypeQualifiers qualifiers = {};
   // True if the brackets contain 'static'.
@@ -90,7 +91,7 @@ struct Declarator {
 enum class DeclaratorName : u8 { Required, Optional };
 
 // <declarator> ::= ('*' <qualifier>*)* [<name> | '(' <declarator> ')'] <suffix>*
-// <suffix> ::= '[' ('static' | <qualifier>)* [<number>] ']' | '(' <parameter-list> ')'
+// <suffix> ::= '[' ('static' | <qualifier>)* [<conditional-expression>] ']' | '(' <parameter-list> ')'
 // Consume a token before calling, since errors for missing syntax point just past it.
 std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                       ScopedSymbolTable &symbols, DeclaratorName name_rule);

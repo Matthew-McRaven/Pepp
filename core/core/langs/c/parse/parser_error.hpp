@@ -43,7 +43,6 @@ enum class ParseErrorCode {
   ExpectedSemicolon,
   ExpectedRightParen,
   ExpectedRightBracket,
-  UnsupportedDeclarator,
   IncompleteElement,
   InvalidArrayBound,
   FunctionElement,

@@ -34,6 +34,9 @@ struct IntegerValue {
 // constant expression must evaluate to a value in range (C23 6.6p4).
 enum class IntegerError : u8 { DivisionByZero, Overflow, ShiftOutOfRange };
 
+// Returns false for an unsigned value, otherwise true if the value is below zero.
+bool is_negative(IntegerValue value) noexcept;
+
 // Convert the value to another integer type (C23 6.3.1.2p1, 6.3.1.3). A value outside a signed target wraps, as C23
 // 6.3.1.3p3 lets an implementation define.
 IntegerValue convert_integer(IntegerValue value, TypeRef target) noexcept;

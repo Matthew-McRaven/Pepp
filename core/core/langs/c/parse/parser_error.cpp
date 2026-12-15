@@ -43,7 +43,6 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedSemicolon: return "expected ';' after declaration";
   case ParseErrorCode::ExpectedRightParen: return "expected ')'";
   case ParseErrorCode::ExpectedRightBracket: return "expected ']' in declarator";
-  case ParseErrorCode::UnsupportedDeclarator: return "unsupported declarator";
   case ParseErrorCode::IncompleteElement: return "array element cannot have an incomplete type";
   case ParseErrorCode::InvalidArrayBound: return "array bound must be a positive integer constant";
   case ParseErrorCode::FunctionElement: return "array element cannot be a function";

@@ -70,6 +70,9 @@ TEST_CASE("C integer values follow C semantics for each type", "[scope:core][sco
     // Signedness selects the comparison.
     CHECK(apply_binary(BinaryOp::Less, negative(1), number(0), int_type) == number(1));
     CHECK(apply_binary(BinaryOp::Less, {uint_max, uint_type}, {0, uint_type}, int_type) == number(0));
+    // Only a signed type has negative values.
+    CHECK(is_negative(negative(1)));
+    CHECK_FALSE(is_negative({uint_max, uint_type}));
     // A bit-precise integer wraps at its own width, and conversion to _Bool tests for nonzero.
     const TypeRef signed_bits = builtins.get(BitIntType{3, false}), unsigned_bits = builtins.get(BitIntType{3, true});
     CHECK(apply_binary(BinaryOp::Add, {3, signed_bits}, {1, signed_bits}, signed_bits) ==
