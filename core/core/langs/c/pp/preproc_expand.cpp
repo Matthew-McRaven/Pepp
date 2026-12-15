@@ -43,6 +43,27 @@ namespace pepp::tc::c {
 
 using lex::TokenCategory;
 
+namespace {
+
+// Replace the operator with a synthetic integer. Leave the first mismatching token pending.
+Token *read_defined(CompileContext &ctx, SourceStack &sources, const MacroTable &macros, const Token &defined_tok) {
+  auto name = sources.pull();
+  const bool has_paren = name.tok->is_punct(Punct::LParen);
+  if (has_paren) name = sources.pull();
+  const bool has_name = name.tok->category == TokenCategory::Ident;
+  if (!has_name) {
+    report_error(ctx, {defined_tok, PPNullaryError::ExpectedMacroNameAfterDefined});
+    sources.unpull(name);
+  }
+  if (has_paren) {
+    if (has_name && sources.peek()->is_punct(Punct::RParen)) sources.pull();
+    else report_error(ctx, {defined_tok, PPNullaryError::ExpectedRParenAfterDefined});
+  }
+  return make_synthetic_int(ctx.short_arena(), defined_tok, has_name && macros.contains(*name.tok) ? 1 : 0);
+}
+
+} // namespace
+
 std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
   const auto expanded = expand_bounded(tokens, ExpansionMode::Ordinary);
   return _ctx.short_arena().copy_array(std::span<const Token>(expanded));
@@ -58,7 +79,8 @@ std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, Expansi
   for (;;) {
     Token *tok = _sources.pull().tok;
     if (tok->is_eof()) break;
-    if (mode == ExpansionMode::Conditional && tok->is_ident(ReservedIdent::Defined)) tok = read_defined(tok);
+    if (mode == ExpansionMode::Conditional && tok->is_ident(ReservedIdent::Defined))
+      tok = read_defined(_ctx, _sources, _macros, *tok);
     else if (try_expand(tok)) continue;
     out.push_back(*tok);
   }

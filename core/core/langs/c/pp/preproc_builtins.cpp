@@ -42,45 +42,37 @@
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
+namespace {
 
-Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
+Token *eval_simple_builtin(CompileContext &ctx, Builtin builtin, const Token &call, std::string_view base_file,
+                           u32 include_depth) {
+  auto &arena = ctx.short_arena();
   switch (builtin) {
   case Builtin::File: {
-    const auto id = _ctx.locations().file_of(*tok);
-    return make_synthetic_string(_ctx.short_arena(), *tok, id ? _ctx.sources().name(id) : "<stdin>");
+    const auto id = ctx.locations().file_of(call);
+    return make_synthetic_string(arena, call, id ? ctx.sources().name(id) : "<stdin>");
   }
-  case Builtin::Line: return make_synthetic_int(_ctx.short_arena(), *tok, _ctx.locations().line_of(*tok));
-  case Builtin::Counter: return make_synthetic_int(_ctx.short_arena(), *tok, _ctx.next_counter());
-  case Builtin::BaseFile: return make_synthetic_string(_ctx.short_arena(), *tok, _sources.base_file());
-  case Builtin::IncludeLevel: return make_synthetic_int(_ctx.short_arena(), *tok, _sources.include_depth());
+  case Builtin::Line: return make_synthetic_int(arena, call, ctx.locations().line_of(call));
+  case Builtin::Counter: return make_synthetic_int(arena, call, ctx.next_counter());
+  case Builtin::BaseFile: return make_synthetic_string(arena, call, base_file);
+  case Builtin::IncludeLevel: return make_synthetic_int(arena, call, include_depth);
   // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
-  case Builtin::Date: return make_synthetic_string(_ctx.short_arena(), *tok, "Jan  1 1970");
-  case Builtin::Time: return make_synthetic_string(_ctx.short_arena(), *tok, "00:00:00");
-  case Builtin::HasInclude:
-  case Builtin::HasIncludeNext: {
-    auto call = collect_operand(tok);
-    return has_include(tok, call, builtin == Builtin::HasIncludeNext);
+  case Builtin::Date: return make_synthetic_string(arena, call, "Jan  1 1970");
+  case Builtin::Time: return make_synthetic_string(arena, call, "00:00:00");
+  default: PEPP_UNREACHABLE();
   }
-  case Builtin::HasFeature: {
-    collect_operand(tok);
-    // No attribute or built-in function is supported yet, so __has_attribute, __has_c_attribute, and __has_builtin
-    // report 0 for any operand.
-    return make_synthetic_int(_ctx.short_arena(), *tok, 0);
-  }
-  case Builtin::None: break;
-  }
-  PEPP_UNREACHABLE();
 }
 
-std::vector<Token> Preprocessor::collect_operand(Token *tok) {
-  std::vector<Token> list{*tok};
-  if (_sources.peek()->is_punct(Punct::LParen)) {
+// Copy the name and any parenthesized operand. Leave EOF pending if the operand is unterminated.
+std::vector<Token> collect_operand(SourceStack &sources, const Token &name) {
+  std::vector<Token> list{name};
+  if (sources.peek()->is_punct(Punct::LParen)) {
     int depth = 0;
     do {
-      const auto pulled = _sources.pull();
-      Token *t = pulled.tok;
+      const auto pulled = sources.pull();
+      const Token *t = pulled.tok;
       if (t->is_eof()) {
-        _sources.unpull(pulled);
+        sources.unpull(pulled);
         break;
       }
       list.push_back(*t);
@@ -89,6 +81,23 @@ std::vector<Token> Preprocessor::collect_operand(Token *tok) {
     } while (depth > 0);
   }
   return list;
+}
+
+} // namespace
+
+Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
+  switch (builtin) {
+  case Builtin::HasInclude:
+  case Builtin::HasIncludeNext: {
+    auto call = collect_operand(_sources, *tok);
+    return has_include(tok, call, builtin == Builtin::HasIncludeNext);
+  }
+  case Builtin::HasFeature:
+    collect_operand(_sources, *tok);
+    // Feature probes report zero until the compiler supports attributes or built-in functions.
+    return make_synthetic_int(_ctx.short_arena(), *tok, 0);
+  default: return eval_simple_builtin(_ctx, builtin, *tok, _sources.base_file(), _sources.include_depth());
+  }
 }
 
 } // namespace pepp::tc::c

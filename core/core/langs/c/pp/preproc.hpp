@@ -120,10 +120,6 @@ private:
   };
   // Collects tokens through the first mismatch. EOF stays on its source.
   PragmaOperand read_pragma_operand();
-  // Returns 1 if the macro tested by a defined operator exists, otherwise 0. Reads the operator's operand with pull().
-  Token *read_defined(Token *defined_tok);
-  // Returns a copy of a built-in macro's name followed by its parenthesized operand.
-  std::vector<Token> collect_operand(Token *tok);
 
   // Run a directive, skip untaken groups, and return any retained pragma tokens in the short arena.
   std::optional<std::span<Token>> run_directive(Token *hash_tok);

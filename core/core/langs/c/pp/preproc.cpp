@@ -140,22 +140,6 @@ bool Preprocessor::eval_const_expr(const SpanCursor &cursor) {
   return evaluate_if(_ctx, tokens, line_end) != 0;
 }
 
-Token *Preprocessor::read_defined(Token *defined_tok) {
-  auto name = _sources.pull();
-  const bool has_paren = name.tok->is_punct(Punct::LParen);
-  if (has_paren) name = _sources.pull();
-  const bool has_name = name.tok->category == TokenCategory::Ident;
-  if (!has_name) {
-    report_error(_ctx, {*defined_tok, PPNullaryError::ExpectedMacroNameAfterDefined});
-    _sources.unpull(name);
-  }
-  if (has_paren) {
-    if (has_name && _sources.peek()->is_punct(Punct::RParen)) _sources.pull();
-    else report_error(_ctx, {*defined_tok, PPNullaryError::ExpectedRParenAfterDefined});
-  }
-  return make_synthetic_int(_ctx.short_arena(), *defined_tok, has_name && _macros.contains(*name.tok) ? 1 : 0);
-}
-
 Preprocessor::PragmaOperand Preprocessor::read_pragma_operand() {
   constexpr bool (*predicates[])(const Token &) = {
       [](const Token &tok) { return tok.is_punct(Punct::LParen); },

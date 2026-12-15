@@ -495,14 +495,17 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "9", "7", "0"});
   }
 
-  SECTION("a computed __has_include operand needs a closing parenthesis") {
+  SECTION("an unterminated computed __has_include operand leaves the next line pending") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
-    const auto list = preprocess_string(pp, "open.c", "#define HDR \"missing.h\"\n__has_include(HDR");
-    CHECK(token_texts(list) == std::vector<std::string>{"0"});
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 1);
-    CHECK(diagnostics[0].message == to_string(PPUnaryError::ExpectedRParenAfterOperand, "__has_include"));
+    const auto list =
+        preprocess_string(pp, "open.c", "#define HDR \"missing.h\"\n#if !__has_include(HDR\nkept\n#endif\n");
+    CHECK(token_texts(list) == std::vector<std::string>{"kept"});
+    REQUIRE(ctx.diagnostics().count() == 1);
+    const auto diagnostic = ctx.diagnostics().begin();
+    CHECK(diagnostic->first.file == ctx.sources().find("open.c"));
+    CHECK(diagnostic->first.span.lower() == support::Location(1, 5));
+    CHECK(diagnostic->second.message == to_string(PPUnaryError::ExpectedRParenAfterOperand, "__has_include"));
   }
 
   SECTION("quoted includes search the includer's directory, then quote-only and shared directories in order") {
@@ -562,7 +565,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
 
   SECTION("#line, call-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
     CompileContext ctx(rv32());
-    ctx.vfs().add_file("/sub.h", "__INCLUDE_LEVEL__\n");
+    ctx.vfs().add_file("/sub.h", "#line 200 \"virt.h\"\n__FILE__ __BASE_FILE__ __LINE__ __INCLUDE_LEVEL__\n");
     ctx.vfs().add_file("/top.c",
                        "#define HERE __LINE__\n"
                        "#define FILE __FILE__\n"
@@ -573,7 +576,8 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/top.c");
     CHECK(!ctx.has_errors());
-    REQUIRE(token_texts(list) == std::vector<std::string>{"100", "\"virt.c\"", "0", "1", "0", "1"});
+    REQUIRE(token_texts(list) ==
+            std::vector<std::string>{"100", "\"virt.c\"", "0", "1", "0", "\"virt.h\"", "\"/top.c\"", "200", "1"});
     CHECK(list[0].expansion);
     CHECK(list[0].at_bol());
     CHECK(list[1].expansion);
@@ -786,8 +790,9 @@ TEST_CASE("C Preprocessor output feeds a TokenBuffer and streams into the writer
 
 TEST_CASE("C Preprocessor lookahead returns tokens to their source",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  SECTION("a built-in without an operand keeps the token after it in order") {
-    CHECK(pp_tokens("__has_attribute x\n") == std::vector<std::string>{"0", "x"});
+  SECTION("feature probes leave the next token pending") {
+    CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n") ==
+          std::vector<std::string>{"0", "x", "0", "tail"});
   }
 
   SECTION("a function name from a macro can consume a parenthesis from the file") {
