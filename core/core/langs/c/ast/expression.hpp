@@ -24,6 +24,7 @@
 namespace pepp::tc::c {
 
 struct IntegerConstant {
+  // The constant's bit pattern. Bits above the width of the expression's type are zero.
   u64 value;
 };
 

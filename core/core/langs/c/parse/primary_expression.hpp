@@ -24,9 +24,10 @@
 
 namespace pepp::tc::c {
 
-// Read an integer constant or an identifier as a primary expression (C23 6.5.1p1). Consume an identifier even if it is
-// undeclared or a typedef name, since recovery would start a new declaration at a typedef name. Leave any other token
-// unconsumed for recovery. The buffer must hold a consumed token, since the error for missing input lies just past it.
+// Read an integer constant, character constant, or identifier as a primary expression (C23 6.5.1p1). Consume an
+// identifier even if it is undeclared or a typedef name, since recovery would start a new declaration at a typedef
+// name. Leave any other token unconsumed for recovery. The buffer must hold a consumed token, since the error for
+// missing input lies just past it.
 std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               const ScopedSymbolTable &symbols);
 

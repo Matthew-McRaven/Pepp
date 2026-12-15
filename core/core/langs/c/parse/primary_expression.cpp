@@ -18,6 +18,7 @@
 #include <variant>
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -26,6 +27,18 @@ namespace {
 // Returns the canonical type of an integer constant (C23 6.5.1p3).
 TypeRef type_of(const IntLiteral &literal, CompileContext &ctx) {
   return std::visit([](const auto *type) { return TypeRef{type}; }, ctx.builtin_types().type_of(literal));
+}
+
+// Returns the type of a character constant (C23 6.4.4.4p11-p15).
+const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &types) {
+  switch (encoding) {
+  case LiteralEncoding::None: return types.get(IntKind::Int);
+  case LiteralEncoding::Utf8: return types.char8_type();
+  case LiteralEncoding::Utf16: return types.char16_type();
+  case LiteralEncoding::Utf32: return types.char32_type();
+  case LiteralEncoding::Wide: return types.wchar_type();
+  }
+  PEPP_UNREACHABLE();
 }
 
 // Returns the integer constant denoted by a preprocessing number, or InvalidNumber. Only identifiers and string
@@ -37,9 +50,16 @@ std::expected<Expression, ParseError> integer_constant(const Token &token, Compi
   else return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
 }
 
+// Returns an expression that refers to the entity declared for the token's name.
 Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
                         const OrdinaryIdentifier &entity) {
   return {type, category, token, IdentifierReference{token.ident_id(), site_of(entity)}};
+}
+
+// Types a character constant by its prefix. The lexer already decoded the value for the target.
+Expression character_constant(const Token &token, CompileContext &ctx) {
+  const QualifiedType type{character_type(token.encoding(), ctx.builtin_types()), {}};
+  return {type, ValueCategory::RValue, token, IntegerConstant{token.value}};
 }
 
 // Returns a reference to the object or function the identifier denotes, or UnknownIdentifier or TypedefAsExpression
@@ -66,6 +86,8 @@ std::expected<Expression, ParseError> read_primary_expression(ParserTokens &toke
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
   else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return integer_constant(tokens.advance(), ctx);
+  else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
+    return character_constant(tokens.advance(), ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword_at(token, ctx))
     return identifier_reference(tokens.advance(), symbols);
   else

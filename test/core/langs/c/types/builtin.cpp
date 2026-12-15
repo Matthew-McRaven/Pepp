@@ -57,6 +57,9 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
     CHECK(types.intmax_type() == types.get(layout.intmax_type));
     CHECK(types.uintmax_type() == types.get(layout.uintmax_type));
     CHECK(types.wchar_type() == types.get(layout.wchar_type));
+    CHECK(types.char8_type() == types.get(IntKind::UChar));
+    CHECK(types.char16_type() == types.get(IntKind::UShort));
+    CHECK(types.char32_type() == types.get(is_pep10 ? IntKind::ULong : IntKind::UInt));
 
     const auto *boolean = types.get(BuiltinKind::Bool);
     CHECK(boolean->spec == layout.bool_t);

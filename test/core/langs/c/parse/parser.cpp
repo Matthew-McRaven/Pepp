@@ -96,9 +96,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "    many(int (Fixed), int (*)[3], int[], ...),\n"
                           "    pick(int a[static 2], int b[const], int c[const restrict 3][4]);\n"
                           "int one = 42, two = 1wb;\n"
-                          "int copy = one, (*fp)(void) = fn;\n");
+                          "int copy = one, (*fp)(void) = fn;\n"
+                          "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 27);
+    REQUIRE(unit.declarations.size() == 32);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -182,6 +183,20 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     REQUIRE(unit.declarations[26].initializer);
     CHECK(unit.declarations[26].initializer->type == unit.declarations[15].type);
     CHECK(unit.declarations[26].initializer->category == ValueCategory::FunctionDesignator);
+    // A character constant takes its type from its prefix.
+    const std::array<std::pair<const BuiltinType *, u64>, 5> characters{{
+        {builtins.get(IntKind::Int), 'a'},
+        {builtins.char8_type(), 'b'},
+        {builtins.char16_type(), 'c'},
+        {builtins.char32_type(), 'd'},
+        {builtins.wchar_type(), 'e'},
+    }};
+    for (std::size_t i = 0; i < characters.size(); ++i) {
+      const auto &initializer = unit.declarations[27 + i].initializer;
+      REQUIRE(initializer);
+      CHECK(initializer->type.type == TypeRef{characters[i].first});
+      CHECK(std::get<IntegerConstant>(initializer->node).value == characters[i].second);
+    }
   }
 }
 

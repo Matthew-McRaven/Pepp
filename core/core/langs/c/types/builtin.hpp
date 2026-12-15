@@ -79,6 +79,10 @@ public:
   const BuiltinType *intmax_type() const noexcept;
   const BuiltinType *uintmax_type() const noexcept;
   const BuiltinType *wchar_type() const noexcept;
+  // The types char8_t, char16_t and char32_t (C23 7.30p3).
+  const BuiltinType *char8_type() const noexcept;
+  const BuiltinType *char16_type() const noexcept;
+  const BuiltinType *char32_type() const noexcept;
 
 private:
   std::array<BuiltinType, std::to_underlying(BuiltinKind::LongDouble) + 1> _builtins{};
@@ -87,6 +91,8 @@ private:
   IntKind _intmax_type;
   IntKind _uintmax_type;
   IntKind _wchar_type;
+  IntKind _char16_type;
+  IntKind _char32_type;
   bts::ObjectArena &_arena;
   std::map<std::pair<u16, bool>, const BitIntType *> _bit_ints;
 };
