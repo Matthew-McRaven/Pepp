@@ -10,6 +10,10 @@ Item {
 
     property string gateType: "qrc:/xor"
 
+    //
+    property int selectedFamilyIndex: -1
+    property int selectedTypeIndex: -1
+
     //  Temporary model for laying out screen
     ListModel {
         id: gateModel
@@ -86,18 +90,18 @@ Item {
             required property var types
 
             height: 100
+            width: gateList.width
 
             Column {
                 id: gateParent
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
+                anchors.margins: 10 //  ai recommendation
                 Text {
                     id: nameID
                     text: gate.family
                     font.pixelSize: 18
                     font.bold: true
-                    width: gateParent.width //60
+                    width: gateParent.width
                     wrapMode: Text.WrapAnywhere
                 }
 
@@ -113,15 +117,15 @@ Item {
 
                             required property int index
                             required property string typeName
-                            property string familyIcon: gate.familyIcon
 
-                            //Component.onCompleted: console.log("Gate index: ", gate.index)
+                            // True only if BOTH the outer ListView row and inner Repeater index match
+                            readonly property bool isSelected: (root.selectedFamilyIndex === gate.index) && (root.selectedTypeIndex === button.index)
 
                             contentItem: ColumnLayout {
                                 spacing: 0
                                 Image {
                                     Layout.alignment: Qt.AlignHCenter
-                                    source: button.familyIcon
+                                    source: gate.familyIcon
                                 }
 
                                 Label {
@@ -129,25 +133,28 @@ Item {
 
                                     text: button.typeName
                                     //  Highlight color used for button down
-                                    color: button.down ? palette.highlightedText : palette.buttonText
+                                    color: (button.down || button.isSelected) ? palette.highlightedText : palette.buttonText
                                 }
                             }
 
                             background: Rectangle {
                                 //  Highlight color used for button down
-                                color: button.down ? palette.highlight : palette.button
+                                color: (button.down || button.isSelected) ? palette.highlight : palette.button
                                 opacity: .7
                                 border.width: 2
                                 //  Highlight color used for button down
-                                border.color: button.hovered ? palette.highlight : palette.placeholderText //"gray"
+                                border.color: (button.hovered || button.isSelected) ? palette.highlight : palette.placeholderText
                                 radius: 5
                             }
 
                             onClicked: {
-                                console.log("Family Icon: ", button.familyIcon);
-                                root.gateType = button.familyIcon;
-                                //console.log("Gate index: ", button.index);
-                                //Listview.model.currentIndex = button.index;
+                                //console.log("Family Icon: ", gate.familyIcon);
+                                root.gateType = gate.familyIcon;
+
+                                gateList.currentIndex = gate.index;
+                                root.selectedFamilyIndex = gate.index;
+                                root.selectedTypeIndex = button.index;
+                                root.gateType = gate.familyIcon;
                             }
                         }  //   Button
                     }   //  Repeater
@@ -161,18 +168,5 @@ Item {
         anchors.fill: parent
         model: gateModel
         delegate: displayDelegate
-
-        /*onCurrentIndexChanged: {
-            console.log("current index: " & currentIndex);
-
-            if (currentIndex >= 0 && currentIndex < count) {
-                const curItem = model.get(currentIndex);
-                //  Is if nothing is selected
-                if (curItem === null)
-                    root.gateType = "";
-                else
-                    root.gateType = curItem.familyIcon;
-            }
-        }*/
     }
 }
