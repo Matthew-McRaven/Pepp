@@ -30,7 +30,8 @@ std::expected<Expression, ParseError> apply_operator(expr::BinaryOp op, const To
                                                      const Expression &rhs, CompileContext &ctx) {
   const auto decayed_lhs = decay(lhs, ctx);
   const auto decayed_rhs = decay(rhs, ctx);
-  const auto types = binary_operand_types(op, decayed_lhs.type.type, decayed_rhs.type.type, ctx.builtin_types());
+  const auto types =
+      binary_operand_types(op, decayed_lhs.type.type, decayed_rhs.type.type, ctx.types(), ctx.builtin_types());
   if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = expr::to_string(op)});

@@ -69,17 +69,18 @@ struct BinaryOperandTypes {
 // usual arithmetic type (C23 6.5.5p4, 6.5.6p5, 6.5.8p4, 6.5.9p5, 6.5.10p3 to 6.5.12p3). A comparison yields int (C23
 // 6.5.8p7, 6.5.9p4), and the rest yield that type. The operators % & ^ | << >> reject floating operands (C23 6.5.5p2,
 // 6.5.7p2, 6.5.10p2 to 6.5.12p2). '+' also takes a pointer to a complete object type with an integer on either side,
-// and '-' takes the integer only on the right. Each yields the pointer type (C23 6.5.6p2, p3, p9). Callers must decay
-// arrays and functions first.
-std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
-                                                       const BuiltinTypes &builtins) noexcept;
+// and '-' takes the integer only on the right. Each yields the pointer type (C23 6.5.6p2, p3, p9). '-' also takes two
+// pointers to complete object types that are compatible once qualifiers are dropped, and yields ptrdiff_t (C23 6.5.6p3,
+// p10). Callers must decay arrays and functions first.
+std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                       const BuiltinTypes &builtins);
 
 // Return the converted operand types and result type of a compound assignment, or an empty result if the operator
 // rejects the operand types. '+=' and '-=' accept a pointer to a complete object type on the left with an integer on
 // the right, or arithmetic operands (C23 6.5.16.2p1). Every other operator accepts what its binary operator accepts,
 // provided the left operand is arithmetic (C23 6.5.16.2p2).
 std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
-                                                            const BuiltinTypes &builtins) noexcept;
+                                                            TypeInfo &types, const BuiltinTypes &builtins);
 
 // Returns true if the cast constraints (C23 6.5.4p2) allow converting the operand type to the target type. Any operand
 // converts to void, and an arithmetic operand converts to an arithmetic target. Reject pointers until pointer casts are

@@ -46,7 +46,8 @@ std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<exp
                                                                CompileContext &ctx) {
   // Simple assignment converts to the unqualified type of the left operand (C23 6.5.16.1p2).
   if (!op) return AssignmentOperands{convert_for_assignment(value, target.type, ctx), {}, {}};
-  const auto types = compound_assignment_types(*op, target.type.type, value.type.type, ctx.builtin_types());
+  const auto types =
+      compound_assignment_types(*op, target.type.type, value.type.type, ctx.types(), ctx.builtin_types());
   if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = to_string(token.punct())});

@@ -19,6 +19,7 @@
 #include <utility>
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/composite.hpp"
 
 namespace pepp::tc::c {
 
@@ -99,11 +100,20 @@ bool points_to_complete_object(TypeRef type) noexcept {
   return pointer && is_complete_object((*pointer)->pointee.type);
 }
 
-// Returns the converted operand types and result type of '+' or '-' on a pointer to a complete object type and an
-// integer, or an empty result for any other operand types. '+' takes the integer on either side and '-' only on the
-// right (C23 6.5.6p2, p3). The result has the pointer type (C23 6.5.6p9). The integer promotes.
-std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
-                                                        const BuiltinTypes &builtins) noexcept {
+// Returns true if both operands point to compatible complete object types, ignoring qualifiers (C23 6.5.6p3).
+bool are_subtractable(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinTypes &builtins) {
+  if (!points_to_complete_object(lhs) || !points_to_complete_object(rhs)) return false;
+  const auto lhs_pointee = std::get<const PointerType *>(lhs)->pointee.type;
+  const auto rhs_pointee = std::get<const PointerType *>(rhs)->pointee.type;
+  return composite_type({lhs_pointee, {}}, {rhs_pointee, {}}, types, builtins).has_value();
+}
+
+// Returns the converted operand types and result type of '+' or '-' with a pointer operand, or an empty result for any
+// other operand types. '+' takes an integer on either side and '-' only on the right (C23 6.5.6p2, p3). The integer
+// promotes and the result has the pointer type (C23 6.5.6p9). '-' also takes two pointers and yields ptrdiff_t (C23
+// 6.5.6p10).
+std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                        const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
   const auto promoted_lhs = integer_promotion(lhs, builtins);
   const auto promoted_rhs = integer_promotion(rhs, builtins);
@@ -111,6 +121,8 @@ std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeR
     return BinaryOperandTypes{lhs, *promoted_rhs, lhs};
   else if (op == Add && promoted_lhs && points_to_complete_object(rhs))
     return BinaryOperandTypes{*promoted_lhs, rhs, rhs};
+  else if (op == Subtract && are_subtractable(lhs, rhs, types, builtins))
+    return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.ptrdiff_type()}};
   else return std::nullopt;
 }
 
@@ -159,11 +171,11 @@ std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef o
   std::unreachable();
 }
 
-std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
-                                                       const BuiltinTypes &builtins) noexcept {
+std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                       const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
   if (std::holds_alternative<const PointerType *>(lhs) || std::holds_alternative<const PointerType *>(rhs))
-    return pointer_operand_types(op, lhs, rhs, builtins);
+    return pointer_operand_types(op, lhs, rhs, types, builtins);
   const auto common = usual_arithmetic_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
   const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
@@ -198,11 +210,12 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
 }
 
 std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
-                                                            const BuiltinTypes &builtins) noexcept {
-  const auto types = binary_operand_types(op, lhs, rhs, builtins);
-  if (!types) return std::nullopt;
-  else if (std::holds_alternative<const PointerType *>(lhs)) return types->result == lhs ? types : std::nullopt;
-  else if (is_arithmetic(lhs) && is_arithmetic(rhs)) return types;
+                                                            TypeInfo &types, const BuiltinTypes &builtins) {
+  const auto operand_types = binary_operand_types(op, lhs, rhs, types, builtins);
+  if (!operand_types) return std::nullopt;
+  else if (std::holds_alternative<const PointerType *>(lhs))
+    return operand_types->result == lhs ? operand_types : std::nullopt;
+  else if (is_arithmetic(lhs) && is_arithmetic(rhs)) return operand_types;
   else return std::nullopt;
 }
 

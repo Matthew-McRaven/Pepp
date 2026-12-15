@@ -443,9 +443,9 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "int (*pf)[3] = &*&mat; unsigned vq = sizeof(&**v);\n"
                                         "int *pn = 0, *pq = &(one), *pw = (&one);\n"
                                         "unsigned ad = sizeof(mat + 1), ag = sizeof(*(x + 1));\n"
-                                        "unsigned ai = sizeof(pa -= sh);\n");
+                                        "unsigned ai = sizeof(pa -= sh), ak = sizeof(mat - mat);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 34);
+    REQUIRE(unit.declarations.size() == 35);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -526,6 +526,9 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     const QualifiedType int_pointer{ctx.types().pointer_to(int_type), {}};
     CHECK(sizeof_operand("ad").type == int_pointer);
     CHECK(std::get<Conversion>(std::get<BinaryExpression>(sizeof_operand("ad").node).lhs->node).kind ==
+          ConversionKind::Decay);
+    CHECK(sizeof_operand("ak").type == QualifiedType{builtins.ptrdiff_type(), {}});
+    CHECK(std::get<Conversion>(std::get<BinaryExpression>(sizeof_operand("ak").node).rhs->node).kind ==
           ConversionKind::Decay);
     CHECK(sizeof_operand("ag").type == int_pointer);
     CHECK(sizeof_operand("ag").category == ValueCategory::LValue);
