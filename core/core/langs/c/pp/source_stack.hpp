@@ -73,6 +73,8 @@ public:
   struct InputToken {
     Token *tok;
     TokenOrigin origin;
+
+    constexpr bool starts_directive() const noexcept { return origin == TokenOrigin::File && tok->is_hash_at_bol(); }
   };
 
   SourceStack(CompileContext &ctx, MacroTable &macros);

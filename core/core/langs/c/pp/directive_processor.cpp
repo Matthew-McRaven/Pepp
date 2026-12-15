@@ -140,7 +140,7 @@ void DirectiveProcessor::skip_untaken_groups() {
   while (_conditionals.skipping()) {
     Token *hash_tok = _sources.read_file_token();
     if (hash_tok->is_eof()) return;
-    if (!hash_tok->starts_directive()) continue;
+    if (!hash_tok->is_hash_at_bol()) continue;
     const std::span<Token> line = _sources.read_line();
     const Directive kind = line.empty() ? Directive::Unknown : directive_of(line[0]);
     if (_conditionals.resumes_at(kind, skip_depth)) run_directive_line(*hash_tok, line);

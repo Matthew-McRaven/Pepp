@@ -88,7 +88,7 @@ Token *Preprocessor::next_token() {
       return tok;
     }
     if (input.origin == SourceStack::TokenOrigin::Verbatim) return tok;
-    if (input.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
+    if (input.starts_directive()) {
       if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
       continue;
     }

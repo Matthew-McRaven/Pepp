@@ -99,7 +99,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[2].is_punct(Punct::Hash));
     CHECK(!toks[2].at_bol());
     CHECK(toks[2].has_space());
-    CHECK(toks[3].starts_directive());
+    CHECK(toks[3].is_hash_at_bol());
     CHECK(!toks[3].has_space());
     CHECK(toks[3].location.span.lower() == Location(3, 0));
     CHECK(lexer.cursor().location() == Location(3, 0));

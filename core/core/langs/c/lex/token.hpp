@@ -65,8 +65,7 @@ struct Token : lex::TokenHeader {
     return category == lex::TokenCategory::Ident && ident_id() == id;
   }
   constexpr bool is_ident(PPIdent ident) const noexcept { return is_ident(id_of(ident)); }
-  // Only a line-start # read from a file can begin a directive.
-  constexpr bool starts_directive() const noexcept { return at_bol() && is_punct(Punct::Hash); }
+  constexpr bool is_hash_at_bol() const noexcept { return at_bol() && is_punct(Punct::Hash); }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }

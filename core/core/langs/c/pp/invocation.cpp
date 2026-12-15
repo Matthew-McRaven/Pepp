@@ -77,7 +77,7 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
       replay_unterminated(sources, lparen, run);
       return {std::nullopt, std::move(pragmas)};
     }
-    if (input.origin == SourceStack::TokenOrigin::File && tok->starts_directive()) {
+    if (input.starts_directive()) {
       if (const auto pragma = directives.run_directive(*tok)) pragmas.push_back(*pragma);
       continue;
     }

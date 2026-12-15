@@ -59,6 +59,19 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
 
+  SECTION("replay treats a line-start hash as ordinary input") {
+    const auto file = ctx.sources().find_or_add("main.c");
+    REQUIRE(ctx.sources().set_contents(file, "#pragma once\n"));
+    sources.open(file);
+
+    const auto hash = sources.read();
+    REQUIRE(hash.starts_directive());
+    sources.replay(std::span<const Token>(hash.tok, 1));
+    const auto replayed = sources.read();
+    CHECK(replayed.tok->is_hash_at_bol());
+    CHECK_FALSE(replayed.starts_directive());
+  }
+
   SECTION("lookahead past an ordinary list puts the next token back on the file") {
     const auto file = ctx.sources().find_or_add("main.c");
     REQUIRE(ctx.sources().set_contents(file, "first second\n"));

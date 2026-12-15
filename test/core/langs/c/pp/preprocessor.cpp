@@ -167,12 +167,10 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
   }
 
   SECTION("expansion preserves which hashes can start directives") {
-    constexpr std::string_view sources[] = {"#define H #\nH define X 1\nX\n#define X 2\nX\n",
-                                            "#define E\nE # define X 1\nX E\n#define X 2\nX\n"};
-    for (const auto source : sources) {
-      CAPTURE(source);
-      CHECK(pp_tokens(source) == std::vector<std::string>{"#", "define", "X", "1", "X", "2"});
-    }
+    CHECK(pp_tokens("%:define H %:\nH define X 1\nX\n%:define X 2\nX\n") ==
+          std::vector<std::string>{"%:", "define", "X", "1", "X", "2"});
+    CHECK(pp_tokens("#define E\nE # define X 1\nX E\n#define X 2\nX\n") ==
+          std::vector<std::string>{"#", "define", "X", "1", "X", "2"});
   }
 
   SECTION("__VA_OPT__ tests the expanded variable arguments") {
