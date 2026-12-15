@@ -25,6 +25,22 @@ namespace pepp::tc::ssa {
 // The size and integer-or-floating kind of an IL value.
 enum class ValueClass : u8 { I16, I32, I64, F32, F64 };
 
+// One value for each ValueClass.
+template <class T> struct ClassTable {
+  T i16, i32, i64, f32, f64;
+
+  constexpr const T &operator[](ValueClass cls) const noexcept {
+    switch (cls) {
+    case ValueClass::I16: return i16;
+    case ValueClass::I32: return i32;
+    case ValueClass::I64: return i64;
+    case ValueClass::F32: return f32;
+    case ValueClass::F64: return f64;
+    }
+    return i16;
+  }
+};
+
 // Returns the size in bytes.
 constexpr u8 size_of(ValueClass cls) noexcept {
   switch (cls) {

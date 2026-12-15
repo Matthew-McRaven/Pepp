@@ -1,0 +1,96 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from QBE under the MIT License.
+ *
+ * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+#pragma once
+
+#include <optional>
+#include <string_view>
+#include "core/compile/ssa/value_class.hpp"
+#include "core/integers.h"
+#include "core/langs/c/data_layout.hpp"
+
+namespace pepp::tc::ssa {
+
+// An operation of the IL.
+enum class Op : u8 { Add, Sub, Neg, Div, Rem, Udiv, Urem, Mul, And, Or, Xor, Sar, Shr, Shl, Load, Copy };
+
+// The constraint on one operand, selected by the class of the result.
+enum class OperandKind : u8 {
+  // The operation rejects the result class.
+  Invalid,
+  // The operation takes no operand in this position.
+  None,
+  // The pointer class of the layout.
+  Pointer,
+  I16,
+  I32,
+  I64,
+  F32,
+  F64,
+};
+
+struct OpFlags {
+  bool can_fold = false;
+  // Set if the second operand can be a value (0, or 1 if identity_is_one) that leaves the first unchanged.
+  bool has_identity = false;
+  // Selects 1 instead of 0 as the identity.
+  bool identity_is_one = false;
+  bool commutative = false;
+  bool associative = false;
+  bool idempotent = false;
+  // Global code motion must leave the operation in its block.
+  bool pinned = false;
+};
+
+struct OpInfo {
+  Op op;
+  std::string_view name;
+  // The operand constraint, selected by the class of the result.
+  ClassTable<OperandKind> first_operand;
+  ClassTable<OperandKind> second_operand;
+  OpFlags flags;
+};
+
+// Returns the table entry for an operation.
+const OpInfo &op_info(Op op) noexcept;
+
+// Returns the class selected by an operand constraint, or nullopt for Invalid and None. Pointer also gives nullopt if
+// the layout has no pointer class.
+std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout) noexcept;
+
+} // namespace pepp::tc::ssa
