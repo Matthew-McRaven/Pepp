@@ -17,6 +17,7 @@
 #pragma once
 
 #include <bit>
+#include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::ssa {
@@ -39,6 +40,11 @@ enum class RefKind : u8 {
   Mem,
 };
 
+// The index of a function's temporary. Zero is null.
+using TmpID = pepp::OpaqueHandle<struct TmpTag, u32>;
+// The index of a function's constant.
+using ConID = pepp::OpaqueHandle<struct ConTag, u32>;
+
 // An operand of an IL instruction. The default Ref is null.
 struct Ref {
   RefKind kind = RefKind::Tmp;
@@ -48,13 +54,19 @@ struct Ref {
   bool operator==(const Ref &) const = default;
   explicit constexpr operator bool() const noexcept { return *this != Ref{}; }
 
+  static constexpr Ref tmp(TmpID id) noexcept { return Ref{RefKind::Tmp, id.value}; }
+  static constexpr Ref con(ConID id) noexcept { return Ref{RefKind::Con, id.value}; }
   static constexpr Ref integer(i32 value) noexcept { return Ref{RefKind::Int, std::bit_cast<u32>(value)}; }
+  // Must only be called on a Tmp ref.
+  constexpr TmpID tmp_id() const noexcept { return TmpID{index}; }
+  // Must only be called on a Con ref.
+  constexpr ConID con_id() const noexcept { return ConID{index}; }
   // Must only be called on an Int ref.
   constexpr i32 int_value() const noexcept { return std::bit_cast<i32>(index); }
 };
 
 // Con index 0 is reserved for the value of an uninitialized temporary, and index 1 for zero.
-inline constexpr Ref undef{RefKind::Con, 0};
-inline constexpr Ref zero_con{RefKind::Con, 1};
+inline constexpr Ref undef = Ref::con(ConID{0});
+inline constexpr Ref zero_con = Ref::con(ConID{1});
 
 } // namespace pepp::tc::ssa
