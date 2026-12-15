@@ -51,6 +51,7 @@ constexpr ClassTable<OperandKind> same_integer{I16, I32, I64, Invalid, Invalid};
 constexpr ClassTable<OperandKind> shift_count{I16, I16, I16, Invalid, Invalid};
 constexpr ClassTable<OperandKind> pointer_operand{Pointer, Pointer, Pointer, Pointer, Pointer};
 constexpr ClassTable<OperandKind> no_operand{None, None, None, None, None};
+constexpr ClassTable<OperandKind> typed_operand{Typed, Typed, Typed, Invalid, Invalid};
 
 // Indexed by Op.
 constexpr std::array table{
@@ -94,24 +95,27 @@ constexpr std::array table{
     OpInfo{Op::Shl, "shl", same_integer, shift_count, {.can_fold = true, .has_identity = true}},
     OpInfo{Op::Load, "load", pointer_operand, no_operand, {.pinned = true}},
     OpInfo{Op::Copy, "copy", same_class, no_operand, {}},
+    // The text form appends a predicate and data type to the name. Flags come from flags(Operation).
+    OpInfo{Op::Cmp, "c", typed_operand, typed_operand, {}},
 };
 
-// Returns true if table[i] describes the Op whose value is i.
+// Returns true if each table entry sits at the index of its Op.
 constexpr bool in_enum_order() {
   for (std::size_t i = 0; i < table.size(); ++i)
     if (std::to_underlying(table[i].op) != i) return false;
-  return table.size() == std::to_underlying(Op::Copy) + 1u;
+  return table.size() == std::to_underlying(Op::Cmp) + 1u;
 }
 static_assert(in_enum_order());
 } // namespace
 
 const OpInfo &op_info(Op op) noexcept { return table[std::to_underlying(op)]; }
 
-std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout) noexcept {
+std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout, DataType type) noexcept {
   switch (kind) {
   case OperandKind::Invalid:
   case OperandKind::None: return std::nullopt;
   case OperandKind::Pointer: return pointer_class(layout);
+  case OperandKind::Typed: return value_class(type);
   case OperandKind::I16: return ValueClass::I16;
   case OperandKind::I32: return ValueClass::I32;
   case OperandKind::I64: return ValueClass::I64;

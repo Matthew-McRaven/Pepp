@@ -40,6 +40,7 @@
 
 #include <optional>
 #include <string_view>
+#include "core/compile/ssa/data_type.hpp"
 #include "core/compile/ssa/value_class.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
@@ -47,7 +48,26 @@
 namespace pepp::tc::ssa {
 
 // An operation of the IL.
-enum class Op : u8 { Add, Sub, Neg, Div, Rem, Udiv, Urem, Mul, And, Or, Xor, Sar, Shr, Shl, Load, Copy };
+enum class Op : u8 {
+  Add,
+  Sub,
+  Neg,
+  Div,
+  Rem,
+  Udiv,
+  Urem,
+  Mul,
+  And,
+  Or,
+  Xor,
+  Sar,
+  Shr,
+  Shl,
+  Load,
+  Copy,
+  // Compares two values using the predicate and data type of the Operation.
+  Cmp,
+};
 
 // The constraint on one operand, selected by the class of the result.
 enum class OperandKind : u8 {
@@ -57,6 +77,8 @@ enum class OperandKind : u8 {
   None,
   // The pointer class of the layout.
   Pointer,
+  // The class of the data type of the operation.
+  Typed,
   I16,
   I32,
   I64,
@@ -89,8 +111,8 @@ struct OpInfo {
 // Returns the table entry for an operation.
 const OpInfo &op_info(Op op) noexcept;
 
-// Returns the class selected by an operand constraint, or nullopt for Invalid and None. Pointer also gives nullopt if
-// the layout has no pointer class.
-std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout) noexcept;
+// Returns the class selected by an operand constraint, or nullopt for Invalid and None. Pointer takes its class from
+// the layout and Typed from the data type, and either gives nullopt if that source has no class.
+std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout, DataType type) noexcept;
 
 } // namespace pepp::tc::ssa

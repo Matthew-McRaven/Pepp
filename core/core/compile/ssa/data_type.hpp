@@ -1,0 +1,40 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <optional>
+#include "core/compile/ssa/value_class.hpp"
+#include "core/integers.h"
+
+namespace pepp::tc::ssa {
+
+// How an operation interprets the bits of a data type. Int has no signedness, and Signed and Unsigned extend the value
+// when the operation widens it.
+enum class DataKind : u8 { Int, Signed, Unsigned, Float };
+
+// The operand type written as a suffix of an operation's text form (e.g., i32, s16, f64).
+struct DataType {
+  DataKind kind = DataKind::Int;
+  // 0 if the operation takes no data type.
+  u8 bits = 0;
+  bool operator==(const DataType &) const = default;
+};
+
+// Returns the class matching the type's width and integer-or-floating kind, or nullopt if no class matches both.
+std::optional<ValueClass> value_class(DataType type) noexcept;
+
+} // namespace pepp::tc::ssa

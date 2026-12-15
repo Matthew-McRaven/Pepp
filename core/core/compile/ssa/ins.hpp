@@ -17,7 +17,7 @@
 #pragma once
 
 #include <array>
-#include "core/compile/ssa/op.hpp"
+#include "core/compile/ssa/operation.hpp"
 #include "core/compile/ssa/ref.hpp"
 #include "core/compile/ssa/value_class.hpp"
 
@@ -25,7 +25,7 @@ namespace pepp::tc::ssa {
 
 // A three-address instruction.
 struct Ins {
-  Op op;
+  Operation op;
   // The class of the result.
   ValueClass cls;
   // Receives the result. The null Ref if the instruction has no result.

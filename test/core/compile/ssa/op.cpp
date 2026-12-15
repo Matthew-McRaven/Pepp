@@ -17,6 +17,8 @@
 
 #include <catch/catch.hpp>
 #include "core/compile/ssa/op.hpp"
+#include "core/compile/ssa/operation.hpp"
+#include "core/compile/ssa/predicate.hpp"
 
 TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;
@@ -34,12 +36,27 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(op_info(Op::Rem).first_operand[ValueClass::F64] == OperandKind::Invalid);
 
   const auto &shl = op_info(Op::Shl);
-  CHECK(operand_class(shl.second_operand[ValueClass::I64], pep) == ValueClass::I16);
+  CHECK(operand_class(shl.second_operand[ValueClass::I64], pep, {}) == ValueClass::I16);
 
   const auto &load = op_info(Op::Load);
   CHECK(load.flags.pinned);
   CHECK(load.second_operand[ValueClass::F64] == OperandKind::None);
-  CHECK(operand_class(load.first_operand[ValueClass::F64], pep) == ValueClass::I16);
+  CHECK(operand_class(load.first_operand[ValueClass::F64], pep, {}) == ValueClass::I16);
 
-  CHECK(operand_class(op_info(Op::Copy).first_operand[ValueClass::F32], pep) == ValueClass::F32);
+  CHECK(operand_class(op_info(Op::Copy).first_operand[ValueClass::F32], pep, {}) == ValueClass::F32);
+
+  // The predicate and data type select the flags of Cmp, and the data type selects the operand class.
+  const auto i32 = DataType{DataKind::Int, 32};
+  CHECK(op_info(Op::Cmp).first_operand[ValueClass::I64] == OperandKind::Typed);
+  CHECK(operand_class(OperandKind::Typed, pep, i32) == ValueClass::I32);
+  CHECK(predicate_name(Predicate::Slt) == "slt");
+  const auto cmp = [&](Predicate predicate, DataType type) { return flags(Operation{Op::Cmp, predicate, type}); };
+  const auto eq = cmp(Predicate::Eq, i32);
+  CHECK(eq.commutative);
+  CHECK(eq.has_identity);
+  CHECK(!cmp(Predicate::Eq, {DataKind::Int, 64}).has_identity);
+  CHECK(!cmp(Predicate::Slt, {DataKind::Int, 16}).commutative);
+  CHECK(!compare_flags(Predicate::Slt, {DataKind::Float, 64}));
+  CHECK(!compare_flags(Predicate::Eq, {DataKind::Int, 8}));
+  CHECK(flags(Operation{Op::Add}).commutative);
 }
