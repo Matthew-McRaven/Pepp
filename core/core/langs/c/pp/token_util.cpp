@@ -46,15 +46,10 @@ namespace pepp::tc::c {
 
 using lex::TokenCategory;
 
-namespace {
-
-// Returns a view of the copy, valid until arena reset or destruction.
 std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
   const auto copy = arena.copy_array(std::span(text.data(), text.size()));
   return {copy.data(), copy.size()};
 }
-
-} // namespace
 
 const Token &eof_token() {
   static const Token eof = [] {

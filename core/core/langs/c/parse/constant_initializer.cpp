@@ -62,11 +62,14 @@ std::expected<void, ParseError> check_arithmetic(const Expression &expression) {
 
 std::expected<void, ParseError> check_address_constant(const Expression &expression);
 
-// Every named object has static storage duration at file scope, so any identifier has a constant address.
+// Every named object has static storage duration at file scope, so any identifier has a constant address (C23 6.6p11).
+// A string literal also has a constant address, since its array has static storage duration (C23 6.4.5p6).
 std::expected<void, ParseError> check_designator(const Expression &expression) {
   if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
     return check_designator(*group->inner);
-  else if (std::holds_alternative<IdentifierReference>(expression.node)) return {};
+  else if (std::holds_alternative<IdentifierReference>(expression.node) ||
+           std::holds_alternative<StringLiteral>(expression.node))
+    return {};
   else if (const auto *indirection = std::get_if<IndirectionExpression>(&expression.node))
     return check_address_constant(*indirection->operand);
   else return not_constant(expression);

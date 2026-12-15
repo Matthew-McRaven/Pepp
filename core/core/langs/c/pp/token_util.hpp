@@ -63,6 +63,8 @@ struct BalancedPrefix {
 // Returns the prefix before the first top-level ')' or, when requested, ','.
 BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas);
 
+// Copy the text into the arena and return a view of the copy, valid until the arena resets or is destroyed.
+std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text);
 // Copy the leading flags with the location. The caller selects the expansion.
 void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion);
 // Returns an integer token that replaces a given token and inherits its location.

@@ -17,7 +17,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <catch/catch.hpp>
+#include <cstring>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,8 +27,10 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/string_run.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -560,6 +564,65 @@ TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope
   }
 }
 
+TEST_CASE("C parser joins adjacent string literals", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  using namespace std::string_literals;
+  using namespace std::string_view_literals;
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, R"(#define PRE "x"
+unsigned a = sizeof("a" "b"), b = sizeof(PRE "y\0" "z"), c = sizeof("a" L"b" "c"), d = sizeof(u8"" u8"q");
+const char *p = "p" "q";
+)");
+    REQUIRE_FALSE(ctx.has_errors());
+    // A reset arena reuses its first chunk, so overwrite that chunk to expose any dangling view.
+    ctx.reset_short();
+    for (int i = 0; i < 16; ++i) std::memset(ctx.short_arena().allocate(512, 8), 0xAA, 512);
+
+    const auto &builtins = ctx.builtin_types();
+    const auto literal = [&](std::string_view name) -> const Expression & {
+      return sizeof_operand_of(find_declaration(ctx, unit, name));
+    };
+    // Each unit of a wide literal has the width of wchar_t, with the character in its least significant byte.
+    const auto wide = [&](std::string_view text) {
+      const std::string padding(layout.int_spec(layout.wchar_type).size - 1u, '\0');
+      std::string bytes;
+      for (const char c : text) bytes += layout.byte_order == std::endian::big ? padding + c : c + padding;
+      return bytes;
+    };
+    const std::array<std::tuple<std::string_view, std::string, LiteralEncoding>, 4> expected{{
+        {"a", "ab\0"s, LiteralEncoding::None},
+        {"b", "xy\0z\0"s, LiteralEncoding::None},
+        {"c", wide("abc\0"sv), LiteralEncoding::Wide},
+        {"d", "q\0"s, LiteralEncoding::Utf8},
+    }};
+    for (const auto &[name, bytes, encoding] : expected) {
+      CAPTURE(name);
+      const auto &string = literal(name);
+      CHECK(std::get<StringLiteral>(string.node).bytes == bytes);
+      CHECK(string.category == ValueCategory::LValue);
+      const auto *array = std::get<const ArrayType *>(string.type.type);
+      CHECK(array->element == QualifiedType{code_unit_type(encoding, builtins), {}});
+      CHECK(array->count == bytes.size() / code_unit_size(encoding, layout));
+      const auto &query = std::get<SizeQueryExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
+      CHECK(query.value == bytes.size());
+    }
+    // A string literal has a constant address, so it may initialize a pointer.
+    CHECK(std::get<StringLiteral>(unconverted(initializer_of(find_declaration(ctx, unit, "p"))).node).bytes ==
+          "pq\0"sv);
+  }
+
+  SECTION("mixed prefixes and a literal the joined prefix cannot encode are rejected") {
+    CompileContext ctx(pep10());
+    parse_source(ctx, "unsigned a = sizeof(u\"a\" U\"b\"); unsigned b = sizeof(\"\xC2\" L\"c\");\n");
+    using enum ParseErrorCode;
+    const std::array messages{to_string(MixedStringPrefixes), to_string(UnconvertibleString)};
+    REQUIRE(ctx.diagnostics().count() == messages.size());
+    auto diagnostic = ctx.diagnostics().begin();
+    for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
+  }
+}
+
 TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
@@ -573,13 +636,13 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
                           "static_assert((int)1.5 == 1);\n");
     // An assertion declares nothing, and recovery after a failed one consumes its ';'.
     CHECK(unit.declarations.size() == 2);
-    // Each int size fails a different assertion: the second on Pep/10, the first of the third line on RV32. The
-    // diagnostic quotes the first of adjacent literals as written.
+    // Each int size fails a different assertion, the second on Pep/10 and the first of the third line on RV32. The
+    // diagnostic quotes the adjacent literals as written, joined by single spaces.
     using enum ParseErrorCode;
     const bool is_pep10 = layout.arch == pep10().arch;
     const std::array messages{
         is_pep10 ? to_string(StaticAssertFailed, "\"int is four\"") : to_string(StaticAssertFailed),
-        to_string(StaticAssertFailed, "\"a\""),
+        to_string(StaticAssertFailed, "\"a\" \"b\""),
         to_string(NotConstant),
         to_string(ExpectedStringLiteral),
         to_string(ExpectedLeftParen),

@@ -17,21 +17,16 @@
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/string_run.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
 
-// Returns true if the next token is a string literal without a preprocessing diagnostic.
-bool next_is_string(ParserTokens &tokens) {
-  const auto &token = tokens.peek();
-  return token.category == lex::TokenCategory::String && !token.has_flag(CTokenFlag::Diagnosed);
-}
-
-// Consume an optional ',' and the adjacent string literals after it. Returns the first literal, or nullopt if no ','
-// follows. Rejects a ',' that no string literal follows.
-std::expected<std::optional<Token>, ParseError> read_message(ParserTokens &tokens) {
-  if (!next_is(tokens, Punct::Comma)) return std::nullopt;
+// Consume an optional ',' and the adjacent string literals after it, and return the literals. Return no literals if
+// there is no ','. Reject a ',' with no string literal after it, and literals that cannot be joined.
+std::expected<std::span<Token *const>, ParseError> read_message(ParserTokens &tokens, CompileContext &ctx) {
+  if (!next_is(tokens, Punct::Comma)) return std::span<Token *const>{};
   tokens.advance();
   if (!next_is_string(tokens)) {
     const auto &token = tokens.peek();
@@ -40,9 +35,9 @@ std::expected<std::optional<Token>, ParseError> read_message(ParserTokens &token
       return std::unexpected(
           ParseError{.code = ParseErrorCode::ExpectedStringLiteral, .site = token, .prefer_token_diagnostic = true});
   }
-  const Token first = tokens.advance();
-  while (next_is_string(tokens)) tokens.advance();
-  return first;
+  const auto literals = read_string_literals(tokens, ctx);
+  if (const auto checked = check_string_literals(literals, ctx); !checked) return std::unexpected(checked.error());
+  else return literals;
 }
 
 } // namespace
@@ -53,17 +48,18 @@ std::expected<void, ParseError> read_declaration_static_assert(ParserTokens &tok
   if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open) return open;
   const auto condition = read_conditional_expression(tokens, ctx, symbols);
   if (!condition) return std::unexpected(condition.error());
-  const auto message = read_message(tokens);
+  const auto message = read_message(tokens, ctx);
   if (!message) return std::unexpected(message.error());
-  else if (!*message && ctx.options().std < CStd::C23)
+  else if (message->empty() && ctx.options().std < CStd::C23)
     return std::unexpected(ParseError{ParseErrorCode::StaticAssertMessageRequiresC23, keyword});
   if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed) return closed;
   const auto value = evaluate_integer_constant(*condition);
   if (!value) return std::unexpected(value.error());
   else if (value->bits == 0)
-    return std::unexpected(ParseError{.code = ParseErrorCode::StaticAssertFailed,
-                                      .site = condition->site,
-                                      .quoted_text = *message ? (*message)->text : std::string_view{}});
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::StaticAssertFailed,
+                   .site = condition->site,
+                   .quoted_text = message->empty() ? std::string_view{} : joined_source_text(*message, ctx)});
   else return read_punct(tokens, Punct::Semi, ParseErrorCode::ExpectedSemicolon);
 }
 

@@ -16,9 +16,11 @@
  */
 #include "core/langs/c/parse/expression_primary.hpp"
 #include <variant>
+#include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/literal_float.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
+#include "core/langs/c/parse/string_run.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
 
@@ -33,14 +35,7 @@ TypeRef type_of(const IntLiteral &literal, CompileContext &ctx) {
 
 // Returns the type of a character constant (C23 6.4.4.4p11-p15).
 const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &types) {
-  switch (encoding) {
-  case LiteralEncoding::None: return types.get(IntKind::Int);
-  case LiteralEncoding::Utf8: return types.char8_type();
-  case LiteralEncoding::Utf16: return types.char16_type();
-  case LiteralEncoding::Utf32: return types.char32_type();
-  case LiteralEncoding::Wide: return types.wchar_type();
-  }
-  PEPP_UNREACHABLE();
+  return encoding == LiteralEncoding::None ? types.get(IntKind::Int) : code_unit_type(encoding, types);
 }
 
 // Returns the error for a number that is not a constant.
@@ -92,6 +87,18 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
   return {type, ValueCategory::RValue, token, IntegerConstant{token.value}};
 }
 
+// Consume the adjacent string literals and return one lvalue array of their code units, ending with a zero unit (C23
+// 6.5.1p4, 6.4.5p6).
+std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, CompileContext &ctx) {
+  const auto run = read_string_run(tokens, ctx);
+  if (!run) return std::unexpected(run.error());
+  const QualifiedType element{code_unit_type(run->encoding, ctx.builtin_types()), {}};
+  const auto count = run->bytes.size() / code_unit_size(run->encoding, ctx.layout());
+  // A code unit type is complete, so array_of always succeeds.
+  const QualifiedType type{*ctx.types().array_of(element, count), {}};
+  return Expression{type, ValueCategory::LValue, run->site, StringLiteral{run->bytes}};
+}
+
 // Returns a reference to the object or function the identifier denotes, or UnknownIdentifier or TypedefAsExpression
 // (C23 6.5.1 Constraints, p2).
 std::expected<Expression, ParseError> identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
@@ -132,6 +139,7 @@ std::expected<Expression, ParseError> read_primary_expression(ParserTokens &toke
   else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return number_constant(tokens.advance(), ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(tokens.advance(), ctx);
+  else if (next_is_string(tokens)) return string_literal(tokens, ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword_at(token, ctx))
     return identifier_reference(tokens.advance(), symbols);
   else

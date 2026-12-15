@@ -90,6 +90,8 @@ enum class ParseErrorCode {
   InvalidFloatSuffix,
   FloatOutOfRange,
   UnsupportedFloatFormat,
+  MixedStringPrefixes,
+  UnconvertibleString,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

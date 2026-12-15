@@ -57,17 +57,6 @@
 namespace pepp::tc::c {
 namespace {
 
-u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  switch (enc) {
-  case LiteralEncoding::None:
-  case LiteralEncoding::Utf8: return 1;
-  case LiteralEncoding::Utf16: return 2;
-  case LiteralEncoding::Utf32: return 4;
-  case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
-  }
-  return 1;
-}
-
 // The packing rules for one character constant encoding.
 struct CharRules {
   // Largest value of each kind of character.
@@ -210,6 +199,17 @@ void decode_string(std::string_view body, u8 size, bits::Order order, std::span<
 }
 
 } // namespace
+
+u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
+  switch (enc) {
+  case LiteralEncoding::None:
+  case LiteralEncoding::Utf8: return 1;
+  case LiteralEncoding::Utf16: return 2;
+  case LiteralEncoding::Utf32: return 4;
+  case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
+  }
+  return 1;
+}
 
 std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEncoding enc,
                                             const DataLayout &layout) noexcept {

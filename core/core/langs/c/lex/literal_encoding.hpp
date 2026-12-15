@@ -52,6 +52,9 @@ class ObjectArena;
 
 namespace pepp::tc::c {
 
+// Returns the size in bytes of one code unit of a string or character literal.
+u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept;
+
 // Read a character constant (assuming initial quote has been consumed).
 // Return its target bit pattern as an integer.
 // Consume the closing quote (if present) while leave newlines for trivia.

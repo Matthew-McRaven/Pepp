@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <optional>
+#include <string_view>
 #include <variant>
 #include "core/integers.h"
 #include "core/langs/c/pp_ident.hpp"
@@ -34,6 +35,13 @@ struct IntegerConstant {
 struct FloatConstant {
   // The value rounded to the format of the expression's type. A binary32 value widens exactly.
   double value;
+};
+
+// The concatenation of adjacent string literals (C23 6.4.5p5, p6).
+struct StringLiteral {
+  // The code units in target byte order, then a zero code unit as terminator. Embedded zero code units are allowed.
+  // Owned by the long arena.
+  std::string_view bytes;
 };
 
 // An identifier primary expression that designates an object or function (C23 6.5.1).
@@ -136,9 +144,9 @@ struct Conversion {
 };
 
 using ExpressionNode =
-    std::variant<IntegerConstant, FloatConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
-                 BinaryExpression, ConditionalExpression, AssignmentExpression, CommaExpression, SizeQueryExpression,
-                 AddressOfExpression, IndirectionExpression, Conversion>;
+    std::variant<IntegerConstant, FloatConstant, StringLiteral, IdentifierReference, UnaryExpression,
+                 ParenthesizedExpression, BinaryExpression, ConditionalExpression, AssignmentExpression,
+                 CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

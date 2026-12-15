@@ -97,6 +97,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::FloatOutOfRange:
     return fmt::format("floating constant '{}' is out of range for its type", quoted_text);
   case ParseErrorCode::UnsupportedFloatFormat: return "the target format of this floating type is unsupported";
+  case ParseErrorCode::MixedStringPrefixes: return "adjacent string literals have different encoding prefixes";
+  case ParseErrorCode::UnconvertibleString:
+    return "a string literal cannot be encoded with the prefix of the adjacent literals";
   }
   PEPP_UNREACHABLE();
 }
