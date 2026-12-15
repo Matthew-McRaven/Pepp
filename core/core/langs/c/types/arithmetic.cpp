@@ -41,10 +41,10 @@ IntegerOperand standard_integer(const BuiltinType *type) noexcept {
 
 // Get the integer conversion properties if the type is integral.
 std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
-  if (const auto *bit_int = std::get_if<const BitIntType *>(&type))
+  if (const auto *bit_int = std::get_if<const BitIntType *>(&type); bit_int && *bit_int)
     return IntegerOperand{type, (*bit_int)->width, StandardIntRank::None, !(*bit_int)->is_unsigned};
   else if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
-           builtin && (*builtin)->rank != StandardIntRank::None)
+           builtin && *builtin && (*builtin)->rank != StandardIntRank::None)
     return standard_integer(*builtin);
   else return std::nullopt;
 }
@@ -52,7 +52,7 @@ std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
 // Select the real floating type if the operand has one.
 const BuiltinType *floating_type(TypeRef type) noexcept {
   if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
-      builtin && (*builtin)->kind >= BuiltinKind::Float && (*builtin)->kind <= BuiltinKind::LongDouble)
+      builtin && *builtin && (*builtin)->kind >= BuiltinKind::Float && (*builtin)->kind <= BuiltinKind::LongDouble)
     return *builtin;
   else return nullptr;
 }
