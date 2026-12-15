@@ -70,7 +70,7 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
     const bool is_param = operand.category == TokenCategory::Ident &&
                           (std::ranges::find(macro.params, operand.ident_id()) != macro.params.end() ||
                            (macro.is_variadic() && (operand.is_ident(macro.va_args_id) ||
-                                                    operand.is_ident(ReservedIdent::VaOpt))));
+                                                    operand.is_ident(PPIdent::VaOpt))));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
   }
   if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
@@ -95,7 +95,7 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
   if (match(cursor, Punct::RParen)) return params;
   for (;;) {
     if (match(cursor, Punct::Dot3)) {
-      params.va_args_id = id_of(ReservedIdent::VaArgs);
+      params.va_args_id = id_of(PPIdent::VaArgs);
       break;
     }
     const Token *param = match(cursor, TokenCategory::Ident);

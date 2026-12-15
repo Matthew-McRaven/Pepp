@@ -190,7 +190,7 @@ bool Substitution::va_is_empty(std::span<MacroArg> args) {
 
 // Expand a C23 __VA_OPT__(...) operand only when __VA_ARGS__ is non-empty.
 std::optional<std::size_t> Substitution::place_va_opt(const Replacement &r, std::size_t i, Placer &placer) {
-  if (!r.macro.is_variadic() || !r.body[i].is_ident(ReservedIdent::VaOpt) ||
+  if (!r.macro.is_variadic() || !r.body[i].is_ident(PPIdent::VaOpt) ||
       !token_at(r.body, i + 1).is_punct(Punct::LParen))
     return std::nullopt;
   const std::size_t first = i + 2;

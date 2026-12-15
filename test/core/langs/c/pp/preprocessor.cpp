@@ -615,6 +615,17 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
   CHECK(decoded == std::vector<std::string>{"x", "t"});
 }
 
+TEST_CASE("C Preprocessor yields include and once as identifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  Preprocessor pp(ctx);
+  const auto list = preprocess_string(pp, "main.c", "int include, once;\n");
+
+  REQUIRE(list.size() == 5);
+  CHECK(list[1].is_ident(PPIdent::Include));
+  CHECK(list[3].is_ident(PPIdent::Once));
+  CHECK_FALSE(ctx.has_errors());
+}
+
 TEST_CASE("C Preprocessor feeds TokenBuffer and writes optional line markers",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());

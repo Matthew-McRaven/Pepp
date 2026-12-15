@@ -78,7 +78,7 @@ std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, Expansi
   for (;;) {
     Token *tok = _sources.pull().tok;
     if (tok->is_eof()) break;
-    if (mode == ExpansionMode::Conditional && tok->is_ident(ReservedIdent::Defined))
+    if (mode == ExpansionMode::Conditional && tok->is_ident(PPIdent::Defined))
       tok = read_defined(_ctx, _sources, _macros, *tok);
     else if (try_expand(tok)) continue;
     out.push_back(*tok);

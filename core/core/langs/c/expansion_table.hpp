@@ -21,7 +21,7 @@
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
-#include "core/langs/c/reserved_ident.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 

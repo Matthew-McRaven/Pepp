@@ -20,7 +20,7 @@
 #include <string_view>
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
-#include "core/langs/c/reserved_ident.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 

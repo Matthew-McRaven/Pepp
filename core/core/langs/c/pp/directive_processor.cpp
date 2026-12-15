@@ -257,7 +257,7 @@ void DirectiveProcessor::run_undef(const Token &hash, SpanCursor &cursor) {
 }
 
 std::optional<std::span<Token>> DirectiveProcessor::run_pragma(const Token &hash, SpanCursor &cursor) {
-  if (match_ident(cursor, ReservedIdent::Once)) {
+  if (match_ident(cursor, PPIdent::Once)) {
     if (hash.location.file)
       _pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash.location.file)));
     return std::nullopt;

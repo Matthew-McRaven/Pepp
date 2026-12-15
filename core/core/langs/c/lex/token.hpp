@@ -47,7 +47,7 @@
 #include "core/langs/c/expansion_table.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
-#include "core/langs/c/reserved_ident.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 
@@ -64,7 +64,7 @@ struct Token : lex::TokenHeader {
   constexpr bool is_ident(IdentID id) const noexcept {
     return category == lex::TokenCategory::Ident && ident_id() == id;
   }
-  constexpr bool is_ident(ReservedIdent ident) const noexcept { return is_ident(id_of(ident)); }
+  constexpr bool is_ident(PPIdent ident) const noexcept { return is_ident(id_of(ident)); }
   // Only a line-start # read from a file can begin a directive.
   constexpr bool starts_directive() const noexcept { return at_bol() && is_punct(Punct::Hash); }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }

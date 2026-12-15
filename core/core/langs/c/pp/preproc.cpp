@@ -92,7 +92,7 @@ Token *Preprocessor::next_token() {
       if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
       continue;
     }
-    if (tok->is_ident(ReservedIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
+    if (tok->is_ident(PPIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
     if (try_expand(tok)) continue;
     return tok;
   }

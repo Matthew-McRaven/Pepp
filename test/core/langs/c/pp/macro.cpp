@@ -32,7 +32,7 @@ TEST_CASE("C macro arguments borrow the invocation's unexpanded tokens",
   Macro macro{.function_like = true, .params = params};
 
   SECTION("a nested argument, an empty argument, and an unsplit variadic tail") {
-    macro.va_args_id = id_of(ReservedIdent::VaArgs);
+    macro.va_args_id = id_of(PPIdent::VaArgs);
     const auto args = bind_macro_args(ctx, macro, tokens.front(), run);
     REQUIRE(args.size() == 3);
     CHECK(args[0].ident_id == params[0]);

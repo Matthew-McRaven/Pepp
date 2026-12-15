@@ -68,7 +68,7 @@ TEST_CASE("C directive processor dispatches supplied lines without an open file"
   REQUIRE(pragma);
   REQUIRE(pragma->size() == 3);
   CHECK((*pragma)[0].is_punct(Punct::Hash));
-  CHECK((*pragma)[1].is_ident(ReservedIdent::Pragma));
+  CHECK((*pragma)[1].is_ident(PPIdent::Pragma));
   CHECK((*pragma)[2].text == "pack");
   CHECK(expansions == 1);
 

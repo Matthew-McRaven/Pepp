@@ -48,24 +48,24 @@ Directive directive_of(const Token &tok) {
   if (tok.is_category(CCategory::PPNum)) return Directive::LineMarker;
   if (tok.category != TokenCategory::Ident) return Directive::Unknown;
   const auto id = tok.ident_id();
-  if (id >= id_of(ReservedIdent::Count)) return Directive::Unknown;
-  switch (static_cast<ReservedIdent>(id.value)) {
-  case ReservedIdent::Include: return Directive::Include;
-  case ReservedIdent::IncludeNext: return Directive::IncludeNext;
-  case ReservedIdent::Define: return Directive::Define;
-  case ReservedIdent::Undef: return Directive::Undef;
-  case ReservedIdent::If: return Directive::If;
-  case ReservedIdent::Ifdef: return Directive::Ifdef;
-  case ReservedIdent::Ifndef: return Directive::Ifndef;
-  case ReservedIdent::Elif: return Directive::Elif;
-  case ReservedIdent::Elifdef: return Directive::Elifdef;
-  case ReservedIdent::Elifndef: return Directive::Elifndef;
-  case ReservedIdent::Else: return Directive::Else;
-  case ReservedIdent::Endif: return Directive::Endif;
-  case ReservedIdent::Line: return Directive::Line;
-  case ReservedIdent::Error: return Directive::Error;
-  case ReservedIdent::Warning: return Directive::Warning;
-  case ReservedIdent::Pragma: return Directive::Pragma;
+  if (id >= id_of(PPIdent::Count)) return Directive::Unknown;
+  switch (static_cast<PPIdent>(id.value)) {
+  case PPIdent::Include: return Directive::Include;
+  case PPIdent::IncludeNext: return Directive::IncludeNext;
+  case PPIdent::Define: return Directive::Define;
+  case PPIdent::Undef: return Directive::Undef;
+  case PPIdent::If: return Directive::If;
+  case PPIdent::Ifdef: return Directive::Ifdef;
+  case PPIdent::Ifndef: return Directive::Ifndef;
+  case PPIdent::Elif: return Directive::Elif;
+  case PPIdent::Elifdef: return Directive::Elifdef;
+  case PPIdent::Elifndef: return Directive::Elifndef;
+  case PPIdent::Else: return Directive::Else;
+  case PPIdent::Endif: return Directive::Endif;
+  case PPIdent::Line: return Directive::Line;
+  case PPIdent::Error: return Directive::Error;
+  case PPIdent::Warning: return Directive::Warning;
+  case PPIdent::Pragma: return Directive::Pragma;
   default: return Directive::Unknown;
   }
 }
