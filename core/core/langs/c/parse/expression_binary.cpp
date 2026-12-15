@@ -40,7 +40,7 @@ std::expected<Expression, ParseError> apply_operator(expr::BinaryOp op, const To
 
 // Read a unary expression and the operators after it whose precedence is at least the given minimum.
 std::expected<Expression, ParseError> read_operators(ParserTokens &tokens, CompileContext &ctx,
-                                                     const ScopedSymbolTable &symbols, int min_precedence) {
+                                                     ScopedSymbolTable &symbols, int min_precedence) {
   const auto first = read_unary_expression(tokens, ctx, symbols);
   if (!first) return first;
   Expression lhs = *first;
@@ -60,7 +60,7 @@ std::expected<Expression, ParseError> read_operators(ParserTokens &tokens, Compi
 } // namespace
 
 std::expected<Expression, ParseError> read_binary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                             const ScopedSymbolTable &symbols) {
+                                                             ScopedSymbolTable &symbols) {
   return read_operators(tokens, ctx, symbols, 0);
 }
 

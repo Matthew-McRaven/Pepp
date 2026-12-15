@@ -18,6 +18,7 @@
 #include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression_primary.hpp"
+#include "core/langs/c/parse/expression_size_query.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -39,7 +40,8 @@ std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Tok
 } // namespace
 
 std::expected<Expression, ParseError> read_unary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                            const ScopedSymbolTable &symbols) {
+                                                            ScopedSymbolTable &symbols) {
+  if (is_size_query(tokens.peek(), ctx)) return read_size_query_expression(tokens, ctx, symbols);
   const auto op = unary_op_of(tokens.peek());
   if (!op) return read_primary_expression(tokens, ctx, symbols);
   const Token &token = tokens.advance();

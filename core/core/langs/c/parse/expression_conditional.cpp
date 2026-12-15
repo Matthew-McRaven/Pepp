@@ -46,7 +46,7 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
 } // namespace
 
 std::expected<Expression, ParseError> read_conditional_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                  const ScopedSymbolTable &symbols) {
+                                                                  ScopedSymbolTable &symbols) {
   const auto condition = read_binary_expression(tokens, ctx, symbols);
   if (!condition || !next_is(tokens, Punct::QMark)) return condition;
   const Token &question = tokens.advance();

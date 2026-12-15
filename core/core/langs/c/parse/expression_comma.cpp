@@ -34,7 +34,7 @@ Expression apply_comma(const Token &comma, const Expression &lhs, const Expressi
 } // namespace
 
 std::expected<Expression, ParseError> read_comma_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                            const ScopedSymbolTable &symbols) {
+                                                            ScopedSymbolTable &symbols) {
   auto result = read_assignment_expression(tokens, ctx, symbols);
   while (result && next_is(tokens, Punct::Comma)) {
     const Token &comma = tokens.advance();

@@ -85,8 +85,8 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 // typedef. Reject an array, since braced lists and strings are unsupported. Convert an arithmetic initializer to the
 // unqualified type of an arithmetic object.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                      const ScopedSymbolTable &symbols,
-                                                                      QualifiedType type, bool is_typedef) {
+                                                                      ScopedSymbolTable &symbols, QualifiedType type,
+                                                                      bool is_typedef) {
   if (!next_is(tokens, Punct::Eq)) return std::nullopt;
   const Token &equal = tokens.advance();
   if (is_typedef || is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});

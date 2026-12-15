@@ -68,6 +68,12 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidCondition: return "the condition of '?' must have arithmetic type";
   case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";
   case ParseErrorCode::NotAssignable: return "the left operand of an assignment must be a modifiable lvalue";
+  case ParseErrorCode::ExpectedTypeName: return "expected a type name";
+  case ParseErrorCode::StorageInTypeName: return "a type name cannot have a storage-class specifier";
+  case ParseErrorCode::NameInTypeName: return fmt::format("unexpected name '{}' in a type name", quoted_text);
+  case ParseErrorCode::InvalidSizeOperand:
+    return fmt::format("invalid application of '{}' to a function or incomplete type", quoted_text);
+  case ParseErrorCode::ArrayTooLarge: return "array is too large for the target";
   case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   }

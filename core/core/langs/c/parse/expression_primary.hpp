@@ -30,6 +30,6 @@ namespace pepp::tc::c {
 // since casts are not read yet. The buffer must hold a consumed token, since the error for missing input lies just
 // past it.
 std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                              const ScopedSymbolTable &symbols);
+                                                              ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

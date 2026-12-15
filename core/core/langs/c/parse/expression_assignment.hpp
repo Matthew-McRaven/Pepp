@@ -29,6 +29,6 @@ namespace pepp::tc::c {
 // modifiable lvalue, and InvalidOperands at a compound operator that rejects its operands. Any other error comes from
 // reading an operand. The buffer must hold a consumed token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_assignment_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                 const ScopedSymbolTable &symbols);
+                                                                 ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

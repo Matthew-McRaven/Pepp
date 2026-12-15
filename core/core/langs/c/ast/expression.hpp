@@ -70,6 +70,19 @@ struct AssignmentExpression {
   TypeRef computation_result;
 };
 
+enum class SizeQueryKind : u8 { Sizeof, Alignof };
+
+// A 'sizeof' or 'alignof' expression, which yields an rvalue of type size_t (C23 6.5.3.4p5).
+struct SizeQueryExpression {
+  SizeQueryKind kind;
+  // The type being measured, either written as a type name or taken from the operand expression.
+  QualifiedType operand_type;
+  // The operand of 'sizeof', or null for a type name. Never evaluated. Owned by the long arena.
+  const Expression *operand;
+  // The size or alignment in bytes.
+  u64 value;
+};
+
 // A comma operation, which yields an rvalue with the type and value of its right operand (C23 6.5.17p2, footnote 128).
 struct CommaExpression {
   // The operands in source order. A chain nests in lhs. The right operand is lvalue-converted, and the left is as
@@ -106,7 +119,7 @@ struct Conversion {
 
 using ExpressionNode =
     std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression,
-                 ConditionalExpression, AssignmentExpression, CommaExpression, Conversion>;
+                 ConditionalExpression, AssignmentExpression, CommaExpression, SizeQueryExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

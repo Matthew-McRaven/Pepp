@@ -81,7 +81,7 @@ std::expected<Expression, ParseError> identifier_reference(const Token &token, c
 // Returns the parenthesized expression (C23 6.5.1p5), or ExpectedRightParen if the ')' is missing. Any other error
 // comes from the inner expression.
 std::expected<Expression, ParseError> parenthesized_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                               const ScopedSymbolTable &symbols) {
+                                                               ScopedSymbolTable &symbols) {
   const Token &open = tokens.advance();
   const auto inner = read_comma_expression(tokens, ctx, symbols);
   if (!inner) return inner;
@@ -94,7 +94,7 @@ std::expected<Expression, ParseError> parenthesized_expression(ParserTokens &tok
 } // namespace
 
 std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                              const ScopedSymbolTable &symbols) {
+                                                              ScopedSymbolTable &symbols) {
   const auto &token = tokens.peek();
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));

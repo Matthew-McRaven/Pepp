@@ -30,6 +30,6 @@ namespace pepp::tc::c {
 // missing. Any other error comes from reading an operand. The buffer must hold a consumed token, as for
 // read_primary_expression.
 std::expected<Expression, ParseError> read_conditional_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                  const ScopedSymbolTable &symbols);
+                                                                  ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

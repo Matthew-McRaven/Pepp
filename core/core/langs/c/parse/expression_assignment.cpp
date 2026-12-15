@@ -71,7 +71,7 @@ std::expected<Expression, ParseError> apply_assignment(const Token &token, const
 } // namespace
 
 std::expected<Expression, ParseError> read_assignment_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                 const ScopedSymbolTable &symbols) {
+                                                                 ScopedSymbolTable &symbols) {
   const auto target = read_conditional_expression(tokens, ctx, symbols);
   if (!target || !is_assignment_op(tokens.peek())) return target;
   const Token &token = tokens.advance();

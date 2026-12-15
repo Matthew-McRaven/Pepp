@@ -28,6 +28,6 @@ namespace pepp::tc::c {
 // precedence group to the left. Return InvalidOperands at an operator that rejects its operands. Any other error comes
 // from reading a unary expression. The buffer must hold a consumed token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_binary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                             const ScopedSymbolTable &symbols);
+                                                             ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

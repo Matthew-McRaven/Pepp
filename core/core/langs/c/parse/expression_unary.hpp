@@ -24,10 +24,10 @@
 
 namespace pepp::tc::c {
 
-// Read a primary expression, or a unary expression prefixed by '+', '-', '~' or '!' (C23 6.5.3.3). Return
-// InvalidOperand at an operator that rejects its operand. Any other error comes from reading the operand. The buffer
-// must hold a consumed token, as for read_primary_expression.
+// Read a primary expression, a size query (see read_size_query_expression), or a unary expression prefixed by '+', '-',
+// '~' or '!' (C23 6.5.3.3). Return InvalidOperand at an operator that rejects its operand. Any other error comes from
+// reading an operand or a size query. The buffer must hold a consumed token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_unary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                            const ScopedSymbolTable &symbols);
+                                                            ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

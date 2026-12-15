@@ -19,6 +19,7 @@
 #include <vector>
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
+#include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {
 
@@ -41,17 +42,21 @@ std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, c
   else return *type;
 }
 
-// Returns an array of the element type. Rejects an invalid bound or element, and 'static' or qualifiers where the
-// brackets may not hold them (C23 6.7.6.2p1).
+// Returns an array of the element type. Rejects an invalid bound or element, a size above the maximum of size_t
+// (C23 6.5.3.4p5), and 'static' or qualifiers where the brackets may not hold them (C23 6.7.6.2p1).
 std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
                                                       bool allows_keywords, CompileContext &ctx) {
   if (!allows_keywords && (array.is_static || array.qualifiers != TypeQualifiers{}))
     return std::unexpected(ParseError{ParseErrorCode::MisplacedBracketKeyword, array.site});
   else if (const auto count = read_bound(array.bound, ctx); !count) return std::unexpected(count.error());
-  else if (const auto type = ctx.types().array_of(element, *count); type) return QualifiedType{*type, {}};
-  else if (type.error() == ArrayTypeError::FunctionElement)
-    return std::unexpected(ParseError{ParseErrorCode::FunctionElement, array.site});
-  else return std::unexpected(ParseError{ParseErrorCode::IncompleteElement, array.site});
+  else if (const auto type = ctx.types().array_of(element, *count); !type)
+    return std::unexpected(ParseError{type.error() == ArrayTypeError::FunctionElement
+                                          ? ParseErrorCode::FunctionElement
+                                          : ParseErrorCode::IncompleteElement,
+                                      array.site});
+  else if (object_layout(*type, ctx.layout()) == std::unexpected(LayoutError::TooLarge))
+    return std::unexpected(ParseError{ParseErrorCode::ArrayTooLarge, array.site});
+  else return QualifiedType{*type, {}};
 }
 
 // Returns a function type. Rejects an array or function as its result (C23 6.7.6.3p1).

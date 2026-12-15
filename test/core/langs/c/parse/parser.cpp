@@ -106,9 +106,11 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "short sh; int pr = -sh;\n"
                           "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5, cm = 1 ? 2 ? 3 : 4 : 5;\n"
                           "int at = one = 2, au = one += 3 * 2, av = sh <<= 1L, aw = one = sh = 3, ax = sh += 5L;\n"
-                          "int ka = (1, 2L), kb = (one, sh, 3), kc = (1, one), kd = 1 ? 2, 3L : 4;\n");
+                          "int ka = (1, 2L), kb = (one, sh, 3), kc = (1, one), kd = 1 ? 2, 3L : 4;\n"
+                          "unsigned sq = sizeof(int (*)[3]), sr = sizeof row, ss = alignof(long);\n"
+                          "unsigned st = sizeof(Row) * 2, su = sizeof (one) + 1;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 60);
+    REQUIRE(unit.declarations.size() == 65);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -327,6 +329,21 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
         std::get<CommaExpression>(comma_in_parentheses(57).lhs->node).lhs->node));
     CHECK(std::holds_alternative<Conversion>(comma_in_parentheses(58).rhs->node));
     CHECK(std::holds_alternative<CommaExpression>(conditional_of(59).when_true->node));
+    // A size query is a size_t rvalue. 'sizeof' gives an array operand the size of the whole array, and accepts a
+    // parenthesized type name or expression.
+    const auto query_value = [&](const Expression &expression) {
+      return std::get<SizeQueryExpression>(expression.node).value;
+    };
+    CHECK(unit.declarations[60].initializer->type == QualifiedType{builtins.size_type(), {}});
+    CHECK(query_value(*unit.declarations[60].initializer) == layout.ptr_t.size);
+    CHECK(query_value(*unit.declarations[61].initializer) == 2u * layout.ptr_t.size);
+    CHECK(query_value(*unit.declarations[62].initializer) == layout.long_t.align);
+    CHECK(std::get<SizeQueryExpression>(unit.declarations[62].initializer->node).kind == SizeQueryKind::Alignof);
+    CHECK_FALSE(std::get<SizeQueryExpression>(unit.declarations[60].initializer->node).operand);
+    CHECK(std::get<SizeQueryExpression>(unit.declarations[61].initializer->node).operand);
+    CHECK(query_value(*std::get<BinaryExpression>(unit.declarations[63].initializer->node).lhs) ==
+          2u * layout.ptr_t.size);
+    CHECK(query_value(*std::get<BinaryExpression>(unit.declarations[64].initializer->node).lhs) == layout.int_t.size);
   }
 }
 
@@ -353,10 +370,12 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "float fq; int ni = ~fq; int mp = (1 + 2;\n"
                         "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
                         "int an = 1 = 2; const int cq = 1; int ao = cq = 3; int ar = fv %= 2;\n"
+                        "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
+                        "int sz = alignof 4; char huge[4294967296];\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 37);
+  REQUIRE(unit.declarations.size() == 41);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -365,7 +384,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   CHECK(good.type.qualifiers.is_const);
   using enum ParseErrorCode;
   const auto redeclared = [](std::string_view name) { return to_string(IncompatibleRedeclaration, name); };
-  // Messages that quote an identifier, a number, or an operator use the text as written.
+  // Messages that quote an identifier, a number, an operator, or a keyword use the text as written.
   // clang-format off
   const std::array messages{
       to_string(ConflictingTypes),     to_string(ConflictingStorage),         to_string(ExpectedName),
@@ -385,7 +404,10 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(InvalidOperand, "~"),  to_string(ExpectedRightParen),
       to_string(InvalidCondition),     to_string(InvalidConditionalOperands), to_string(ExpectedColon),
       to_string(NotAssignable),        to_string(NotAssignable),              to_string(InvalidOperands, "%="),
-      to_string(InvalidNumber, "1.5"), to_string(InvalidNumber, "99999999999999999999"),
+      to_string(InvalidSizeOperand, "sizeof"),
+      to_string(NameInTypeName, "x"),  to_string(StorageInTypeName),          to_string(ExpectedTypeName),
+      to_string(ArrayTooLarge),        to_string(InvalidNumber, "1.5"),
+      to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());

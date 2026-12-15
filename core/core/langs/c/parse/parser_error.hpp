@@ -66,11 +66,16 @@ enum class ParseErrorCode {
   InvalidCondition,
   InvalidConditionalOperands,
   NotAssignable,
+  ExpectedTypeName,
+  StorageInTypeName,
+  NameInTypeName,
+  InvalidSizeOperand,
+  ArrayTooLarge,
   NotInitializable,
   UnsupportedInitializer,
 };
 
-// Messages that include an identifier, a number, or an operator quote the given text.
+// Messages that include an identifier, a number, an operator, or a keyword quote the given text.
 std::string to_string(ParseErrorCode code, std::string_view quoted_text = {});
 
 struct ParseError {

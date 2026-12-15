@@ -29,6 +29,6 @@ namespace pepp::tc::c {
 // read_primary_expression. Initializers and declarator lists read assignment expressions instead, since a ',' separates
 // their items.
 std::expected<Expression, ParseError> read_comma_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                            const ScopedSymbolTable &symbols);
+                                                            ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c
