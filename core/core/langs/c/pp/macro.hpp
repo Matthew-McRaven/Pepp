@@ -124,6 +124,8 @@ private:
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor);
+// Anchor a missing-name error at the directive's hash.
+std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash);
 
 // Store the replacement tokens and their text in the long arena.
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body);

@@ -418,18 +418,27 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     }
   }
 
-  SECTION("#error and #warning record diagnostics") {
+  SECTION("#warning, #error, and a missing #undef operand report at the directive") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     (void)preprocess_string(pp, "diag.c",
                             "#warning check this\n"
-                            "#error stop now\n");
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 2);
-    CHECK(diagnostics[0].severity == Severity::Warning);
-    CHECK(diagnostics[0].message == "check this");
-    CHECK(diagnostics[1].severity == Severity::Error);
-    CHECK(diagnostics[1].message == "stop now");
+                            "#error stop now\n"
+                            "  #undef\n");
+    const auto &diagnostics = ctx.diagnostics();
+    REQUIRE(diagnostics.count() == 3);
+    auto diagnostic = diagnostics.begin();
+    CHECK(diagnostic->first.span.lower() == support::Location(0, 0));
+    CHECK(diagnostic->second.severity == Severity::Warning);
+    CHECK(diagnostic->second.message == "check this");
+    ++diagnostic;
+    CHECK(diagnostic->first.span.lower() == support::Location(1, 0));
+    CHECK(diagnostic->second.severity == Severity::Error);
+    CHECK(diagnostic->second.message == "stop now");
+    ++diagnostic;
+    CHECK(diagnostic->first.file == ctx.sources().find("diag.c"));
+    CHECK(diagnostic->first.span.lower() == support::Location(2, 2));
+    CHECK(diagnostic->second.message == to_string(PPNullaryError::ExpectedMacroNameAfterUndef));
   }
 
   SECTION("invalid tokens are reported only if they survive preprocessing") {

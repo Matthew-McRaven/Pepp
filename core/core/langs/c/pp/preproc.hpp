@@ -120,16 +120,12 @@ private:
   // Run a directive from the tokens after its #. Returns pragma tokens for verbatim output, if any.
   std::optional<std::span<Token>> run_directive_line(Token *hash_tok, std::span<Token> line);
   void run_include(Token *hash_tok, SpanCursor &cursor, bool is_next);
-  void run_undef(Token *hash_tok, SpanCursor &cursor);
   void run_if(SpanCursor &cursor);
   void run_ifdef(Token *hash_tok, SpanCursor &cursor, bool negated);
   void run_elif(Token *hash_tok, SpanCursor &cursor, Directive kind);
   void run_else(Token *hash_tok);
   void run_endif(Token *hash_tok);
-  void run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity severity);
   std::optional<std::span<Token>> run_pragma(Token *hash_tok, SpanCursor &cursor);
-  // Apply a #line directive, expanding its operand tokens first.
-  void run_line(Token *hash_tok, SpanCursor &cursor);
   // Skip the lines of untaken conditional groups, running the directive that ends each.
   void skip_untaken_groups();
   bool eval_const_expr(const SpanCursor &cursor);

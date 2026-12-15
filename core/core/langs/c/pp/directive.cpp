@@ -65,6 +65,11 @@ std::string join_tokens(std::span<const Token> tokens) {
   return out;
 }
 
+void report_user_diagnostic(CompileContext &ctx, support::SourceLocation location, Severity severity,
+                            std::span<const Token> tokens) {
+  ctx.report(location, severity, join_tokens(tokens));
+}
+
 // Returns the diagnostic for a conditional stack error.
 PPNullaryError conditional_error(ConditionalStack::Error error) {
   switch (error) {
@@ -93,6 +98,18 @@ std::expected<LineDirective, PPError> read_line_directive(std::span<const Token>
   if (file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
     return LineDirective{*value, file.decoded_str};
   return LineDirective{*value, std::nullopt};
+}
+
+// Use the original operand's physical line even when expansion supplies the line number.
+void apply_line_directive(CompileContext &ctx, const Token &hash, const Token &first, std::span<const Token> expanded) {
+  const auto directive = read_line_directive(expanded, first);
+  if (!directive) return report_error(ctx, directive.error());
+
+  support::SourceFileID display_file;
+  if (directive->display_name) display_file = ctx.sources().find_or_add(std::string(*directive->display_name));
+  const u32 next_line = first.location.physical_line() + 1;
+  ctx.locations().add_line_directive(hash.location.file, next_line, static_cast<i64>(directive->number) - next_line,
+                                     display_file);
 }
 
 } // namespace
@@ -160,7 +177,8 @@ std::optional<std::span<Token>> Preprocessor::run_directive_line(Token *hash_tok
       report_error(_ctx, defined.error());
     break;
   case Directive::Undef:
-    run_undef(hash_tok, cursor);
+    if (const auto undefined = read_macro_undefinition(_macros, cursor, *hash_tok); !undefined)
+      report_error(_ctx, undefined.error());
     break;
   case Directive::If:
     run_if(cursor);
@@ -181,12 +199,15 @@ std::optional<std::span<Token>> Preprocessor::run_directive_line(Token *hash_tok
     run_endif(hash_tok);
     break;
   case Directive::Line:
-  case Directive::LineMarker:
-    run_line(hash_tok, cursor);
+  case Directive::LineMarker: {
+    const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
+    apply_line_directive(_ctx, *hash_tok, first, expand_tokens(cursor.rest()));
     break;
+  }
   case Directive::Error:
   case Directive::Warning:
-    run_diagnostic(hash_tok, cursor, kind == Directive::Error ? Severity::Error : Severity::Warning);
+    report_user_diagnostic(_ctx, hash_tok->location, kind == Directive::Error ? Severity::Error : Severity::Warning,
+                           cursor.rest());
     break;
   case Directive::Pragma: return run_pragma(hash_tok, cursor);
   case Directive::Unknown:
@@ -194,11 +215,6 @@ std::optional<std::span<Token>> Preprocessor::run_directive_line(Token *hash_tok
     break;
   }
   return std::nullopt;
-}
-
-void Preprocessor::run_undef(Token *hash_tok, SpanCursor &cursor) {
-  if (const Token *name = match(cursor, TokenCategory::Ident)) _macros.remove(*name);
-  else report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedMacroNameAfterUndef});
 }
 
 void Preprocessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_expr(cursor)); }
@@ -233,22 +249,6 @@ void Preprocessor::run_else(Token *hash_tok) {
 void Preprocessor::run_endif(Token *hash_tok) {
   if (const auto ok = _conditionals.on_endif(); !ok)
     report_error(_ctx, {*hash_tok, conditional_error(ok.error())});
-}
-
-void Preprocessor::run_line(Token *hash_tok, SpanCursor &cursor) {
-  const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
-  const u32 next_line = first.location.physical_line() + 1;
-  const auto directive = read_line_directive(expand_tokens(cursor.rest()), first);
-  if (!directive) return report_error(_ctx, directive.error());
-
-  support::SourceFileID display_file;
-  if (directive->display_name) display_file = _ctx.sources().find_or_add(std::string(*directive->display_name));
-  _ctx.locations().add_line_directive(hash_tok->location.file, next_line,
-                                      static_cast<i64>(directive->number) - next_line, display_file);
-}
-
-void Preprocessor::run_diagnostic(Token *hash_tok, SpanCursor &cursor, Severity severity) {
-  _ctx.report(hash_tok->location, severity, join_tokens(cursor.rest()));
 }
 
 std::optional<std::span<Token>> Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
