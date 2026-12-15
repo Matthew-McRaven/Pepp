@@ -62,13 +62,13 @@ struct BinaryOperandTypes {
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
                                                        const BuiltinTypes &builtins) noexcept;
 
-// The part of a conditional operation that its type rule rejects.
+// The part of a conditional operation rejected by its type rule.
 enum class ConditionalError : u8 { Condition, Operands };
 
-// Return the type that both the second and third operands of a conditional convert to, and that the result has, or
-// the part that the operation rejects. The condition must have scalar type (C23 6.5.15p2), and both operands must have
-// arithmetic type (p3), so the result is their usual arithmetic type (p6). Only an arithmetic condition is accepted
-// until pointers are typed.
+// Return the common type of the second and third operands of a conditional operation, which is also its result type, or
+// the part rejected by the type rule. The condition must have scalar type (C23 6.5.15p2) and both operands must have
+// arithmetic type (p3), so the result is their usual arithmetic type (p6). Until pointers are checked, the condition
+// must also be arithmetic.
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
                                                                  TypeRef when_false,
                                                                  const BuiltinTypes &builtins) noexcept;

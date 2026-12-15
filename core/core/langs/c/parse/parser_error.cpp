@@ -67,6 +67,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedColon: return "expected ':' in conditional expression";
   case ParseErrorCode::InvalidCondition: return "the condition of '?' must have arithmetic type";
   case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";
+  case ParseErrorCode::NotAssignable: return "the left operand of an assignment must be a modifiable lvalue";
   case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   }

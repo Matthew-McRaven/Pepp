@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <optional>
 #include <variant>
 #include "core/integers.h"
 #include "core/langs/c/pp_ident.hpp"
@@ -53,6 +54,22 @@ struct UnaryExpression {
   const Expression *operand;
 };
 
+// A simple or compound assignment, which yields an rvalue of the unqualified type of the left operand (C23 6.5.16p3).
+struct AssignmentExpression {
+  // The operator applied by a compound assignment, or empty for '='.
+  std::optional<expr::BinaryOp> op;
+  // The modifiable lvalue assigned to, evaluated once by a compound assignment. Never null. Owned by the long arena.
+  const Expression *target;
+  // The right operand, converted to the unqualified type of the left operand for '=' or to the right operand type of
+  // the operator otherwise. Never null. Owned by the long arena.
+  const Expression *value;
+  // The left operand type of a compound assignment's operator (C23 6.5.16.2p4). Empty for '='.
+  TypeRef computation_lhs;
+  // The result type of a compound assignment's operator. The assignment converts the result to the unqualified type of
+  // the left operand. Empty for '='.
+  TypeRef computation_result;
+};
+
 // A conditional operation, which yields an rvalue (C23 6.5.15, footnote 123).
 struct ConditionalExpression {
   // The operands in source order. Never null. Owned by the long arena.
@@ -80,7 +97,7 @@ struct Conversion {
 };
 
 using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
-                                    BinaryExpression, ConditionalExpression, Conversion>;
+                                    BinaryExpression, ConditionalExpression, AssignmentExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

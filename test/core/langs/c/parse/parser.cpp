@@ -104,9 +104,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "const int cn = 4; int rd = cn + 1;\n"
                           "int neg = -1, flip = ~1u, nt = !2L, grp = (1 + 2) * 3, mix = -1 + 2, pv = (one);\n"
                           "short sh; int pr = -sh;\n"
-                          "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5, cm = 1 ? 2 ? 3 : 4 : 5;\n");
+                          "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5, cm = 1 ? 2 ? 3 : 4 : 5;\n"
+                          "int at = one = 2, au = one += 3 * 2, av = sh <<= 1L, aw = one = sh = 3, ax = sh += 5L;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 51);
+    REQUIRE(unit.declarations.size() == 56);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -274,8 +275,8 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     const auto &parenthesized_object = unconverted(*unit.declarations[44].initializer);
     CHECK(parenthesized_object.category == ValueCategory::LValue);
     CHECK(std::holds_alternative<ParenthesizedExpression>(parenthesized_object.node));
-    // A conditional converts its last two operands to their common type. A conditional in the last operand nests to the
-    // right, and one in the middle operand nests inside the '?' and ':'.
+    // A conditional converts its second and third operands to their common type. A conditional in the last operand
+    // nests to the right, and one in the middle operand nests inside the '?' and ':'.
     const auto conditional_of = [&](std::size_t index) -> const ConditionalExpression & {
       return std::get<ConditionalExpression>(unconverted(*unit.declarations[index].initializer).node);
     };
@@ -287,6 +288,29 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(std::holds_alternative<ConditionalExpression>(conditional_of(49).when_false->node));
     CHECK(std::holds_alternative<IntegerConstant>(conditional_of(49).when_true->node));
     CHECK(std::holds_alternative<ConditionalExpression>(conditional_of(50).when_true->node));
+    // An assignment stores into its left operand, keeps its compound operator, converts the right operand to the
+    // operator's right operand type, and groups to the right. A compound assignment also records its computation types
+    // and yields the type of its left operand.
+    const auto assignment_of = [&](std::size_t index) -> const AssignmentExpression & {
+      return std::get<AssignmentExpression>(unconverted(*unit.declarations[index].initializer).node);
+    };
+    CHECK_FALSE(assignment_of(51).op);
+    CHECK(assignment_of(51).target->category == ValueCategory::LValue);
+    CHECK(std::get<IdentifierReference>(assignment_of(51).target->node).name == unit.declarations[23].name);
+    CHECK(unit.declarations[51].initializer->category == ValueCategory::RValue);
+    CHECK(assignment_of(51).computation_lhs == TypeRef{});
+    CHECK(assignment_of(52).op == expr::BinaryOp::Add);
+    CHECK(std::get<BinaryExpression>(assignment_of(52).value->node).op == expr::BinaryOp::Multiply);
+    CHECK(assignment_of(53).op == expr::BinaryOp::ShiftLeft);
+    CHECK(assignment_of(53).value->type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(assignment_of(53).computation_lhs == TypeRef{builtins.get(IntKind::Int)});
+    CHECK(unconverted(*unit.declarations[53].initializer).type.type == TypeRef{builtins.get(IntKind::Short)});
+    CHECK(assignment_of(55).computation_lhs == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(assignment_of(55).computation_result == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(unconverted(*unit.declarations[55].initializer).type.type == TypeRef{builtins.get(IntKind::Short)});
+    const auto &inner = *std::get<Conversion>(assignment_of(54).value->node).operand;
+    CHECK(std::get<IdentifierReference>(std::get<AssignmentExpression>(inner.node).target->node).name ==
+          unit.declarations[45].name);
   }
 }
 
@@ -312,10 +336,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
                         "float fq; int ni = ~fq; int mp = (1 + 2;\n"
                         "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
+                        "int an = 1 = 2; const int cq = 1; int ao = cq = 3; int ar = fv %= 2;\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 33);
+  REQUIRE(unit.declarations.size() == 37);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -343,6 +368,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(InvalidOperands, "+"), to_string(InvalidOperands, "%"),       to_string(ExpectedExpression),
       to_string(InvalidOperand, "~"),  to_string(ExpectedRightParen),
       to_string(InvalidCondition),     to_string(InvalidConditionalOperands), to_string(ExpectedColon),
+      to_string(NotAssignable),        to_string(NotAssignable),              to_string(InvalidOperands, "%="),
       to_string(InvalidNumber, "1.5"), to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on

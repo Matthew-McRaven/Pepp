@@ -17,7 +17,7 @@
 #include "core/langs/c/parse/primary_expression.hpp"
 #include <variant>
 #include "core/langs/c/lex/literal_int.hpp"
-#include "core/langs/c/parse/conditional_expression.hpp"
+#include "core/langs/c/parse/assignment_expression.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
 
@@ -83,7 +83,7 @@ std::expected<Expression, ParseError> identifier_reference(const Token &token, c
 std::expected<Expression, ParseError> parenthesized_expression(ParserTokens &tokens, CompileContext &ctx,
                                                                const ScopedSymbolTable &symbols) {
   const Token &open = tokens.advance();
-  const auto inner = read_conditional_expression(tokens, ctx, symbols);
+  const auto inner = read_assignment_expression(tokens, ctx, symbols);
   if (!inner) return inner;
   else if (const auto right_paren = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !right_paren)
     return std::unexpected(right_paren.error());

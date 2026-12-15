@@ -28,4 +28,28 @@ std::optional<expr::BinaryOp> binary_op_of(const Token &token) noexcept {
   else return expr::binary_op(to_string(token.punct()));
 }
 
+bool is_assignment_op(const Token &token) noexcept {
+  if (token.category != lex::TokenCategory::Punct) return false;
+  switch (token.punct()) {
+  case Punct::Eq: [[fallthrough]];
+  case Punct::StarEq: [[fallthrough]];
+  case Punct::SlashEq: [[fallthrough]];
+  case Punct::PercentEq: [[fallthrough]];
+  case Punct::PlusEq: [[fallthrough]];
+  case Punct::MinusEq: [[fallthrough]];
+  case Punct::LAngle2Eq: [[fallthrough]];
+  case Punct::RAngle2Eq: [[fallthrough]];
+  case Punct::AmpEq: [[fallthrough]];
+  case Punct::CaretEq: [[fallthrough]];
+  case Punct::PipeEq: return true;
+  default: return false;
+  }
+}
+
+std::optional<expr::BinaryOp> compound_op_of(const Token &token) noexcept {
+  if (!is_assignment_op(token) || token.is_punct(Punct::Eq)) return std::nullopt;
+  const auto text = to_string(token.punct());
+  return expr::binary_op(text.substr(0, text.size() - 1));
+}
+
 } // namespace pepp::tc::c

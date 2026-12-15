@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/conditional_expression.hpp"
+#include "core/langs/c/parse/assignment_expression.hpp"
 #include "core/langs/c/parse/binary_expression.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -23,7 +24,7 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the rvalue of a conditional operation after converting its last two operands to their common type, or
+// Returns the rvalue of a conditional operation with its second and third operands converted to their common type, or
 // InvalidCondition or InvalidConditionalOperands at the '?'.
 std::expected<Expression, ParseError> apply_conditional(const Token &question, const Expression &condition,
                                                         const Expression &when_true, const Expression &when_false,
@@ -49,7 +50,8 @@ std::expected<Expression, ParseError> read_conditional_expression(ParserTokens &
   const auto condition = read_binary_expression(tokens, ctx, symbols);
   if (!condition || !next_is(tokens, Punct::QMark)) return condition;
   const Token &question = tokens.advance();
-  const auto when_true = read_conditional_expression(tokens, ctx, symbols);
+  // TODO: read the middle operand as an expression (C23 6.5.15p1) once the comma operator exists.
+  const auto when_true = read_assignment_expression(tokens, ctx, symbols);
   if (!when_true) return when_true;
   else if (const auto colon = read_punct(tokens, Punct::Colon, ParseErrorCode::ExpectedColon); !colon)
     return std::unexpected(colon.error());

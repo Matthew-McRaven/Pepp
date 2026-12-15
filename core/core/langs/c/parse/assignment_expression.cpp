@@ -1,0 +1,83 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/c/parse/assignment_expression.hpp"
+#include <optional>
+#include <variant>
+#include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/parse/conditional_expression.hpp"
+#include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+
+// Modifiable lvalues exclude arrays and const-qualified types (C23 6.3.2.1p1). Incomplete types are not modeled yet.
+bool is_modifiable_lvalue(const Expression &expression) {
+  return expression.category == ValueCategory::LValue && !expression.type.qualifiers.is_const &&
+         !std::holds_alternative<const ArrayType *>(expression.type.type);
+}
+
+// A converted right operand. A compound assignment also sets the computation types, which are empty for '='.
+struct AssignmentOperands {
+  Expression value;
+  TypeRef computation_lhs;
+  TypeRef computation_result;
+};
+
+// Returns the converted right operand, with the computation types of a compound operator. Returns InvalidOperands at
+// the operator token if the operator rejects the operand types (C23 6.5.16.2p2).
+std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<expr::BinaryOp> op, const Token &token,
+                                                               const Expression &target, const Expression &value,
+                                                               CompileContext &ctx) {
+  // Simple assignment converts to the unqualified type of the left operand (C23 6.5.16.1p2).
+  if (!op) return AssignmentOperands{convert_for_assignment(value, target.type, ctx), {}, {}};
+  const auto types = binary_operand_types(*op, target.type.type, value.type.type, ctx.builtin_types());
+  if (!types)
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = to_string(token.punct())});
+  // Convert the right operand to the right operand type of the binary operator (C23 6.5.16.2p4).
+  return AssignmentOperands{convert_implicitly(value, types->rhs, ctx), types->lhs, types->result};
+}
+
+// Returns the rvalue of an assignment to the left operand, or NotAssignable or InvalidOperands at the operator token.
+std::expected<Expression, ParseError> apply_assignment(const Token &token, const Expression &target,
+                                                       const Expression &value, CompileContext &ctx) {
+  if (!is_modifiable_lvalue(target))
+    return std::unexpected(ParseError{.code = ParseErrorCode::NotAssignable, .site = token});
+  const auto op = compound_op_of(token);
+  const auto operands = convert_operands(op, token, target, value, ctx);
+  if (!operands) return std::unexpected(operands.error());
+  auto &arena = ctx.long_arena();
+  const AssignmentExpression node{op, arena.make<Expression>(target), arena.make<Expression>(operands->value),
+                                  operands->computation_lhs, operands->computation_result};
+  return Expression{{target.type.type, {}}, ValueCategory::RValue, token, node};
+}
+
+} // namespace
+
+std::expected<Expression, ParseError> read_assignment_expression(ParserTokens &tokens, CompileContext &ctx,
+                                                                 const ScopedSymbolTable &symbols) {
+  const auto target = read_conditional_expression(tokens, ctx, symbols);
+  if (!target || !is_assignment_op(tokens.peek())) return target;
+  const Token &token = tokens.advance();
+  const auto value = read_assignment_expression(tokens, ctx, symbols);
+  if (!value) return value;
+  else return apply_assignment(token, *target, *value, ctx);
+}
+
+} // namespace pepp::tc::c
