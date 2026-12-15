@@ -1,0 +1,87 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <catch/catch.hpp>
+#include "core/langs/c/pp/directive_processor.hpp"
+#include "core/langs/c/pp/invocation.hpp"
+#include "core/langs/c/pp/macro.hpp"
+#include "core/langs/c/pp/pragma.hpp"
+#include "core/langs/c/pp/source_stack.hpp"
+
+using namespace pepp::tc;
+using namespace pepp::tc::c;
+
+TEST_CASE("C source stack bounds lookahead and operand recovery",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  CompileContext ctx(rv32());
+  MacroTable macros(ctx.long_arena(), ctx.idents());
+  SourceStack sources(ctx, macros);
+
+  SECTION("bounded EOF stays pending until its frame finishes") {
+    auto outer = lex_text(ctx, "tail", ctx.short_arena());
+    sources.push_ordinary(outer);
+    sources.begin_bounded({});
+    const auto eof = sources.pull();
+    REQUIRE(eof.origin == SourceStack::TokenOrigin::BoundedEof);
+    REQUIRE(eof.tok->is_eof());
+    sources.unpull(eof);
+    CHECK(sources.peek() == eof.tok);
+    CHECK(sources.pull().tok == eof.tok);
+    sources.finish_bounded();
+    CHECK(sources.pull().tok->text == "tail");
+  }
+
+  SECTION("an unterminated invocation replays before bounded EOF") {
+    DirectiveProcessor directives(ctx, macros, sources, {});
+    auto tokens = lex_text(ctx, "F(1", ctx.short_arena());
+    REQUIRE(tokens.size() == 3);
+    sources.begin_bounded(std::span(tokens).subspan(2));
+
+    const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
+    CHECK_FALSE(collected.run);
+    CHECK(collected.pragmas.empty());
+    CHECK(sources.pull().tok->is_punct(Punct::LParen));
+    CHECK(sources.pull().tok->text == "1");
+    REQUIRE(sources.pull().origin == SourceStack::TokenOrigin::BoundedEof);
+    sources.finish_bounded();
+    REQUIRE(ctx.diagnostics().count() == 1);
+    CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
+  }
+
+  SECTION("pragma reading stops at the closing parenthesis or first mismatch") {
+    const auto [source, consumed, pragma_line] =
+        GENERATE(Catch::Generators::table<std::string_view, std::size_t, std::string_view>(
+            {{"wrong tail", 1, ""},
+             {"(wrong tail", 2, ""},
+             {"(\"once\" wrong tail", 3, ""},
+             {R"src((L"pack\\value\t") tail)src", 3, R"(#pragma pack\value\t)"},
+             {"(\"\") tail", 3, "#pragma "}}));
+    CAPTURE(source);
+    auto tokens = lex_text(ctx, source, ctx.short_arena());
+    REQUIRE(tokens.size() == consumed + 1);
+    sources.begin_bounded(tokens);
+
+    const auto operand = read_pragma_operand(sources);
+    REQUIRE(operand.tokens.size() == consumed);
+    for (std::size_t i = 0; i < consumed; ++i) CHECK(operand.tokens[i].text == tokens[i].text);
+    REQUIRE(operand.complete == !pragma_line.empty());
+    if (operand.complete) CHECK(destringize(operand.tokens[1]) == pragma_line);
+    CHECK(sources.pull().tok->text == "tail");
+    REQUIRE(sources.pull().tok->is_eof());
+    sources.finish_bounded();
+  }
+}
