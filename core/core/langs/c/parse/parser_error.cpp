@@ -49,6 +49,10 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
   case ParseErrorCode::QualifiedFunction: return "function type cannot be qualified";
   case ParseErrorCode::FileScopeRegister: return "'register' is not allowed at file scope";
   case ParseErrorCode::ParameterStorage: return "'register' is the only storage class allowed on a parameter";
+  case ParseErrorCode::StaticWithoutBound: return "'static' in array brackets requires an array bound";
+  case ParseErrorCode::MisplacedBracketKeyword:
+    return "'static' and qualifiers in array brackets apply only to a parameter's outermost array";
+  case ParseErrorCode::BracketKeywordRequiresC99: return "'static' and qualifiers in array brackets require C99";
   case ParseErrorCode::VoidParameter: return "'void' must be the only parameter, unnamed and unqualified";
   case ParseErrorCode::DuplicateParameter: return fmt::format("redefinition of parameter '{}'", name);
   }

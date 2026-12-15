@@ -23,7 +23,8 @@
 namespace pepp::tc::c {
 
 // Skip a failed declaration through its final ';' or '}'. Stop early at a specifier keyword or typedef name outside all
-// brackets. The buffer must still hold the declaration's consumed tokens.
+// brackets. Inside brackets, stop there only if a ';' outside all braces precedes it. The buffer must still hold the
+// declaration's consumed tokens.
 void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
                          ParseErrorCode code);
 

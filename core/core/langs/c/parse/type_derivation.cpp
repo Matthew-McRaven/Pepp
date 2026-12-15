@@ -41,10 +41,13 @@ std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, c
   else return *type;
 }
 
-// Returns an array of the element type. Rejects an invalid bound or element (C23 6.7.6.2p1).
+// Returns an array of the element type. Rejects an invalid bound or element, and 'static' or qualifiers where the
+// brackets may not hold them (C23 6.7.6.2p1).
 std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
-                                                      CompileContext &ctx) {
-  if (const auto count = read_bound(array.bound, ctx); !count) return std::unexpected(count.error());
+                                                      bool allows_keywords, CompileContext &ctx) {
+  if (!allows_keywords && (array.is_static || array.qualifiers != TypeQualifiers{}))
+    return std::unexpected(ParseError{ParseErrorCode::MisplacedBracketKeyword, array.site});
+  else if (const auto count = read_bound(array.bound, ctx); !count) return std::unexpected(count.error());
   else if (const auto type = ctx.types().array_of(element, *count); type) return QualifiedType{*type, {}};
   else if (type.error() == ArrayTypeError::FunctionElement)
     return std::unexpected(ParseError{ParseErrorCode::FunctionElement, array.site});
@@ -65,17 +68,36 @@ std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, c
   else return QualifiedType{*type, {}};
 }
 
+// Apply the operations, last first. In a parameter, only the outermost array may hold 'static' or qualifiers
+// (C23 6.7.6.2p1).
+std::expected<QualifiedType, ParseError> derive(QualifiedType base, std::span<const DeclaratorOperation> operations,
+                                                bool is_parameter, CompileContext &ctx) {
+  std::expected<QualifiedType, ParseError> type = base;
+  for (auto operation = operations.rbegin(); type && operation != operations.rend(); ++operation) {
+    if (const auto *pointer = std::get_if<PointerOperation>(&*operation)) type = derive_pointer(*type, *pointer, ctx);
+    else if (const auto *array = std::get_if<ArrayOperation>(&*operation))
+      type = derive_array(*type, *array, is_parameter && operation + 1 == operations.rend(), ctx);
+    else type = derive_function(*type, std::get<FunctionOperation>(*operation), ctx);
+  }
+  return type;
+}
+
 } // namespace
 
 std::expected<QualifiedType, ParseError>
 derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {
-  std::expected<QualifiedType, ParseError> type = base;
-  for (auto operation = operations.rbegin(); type && operation != operations.rend(); ++operation) {
-    if (const auto *pointer = std::get_if<PointerOperation>(&*operation)) type = derive_pointer(*type, *pointer, ctx);
-    else if (const auto *array = std::get_if<ArrayOperation>(&*operation)) type = derive_array(*type, *array, ctx);
-    else type = derive_function(*type, std::get<FunctionOperation>(*operation), ctx);
-  }
-  return type;
+  return derive(base, operations, false, ctx);
+}
+
+std::expected<QualifiedType, ParseError>
+derive_parameter_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {
+  const auto derived = derive(base, operations, true, ctx);
+  if (!derived) return derived;
+  const auto adjusted = ctx.types().adjust_parameter(*derived);
+  const auto *outermost = operations.empty() ? nullptr : std::get_if<ArrayOperation>(&operations.front());
+  // Derive rejects arrays of functions, so the pointee is an object and qualify cannot fail.
+  if (!outermost) return adjusted;
+  else return *ctx.types().qualify(adjusted, outermost->qualifiers);
 }
 
 } // namespace pepp::tc::c

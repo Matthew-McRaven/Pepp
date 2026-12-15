@@ -62,6 +62,10 @@ struct PointerOperation {
 struct ArrayOperation {
   // Unset for empty brackets.
   std::optional<Token> bound = {};
+  // Qualifiers in the brackets.
+  TypeQualifiers qualifiers = {};
+  // True if the brackets contain 'static'.
+  bool is_static = false;
   // The '['.
   SourceSite site;
 };
@@ -86,7 +90,7 @@ struct Declarator {
 enum class DeclaratorName : u8 { Required, Optional };
 
 // <declarator> ::= ('*' <qualifier>*)* [<name> | '(' <declarator> ')'] <suffix>*
-// <suffix> ::= '[' [<number>] ']' | '(' <parameter-list> ')'
+// <suffix> ::= '[' ('static' | <qualifier>)* [<number>] ']' | '(' <parameter-list> ')'
 // Consume a token before calling, since errors for missing syntax point just past it.
 std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                       ScopedSymbolTable &symbols, DeclaratorName name_rule);

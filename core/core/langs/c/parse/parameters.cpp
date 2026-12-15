@@ -69,17 +69,16 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, properties->storage_site});
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto derived = derive_type(properties->type, declarator->operations, ctx);
-  if (!derived) return std::unexpected(derived.error());
-  const auto type = ctx.types().adjust_parameter(*derived);
-  if (!declarator->name) return Parameter{{}, type};
+  const auto type = derive_parameter_type(properties->type, declarator->operations, ctx);
+  if (!type) return std::unexpected(type.error());
+  else if (!declarator->name) return Parameter{{}, *type};
 
   const Token &name = *declarator->name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
   if (symbols.lookup_innermost(name.ident_id()))
     return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateParameter, .site = name, .name = name.text});
-  symbols.define(name.ident_id(), ObjectName{type});
-  return Parameter{name.ident_id(), type};
+  symbols.define(name.ident_id(), ObjectName{*type});
+  return Parameter{name.ident_id(), *type};
 }
 
 // Returns true for a list of one unnamed, unqualified void (C23 6.7.6.3p9, J.2).

@@ -26,4 +26,9 @@ namespace pepp::tc::c {
 std::expected<QualifiedType, ParseError>
 derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx);
 
+// Returns the type of a parameter after the adjustment of C23 6.7.6.3p6-7, with the outermost array's qualifiers on the
+// resulting pointer. Rejects 'static' or qualifiers in any other array (C23 6.7.6.2p1).
+std::expected<QualifiedType, ParseError>
+derive_parameter_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx);
+
 } // namespace pepp::tc::c

@@ -92,9 +92,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "typedef int *Row[2]; const restrict Row row; void *volatile *v;\n"
                           "int fn(void), *get(), (*op[2])(void); typedef int F(void); F h;\n"
                           "int (*binary)(int, int), take(int a[4], void g(void), register const char *s),\n"
-                          "    many(int (Fixed), int (*)[3], int[], ...);\n");
+                          "    many(int (Fixed), int (*)[3], int[], ...),\n"
+                          "    pick(int a[static 2], int b[const], int c[const restrict 3][4]);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 22);
+    REQUIRE(unit.declarations.size() == 23);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -150,6 +151,14 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(unit.declarations[21].type ==
           function(int_type, {taker.type, pointer_to(array_of(int_type, 3)).type, pointer_to(int_type).type},
                    Prototype::Variadic));
+    const auto rows = pointer_to(array_of(int_type, 4));
+    CHECK(unit.declarations[22].type ==
+          function(int_type, {pointer_to(int_type).type, pointer_to(int_type).type, rows.type}));
+    const auto parameters = unit.declarations[22].parameters;
+    REQUIRE(parameters.size() == 3);
+    CHECK(parameters[0].type == pointer_to(int_type));
+    CHECK(parameters[1].type == QualifiedType{pointer_to(int_type).type, {.is_const = true}});
+    CHECK(parameters[2].type == QualifiedType{rows.type, {.is_const = true, .is_restrict = true}});
   }
 }
 
@@ -163,7 +172,9 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                                       "void v[2]; int z[0]; int h[1.5];\n"
                                       "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
                                       "typedef int F(void); const F k;\n"
-                                      "void d(int x, int x); void m(int, void); register int n; void s(static int);\n");
+                                      "void d(int x, int x); void m(int, void); register int n; void s(static int);\n"
+                                      "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
+                                      "void pc(int a[static]);\n");
   REQUIRE(unit.declarations.size() == 1);
   const auto &good = unit.declarations.front();
   CHECK(ctx.idents().text(good.name) == "good");
@@ -180,7 +191,9 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(UnsupportedSpecifier), to_string(IncompleteElement),          to_string(InvalidArrayBound),
       to_string(InvalidArrayBound),    to_string(FunctionElement),            to_string(InvalidReturnType),
       to_string(RestrictedObject),     to_string(QualifiedFunction),          to_string(DuplicateParameter, "x"),
-      to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage)};
+      to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage),
+      to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword),
+      to_string(StaticWithoutBound)};
   // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
@@ -190,18 +203,20 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
 
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  SECTION("C89 permits an omitted type and rejects long long") {
+  SECTION("C89 permits an omitted type and rejects long long and bracket keywords") {
     CompileOptions options;
     options.std = CStd::C89;
     CompileContext ctx(pep10(), options);
-    const auto unit = parse_source(ctx, "static legacy; long long later; long double long conflict;");
+    const auto unit =
+        parse_source(ctx, "static legacy; long long later; long double long conflict; int bad[static 2];");
     REQUIRE(unit.declarations.size() == 1);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
     CHECK(unit.declarations.front().storage == StorageClass::Static);
-    REQUIRE(ctx.diagnostics().count() == 2);
+    REQUIRE(ctx.diagnostics().count() == 3);
     auto diagnostic = ctx.diagnostics().begin();
     CHECK(diagnostic->second.message == to_string(ParseErrorCode::LongLongRequiresC99));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ConflictingTypes));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::BracketKeywordRequiresC99));
   }
   SECTION("C99 rejects an omitted type, a restrict int, a void object and a repeated typedef") {
     CompileOptions options;
@@ -314,6 +329,14 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   SECTION("nested semicolon and int do not restart an external declaration") {
     input = "int (int hidden;); int good;";
     expected_message = to_string(ParseErrorCode::ExpectedName);
+  }
+  SECTION("unclosed parenthesis does not hide the next declaration") {
+    input = "int (int lost;\nint good;";
+    expected_message = to_string(ParseErrorCode::ExpectedName);
+  }
+  SECTION("missing closer is skipped once with its parenthesis") {
+    input = "int (*lost int x); int good;";
+    expected_message = to_string(ParseErrorCode::ExpectedRightParen);
   }
   SECTION("missing semicolon before the next declaration") {
     input = "int lost int good;";

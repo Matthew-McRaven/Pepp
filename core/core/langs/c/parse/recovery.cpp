@@ -43,15 +43,42 @@ bool track_brackets(const Token &token, std::vector<Punct> &closers) {
   }
 }
 
+// Returns the closer that a missing-closer error expected, or nullopt for any other error.
+std::optional<Punct> missing_closer(ParseErrorCode code) {
+  switch (code) {
+  case ParseErrorCode::ExpectedRightParen: return Punct::RParen;
+  case ParseErrorCode::ExpectedRightBracket: return Punct::RBrack;
+  default: return std::nullopt;
+  }
+}
+
+// Returns true if a closer matching the open bracket appears before the next ';' or brace. Consumes nothing.
+bool closes_within_declaration(ParserTokens &tokens, Punct closer) {
+  ParserTokens::Savepoint lookahead(tokens);
+  std::vector<Punct> closers{closer};
+  bool ended = false;
+  // Peeking pulls the next token from the preprocessor, so test ended first.
+  while (!ended && !closers.empty() && !tokens.peek().is_eof()) {
+    const Token &token = tokens.advance();
+    ended = token.is_punct(Punct::Semi) || token.is_punct(Punct::LCurly) || token.is_punct(Punct::RCurly);
+    track_brackets(token, closers);
+  }
+  lookahead.rollback();
+  return closers.empty();
+}
+
 // A scan for the end of a failed declaration.
 struct RecoveryScan {
   std::vector<Punct> closers;
   bool after_pointer = false;
+  // True after a ';' outside all braces. A declaration cannot continue past it inside '(' or '['.
+  bool after_semicolon = false;
 
   // Returns true if the token starts the next declaration. After '*', a qualifier or typedef name does not.
+  // Inside '(' or '[', returns false unless the token follows a ';'.
   bool starts_next(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) const {
     const auto keyword = specifier_keyword_at(token, ctx);
-    if (!closers.empty()) return false;
+    if (!closers.empty() && !after_semicolon) return false;
     else if (keyword) return !after_pointer || !is_type_qualifier(*keyword);
     else return !after_pointer && typedef_type_at(token, symbols);
   }
@@ -60,7 +87,9 @@ struct RecoveryScan {
   bool ends_after(const Token &token, const CompileContext &ctx) {
     const auto keyword = keyword_at(token, ctx);
     after_pointer = token.is_punct(Punct::Star) || (after_pointer && keyword && is_type_qualifier(*keyword));
-    return track_brackets(token, closers);
+    const bool ended = track_brackets(token, closers);
+    after_semicolon = token.is_punct(Punct::Semi) && std::ranges::find(closers, Punct::RCurly) == closers.end();
+    return ended;
   }
 };
 
@@ -69,10 +98,12 @@ struct RecoveryScan {
 void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
                          ParseErrorCode code) {
   RecoveryScan scan;
-  // Restore the open brackets and trailing '*' from the consumed tokens, none of which ends the declaration.
-  // Skip this after a missing closer (whose bracket never closes) and before a ';' (which ends the declaration).
-  if (code != ParseErrorCode::ExpectedRightParen && code != ParseErrorCode::ExpectedRightBracket &&
-      !next_is(tokens, Punct::Semi))
+  // A missing closer leaves its bracket open, so skip to the closer if the declaration contains one.
+  const auto closer = missing_closer(code);
+  if (closer && closes_within_declaration(tokens, *closer)) scan.closers.push_back(*closer);
+  // For any other error, restore the open brackets and trailing '*' from the consumed tokens, none of which ends the
+  // declaration. A following ';' ends the declaration, so restore nothing.
+  else if (!closer && !next_is(tokens, Punct::Semi))
     for (const Token *token : tokens.matched()) scan.ends_after(*token, ctx);
   bool ended = false;
   // Peeking pulls the next token from the preprocessor, so test ended first.

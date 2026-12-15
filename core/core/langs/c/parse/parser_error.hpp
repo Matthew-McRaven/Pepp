@@ -48,6 +48,9 @@ enum class ParseErrorCode {
   QualifiedFunction,
   FileScopeRegister,
   ParameterStorage,
+  StaticWithoutBound,
+  MisplacedBracketKeyword,
+  BracketKeywordRequiresC99,
   VoidParameter,
   DuplicateParameter,
 };
