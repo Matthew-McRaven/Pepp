@@ -59,6 +59,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::DuplicateParameter: return fmt::format("redefinition of parameter '{}'", quoted_text);
   case ParseErrorCode::ExpectedExpression: return "expected expression";
   case ParseErrorCode::InvalidNumber: return fmt::format("invalid number '{}'", quoted_text);
+  case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
+  case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   }
   PEPP_UNREACHABLE();
 }

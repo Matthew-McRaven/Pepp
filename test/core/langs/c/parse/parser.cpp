@@ -94,9 +94,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "int fn(void), *get(), (*op[2])(void); typedef int F(void); F h;\n"
                           "int (*binary)(int, int), take(int a[4], void g(void), register const char *s),\n"
                           "    many(int (Fixed), int (*)[3], int[], ...),\n"
-                          "    pick(int a[static 2], int b[const], int c[const restrict 3][4]);\n");
+                          "    pick(int a[static 2], int b[const], int c[const restrict 3][4]);\n"
+                          "int one = 42, two = 1wb;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 23);
+    REQUIRE(unit.declarations.size() == 25);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -160,6 +161,16 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(parameters[0].type == pointer_to(int_type));
     CHECK(parameters[1].type == QualifiedType{pointer_to(int_type).type, {.is_const = true}});
     CHECK(parameters[2].type == QualifiedType{rows.type, {.is_const = true, .is_restrict = true}});
+    CHECK_FALSE(unit.declarations[0].initializer);
+    REQUIRE(unit.declarations[23].initializer);
+    const auto &one = *unit.declarations[23].initializer;
+    CHECK(std::get<IntegerConstant>(one.node).value == 42);
+    CHECK(one.type == int_type);
+    CHECK(one.category == ValueCategory::RValue);
+    CHECK(one.site.location.span.lower() == support::Location(12, 10));
+    REQUIRE(unit.declarations[24].initializer);
+    CHECK(std::get<IntegerConstant>(unit.declarations[24].initializer->node).value == 1);
+    CHECK(unit.declarations[24].initializer->type.type == TypeRef{ctx.builtin_types().get(BitIntType{2, false})});
   }
 }
 
@@ -179,9 +190,12 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "void pc(int a[static]);\n"
                         "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
                         "static int la; int la; int lb; static int lb; static int lc; extern int lc;\n"
-                        "static int ld(); int ld();\n");
-  // partial and missing (each read before its error), good, then each valid redeclaration and linkage case.
-  REQUIRE(unit.declarations.size() == 13);
+                        "static int ld(); int ld();\n"
+                        "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
+                        "int fl = 1.5; int big = 99999999999999999999; int tail =");
+  // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then each
+  // object whose initializer fails.
+  REQUIRE(unit.declarations.size() == 18);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -190,7 +204,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   CHECK(good.type.qualifiers.is_const);
   using enum ParseErrorCode;
   const auto redeclared = [](std::string_view name) { return to_string(IncompatibleRedeclaration, name); };
-  // Redeclaration and duplicate-parameter messages quote the identifier as written.
+  // Redeclaration, duplicate-parameter and invalid-number messages quote the text as written.
   // clang-format off
   const std::array messages{
       to_string(ConflictingTypes),     to_string(ConflictingStorage),         to_string(ExpectedName),
@@ -203,7 +217,10 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage),
       to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword),
       to_string(StaticWithoutBound),   redeclared("ra"),                      redeclared("re"),
-      redeclared("rg"),                to_string(ConflictingLinkage, "la"),   to_string(ConflictingLinkage, "lb")};
+      redeclared("rg"),                to_string(ConflictingLinkage, "la"),   to_string(ConflictingLinkage, "lb"),
+      to_string(NotInitializable),     to_string(NotInitializable),           to_string(UnsupportedInitializer),
+      to_string(InvalidNumber, "1.5"), to_string(InvalidNumber, "99999999999999999999"),
+      to_string(ExpectedExpression)};
   // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
@@ -336,7 +353,7 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   std::string input;
   std::string expected_message;
   std::optional<u32> invocation_row;
-  // The declarator `lost` is declared before an error in three sections.
+  // The declarator `lost` is declared before an error in five sections.
   std::size_t expected_count = 1;
 
   SECTION("missing identifier before semicolon") {
@@ -391,6 +408,16 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   SECTION("preprocessing already diagnosed the token") {
     input = "int _Pragma; int good;";
     expected_message = to_string(PPNullaryError::PragmaOperand);
+  }
+  SECTION("missing expression leaves the semicolon for recovery") {
+    input = "int lost = ; int good;";
+    expected_message = to_string(ParseErrorCode::ExpectedExpression);
+    expected_count = 2;
+  }
+  SECTION("preprocessing already diagnosed the expression token") {
+    input = "int lost = _Pragma; int good;";
+    expected_message = to_string(PPNullaryError::PragmaOperand);
+    expected_count = 2;
   }
   SECTION("failed token paste keeps its diagnostic through rescan") {
     input = "#define DECL(n) int n ## +;\n#define NAME 123\nDECL(NAME)\nint good;\n";

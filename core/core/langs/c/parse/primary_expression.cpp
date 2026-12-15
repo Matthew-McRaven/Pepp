@@ -34,9 +34,7 @@ std::expected<Expression, ParseError> integer_constant(const Token &token, Compi
   const auto literal = parse_int_literal(token.text, ctx.layout(), ctx.options());
   if (!literal)
     return std::unexpected(ParseError{.code = ParseErrorCode::InvalidNumber, .site = token, .quoted_text = token.text});
-  else
-    return Expression{
-        ExpressionKind::IntegerConstant, {type_of(*literal, ctx), {}}, ValueCategory::RValue, token, literal->value};
+  else return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
 }
 
 } // namespace

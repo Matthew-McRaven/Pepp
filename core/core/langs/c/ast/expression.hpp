@@ -15,24 +15,27 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <variant>
 #include "core/integers.h"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
 
-enum class ExpressionKind : u8 { IntegerConstant };
+struct IntegerConstant {
+  u64 value;
+};
+
+using ExpressionNode = std::variant<IntegerConstant>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1), otherwise an rvalue.
 enum class ValueCategory : u8 { RValue, LValue };
 
 struct Expression {
-  ExpressionKind kind;
   QualifiedType type;
   ValueCategory category;
   SourceSite site;
-  // The value of an IntegerConstant. Zero for other kinds.
-  u64 integer_value = 0;
+  ExpressionNode node;
 };
 
 } // namespace pepp::tc::c

@@ -58,6 +58,8 @@ enum class ParseErrorCode {
   DuplicateParameter,
   ExpectedExpression,
   InvalidNumber,
+  NotInitializable,
+  UnsupportedInitializer,
 };
 
 // Only redeclaration, duplicate-parameter and invalid-number messages quote the given text.

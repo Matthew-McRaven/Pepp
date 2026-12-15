@@ -16,7 +16,9 @@
  */
 #pragma once
 
+#include <optional>
 #include <span>
+#include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
@@ -42,6 +44,8 @@ struct Declaration {
   SourceSite name_site;
   // Empty for an object, and for a function declared through a typedef name.
   std::span<const Parameter> parameters;
+  // Set only for an object declared with '='.
+  std::optional<Expression> initializer = std::nullopt;
 };
 
 struct TranslationUnit {

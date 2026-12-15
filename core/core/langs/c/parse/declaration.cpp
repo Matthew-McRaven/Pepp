@@ -42,6 +42,7 @@
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
+#include "core/langs/c/parse/primary_expression.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
 namespace pepp::tc::c {
@@ -79,6 +80,18 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
   else return {};
 }
 
+// Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4) and a
+// typedef. Reject an array, since braced lists and strings are unsupported.
+std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                                      QualifiedType type, bool is_typedef) {
+  if (!next_is(tokens, Punct::Eq)) return std::nullopt;
+  const Token &equal = tokens.advance();
+  if (is_typedef || is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
+  else if (std::holds_alternative<const ArrayType *>(type.type))
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  else return read_primary_expression(tokens, ctx);
+}
+
 // Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.
 std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, StorageSpecifier storage,
                                         QualifiedType type, CompileContext &ctx) {
@@ -106,9 +119,13 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
   if (const auto declared = declare(symbols, name, properties.storage, *type, ctx); !declared) return declared;
+  // The name is in scope in its own initializer (C23 6.2.1p7), so publish the declaration before reading it.
   if (!is_typedef)
     declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,
                             parameters_of(*declarator, ctx)});
+  const auto initializer = read_initializer(tokens, ctx, *type, is_typedef);
+  if (!initializer) return std::unexpected(initializer.error());
+  else if (*initializer) declarations.back().initializer = *initializer;
   return {};
 }
 
