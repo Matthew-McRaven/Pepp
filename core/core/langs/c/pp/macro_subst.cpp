@@ -91,28 +91,28 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs, ExpansionID
   return *lexed;
 }
 
-Token Substitution::stamp(Token tok, ExpansionID expansion) {
+Token Substitution::with_expansion(Token tok, ExpansionID expansion) {
   tok.expansion = expansion;
   return tok;
 }
 
-std::vector<Token> Substitution::receive_argument(std::span<const Token> tokens, const Token &parameter,
-                                                  ExpansionID expansion) {
-  struct Received {
-    ExpansionID written;
+std::vector<Token> Substitution::substitute_argument_tokens(std::span<const Token> tokens, const Token &parameter,
+                                                            ExpansionID expansion) {
+  struct ArgumentEntry {
+    ExpansionID prior_expansion;
     ExpansionID entry;
   };
-  std::vector<Received> received;
+  std::vector<ArgumentEntry> entries;
   std::vector<Token> out(tokens.begin(), tokens.end());
   for (Token &tok : out) {
-    auto it = std::ranges::find(received, tok.expansion, &Received::written);
-    if (it == received.end()) {
+    auto it = std::ranges::find(entries, tok.expansion, &ArgumentEntry::prior_expansion);
+    if (it == entries.end()) {
       const auto entry = _ctx.locations().add_expansion(ArgumentExpansion{.parameter_site = parameter.location,
                                                                          .parent = expansion,
                                                                          .parameter = parameter.ident_id(),
-                                                                         .written = tok.expansion});
-      received.push_back({tok.expansion, entry});
-      it = received.end() - 1;
+                                                                         .prior_expansion = tok.expansion});
+      entries.push_back({tok.expansion, entry});
+      it = entries.end() - 1;
     }
     tok.expansion = it->entry;
   }
@@ -174,7 +174,7 @@ std::size_t Substitution::substitute_at(const Replacement &r, std::size_t i, Rep
   if (const auto resume = substitute_paste_chain(r, i, builder)) return *resume;
   if (const auto resume = substitute_stringized(r, i, builder)) return *resume;
   if (const auto resume = substitute_argument(r, i, builder)) return *resume;
-  builder.append(stamp(r.body[i], r.expansion));
+  builder.append(with_expansion(r.body[i], r.expansion));
   return i + 1;
 }
 
@@ -213,8 +213,8 @@ std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement 
     return std::nullopt;
   const auto *va = find_arg(r.args, r.macro.va_args_id);
   if (va && !va->unexpanded.empty()) {
-    builder.append(stamp(r.body[i], r.expansion));
-    builder.append_expansion(receive_argument(va->unexpanded, va_name, r.expansion), va_name);
+    builder.append(with_expansion(r.body[i], r.expansion));
+    builder.append_expansion(substitute_argument_tokens(va->unexpanded, va_name, r.expansion), va_name);
   }
   return i + 3;
 }
@@ -228,9 +228,10 @@ Substitution::Operand Substitution::read_operand(const Replacement &r, std::size
       return {{stringize(t, arg->unexpanded, r.expansion)}, i + 1};
   }
   if (t.category == TokenCategory::Ident) {
-    if (const auto *arg = find_arg(r.args, t.ident_id())) return {receive_argument(arg->unexpanded, t, r.expansion), i};
+    if (const auto *arg = find_arg(r.args, t.ident_id()))
+      return {substitute_argument_tokens(arg->unexpanded, t, r.expansion), i};
   }
-  return {{stamp(t, r.expansion)}, i};
+  return {{with_expansion(t, r.expansion)}, i};
 }
 
 std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs,
@@ -292,7 +293,7 @@ std::optional<std::size_t> Substitution::substitute_argument(const Replacement &
   if (r.body[i].category != TokenCategory::Ident) return std::nullopt;
   auto *arg = find_arg(r.args, r.body[i].ident_id());
   if (!arg) return std::nullopt;
-  builder.append_expansion(receive_argument(prescan_argument(*arg), r.body[i], r.expansion), r.body[i]);
+  builder.append_expansion(substitute_argument_tokens(prescan_argument(*arg), r.body[i], r.expansion), r.body[i]);
   return i + 1;
 }
 

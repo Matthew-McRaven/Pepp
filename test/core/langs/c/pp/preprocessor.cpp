@@ -700,12 +700,11 @@ TEST_CASE("C Preprocessor places arguments under their own expansion entries",
   REQUIRE(argument);
   const auto &entry = std::get<ArgumentExpansion>(locations.expansion(argument));
   CHECK(entry.parent == macro);
-  CHECK(!entry.written);
+  CHECK(!entry.prior_expansion);
   CHECK(ctx.idents().text(entry.parameter) == "a");
   CHECK(locations.root_expansion(argument) == macro);
   for (std::size_t i = 0; i < 3; ++i) CHECK(locations.line_of(list[i]) == 3);
 
-  // An expanded argument keeps the expansion its tokens had before substitution.
   REQUIRE(list[4].expansion);
   const auto &expanded = std::get<ArgumentExpansion>(locations.expansion(list[4].expansion));
   REQUIRE(list[3].expansion);
@@ -715,8 +714,31 @@ TEST_CASE("C Preprocessor places arguments under their own expansion entries",
   CHECK(expanded.parameter_site == entry.parameter_site);
   CHECK(expanded.parameter_site.span.lower() == support::Location(0, 14));
   CHECK(list[5].expansion == list[3].expansion);
-  REQUIRE(expanded.written);
-  CHECK(ctx.idents().text(std::get<MacroExpansion>(locations.expansion(expanded.written)).macro_name) == "G");
+  REQUIRE(expanded.prior_expansion);
+  CHECK(ctx.idents().text(std::get<MacroExpansion>(locations.expansion(expanded.prior_expansion)).macro_name) == "G");
+}
+
+TEST_CASE("C Preprocessor tracks prior argument expansions",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  Preprocessor pp(ctx);
+  const auto list = preprocess_string(pp, "main.c", "#define G 1 2\n#define F(x) x\nF(G) F(F(1))\n");
+  REQUIRE(token_texts(list) == std::vector<std::string>{"1", "2", "1"});
+  const auto &locations = ctx.locations();
+  REQUIRE(list[0].expansion);
+  CHECK(std::holds_alternative<ArgumentExpansion>(locations.expansion(list[0].expansion)));
+  CHECK(list[0].expansion == list[1].expansion);
+
+  REQUIRE(list[2].expansion);
+  const auto &outer = std::get<ArgumentExpansion>(locations.expansion(list[2].expansion));
+  REQUIRE(outer.prior_expansion);
+  const auto &inner = std::get<ArgumentExpansion>(locations.expansion(outer.prior_expansion));
+  CHECK_FALSE(inner.prior_expansion);
+  CHECK(inner.parent != outer.parent);
+  for (const auto parent : {inner.parent, outer.parent}) {
+    REQUIRE(parent);
+    CHECK(ctx.idents().text(std::get<MacroExpansion>(locations.expansion(parent)).macro_name) == "F");
+  }
 }
 
 TEST_CASE("C Preprocessor places new tokens under the macro's entry",
@@ -735,7 +757,7 @@ TEST_CASE("C Preprocessor places new tokens under the macro's entry",
   }
 }
 
-TEST_CASE("C Preprocessor reports the argument chain of an error",
+TEST_CASE("C Preprocessor reports each expansion note once in argument-chain order",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   Preprocessor pp(ctx);

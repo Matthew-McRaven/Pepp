@@ -24,12 +24,14 @@ TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][kind:unit][
 
   ExpansionTable table;
   const auto outer = table.add(MacroExpansion{});
-  const auto middle = table.add(ArgumentExpansion{.parent = outer});
+  const auto prior = table.add(MacroExpansion{});
+  const auto middle = table.add(ArgumentExpansion{.parent = outer, .prior_expansion = prior});
   const auto inner = table.add(MacroExpansion{.parent = middle});
 
   CHECK(outer);
   CHECK(std::get<MacroExpansion>(table.at(inner)).parent == middle);
   CHECK(std::get<ArgumentExpansion>(table.at(middle)).parent == outer);
+  CHECK(std::get<ArgumentExpansion>(table.at(middle)).prior_expansion == prior);
   CHECK(!std::get<MacroExpansion>(table.at(outer)).parent);
   CHECK(table.root(inner) == outer);
   CHECK(table.root(middle) == outer);

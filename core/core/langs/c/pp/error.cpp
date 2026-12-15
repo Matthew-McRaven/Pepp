@@ -113,7 +113,7 @@ void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<
     } else {
       const auto &argument = std::get<ArgumentExpansion>(expansion);
       notes.push_back(argument_note(ctx, argument));
-      add_expansion_notes(ctx, argument.written, seen, notes);
+      add_expansion_notes(ctx, argument.prior_expansion, seen, notes);
       id = argument.parent;
     }
   }

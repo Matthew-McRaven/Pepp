@@ -89,11 +89,10 @@ private:
   std::optional<std::size_t> substitute_stringized(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
   std::optional<std::size_t> substitute_argument(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
   Operand read_operand(const Replacement &r, std::size_t i);
-  // Returns a copy of a token marked as produced by the current expansion.
-  static Token stamp(Token tok, ExpansionID expansion);
-  // Returns the tokens of an argument, each marked as received by the parameter replaced. Tokens sharing a prior
-  // expansion share one Argument entry.
-  std::vector<Token> receive_argument(std::span<const Token> tokens, const Token &parameter, ExpansionID expansion);
+  static Token with_expansion(Token tok, ExpansionID expansion);
+  // Copy the argument, sharing one substitution entry per prior expansion.
+  std::vector<Token> substitute_argument_tokens(std::span<const Token> tokens, const Token &parameter,
+                                                ExpansionID expansion);
   // Paste the last token of the left operand to the first of the right, and keep the rest of both.
   std::vector<Token> paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, const Token &rhs_replaced,
                                     ExpansionID expansion, ReplacementBuilder &builder);
