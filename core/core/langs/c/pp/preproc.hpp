@@ -44,12 +44,12 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/directive.hpp"
+#include "core/langs/c/pp/directive_processor.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"
@@ -59,13 +59,11 @@
 
 namespace pepp::tc::c {
 
-struct ResolvedHeader;
-
 // The C89-C23 preprocessor. It pulls tokens from a stack of sources and yields fully expanded tokens.
 class Preprocessor {
 public:
   explicit Preprocessor(CompileContext &ctx);
-  // The substitution holds a pointer to this object.
+  // Expansion callbacks capture this preprocessor.
   Preprocessor(const Preprocessor &) = delete;
   Preprocessor &operator=(const Preprocessor &) = delete;
 
@@ -97,7 +95,6 @@ private:
     std::vector<std::span<Token>> pragmas;
   };
 
-  enum class ExpansionMode { Ordinary, Conditional };
   // Expand the span without reading from the sources below it.
   std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);
   // Returns the tokens with macros expanded.
@@ -119,13 +116,11 @@ private:
   std::optional<std::span<Token>> run_directive(Token *hash_tok);
   // Run a directive from the tokens after its #. Returns pragma tokens for verbatim output, if any.
   std::optional<std::span<Token>> run_directive_line(Token *hash_tok, std::span<Token> line);
-  void run_include(Token *hash_tok, SpanCursor &cursor, bool is_next);
   void run_if(SpanCursor &cursor);
   void run_ifdef(Token *hash_tok, SpanCursor &cursor, bool negated);
   void run_elif(Token *hash_tok, SpanCursor &cursor, Directive kind);
   void run_else(Token *hash_tok);
   void run_endif(Token *hash_tok);
-  std::optional<std::span<Token>> run_pragma(Token *hash_tok, SpanCursor &cursor);
   // Skip the lines of untaken conditional groups, running the directive that ends each.
   void skip_untaken_groups();
   bool eval_const_expr(const SpanCursor &cursor);
@@ -136,8 +131,6 @@ private:
   Token *expand_builtin(Builtin builtin, Token *tok);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
 
-  // Switch to scanning an included file. Reports why and does nothing if the file cannot be included.
-  void enter_include(Token *directive_tok, const ResolvedHeader &header);
   // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
   support::SourceFileID load_file(const std::string &normalized);
 
@@ -145,9 +138,8 @@ private:
   MacroTable _macros;
   SourceStack _sources;
   Substitution _subst;
+  DirectiveProcessor _directives;
   Conditionals _conditionals;
-  // Normalized paths of files containing #pragma once.
-  std::unordered_set<std::string> _pragma_once;
   bool _reported_unterminated = false;
 };
 

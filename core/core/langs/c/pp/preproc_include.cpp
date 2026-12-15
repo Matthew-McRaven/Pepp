@@ -63,18 +63,20 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
   return register_file(sources, normalized, *contents);
 }
 
-void Preprocessor::run_include(Token *hash_tok, SpanCursor &cursor, bool is_next) {
+void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool is_next) {
   auto header = read_header_name(cursor);
   if (!header) {
-    SpanCursor expanded(expand_tokens(_ctx.short_arena().copy_array(std::span<const Token>(cursor.rest()))), {});
+    auto operands = _ctx.short_arena().copy_array(std::span<const Token>(cursor.rest()));
+    auto tokens = _expand(operands, ExpansionMode::Ordinary);
+    SpanCursor expanded(tokens, {});
     header = read_header_name(expanded);
   }
-  if (!header) return report_error(_ctx, {*hash_tok, PPNullaryError::ExpectedIncludeFilename});
+  if (!header) return report_error(_ctx, {hash, PPNullaryError::ExpectedIncludeFilename});
   const bool is_main_file = _sources.include_depth() == 0;
-  const auto resolved = resolve_header(_ctx, *header, is_next, hash_tok->location.file, is_main_file,
-                                       _sources.search_index());
-  if (!resolved) return report_error(_ctx, {*hash_tok, PPUnaryError::HeaderNotFound, header->path});
-  enter_include(hash_tok, *resolved);
+  const auto resolved =
+      resolve_header(_ctx, *header, is_next, hash.location.file, is_main_file, _sources.search_index());
+  if (!resolved) return report_error(_ctx, {hash, PPUnaryError::HeaderNotFound, header->path});
+  enter_include(hash, *resolved);
 }
 
 Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_next) {
@@ -87,7 +89,8 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   auto header = read_header_name(cursor);
   if (!header) {
     const auto prefix = scan_balanced_prefix(cursor.rest(), CommaHandling::Keep);
-    SpanCursor expanded(expand_tokens(_ctx.short_arena().copy_array(prefix.tokens)), {});
+    auto tokens = expand_bounded(_ctx.short_arena().copy_array(prefix.tokens), ExpansionMode::Ordinary);
+    SpanCursor expanded(tokens, {});
     header = read_header_name(expanded);
     cursor.skip(prefix.tokens.size());
   }
@@ -99,10 +102,10 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   return make_synthetic_int(_ctx.short_arena(), *name, found ? 1 : 0);
 }
 
-void Preprocessor::enter_include(Token *directive_tok, const ResolvedHeader &header) {
+void DirectiveProcessor::enter_include(const Token &hash, const ResolvedHeader &header) {
   if (_pragma_once.contains(header.path)) return;
   if (_sources.include_depth() >= MAX_INCLUDE_DEPTH) {
-    report_error(_ctx, {*directive_tok, PPNullaryError::IncludeDepthExceeded});
+    report_error(_ctx, {hash, PPNullaryError::IncludeDepthExceeded});
     return;
   }
   const auto id = register_file(_ctx.sources(), header.path, *header.contents);

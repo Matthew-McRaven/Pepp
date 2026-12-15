@@ -285,10 +285,11 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CompileContext ctx(rv32());
     ctx.vfs().add_file("/main.c",
                        "#define F(x) x x\n"
+                       "#define ARG_HEADER(x) x\n"
                        "#define first changed\n"
                        "F(\n"
                        "#pragma first\n"
-                       "#include \"arg.h\"\n"
+                       "#include ARG_HEADER(\"arg.h\")\n"
                        "#pragma last\n"
                        ")\n"
                        "tail\n");

@@ -50,7 +50,9 @@ Preprocessor::Preprocessor(CompileContext &ctx)
     : _ctx(ctx),
       _macros(ctx.long_arena(), ctx.idents()),
       _sources(ctx, _macros),
-      _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }) {
+      _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }),
+      _directives(ctx, _macros, _sources,
+                  [this](std::span<Token> tokens, ExpansionMode mode) { return expand_bounded(tokens, mode); }) {
   install_predefined_macros(ctx, _macros);
 }
 

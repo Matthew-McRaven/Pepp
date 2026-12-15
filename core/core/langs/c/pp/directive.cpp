@@ -170,15 +170,13 @@ std::optional<std::span<Token>> Preprocessor::run_directive_line(Token *hash_tok
   switch (kind) {
   case Directive::Include:
   case Directive::IncludeNext:
-    run_include(hash_tok, cursor, kind == Directive::IncludeNext);
+    _directives.run_include(*hash_tok, cursor, kind == Directive::IncludeNext);
     break;
   case Directive::Define:
-    if (const auto defined = read_macro_definition(_ctx, _macros, cursor); !defined)
-      report_error(_ctx, defined.error());
+    _directives.run_define(cursor);
     break;
   case Directive::Undef:
-    if (const auto undefined = read_macro_undefinition(_macros, cursor, *hash_tok); !undefined)
-      report_error(_ctx, undefined.error());
+    _directives.run_undef(*hash_tok, cursor);
     break;
   case Directive::If:
     run_if(cursor);
@@ -201,7 +199,8 @@ std::optional<std::span<Token>> Preprocessor::run_directive_line(Token *hash_tok
   case Directive::Line:
   case Directive::LineMarker: {
     const Token &first = cursor.at_end() ? *hash_tok : cursor.peek();
-    apply_line_directive(_ctx, *hash_tok, first, expand_tokens(cursor.rest()));
+    const auto expanded = expand_bounded(cursor.rest(), ExpansionMode::Ordinary);
+    apply_line_directive(_ctx, *hash_tok, first, expanded);
     break;
   }
   case Directive::Error:
@@ -209,7 +208,7 @@ std::optional<std::span<Token>> Preprocessor::run_directive_line(Token *hash_tok
     report_user_diagnostic(_ctx, hash_tok->location, kind == Directive::Error ? Severity::Error : Severity::Warning,
                            cursor.rest());
     break;
-  case Directive::Pragma: return run_pragma(hash_tok, cursor);
+  case Directive::Pragma: return _directives.run_pragma(*hash_tok, cursor);
   case Directive::Unknown:
     report_error(_ctx, {*hash_tok, PPUnaryError::InvalidDirective, name.text});
     break;
@@ -249,18 +248,6 @@ void Preprocessor::run_else(Token *hash_tok) {
 void Preprocessor::run_endif(Token *hash_tok) {
   if (const auto ok = _conditionals.on_endif(); !ok)
     report_error(_ctx, {*hash_tok, conditional_error(ok.error())});
-}
-
-std::optional<std::span<Token>> Preprocessor::run_pragma(Token *hash_tok, SpanCursor &cursor) {
-  if (match_ident(cursor, ReservedIdent::Once)) {
-    if (hash_tok->location.file)
-      _pragma_once.insert(VirtualFS::normalize_path(_ctx.sources().name(hash_tok->location.file)));
-    return std::nullopt;
-  }
-  // Keep any other pragma for later stages and -E output.
-  std::vector<Token> kept{*hash_tok};
-  for (const Token &t : cursor.line()) kept.push_back(t);
-  return _ctx.short_arena().copy_array(std::span<const Token>(kept));
 }
 
 } // namespace pepp::tc::c
