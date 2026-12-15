@@ -104,6 +104,21 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     CHECK(sources.read().tok->text == "tail");
   }
 
+  SECTION("a closed empty invocation returns an empty span") {
+    DirectiveProcessor directives(ctx, macros, sources, {});
+    auto tokens = lex_text(ctx, "F() tail", ctx.short_arena());
+    REQUIRE(tokens.size() == 4);
+    sources.begin_bounded(std::span(tokens).subspan(2));
+
+    const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
+    REQUIRE(collected.argument_tokens.has_value());
+    CHECK(collected.argument_tokens->empty());
+    CHECK(sources.read().tok->text == "tail");
+    REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
+    sources.finish_bounded();
+    CHECK_FALSE(ctx.has_errors());
+  }
+
   SECTION("an unterminated invocation replays before bounded EOF") {
     DirectiveProcessor directives(ctx, macros, sources, {});
     auto tokens = lex_text(ctx, "F(1", ctx.short_arena());
@@ -111,7 +126,7 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     sources.begin_bounded(std::span(tokens).subspan(2));
 
     const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
-    CHECK_FALSE(collected.run);
+    CHECK_FALSE(collected.argument_tokens);
     CHECK(collected.pragmas.empty());
     CHECK(sources.read().tok->is_punct(Punct::LParen));
     CHECK(sources.read().tok->text == "1");

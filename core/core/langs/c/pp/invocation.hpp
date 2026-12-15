@@ -52,8 +52,8 @@ class DirectiveProcessor;
 class SourceStack;
 
 struct CollectedArgs {
-  // Excludes the closing parenthesis. An unset span means recovery has queued the opening parenthesis and arguments.
-  std::optional<std::span<const Token>> run;
+  // Unsplit tokens between parentheses. Recovery queues replay from the opening parenthesis and leaves the span unset.
+  std::optional<std::span<const Token>> argument_tokens;
   // In the order read.
   std::vector<std::span<Token>> pragmas;
 };

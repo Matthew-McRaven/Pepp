@@ -49,9 +49,9 @@ namespace pepp::tc::c {
 namespace {
 
 // Replay the opening parenthesis and collected arguments as ordinary tokens.
-void replay_unterminated(SourceStack &sources, const Token &lparen, std::span<const Token> run) {
+void replay_unterminated(SourceStack &sources, const Token &lparen, std::span<const Token> argument_tokens) {
   std::vector<Token> plain{lparen};
-  plain.insert(plain.end(), run.begin(), run.end());
+  plain.insert(plain.end(), argument_tokens.begin(), argument_tokens.end());
   sources.replay(plain);
 }
 
@@ -59,7 +59,7 @@ void replay_unterminated(SourceStack &sources, const Token &lparen, std::span<co
 
 CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives, CompileContext &ctx,
                            const Token &call, const Token &lparen) {
-  std::vector<Token> run;
+  std::vector<Token> argument_tokens;
   std::vector<std::span<Token>> pragmas;
   int depth = 0;
   // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
@@ -74,7 +74,7 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
       }
       report_error(ctx, {call, PPUnaryError::UnterminatedInvocation, call.text});
       sources.put_back(input);
-      replay_unterminated(sources, lparen, run);
+      replay_unterminated(sources, lparen, argument_tokens);
       return {std::nullopt, std::move(pragmas)};
     }
     if (input.starts_directive()) {
@@ -82,12 +82,12 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
       continue;
     }
     if (depth == 0 && tok->is_punct(Punct::RParen))
-      return {ctx.short_arena().copy_array(std::span<const Token>(run)), std::move(pragmas)};
+      return {ctx.short_arena().copy_array(std::span<const Token>(argument_tokens)), std::move(pragmas)};
     if (tok->at_bol()) {
       tok->set_flag(lex::TokenFlag::AtBol, false);
       tok->set_flag(lex::TokenFlag::HasSpace);
     }
-    run.push_back(*tok);
+    argument_tokens.push_back(*tok);
     if (tok->is_punct(Punct::LParen)) ++depth;
     else if (tok->is_punct(Punct::RParen)) --depth;
   }

@@ -107,11 +107,11 @@ bool Preprocessor::try_expand(Token *tok) {
     if (!_sources.peek()->is_punct(Punct::LParen)) return false;
     const Token &lparen = *_sources.read().tok;
     auto collected = collect_args(_sources, _directives, _ctx, *tok, lparen);
-    if (!collected.run) {
+    if (!collected.argument_tokens) {
       push_pragmas(collected.pragmas);
       return false;
     }
-    args = bind_macro_args(_ctx, *macro, *tok, *collected.run);
+    args = bind_macro_args(_ctx, *macro, *tok, *collected.argument_tokens);
     pragmas = std::move(collected.pragmas);
   }
   const ExpansionID expansion = _ctx.locations().add_expansion(
