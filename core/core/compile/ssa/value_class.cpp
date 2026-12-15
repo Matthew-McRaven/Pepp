@@ -1,0 +1,39 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/compile/ssa/value_class.hpp"
+
+namespace pepp::tc::ssa {
+
+std::optional<ValueClass> integer_class(u8 bytes) noexcept {
+  switch (bytes) {
+  case size_of(ValueClass::I16): return ValueClass::I16;
+  case size_of(ValueClass::I32): return ValueClass::I32;
+  case size_of(ValueClass::I64): return ValueClass::I64;
+  default: return std::nullopt;
+  }
+}
+
+std::optional<ValueClass> integer_class(const c::DataLayout &layout, c::IntKind kind) noexcept {
+  return integer_class(layout.int_spec(kind).size);
+}
+
+std::optional<ValueClass> pointer_class(const c::DataLayout &layout) noexcept {
+  return integer_class(layout.ptr_t.size);
+}
+
+} // namespace pepp::tc::ssa

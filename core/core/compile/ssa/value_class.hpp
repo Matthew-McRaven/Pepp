@@ -1,0 +1,60 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <optional>
+#include "core/integers.h"
+#include "core/langs/c/data_layout.hpp"
+
+namespace pepp::tc::ssa {
+
+// The size and integer-or-floating kind of an IL value.
+enum class ValueClass : u8 { I16, I32, I64, F32, F64 };
+
+// Returns the size in bytes.
+constexpr u8 size_of(ValueClass cls) noexcept {
+  switch (cls) {
+  case ValueClass::I16: return 2;
+  case ValueClass::I32:
+  case ValueClass::F32: return 4;
+  case ValueClass::I64:
+  case ValueClass::F64: return 8;
+  }
+  return 0;
+}
+
+constexpr bool is_integer(ValueClass cls) noexcept {
+  switch (cls) {
+  case ValueClass::I16:
+  case ValueClass::I32:
+  case ValueClass::I64: return true;
+  case ValueClass::F32:
+  case ValueClass::F64: return false;
+  }
+  return false;
+}
+
+constexpr bool is_floating(ValueClass cls) noexcept { return !is_integer(cls); }
+
+// Returns the integer class occupying the given number of bytes, or nullopt if no class has that size.
+std::optional<ValueClass> integer_class(u8 bytes) noexcept;
+// Returns the integer class for a C integer type under the layout.
+std::optional<ValueClass> integer_class(const c::DataLayout &layout, c::IntKind kind) noexcept;
+// Returns the integer class for a pointer under the layout.
+std::optional<ValueClass> pointer_class(const c::DataLayout &layout) noexcept;
+
+} // namespace pepp::tc::ssa
