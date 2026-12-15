@@ -81,5 +81,16 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(usual_arithmetic_type(builtins.get(BuiltinKind::Void), float_type, builtins));
     CHECK_FALSE(usual_arithmetic_type(TypeRef{}, float_type, builtins));
     CHECK_FALSE(usual_arithmetic_type(int_type, ctx.types().pointer_to({int_type, {}}), builtins));
+
+    // A shift yields the promoted left operand, a comparison yields int, and % rejects floating operands.
+    using enum pepp::tc::expr::BinaryOp;
+    CHECK(binary_result_type(ShiftLeft, builtins.get(IntKind::Short), long_type, builtins) == TypeRef{int_type});
+    CHECK(binary_result_type(ShiftRight, long_type, int_type, builtins) == TypeRef{long_type});
+    CHECK(binary_result_type(Less, long_type, float_type, builtins) == TypeRef{int_type});
+    CHECK(binary_result_type(LogicalAnd, long_type, double_type, builtins) == TypeRef{int_type});
+    CHECK(binary_result_type(Modulo, int_type, long_type, builtins) == TypeRef{long_type});
+    CHECK_FALSE(binary_result_type(Modulo, int_type, float_type, builtins));
+    CHECK_FALSE(binary_result_type(ShiftLeft, float_type, int_type, builtins));
+    CHECK_FALSE(binary_result_type(Add, TypeRef{}, int_type, builtins));
   }
 }

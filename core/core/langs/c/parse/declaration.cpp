@@ -40,9 +40,9 @@
 
 #include <variant>
 #include "core/langs/c/parse/declaration.hpp"
+#include "core/langs/c/parse/binary_expression.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
-#include "core/langs/c/parse/primary_expression.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
 namespace pepp::tc::c {
@@ -90,7 +90,7 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   if (is_typedef || is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
   else if (std::holds_alternative<const ArrayType *>(type.type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
-  else return read_primary_expression(tokens, ctx, symbols);
+  else return read_binary_expression(tokens, ctx, symbols);
 }
 
 // Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.

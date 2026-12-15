@@ -20,6 +20,7 @@
 #include <catch/catch.hpp>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -97,9 +98,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "    pick(int a[static 2], int b[const], int c[const restrict 3][4]);\n"
                           "int one = 42, two = 1wb;\n"
                           "int copy = one, (*fp)(void) = fn;\n"
-                          "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n");
+                          "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
+                          "int sum = 1 + 2 * 3, diff = 8 - 3 - 2, wide = 1 + 2L, cmp = 1u < 2L, shl = 1 << 2L;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 32);
+    REQUIRE(unit.declarations.size() == 37);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -197,6 +199,28 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
       CHECK(initializer->type.type == TypeRef{characters[i].first});
       CHECK(std::get<IntegerConstant>(initializer->node).value == characters[i].second);
     }
+    // Multiplication binds tighter than addition, and subtraction groups to the left. The tree keeps each operation.
+    const auto operands = [&](std::size_t index) {
+      const auto &binary = std::get<BinaryExpression>(unit.declarations[index].initializer->node);
+      return std::tuple{binary.op, binary.lhs, binary.rhs};
+    };
+    const auto [sum_op, sum_lhs, sum_rhs] = operands(32);
+    CHECK(sum_op == expr::BinaryOp::Add);
+    CHECK(std::get<IntegerConstant>(sum_lhs->node).value == 1);
+    const auto &product = std::get<BinaryExpression>(sum_rhs->node);
+    CHECK(product.op == expr::BinaryOp::Multiply);
+    CHECK(std::get<IntegerConstant>(product.rhs->node).value == 3);
+    const auto [diff_op, diff_lhs, diff_rhs] = operands(33);
+    CHECK(diff_op == expr::BinaryOp::Subtract);
+    CHECK(std::get<BinaryExpression>(diff_lhs->node).op == expr::BinaryOp::Subtract);
+    CHECK(std::get<IntegerConstant>(diff_rhs->node).value == 2);
+    // A binary operation is an rvalue. Its type is the common type (wide), int (cmp), or the promoted left operand
+    // (shl).
+    CHECK(unit.declarations[32].initializer->type == int_type);
+    CHECK(unit.declarations[32].initializer->category == ValueCategory::RValue);
+    CHECK(unit.declarations[34].initializer->type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(unit.declarations[35].initializer->type == int_type);
+    CHECK(unit.declarations[36].initializer->type == int_type);
   }
 }
 
@@ -219,10 +243,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "static int ld(); int ld();\n"
                         "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
                         "int qa, qb qc; int use = qa; int ua = nothing; int ub = T;\n"
+                        "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
-  // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then each
-  // object with a failed initializer or before an error, and use.
-  REQUIRE(unit.declarations.size() == 23);
+  // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
+  // objects with a failed initializer, each valid object between them, and use.
+  REQUIRE(unit.declarations.size() == 27);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -231,7 +256,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   CHECK(good.type.qualifiers.is_const);
   using enum ParseErrorCode;
   const auto redeclared = [](std::string_view name) { return to_string(IncompatibleRedeclaration, name); };
-  // Messages that quote an identifier or a number use the text as written.
+  // Messages that quote an identifier, a number, or an operator use the text as written.
   // clang-format off
   const std::array messages{
       to_string(ConflictingTypes),     to_string(ConflictingStorage),         to_string(ExpectedName),
@@ -247,6 +272,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       redeclared("rg"),                to_string(ConflictingLinkage, "la"),   to_string(ConflictingLinkage, "lb"),
       to_string(NotInitializable),     to_string(NotInitializable),           to_string(UnsupportedInitializer),
       to_string(ExpectedSemicolon),    to_string(UnknownIdentifier, "nothing"), to_string(TypedefAsExpression, "T"),
+      to_string(InvalidOperands, "+"), to_string(InvalidOperands, "%"),       to_string(ExpectedExpression),
       to_string(InvalidNumber, "1.5"), to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on

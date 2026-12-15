@@ -114,4 +114,33 @@ std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const Bui
   else return common_integer_type(promote(*lhs_integer, builtins), promote(*rhs_integer, builtins), builtins);
 }
 
+std::optional<TypeRef> binary_result_type(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
+                                          const BuiltinTypes &builtins) noexcept {
+  using enum expr::BinaryOp;
+  const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
+  switch (op) {
+  case Multiply: [[fallthrough]];
+  case Divide: [[fallthrough]];
+  case Add: [[fallthrough]];
+  case Subtract: return usual_arithmetic_type(lhs, rhs, builtins);
+  case Modulo: [[fallthrough]];
+  case BitAnd: [[fallthrough]];
+  case BitXor: [[fallthrough]];
+  case BitOr: return are_integers ? usual_arithmetic_type(lhs, rhs, builtins) : std::nullopt;
+  case ShiftLeft: [[fallthrough]];
+  case ShiftRight: return are_integers ? integer_promotion(lhs, builtins) : std::nullopt;
+  case Less: [[fallthrough]];
+  case LessEqual: [[fallthrough]];
+  case Greater: [[fallthrough]];
+  case GreaterEqual: [[fallthrough]];
+  case Equal: [[fallthrough]];
+  case NotEqual: [[fallthrough]];
+  case LogicalAnd: [[fallthrough]];
+  case LogicalOr:
+    if (usual_arithmetic_type(lhs, rhs, builtins)) return TypeRef{builtins.get(IntKind::Int)};
+    else return std::nullopt;
+  }
+  std::unreachable();
+}
+
 } // namespace pepp::tc::c

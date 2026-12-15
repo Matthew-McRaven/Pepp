@@ -41,8 +41,7 @@ const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &
   PEPP_UNREACHABLE();
 }
 
-// Returns the integer constant denoted by a preprocessing number, or InvalidNumber. Only identifiers and string
-// literals are lvalues (C23 6.5.1p2, p4).
+// Returns the integer constant denoted by a preprocessing number, or InvalidNumber.
 std::expected<Expression, ParseError> integer_constant(const Token &token, CompileContext &ctx) {
   const auto literal = parse_int_literal(token.text, ctx.layout(), ctx.options());
   if (!literal)
