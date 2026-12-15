@@ -77,6 +77,18 @@ Item {
                 }
             ]
         }
+        ListElement {
+            family: "xor"
+            familyIcon: "qrc:/xor"
+            types: [
+                ListElement {
+                    typeName: "3x1"
+                },
+                ListElement {
+                    typeName: "4x1"
+                }
+            ]
+        }
     }
 
     Component {
