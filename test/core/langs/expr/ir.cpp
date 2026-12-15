@@ -29,6 +29,13 @@ TEST_CASE("Expression parser IR", "[scope:core][scope:core.langs][kind:unit][arc
     return std::get<Parsed>(std::move(result)).tree;
   };
 
+  SECTION("Operators round-trip through their text") {
+    for (const auto op : {UnaryOp::Plus, UnaryOp::Minus, UnaryOp::BitNot, UnaryOp::LogicalNot})
+      CHECK(unary_op(to_string(op)) == op);
+    CHECK_FALSE(unary_op("*"));
+    CHECK_FALSE(binary_op("!"));
+  }
+
   SECTION("Each node type's KIND, narrowed to the operator") {
     STATIC_REQUIRE(Integer::KIND == K::Integer);
     STATIC_REQUIRE(Binary::KIND == K::AnyBinary);

@@ -99,6 +99,15 @@ std::optional<pepp::tc::expr::BinaryOp> pepp::tc::expr::binary_op(std::string_vi
   return std::nullopt;
 }
 
+std::optional<pepp::tc::expr::UnaryOp> pepp::tc::expr::unary_op(std::string_view text) {
+  using enum UnaryOp;
+  if (text == "+") return Plus;
+  else if (text == "-") return Minus;
+  else if (text == "~") return BitNot;
+  else if (text == "!") return LogicalNot;
+  return std::nullopt;
+}
+
 int pepp::tc::expr::precedence(BinaryOp op) {
   switch (op) {
   case BinaryOp::LogicalOr: return 1;
