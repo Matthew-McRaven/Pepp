@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <expected>
 #include <optional>
 #include "core/langs/c/types/type_info.hpp"
 #include "core/langs/expr/ir.hpp"
@@ -60,5 +61,16 @@ struct BinaryOperandTypes {
 // reject floating operands (C23 6.5.5p2, 6.5.7p2, 6.5.10p2 to 6.5.12p2).
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
                                                        const BuiltinTypes &builtins) noexcept;
+
+// The part of a conditional operation that its type rule rejects.
+enum class ConditionalError : u8 { Condition, Operands };
+
+// Return the type that both the second and third operands of a conditional convert to, and that the result has, or
+// the part that the operation rejects. The condition must have scalar type (C23 6.5.15p2), and both operands must have
+// arithmetic type (p3), so the result is their usual arithmetic type (p6). Only an arithmetic condition is accepted
+// until pointers are typed.
+std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
+                                                                 TypeRef when_false,
+                                                                 const BuiltinTypes &builtins) noexcept;
 
 } // namespace pepp::tc::c

@@ -172,4 +172,12 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   std::unreachable();
 }
 
+std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
+                                                                 TypeRef when_false,
+                                                                 const BuiltinTypes &builtins) noexcept {
+  if (!is_arithmetic(condition)) return std::unexpected(ConditionalError::Condition);
+  else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
+  else return std::unexpected(ConditionalError::Operands);
+}
+
 } // namespace pepp::tc::c

@@ -111,7 +111,12 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK(unary(LogicalNot, long_type)->operand == TypeRef{long_type});
     CHECK(unary(LogicalNot, long_type)->result == TypeRef{int_type});
     CHECK_FALSE(unary(BitNot, float_type));
+    // A conditional converts its last two operands to their common type and rejects a non-arithmetic part.
+    const auto pointer = ctx.types().pointer_to({int_type, {}});
+    CHECK(conditional_result_type(int_type, int_type, long_type, builtins) == TypeRef{long_type});
+    CHECK(conditional_result_type(pointer, int_type, int_type, builtins).error() == ConditionalError::Condition);
+    CHECK(conditional_result_type(int_type, TypeRef{}, int_type, builtins).error() == ConditionalError::Operands);
     CHECK(is_arithmetic(float_type));
-    CHECK_FALSE(is_arithmetic(ctx.types().pointer_to({int_type, {}})));
+    CHECK_FALSE(is_arithmetic(pointer));
   }
 }

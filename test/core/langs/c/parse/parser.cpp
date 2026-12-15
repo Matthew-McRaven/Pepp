@@ -103,9 +103,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "int sum = 1 + 2 * 3, diff = 8 - 3 - 2, cmp = 1u < 2L, shl = 1 << 2L; long wide = 1 + 2L;\n"
                           "const int cn = 4; int rd = cn + 1;\n"
                           "int neg = -1, flip = ~1u, nt = !2L, grp = (1 + 2) * 3, mix = -1 + 2, pv = (one);\n"
-                          "short sh; int pr = -sh;\n");
+                          "short sh; int pr = -sh;\n"
+                          "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5, cm = 1 ? 2 ? 3 : 4 : 5;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 47);
+    REQUIRE(unit.declarations.size() == 51);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -273,6 +274,19 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     const auto &parenthesized_object = unconverted(*unit.declarations[44].initializer);
     CHECK(parenthesized_object.category == ValueCategory::LValue);
     CHECK(std::holds_alternative<ParenthesizedExpression>(parenthesized_object.node));
+    // A conditional converts its last two operands to their common type. A conditional in the last operand nests to the
+    // right, and one in the middle operand nests inside the '?' and ':'.
+    const auto conditional_of = [&](std::size_t index) -> const ConditionalExpression & {
+      return std::get<ConditionalExpression>(unconverted(*unit.declarations[index].initializer).node);
+    };
+    CHECK(unit.declarations[47].initializer->type == int_type);
+    CHECK(unit.declarations[47].initializer->category == ValueCategory::RValue);
+    CHECK(unconverted(*unit.declarations[48].initializer).type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(std::get<Conversion>(conditional_of(48).when_true->node).operand->type == int_type);
+    CHECK_FALSE(std::holds_alternative<Conversion>(conditional_of(48).when_false->node));
+    CHECK(std::holds_alternative<ConditionalExpression>(conditional_of(49).when_false->node));
+    CHECK(std::holds_alternative<IntegerConstant>(conditional_of(49).when_true->node));
+    CHECK(std::holds_alternative<ConditionalExpression>(conditional_of(50).when_true->node));
   }
 }
 
@@ -297,10 +311,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "int qa, qb qc; int use = qa; int ua = nothing; int ub = T;\n"
                         "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
                         "float fq; int ni = ~fq; int mp = (1 + 2;\n"
+                        "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 30);
+  REQUIRE(unit.declarations.size() == 33);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -327,6 +342,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(ExpectedSemicolon),    to_string(UnknownIdentifier, "nothing"), to_string(TypedefAsExpression, "T"),
       to_string(InvalidOperands, "+"), to_string(InvalidOperands, "%"),       to_string(ExpectedExpression),
       to_string(InvalidOperand, "~"),  to_string(ExpectedRightParen),
+      to_string(InvalidCondition),     to_string(InvalidConditionalOperands), to_string(ExpectedColon),
       to_string(InvalidNumber, "1.5"), to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on

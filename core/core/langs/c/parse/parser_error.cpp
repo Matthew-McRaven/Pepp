@@ -64,6 +64,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("'{}' is a typedef name, not an object or function", quoted_text);
   case ParseErrorCode::InvalidOperands: return fmt::format("invalid operands to binary '{}'", quoted_text);
   case ParseErrorCode::InvalidOperand: return fmt::format("invalid operand to unary '{}'", quoted_text);
+  case ParseErrorCode::ExpectedColon: return "expected ':' in conditional expression";
+  case ParseErrorCode::InvalidCondition: return "the condition of '?' must have arithmetic type";
+  case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";
   case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   }

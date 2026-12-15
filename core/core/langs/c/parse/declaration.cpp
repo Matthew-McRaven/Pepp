@@ -40,7 +40,7 @@
 
 #include <variant>
 #include "core/langs/c/parse/declaration.hpp"
-#include "core/langs/c/parse/binary_expression.hpp"
+#include "core/langs/c/parse/conditional_expression.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
@@ -92,7 +92,7 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   if (is_typedef || is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
   else if (std::holds_alternative<const ArrayType *>(type.type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
-  else if (const auto value = read_binary_expression(tokens, ctx, symbols); !value)
+  else if (const auto value = read_conditional_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
   else return convert_for_assignment(*value, type, ctx);
 }

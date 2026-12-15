@@ -53,6 +53,14 @@ struct UnaryExpression {
   const Expression *operand;
 };
 
+// A conditional operation, which yields an rvalue (C23 6.5.15, footnote 123).
+struct ConditionalExpression {
+  // The operands in source order. Never null. Owned by the long arena.
+  const Expression *condition;
+  const Expression *when_true;
+  const Expression *when_false;
+};
+
 // A parenthesized expression, which has the type and value category of its inner expression (C23 6.5.1p5).
 struct ParenthesizedExpression {
   // Never null. Owned by the long arena.
@@ -72,7 +80,7 @@ struct Conversion {
 };
 
 using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
-                                    BinaryExpression, Conversion>;
+                                    BinaryExpression, ConditionalExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

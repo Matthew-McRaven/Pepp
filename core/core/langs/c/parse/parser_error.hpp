@@ -62,6 +62,9 @@ enum class ParseErrorCode {
   TypedefAsExpression,
   InvalidOperands,
   InvalidOperand,
+  ExpectedColon,
+  InvalidCondition,
+  InvalidConditionalOperands,
   NotInitializable,
   UnsupportedInitializer,
 };
