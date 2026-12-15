@@ -105,9 +105,9 @@ struct ParenthesizedExpression {
   const Expression *inner;
 };
 
-// An implicit conversion comes from an operator or assignment (C23 6.3). An explicit conversion comes from a cast
-// (C23 6.5.4).
-enum class ConversionKind : u8 { Implicit, Explicit };
+// An implicit conversion comes from an operator or assignment (C23 6.3), an explicit conversion from a cast
+// (C23 6.5.4), and a decay from an array or function designator operand (C23 6.3.2.1p3, p4).
+enum class ConversionKind : u8 { Implicit, Explicit, Decay };
 
 // An operand converted to the type of the expression holding this node. Converting a non-array lvalue reads its
 // object.

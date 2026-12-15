@@ -20,12 +20,22 @@
 
 namespace pepp::tc::c {
 
-// Wrap an expression in an implicit conversion to a type, giving an rvalue. Return the expression unchanged if it is
-// already an unqualified rvalue of that type. Wrapping a non-array lvalue reads its object (C23 6.3.2.1p2).
+// Return an array as an rvalue pointer to its first element, and a function designator as an rvalue pointer to the
+// function (C23 6.3.2.1p3, p4). Return any other expression unchanged. Callers skip it for the operand of 'sizeof' or
+// unary '&'.
+Expression decay(const Expression &expression, CompileContext &ctx);
+
+// Decay an expression, then wrap the result in an implicit conversion to a type, giving an rvalue. Return the result
+// unchanged if it is already an unqualified rvalue of that type. Wrapping an lvalue reads its object (C23 6.3.2.1p2).
 Expression convert_implicitly(const Expression &expression, TypeRef type, CompileContext &ctx);
 
+// Decay an array or function, then read an lvalue as its unqualified type (C23 6.3.2.1p2 to p4). The result is an
+// rvalue. Use it instead of convert_implicitly with the operand's own type, which would wrap a decayed array in a
+// conversion back to the array.
+Expression convert_to_rvalue(const Expression &expression, CompileContext &ctx);
+
 // Convert an arithmetic value to the unqualified type of an arithmetic object, as simple assignment does (C23
-// 6.5.16.1p2, 6.7.10p12). Return any other value unchanged.
+// 6.5.16.1p2, 6.7.10p12). Read any other value as an rvalue.
 Expression convert_for_assignment(const Expression &expression, QualifiedType object, CompileContext &ctx);
 
 } // namespace pepp::tc::c

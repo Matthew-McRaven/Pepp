@@ -108,9 +108,10 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "int at = one = 2, au = one += 3 * 2, av = sh <<= 1L, aw = one = sh = 3, ax = sh += 5L;\n"
                           "int ka = (1, 2L), kb = (one, sh, 3), kc = (1, one), kd = 1 ? 2, 3L : 4;\n"
                           "unsigned sq = sizeof(int (*)[3]), sr = sizeof row, ss = alignof(long);\n"
-                          "unsigned st = sizeof(Row) * 2, su = sizeof (one) + 1;\n");
+                          "unsigned st = sizeof(Row) * 2, su = sizeof (one) + 1;\n"
+                          "int **da = x, **dc = (1, x), (*dd)(void) = (1, fn);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 65);
+    REQUIRE(unit.declarations.size() == 68);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -193,7 +194,7 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(std::get<Conversion>(two.node).kind == ConversionKind::Implicit);
     CHECK(std::get<IntegerConstant>(unconverted(two).node).value == 1);
     CHECK(unconverted(two).type.type == TypeRef{ctx.builtin_types().get(BitIntType{2, false})});
-    // An object gives an lvalue read by its initializer, and a function gives a function designator.
+    // An object gives an lvalue read by its initializer, and a function gives a designator that decays to a pointer.
     REQUIRE(unit.declarations[25].initializer);
     const auto &copy = *unit.declarations[25].initializer;
     CHECK(copy.type == int_type);
@@ -203,8 +204,9 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(std::get<IdentifierReference>(object.node).name == unit.declarations[23].name);
     CHECK(std::get<IdentifierReference>(object.node).declaration.location == unit.declarations[23].name_site.location);
     REQUIRE(unit.declarations[26].initializer);
-    CHECK(unit.declarations[26].initializer->type == unit.declarations[15].type);
-    CHECK(unit.declarations[26].initializer->category == ValueCategory::FunctionDesignator);
+    const auto &designator = *std::get<Conversion>(unit.declarations[26].initializer->node).operand;
+    CHECK(designator.type == unit.declarations[15].type);
+    CHECK(designator.category == ValueCategory::FunctionDesignator);
     // A character constant takes its type from its prefix.
     const std::array<std::pair<const BuiltinType *, u64>, 5> characters{{
         {builtins.get(IntKind::Int), 'a'},
@@ -314,8 +316,8 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     const auto &inner = *std::get<Conversion>(assignment_of(54).value->node).operand;
     CHECK(std::get<IdentifierReference>(std::get<AssignmentExpression>(inner.node).target->node).name ==
           unit.declarations[45].name);
-    // A comma yields an rvalue of its right operand's type after lvalue conversion, and a chain groups to the left. A
-    // comma is also valid inside parentheses and as the middle operand of '?:'.
+    // A comma yields an rvalue of its right operand's type after lvalue conversion and decay, and a chain groups to the
+    // left. A comma is also valid inside parentheses and as the middle operand of '?:'.
     const auto comma_in_parentheses = [&](std::size_t index) -> const CommaExpression & {
       const auto &group = std::get<ParenthesizedExpression>(unconverted(*unit.declarations[index].initializer).node);
       return std::get<CommaExpression>(group.inner->node);
@@ -344,6 +346,19 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(query_value(*std::get<BinaryExpression>(unit.declarations[63].initializer->node).lhs) ==
           2u * layout.ptr_t.size);
     CHECK(query_value(*std::get<BinaryExpression>(unit.declarations[64].initializer->node).lhs) == layout.int_t.size);
+    // An array or function decays to an rvalue pointer in an initializer and in the right operand of a comma.
+    const auto decay_of = [&](const Expression &decayed, std::size_t declaration) -> const Conversion & {
+      CHECK(decayed.category == ValueCategory::RValue);
+      CHECK(decayed.type == unit.declarations[declaration].type);
+      return std::get<Conversion>(decayed.node);
+    };
+    for (const std::size_t index : {26uz, 65uz}) {
+      const auto &conversion = decay_of(*unit.declarations[index].initializer, index);
+      CHECK(conversion.kind == ConversionKind::Decay);
+      CHECK(conversion.operand->category != ValueCategory::RValue);
+    }
+    for (const std::size_t index : {66uz, 67uz})
+      CHECK(decay_of(*comma_in_parentheses(index).rhs, index).kind == ConversionKind::Decay);
   }
 }
 

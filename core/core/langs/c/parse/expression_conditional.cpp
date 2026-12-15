@@ -37,7 +37,7 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
     return std::unexpected(ParseError{.code = code, .site = question});
   }
   auto &arena = ctx.long_arena();
-  const ConditionalExpression node{arena.make<Expression>(convert_implicitly(condition, condition.type.type, ctx)),
+  const ConditionalExpression node{arena.make<Expression>(convert_to_rvalue(condition, ctx)),
                                    arena.make<Expression>(convert_implicitly(when_true, *type, ctx)),
                                    arena.make<Expression>(convert_implicitly(when_false, *type, ctx))};
   return Expression{{*type, {}}, ValueCategory::RValue, question, node};

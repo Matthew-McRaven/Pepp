@@ -83,7 +83,7 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 
 // Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4) and a
 // typedef. Reject an array, since braced lists and strings are unsupported. Convert an arithmetic initializer to the
-// unqualified type of an arithmetic object.
+// unqualified type of an arithmetic object, and read any other initializer as an rvalue.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols, QualifiedType type,
                                                                       bool is_typedef) {
