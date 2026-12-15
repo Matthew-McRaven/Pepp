@@ -83,16 +83,22 @@ void SourceStack::push_file(support::SourceFileID file) {
   _sources.emplace_back(FileSource{.lexer = std::move(lexer), .saved_search_index = _search_index});
 }
 
-void SourceStack::push_ordinary(std::span<Token> list, Macro *macro) {
-  _sources.emplace_back(ListSource{.mode = ListSource::Mode::Ordinary, .tokens = list, .macro = macro});
-  if (macro) {
-    macro->disabled = true;
-    ++_disabled_macro_count;
-  }
+void SourceStack::push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro) {
+  _sources.emplace_back(ListSource{.mode = mode, .tokens = tokens, .macro = macro});
+}
+
+void SourceStack::push_tokens(std::span<Token> tokens) {
+  push_list(ListSource::Mode::Ordinary, tokens);
+}
+
+void SourceStack::push_expansion(std::span<Token> tokens, Macro &macro) {
+  push_list(ListSource::Mode::Ordinary, tokens, &macro);
+  macro.disabled = true;
+  ++_disabled_macro_count;
 }
 
 void SourceStack::begin_bounded(std::span<Token> list) {
-  _sources.emplace_back(ListSource{.mode = ListSource::Mode::Bounded, .tokens = list});
+  push_list(ListSource::Mode::Bounded, list);
 }
 
 void SourceStack::finish_bounded() {
@@ -103,7 +109,7 @@ void SourceStack::finish_bounded() {
 }
 
 void SourceStack::push_verbatim(std::span<Token> list) {
-  _sources.emplace_back(ListSource{.mode = ListSource::Mode::Verbatim, .tokens = list});
+  push_list(ListSource::Mode::Verbatim, list);
 }
 
 void SourceStack::pop() {
@@ -160,7 +166,7 @@ Token *SourceStack::read_file_token() {
 
 void SourceStack::replay(std::span<const Token> tokens) {
   if (tokens.empty()) return;
-  push_ordinary(_ctx.short_arena().copy_array(tokens));
+  push_tokens(_ctx.short_arena().copy_array(tokens));
 }
 
 std::span<Token> SourceStack::read_line() {

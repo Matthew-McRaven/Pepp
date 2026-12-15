@@ -87,7 +87,8 @@ public:
   u32 include_depth() const noexcept { return _include_depth; }
   std::optional<std::size_t> search_index() const noexcept { return _search_index; }
 
-  void push_ordinary(std::span<Token> list, Macro *macro = nullptr);
+  void push_tokens(std::span<Token> tokens);
+  void push_expansion(std::span<Token> tokens, Macro &macro);
   void push_verbatim(std::span<Token> list);
   void begin_bounded(std::span<Token> list);
   // Finish the current bounded list after reading its EOF.
@@ -136,6 +137,7 @@ private:
   };
 
   void push_file(support::SourceFileID file);
+  void push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro = nullptr);
   void pop();
   FileSource &top_file();
 

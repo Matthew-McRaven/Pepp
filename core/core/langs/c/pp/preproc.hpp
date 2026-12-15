@@ -90,7 +90,7 @@ private:
   bool try_expand(Token *tok);
   // Push pragma tokens held during argument collection, so that they leave ahead of the expansion.
   void push_pragmas(std::span<const std::span<Token>> pragmas);
-  void push_expansion(Macro *macro, std::vector<Token> body, Token *call);
+  void queue_replacement(Macro &macro, std::vector<Token> body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
 

@@ -556,6 +556,16 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     REQUIRE(diagnostics.size() == 2);
     for (const auto &diagnostic : diagnostics) CHECK(diagnostic.message == to_string(PPNullaryError::PragmaOperand));
   }
+
+  SECTION("a built-in and malformed pragma leave the enclosing macro disabled") {
+    CompileContext ctx(rv32());
+    Preprocessor pp(ctx);
+    const auto list = preprocess_string(pp, "pragma.c", "#define F __COUNTER__ _Pragma(F)\nF F\n");
+    CHECK(token_texts(list) == std::vector<std::string>{"0", "_Pragma", "(", "F", ")", "1", "_Pragma", "(", "F", ")"});
+    REQUIRE(ctx.diagnostics().count() == 2);
+    for (const auto &diagnostic : diagnostics_of(ctx))
+      CHECK(diagnostic.message == to_string(PPNullaryError::PragmaOperand));
+  }
 }
 
 TEST_CASE("C Preprocessor open reports why a source cannot be read",

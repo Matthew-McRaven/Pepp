@@ -37,7 +37,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   REQUIRE(original);
 
   sources.begin_bounded({});
-  sources.push_ordinary(tokens, original);
+  sources.push_expansion(tokens, *original);
   const auto skipped = sources.read();
   CHECK(original->disabled);
   CHECK(skipped.tok->dont_expand());
@@ -64,7 +64,7 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     REQUIRE(ctx.sources().set_contents(file, "first second\n"));
     sources.open(file);
     auto tokens = lex_text(ctx, "replacement", ctx.short_arena());
-    sources.push_ordinary(tokens);
+    sources.push_tokens(tokens);
 
     REQUIRE(sources.read().tok->text == "replacement");
     const Token *first = sources.peek();
@@ -79,7 +79,7 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
 
   SECTION("bounded EOF stays pending until its frame finishes") {
     auto outer = lex_text(ctx, "tail", ctx.short_arena());
-    sources.push_ordinary(outer);
+    sources.push_tokens(outer);
     sources.begin_bounded({});
     const auto eof = sources.read();
     REQUIRE(eof.origin == SourceStack::TokenOrigin::BoundedEof);
