@@ -39,6 +39,7 @@
  */
 
 #include <algorithm>
+#include <optional>
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/parse/type_specifiers.hpp"
@@ -62,12 +63,14 @@ enum TypeSpecifier : u16 {
   UnsignedSpecifier = 1 << 8,
   FloatSpecifier = 1 << 9,
   DoubleSpecifier = 1 << 10,
+  BitIntSpecifier = 1 << 11,
 };
 
 struct TypeSpecifierCombination {
   u16 required;
   u16 allowed;
-  BuiltinKind kind;
+  // Unset for _BitInt, which has no built-in kind.
+  std::optional<BuiltinKind> kind;
 };
 
 // The multisets of type specifiers permitted by C23 6.7.2p2, each in any order.
@@ -87,6 +90,8 @@ constexpr TypeSpecifierCombination type_specifier_combinations[] = {
      BuiltinKind::LLong},
     {LongSpecifier | SecondLongSpecifier | UnsignedSpecifier,
      LongSpecifier | SecondLongSpecifier | UnsignedSpecifier | IntSpecifier, BuiltinKind::ULLong},
+    {BitIntSpecifier, BitIntSpecifier | SignedSpecifier, std::nullopt},
+    {BitIntSpecifier | UnsignedSpecifier, BitIntSpecifier | UnsignedSpecifier, std::nullopt},
     {FloatSpecifier, FloatSpecifier, BuiltinKind::Float},
     {DoubleSpecifier, DoubleSpecifier, BuiltinKind::Double},
     {LongSpecifier | DoubleSpecifier, LongSpecifier | DoubleSpecifier, BuiltinKind::LongDouble},
@@ -105,6 +110,7 @@ TypeSpecifier type_specifier(Keyword keyword) {
   case Keyword::Unsigned: return UnsignedSpecifier;
   case Keyword::Float: return FloatSpecifier;
   case Keyword::Double: return DoubleSpecifier;
+  case Keyword::BitInt: return BitIntSpecifier;
   default: return NoSpecifier;
   }
 }
@@ -127,6 +133,8 @@ std::expected<void, ParseErrorCode> BuiltinTypeSpecifiers::add(Keyword keyword, 
     return std::unexpected(ParseErrorCode::ConflictingTypes);
   else if (specifier == SecondLongSpecifier && standard == CStd::C89)
     return std::unexpected(ParseErrorCode::LongLongRequiresC99);
+  else if (specifier == BitIntSpecifier && standard < CStd::C23)
+    return std::unexpected(ParseErrorCode::BitIntRequiresC23);
   _specifier_mask = combined;
   return {};
 }
@@ -137,8 +145,12 @@ BuiltinKind BuiltinTypeSpecifiers::kind() const {
   for (const auto &combination : type_specifier_combinations)
     if ((_specifier_mask & combination.required) == combination.required &&
         (_specifier_mask & combination.allowed) == _specifier_mask)
-      return combination.kind;
+      return *combination.kind;
   PEPP_UNREACHABLE();
 }
+
+bool BuiltinTypeSpecifiers::is_bit_int() const noexcept { return _specifier_mask & BitIntSpecifier; }
+
+bool BuiltinTypeSpecifiers::is_unsigned() const noexcept { return _specifier_mask & UnsignedSpecifier; }
 
 } // namespace pepp::tc::c

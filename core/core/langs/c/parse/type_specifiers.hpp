@@ -57,8 +57,12 @@ public:
   // Reject a keyword forbidden by the standard or conflicting with earlier specifiers.
   std::expected<void, ParseErrorCode> add(Keyword keyword, CStd standard);
   bool empty() const noexcept;
-  // Returns int for an empty set, which callers must reject outside C89.
+  // Returns int for an empty set, which callers must reject outside C89. Requires !is_bit_int().
   BuiltinKind kind() const;
+  // Returns true if the set holds _BitInt, whose width the caller supplies.
+  bool is_bit_int() const noexcept;
+  // Returns true if the set holds unsigned.
+  bool is_unsigned() const noexcept;
 
 private:
   u16 _specifier_mask = 0;

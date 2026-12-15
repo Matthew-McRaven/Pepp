@@ -24,8 +24,8 @@ namespace pepp::tc::c {
 
 // Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Evaluation skips the unselected
 // arm of a conditional and the right operand of an '&&' or '||' that the left operand decides. NotConstant reports an
-// operand that is not an integer constant, or an integer type wider than 64 bits. ConstantOverflow,
-// ConstantDivisionByZero and ConstantShiftOutOfRange report an operation with no value.
+// operand that is not an integer constant. ConstantTooWide reports an integer type wider than 64 bits.
+// ConstantOverflow, ConstantDivisionByZero and ConstantShiftOutOfRange report an operation with no value.
 std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression);
 
 } // namespace pepp::tc::c

@@ -550,6 +550,46 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
   }
 }
 
+TEST_CASE("C parser reads bit-precise integer types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "_BitInt(3) ba, *bb; unsigned _BitInt(sizeof(long) * 8) bc;\n"
+                                        "const _BitInt(5) signed bd; _BitInt(2) unsigned be; typedef _BitInt(7) Word;\n"
+                                        "Word bf; _BitInt(7) bg; unsigned bh = sizeof(_BitInt(9));\n"
+                                        "int one; _BitInt(-1) ec;\n"
+                                        "_BitInt(65536) ed; _BitInt 3 ee; _BitInt(3) int ef; _BitInt(one) eg;\n"
+                                        "char wide[(_BitInt(100))3]; _BitInt(3) unsigned tail;\n");
+    const auto bit_int = [&](u16 width, bool is_unsigned) {
+      return TypeRef{ctx.builtin_types().get(BitIntType{width, is_unsigned})};
+    };
+    const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type.type; };
+    CHECK(type_of("ba") == bit_int(3, false));
+    CHECK(type_of("bc") == bit_int(8u * layout.long_t.size, true));
+    CHECK(type_of("bd") == bit_int(5, false));
+    CHECK(find_declaration(ctx, unit, "bd").type.qualifiers.is_const);
+    CHECK(type_of("be") == bit_int(2, true));
+    // Equal widths and signedness give one type, whether written through a typedef or as a second _BitInt(7).
+    CHECK(type_of("bf") == bit_int(7, false));
+    CHECK(type_of("bf") == type_of("bg"));
+    CHECK(type_of("tail") == bit_int(3, true));
+    CHECK(std::get<const PointerType *>(type_of("bb"))->pointee.type == bit_int(3, false));
+    // A type name reads the same specifier. A 9-bit type occupies 2 bytes.
+    const auto &size = unconverted(initializer_of(find_declaration(ctx, unit, "bh")));
+    CHECK(std::get<SizeQueryExpression>(size.node).value == 2);
+    // The width must be a constant in range, and only signed or unsigned combines with _BitInt. The evaluator rejects
+    // an array bound cast to _BitInt(100) as wider than 64 bits.
+    using enum ParseErrorCode;
+    const std::array messages{
+        to_string(BitIntWidthTooSmall), to_string(BitIntWidthTooLarge), to_string(ExpectedLeftParen),
+        to_string(ConflictingTypes),    to_string(NotConstant),         to_string(ConstantTooWide),
+    };
+    REQUIRE(ctx.diagnostics().count() == messages.size());
+    auto diagnostic = ctx.diagnostics().begin();
+    for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
+  }
+}
+
 TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit =
@@ -660,15 +700,16 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CompileOptions options;
     options.std = CStd::C99;
     CompileContext ctx(rv32(), options);
-    const auto unit =
-        parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
-                          "typedef int T; typedef int T; int old(), none(void); void dots(...);"
-                          "extern const int arr[]; const int arr[2]; int part(); int part(int); _Static_assert(1);");
+    const auto unit = parse_source(
+        ctx,
+        "static legacy; int restrict bad; void nothing; long signed long int good;"
+        "typedef int T; typedef int T; int old(), none(void); void dots(...);"
+        "extern const int arr[]; const int arr[2]; int part(); int part(int); _Static_assert(1); _BitInt(3) wide;");
     REQUIRE(unit.declarations.size() == 7);
     CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
     CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
-    REQUIRE(ctx.diagnostics().count() == 6);
+    REQUIRE(ctx.diagnostics().count() == 7);
     auto diagnostic = ctx.diagnostics().begin();
     CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
@@ -677,6 +718,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::TypedefRedefinitionRequiresC11, "T"));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ExpectedSpecifier));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::StaticAssertMessageRequiresC23));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::BitIntRequiresC23));
   }
 }
 

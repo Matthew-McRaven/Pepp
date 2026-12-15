@@ -18,6 +18,7 @@
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/types/bit_int.hpp"
 #include "core/macros.hpp"
 #include "fmt/format.h"
 
@@ -85,6 +86,11 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::StaticAssertFailed:
     return quoted_text.empty() ? "static assertion failed" : fmt::format("static assertion failed: {}", quoted_text);
   case ParseErrorCode::StaticAssertMessageRequiresC23: return "a static assertion without a message requires C23";
+  case ParseErrorCode::BitIntWidthTooSmall: return "the width of a _BitInt must be at least 1, or 2 if signed";
+  case ParseErrorCode::BitIntWidthTooLarge:
+    return fmt::format("the width of a _BitInt cannot exceed {}", max_bit_int_width);
+  case ParseErrorCode::BitIntRequiresC23: return "'_BitInt' requires C23";
+  case ParseErrorCode::ConstantTooWide: return "constant expressions wider than 64 bits are unsupported";
   }
   PEPP_UNREACHABLE();
 }

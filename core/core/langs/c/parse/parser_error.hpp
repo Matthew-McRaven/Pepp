@@ -81,6 +81,10 @@ enum class ParseErrorCode {
   ExpectedStringLiteral,
   StaticAssertFailed,
   StaticAssertMessageRequiresC23,
+  BitIntWidthTooSmall,
+  BitIntWidthTooLarge,
+  BitIntRequiresC23,
+  ConstantTooWide,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

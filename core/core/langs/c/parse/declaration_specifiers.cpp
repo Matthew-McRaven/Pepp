@@ -43,8 +43,11 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/lex/token_enum.hpp"
+#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
+#include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/type_specifiers.hpp"
+#include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 namespace pepp::tc::c {
@@ -66,6 +69,8 @@ struct Specifiers {
   std::vector<Specifier> keywords;
   // The type of a typedef name, and the name's site.
   std::optional<BaseType> typedef_type;
+  // The width of the first _BitInt, or null if there is none. Owned by the long arena.
+  const Expression *bit_int_width = nullptr;
   // Unset if there are no specifiers.
   SourceSite last_site;
 };
@@ -93,8 +98,21 @@ std::optional<SpecifierValue> specifier_at(const Token &token, const CompileCont
   else return std::nullopt;
 }
 
+// Consume the parenthesized width after a _BitInt keyword and return its expression.
+std::expected<const Expression *, ParseError> read_bit_int_width(ParserTokens &tokens, CompileContext &ctx,
+                                                                 ScopedSymbolTable &symbols) {
+  if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open)
+    return std::unexpected(open.error());
+  auto width = read_conditional_expression(tokens, ctx, symbols);
+  if (!width) return std::unexpected(width.error());
+  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
+    return std::unexpected(closed.error());
+  else return ctx.long_arena().make<Expression>(std::move(*width));
+}
+
 // Consume and return the leading specifiers.
-Specifiers read_specifiers(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, CompileContext &ctx,
+                                                      ScopedSymbolTable &symbols) {
   Specifiers result;
   bool has_type = false;
   while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, has_type)) {
@@ -102,6 +120,11 @@ Specifiers read_specifiers(ParserTokens &tokens, const CompileContext &ctx, cons
     if (const auto *keyword = std::get_if<Keyword>(&*specifier)) {
       result.keywords.push_back({*keyword, result.last_site});
       has_type = has_type || is_builtin_type_specifier(*keyword);
+      if (*keyword == Keyword::BitInt) {
+        const auto width = read_bit_int_width(tokens, ctx, symbols);
+        if (!width) return std::unexpected(width.error());
+        else if (!result.bit_int_width) result.bit_int_width = *width;
+      }
     } else {
       result.typedef_type = BaseType{std::get<QualifiedType>(*specifier), result.last_site};
       has_type = true;
@@ -129,6 +152,20 @@ std::expected<Storage, ParseError> select_storage(std::span<const Specifier> spe
   return storage;
 }
 
+// Evaluate the width and return the bit-precise integer type of that width, rejecting a width outside the range of
+// C23 6.7.2p4.
+std::expected<QualifiedType, ParseError> select_bit_int(const Expression &width, bool is_unsigned,
+                                                        CompileContext &ctx) {
+  const auto value = evaluate_integer_constant(width);
+  if (!value) return std::unexpected(value.error());
+  else if (is_negative(*value)) return std::unexpected(ParseError{ParseErrorCode::BitIntWidthTooSmall, width.site});
+  else if (const auto type = make_bit_int(value->bits, is_unsigned); !type)
+    return std::unexpected(ParseError{type.error() == BitIntError::TooNarrow ? ParseErrorCode::BitIntWidthTooSmall
+                                                                             : ParseErrorCode::BitIntWidthTooLarge,
+                                      width.site});
+  else return QualifiedType{ctx.builtin_types().get(*type), {}};
+}
+
 // Returns the base type and the first type specifier's site.
 // Under C89 implicit int, the site is the first specifier's.
 std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifiers, CompileContext &ctx) {
@@ -154,7 +191,10 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
                                       .site = site_after_token(specifiers.last_site),
                                       .prefer_token_diagnostic = true});
   const auto site = first_type_site ? *first_type_site : specifiers.keywords.front().site;
-  return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
+  if (!type_specifiers.is_bit_int()) return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
+  const auto bit_int = select_bit_int(*specifiers.bit_int_width, type_specifiers.is_unsigned(), ctx);
+  if (!bit_int) return std::unexpected(bit_int.error());
+  else return BaseType{*bit_int, site};
 }
 
 struct Qualifiers {
@@ -224,12 +264,13 @@ std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSym
 }
 
 std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
-                                                                             const ScopedSymbolTable &symbols) {
+                                                                             ScopedSymbolTable &symbols) {
   const auto specifiers = read_specifiers(tokens, ctx, symbols);
-  if (specifiers.keywords.empty() && !specifiers.typedef_type)
+  if (!specifiers) return std::unexpected(specifiers.error());
+  else if (specifiers->keywords.empty() && !specifiers->typedef_type)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::ExpectedSpecifier, .site = tokens.peek(), .prefer_token_diagnostic = true});
-  else return resolve_specifiers(specifiers, ctx);
+  else return resolve_specifiers(*specifiers, ctx);
 }
 
 } // namespace pepp::tc::c

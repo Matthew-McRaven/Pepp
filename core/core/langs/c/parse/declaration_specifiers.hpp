@@ -67,8 +67,9 @@ bool add_qualifier(TypeQualifiers &qualifiers, Keyword keyword);
 std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileContext &ctx);
 // Returns the type of an undiagnosed typedef name, otherwise nullopt.
 std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols);
-// Resolve the leading declaration specifiers, rejecting unsupported or conflicting combinations.
+// Resolve the leading declaration specifiers, including a _BitInt width, rejecting unsupported or conflicting
+// combinations and an invalid width.
 std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
-                                                                             const ScopedSymbolTable &symbols);
+                                                                             ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

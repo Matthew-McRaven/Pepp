@@ -105,8 +105,9 @@ struct Evaluate {
 
 std::expected<IntegerValue, ParseError> evaluate(const Expression &expression) {
   // Only an integer type of at most 64 bits has a value here.
-  if (const auto traits = integer_traits(expression.type.type); !traits || traits->width > 64)
+  if (const auto traits = integer_traits(expression.type.type); !traits)
     return failure(ParseErrorCode::NotConstant, expression);
+  else if (traits->width > 64) return failure(ParseErrorCode::ConstantTooWide, expression);
   else return std::visit(Evaluate{expression}, expression.node);
 }
 

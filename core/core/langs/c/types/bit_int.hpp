@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <expected>
 #include "core/integers.h"
 
 namespace pepp::tc::c {
@@ -26,5 +27,18 @@ struct BitIntType {
   bool is_unsigned;
   bool operator==(const BitIntType &) const = default;
 };
+
+enum class BitIntError : u8 { TooNarrow, TooWide };
+
+// Our value of BITINT_MAXWIDTH (C23 5.2.4.2.1). Must fit the u16 width of BitIntType.
+inline constexpr u16 max_bit_int_width = 65535;
+
+// Returns the bit-precise integer type of the width, or TooNarrow if an unsigned width is below 1 or a signed width
+// below 2, or TooWide above max_bit_int_width (C23 6.7.2p4).
+inline std::expected<BitIntType, BitIntError> make_bit_int(u64 width, bool is_unsigned) noexcept {
+  if (width < (is_unsigned ? 1 : 2)) return std::unexpected(BitIntError::TooNarrow);
+  else if (width > max_bit_int_width) return std::unexpected(BitIntError::TooWide);
+  else return BitIntType{static_cast<u16>(width), is_unsigned};
+}
 
 } // namespace pepp::tc::c

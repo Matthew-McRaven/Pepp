@@ -19,6 +19,7 @@
 #include <string_view>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
@@ -124,4 +125,15 @@ TEST_CASE("C integer literals resolve to canonical types", "[scope:core][scope:c
     ctx.reset();
     CHECK(*bit_int_type("3wb") == BitIntType{3, false});
   }
+}
+
+TEST_CASE("C bit-precise integers need a width in range", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  CHECK(make_bit_int(1, true) == BitIntType{1, true});
+  CHECK(make_bit_int(0, true) == std::unexpected(BitIntError::TooNarrow));
+  CHECK(make_bit_int(2, false) == BitIntType{2, false});
+  CHECK(make_bit_int(1, false) == std::unexpected(BitIntError::TooNarrow));
+  CHECK(make_bit_int(max_bit_int_width, false) == BitIntType{max_bit_int_width, false});
+  CHECK(make_bit_int(max_bit_int_width + 1, true) == std::unexpected(BitIntError::TooWide));
 }
