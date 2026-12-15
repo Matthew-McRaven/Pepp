@@ -9,7 +9,7 @@ import "../pins" as Pins
 
 SplitView {
     id: root
-    property string gateType: "qrc:/xor"
+    property string gateType: bpLib.gateType //"qrc:/xor"
     property int preferredWidth: 200
 
     orientation: Qt.Horizontal
@@ -27,6 +27,7 @@ SplitView {
     }
 
     Bp.BluePrintLibrary {
+        id: bpLib
         SplitView.fillHeight: true
         SplitView.fillWidth: true
     }

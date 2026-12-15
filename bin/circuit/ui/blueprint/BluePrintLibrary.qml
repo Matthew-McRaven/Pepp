@@ -1,4 +1,4 @@
-//pragma ComponentBehavior: Bound
+pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
@@ -8,9 +8,11 @@ import QtQuick.Dialogs
 Item {
     id: root
 
+    property string gateType: "qrc:/xor"
+
     //  Temporary model for laying out screen
     ListModel {
-        id: gatesList
+        id: gateModel
         ListElement {
             family: "And"
             familyIcon: "qrc:/and"
@@ -75,9 +77,16 @@ Item {
 
     Component {
         id: displayDelegate
+
         Rectangle {
-            width: displayDelegate.width
+            id: gate
+            required property int index
+            required property string family
+            required property string familyIcon
+            required property var types
+
             height: 100
+
             Column {
                 id: gateParent
                 anchors.fill: parent
@@ -85,7 +94,7 @@ Item {
                 anchors.rightMargin: 10
                 Text {
                     id: nameID
-                    text: family
+                    text: gate.family
                     font.pixelSize: 18
                     font.bold: true
                     width: gateParent.width //60
@@ -95,24 +104,30 @@ Item {
                 Row {
                     spacing: 10
                     Repeater {
-                        model: types
+                        model: gate.types
                         Button {
                             id: button
                             implicitHeight: 60
                             implicitWidth: 75
                             display: AbstractButton.TextUnderIcon
 
+                            required property int index
+                            required property string typeName
+                            property string familyIcon: gate.familyIcon
+
+                            //Component.onCompleted: console.log("Gate index: ", gate.index)
+
                             contentItem: ColumnLayout {
                                 spacing: 0
                                 Image {
                                     Layout.alignment: Qt.AlignHCenter
-                                    source: familyIcon
+                                    source: button.familyIcon
                                 }
 
                                 Label {
                                     Layout.alignment: Qt.AlignHCenter
 
-                                    text: typeName
+                                    text: button.typeName
                                     //  Highlight color used for button down
                                     color: button.down ? palette.highlightedText : palette.buttonText
                                 }
@@ -127,16 +142,37 @@ Item {
                                 border.color: button.hovered ? palette.highlight : palette.placeholderText //"gray"
                                 radius: 5
                             }
-                        }
-                    }
+
+                            onClicked: {
+                                console.log("Family Icon: ", button.familyIcon);
+                                root.gateType = button.familyIcon;
+                                //console.log("Gate index: ", button.index);
+                                //Listview.model.currentIndex = button.index;
+                            }
+                        }  //   Button
+                    }   //  Repeater
                 }   //  Row
             }   //  Column
         }   //  Rectangle
     }   //  Component
 
     ListView {
+        id: gateList
         anchors.fill: parent
-        model: gatesList
+        model: gateModel
         delegate: displayDelegate
+
+        /*onCurrentIndexChanged: {
+            console.log("current index: " & currentIndex);
+
+            if (currentIndex >= 0 && currentIndex < count) {
+                const curItem = model.get(currentIndex);
+                //  Is if nothing is selected
+                if (curItem === null)
+                    root.gateType = "";
+                else
+                    root.gateType = curItem.familyIcon;
+            }
+        }*/
     }
 }
