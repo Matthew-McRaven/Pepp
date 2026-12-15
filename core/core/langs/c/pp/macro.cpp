@@ -43,6 +43,8 @@
 #include <expected>
 #include <type_traits>
 #include <utility>
+#include "core/langs/c/lex/identifier.hpp"
+#include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
@@ -68,7 +70,7 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
     const bool is_param = operand.category == TokenCategory::Ident &&
                           (std::ranges::find(macro.params, operand.ident_id()) != macro.params.end() ||
                            (macro.is_variadic() && (operand.is_ident(macro.va_args_id) ||
-                                                    operand.is_ident(ReservedIdent::VaOpt))));
+                                                    operand.is_ident(PPIdent::VaOpt))));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
   }
   if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
@@ -93,7 +95,7 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
   if (match(cursor, Punct::RParen)) return params;
   for (;;) {
     if (match(cursor, Punct::Dot3)) {
-      params.va_args_id = id_of(ReservedIdent::VaArgs);
+      params.va_args_id = id_of(PPIdent::VaArgs);
       break;
     }
     const Token *param = match(cursor, TokenCategory::Ident);
@@ -118,6 +120,31 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
 
 } // namespace
 
+std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
+                                      std::span<const Token> remaining) {
+  std::vector<MacroArg> args;
+  auto stop = BalancedStop::Exhausted;
+
+  for (const IdentID parameter : macro.params) {
+    if (!args.empty()) {
+      if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+      else report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
+    }
+    const auto arg = scan_balanced_prefix(remaining, CommaHandling::Stop);
+    args.push_back({parameter, arg.tokens});
+    remaining = remaining.subspan(arg.tokens.size());
+    stop = arg.stop;
+  }
+
+  if (macro.is_variadic()) {
+    if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+    args.push_back({macro.va_args_id, remaining, std::nullopt, true});
+  } else if (!remaining.empty()) {
+    report_error(ctx, {call, PPUnaryError::TooManyArguments, call.text});
+  }
+  return args;
+}
+
 Macro *MacroTable::find(const Token &name) const {
   if (name.category != TokenCategory::Ident) return nullptr;
   const auto it = _macros.find(name.ident_id());
@@ -125,11 +152,13 @@ Macro *MacroTable::find(const Token &name) const {
 }
 
 bool MacroTable::contains(std::string_view name) const {
-  const auto id = _idents.find(name);
+  const auto id = find_id(name);
   return id && _macros.contains(id);
 }
 
-void MacroTable::add(std::string_view name, const Macro &macro) { set(_idents.intern(name), macro); }
+void MacroTable::add(std::string_view name, const Macro &macro) {
+  set(_idents.intern(name.contains('\\') ? expand_ucns(name) : name), macro);
+}
 
 void MacroTable::add(const Token &name, const Macro &macro) { set(name.ident_id(), macro); }
 
@@ -143,7 +172,11 @@ void MacroTable::remove(const Token &name) {
 }
 
 void MacroTable::remove(std::string_view name) {
-  if (const auto id = _idents.find(name)) _macros.erase(id);
+  if (const auto id = find_id(name)) _macros.erase(id);
+}
+
+IdentID MacroTable::find_id(std::string_view name) const {
+  return _idents.find(name.contains('\\') ? expand_ucns(name) : name);
 }
 
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {
@@ -160,6 +193,19 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   if (auto ok = check_macro_body(macro); !ok) return ok;
   macros.add(**name, macro);
   return {};
+}
+
+std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash) {
+  const Token *name = match(cursor, TokenCategory::Ident);
+  if (!name) return std::unexpected(PPError(hash, PPNullaryError::ExpectedMacroNameAfterUndef));
+  macros.remove(*name);
+  return {};
+}
+
+void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {
+  auto &arena = ctx.long_arena();
+  const auto tokens = lex_text(ctx, body, arena);
+  macros.add(name, {.body = arena.copy_array(std::span<const Token>(tokens))});
 }
 
 } // namespace pepp::tc::c

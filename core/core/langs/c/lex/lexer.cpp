@@ -191,7 +191,6 @@ std::optional<Token> Lexer::read_ident() {
   _cursor.advance(ident.length);
   if (!ident.valid) return make_invalid(LexError::InvalidIdentifier);
   auto out = make_token(lex::TokenCategory::Ident);
-  out.set_has_ucn(ident.has_ucn);
   // A universal character name and its UTF-8 form are one identifier, so intern the decoded text.
   out.value = _ctx.idents().intern(ident.has_ucn ? expand_ucns(out.text) : out.text).value;
   return out;
@@ -233,14 +232,20 @@ std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::Obj
   Lexer lexer(ctx);
   lexer.open(text, text_arena);
   std::vector<Token> out;
-  for (const Token *tok = lexer.next_token(); !tok->is_eof(); tok = lexer.next_token()) out.push_back(*tok);
+  for (auto tok = lexer.read_next(); !tok.is_eof(); tok = lexer.read_next()) out.push_back(tok);
   return out;
 }
 
 std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena) {
-  const auto tokens = lex_text(ctx, text, text_arena);
-  if (tokens.size() != 1) return std::nullopt;
-  return tokens.front();
+  Lexer lexer(ctx);
+  lexer.open(text, text_arena);
+  const auto first = lexer.read_next();
+  if (first.is_eof()) return std::nullopt;
+  if (lexer.read_next().is_eof()) return first;
+
+  // Drain the input to report unclosed comments and intern later identifiers.
+  while (!lexer.read_next().is_eof()) {}
+  return std::nullopt;
 }
 
 } // namespace pepp::tc::c

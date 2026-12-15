@@ -21,7 +21,7 @@
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
-#include "core/langs/c/reserved_ident.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 
@@ -43,8 +43,8 @@ struct ArgumentExpansion {
   // The macro expansion receiving the argument.
   ExpansionID parent;
   IdentID parameter;
-  // The expansion producing the tokens before substitution. Zero marks tokens read from source.
-  ExpansionID written;
+  // The argument token's expansion before substitution. Zero means the token had no expansion.
+  ExpansionID prior_expansion;
 };
 
 using Expansion = std::variant<MacroExpansion, ArgumentExpansion>;

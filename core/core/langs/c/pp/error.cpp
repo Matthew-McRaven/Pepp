@@ -51,7 +51,6 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   switch (err) {
   case PPUnaryError::InvalidDirective: return fmt::format("invalid preprocessing directive '#{}'", arg);
   case PPUnaryError::HeaderNotFound: return fmt::format("header '{}' not found", arg);
-  case PPUnaryError::CannotOpenInclude: return fmt::format("cannot open included file '{}'", arg);
   case PPUnaryError::CannotOpenSource: return fmt::format("cannot open source file '{}'", arg);
   case PPUnaryError::SourceAlreadyRead: return fmt::format("source '{}' was already read", arg);
   case PPUnaryError::DuplicateParameter: return fmt::format("duplicate macro parameter '{}'", arg);
@@ -114,7 +113,7 @@ void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<
     } else {
       const auto &argument = std::get<ArgumentExpansion>(expansion);
       notes.push_back(argument_note(ctx, argument));
-      add_expansion_notes(ctx, argument.written, seen, notes);
+      add_expansion_notes(ctx, argument.prior_expansion, seen, notes);
       id = argument.parent;
     }
   }

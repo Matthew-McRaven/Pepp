@@ -25,25 +25,25 @@ void SourceManager::clear() {
 }
 
 void SourceManager::add_line_directive(support::SourceFileID file, u32 first_line, i64 delta,
-                                       support::SourceFileID display_file) {
-  _lines.add(file, first_line, delta, display_file);
+                                       support::SourceFileID presumed_file) {
+  _lines.add(file, first_line, delta, presumed_file);
 }
 
 ExpansionID SourceManager::add_expansion(const Expansion &expansion) { return _expansions.add(expansion); }
 const Expansion &SourceManager::expansion(ExpansionID id) const { return _expansions.at(id); }
 ExpansionID SourceManager::root_expansion(ExpansionID id) const { return _expansions.root(id); }
-support::SourceLocation SourceManager::root_location(const Token &tok) const {
+support::SourceLocation SourceManager::expansion_location(const Token &tok) const {
   if (!tok.expansion) return tok.location;
   return std::get<MacroExpansion>(_expansions.at(_expansions.root(tok.expansion))).call_site;
 }
 
-DisplayLocation SourceManager::display_location(const Token &tok) const {
-  const auto location = root_location(tok);
-  return _lines.display_location(location.file, location.physical_line());
+PresumedLocation SourceManager::presumed_location(const Token &tok) const {
+  const auto location = expansion_location(tok);
+  return _lines.presumed_location(location.file, location.physical_line());
 }
 
-u32 SourceManager::line_of(const Token &tok) const { return display_location(tok).line; }
+u32 SourceManager::presumed_line(const Token &tok) const { return presumed_location(tok).line; }
 
-support::SourceFileID SourceManager::file_of(const Token &tok) const { return display_location(tok).file; }
+support::SourceFileID SourceManager::presumed_file(const Token &tok) const { return presumed_location(tok).file; }
 
 } // namespace pepp::tc::c

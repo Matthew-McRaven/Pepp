@@ -63,7 +63,7 @@ template <typename T> const Token *match(BasicSpanCursor<T> &cursor, Punct punct
 template <typename T> const Token *match(BasicSpanCursor<T> &cursor, lex::TokenCategory category) {
   return cursor.peek().category == category ? &cursor.advance() : nullptr;
 }
-template <typename T> const Token *match_ident(BasicSpanCursor<T> &cursor, ReservedIdent ident) {
+template <typename T> const Token *match_ident(BasicSpanCursor<T> &cursor, PPIdent ident) {
   return cursor.peek().is_ident(ident) ? &cursor.advance() : nullptr;
 }
 

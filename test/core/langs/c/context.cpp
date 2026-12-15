@@ -19,7 +19,7 @@
 #include <catch/catch.hpp>
 #include <initializer_list>
 #include "core/langs/c/lex/keywords.hpp"
-#include "core/langs/c/reserved_ident.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
@@ -51,7 +51,10 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
 
     CHECK(ctx.sources().size() == 0);
     CHECK(!ctx.idents().find("user_name"));
-    CHECK(ctx.idents().find("defined") == id_of(ReservedIdent::Defined));
+    for (const auto &entry : pp_idents) {
+      CAPTURE(entry.text);
+      CHECK(ctx.idents().find(entry.text) == id_of(entry.ident));
+    }
     CHECK(ctx.keywords().classify(ctx.idents().find("int"), ctx.options()) == Keyword::Int);
     CHECK(ctx.diagnostics().count() == 0);
     CHECK(!ctx.has_errors());
@@ -61,14 +64,13 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
   }
 }
 
-TEST_CASE("C context pre-interns reserved names and keywords",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C context pre-interns preprocessor names and keywords", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
   CompileContext ctx(rv32());
   const CompileOptions options;
   const auto defined_id = ctx.idents().find("defined");
   CHECK(defined_id);
-  CHECK(defined_id == id_of(ReservedIdent::Defined));
+  CHECK(defined_id == id_of(PPIdent::Defined));
   CHECK(ctx.idents().text(defined_id) == "defined");
   const auto missing_id = ctx.idents().find("not_interned");
   CHECK(!missing_id);
@@ -76,12 +78,12 @@ TEST_CASE("C context pre-interns reserved names and keywords",
   CHECK(!ctx.keywords().classify(missing_id, options));
   CHECK(ctx.keywords().classify(ctx.idents().find("_Alignas"), options) == Keyword::Alignas);
 
-  // A directive name that is also a keyword keeps its reserved ID.
   const auto else_id = ctx.idents().intern("else");
-  CHECK(else_id == id_of(ReservedIdent::Else));
+  CHECK(else_id == id_of(PPIdent::Else));
   CHECK(ctx.keywords().classify(else_id, options) == Keyword::Else);
   CHECK(ctx.keywords().classify(ctx.idents().intern("int"), options) == Keyword::Int);
-  CHECK(!ctx.keywords().classify(ctx.idents().intern("include"), options));
+  for (const auto ident : {PPIdent::Include, PPIdent::Once})
+    CHECK_FALSE(ctx.keywords().classify(id_of(ident), options));
   CHECK(!ctx.keywords().classify(ctx.idents().intern("not_a_keyword"), options));
   // Compare both keyword lookups in C89 and C23.
   CompileOptions c89;

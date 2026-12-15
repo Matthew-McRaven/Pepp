@@ -46,6 +46,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/langs/c/context.hpp"
@@ -77,20 +78,23 @@ struct Macro {
   std::span<const IdentID> params;
   std::span<const Token> body;
   Builtin builtin = Builtin::None;
-  // Set while a list holding this macro's expansion remains unread, so that a recursive use of its name stays
-  // unexpanded.
-  bool locked = false;
+  // The source stack disables the macro until it removes the replacement list.
+  bool disabled = false;
 
   bool is_variadic() const noexcept { return static_cast<bool>(va_args_id); }
 };
 
 struct MacroArg {
   IdentID ident_id;
-  std::span<Token> tokens;
-  // Unset until first use.
+  std::span<const Token> unexpanded;
+  // Unset before prescan. An empty span is a cached result.
   std::optional<std::span<Token>> expanded;
   bool is_va_args = false;
 };
+
+// Return spans into the tokens supplied between the invocation's parentheses.
+std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
+                                      std::span<const Token> remaining);
 
 // The defined macros, stored in an arena that must outlive the table. Removed or replaced macros stay there until the
 // arena resets. A lookup by identifier token uses the token's ID and does not hash text.
@@ -100,18 +104,16 @@ public:
   // Returns null if the identifier is not a macro.
   Macro *find(const Token &name) const;
   bool contains(const Token &name) const { return find(name) != nullptr; }
-  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
   bool contains(std::string_view name) const;
   // Add a macro, replacing any existing macro with the same name.
-  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
   void add(std::string_view name, const Macro &macro);
   // Add a macro under the ID of an identifier token, so that a UCN and its UTF-8 form find the same macro.
   void add(const Token &name, const Macro &macro);
   void remove(const Token &name);
-  // TODO: expand UCNs in the name with expand_ucns, so that it matches the Token overload.
   void remove(std::string_view name);
 
 private:
+  IdentID find_id(std::string_view name) const;
   void set(IdentID id, const Macro &macro);
 
   bts::ObjectArena &_arena;
@@ -121,5 +123,12 @@ private:
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor);
+// Anchor a missing-name error at the directive's hash.
+std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash);
+
+// Store the replacement tokens and their text in the long arena.
+void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body);
+// Install macros selected by the target layout and language standard, along with built-in IDs.
+void install_predefined_macros(CompileContext &ctx, MacroTable &macros);
 
 } // namespace pepp::tc::c

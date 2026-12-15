@@ -16,7 +16,7 @@
  */
 
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/reserved_ident.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 
@@ -71,7 +71,7 @@ void CompileContext::reset() {
 }
 
 void CompileContext::seed_identifiers() {
-  for (const auto &entry : reserved_entries) _idents.intern(entry.text);
+  for (const auto &entry : pp_idents) _idents.intern(entry.text);
   _keywords.seed_identifiers();
 }
 

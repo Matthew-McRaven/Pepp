@@ -18,25 +18,26 @@
 #include <catch/catch.hpp>
 #include "core/langs/c/line_table.hpp"
 
-TEST_CASE("C line directives retain the display file when omitted", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C line directives retain the presumed file when the name is omitted",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::c::LineTable;
   using pepp::tc::support::SourceFileID;
 
   LineTable table;
-  const SourceFileID source{1};
-  const SourceFileID display{2};
-  table.add(source, 10, 20, display);
-  table.add(source, 5, 10, {});
-  table.add(source, 10, 30, {});
-  table.add(source, 15, 40, {});
+  const SourceFileID physical_file{1};
+  const SourceFileID presumed_file{2};
+  table.add(physical_file, 10, 20, presumed_file);
+  table.add(physical_file, 5, 10, {});
+  table.add(physical_file, 10, 30, {});
+  table.add(physical_file, 15, 40, {});
 
-  const auto before_rename = table.display_location(source, 5);
-  CHECK(before_rename.file == source);
+  const auto before_rename = table.presumed_location(physical_file, 5);
+  CHECK(before_rename.file == physical_file);
   CHECK(before_rename.line == 15);
-  const auto replacement = table.display_location(source, 10);
-  CHECK(replacement.file == display);
+  const auto replacement = table.presumed_location(physical_file, 10);
+  CHECK(replacement.file == presumed_file);
   CHECK(replacement.line == 40);
-  const auto later = table.display_location(source, 15);
-  CHECK(later.file == display);
+  const auto later = table.presumed_location(physical_file, 15);
+  CHECK(later.file == presumed_file);
   CHECK(later.line == 55);
 }

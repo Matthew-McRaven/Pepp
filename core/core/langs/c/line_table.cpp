@@ -20,11 +20,11 @@
 namespace pepp::tc::c {
 void LineTable::clear() { _entries.clear(); }
 
-void LineTable::add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID display_file) {
-  if (const Entry *previous = display_file ? nullptr : find(file, first_line)) display_file = previous->display_file;
+void LineTable::add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID presumed_file) {
+  if (const Entry *previous = presumed_file ? nullptr : find(file, first_line)) presumed_file = previous->presumed_file;
   auto &entries = _entries[file];
   const auto at = std::ranges::lower_bound(entries, first_line, {}, &Entry::first_line);
-  const Entry entry{first_line, delta, display_file};
+  const Entry entry{first_line, delta, presumed_file};
   if (at != entries.end() && at->first_line == first_line) *at = entry;
   else entries.insert(at, entry);
 }
@@ -36,10 +36,10 @@ const LineTable::Entry *LineTable::find(support::SourceFileID file, u32 line) co
   return after == it->second.begin() ? nullptr : &*(after - 1);
 }
 
-DisplayLocation LineTable::display_location(support::SourceFileID file, u32 line) const {
+PresumedLocation LineTable::presumed_location(support::SourceFileID file, u32 line) const {
   const Entry *entry = find(file, line);
   if (!entry) return {file, line};
-  return {entry->display_file ? entry->display_file : file, static_cast<u32>(line + entry->delta)};
+  return {entry->presumed_file ? entry->presumed_file : file, static_cast<u32>(line + entry->delta)};
 }
 
 } // namespace pepp::tc::c

@@ -65,6 +65,9 @@ public:
   Token *next_token();
 
 private:
+  friend std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
+  friend std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
+
   // The whitespace state before the next token.
   struct Leading {
     bool at_bol;

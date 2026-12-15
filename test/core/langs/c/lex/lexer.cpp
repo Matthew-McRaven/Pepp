@@ -18,7 +18,6 @@
 #include "core/langs/c/lex/lexer.hpp"
 #include <catch/catch.hpp>
 #include <vector>
-#include "core/langs/c/lex/identifier.hpp"
 
 namespace {
 using namespace pepp::tc::c;
@@ -100,7 +99,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[2].is_punct(Punct::Hash));
     CHECK(!toks[2].at_bol());
     CHECK(toks[2].has_space());
-    CHECK(toks[3].starts_directive());
+    CHECK(toks[3].is_hash_at_bol());
     CHECK(!toks[3].has_space());
     CHECK(toks[3].location.span.lower() == Location(3, 0));
     CHECK(lexer.cursor().location() == Location(3, 0));
@@ -134,20 +133,20 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 3);
     CHECK(toks[0].category == TokenCategory::Ident);
-    CHECK(toks[0].has_ucn());
-    CHECK(decode_ucn_ident(ctx.long_arena(), toks[0]) == "foo\xCE\xB1");
+    CHECK(toks[0].text == "foo\\u03B1");
     CHECK(toks[1].category == TokenCategory::Ident);
     CHECK(toks[1].text == "foo\xCE\xB1");
     CHECK(toks[0].ident_id() == toks[1].ident_id());
+    CHECK(ctx.idents().text(toks[0].ident_id()) == "foo\xCE\xB1");
   }
 
-  SECTION("keeps the string prefix and decoded bytes on the token") {
+  SECTION("keeps the string spelling and decoded bytes on the token") {
     CompileContext ctx(pep10());
     Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "u\"A\" next\n");
+    const auto toks = tokenize(ctx, lexer, "u\"\\x41\" next\n");
     REQUIRE(toks.size() == 3);
     REQUIRE(toks[0].category == TokenCategory::String);
-    CHECK(toks[0].text == "u\"A\"");
+    CHECK(toks[0].text == "u\"\\x41\"");
     CHECK(toks[0].encoding() == LiteralEncoding::Utf16);
     CHECK(toks[0].decoded_str == std::string_view("\x00\x41", 2));
     CHECK(toks[1].text == "next");

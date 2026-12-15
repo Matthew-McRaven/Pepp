@@ -47,7 +47,7 @@
 #include "core/langs/c/expansion_table.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
-#include "core/langs/c/reserved_ident.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 
@@ -64,9 +64,8 @@ struct Token : lex::TokenHeader {
   constexpr bool is_ident(IdentID id) const noexcept {
     return category == lex::TokenCategory::Ident && ident_id() == id;
   }
-  constexpr bool is_ident(ReservedIdent ident) const noexcept { return is_ident(id_of(ident)); }
-  // Only a line-start # read from a file can begin a directive.
-  constexpr bool starts_directive() const noexcept { return at_bol() && is_punct(Punct::Hash); }
+  constexpr bool is_ident(PPIdent ident) const noexcept { return is_ident(id_of(ident)); }
+  constexpr bool is_hash_at_bol() const noexcept { return at_bol() && is_punct(Punct::Hash); }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
@@ -75,8 +74,6 @@ struct Token : lex::TokenHeader {
   constexpr IdentID ident_id() const noexcept { return IdentID{static_cast<u32>(value)}; }
   constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
   constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
-  constexpr bool has_ucn() const noexcept { return has_flag(CTokenFlag::HasUcn); }
-  constexpr void set_has_ucn(bool on = true) noexcept { set_flag(CTokenFlag::HasUcn, on); }
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);

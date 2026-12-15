@@ -40,21 +40,26 @@
 
 #pragma once
 
-#include <cstddef>
 #include <optional>
-#include <string>
-#include <unordered_set>
+#include <span>
+#include <vector>
 #include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
 
-// The #include nesting of the scan, and the files that must not be included again.
-struct IncludeState {
-  u32 depth = 0;
-  // Index into include_dirs of the directory that supplied the current file, or empty for the main file.
-  std::optional<std::size_t> search_index;
-  // Normalized paths of files containing #pragma once.
-  std::unordered_set<std::string> pragma_once;
+class CompileContext;
+class DirectiveProcessor;
+class SourceStack;
+
+struct CollectedArgs {
+  // Unsplit tokens between parentheses. Recovery queues replay from the opening parenthesis and leaves the span unset.
+  std::optional<std::span<const Token>> argument_tokens;
+  // In the order read.
+  std::vector<std::span<Token>> pragmas;
 };
+
+// Execute file directives while reading the invocation. Leave EOF pending on failure.
+CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives, CompileContext &ctx,
+                           const Token &call, const Token &lparen);
 
 } // namespace pepp::tc::c
