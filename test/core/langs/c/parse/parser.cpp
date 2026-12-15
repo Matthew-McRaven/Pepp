@@ -85,9 +85,11 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     const auto unit = parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
                                         "extern volatile long double d;\nchar (e); signed char ((f));\n"
                                         "typedef const unsigned long Fixed;\n"
-                                        "typedef const unsigned long Fixed; volatile Fixed g;\n");
+                                        "typedef const unsigned long Fixed; volatile Fixed g;\n"
+                                        "int *x[3], (*p)[3], grid[2][3], *q, i, open[];\n"
+                                        "typedef int *Row[2]; const restrict Row row; void *volatile *v;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 7);
+    REQUIRE(unit.declarations.size() == 15);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -106,16 +108,34 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(ctx.idents().text(unit.declarations[5].name) == "f");
     CHECK(unit.declarations[5].type.type == TypeRef{builtins.get(IntKind::SChar)});
     CHECK(unit.declarations[6].type == QualifiedType{unsigned_long, {.is_const = true, .is_volatile = true}});
+
+    auto &types = ctx.types();
+    const auto array_of = [&](QualifiedType element, std::optional<u64> count) {
+      return QualifiedType{*types.array_of(element, count), {}};
+    };
+    const auto pointer_to = [&](QualifiedType pointee) { return QualifiedType{types.pointer_to(pointee), {}}; };
+    const QualifiedType int_type{builtins.get(IntKind::Int), {}};
+    CHECK(unit.declarations[7].type == array_of(pointer_to(int_type), 3));
+    CHECK(unit.declarations[8].type == pointer_to(array_of(int_type, 3)));
+    CHECK(unit.declarations[9].type == array_of(array_of(int_type, 3), 2));
+    CHECK(unit.declarations[10].type == pointer_to(int_type));
+    CHECK(unit.declarations[11].type == int_type);
+    CHECK(unit.declarations[12].type == array_of(int_type, std::nullopt));
+    CHECK(unit.declarations[13].type ==
+          array_of({pointer_to(int_type).type, {.is_const = true, .is_restrict = true}}, 2));
+    const auto void_pointer = pointer_to({builtins.get(BuiltinKind::Void), {}});
+    CHECK(unit.declarations[14].type == pointer_to({void_pointer.type, {.is_volatile = true}}));
   }
 }
 
 TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "short float bad; static extern int lost; int partial, ; inline int alias;\n"
-                                      "int *const pointer; int missing\nconst unsigned good;\n"
+                                      "int missing\nconst unsigned good;\n"
                                       "typedef void V; typedef int T; typedef long T; T int y;\n"
                                       "typedef int \\u00e9t; int \\u00e9t;\n"
-                                      "int f(void); int (*p int a[3][] int b[2 int *_Atomic const q;\n");
+                                      "int f(void); int (*p int a[3][] int b[2 int *_Atomic const q;\n"
+                                      "void v[2]; int z[0]; int h[1.5];\n");
   REQUIRE(unit.declarations.size() == 1);
   const auto &good = unit.declarations.front();
   CHECK(ctx.idents().text(good.name) == "good");
@@ -124,11 +144,12 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
   using enum ParseErrorCode;
   // Redeclaration messages quote the identifier as written.
   const std::array messages{
-      to_string(ConflictingTypes),        to_string(ConflictingStorage),    to_string(ExpectedName),
-      to_string(UnsupportedSpecifier),    to_string(UnsupportedDeclarator), to_string(ExpectedSemicolon),
-      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),      to_string(RedeclaredKind, "\\u00e9t"),
-      to_string(UnsupportedDeclarator),   to_string(ExpectedRightParen),    to_string(UnsupportedDeclarator),
-      to_string(ExpectedRightBracket),    to_string(UnsupportedSpecifier)};
+      to_string(ConflictingTypes),     to_string(ConflictingStorage),         to_string(ExpectedName),
+      to_string(UnsupportedSpecifier), to_string(ExpectedSemicolon),          to_string(ConflictingTypedef, "T"),
+      to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"), to_string(UnsupportedDeclarator),
+      to_string(ExpectedRightParen),   to_string(IncompleteElement),          to_string(ExpectedRightBracket),
+      to_string(UnsupportedSpecifier), to_string(IncompleteElement),          to_string(InvalidArrayBound),
+      to_string(InvalidArrayBound)};
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
   CHECK(diagnostic->first.span.lower() == support::Location(0, 6));

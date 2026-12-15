@@ -29,11 +29,11 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     const auto *int_type = ctx.builtin_types().get(IntKind::Int);
     auto &types = ctx.types();
 
-    const auto const_int = qualify(int_type, {.is_const = true});
+    const auto const_int = types.qualify({int_type, {}}, {.is_const = true});
     REQUIRE(const_int);
     const auto *pointer_to_const = types.pointer_to(*const_int);
     const auto *pointer_to_int = types.pointer_to({int_type, {}});
-    const auto const_pointer = qualify(pointer_to_int, {.is_const = true});
+    const auto const_pointer = types.qualify({pointer_to_int, {}}, {.is_const = true});
     REQUIRE(const_pointer);
 
     CHECK(pointer_to_const != pointer_to_int);
@@ -44,11 +44,12 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     CHECK(types.pointer_to(*const_int) == pointer_to_const);
     CHECK(pointer_to_const->spec == (layout.arch == pepp::Architecture::PEP10 ? TypeSpec{2, 2} : TypeSpec{4, 4}));
 
-    const auto restricted_pointer = qualify(pointer_to_int, {.is_volatile = true, .is_restrict = true});
+    const auto restricted_pointer = types.qualify({pointer_to_int, {}}, {.is_volatile = true, .is_restrict = true});
     REQUIRE(restricted_pointer);
     CHECK(restricted_pointer->qualifiers.is_volatile);
     CHECK(restricted_pointer->qualifiers.is_restrict);
-    CHECK(qualify(int_type, {.is_restrict = true}) == std::unexpected(TypeQualifierError::RestrictRequiresPointer));
+    CHECK(types.qualify({int_type, {}}, {.is_restrict = true}) ==
+          std::unexpected(TypeQualifierError::RestrictRequiresPointer));
 
     const auto *outer_pointer = types.pointer_to(*const_pointer);
     CHECK(outer_pointer->pointee == *const_pointer);
@@ -58,7 +59,7 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     ctx.reset();
     const auto *void_type = ctx.builtin_types().get(BuiltinKind::Void);
     const auto *pointer_to_void = ctx.types().pointer_to({void_type, {}});
-    CHECK(qualify(pointer_to_void, {.is_restrict = true}));
+    CHECK(ctx.types().qualify({pointer_to_void, {}}, {.is_restrict = true}));
     CHECK(pointer_to_void->spec == layout.ptr_t);
   }
 }

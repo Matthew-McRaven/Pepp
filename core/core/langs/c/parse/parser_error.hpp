@@ -41,6 +41,8 @@ enum class ParseErrorCode {
   ExpectedRightParen,
   ExpectedRightBracket,
   UnsupportedDeclarator,
+  IncompleteElement,
+  InvalidArrayBound,
 };
 
 // Only redeclaration messages quote an identifier.

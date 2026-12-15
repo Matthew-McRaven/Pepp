@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <unordered_map>
 #include <variant>
 #include "core/langs/c/data_layout.hpp"
@@ -28,11 +29,12 @@ class ObjectArena;
 
 namespace pepp::tc::c {
 
+struct ArrayType;
 struct BitIntType;
 struct BuiltinType;
 struct PointerType;
 
-using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *>;
+using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *>;
 
 struct TypeQualifiers {
   bool is_const = false;
@@ -55,9 +57,19 @@ struct PointerType {
   TypeSpec spec;
 };
 
-enum class TypeQualifierError : u8 { RestrictRequiresPointer };
+struct ArrayType {
+  // The element carries the array's qualifiers (C23 6.2.5p31).
+  QualifiedType element;
+  // Unset for an incomplete array.
+  std::optional<u64> count;
 
-std::expected<QualifiedType, TypeQualifierError> qualify(TypeRef type, TypeQualifiers qualifiers) noexcept;
+  bool operator==(const ArrayType &) const = default;
+};
+
+enum class TypeQualifierError : u8 { RestrictRequiresPointer };
+enum class ArrayTypeError : u8 { IncompleteElement };
+
+bool is_void(TypeRef type) noexcept;
 
 class TypeInfo {
 public:
@@ -67,15 +79,25 @@ public:
 
   // Intern a pointer to a type from this compilation. The descriptor lives until arena reset.
   const PointerType *pointer_to(QualifiedType pointee);
+  // Intern an array type. Pass nullopt if its size is unknown. The descriptor lives until arena reset.
+  std::expected<const ArrayType *, ArrayTypeError> array_of(QualifiedType element, std::optional<u64> count);
+  // For an array, qualify the element (C23 6.7.3p10).
+  std::expected<QualifiedType, TypeQualifierError> qualify(QualifiedType type, TypeQualifiers added);
 
 private:
-  struct PointeeHash {
-    std::size_t operator()(const QualifiedType &pointee) const noexcept;
+  struct QualifiedTypeHash {
+    std::size_t operator()(const QualifiedType &type) const noexcept;
   };
+  struct ArrayHash {
+    std::size_t operator()(const ArrayType &array) const noexcept;
+  };
+
+  const ArrayType *intern(const ArrayType &array);
 
   TypeSpec _pointer_spec;
   bts::ObjectArena &_arena;
-  std::unordered_map<QualifiedType, const PointerType *, PointeeHash> _pointers;
+  std::unordered_map<QualifiedType, const PointerType *, QualifiedTypeHash> _pointers;
+  std::unordered_map<ArrayType, const ArrayType *, ArrayHash> _arrays;
 };
 
 } // namespace pepp::tc::c

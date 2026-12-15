@@ -156,9 +156,9 @@ struct Qualifiers {
   std::optional<SourceSite> restrict_site;
 };
 
-// Add the specifiers' qualifiers to those of a typedef's type.
-Qualifiers collect_qualifiers(std::span<const Specifier> specifiers, TypeQualifiers inherited) {
-  Qualifiers result{inherited, std::nullopt};
+// Returns the specifiers' qualifiers and the site of the first `restrict`.
+Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
+  Qualifiers result;
   for (const auto &[keyword, site] : specifiers) {
     add_qualifier(result.qualifiers, keyword);
     if (keyword == Keyword::Restrict && !result.restrict_site) result.restrict_site = site;
@@ -172,9 +172,9 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   if (!storage) return std::unexpected(storage.error());
   const auto base = select_base_type(specifiers, ctx);
   if (!base) return std::unexpected(base.error());
-  const auto [qualifiers, restrict_site] = collect_qualifiers(specifiers.keywords, base->type.qualifiers);
+  const auto [qualifiers, restrict_site] = collect_qualifiers(specifiers.keywords);
   // A typedef's restrict already qualifies a pointer, so only a `restrict` written here can fail.
-  const auto type = qualify(base->type.type, qualifiers);
+  const auto type = ctx.types().qualify(base->type, qualifiers);
   if (!type) return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
   return DeclarationProperties{*type, *storage, base->site};
 }

@@ -42,6 +42,8 @@ std::string to_string(ParseErrorCode code, std::string_view name) {
   case ParseErrorCode::ExpectedRightParen: return "expected ')' in declarator";
   case ParseErrorCode::ExpectedRightBracket: return "expected ']' in declarator";
   case ParseErrorCode::UnsupportedDeclarator: return "unsupported declarator";
+  case ParseErrorCode::IncompleteElement: return "array element cannot have an incomplete type";
+  case ParseErrorCode::InvalidArrayBound: return "array bound must be a positive integer constant";
   }
   PEPP_UNREACHABLE();
 }

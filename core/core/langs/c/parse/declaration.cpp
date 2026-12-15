@@ -38,20 +38,14 @@
  * SOFTWARE.
  */
 
-#include <variant>
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
-#include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/parse/type_derivation.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
-
-bool is_void(const QualifiedType &type) {
-  const auto *builtin = std::get_if<const BuiltinType *>(&type.type);
-  return builtin && (*builtin)->kind == BuiltinKind::Void;
-}
 
 // Do not pass Typedef, which declares no object.
 StorageClass object_storage(StorageSpecifier storage) {
@@ -71,12 +65,8 @@ std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token 
   return {};
 }
 
-SourceSite site_of(const DeclaratorOperation &operation) {
-  return std::visit([](const auto &alternative) { return alternative.site; }, operation);
-}
-
 // Read one declarator and declare its identifier. Appends an object unless the declaration is a typedef.
-std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, const CompileContext &ctx,
+std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols,
                                                      const DeclarationProperties &properties,
                                                      std::vector<ObjectDeclaration> &objects) {
@@ -84,24 +74,20 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, const
   const auto declarator = read_declarator(tokens, ctx);
   if (!declarator) return std::unexpected(declarator.error());
   const auto &[name, operations] = *declarator;
-  // TODO: apply the operations to the base type.
-  if (!operations.empty())
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedDeclarator, site_of(operations.front())});
-  else if (!is_typedef && is_void(properties.type))
-    return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
+  const auto type = derive_type(properties.type, operations, ctx);
+  if (!type) return std::unexpected(type.error());
+  else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
-  const auto entity =
-      is_typedef ? OrdinaryIdentifier{TypedefName{properties.type}} : OrdinaryIdentifier{ObjectName{properties.type}};
+  const auto entity = is_typedef ? OrdinaryIdentifier{TypedefName{*type}} : OrdinaryIdentifier{ObjectName{*type}};
   if (const auto declared = declare(symbols, name, entity, ctx.options().std); !declared) return declared;
   if (!is_typedef)
-    objects.push_back(
-        {name.ident_id(), properties.type, object_storage(properties.storage), properties.type_site, name});
+    objects.push_back({name.ident_id(), *type, object_storage(properties.storage), properties.type_site, name});
   return {};
 }
 
 // Read comma-separated declarators, then require a semicolon.
-std::expected<void, ParseError> read_declarators(ParserTokens &tokens, const CompileContext &ctx,
-                                                 ScopedSymbolTable &symbols, const DeclarationProperties &properties,
+std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
+                                                 const DeclarationProperties &properties,
                                                  std::vector<ObjectDeclaration> &objects) {
   auto result = read_init_declarator(tokens, ctx, symbols, properties, objects);
   while (result && next_is(tokens, Punct::Comma)) {
