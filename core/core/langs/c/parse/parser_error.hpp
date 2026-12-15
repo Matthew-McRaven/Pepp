@@ -17,6 +17,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
@@ -32,17 +33,23 @@ enum class ParseErrorCode {
   LongLongRequiresC99,
   RestrictedObject,
   VoidObject,
+  RedeclaredKind,
+  ConflictingTypedef,
+  TypedefRedefinitionRequiresC11,
   ExpectedName,
   ExpectedSemicolon,
 };
 
-std::string to_string(ParseErrorCode code);
+// Only redeclaration messages quote an identifier.
+std::string to_string(ParseErrorCode code, std::string_view name = {});
 
 struct ParseError {
   ParseErrorCode code;
   SourceSite site;
   // If set, an invalid token's lexical diagnostic replaces this error.
   bool prefer_token_diagnostic = false;
+  // The redeclared identifier as written. Empty for other errors.
+  std::string_view name = {};
 };
 
 // Return an empty site just past the token, keeping its file and expansion.

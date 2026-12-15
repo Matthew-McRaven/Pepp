@@ -17,10 +17,12 @@
 #pragma once
 
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
 
-// Skip a failed declaration through its final ';' or '}'. Stop early at a specifier keyword outside all brackets.
-void recover_declaration(ParserTokens &tokens, const CompileContext &ctx);
+// Skip a failed declaration through its final ';' or '}'. Stop early at a specifier keyword or typedef name outside all
+// brackets.
+void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

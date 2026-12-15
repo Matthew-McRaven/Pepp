@@ -21,6 +21,7 @@
 #include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
 
@@ -37,6 +38,7 @@ public:
 private:
   CompileContext &_ctx;
   ParserTokens _tokens;
+  ScopedSymbolTable _symbols;
   std::vector<ObjectDeclaration> _pending_objects;
   std::size_t _next_object_index = 0;
 };

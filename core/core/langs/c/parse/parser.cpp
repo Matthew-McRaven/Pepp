@@ -24,20 +24,23 @@
 
 namespace pepp::tc::c {
 
-Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor) : _ctx(ctx), _tokens(preprocessor) {}
+Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor) : _ctx(ctx), _tokens(preprocessor) {
+  _symbols.push_scope(); // File scope.
+}
 
 std::optional<ObjectDeclaration> Parser::next_declaration() {
   if (_next_object_index < _pending_objects.size()) return _pending_objects[_next_object_index++];
   _pending_objects.clear();
   _next_object_index = 0;
+  // Keep reading past typedefs and failed declarations, which yield no object.
   while (!_tokens.peek().is_eof()) {
     ParserTokens::Checkpoint checkpoint(_tokens);
-    const auto result = read_declaration(_tokens, _ctx, _pending_objects);
-    if (result) return _pending_objects[_next_object_index++];
-
-    _pending_objects.clear();
-    report_parse_error(_ctx, result.error(), _tokens.peek());
-    recover_declaration(_tokens, _ctx);
+    const auto result = read_declaration(_tokens, _ctx, _symbols, _pending_objects);
+    if (!result) {
+      _pending_objects.clear();
+      report_parse_error(_ctx, result.error(), _tokens.peek());
+      recover_declaration(_tokens, _ctx, _symbols);
+    } else if (!_pending_objects.empty()) return _pending_objects[_next_object_index++];
   }
   return std::nullopt;
 }

@@ -44,12 +44,16 @@
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
 
+// A declaration's storage-class specifier (C23 6.7.1). Unlike an object's StorageClass, it can be Typedef.
+enum class StorageSpecifier : u8 { None, Extern, Static, Typedef };
+
 struct DeclarationProperties {
   QualifiedType type;
-  StorageClass storage;
+  StorageSpecifier storage;
   SourceSite type_site;
   SourceSite last_specifier_site;
 };
@@ -58,7 +62,10 @@ struct DeclarationProperties {
 bool is_type_qualifier(Keyword keyword);
 // Returns the keyword of an undiagnosed declaration specifier, otherwise nullopt.
 std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileContext &ctx);
+// Returns the type of an undiagnosed typedef name, otherwise nullopt.
+std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols);
 // Resolve the leading declaration specifiers, rejecting unsupported or conflicting combinations.
-std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx);
+std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
+                                                                             const ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

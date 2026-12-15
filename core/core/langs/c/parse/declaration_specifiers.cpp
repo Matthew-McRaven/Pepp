@@ -40,6 +40,7 @@
 
 #include <optional>
 #include <span>
+#include <variant>
 #include <vector>
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
@@ -55,53 +56,98 @@ struct Specifier {
   SourceSite site;
 };
 
-// Returns true for extern and static.
-bool is_storage_class(Keyword keyword) { return keyword == Keyword::Extern || keyword == Keyword::Static; }
+struct BaseType {
+  QualifiedType type;
+  SourceSite site;
+};
 
-// Consume the leading specifiers, and return them in source order.
-std::vector<Specifier> read_specifiers(ParserTokens &tokens, const CompileContext &ctx) {
-  std::vector<Specifier> specifiers;
-  while (const auto keyword = specifier_keyword_at(tokens.peek(), ctx))
-    specifiers.push_back({*keyword, tokens.advance()});
-  return specifiers;
+struct Specifiers {
+  // In source order.
+  std::vector<Specifier> keywords;
+  // The type of a typedef name, and the name's site.
+  std::optional<BaseType> typedef_type;
+  // Unset if there are no specifiers.
+  SourceSite last_site;
+};
+
+// Returns the storage-class specifier, or None.
+StorageSpecifier storage_specifier_of(Keyword keyword) {
+  switch (keyword) {
+  case Keyword::Extern: return StorageSpecifier::Extern;
+  case Keyword::Static: return StorageSpecifier::Static;
+  case Keyword::Typedef: return StorageSpecifier::Typedef;
+  default: return StorageSpecifier::None;
+  }
 }
 
-// Returns the storage class, or an error at a second `extern` or `static`.
-std::expected<StorageClass, ParseError> select_storage(std::span<const Specifier> specifiers) {
-  auto storage = StorageClass::None;
+// A keyword specifier, or the type of a typedef name.
+using SpecifierValue = std::variant<Keyword, QualifiedType>;
+
+// Returns the token's specifier, if any. After a type specifier, an identifier is not a typedef name.
+std::optional<SpecifierValue> specifier_at(const Token &token, const CompileContext &ctx,
+                                           const ScopedSymbolTable &symbols, bool follows_type) {
+  if (const auto keyword = specifier_keyword_at(token, ctx)) return *keyword;
+  else if (follows_type) return std::nullopt;
+  else if (const auto type = typedef_type_at(token, symbols)) return *type;
+  else return std::nullopt;
+}
+
+// Consume and return the leading specifiers.
+Specifiers read_specifiers(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+  Specifiers result;
+  bool has_type = false;
+  while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, has_type)) {
+    result.last_site = tokens.advance();
+    if (const auto *keyword = std::get_if<Keyword>(&*specifier)) {
+      result.keywords.push_back({*keyword, result.last_site});
+      has_type = has_type || is_builtin_type_specifier(*keyword);
+    } else {
+      result.typedef_type = BaseType{std::get<QualifiedType>(*specifier), result.last_site};
+      has_type = true;
+    }
+  }
+  return result;
+}
+
+// Returns the storage-class specifier, or None. Rejects a second specifier.
+std::expected<StorageSpecifier, ParseError> select_storage(std::span<const Specifier> specifiers) {
+  auto storage = StorageSpecifier::None;
   for (const auto &[keyword, site] : specifiers) {
-    if (!is_storage_class(keyword)) continue;
-    if (storage != StorageClass::None) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
-    storage = keyword == Keyword::Extern ? StorageClass::Extern : StorageClass::Static;
+    const auto selected = storage_specifier_of(keyword);
+    if (selected == StorageSpecifier::None) continue;
+    else if (storage != StorageSpecifier::None)
+      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
+    else storage = selected;
   }
   return storage;
 }
 
-struct BaseType {
-  BuiltinKind kind;
-  SourceSite site;
-};
-
-// Returns the built-in type and the first type specifier's site.
+// Returns the base type and the first type specifier's site.
 // Under C89 implicit int, the site is the first specifier's.
-std::expected<BaseType, ParseError> select_base_type(std::span<const Specifier> specifiers, CStd standard) {
+std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifiers, CompileContext &ctx) {
+  const auto standard = ctx.options().std;
   BuiltinTypeSpecifiers type_specifiers;
-  auto site = specifiers.front().site;
-  for (const auto &specifier : specifiers) {
+  std::optional<SourceSite> first_type_site;
+  for (const auto &specifier : specifiers.keywords) {
     // _Atomic is unsupported, so it must reach the check below.
     const bool atomic = specifier.keyword == Keyword::Atomic;
-    if (is_storage_class(specifier.keyword) || (is_type_qualifier(specifier.keyword) && !atomic)) continue;
+    const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None;
+    if (is_storage || (is_type_qualifier(specifier.keyword) && !atomic)) continue;
     if (!is_builtin_type_specifier(specifier.keyword))
       return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
-    if (type_specifiers.empty()) site = specifier.site;
+    // The typedef name precedes this keyword, so report the conflict here.
+    if (specifiers.typedef_type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, specifier.site});
+    if (!first_type_site) first_type_site = specifier.site;
     if (const auto added = type_specifiers.add(specifier.keyword, standard); !added)
       return std::unexpected(ParseError{added.error(), specifier.site});
   }
-  if (type_specifiers.empty() && standard != CStd::C89)
+  if (specifiers.typedef_type) return *specifiers.typedef_type;
+  else if (type_specifiers.empty() && standard != CStd::C89)
     return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedType,
-                                      .site = site_after_token(specifiers.back().site),
+                                      .site = site_after_token(specifiers.last_site),
                                       .prefer_token_diagnostic = true});
-  else return BaseType{type_specifiers.kind(), site};
+  const auto site = first_type_site ? *first_type_site : specifiers.keywords.front().site;
+  return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
 }
 
 struct Qualifiers {
@@ -110,8 +156,9 @@ struct Qualifiers {
   std::optional<SourceSite> restrict_site;
 };
 
-Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
-  Qualifiers result;
+// Add the specifiers' qualifiers to those of a typedef's type.
+Qualifiers collect_qualifiers(std::span<const Specifier> specifiers, TypeQualifiers inherited) {
+  Qualifiers result{inherited, std::nullopt};
   for (const auto &[keyword, site] : specifiers) {
     if (keyword == Keyword::Const) result.qualifiers.is_const = true;
     else if (keyword == Keyword::Volatile) result.qualifiers.is_volatile = true;
@@ -124,16 +171,16 @@ Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
 }
 
 // Returns the declaration's properties. Requires at least one specifier.
-std::expected<DeclarationProperties, ParseError> resolve_specifiers(std::span<const Specifier> specifiers,
-                                                                    CompileContext &ctx) {
-  const auto storage = select_storage(specifiers);
+std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specifiers &specifiers, CompileContext &ctx) {
+  const auto storage = select_storage(specifiers.keywords);
   if (!storage) return std::unexpected(storage.error());
-  const auto base = select_base_type(specifiers, ctx.options().std);
+  const auto base = select_base_type(specifiers, ctx);
   if (!base) return std::unexpected(base.error());
-  const auto [qualifiers, restrict_site] = collect_qualifiers(specifiers);
-  const auto type = qualify(ctx.builtin_types().get(base->kind), qualifiers);
+  const auto [qualifiers, restrict_site] = collect_qualifiers(specifiers.keywords, base->type.qualifiers);
+  // A typedef's restrict already qualifies a pointer, so only a `restrict` written here can fail.
+  const auto type = qualify(base->type.type, qualifiers);
   if (!type) return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
-  return DeclarationProperties{*type, *storage, base->site, specifiers.back().site};
+  return DeclarationProperties{*type, *storage, base->site, specifiers.last_site};
 }
 
 } // namespace
@@ -154,12 +201,18 @@ std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileCon
   else return keyword;
 }
 
-std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens,
-                                                                             CompileContext &ctx) {
-  const auto specifiers = read_specifiers(tokens, ctx);
-  if (specifiers.empty())
-    return std::unexpected(ParseError{
-        .code = ParseErrorCode::ExpectedSpecifier, .site = tokens.peek(), .prefer_token_diagnostic = true});
+std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols) {
+  if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed)) return std::nullopt;
+  const auto *found = std::get_if<TypedefName>(symbols.lookup(token.ident_id()));
+  return found ? std::optional(found->type) : std::nullopt;
+}
+
+std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
+                                                                             const ScopedSymbolTable &symbols) {
+  const auto specifiers = read_specifiers(tokens, ctx, symbols);
+  if (specifiers.keywords.empty() && !specifiers.typedef_type)
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::ExpectedSpecifier, .site = tokens.peek(), .prefer_token_diagnostic = true});
   else return resolve_specifiers(specifiers, ctx);
 }
 

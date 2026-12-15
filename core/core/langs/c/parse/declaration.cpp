@@ -48,14 +48,8 @@ namespace pepp::tc::c {
 
 namespace {
 
-struct DeclarationName {
-  IdentID id;
-  SourceSite site;
-};
-
 // Read a non-keyword identifier. At EOF, place the error after the preceding token.
-std::expected<DeclarationName, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx,
-                                                     SourceSite preceding_site) {
+std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx, SourceSite preceding_site) {
   const auto &token = tokens.peek();
   if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed) || keyword_at(token, ctx)) {
     const auto site = token.is_eof() ? site_after_token(preceding_site) : SourceSite{token};
@@ -63,7 +57,7 @@ std::expected<DeclarationName, ParseError> read_name(ParserTokens &tokens, const
         ParseError{.code = ParseErrorCode::ExpectedName, .site = site, .prefer_token_diagnostic = true});
   }
   tokens.advance();
-  return DeclarationName{token.ident_id(), token};
+  return token;
 }
 
 // Returns true if the next token is the given punctuator and has no preprocessing diagnostic.
@@ -87,26 +81,55 @@ bool is_void(const QualifiedType &type) {
   return builtin && (*builtin)->kind == BuiltinKind::Void;
 }
 
-// Read one declarator, append its object, and return the name's site.
+// Do not pass Typedef, which declares no object.
+StorageClass object_storage(StorageSpecifier storage) {
+  if (storage == StorageSpecifier::Extern) return StorageClass::Extern;
+  else if (storage == StorageSpecifier::Static) return StorageClass::Static;
+  else return StorageClass::None;
+}
+
+// Declare the name unless it conflicts in the innermost scope.
+std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, const OrdinaryIdentifier &entity,
+                                        CStd standard) {
+  if (const auto *previous = symbols.lookup_innermost(name.ident_id())) {
+    if (const auto allowed = check_redeclaration(*previous, entity, standard); !allowed)
+      return std::unexpected(ParseError{.code = allowed.error(), .site = name, .name = name.text});
+  }
+  symbols.define(name.ident_id(), entity);
+  return {};
+}
+
+// Read and declare one declarator, and return its identifier's site. Appends an object unless the declaration is a
+// typedef.
 std::expected<SourceSite, ParseError> read_declarator(ParserTokens &tokens, const CompileContext &ctx,
+                                                      ScopedSymbolTable &symbols,
                                                       const DeclarationProperties &properties,
                                                       SourceSite preceding_site,
                                                       std::vector<ObjectDeclaration> &objects) {
+  const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
   const auto name = read_name(tokens, ctx, preceding_site);
   if (!name) return std::unexpected(name.error());
-  else if (is_void(properties.type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name->site});
-  objects.push_back({name->id, properties.type, properties.storage, properties.type_site, name->site});
-  return name->site;
+  else if (!is_typedef && is_void(properties.type))
+    return std::unexpected(ParseError{ParseErrorCode::VoidObject, *name});
+
+  const auto entity =
+      is_typedef ? OrdinaryIdentifier{TypedefName{properties.type}} : OrdinaryIdentifier{ObjectName{properties.type}};
+  if (const auto declared = declare(symbols, *name, entity, ctx.options().std); !declared)
+    return std::unexpected(declared.error());
+  if (!is_typedef)
+    objects.push_back(
+        {name->ident_id(), properties.type, object_storage(properties.storage), properties.type_site, *name});
+  return SourceSite{*name};
 }
 
-// Append one object per declarator, then require a semicolon.
+// Read comma-separated declarators, then require a semicolon.
 std::expected<void, ParseError> read_declarators(ParserTokens &tokens, const CompileContext &ctx,
-                                                 const DeclarationProperties &properties,
+                                                 ScopedSymbolTable &symbols, const DeclarationProperties &properties,
                                                  std::vector<ObjectDeclaration> &objects) {
-  auto name_site = read_declarator(tokens, ctx, properties, properties.last_specifier_site, objects);
+  auto name_site = read_declarator(tokens, ctx, symbols, properties, properties.last_specifier_site, objects);
   while (name_site && next_is(tokens, Punct::Comma)) {
     const SourceSite comma_site = tokens.advance();
-    name_site = read_declarator(tokens, ctx, properties, comma_site, objects);
+    name_site = read_declarator(tokens, ctx, symbols, properties, comma_site, objects);
   }
   if (!name_site) return std::unexpected(name_site.error());
   else return read_semicolon(tokens, *name_site);
@@ -114,11 +137,11 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, const Com
 
 } // namespace
 
-std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx,
+std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  std::vector<ObjectDeclaration> &objects) {
-  const auto properties = read_declaration_specifiers(tokens, ctx);
+  const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
-  else return read_declarators(tokens, ctx, *properties, objects);
+  else return read_declarators(tokens, ctx, symbols, *properties, objects);
 }
 
 } // namespace pepp::tc::c

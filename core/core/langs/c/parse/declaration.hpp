@@ -44,11 +44,13 @@
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
 
-// Append one declaration's objects. On failure, the caller must discard them.
-std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx,
+// Add one declaration's names to the innermost scope and append its objects. On failure, the caller must discard the
+// objects, but names declared before the error stay in scope.
+std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  std::vector<ObjectDeclaration> &objects);
 
 } // namespace pepp::tc::c

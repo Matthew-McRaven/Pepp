@@ -19,10 +19,11 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/macros.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::c {
 
-std::string to_string(ParseErrorCode code) {
+std::string to_string(ParseErrorCode code, std::string_view name) {
   switch (code) {
   case ParseErrorCode::ExpectedSpecifier: return "expected declaration specifier";
   case ParseErrorCode::UnsupportedSpecifier: return "unsupported declaration specifier";
@@ -32,6 +33,10 @@ std::string to_string(ParseErrorCode code) {
   case ParseErrorCode::LongLongRequiresC99: return "'long long' requires C99";
   case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer type";
   case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
+  case ParseErrorCode::RedeclaredKind: return fmt::format("'{}' redeclared as a different kind of symbol", name);
+  case ParseErrorCode::ConflictingTypedef: return fmt::format("conflicting types for typedef '{}'", name);
+  case ParseErrorCode::TypedefRedefinitionRequiresC11:
+    return fmt::format("redefinition of typedef '{}' requires C11", name);
   case ParseErrorCode::ExpectedName: return "expected identifier in declaration";
   case ParseErrorCode::ExpectedSemicolon: return "expected ';' after declaration";
   }
@@ -45,7 +50,7 @@ SourceSite site_after_token(SourceSite site) {
 
 void report_parse_error(CompileContext &ctx, const ParseError &error, const Token &token) {
   if (!error.prefer_token_diagnostic || !report_if_invalid(token, ctx))
-    report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code));
+    report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.name));
 }
 
 } // namespace pepp::tc::c

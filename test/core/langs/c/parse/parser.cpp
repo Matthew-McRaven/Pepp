@@ -83,9 +83,11 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
-                                        "extern volatile long double d;\nchar e; signed char f;\n");
+                                        "extern volatile long double d;\nchar e; signed char f;\n"
+                                        "typedef const unsigned long Fixed;\n"
+                                        "typedef const unsigned long Fixed; volatile Fixed g;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 6);
+    REQUIRE(unit.declarations.size() == 7);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -102,26 +104,32 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(unit.declarations[3].storage == StorageClass::Extern);
     CHECK(unit.declarations[4].type.type == TypeRef{builtins.get(BuiltinKind::Char)});
     CHECK(unit.declarations[5].type.type == TypeRef{builtins.get(IntKind::SChar)});
+    CHECK(unit.declarations[6].type == QualifiedType{unsigned_long, {.is_const = true, .is_volatile = true}});
   }
 }
 
-TEST_CASE("C parser diagnoses conflicting declaration specifiers and resumes",
+TEST_CASE("C parser diagnoses conflicting declarations and resumes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "short float bad; static extern int lost; int partial, ; typedef int alias;\n"
-                                      "int *const pointer; int missing\nconst unsigned good;");
+  const auto unit = parse_source(ctx, "short float bad; static extern int lost; int partial, ; inline int alias;\n"
+                                      "int *const pointer; int missing\nconst unsigned good;\n"
+                                      "typedef void V; typedef int T; typedef long T; T int y;\n"
+                                      "typedef int \\u00e9t; int \\u00e9t;\n");
   REQUIRE(unit.declarations.size() == 1);
   const auto &good = unit.declarations.front();
   CHECK(ctx.idents().text(good.name) == "good");
   CHECK(good.type.type == TypeRef{ctx.builtin_types().get(IntKind::UInt)});
   CHECK(good.type.qualifiers.is_const);
   using enum ParseErrorCode;
-  const std::array codes{ConflictingTypes,     ConflictingStorage, ExpectedName,
-                         UnsupportedSpecifier, ExpectedName,       ExpectedSemicolon};
-  REQUIRE(ctx.diagnostics().count() == codes.size());
+  // Redeclaration messages quote the identifier as written.
+  const std::array messages{
+      to_string(ConflictingTypes),        to_string(ConflictingStorage), to_string(ExpectedName),
+      to_string(UnsupportedSpecifier),    to_string(ExpectedName),       to_string(ExpectedSemicolon),
+      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),   to_string(RedeclaredKind, "\\u00e9t")};
+  REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
   CHECK(diagnostic->first.span.lower() == support::Location(0, 6));
-  for (const auto code : codes) CHECK((diagnostic++)->second.message == to_string(code));
+  for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
 }
 
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
@@ -139,19 +147,21 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CHECK(diagnostic->second.message == to_string(ParseErrorCode::LongLongRequiresC99));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ConflictingTypes));
   }
-  SECTION("C99 requires a type and rejects restrict and void objects") {
+  SECTION("C99 rejects an omitted type, a restrict int, a void object and a repeated typedef") {
     CompileOptions options;
     options.std = CStd::C99;
     CompileContext ctx(rv32(), options);
-    const auto unit = parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;");
+    const auto unit = parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
+                                        "typedef int T; typedef int T;");
     REQUIRE(unit.declarations.size() == 1);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
-    REQUIRE(ctx.diagnostics().count() == 3);
+    REQUIRE(ctx.diagnostics().count() == 4);
     auto diagnostic = ctx.diagnostics().begin();
     CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::VoidObject));
     CHECK(diagnostic->first.span.lower() == support::Location(0, 38));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::TypedefRedefinitionRequiresC11, "T"));
   }
 }
 
@@ -249,6 +259,18 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   SECTION("missing semicolon before the next declaration") {
     input = "int lost int good;";
     expected_message = "expected ';' after declaration";
+  }
+  SECTION("missing semicolon before a typedef name") {
+    input = "typedef int T; int lost T good;";
+    expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
+  }
+  SECTION("typedef name after '*' does not restart a declaration") {
+    input = "typedef int T; int *T; int good;";
+    expected_message = to_string(ParseErrorCode::ExpectedName);
+  }
+  SECTION("typedef name is in scope before its semicolon") {
+    input = "typedef int T, ; T good;";
+    expected_message = to_string(ParseErrorCode::ExpectedName);
   }
   SECTION("number substituted for a name") {
     input = "#define DECL(n) int n;\nDECL(123)\nint good;\n";

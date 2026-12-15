@@ -48,10 +48,12 @@ struct RecoveryScan {
   std::vector<Punct> closers;
   bool after_pointer = false;
 
-  // Returns true if the token starts the next declaration. A qualifier after '*' belongs to the pointer.
-  bool starts_next(const Token &token, const CompileContext &ctx) const {
+  // Returns true if the token starts the next declaration. After '*', a qualifier or typedef name does not.
+  bool starts_next(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) const {
     const auto keyword = specifier_keyword_at(token, ctx);
-    return closers.empty() && keyword && (!after_pointer || !is_type_qualifier(*keyword));
+    if (!closers.empty()) return false;
+    else if (keyword) return !after_pointer || !is_type_qualifier(*keyword);
+    else return !after_pointer && typedef_type_at(token, symbols);
   }
 
   // Consume a token. Returns true at the end of the failed declaration.
@@ -64,11 +66,11 @@ struct RecoveryScan {
 
 } // namespace
 
-void recover_declaration(ParserTokens &tokens, const CompileContext &ctx) {
+void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   RecoveryScan scan;
   bool ended = false;
   // Peeking pulls the next token from the preprocessor, so test ended first.
-  while (!ended && !tokens.peek().is_eof() && !scan.starts_next(tokens.peek(), ctx))
+  while (!ended && !tokens.peek().is_eof() && !scan.starts_next(tokens.peek(), ctx, symbols))
     ended = scan.ends_after(tokens.advance(), ctx);
 }
 
