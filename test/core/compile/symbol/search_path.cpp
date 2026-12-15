@@ -23,15 +23,17 @@ TEST_CASE("Symbol search path", "[scope:core][scope:core.compile][kind:unit][arc
   using namespace pepp::core::symbol;
   auto pool = std::make_shared<pepp::bts::PackedStringPool>();
   SearchPath path(2, pool);
-  SECTION("inner definitions shadow an outer ones") {
+  SECTION("inner definitions shadow outer ones") {
     path.push_scope();
     auto outer = path.define("x");
     path.push_scope();
     auto inner = path.define("x");
     CHECK(outer != inner);
     CHECK(path.lookup("x") == inner);
+    CHECK(path.lookup_innermost("x") == inner);
     path.pop();
     CHECK(path.lookup("x") == outer);
+    CHECK(path.lookup_innermost("x") == outer);
   }
   SECTION("lookup falls through to outer scopes") {
     path.push_scope();
