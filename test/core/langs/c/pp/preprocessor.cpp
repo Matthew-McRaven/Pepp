@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <catch/catch.hpp>
 #include <cstring>
 #include <string>
@@ -343,20 +344,57 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
 
 TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  SECTION("ifdef, elifdef, elifndef, else, and defined") {
+  SECTION("conditional branches skip nested groups and leave later elif operands unexpanded") {
     const auto toks = pp_tokens(
         "#define A 1\n"
         "#ifdef B\n"
         "bad1\n"
+        "#if 1\n"
+        "#include \"missing.h\"\n"
+        "#endif\n"
         "#elifdef A\n"
         "ok1\n"
+        "#elif __COUNTER__\n"
         "#else\n"
         "bad2\n"
         "#endif\n"
         "#if defined(A) && !defined B\n"
         "ok2\n"
-        "#endif\n");
-    CHECK(toks == std::vector<std::string>{"ok1", "ok2"});
+        "#endif\n"
+        "__COUNTER__\n");
+    CHECK(toks == std::vector<std::string>{"ok1", "ok2", "0"});
+  }
+
+  SECTION("EOF reports an unclosed conditional once per main file") {
+    CompileContext ctx(rv32());
+    Preprocessor pp(ctx);
+    const auto &diagnostics = ctx.diagnostics();
+    const auto unterminated = to_string(PPNullaryError::UnterminatedConditional);
+
+    REQUIRE(pp.open_string("first.c", "#if 0\nskipped\n"));
+    CHECK(pp.next_token()->is_eof());
+    CHECK(pp.next_token()->is_eof());
+    REQUIRE(diagnostics.count() == 1);
+    CHECK(diagnostics.begin()->first.file == ctx.sources().find("first.c"));
+    CHECK(diagnostics.begin()->second.message == unterminated);
+
+    REQUIRE(pp.open_string("second.c", "#elif 1\n#else\n#endif\nkept\n#if 0\nskipped\n"));
+    CHECK(pp.next_token()->text == "kept");
+    REQUIRE(diagnostics.count() == 4);
+    auto diagnostic = diagnostics.begin();
+    for (const auto error : {PPNullaryError::StrayElif, PPNullaryError::StrayElse, PPNullaryError::StrayEndif}) {
+      ++diagnostic;
+      CHECK(diagnostic->second.message == to_string(error));
+    }
+
+    CHECK(pp.next_token()->is_eof());
+    CHECK(pp.next_token()->is_eof());
+    REQUIRE(diagnostics.count() == 5);
+    const auto reopened_file = ctx.sources().find("second.c");
+    const auto eof_diagnostic = std::ranges::find_if(diagnostics, [&](const auto &entry) {
+      return entry.first.file == reopened_file && entry.second.message == unterminated;
+    });
+    CHECK(eof_diagnostic != diagnostics.end());
   }
 
   SECTION("arithmetic precedence, signed vs unsigned, C23 true, and unknown identifiers") {
@@ -505,8 +543,9 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK_FALSE(ctx.sources().find("/sys/once.h"));
 
     const auto list = drain(pp);
-    CHECK(!ctx.has_errors());
     CHECK(token_texts(list) == std::vector<std::string>{"int", "x", ";", "9", "7", "0"});
+    CHECK(preprocess_string(pp, "reopened.c", "#include <once.h>\n").empty());
+    CHECK_FALSE(ctx.has_errors());
   }
 
   SECTION("an unterminated computed __has_include operand leaves the next line pending") {
