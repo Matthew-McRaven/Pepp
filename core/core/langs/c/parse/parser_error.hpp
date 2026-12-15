@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -86,6 +87,9 @@ enum class ParseErrorCode {
   BitIntRequiresC23,
   ConstantTooWide,
   NotConstantInitializer,
+  InvalidFloatSuffix,
+  FloatOutOfRange,
+  UnsupportedFloatFormat,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.
@@ -104,6 +108,9 @@ struct ParseError {
 
 // Return an empty site just past the token, keeping its file and expansion.
 SourceSite site_after_token(SourceSite site);
+// Return the site of the token's text after skipping a number of leading bytes (e.g., skipping 3 bytes of 1.5x leaves
+// the x). If the span does not match the text (e.g., after a macro paste), return the site of the whole token.
+SourceSite site_from_offset(const Token &token, std::size_t offset);
 // Report one diagnostic for a failed declaration. Pass the token where reading stopped.
 void report_parse_error(CompileContext &ctx, const ParseError &error, const Token &token);
 

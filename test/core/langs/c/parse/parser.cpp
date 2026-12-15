@@ -204,13 +204,15 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "int fn(void);\n"
-                                        "int one = 42, two = 1wb;\n"
-                                        "unsigned copy = sizeof(-one); int (*fp)(void) = fn;\n"
-                                        "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
-                                        "float fa = 1, fb = (float)1 + -(float)2, fc = ((float)1);\n");
+    const auto unit =
+        parse_source(ctx, "int fn(void);\n"
+                          "int one = 42, two = 1wb;\n"
+                          "unsigned copy = sizeof(-one); int (*fp)(void) = fn;\n"
+                          "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
+                          "float fa = 1, fb = (float)1 + -(float)2, fc = ((float)1);\n"
+                          "float fg = 1.5f; double dg = .5e1; long double lg = 0x1p-1L; int fi = 2.5 + 1;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 13);
+    REQUIRE(unit.declarations.size() == 17);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -240,6 +242,18 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
     CHECK(decayed.kind == ConversionKind::Decay);
     CHECK(decayed.operand->type == decl("fn").type);
     CHECK(decayed.operand->category == ValueCategory::FunctionDesignator);
+    // A floating constant takes its type from its suffix. An integer object may be initialized by a floating constant
+    // expression.
+    const std::array<std::pair<std::string_view, BuiltinKind>, 3> reals{{
+        {"fg", BuiltinKind::Float},
+        {"dg", BuiltinKind::Double},
+        {"lg", BuiltinKind::LongDouble},
+    }};
+    for (const auto &[name, kind] : reals) {
+      CHECK(init(name).type == QualifiedType{builtins.get(kind), {}});
+      CHECK(std::holds_alternative<FloatConstant>(init(name).node));
+    }
+    CHECK(unconverted(init("fi")).type.type == TypeRef{builtins.get(BuiltinKind::Double)});
     // A character constant takes its type from its prefix.
     const std::array<std::pair<const BuiltinType *, u64>, 5> characters{{
         {builtins.get(IntKind::Int), 'a'},
@@ -613,39 +627,40 @@ TEST_CASE("C parser reads bit-precise integer types", "[scope:core][scope:core.l
 
 TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit =
-      parse_source(ctx, "short float bad; static extern int lost; int partial, ; inline int alias;\n"
-                        "int missing\nconst unsigned good;\n"
-                        "typedef void V; typedef int T; typedef long T; T int y;\n"
-                        "typedef int \\u00e9t; int \\u00e9t;\n"
-                        "int f[n]; int (*p int a[3][] int b[2 int *_Atomic const q;\n"
-                        "void v[2]; int z[0]; int h[1.5];\n"
-                        "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
-                        "typedef int F(void); const F k;\n"
-                        "void d(int x, int x); void m(int, void); register int n; void s(static int);\n"
-                        "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
-                        "void pc(int a[static]);\n"
-                        "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
-                        "static int la; int la; int lb; static int lb; static int lc; extern int lc;\n"
-                        "static int ld(); int ld();\n"
-                        "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
-                        "int qa, qb qc; unsigned use = sizeof qa; int ua = nothing; int ub = T;\n"
-                        "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
-                        "float fq; int ni = ~fq; int mp = (1 + 2;\n"
-                        "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
-                        "int an = 1 = 2; const int cq = 1; int ao = cq = 3; int ar = fv %= 2;\n"
-                        "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
-                        "int sz = alignof 4; char huge[4294967296]; int yz = (int)(void)1;\n"
-                        "int ph = &1; int pi = *1;\n"
-                        "int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr; float fy = fv + 1;\n"
-                        "int *nt = &*nr;\n"
-                        "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
-                        "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
-                        "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
-                        "int fl = 1.5; int big = 99999999999999999999; int tail =");
+  const auto unit = parse_source(
+      ctx,
+      "short float bad; static extern int lost; int partial, ; inline int alias;\n"
+      "int missing\nconst unsigned good;\n"
+      "typedef void V; typedef int T; typedef long T; T int y;\n"
+      "typedef int \\u00e9t; int \\u00e9t;\n"
+      "int f[n]; int (*p int a[3][] int b[2 int *_Atomic const q;\n"
+      "void v[2]; int z[0]; int h[1.5];\n"
+      "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
+      "typedef int F(void); const F k;\n"
+      "void d(int x, int x); void m(int, void); register int n; void s(static int);\n"
+      "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
+      "void pc(int a[static]);\n"
+      "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
+      "static int la; int la; int lb; static int lb; static int lc; extern int lc;\n"
+      "static int ld(); int ld();\n"
+      "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
+      "int qa, qb qc; unsigned use = sizeof qa; int ua = nothing; int ub = T;\n"
+      "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
+      "float fq; int ni = ~fq; int mp = (1 + 2;\n"
+      "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
+      "int an = 1 = 2; const int cq = 1; int ao = cq = 3; int ar = fv %= 2;\n"
+      "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
+      "int sz = alignof 4; char huge[4294967296]; int yz = (int)(void)1;\n"
+      "int ph = &1; int pi = *1;\n"
+      "int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr; float fy = fv + 1;\n"
+      "int *nt = &*nr;\n"
+      "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
+      "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
+      "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
+      "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 50);
+  REQUIRE(unit.declarations.size() == 52);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -662,7 +677,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"), to_string(UnknownIdentifier, "n"),
       to_string(ExpectedRightParen),   to_string(IncompleteElement),          to_string(ExpectedRightBracket),
       to_string(UnsupportedSpecifier), to_string(IncompleteElement),          to_string(InvalidArrayBound),
-      to_string(InvalidNumber, "1.5"), to_string(FunctionElement),            to_string(InvalidReturnType),
+      to_string(NotConstant),          to_string(FunctionElement),            to_string(InvalidReturnType),
       to_string(RestrictedObject),     to_string(QualifiedFunction),          to_string(DuplicateParameter, "x"),
       to_string(VoidParameter),        to_string(FileScopeRegister),          to_string(ParameterStorage),
       to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword),
@@ -682,14 +697,19 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(InvalidArrayBound),    to_string(InvalidArrayBound),
       to_string(NotConstant),          to_string(ConstantDivisionByZero),     to_string(ConstantShiftOutOfRange),
       to_string(ConstantOverflow),     to_string(NotConstant),                to_string(NotConstant),
-      to_string(ConstantOverflow),     to_string(InvalidNumber, "1.5"),
-      to_string(InvalidNumber, "99999999999999999999"),
+      to_string(ConstantOverflow),     to_string(InvalidFloatSuffix, "x"),    to_string(FloatOutOfRange, "1e999"),
+      to_string(InvalidNumber, "1.5e+"), to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on
   REQUIRE(ctx.diagnostics().count() == messages.size());
   auto diagnostic = ctx.diagnostics().begin();
   CHECK(diagnostic->first.span.lower() == support::Location(0, 6));
   for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
+  // The diagnostic for an invalid suffix covers only the suffix.
+  const auto suffix = std::ranges::find_if(
+      ctx.diagnostics(), [&](const auto &entry) { return entry.second.message == to_string(InvalidFloatSuffix, "x"); });
+  REQUIRE(suffix != ctx.diagnostics().end());
+  CHECK(suffix->first.span.upper().column - suffix->first.span.lower().column == 1);
   // A name declared before an error stays in scope, so `qa` resolves in a later initializer.
   const auto &use = unit.declarations[17].initializer;
   REQUIRE(use);

@@ -30,6 +30,12 @@ struct IntegerConstant {
   u64 value;
 };
 
+// A floating constant (C23 6.4.4.2).
+struct FloatConstant {
+  // The value rounded to the format of the expression's type. A binary32 value widens exactly.
+  double value;
+};
+
 // An identifier primary expression that designates an object or function (C23 6.5.1).
 struct IdentifierReference {
   IdentID name;
@@ -129,9 +135,10 @@ struct Conversion {
   ConversionKind kind;
 };
 
-using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
-                                    BinaryExpression, ConditionalExpression, AssignmentExpression, CommaExpression,
-                                    SizeQueryExpression, AddressOfExpression, IndirectionExpression, Conversion>;
+using ExpressionNode =
+    std::variant<IntegerConstant, FloatConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
+                 BinaryExpression, ConditionalExpression, AssignmentExpression, CommaExpression, SizeQueryExpression,
+                 AddressOfExpression, IndirectionExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

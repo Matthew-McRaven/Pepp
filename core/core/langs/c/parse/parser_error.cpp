@@ -92,12 +92,27 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::BitIntRequiresC23: return "'_BitInt' requires C23";
   case ParseErrorCode::ConstantTooWide: return "constant expressions wider than 64 bits are unsupported";
   case ParseErrorCode::NotConstantInitializer: return "initializer element is not constant";
+  case ParseErrorCode::InvalidFloatSuffix:
+    return fmt::format("invalid suffix '{}' on a floating constant", quoted_text);
+  case ParseErrorCode::FloatOutOfRange:
+    return fmt::format("floating constant '{}' is out of range for its type", quoted_text);
+  case ParseErrorCode::UnsupportedFloatFormat: return "the target format of this floating type is unsupported";
   }
   PEPP_UNREACHABLE();
 }
 
 SourceSite site_after_token(SourceSite site) {
   site.location.span = support::LocationInterval(site.location.span.upper());
+  return site;
+}
+
+SourceSite site_from_offset(const Token &token, std::size_t offset) {
+  SourceSite site(token);
+  const auto lower = site.location.span.lower();
+  const auto upper = site.location.span.upper();
+  if (lower.row == upper.row && upper.column - lower.column == token.text.size())
+    site.location.span =
+        support::LocationInterval(support::Location(lower.row, lower.column + static_cast<u32>(offset)), upper);
   return site;
 }
 

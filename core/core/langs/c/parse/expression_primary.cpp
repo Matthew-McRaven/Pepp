@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/parse/expression_primary.hpp"
 #include <variant>
+#include "core/langs/c/lex/literal_float.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -42,12 +43,41 @@ const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &
   PEPP_UNREACHABLE();
 }
 
-// Returns the integer constant denoted by a preprocessing number, or InvalidNumber.
-std::expected<Expression, ParseError> integer_constant(const Token &token, CompileContext &ctx) {
+// Returns the error for a number that is not a constant.
+ParseError invalid_number(const Token &token) {
+  return {.code = ParseErrorCode::InvalidNumber, .site = token, .quoted_text = token.text};
+}
+
+// Returns the error for a malformed floating constant, located at the invalid suffix if there is one.
+ParseError float_error(const Token &token, const FloatLiteralError &error) {
+  switch (error.kind) {
+  case FloatLiteralErrorKind::InvalidDigits: return invalid_number(token);
+  case FloatLiteralErrorKind::InvalidSuffix:
+    return {.code = ParseErrorCode::InvalidFloatSuffix,
+            .site = site_from_offset(token, error.offset),
+            .quoted_text = token.text.substr(error.offset)};
+  case FloatLiteralErrorKind::OutOfRange:
+    return {.code = ParseErrorCode::FloatOutOfRange, .site = token, .quoted_text = token.text};
+  case FloatLiteralErrorKind::UnsupportedFormat: return {.code = ParseErrorCode::UnsupportedFloatFormat, .site = token};
+  }
+  PEPP_UNREACHABLE();
+}
+
+// Returns the floating constant denoted by a preprocessing number, or an error if it is malformed.
+std::expected<Expression, ParseError> float_constant(const Token &token, CompileContext &ctx) {
+  const auto literal = parse_float_literal(token.text, ctx.layout(), ctx.options());
+  if (!literal) return std::unexpected(float_error(token, literal.error()));
+  const QualifiedType type{ctx.builtin_types().get(literal->kind), {}};
+  return Expression{type, ValueCategory::RValue, token, FloatConstant{literal->value}};
+}
+
+// Returns the integer or floating constant denoted by a preprocessing number, or an error if it is malformed.
+std::expected<Expression, ParseError> number_constant(const Token &token, CompileContext &ctx) {
   const auto literal = parse_int_literal(token.text, ctx.layout(), ctx.options());
-  if (!literal)
-    return std::unexpected(ParseError{.code = ParseErrorCode::InvalidNumber, .site = token, .quoted_text = token.text});
-  else return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
+  if (literal)
+    return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
+  else if (literal.error() == IntLiteralError::NotInteger) return float_constant(token, ctx);
+  else return std::unexpected(invalid_number(token));
 }
 
 // Returns an expression that refers to the entity declared for the token's name.
@@ -99,7 +129,7 @@ std::expected<Expression, ParseError> read_primary_expression(ParserTokens &toke
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
   else if (!is_diagnosed && token.is_punct(Punct::LParen)) return parenthesized_expression(tokens, ctx, symbols);
-  else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return integer_constant(tokens.advance(), ctx);
+  else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return number_constant(tokens.advance(), ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(tokens.advance(), ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword_at(token, ctx))

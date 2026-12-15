@@ -37,9 +37,16 @@ std::expected<void, ParseError> check_integer(const Expression &expression) {
   return std::unexpected(error);
 }
 
+// Returns true if the expression converts a floating operand, since the integer evaluator has no floating values.
+bool converts_floating(const Expression &expression) noexcept {
+  const auto *conversion = std::get_if<Conversion>(&expression.node);
+  return conversion && is_arithmetic(conversion->operand->type.type) && !integer_traits(conversion->operand->type.type);
+}
+
 // Require every operand to be constant, since floating values have no evaluator yet.
-std::expected<void, ParseError> check_floating(const Expression &expression) {
-  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
+std::expected<void, ParseError> check_arithmetic(const Expression &expression) {
+  if (std::holds_alternative<FloatConstant>(expression.node)) return {};
+  else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
     return check_constant_initializer(*group->inner);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
     return check_constant_initializer(*conversion->operand);
@@ -81,8 +88,8 @@ std::expected<void, ParseError> check_address_constant(const Expression &express
 
 std::expected<void, ParseError> check_constant_initializer(const Expression &initializer) {
   if (std::holds_alternative<const PointerType *>(initializer.type.type)) return check_address_constant(initializer);
-  else if (integer_traits(initializer.type.type)) return check_integer(initializer);
-  else if (is_arithmetic(initializer.type.type)) return check_floating(initializer);
+  else if (integer_traits(initializer.type.type) && !converts_floating(initializer)) return check_integer(initializer);
+  else if (is_arithmetic(initializer.type.type)) return check_arithmetic(initializer);
   else return not_constant(initializer);
 }
 
