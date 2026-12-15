@@ -24,11 +24,9 @@ namespace pepp::tc::c {
 
 namespace {
 
-struct IntegerOperand {
+struct IntegerOperand : IntegerTraits {
   TypeRef type;
-  u16 width;
   StandardIntRank rank;
-  bool is_signed;
 
   u16 value_bits() const noexcept { return static_cast<u16>(width - is_signed); }
 };
@@ -36,13 +34,13 @@ struct IntegerOperand {
 // Get the width and rank of a standard integer without counting bool padding.
 IntegerOperand standard_integer(const BuiltinType *type) noexcept {
   const auto width = static_cast<u16>(type->kind == BuiltinKind::Bool ? 1 : type->spec.size * 8);
-  return {type, width, type->rank, type->is_signed_integer};
+  return {{width, type->is_signed_integer}, type, type->rank};
 }
 
 // Get the integer conversion properties if the type is integral.
 std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
   if (const auto *bit_int = std::get_if<const BitIntType *>(&type); bit_int && *bit_int)
-    return IntegerOperand{type, (*bit_int)->width, StandardIntRank::None, !(*bit_int)->is_unsigned};
+    return IntegerOperand{{(*bit_int)->width, !(*bit_int)->is_unsigned}, type, StandardIntRank::None};
   else if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
            builtin && *builtin && (*builtin)->rank != StandardIntRank::None)
     return standard_integer(*builtin);
@@ -112,6 +110,11 @@ std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const Bui
   else if (lhs_float && (!rhs_float || lhs_float->kind > rhs_float->kind)) return TypeRef{lhs_float};
   else if (rhs_float) return TypeRef{rhs_float};
   else return common_integer_type(promote(*lhs_integer, builtins), promote(*rhs_integer, builtins), builtins);
+}
+
+std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
+  if (const auto operand = integer_operand(type)) return IntegerTraits(*operand);
+  else return std::nullopt;
 }
 
 bool is_arithmetic(TypeRef type) noexcept { return integer_operand(type) || floating_type(type); }

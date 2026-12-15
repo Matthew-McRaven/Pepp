@@ -31,6 +31,16 @@ std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &built
 // Return the common type of two arithmetic operands, or an empty result for invalid operands.
 std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept;
 
+// The representation of an integer type.
+struct IntegerTraits {
+  // For a signed type, the width includes the sign bit. For _Bool, the width is 1.
+  u16 width;
+  bool is_signed;
+};
+
+// Return the width and signedness of an integer type, or an empty result for other types.
+std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept;
+
 // Return true if the type is an integer or real floating type.
 bool is_arithmetic(TypeRef type) noexcept;
 

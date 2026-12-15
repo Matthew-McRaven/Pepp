@@ -72,6 +72,10 @@ enum class ParseErrorCode {
   InvalidSizeOperand,
   ArrayTooLarge,
   InvalidCast,
+  NotConstant,
+  ConstantOverflow,
+  ConstantDivisionByZero,
+  ConstantShiftOutOfRange,
   NotInitializable,
   UnsupportedInitializer,
 };

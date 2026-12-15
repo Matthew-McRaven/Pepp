@@ -1,0 +1,50 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+#include <expected>
+#include "core/integers.h"
+#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/expr/ir.hpp"
+
+namespace pepp::tc::c {
+
+// An integer constant and its type. The type must be at most 64 bits wide.
+struct IntegerValue {
+  // The two's complement pattern, zero above the width of the type.
+  u64 bits;
+  TypeRef type;
+  bool operator==(const IntegerValue &) const = default;
+};
+
+// Why an operation has no value. Each error is undefined behavior (C23 6.5p5, 6.5.5p6 to p7, 6.5.7p3 to p4), and a
+// constant expression must evaluate to a value in range (C23 6.6p4).
+enum class IntegerError : u8 { DivisionByZero, Overflow, ShiftOutOfRange };
+
+// Convert the value to another integer type (C23 6.3.1.2p1, 6.3.1.3). A value outside a signed target wraps, as C23
+// 6.3.1.3p3 lets an implementation define.
+IntegerValue convert_integer(IntegerValue value, TypeRef target) noexcept;
+
+// Apply a unary operator to an operand already converted as `unary_operand_types` chooses. Negating the most negative
+// signed number returns Overflow.
+std::expected<IntegerValue, IntegerError> apply_unary(expr::UnaryOp op, IntegerValue operand, TypeRef result) noexcept;
+
+// Apply a binary operator to operands already converted as `binary_operand_types` chooses. A shift keeps the type of
+// each operand, and '&&' and '||' use both operands, so the caller short-circuits first.
+std::expected<IntegerValue, IntegerError> apply_binary(expr::BinaryOp op, IntegerValue lhs, IntegerValue rhs,
+                                                       TypeRef result) noexcept;
+
+} // namespace pepp::tc::c
