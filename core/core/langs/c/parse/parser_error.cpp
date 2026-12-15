@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/pp/output.hpp"
+#include "core/macros.hpp"
+
+namespace pepp::tc::c {
+
+std::string to_string(ParseErrorCode code) {
+  switch (code) {
+  case ParseErrorCode::ExpectedSpecifier: return "expected declaration specifier";
+  case ParseErrorCode::UnsupportedSpecifier: return "unsupported declaration specifier";
+  case ParseErrorCode::ExpectedType: return "expected type specifier in declaration";
+  case ParseErrorCode::ConflictingTypes: return "conflicting type specifiers";
+  case ParseErrorCode::ConflictingStorage: return "multiple storage class specifiers";
+  case ParseErrorCode::LongLongRequiresC99: return "'long long' requires C99";
+  case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer type";
+  case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
+  case ParseErrorCode::ExpectedName: return "expected identifier in declaration";
+  case ParseErrorCode::ExpectedSemicolon: return "expected ';' after declaration";
+  }
+  PEPP_UNREACHABLE();
+}
+
+SourceSite site_after_token(SourceSite site) {
+  site.location.span = support::LocationInterval(site.location.span.upper());
+  return site;
+}
+
+void report_parse_error(CompileContext &ctx, const ParseError &error, const Token &token) {
+  if (!error.prefer_token_diagnostic || !report_if_invalid(token, ctx))
+    report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code));
+}
+
+} // namespace pepp::tc::c

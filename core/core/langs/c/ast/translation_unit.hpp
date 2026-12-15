@@ -19,14 +19,16 @@
 #include <span>
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
+#include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
 
-struct BuiltinType;
+enum class StorageClass : u8 { None, Extern, Static };
 
 struct ObjectDeclaration {
   IdentID name;
-  const BuiltinType *type;
+  QualifiedType type;
+  StorageClass storage;
   SourceSite type_site;
   SourceSite name_site;
 };

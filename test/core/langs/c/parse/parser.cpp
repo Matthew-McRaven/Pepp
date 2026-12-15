@@ -15,12 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <array>
 #include <catch/catch.hpp>
 #include <optional>
 #include <string>
 #include <utility>
 #include <variant>
 #include "core/langs/c/parse/parser.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 namespace {
@@ -55,7 +57,7 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
     CHECK(ctx.idents().text(first.name) == "first");
     CHECK(ctx.idents().text(second.name) == "second");
     CHECK(first.name != second.name);
-    CHECK(first.type == ctx.builtin_types().get(IntKind::Int));
+    CHECK(first.type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
     CHECK(second.type == first.type);
 
     const auto file = ctx.sources().find("main.c");
@@ -74,6 +76,100 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
     CHECK(argument->parent == first.type_site.expansion);
     CHECK_FALSE(second.name_site.expansion);
   }
+}
+
+TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
+                                        "extern volatile long double d;\nchar e; signed char f;\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 6);
+    const auto &builtins = ctx.builtin_types();
+    const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
+    for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
+      const auto &object = unit.declarations[index];
+      CHECK(ctx.idents().text(object.name) == name);
+      CHECK(object.type.type == unsigned_long);
+      CHECK(object.type.qualifiers.is_const);
+      CHECK(object.storage == StorageClass::Static);
+    }
+    CHECK(unit.declarations[0].type_site.location == unit.declarations[1].type_site.location);
+    CHECK(unit.declarations[0].name_site.location != unit.declarations[1].name_site.location);
+    CHECK(unit.declarations[3].type.type == TypeRef{builtins.get(BuiltinKind::LongDouble)});
+    CHECK(unit.declarations[3].type.qualifiers.is_volatile);
+    CHECK(unit.declarations[3].storage == StorageClass::Extern);
+    CHECK(unit.declarations[4].type.type == TypeRef{builtins.get(BuiltinKind::Char)});
+    CHECK(unit.declarations[5].type.type == TypeRef{builtins.get(IntKind::SChar)});
+  }
+}
+
+TEST_CASE("C parser diagnoses conflicting declaration specifiers and resumes",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "short float bad; static extern int lost; int partial, ; typedef int alias;\n"
+                                      "int *const pointer; int missing\nconst unsigned good;");
+  REQUIRE(unit.declarations.size() == 1);
+  const auto &good = unit.declarations.front();
+  CHECK(ctx.idents().text(good.name) == "good");
+  CHECK(good.type.type == TypeRef{ctx.builtin_types().get(IntKind::UInt)});
+  CHECK(good.type.qualifiers.is_const);
+  using enum ParseErrorCode;
+  const std::array codes{ConflictingTypes,     ConflictingStorage, ExpectedName,
+                         UnsupportedSpecifier, ExpectedName,       ExpectedSemicolon};
+  REQUIRE(ctx.diagnostics().count() == codes.size());
+  auto diagnostic = ctx.diagnostics().begin();
+  CHECK(diagnostic->first.span.lower() == support::Location(0, 6));
+  for (const auto code : codes) CHECK((diagnostic++)->second.message == to_string(code));
+}
+
+TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  SECTION("C89 permits an omitted type and rejects long long") {
+    CompileOptions options;
+    options.std = CStd::C89;
+    CompileContext ctx(pep10(), options);
+    const auto unit = parse_source(ctx, "static legacy; long long later; long double long conflict;");
+    REQUIRE(unit.declarations.size() == 1);
+    CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
+    CHECK(unit.declarations.front().storage == StorageClass::Static);
+    REQUIRE(ctx.diagnostics().count() == 2);
+    auto diagnostic = ctx.diagnostics().begin();
+    CHECK(diagnostic->second.message == to_string(ParseErrorCode::LongLongRequiresC99));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ConflictingTypes));
+  }
+  SECTION("C99 requires a type and rejects restrict and void objects") {
+    CompileOptions options;
+    options.std = CStd::C99;
+    CompileContext ctx(rv32(), options);
+    const auto unit = parse_source(ctx, "static legacy; int restrict bad; void nothing; long signed long int good;");
+    REQUIRE(unit.declarations.size() == 1);
+    CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
+    REQUIRE(ctx.diagnostics().count() == 3);
+    auto diagnostic = ctx.diagnostics().begin();
+    CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::VoidObject));
+    CHECK(diagnostic->first.span.lower() == support::Location(0, 38));
+  }
+}
+
+TEST_CASE("C parser yields pending declarators before pulling more input",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  Preprocessor pp(ctx);
+  REQUIRE(pp.open_string("main.c", "unsigned a, b;\n#include \"missing.h\"\n"));
+  Parser parser(ctx, pp);
+  const auto a = parser.next_declaration();
+  REQUIRE(a);
+  CHECK(ctx.idents().text(a->name) == "a");
+  const auto b = parser.next_declaration();
+  REQUIRE(b);
+  CHECK(ctx.idents().text(b->name) == "b");
+  CHECK_FALSE(ctx.has_errors());
+  CHECK_FALSE(parser.next_declaration());
+  CHECK(ctx.diagnostics().count() == 1);
 }
 
 TEST_CASE("C declaration parsing pulls preprocessing input on demand",
@@ -114,7 +210,7 @@ TEST_CASE("C preprocessor counter output survives token buffer rollback",
   CHECK_FALSE(ctx.has_errors());
 }
 
-TEST_CASE("C parser reports missing syntax at the last spelling", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "#define DECL(n) int n\nDECL(value)\n");
   CHECK(unit.declarations.empty());

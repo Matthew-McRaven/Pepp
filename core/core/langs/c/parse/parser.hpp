@@ -16,26 +16,29 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <optional>
-#include "core/compile/lex/token_buffer.hpp"
+#include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
-#include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/parse/parser_tokens.hpp"
 
 namespace pepp::tc::c {
 
 class Parser {
 public:
-  // The preprocessor must be open and use the same context.
+  // The preprocessor must be open and share the parser's context.
   Parser(CompileContext &ctx, Preprocessor &preprocessor);
 
-  // Return the next complete declaration, or an empty result at EOF. Report errors through the context.
+  // Return the next object, or nullopt at EOF. Report and skip failed declarations.
   std::optional<ObjectDeclaration> next_declaration();
-  // Collect declarations remaining in the stream.
+  // Collect the remaining declarations.
   TranslationUnit parse_translation_unit();
 
 private:
   CompileContext &_ctx;
-  lex::TokenBuffer<Token, Preprocessor> _tokens;
+  ParserTokens _tokens;
+  std::vector<ObjectDeclaration> _pending_objects;
+  std::size_t _next_object_index = 0;
 };
 
 } // namespace pepp::tc::c
