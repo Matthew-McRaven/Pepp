@@ -24,9 +24,9 @@
 
 namespace pepp::tc::c {
 
-// Read an expression built from primary expressions and binary operators (C23 6.5.5 to 6.5.14). Operators of equal
+// Read an expression built from unary expressions and binary operators (C23 6.5.5 to 6.5.14). Operators of equal
 // precedence group to the left. Return InvalidOperands at an operator that rejects its operands. Any other error comes
-// from reading a primary expression. The buffer must hold a consumed token, as for read_primary_expression.
+// from reading a unary expression. The buffer must hold a consumed token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_binary_expression(ParserTokens &tokens, CompileContext &ctx,
                                                              const ScopedSymbolTable &symbols);
 

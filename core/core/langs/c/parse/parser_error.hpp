@@ -61,6 +61,7 @@ enum class ParseErrorCode {
   UnknownIdentifier,
   TypedefAsExpression,
   InvalidOperands,
+  InvalidOperand,
   NotInitializable,
   UnsupportedInitializer,
 };

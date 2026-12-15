@@ -17,6 +17,7 @@
 #include "core/langs/c/parse/primary_expression.hpp"
 #include <variant>
 #include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/parse/binary_expression.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
 
@@ -77,6 +78,19 @@ std::expected<Expression, ParseError> identifier_reference(const Token &token, c
         ParseError{.code = ParseErrorCode::TypedefAsExpression, .site = token, .quoted_text = token.text});
 }
 
+// Returns the parenthesized expression (C23 6.5.1p5), or ExpectedRightParen if the ')' is missing. Any other error
+// comes from the inner expression.
+std::expected<Expression, ParseError> parenthesized_expression(ParserTokens &tokens, CompileContext &ctx,
+                                                               const ScopedSymbolTable &symbols) {
+  const Token &open = tokens.advance();
+  const auto inner = read_binary_expression(tokens, ctx, symbols);
+  if (!inner) return inner;
+  else if (const auto right_paren = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !right_paren)
+    return std::unexpected(right_paren.error());
+  const ParenthesizedExpression node{ctx.long_arena().make<Expression>(*inner)};
+  return Expression{inner->type, inner->category, open, node};
+}
+
 } // namespace
 
 std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx,
@@ -84,6 +98,7 @@ std::expected<Expression, ParseError> read_primary_expression(ParserTokens &toke
   const auto &token = tokens.peek();
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
+  else if (!is_diagnosed && token.is_punct(Punct::LParen)) return parenthesized_expression(tokens, ctx, symbols);
   else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return integer_constant(tokens.advance(), ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(tokens.advance(), ctx);

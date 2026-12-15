@@ -101,6 +101,16 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(binary_operand_types(Modulo, int_type, float_type, builtins));
     CHECK_FALSE(binary_operand_types(ShiftLeft, float_type, int_type, builtins));
     CHECK_FALSE(binary_operand_types(Add, TypeRef{}, int_type, builtins));
+    // Unary '+' and '-' promote an integer, '~' rejects a float, and '!' converts nothing.
+    const auto unary = [&](pepp::tc::expr::UnaryOp op, TypeRef operand) {
+      return unary_operand_types(op, operand, builtins);
+    };
+    using enum pepp::tc::expr::UnaryOp;
+    CHECK(unary(Minus, builtins.get(IntKind::Short))->result == TypeRef{int_type});
+    CHECK(unary(Plus, float_type)->result == TypeRef{float_type});
+    CHECK(unary(LogicalNot, long_type)->operand == TypeRef{long_type});
+    CHECK(unary(LogicalNot, long_type)->result == TypeRef{int_type});
+    CHECK_FALSE(unary(BitNot, float_type));
     CHECK(is_arithmetic(float_type));
     CHECK_FALSE(is_arithmetic(ctx.types().pointer_to({int_type, {}})));
   }

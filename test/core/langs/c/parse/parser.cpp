@@ -101,9 +101,11 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
                           "int copy = one, (*fp)(void) = fn;\n"
                           "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n"
                           "int sum = 1 + 2 * 3, diff = 8 - 3 - 2, cmp = 1u < 2L, shl = 1 << 2L; long wide = 1 + 2L;\n"
-                          "const int cn = 4; int rd = cn + 1;\n");
+                          "const int cn = 4; int rd = cn + 1;\n"
+                          "int neg = -1, flip = ~1u, nt = !2L, grp = (1 + 2) * 3, mix = -1 + 2, pv = (one);\n"
+                          "short sh; int pr = -sh;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 39);
+    REQUIRE(unit.declarations.size() == 47);
     const auto &builtins = ctx.builtin_types();
     const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
     for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
@@ -186,7 +188,7 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(std::get<Conversion>(two.node).kind == ConversionKind::Implicit);
     CHECK(std::get<IntegerConstant>(unconverted(two).node).value == 1);
     CHECK(unconverted(two).type.type == TypeRef{ctx.builtin_types().get(BitIntType{2, false})});
-    // An object gives an lvalue that the initializer reads, and a function gives a function designator.
+    // An object gives an lvalue read by its initializer, and a function gives a function designator.
     REQUIRE(unit.declarations[25].initializer);
     const auto &copy = *unit.declarations[25].initializer;
     CHECK(copy.type == int_type);
@@ -243,11 +245,34 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
     CHECK(std::get<Conversion>(widened.lhs->node).kind == ConversionKind::Implicit);
     CHECK(std::get<Conversion>(widened.lhs->node).operand->type == int_type);
     CHECK_FALSE(std::holds_alternative<Conversion>(widened.rhs->node));
-    // An operand that is a const object reads as an unqualified rvalue.
+    // Reading a const object gives an unqualified rvalue.
     const auto &read = *std::get<BinaryExpression>(unit.declarations[38].initializer->node).lhs;
     CHECK(read.type == int_type);
     CHECK(read.category == ValueCategory::RValue);
     CHECK(unconverted(read).type.qualifiers.is_const);
+    // A unary operation yields the promoted operand type ('!' yields int) and groups before a binary operator.
+    const auto unary_of = [&](std::size_t index) -> const UnaryExpression & {
+      return std::get<UnaryExpression>(unit.declarations[index].initializer->node);
+    };
+    CHECK(unary_of(39).op == expr::UnaryOp::Minus);
+    CHECK(unit.declarations[39].initializer->type == int_type);
+    CHECK(unary_of(39).operand->type == int_type);
+    CHECK(unconverted(*unit.declarations[40].initializer).type.type == TypeRef{builtins.get(IntKind::UInt)});
+    CHECK(unit.declarations[41].initializer->type == int_type);
+    CHECK(unary_of(41).operand->type.type == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(unit.declarations[46].initializer->type == int_type);
+    CHECK(std::get<Conversion>(unary_of(46).operand->node).operand->type.type == TypeRef{builtins.get(IntKind::Short)});
+    CHECK(std::holds_alternative<UnaryExpression>(
+        std::get<BinaryExpression>(unit.declarations[43].initializer->node).lhs->node));
+    // Parentheses keep the type and category of the expression inside.
+    const auto &group = *std::get<BinaryExpression>(unit.declarations[42].initializer->node).lhs;
+    CHECK(group.type == int_type);
+    CHECK(group.category == ValueCategory::RValue);
+    CHECK(std::get<BinaryExpression>(std::get<ParenthesizedExpression>(group.node).inner->node).op ==
+          expr::BinaryOp::Add);
+    const auto &parenthesized_object = unconverted(*unit.declarations[44].initializer);
+    CHECK(parenthesized_object.category == ValueCategory::LValue);
+    CHECK(std::holds_alternative<ParenthesizedExpression>(parenthesized_object.node));
   }
 }
 
@@ -271,10 +296,11 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
                         "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
                         "int qa, qb qc; int use = qa; int ua = nothing; int ub = T;\n"
                         "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
+                        "float fq; int ni = ~fq; int mp = (1 + 2;\n"
                         "int fl = 1.5; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 27);
+  REQUIRE(unit.declarations.size() == 30);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -300,6 +326,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(NotInitializable),     to_string(NotInitializable),           to_string(UnsupportedInitializer),
       to_string(ExpectedSemicolon),    to_string(UnknownIdentifier, "nothing"), to_string(TypedefAsExpression, "T"),
       to_string(InvalidOperands, "+"), to_string(InvalidOperands, "%"),       to_string(ExpectedExpression),
+      to_string(InvalidOperand, "~"),  to_string(ExpectedRightParen),
       to_string(InvalidNumber, "1.5"), to_string(InvalidNumber, "99999999999999999999"),
       to_string(ExpectedExpression)};
   // clang-format on

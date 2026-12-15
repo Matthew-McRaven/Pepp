@@ -46,18 +46,33 @@ struct BinaryExpression {
   const Expression *rhs;
 };
 
+// A unary arithmetic or logical operation (C23 6.5.3.3).
+struct UnaryExpression {
+  expr::UnaryOp op;
+  // Never null. Owned by the long arena.
+  const Expression *operand;
+};
+
+// A parenthesized expression, which has the type and value category of its inner expression (C23 6.5.1p5).
+struct ParenthesizedExpression {
+  // Never null. Owned by the long arena.
+  const Expression *inner;
+};
+
 // An implicit conversion comes from an operator or assignment (C23 6.3). An explicit conversion comes from a cast
 // (C23 6.5.4).
 enum class ConversionKind : u8 { Implicit, Explicit };
 
-// An operand converted to the type of the expression holding this node. An lvalue operand marks reading its object.
+// An operand converted to the type of the expression holding this node. Converting a non-array lvalue reads its
+// object.
 struct Conversion {
   // Never null. Owned by the long arena.
   const Expression *operand;
   ConversionKind kind;
 };
 
-using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, BinaryExpression, Conversion>;
+using ExpressionNode = std::variant<IntegerConstant, IdentifierReference, UnaryExpression, ParenthesizedExpression,
+                                    BinaryExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

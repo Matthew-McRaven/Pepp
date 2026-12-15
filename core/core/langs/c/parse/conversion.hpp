@@ -21,7 +21,7 @@
 namespace pepp::tc::c {
 
 // Wrap an expression in an implicit conversion to a type, giving an rvalue. Return the expression unchanged if it is
-// already an unqualified rvalue of that type. An lvalue operand of the same type reads its object (C23 6.3.2.1p2).
+// already an unqualified rvalue of that type. Wrapping a non-array lvalue reads its object (C23 6.3.2.1p2).
 Expression convert_implicitly(const Expression &expression, TypeRef type, CompileContext &ctx);
 
 // Convert an arithmetic value to the unqualified type of an arithmetic object, as simple assignment does (C23

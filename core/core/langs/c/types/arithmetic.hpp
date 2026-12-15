@@ -33,6 +33,18 @@ std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const Bui
 // Return true if the type is an integer or real floating type.
 bool is_arithmetic(TypeRef type) noexcept;
 
+// The converted operand type and the result type of a unary operator.
+struct UnaryOperandTypes {
+  TypeRef operand;
+  TypeRef result;
+};
+
+// Return the type the operand converts to and the type of the result, or nullopt if the operator rejects the operand.
+// '+' and '-' accept an arithmetic operand (C23 6.5.3.3p1) and promote an integer (p2, p3). '~' accepts only an integer
+// (p1, p4). '!' keeps the operand type and yields int (p5).
+std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef operand,
+                                                     const BuiltinTypes &builtins) noexcept;
+
 // The converted operand types and the result type of a binary operator.
 struct BinaryOperandTypes {
   TypeRef lhs;

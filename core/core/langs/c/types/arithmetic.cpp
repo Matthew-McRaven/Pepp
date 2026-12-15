@@ -116,6 +116,26 @@ std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const Bui
 
 bool is_arithmetic(TypeRef type) noexcept { return integer_operand(type) || floating_type(type); }
 
+std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef operand,
+                                                     const BuiltinTypes &builtins) noexcept {
+  using enum expr::UnaryOp;
+  const auto promoted = integer_promotion(operand, builtins);
+  switch (op) {
+  case Plus: [[fallthrough]];
+  case Minus:
+    if (promoted) return UnaryOperandTypes{*promoted, *promoted};
+    else if (floating_type(operand)) return UnaryOperandTypes{operand, operand};
+    else return std::nullopt;
+  case BitNot:
+    if (promoted) return UnaryOperandTypes{*promoted, *promoted};
+    else return std::nullopt;
+  case LogicalNot:
+    if (is_arithmetic(operand)) return UnaryOperandTypes{operand, TypeRef{builtins.get(IntKind::Int)}};
+    else return std::nullopt;
+  }
+  std::unreachable();
+}
+
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
                                                        const BuiltinTypes &builtins) noexcept {
   using enum expr::BinaryOp;

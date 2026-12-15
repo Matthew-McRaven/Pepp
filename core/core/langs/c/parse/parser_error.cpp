@@ -41,7 +41,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("redefinition of typedef '{}' requires C11", quoted_text);
   case ParseErrorCode::ExpectedName: return "expected identifier in declaration";
   case ParseErrorCode::ExpectedSemicolon: return "expected ';' after declaration";
-  case ParseErrorCode::ExpectedRightParen: return "expected ')' in declarator";
+  case ParseErrorCode::ExpectedRightParen: return "expected ')'";
   case ParseErrorCode::ExpectedRightBracket: return "expected ']' in declarator";
   case ParseErrorCode::UnsupportedDeclarator: return "unsupported declarator";
   case ParseErrorCode::IncompleteElement: return "array element cannot have an incomplete type";
@@ -63,6 +63,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::TypedefAsExpression:
     return fmt::format("'{}' is a typedef name, not an object or function", quoted_text);
   case ParseErrorCode::InvalidOperands: return fmt::format("invalid operands to binary '{}'", quoted_text);
+  case ParseErrorCode::InvalidOperand: return fmt::format("invalid operand to unary '{}'", quoted_text);
   case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   }

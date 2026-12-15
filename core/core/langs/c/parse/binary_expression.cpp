@@ -17,7 +17,7 @@
 #include "core/langs/c/parse/binary_expression.hpp"
 #include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/primary_expression.hpp"
+#include "core/langs/c/parse/unary_expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -38,10 +38,10 @@ std::expected<Expression, ParseError> apply_operator(expr::BinaryOp op, const To
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }
 
-// Read a primary expression and the operators after it whose precedence is at least the given minimum.
+// Read a unary expression and the operators after it whose precedence is at least the given minimum.
 std::expected<Expression, ParseError> read_operators(ParserTokens &tokens, CompileContext &ctx,
                                                      const ScopedSymbolTable &symbols, int min_precedence) {
-  const auto first = read_primary_expression(tokens, ctx, symbols);
+  const auto first = read_unary_expression(tokens, ctx, symbols);
   if (!first) return first;
   Expression lhs = *first;
   for (auto op = binary_op_of(tokens.peek()); op && expr::precedence(*op) >= min_precedence;
