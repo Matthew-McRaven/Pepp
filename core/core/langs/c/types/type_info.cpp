@@ -93,7 +93,8 @@ bool is_complete_object(TypeRef type) noexcept {
   else return !is_void(type) && !is_function(type);
 }
 
-TypeInfo::TypeInfo(const DataLayout &layout, bts::ObjectArena &arena) : _layout(layout), _arena(arena) {}
+TypeInfo::TypeInfo(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena)
+    : _layout(layout), _options(options), _arena(arena) {}
 
 std::size_t TypeInfo::QualifiedTypeHash::operator()(const QualifiedType &type) const noexcept {
   const auto [is_const, is_volatile, is_restrict] = type.qualifiers;

@@ -68,3 +68,48 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
   CHECK(composite(unprototyped, function(int_type, {float_type.type})) == std::nullopt);
   CHECK(composite(unprototyped, function(int_type, {int_type.type}, Prototype::Variadic)) == std::nullopt);
 }
+
+TEST_CASE("C record compatibility follows the tag, the members and the standard",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  for (const auto standard : {CStd::C17, CStd::C23}) {
+    CAPTURE(standard);
+    CompileOptions options;
+    options.std = standard;
+    CompileContext ctx(rv32(), options);
+    auto &types = ctx.types();
+    auto &builtins = ctx.builtin_types();
+    const auto tag = ctx.idents().intern("T"), next = ctx.idents().intern("next");
+    const auto value = ctx.idents().intern("value"), other = ctx.idents().intern("other");
+    const TypeRef int_type = builtins.get(IntKind::Int), long_type = builtins.get(IntKind::Long);
+    // Returns a complete record. The member `next` points back to it, and every other member has the number type.
+    const auto record_of = [&](TagTypeKind kind, IdentID record_tag, TypeRef number,
+                               std::initializer_list<IdentID> names) {
+      auto *record = types.make_record(kind, record_tag);
+      std::vector<Member> members;
+      for (const auto name : names) {
+        const TypeRef type = name == next ? TypeRef{types.pointer_to({record, {}})} : number;
+        members.push_back({name, {type, {}}});
+      }
+      REQUIRE(types.complete_record(*record, members));
+      return TypeRef{record};
+    };
+    const auto compatible = [&](TypeRef lhs, TypeRef rhs) { return are_compatible(lhs, rhs, types, builtins); };
+
+    using enum TagTypeKind;
+    const bool is_c23 = standard == CStd::C23;
+    const auto list = record_of(Struct, tag, int_type, {next, value});
+    CHECK(compatible(list, record_of(Struct, tag, int_type, {next, value})) == is_c23);
+    CHECK_FALSE(compatible(list, record_of(Struct, tag, int_type, {next, other})));
+    CHECK_FALSE(compatible(list, record_of(Struct, tag, long_type, {next, value})));
+    CHECK_FALSE(compatible(list, record_of(Struct, tag, int_type, {value, next})));
+    CHECK_FALSE(compatible(list, record_of(Struct, other, int_type, {next, value})));
+    CHECK_FALSE(compatible(list, record_of(Union, tag, int_type, {next, value})));
+    CHECK_FALSE(compatible(list, TypeRef{types.make_record(Struct, tag)}));
+    CHECK_FALSE(compatible(record_of(Struct, {}, int_type, {value}), record_of(Struct, {}, int_type, {value})));
+    // C23 matches union members by name, in any order.
+    CHECK(compatible(record_of(Union, tag, int_type, {next, value}), record_of(Union, tag, int_type, {value, next})) ==
+          is_c23);
+  }
+}

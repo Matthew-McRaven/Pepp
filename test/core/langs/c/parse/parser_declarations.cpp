@@ -292,6 +292,17 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   REQUIRE(conflict->second.notes.size() == 1);
   CHECK(conflict->second.notes.front().message == "previous declaration of 'ra' is here");
   CHECK(conflict->second.notes.front().where.span.lower() == support::Location(0, 21));
+
+  // The first 'struct T' has prototype scope, so the prototypes use distinct records, which C23 makes compatible.
+  for (const auto standard : {CStd::C17, CStd::C23}) {
+    CAPTURE(standard);
+    CompileOptions options;
+    options.std = standard;
+    CompileContext standard_ctx(rv32(), options);
+    parse_source(standard_ctx, "void f(struct T { int x; } *p); struct T { int x; }; void f(struct T *p);\n");
+    if (standard == CStd::C17) check_messages(standard_ctx, std::array{redeclared("f")});
+    else CHECK_FALSE(standard_ctx.has_errors());
+  }
 }
 
 TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {

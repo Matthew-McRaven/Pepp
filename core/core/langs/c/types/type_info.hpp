@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include <variant>
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/options.hpp"
 #include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::bts {
@@ -166,10 +167,11 @@ bool is_complete_object(TypeRef type) noexcept;
 
 class TypeInfo {
 public:
-  TypeInfo(const DataLayout &layout, bts::ObjectArena &arena);
+  TypeInfo(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena);
   TypeInfo(const TypeInfo &) = delete;
   TypeInfo &operator=(const TypeInfo &) = delete;
 
+  const CompileOptions &options() const noexcept { return _options; }
   // Intern a pointer to a type from this compilation. The descriptor lives until arena reset.
   const PointerType *pointer_to(QualifiedType pointee);
   // Intern an array type. Pass nullopt if its size is unknown. The descriptor lives until arena reset.
@@ -204,6 +206,7 @@ private:
 
   // Owned by the compile context, which must outlive this TypeInfo.
   const DataLayout &_layout;
+  const CompileOptions &_options;
   bts::ObjectArena &_arena;
   std::unordered_map<QualifiedType, const PointerType *, QualifiedTypeHash> _pointers;
   std::unordered_map<ArrayType, const ArrayType *, ArrayHash> _arrays;

@@ -35,7 +35,7 @@ BuiltinTypes &CompileContext::builtin_types() {
 }
 
 TypeInfo &CompileContext::types() {
-  if (!_types) _types = _long_arena.make<TypeInfo>(_layout, _long_arena);
+  if (!_types) _types = _long_arena.make<TypeInfo>(_layout, _options, _long_arena);
   return *_types;
 }
 
