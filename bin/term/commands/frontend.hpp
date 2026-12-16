@@ -1,0 +1,37 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/source/source_table.hpp"
+#include "core/langs/c/data_layout.hpp"
+
+namespace term {
+
+// Returns the layout for a -march value. If there is none, prints an error and returns nullopt.
+std::optional<pepp::tc::c::DataLayout> parse_march(std::string_view march);
+// Returns the contents of a regular file, or nullopt if it cannot be read.
+std::optional<std::string> read_text(std::string_view path);
+// Prints each diagnostic and its notes to stderr as file:line:column: severity: message.
+void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp::tc::support::SourceFileTable &sources);
+// Writes the text to the file, or to stdout for '-'. If the file cannot be opened, prints an error and returns false.
+bool write_output(const std::string &path, std::string_view text);
+
+} // namespace term

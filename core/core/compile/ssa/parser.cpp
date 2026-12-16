@@ -79,7 +79,7 @@ void Parser::read_module() {
         target();
       } else throw ParserError(UnaryError::Token_Invalid, token_repr(_cursor.peek()), _cursor.peek().location);
     } catch (const ParserError &e) {
-      _diag.add_message(e.loc, e.what(), Severity::Fatal);
+      _diag.add_message(e.loc, e.what(), Severity::Error);
       synchronize();
     }
     _cursor.release();

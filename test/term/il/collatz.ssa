@@ -1,0 +1,59 @@
+; QBE's test/collatz.ssa. For Pep/10, its l values are i16, and each extsw is a copy that narrows.
+define @test() {
+^start:
+  %mem = alloc 4000 {align = 4} : (i16) -> i16
+  jump ^loop(1, 0)
+
+^loop(%n: i32, %cmax: i32):
+  %fin = cmp.slt %n, 1000 : (i32, i32) -> i32
+  brif %fin, ^cloop(%n, 0), ^end
+
+^cloop(%n0: i32, %c0: i32):
+  %no1 = cmp.ne %n0, 1 : (i32, i32) -> i32
+  brif %no1, ^iter0, ^endcl(%c0)
+
+^iter0:
+  %ism = cmp.slt %n0, %n : (i32, i32) -> i32
+  brif %ism, ^getmemo, ^iter1
+
+^iter1:
+  %c1 = add %c0, 1 : (i32, i32) -> i32
+  %p = and %n0, 1 : (i32, i32) -> i32
+  brif %p, ^odd, ^even
+
+^odd:
+  %n1 = mul 3, %n0 : (i32, i32) -> i32
+  %n2 = add %n1, 1 : (i32, i32) -> i32
+  jump ^cloop(%n2, %c1)
+
+^even:
+  %n3 = shr %n0, 1 : (i32, i16) -> i32
+  jump ^cloop(%n3, %c1)
+
+^getmemo:
+  %n0l = copy %n0 : (i32) -> i16
+  %idx0 = mul %n0l, 4 : (i16, i16) -> i16
+  %loc0 = add %idx0, %mem : (i16, i16) -> i16
+  %cn0 = load.s32 %loc0 : (i16) -> i32
+  %c2 = add %c0, %cn0 : (i32, i32) -> i32
+  jump ^endcl(%c2)
+
+^endcl(%c: i32):
+  %nl = copy %n : (i32) -> i16
+  %idx1 = mul %nl, 4 : (i16, i16) -> i16
+  %loc1 = add %idx1, %mem : (i16, i16) -> i16
+  store %c, %loc1 : (i32, i16) -> ()
+  %n9 = add 1, %n : (i32, i32) -> i32
+  %big = cmp.sle %cmax, %c : (i32, i32) -> i32
+  brif %big, ^newm, ^oldm
+
+^newm:
+  jump ^loop(%n9, %c)
+
+^oldm:
+  jump ^loop(%n9, %cmax)
+
+^end:
+  store %cmax, @a : (i32, i16) -> ()
+  ret
+}

@@ -26,7 +26,6 @@ class Book;
 }
 
 namespace term {
-std::optional<std::string> read_text(const std::string &path);
 // Log every assembler and linker diagnostic of result.
 void log_diagnostics(spdlog::logger &log, const std::string &name, const pepp::tc::ExecutableResult &result);
 // Assemble and link an OS. If os_path is non-null, pull the source code from it rather the book's figures.

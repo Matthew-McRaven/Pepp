@@ -330,7 +330,7 @@ i64 Parser::offset() {
 bool Parser::finish(Body &body) {
   bool complete = true;
   const auto report = [&](UnaryError error, std::string_view name, const support::SourceLocation &where) {
-    _diag.add_message(where, ParserError::to_string(error, name), Severity::Fatal);
+    _diag.add_message(where, ParserError::to_string(error, name), Severity::Error);
     complete = false;
   };
   for (const auto &[name, value] : body.values)
@@ -347,7 +347,7 @@ bool Parser::finish(Body &body) {
     try {
       call.args[index] = body.builder.get_con(literal_con(literal, cls));
     } catch (const ParserError &e) {
-      _diag.add_message(e.loc, e.what(), Severity::Fatal);
+      _diag.add_message(e.loc, e.what(), Severity::Error);
       complete = false;
     }
   }
