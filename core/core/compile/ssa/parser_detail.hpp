@@ -33,7 +33,6 @@
 #include "core/compile/ssa/lexer.hpp"
 #include "core/compile/ssa/module.hpp"
 #include "core/compile/ssa/parser_error.hpp"
-#include "core/langs/c/data_layout.hpp"
 
 // Only the parser*.cpp files include this header. Other code includes parser.hpp and calls parse().
 namespace pepp::tc::ssa::detail {
@@ -50,8 +49,13 @@ inline bool is_keyword(const Token &tok, std::string_view keyword) noexcept {
   return tok.category == TokenCategory::Ident && tok.text == keyword;
 }
 
-// Returns true for the keyword that starts a target or a function.
-inline bool starts_item(const Token &tok) noexcept { return is_keyword(tok, "define") || is_keyword(tok, "target"); }
+// Returns true for the keyword that starts a function's declaration or definition.
+inline bool starts_function(const Token &tok) noexcept {
+  return is_keyword(tok, "define") || is_keyword(tok, "declare");
+}
+
+// Returns true for the keyword that starts a target, a declaration or a definition.
+inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || is_keyword(tok, "target"); }
 
 // A value or block name seen in the function being read, as in ForwardRefVals of LLVM's LLParser. A Ref is an index, so
 // a use before the definition needs no rewriting.
@@ -104,14 +108,21 @@ struct Parameter {
 // See: grammar.md
 class Parser {
 public:
-  Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, const c::DataLayout &layout,
-         std::string_view text, support::SourceFileID file);
+  Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
+         support::SourceFileID file);
 
-  // (<target> | <function>)*
-  std::vector<std::unique_ptr<Function>> functions();
+  // <target>? (<declare> | <function>)*
+  void read_module();
 
 private:
-  // define <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
+  // The rest of a target, after target.
+  void target();
+  // The rest of a declaration, after declare.
+  void declare();
+  // Reads the symbol of a declaration or definition. Rejects a symbol already declared or defined in the Module.
+  bts::StringID new_symbol();
+  // The rest of a definition, after define.
+  // <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
   // Returns nullptr if a value or block is undefined.
   std::unique_ptr<Function> function();
   // (internal | common)?
@@ -120,6 +131,8 @@ private:
   std::vector<Parameter> signature(Function &fn);
   // Reads the dictionary of section attributes into the function.
   void section_attributes(Function &fn);
+  // (-> <data-type>)?. Without an arrow, the result type has zero bits.
+  AbiParam signature_result();
   // <caret-id> : <instruction>* <terminator>
   void entry_block(Body &body, std::span<const Parameter> params);
   // <caret-id> <block-arg-list>? : <instruction>* <terminator>
@@ -190,19 +203,22 @@ private:
   template <typename Item> void parenthesized(Item &&item);
   // '(' (<item> (, <item>)*)? ')'
   template <typename Item> void parenthesized_or_empty(Item &&item);
+  // '(' (<item> (, <item>)* (, ...)? | ...)? ')'. Returns true if the list ends with '...'.
+  template <typename Item> bool param_list(Item &&item);
   // { <attribute-entry> (, <attribute-entry>)* }. The callback reads what follows '=' and returns false for an unknown
   // key.
   template <typename Value> void dictionary(Value &&value);
   ParserError missing(NullaryError error);
-  // Skip to the next define or target.
+  // Skip to the next define or declare.
   void synchronize();
 
   DiagnosticTable &_diag;
   Module &_module;
   support::SourceFileTable &_sources;
-  const c::DataLayout &_layout;
   Lexer _lexer;
   Cursor _cursor;
+  // The names of the Module's declarations and functions.
+  std::unordered_set<bts::StringID, handle_hash<bts::StringID>> _symbols;
 };
 
 template <typename Item> void Parser::comma_list(Item &&item) {
@@ -221,6 +237,18 @@ template <typename Item> void Parser::parenthesized_or_empty(Item &&item) {
   if (match_punct(Punct::RParen)) return;
   comma_list(item);
   expect_punct(Punct::RParen);
+}
+
+template <typename Item> bool Parser::param_list(Item &&item) {
+  expect_punct(Punct::LParen);
+  if (match_punct(Punct::RParen)) return false;
+  bool variadic = false;
+  do {
+    variadic = match_punct(Punct::Dot3).has_value();
+    if (!variadic) item();
+  } while (!variadic && match_punct(Punct::Comma));
+  expect_punct(Punct::RParen);
+  return variadic;
 }
 
 template <typename Value> void Parser::dictionary(Value &&value) {

@@ -61,9 +61,11 @@ string-literal  ::= `"` ([^"\\\x00-\x1f\x7f] | escape)* `"`
 hex-byte        ::= hex_digit hex_digit
 escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` hex-byte hex-byte hex-byte hex-byte)
 
-// Module and function
-module          ::= (target | function)*
+// Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
+module          ::= target? (declare | function)*
 target          ::= `target` bare-id
+declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` data-type)?
+type-list       ::= data-type (`,` data-type)* (`,` `...`)? | `...`
 function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` data-type)?
                     (`attributes` dictionary-attribute)? `{` entry-block block* `}`
 linkage         ::= `internal` | `common`

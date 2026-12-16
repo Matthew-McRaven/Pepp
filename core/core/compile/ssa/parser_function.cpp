@@ -61,7 +61,7 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
 std::unique_ptr<Function> Parser::function() {
   auto ret = std::make_unique<Function>();
   ret->linkage = linkage();
-  ret->name = _module.names.intern(expect(Category::SymbolRefId, NullaryError::Symbol_Expected).string_value());
+  ret->name = new_symbol();
   const auto params = signature(*ret);
   Body body{*ret, Builder(*ret)};
   expect_punct(Punct::LBrace);
@@ -80,23 +80,14 @@ Linkage Parser::linkage() {
 std::vector<Parameter> Parser::signature(Function &fn) {
   std::vector<Parameter> ret;
   std::vector<AbiParam> params;
-  bool variadic = false;
-  expect_punct(Punct::LParen);
-  if (!match_punct(Punct::RParen)) {
-    do {
-      variadic = match_punct(Punct::Dot3).has_value();
-      if (!variadic) {
-        const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
-        expect_punct(Punct::Colon);
-        const auto [type, cls] = data_type();
-        ret.push_back({name, cls});
-        params.push_back({type});
-      }
-    } while (!variadic && match_punct(Punct::Comma));
-    expect_punct(Punct::RParen);
-  }
-  AbiParam result;
-  if (match_punct(Punct::Arrow)) result = {data_type().first};
+  const bool variadic = param_list([&] {
+    const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
+    expect_punct(Punct::Colon);
+    const auto [type, cls] = data_type();
+    ret.push_back({name, cls});
+    params.push_back({type});
+  });
+  const AbiParam result = signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
   if (match_keyword("attributes")) section_attributes(fn);
   return ret;
@@ -146,7 +137,7 @@ void Parser::instruction(Body &body) {
     result = _cursor.advance();
     expect_punct(Punct::Eq);
   }
-  // Leave a bad token unread, so that synchronize() can stop at it if it is define.
+  // Leave a bad token unread, so that synchronize() can stop at it if it is define or declare.
   const Token &next = _cursor.peek();
   if (next.category != TokenCategory::Ident) throw missing(NullaryError::Operation_Expected);
   const auto op = find_op(next.text.substr(0, next.text.find('.')));
@@ -208,7 +199,7 @@ void Parser::operation_instruction(Body &body, const std::optional<Token> &resul
   for (std::size_t i = 0; i < arity; ++i) {
     const Token &tok = operands[i].token;
     if (tok.is_category(Category::ValueId)) args[i] = typed_value(body, tok, classes[i]);
-    else if (classes[i] != operand_class(constraints[i], cls, _layout, operation->unchecked_type()))
+    else if (classes[i] != operand_class(constraints[i], cls, _module.layout, operation->unchecked_type()))
       throw ParserError(UnaryError::Constant_Class, tok.text, tok.location);
     else args[i] = operand_ref(body, operands[i], classes[i]);
   }
@@ -361,7 +352,7 @@ bool Parser::finish(Body &body) {
     const auto params = call.block->params;
     std::optional<ValueClass> cls;
     if (index < params.size()) cls = body.fn.tmps[params[index].value].cls;
-    // Catch here, because skipping to the next define would pass over text after this function.
+    // Catch here, because synchronize() would pass over text after this function.
     try {
       call.args[index] = body.builder.get_con(literal_con(literal, cls));
     } catch (const ParserError &e) {

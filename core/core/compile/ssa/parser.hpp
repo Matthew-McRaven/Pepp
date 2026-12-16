@@ -15,20 +15,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <memory>
 #include <string_view>
-#include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ssa/function.hpp"
+#include "core/compile/source/source_table.hpp"
 #include "core/compile/ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 
-// Reads the text form of the IL and returns, in order, the functions parsed without error. Reports each error at its
-// location in the file, interns names in the Module, and adds the filenames in loc attributes to the SourceFileTable.
-// The Module holds no functions yet, so the caller gets them. The layout determines the class of a pointer.
-std::vector<std::unique_ptr<Function>> parse(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources,
-                                             const c::DataLayout &layout, std::string_view text,
-                                             support::SourceFileID file = {});
+// Reads the text form of the IL and appends each error-free declaration and function to the Module in text order. A
+// target sets the Module's layout. Reports each error at its location in the file, and adds the filenames in loc
+// attributes to the SourceFileTable.
+void parse(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
+           support::SourceFileID file = {});
 
 } // namespace pepp::tc::ssa

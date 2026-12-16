@@ -35,12 +35,6 @@ namespace {
 using namespace pepp::tc;
 using namespace pepp::tc::c;
 
-std::optional<DataLayout> parse_march(std::string_view march) {
-  if (march == "pep10") return pep10();
-  if (march.starts_with("rv32")) return rv32();
-  return std::nullopt;
-}
-
 std::optional<CStd> parse_std(std::string_view name) {
   if (name == "c89" || name == "c90") return CStd::C89;
   if (name == "c99") return CStd::C99;
@@ -95,7 +89,7 @@ void print_diagnostics(const CompileContext &ctx) {
 CppTask::CppTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}
 
 void CppTask::run() {
-  const auto layout = parse_march(_opts.march);
+  const auto layout = find_data_layout(_opts.march);
   if (!layout) {
     std::cerr << "error: unsupported target architecture '" << _opts.march << "' (expected rv32 or pep10)\n";
     return emit finished(1);

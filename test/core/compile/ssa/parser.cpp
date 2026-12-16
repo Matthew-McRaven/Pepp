@@ -31,19 +31,17 @@ using UnaryError = ParserError::UnaryError;
 struct Parsed {
   Module module;
   pepp::tc::support::SourceFileTable sources;
-  pepp::tc::c::DataLayout layout = pepp::tc::c::pep10();
   pepp::tc::DiagnosticTable diag;
-  std::vector<std::unique_ptr<Function>> functions;
 
-  explicit Parsed(std::string_view text) : functions(parse(diag, module, sources, layout, text)) {}
+  explicit Parsed(std::string_view text) { parse(diag, module, sources, text); }
 };
 
 // Checks that the text prints back as itself. It must hold exactly one function.
 void check_round_trip(std::string_view text) {
   const Parsed parsed(text);
   REQUIRE(parsed.diag.count() == 0);
-  REQUIRE(parsed.functions.size() == 1);
-  CHECK(to_string(*parsed.functions[0], parsed.module, parsed.sources, parsed.layout) == text);
+  REQUIRE(parsed.module.functions.size() == 1);
+  CHECK(to_string(*parsed.module.functions[0], parsed.module, parsed.sources) == text);
 }
 } // namespace
 
@@ -151,18 +149,50 @@ TEST_CASE("IL reader", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   // A literal argument takes the class of its parameter. A subnormal is in range.
   const Parsed numbers("define @g() -> f64 {\n^a:\n  jump ^b(1e-45, 5e-324)\n^b(%x: f32, %y: f64):\n  ret 2\n}\n");
   REQUIRE(numbers.diag.count() == 0);
-  const Function &g = *numbers.functions.at(0);
+  const Function &g = *numbers.module.functions.at(0);
   const auto con = [&](Ref ref) { return g.cons[ref.index].value; };
   const auto args = g.blocks[0]->jump.targets[0].args;
   CHECK(std::bit_cast<u32>(std::get<float>(con(args[0]))) == 1u);
   CHECK(std::bit_cast<u64>(std::get<double>(con(args[1]))) == 1u);
   CHECK(std::get<double>(con(g.blocks[1]->jump.arg)) == 2.0);
 
-  // After an error, reading resumes at the next define.
+  // After an error, reading resumes at the next define or declare.
   const Parsed resumed("define @bad() {\n^a:\n  nope\n}\ndefine common @good() {\n^a:\n  ret\n}\n");
   CHECK(resumed.diag.count() == 1);
-  REQUIRE(resumed.functions.size() == 1);
-  CHECK(resumed.functions[0]->linkage == Linkage::Common);
+  REQUIRE(resumed.module.functions.size() == 1);
+  CHECK(resumed.module.functions[0]->linkage == Linkage::Common);
+
+  // A module prints back as itself. For rv32, a symbol operand has the class i32.
+  const std::string_view text = R"(target rv32
+
+declare @puts(i32) -> i32
+declare @printf(i32, ...) -> i32
+
+define @f(%p: i32) -> i32 {
+^start:
+  %v = load @g : (i32) -> i32
+  store %v, %p : (i32, i32) -> ()
+  %r = call @puts(@g) : (i32) -> i32
+  ret %r
+}
+
+define internal @g() {
+^start:
+  ret
+}
+)";
+  Parsed unit(text);
+  REQUIRE(unit.diag.count() == 0);
+  CHECK(to_string(unit.module, unit.sources) == text);
+
+  // A later parse() rejects a symbol already declared or defined in the Module.
+  parse(unit.diag, unit.module, unit.sources, "declare @f()");
+  CHECK(unit.diag.count() == 1);
+  CHECK(unit.module.declarations.size() == 2);
+
+  // The printer omits the target if the layout has no target name.
+  unit.module.layout.ptr_t = {8, 8};
+  CHECK(to_string(unit.module, unit.sources).starts_with("declare @puts"));
 }
 
 TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -211,11 +241,15 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
        unary(UnaryError::Class_Mismatch, "x"), 3, 2},
       {"define @f() {\n^a:\n  %x = add 1.5, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Constant_Class, "1.5"), 2, 11},
       {"define @f() {\n^a:\ntarget rv32", nullary(NullaryError::Terminator_Expected), 2, 0},
+      {"target z80", unary(UnaryError::Target_Unknown, "z80"), 0, 7},
+      {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
+      {"target rv32\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
+      {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", unary(UnaryError::Symbol_Redefined, "f"), 1, 7},
   };
   for (const auto &[text, message, row, column] : cases) {
     INFO(text);
     const Parsed parsed(text);
-    CHECK(parsed.functions.empty());
+    CHECK(parsed.module.functions.empty());
     REQUIRE(parsed.diag.count() == 1);
     const auto &[where, diagnostic] = *parsed.diag.cbegin();
     CHECK(diagnostic.message == message);

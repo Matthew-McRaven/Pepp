@@ -16,15 +16,31 @@
  */
 #pragma once
 
+#include <memory>
+#include <vector>
+#include "core/compile/ssa/function.hpp"
+#include "core/compile/ssa/signature.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
+#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
-// The interned names shared by the functions of one translation unit. A Module must outlive its functions.
+// A function declared without a body.
+struct Declaration {
+  bts::StringID name;
+  // Allocate the parameters from the Module's arena.
+  Signature signature;
+};
+
+// One translation unit.
 struct Module {
   bts::ObjectArena arena;
   bts::HashedStringPool names{arena};
+  // Sets the class of a pointer.
+  c::DataLayout layout = c::pep10();
+  std::vector<Declaration> declarations;
+  std::vector<std::unique_ptr<Function>> functions;
 };
 
 } // namespace pepp::tc::ssa

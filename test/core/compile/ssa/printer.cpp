@@ -68,7 +68,6 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   builder.place_jump(done, {JumpOp::Jump, {}, {BlockCall{end}}});
   builder.place_jump(end, {JumpOp::Ret, r});
 
-  const auto layout = pepp::tc::c::pep10();
   const std::string_view expected =
       R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
 ^start:
@@ -92,8 +91,8 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   ret %r
 }
 )";
-  CHECK(to_string(fn, unit, sources, layout) == expected);
+  CHECK(to_string(fn, unit, sources) == expected);
 
   fn.linkage = Linkage::External;
-  CHECK(to_string(fn, unit, sources, layout).starts_with("define @f("));
+  CHECK(to_string(fn, unit, sources).starts_with("define @f("));
 }

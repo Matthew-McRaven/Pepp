@@ -16,6 +16,8 @@
  */
 
 #include "core/langs/c/data_layout.hpp"
+#include <algorithm>
+#include <array>
 
 namespace pepp::tc::c {
 
@@ -99,6 +101,32 @@ DataLayout rv32() noexcept {
       .uintmax_type = IntKind::ULLong,
       .wchar_type = IntKind::Int,
   };
+}
+
+namespace {
+// A target accepted by find_data_layout().
+struct Target {
+  std::string_view name;
+  DataLayout (*layout)() noexcept;
+};
+constexpr std::string_view rv32_target = "rv32";
+constexpr std::array targets{Target{"pep10", pep10}, Target{rv32_target, rv32}};
+} // namespace
+
+std::optional<DataLayout> find_data_layout(std::string_view name) noexcept {
+  if (name.starts_with(rv32_target)) name = rv32_target;
+  const auto it = std::ranges::find(targets, name, &Target::name);
+  if (it == targets.end()) return std::nullopt;
+  return it->layout();
+}
+
+std::string_view data_layout_name(const DataLayout &layout) noexcept {
+  const auto it = std::ranges::find_if(targets, [&](const Target &target) {
+    const DataLayout other = target.layout();
+    return other.arch == layout.arch && other.ptr_t.size == layout.ptr_t.size;
+  });
+  if (it == targets.end()) return {};
+  return it->name;
 }
 
 } // namespace pepp::tc::c

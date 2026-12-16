@@ -40,10 +40,13 @@ public:
     Result_Mismatch,
     Alignment_Expected,
     LineColumn_Expected,
+    Target_Misplaced,
   };
   enum class UnaryError {
-    Token_Expected, // Argument is the missing punctuation.
-    Token_Invalid,  // Argument is the token's representation.
+    Token_Expected,   // Argument is the missing punctuation.
+    Token_Invalid,    // Argument is the token's representation.
+    Target_Unknown,   // Argument is the target's name.
+    Symbol_Redefined, // Argument is the symbol without its sigil.
     // For the next two, the argument is the key.
     Attribute_Unknown,
     Attribute_Repeated,

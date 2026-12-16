@@ -17,6 +17,8 @@
 #pragma once
 
 #include <bit>
+#include <optional>
+#include <string_view>
 #include "core/architectures.hpp"
 #include "core/integers.h"
 
@@ -74,5 +76,12 @@ struct DataLayout {
 
 DataLayout pep10() noexcept;
 DataLayout rv32() noexcept;
+
+// Returns the layout for a target name (e.g., pep10), or nullopt if there is none. Accepts any suffix after rv32
+// (e.g., rv32imc).
+std::optional<DataLayout> find_data_layout(std::string_view name) noexcept;
+// Returns the target name (e.g., pep10) for the layout's architecture and pointer size. If there is none, returns an
+// empty string.
+std::string_view data_layout_name(const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc::c

@@ -17,30 +17,37 @@
 #include "core/compile/ssa/parser.hpp"
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ssa/parser_detail.hpp"
+#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
 namespace detail {
 
-Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, const c::DataLayout &layout,
-               std::string_view text, support::SourceFileID file)
-    : _diag(diag), _module(module), _sources(sources), _layout(layout), _lexer(support::SeekableData(text), file),
-      _cursor(_lexer) {}
+Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
+               support::SourceFileID file)
+    : _diag(diag), _module(module), _sources(sources), _lexer(support::SeekableData(text), file), _cursor(_lexer) {
+  for (const Declaration &declaration : module.declarations) _symbols.insert(declaration.name);
+  for (const auto &fn : module.functions) _symbols.insert(fn->name);
+}
 
-std::vector<std::unique_ptr<Function>> Parser::functions() {
-  std::vector<std::unique_ptr<Function>> ret;
-  while (!_cursor.peek().is_eof()) {
+void Parser::read_module() {
+  for (bool first = true; !_cursor.peek().is_eof(); first = false) {
     try {
       if (match_keyword("define")) {
-        if (auto fn = function()) ret.push_back(std::move(fn));
-      } else if (match_keyword("target")) {
-        // Discard the target, since the Module has no data layout yet.
-        expect(TokenCategory::Ident, NullaryError::Name_Expected);
+        if (auto fn = function()) {
+          _symbols.insert(fn->name);
+          _module.functions.push_back(std::move(fn));
+        }
+      } else if (match_keyword("declare")) declare();
+      else if (const auto keyword = match_keyword("target")) {
+        if (!first) throw ParserError(NullaryError::Target_Misplaced, keyword->location);
+        target();
       } else throw ParserError(UnaryError::Token_Invalid, token_repr(_cursor.peek()), _cursor.peek().location);
     } catch (const ParserError &e) {
       _diag.add_message(e.loc, e.what(), Severity::Fatal);
@@ -48,6 +55,35 @@ std::vector<std::unique_ptr<Function>> Parser::functions() {
     }
     _cursor.release();
   }
+}
+
+void Parser::target() {
+  const Token name = expect(TokenCategory::Ident, NullaryError::Name_Expected);
+  const auto layout = c::find_data_layout(name.text);
+  if (!layout) throw ParserError(UnaryError::Target_Unknown, name.text, name.location);
+  _module.layout = *layout;
+}
+
+void Parser::declare() {
+  const bts::StringID name = new_symbol();
+  std::vector<AbiParam> params;
+  const bool variadic = param_list([&] { params.push_back({data_type().first}); });
+  const AbiParam result = signature_result();
+  _module.declarations.push_back({name, {_module.arena.copy_array<AbiParam>(params), result, variadic}});
+  _symbols.insert(name);
+}
+
+bts::StringID Parser::new_symbol() {
+  const Token token = expect(Category::SymbolRefId, NullaryError::Symbol_Expected);
+  const std::string symbol = token.string_value();
+  const bts::StringID ret = _module.names.intern(symbol);
+  if (_symbols.contains(ret)) throw ParserError(UnaryError::Symbol_Redefined, symbol, token.location);
+  return ret;
+}
+
+AbiParam Parser::signature_result() {
+  AbiParam ret;
+  if (match_punct(Punct::Arrow)) ret = {data_type().first};
   return ret;
 }
 
@@ -94,15 +130,14 @@ Token Parser::expect(TokenCategory category, NullaryError error) {
 ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }
 
 void Parser::synchronize() {
-  while (!_cursor.peek().is_eof() && !starts_item(_cursor.peek())) _cursor.advance();
+  while (!_cursor.peek().is_eof() && !starts_function(_cursor.peek())) _cursor.advance();
 }
 
 } // namespace detail
 
-std::vector<std::unique_ptr<Function>> parse(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources,
-                                             const c::DataLayout &layout, std::string_view text,
-                                             support::SourceFileID file) {
-  return detail::Parser(diag, module, sources, layout, text, file).functions();
+void parse(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
+           support::SourceFileID file) {
+  detail::Parser(diag, module, sources, text, file).read_module();
 }
 
 } // namespace pepp::tc::ssa

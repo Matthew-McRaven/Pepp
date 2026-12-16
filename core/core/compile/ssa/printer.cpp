@@ -44,7 +44,6 @@ struct Printer {
   const Function &fn;
   const Module &module;
   const support::SourceFileTable &sources;
-  const c::DataLayout &layout;
   // Indexed by TmpID. Index 0 is unused.
   std::vector<std::string> tmp_names;
   // Indexed by Block::id.
@@ -180,8 +179,14 @@ std::string attributes(const Printer &printer, const Ins &ins) {
 std::string operand_type(const Printer &printer, const Ins &ins, Ref ref, OperandConstraint constraint) {
   const auto cls = ref.kind == RefKind::Tmp
                        ? std::optional{printer.fn.tmps[ref.index].cls}
-                       : operand_class(constraint, ins.cls, printer.layout, ins.op.unchecked_type());
+                       : operand_class(constraint, ins.cls, printer.module.layout, ins.op.unchecked_type());
   return cls ? to_string(*cls) : null_type;
+}
+
+std::vector<std::string> param_types(const Signature &signature) {
+  std::vector<std::string> ret;
+  for (const AbiParam &param : signature.params) ret.push_back(to_string(param.type));
+  return ret;
 }
 
 // Returns " : (operand types) -> result type". For a call, uses the callee's signature, which keeps the data types
@@ -191,7 +196,7 @@ std::string trailing_type(const Printer &printer, const Ins &ins) {
   std::string result = ins.to ? to_string(ins.cls) : "()";
   if (ins.op.op == Op::Call) {
     const Signature &signature = printer.fn.calls[ins.args[1].index].signature;
-    for (const AbiParam &param : signature.params) operands.push_back(to_string(param.type));
+    operands = param_types(signature);
     result = signature.result.type.bits ? to_string(signature.result.type) : "()";
   } else {
     const auto &info = op_info(ins.op.op);
@@ -257,6 +262,25 @@ std::string_view linkage_prefix(Linkage linkage) {
   return "";
 }
 
+// Returns the parameters in parentheses. Adds '...' last for a variadic signature.
+std::string param_list(std::vector<std::string> params, bool variadic) {
+  if (variadic) params.emplace_back("...");
+  return fmt::format("({})", fmt::join(params, ", "));
+}
+
+// Returns the arrow and the result type (e.g., " -> i32"). If there is no result, returns an empty string.
+std::string result_arrow(const AbiParam &result) {
+  return result.type.bits ? fmt::format(" -> {}", to_string(result.type)) : "";
+}
+
+std::string declare_line(const Declaration &declaration, const Module &module) {
+  const Signature &signature = declaration.signature;
+  auto params = param_types(signature);
+  const auto name = global_name(module.names.text(declaration.name));
+  return fmt::format("declare {}{}{}\n", name, param_list(std::move(params), signature.variadic),
+                     result_arrow(signature.result));
+}
+
 // Returns the line opening the function, with its linkage, signature and section.
 std::string define_line(const Printer &printer) {
   const Function &fn = printer.fn;
@@ -270,9 +294,6 @@ std::string define_line(const Printer &printer) {
     const std::string param_type = i < signature_param_count ? to_string(fn.signature.params[i].type) : null_type;
     params.push_back(typed_param(param_name, param_type));
   }
-  if (fn.signature.variadic) params.emplace_back("...");
-  const DataType type = fn.signature.result.type;
-  const auto result = type.bits ? fmt::format(" -> {}", to_string(type)) : "";
 
   std::vector<std::string> entries;
   if (const auto section = printer.module.names.text(fn.section.name); !section.empty())
@@ -282,17 +303,28 @@ std::string define_line(const Printer &printer) {
   const auto function_attributes = entries.empty() ? "" : " attributes " + dictionary(entries);
 
   const auto name = global_name(printer.module.names.text(fn.name));
-  return fmt::format("define {}{}({}){}{} {{\n", linkage_prefix(fn.linkage), name, fmt::join(params, ", "), result,
+  return fmt::format("define {}{}{}{}{} {{\n", linkage_prefix(fn.linkage), name,
+                     param_list(std::move(params), fn.signature.variadic), result_arrow(fn.signature.result),
                      function_attributes);
 }
 } // namespace
 
-std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources,
-                      const c::DataLayout &layout) {
-  const Printer printer{fn, module, sources, layout, tmp_names(fn, module), block_names(fn, module)};
+std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources) {
+  const Printer printer{fn, module, sources, tmp_names(fn, module), block_names(fn, module)};
   std::vector<std::string> blocks;
   for (const Block *block : fn.blocks) blocks.push_back(to_string(printer, *block));
   return fmt::format("{}{}}}\n", define_line(printer), fmt::join(blocks, "\n"));
+}
+
+std::string to_string(const Module &module, const support::SourceFileTable &sources) {
+  std::vector<std::string> items;
+  if (const auto target = c::data_layout_name(module.layout); !target.empty())
+    items.push_back(fmt::format("target {}\n", target));
+  std::string declarations;
+  for (const Declaration &declaration : module.declarations) declarations += declare_line(declaration, module);
+  if (!declarations.empty()) items.push_back(std::move(declarations));
+  for (const auto &fn : module.functions) items.push_back(to_string(*fn, module, sources));
+  return fmt::format("{}", fmt::join(items, "\n"));
 }
 
 } // namespace pepp::tc::ssa
