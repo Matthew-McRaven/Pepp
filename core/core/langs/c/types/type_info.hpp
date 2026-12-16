@@ -207,6 +207,10 @@ bool is_object_pointer(TypeRef type) noexcept;
 // enumeration.
 bool is_complete_object(TypeRef type) noexcept;
 
+// Returns the narrowest of int, long and long long wide enough for values of these bit counts, which complete_enum
+// describes. If no value is negative, the type is unsigned (GCC's rule). Returns nullopt if no type is wide enough.
+std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept;
+
 class TypeInfo {
 public:
   TypeInfo(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena);

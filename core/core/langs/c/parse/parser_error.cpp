@@ -159,6 +159,10 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("'enum {}' is referenced before its definition is complete", quoted_text);
   case ParseErrorCode::EnumValueNotInt:
     return fmt::format("value of enumerator '{}' is outside the range of 'int'", quoted_text);
+  case ParseErrorCode::EnumeratorIncrementTooLarge:
+    return fmt::format("incremented value of enumerator '{}' is not representable in the largest integer type",
+                       quoted_text);
+  case ParseErrorCode::EnumTooLarge: return "enumeration values exceed range of largest integer";
   }
   PEPP_UNREACHABLE();
 }

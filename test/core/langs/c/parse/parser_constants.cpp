@@ -271,20 +271,12 @@ TEST_CASE("C parser reads enumeration constants", "[scope:core][scope:core.langs
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    // E ends with a ',' and has an enumerator after a negative value. The last three lines test the range of int.
+    // E ends with a ',' and has an enumerator after a negative value.
     const auto unit =
         parse_source(ctx, "enum E { e0, e5 = 5, e6, en = -1, em, }; char ea[e6], ec[sizeof(enum { u0 })];\n"
                           "int ev = e6; enum E ex = e5; enum { u1 } ux; static_assert(em == 0);\n"
-                          "enum { lo = -(int)(~0u >> 1) - 1, hi = (int)(~0u >> 1) }; static_assert(lo < hi);\n"
-                          "enum { top = (int)(~0u >> 1), over }; enum { wide = ~0u };\n"
-                          "enum { under = -(long long)(int)(~0u >> 1) - 2 };\n");
-    using enum ParseErrorCode;
-    const std::array messages{
-        to_string(EnumValueNotInt, "over"),
-        to_string(EnumValueNotInt, "wide"),
-        to_string(EnumValueNotInt, "under"),
-    };
-    check_messages(ctx, messages);
+                          "enum { lo = -(int)(~0u >> 1) - 1, hi = (int)(~0u >> 1) }; static_assert(lo < hi);\n");
+    REQUIRE_FALSE(ctx.has_errors());
     const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type.type; };
     CHECK(std::get<const ArrayType *>(type_of("ea"))->count == u64{6});
     CHECK(std::get<const ArrayType *>(type_of("ec"))->count == u64{layout.int_t.size});
@@ -296,5 +288,50 @@ TEST_CASE("C parser reads enumeration constants", "[scope:core][scope:core.langs
     };
     CHECK(underlying_of("ex") == ctx.builtin_types().get(IntKind::Int));
     CHECK(underlying_of("ux") == ctx.builtin_types().get(IntKind::UInt));
+
+    // Before C23, every value must fit the target's int.
+    CompileOptions options;
+    options.std = CStd::C17;
+    CompileContext c17(layout, options);
+    parse_source(c17, "enum { top = (int)(~0u >> 1), over }; enum { wide = ~0u };\n"
+                      "enum { under = -(long long)(int)(~0u >> 1) - 2 };\n");
+    using enum ParseErrorCode;
+    const std::array messages{
+        to_string(EnumValueNotInt, "over"),
+        to_string(EnumValueNotInt, "wide"),
+        to_string(EnumValueNotInt, "under"),
+    };
+    check_messages(c17, messages);
+  }
+}
+
+TEST_CASE("C parser types enumeration constants outside int", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    // KIND maps the standard type of its operand to a number, and each *_inside constant records the number for a type
+    // inside the list. g keeps the type of f though its value fits int, while GCC types g as int.
+    parse_source(ctx, "#define KIND(x) _Generic((x), int: 1, unsigned: 2, long: 3, unsigned long: 4,"
+                      " long long: 5, unsigned long long: 6)\n"
+                      "enum { a = (int)(~0u >> 1), b, b_inside = KIND(b) };\n"
+                      "static_assert(b_inside == (sizeof(long) > sizeof(int) ? 3 : 5) && KIND(a) == 2);\n"
+                      "enum { c = -1, d = 0x80000000u }; static_assert(KIND(c) == 5 && KIND(d) == 5);\n"
+                      "enum { e = 0xffffffffffffffffull }; static_assert(KIND(e) == 6);\n"
+                      "enum { f = -(long long)(int)(~0u >> 1) - 2, g, g_inside = KIND(g) };\n"
+                      "static_assert(g_inside == 5);\n"
+                      "enum { h = 0x100000000wb, h_inside = _Generic(h, _BitInt(34): 1, default: 0) };\n"
+                      "static_assert(h_inside == 1 && KIND(h) == 6);\n"
+                      "enum { o = (unsigned short)0xffff, o_inside = _Generic(o, unsigned short: 1, int: 2) };\n"
+                      "static_assert(o_inside == (sizeof(short) < sizeof(int) ? 2 : 1));\n"
+                      "enum { i = -1, j = 0xffffffffffffffffull };\n"
+                      "enum { k = 0xffffffffffffffffull, l };\n"
+                      "enum { m = 0x7fffffffffffffffll, n };\n");
+    using enum ParseErrorCode;
+    const std::array messages{
+        to_string(EnumTooLarge),
+        to_string(EnumeratorIncrementTooLarge, "l"),
+        to_string(EnumeratorIncrementTooLarge, "n"),
+    };
+    check_messages(ctx, messages);
   }
 }

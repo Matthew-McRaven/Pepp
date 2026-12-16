@@ -16,15 +16,17 @@
  */
 #include "core/langs/c/parse/specifier_enum.hpp"
 #include <algorithm>
-#include <stdexcept>
+#include <optional>
+#include <utility>
+#include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/tag.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/math/bitmanip/log2.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 
@@ -32,77 +34,117 @@ namespace {
 
 // A partly read enumerator list.
 struct EnumeratorList {
-  // The value of the next enumerator if it has no '='.
-  i64 next_value = 0;
+  // The value of the last enumeration constant. Empty before the first enumerator.
+  std::optional<IntegerValue> previous = {};
   // The width in bits of the most negative value, sign bit included. 0 if no value is negative.
   u16 negative_bits = 0;
   // The width in bits of the largest nonnegative value. 0 if no value is above 0.
   u16 positive_bits = 0;
+  bool members_representable_by_int = true;
+  // The constants in declaration order, to declare again with the enumerated type if a value is outside int.
+  std::vector<std::pair<IdentID, EnumerationConstantName>> constants = {};
 };
 
+// Return the value plus one, in its type or else in a suitably sized non-bit-precise type of the same signedness (C23
+// 6.7.2.2p11). Return nullopt if no integer type holds the sum.
+std::optional<IntegerValue> increment(IntegerValue value, CompileContext &ctx) {
+  const BuiltinTypes &builtins = ctx.builtin_types();
+  const bool is_signed = integer_traits(value.type)->is_signed;
+  const TypeRef widest = builtins.get(is_signed ? IntKind::LLong : IntKind::ULLong);
+  const auto sum = apply_binary(expr::BinaryOp::Add, convert_integer(value, widest), {1, widest}, widest);
+  // apply_binary rejects a signed sum past long long, and wraps an unsigned sum past unsigned long long to 0.
+  if (!sum || (!is_signed && sum->bits == 0)) return std::nullopt;
+  else if (fits(*sum, value.type)) return convert_integer(*sum, value.type);
+  // The sum exceeds the maximum of the value's type, so it is positive. A negative width of 1 selects a signed type.
+  const auto kind = best_enum_type(is_signed ? 1 : 0, bits::unsigned_bitcount(sum->bits), ctx.layout());
+  return convert_integer(*sum, builtins.get(*kind));
+}
+
 // ['=' <constant-expression>] (C23 6.7.2.2)
-// Return the value after a '=', or else the next value. Reject a value outside int, though C23 allows one.
-std::expected<i64, ParseError> read_enumerator_value(ParserTokens &tokens, CompileContext &ctx,
-                                                     ScopedSymbolTable &symbols, const Token &name, i64 next_value) {
+// Return the enumeration constant's value, typed as C23 6.7.2.2p11 requires inside the list.
+std::expected<IntegerValue, ParseError> read_enumerator_value(ParserTokens &tokens, CompileContext &ctx,
+                                                              ScopedSymbolTable &symbols, const Token &name,
+                                                              const std::optional<IntegerValue> &previous) {
+  const TypeRef int_type = ctx.builtin_types().get(IntKind::Int);
+  // Before C23, every value must fit int.
+  const bool before_c23 = ctx.options().std < CStd::C23;
   if (!match(tokens, Punct::Eq)) {
-    // The previous value fit int, so only the upper bound needs a test.
-    if (next_value > static_cast<i64>(bits::max_signed(ctx.layout().int_t.size)))
+    if (!previous) return IntegerValue{0, int_type};
+    const auto next = increment(*previous, ctx);
+    if (!next) return std::unexpected(error_at(ParseErrorCode::EnumeratorIncrementTooLarge, name));
+    else if (before_c23 && !fits(*next, int_type))
       return std::unexpected(error_at(ParseErrorCode::EnumValueNotInt, name));
-    else return next_value;
+    else return *next;
   }
   const auto expression = read_conditional_expression(tokens, ctx, symbols);
   if (!expression) return std::unexpected(expression.error());
   // The expression must be an integer constant expression (C23 6.7.2.2p4).
   const auto value = evaluate_integer_constant(*expression);
   if (!value) return std::unexpected(to_parse_error(value.error()));
-  else if (!fits(*value, ctx.builtin_types().get(IntKind::Int)))
+  else if (fits(*value, int_type)) return convert_integer(*value, int_type);
+  else if (before_c23)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::EnumValueNotInt, .site = expression->site, .quoted_text = name.text});
-  else return as_signed(*value);
+  else return *value;
 }
 
 // <enumerator> ::= <enumeration-constant> ['=' <constant-expression>] (C23 6.7.2.2)
-// Declare the enumeration constant, and update the list's next value and bit widths.
+// Declare the enumeration constant, and add it to the list.
 std::expected<void, ParseError> read_enumerator(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                 EnumeratorList &list) {
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
-  const auto value = read_enumerator_value(tokens, ctx, symbols, *name, list.next_value);
+  const auto value = read_enumerator_value(tokens, ctx, symbols, *name, list.previous);
   if (!value) return std::unexpected(value.error());
 
-  // The constant has type int, since its value fits int (C23 6.7.2.2p11).
-  // Its scope begins after its enumerator (C23 6.2.1p7).
-  const u64 pattern = static_cast<u64>(*value) & bits::mask(ctx.layout().int_t.size);
-  const EnumerationConstantName constant{{ctx.builtin_types().get(IntKind::Int), {}}, *name, pattern};
+  // The constant's scope begins after its enumerator (C23 6.2.1p7).
+  const EnumerationConstantName constant{{value->type, {}}, *name, value->bits};
   if (const auto declared = declare_identifier(symbols, *name, constant, ctx); !declared) return declared;
 
-  if (*value < 0) list.negative_bits = std::max<u16>(list.negative_bits, bits::signed_bitcount(*value));
-  else list.positive_bits = std::max<u16>(list.positive_bits, bits::unsigned_bitcount(*value));
-  list.next_value = *value + 1;
+  if (is_negative(*value))
+    list.negative_bits = std::max<u16>(list.negative_bits, bits::signed_bitcount(as_signed(*value)));
+  else list.positive_bits = std::max<u16>(list.positive_bits, bits::unsigned_bitcount(value->bits));
+  list.members_representable_by_int &= fits(*value, ctx.builtin_types().get(IntKind::Int));
+  list.previous = *value;
+  list.constants.emplace_back(name->ident_id(), constant);
+  return {};
+}
+
+// If a value is outside int, give every constant the enumerated type (C23 6.7.2.2p14).
+std::expected<void, ParseError> complete_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols,
+                                                     EnumType &enumeration, const EnumeratorList &list,
+                                                     SourceSite keyword_site) {
+  // Some integer type must represent all the values (C23 6.7.2.2p4).
+  if (!ctx.types().complete_enum(enumeration, list.negative_bits, list.positive_bits, ctx.builtin_types()))
+    return std::unexpected(ParseError{ParseErrorCode::EnumTooLarge, keyword_site});
+  else if (list.members_representable_by_int) return {};
+  for (auto [name, constant] : list.constants) {
+    constant.value = convert_integer({constant.value, constant.type.type}, &enumeration).bits;
+    constant.type = {&enumeration, {}};
+    symbols.define(name, constant);
+  }
   return {};
 }
 
 // '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
 // Read the enumerators and complete the enumeration, consuming through the '}'. Callers must consume the '{' first.
 std::expected<void, ParseError> read_enumerators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 EnumType &enumeration) {
+                                                 EnumType &enumeration, SourceSite keyword_site) {
   EnumeratorList list;
   do {
     if (const auto enumerator = read_enumerator(tokens, ctx, symbols, list); !enumerator) return enumerator;
   } while (match(tokens, Punct::Comma) && !next_is(tokens, Punct::RCurly));
   if (const auto closed = read_punct(tokens, Punct::RCurly, ParseErrorCode::ExpectedRightBrace); !closed) return closed;
-  // Completion cannot fail, since every value fits int.
-  else if (!ctx.types().complete_enum(enumeration, list.negative_bits, list.positive_bits, ctx.builtin_types()))
-    throw std::logic_error("enum: no integer type holds values that fit int");
-  else return {};
+  else return complete_enumeration(ctx, symbols, enumeration, list, keyword_site);
 }
 
 // 'enum' '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
 // Return a new, distinct enumerated type (C23 6.7.2.3p9). Callers must consume the '{' first.
 std::expected<EnumSpecifier, ParseError> read_untagged_definition(ParserTokens &tokens, CompileContext &ctx,
-                                                                  ScopedSymbolTable &symbols) {
+                                                                  ScopedSymbolTable &symbols, SourceSite keyword_site) {
   EnumType *type = ctx.types().make_enum({}, nullptr);
-  if (const auto read = read_enumerators(tokens, ctx, symbols, *type); !read) return std::unexpected(read.error());
+  if (const auto read = read_enumerators(tokens, ctx, symbols, *type, keyword_site); !read)
+    return std::unexpected(read.error());
   else return EnumSpecifier{.type = type, .has_enumerator_list = true};
 }
 
@@ -120,7 +162,7 @@ std::expected<EnumSpecifier, ParseError> read_tag_definition(ParserTokens &token
   if (declared->being_defined || type->is_complete())
     return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared->site));
   symbols.define_tag(tag, {.type = type, .site = declared->site, .being_defined = true});
-  const auto read = read_enumerators(tokens, ctx, symbols, *type);
+  const auto read = read_enumerators(tokens, ctx, symbols, *type, keyword_site);
   symbols.define_tag(tag, *declared);
   if (!read) return std::unexpected(read.error());
   else return EnumSpecifier{.type = type, .declared_tag = tag, .has_enumerator_list = true};
@@ -143,7 +185,7 @@ std::expected<EnumSpecifier, ParseError> read_tag_reference(CompileContext &ctx,
 
 std::expected<EnumSpecifier, ParseError> read_enum_specifier(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols, SourceSite keyword_site) {
-  if (match(tokens, Punct::LCurly)) return read_untagged_definition(tokens, ctx, symbols);
+  if (match(tokens, Punct::LCurly)) return read_untagged_definition(tokens, ctx, symbols, keyword_site);
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
   else if (match(tokens, Punct::LCurly)) return read_tag_definition(tokens, ctx, symbols, keyword_site, *name);

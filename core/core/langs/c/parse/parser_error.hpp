@@ -123,6 +123,8 @@ enum class ParseErrorCode {
   ExpectedRightBrace,
   ForwardReferenceToEnum,
   EnumValueNotInt,
+  EnumeratorIncrementTooLarge,
+  EnumTooLarge,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

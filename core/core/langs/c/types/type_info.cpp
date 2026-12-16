@@ -39,7 +39,8 @@ const T *intern(Map &table, const typename Map::key_type &key, const T &value, b
   return table.emplace(key, descriptor).first->second;
 }
 
-// Returns the narrowest of int, long and long long holding the values, unsigned if none is negative (GCC's rule).
+} // namespace
+
 std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept {
   constexpr std::array signed_kinds{IntKind::Int, IntKind::Long, IntKind::LLong};
   constexpr std::array unsigned_kinds{IntKind::UInt, IntKind::ULong, IntKind::ULLong};
@@ -53,8 +54,6 @@ std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, cons
   if (kind == kinds.end()) return std::nullopt;
   else return *kind;
 }
-
-} // namespace
 
 bool FunctionType::operator==(const FunctionType &other) const noexcept {
   return result == other.result && prototype == other.prototype && std::ranges::equal(parameters, other.parameters);
