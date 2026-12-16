@@ -38,6 +38,7 @@
  */
 
 #include "core/compile/ssa/op.hpp"
+#include <algorithm>
 #include <array>
 #include <utility>
 #include "core/math/bitmanip/enums.hpp"
@@ -111,23 +112,32 @@ constexpr std::array table{
            pointer_operand,
            no_operand,
            {.pinned = true},
+           OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned,
            ResultConstraint::WiderOrEqual,
            true},
     OpInfo{Op::Copy, "copy", same_class, no_operand, {}},
-    // The text form appends a predicate and data type to the name. Flags come from flags(Operation).
-    OpInfo{Op::Cmp, "c", typed_operand, typed_operand, {}, Encoding::Bits | Encoding::Float},
+    // The text form appends a predicate and data type to the name. Call flags(Operation), since both select the flags.
+    OpInfo{Op::Cmp,
+           "c",
+           typed_operand,
+           typed_operand,
+           {},
+           OperationFormat::Compare,
+           Encoding::Bits | Encoding::Float},
     OpInfo{Op::Store,
            "store",
            promoted_operand_i16,
            pointer_operand_i16,
            {.pinned = true},
+           OperationFormat::Type,
            Encoding::Bits | Encoding::Float},
     OpInfo{Op::Ext,
            "ext",
            promoted_operand,
            no_operand,
            {.can_fold = true},
+           OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned | Encoding::Float,
            ResultConstraint::Wider},
     OpInfo{Op::Trunc,
@@ -135,6 +145,7 @@ constexpr std::array table{
            typed_operand_f32,
            no_operand,
            {.can_fold = true},
+           OperationFormat::Type,
            Encoding::Float,
            ResultConstraint::Narrower},
     OpInfo{Op::Itof,
@@ -142,15 +153,29 @@ constexpr std::array table{
            typed_operand_float,
            no_operand,
            {.can_fold = true},
+           OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned},
-    OpInfo{Op::Ftosi, "ftosi", typed_operand, no_operand, {.can_fold = true}, Encoding::Float},
-    OpInfo{Op::Ftoui, "ftoui", typed_operand, no_operand, {.can_fold = true}, Encoding::Float},
+    OpInfo{Op::Ftosi,
+           "ftosi",
+           typed_operand,
+           no_operand,
+           {.can_fold = true},
+           OperationFormat::Type,
+           Encoding::Float},
+    OpInfo{Op::Ftoui,
+           "ftoui",
+           typed_operand,
+           no_operand,
+           {.can_fold = true},
+           OperationFormat::Type,
+           Encoding::Float},
     OpInfo{Op::Bitcast, "bitcast", other_domain_operand, no_operand, {.can_fold = true}},
     OpInfo{Op::Alloc,
            "alloc",
            pointer_operand,
            no_operand,
            {.pinned = true},
+           OperationFormat::Alignment,
            Encoding{},
            ResultConstraint::Pointer},
     OpInfo{Op::Vaarg, "vaarg", pointer_operand, no_operand, {.pinned = true}},
@@ -160,6 +185,9 @@ constexpr std::array table{
 
 static_assert(bits::in_enum_order(table, &OpInfo::op));
 static_assert(table.size() == std::to_underlying(Op::Dbgloc) + 1u);
+static_assert(std::ranges::all_of(table, [](const OpInfo &row) {
+  return none(row.encodings) || has_type(row.format);
+}));
 } // namespace
 
 const OpInfo &op_info(Op op) noexcept { return table[std::to_underlying(op)]; }

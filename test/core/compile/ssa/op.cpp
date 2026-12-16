@@ -58,6 +58,9 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(!cmp(Predicate::Slt, {Encoding::Bits, 16}).commutative);
   CHECK(!compare_flags(Predicate::Slt, {Encoding::Float, 64}));
   CHECK(!compare_flags(Predicate::Eq, {Encoding::Bits, 8}));
+  const auto slt = Operation{Op::Cmp, Predicate::Slt, i32};
+  CHECK(slt.predicate() == Predicate::Slt);
+  CHECK(slt.type() == i32);
   CHECK(flags(Operation{Op::Add}).commutative);
 
   const auto &store = op_info(Op::Store);
@@ -101,12 +104,13 @@ TEST_CASE("IL conversion operations", "[scope:core][scope:core.compile][kind:uni
   const auto itof = Operation{Op::Itof, {Encoding::Unsigned, 16}};
   CHECK(accepts_class(itof, ValueClass::F32, pep));
   CHECK(!accepts_class(itof, ValueClass::I32, pep));
-  CHECK(operand_class(op_info(Op::Itof).first_operand[ValueClass::F64], pep, itof.type) == ValueClass::I16);
+  CHECK(operand_class(op_info(Op::Itof).first_operand[ValueClass::F64], pep, itof.type()) == ValueClass::I16);
+  CHECK(itof.type() == DataType{Encoding::Unsigned, 16});
   CHECK(!accepts_type(Operation{Op::Itof, {Encoding::Float, 32}}));
   const auto ftosi = Operation{Op::Ftosi, {Encoding::Float, 64}};
   CHECK(accepts_class(ftosi, ValueClass::I16, pep));
   CHECK(!accepts_class(ftosi, ValueClass::F64, pep));
-  CHECK(operand_class(op_info(Op::Ftosi).first_operand[ValueClass::I64], pep, ftosi.type) == ValueClass::F64);
+  CHECK(operand_class(op_info(Op::Ftosi).first_operand[ValueClass::I64], pep, ftosi.type()) == ValueClass::F64);
 
   const auto &bitcast = op_info(Op::Bitcast);
   CHECK(accepts_type(Operation{Op::Bitcast}));
@@ -127,8 +131,8 @@ TEST_CASE("IL allocation and variadic operations", "[scope:core][scope:core.comp
   CHECK(!accepts_class(Operation{Op::Alloc}, ValueClass::I32, pep));
   CHECK(accepts_class(Operation{Op::Alloc}, ValueClass::I32, rv));
   CHECK(!accepts_class(Operation{Op::Alloc}, ValueClass::F32, rv));
-  CHECK(Operation{Op::Alloc, DataType{}, 16}.alignment == 16);
-  CHECK(Operation{Op::Alloc, DataType{}, 4} != Operation{Op::Alloc, DataType{}, 16});
+  CHECK(Operation::alloc(16).alignment() == 16);
+  CHECK(Operation::alloc(4) != Operation::alloc(16));
 
   CHECK(accepts_class(Operation{Op::Vaarg}, ValueClass::F64, pep));
   CHECK(accepts_class(Operation{Op::Vastart}, ValueClass::I16, pep));

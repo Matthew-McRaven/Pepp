@@ -30,8 +30,9 @@ consteval void is_bitflags(Encoding);
 
 // The operand type written as a suffix of an operation's text form (e.g., i32, s16, f64).
 struct DataType {
-  Encoding encoding = Encoding::Bits;
-  // 0 if the operation takes no data type.
+  // Keep every default zero, since Operation copies a default DataType into its unused bytes.
+  Encoding encoding{};
+  // 0 if there is no data type.
   u8 bits = 0;
   bool operator==(const DataType &) const = default;
 };

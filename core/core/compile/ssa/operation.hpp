@@ -16,23 +16,63 @@
  */
 #pragma once
 
+#include <array>
+#include <bit>
+#include <cassert>
+#include <utility>
 #include "core/compile/ssa/data_type.hpp"
 #include "core/compile/ssa/op.hpp"
 #include "core/compile/ssa/predicate.hpp"
 
 namespace pepp::tc::ssa {
 
-// An Op specialized by a predicate, data type and alignment. Fields the Op does not use keep their defaults.
+// An Op with the data required by its OperationFormat.
 struct Operation {
   Op op;
-  Predicate predicate = Predicate::None;
-  DataType type;
-  // In bytes. 0 if the Op does not use an alignment.
-  u8 alignment = 0;
+  // Use type accessors to thead these bytes. Interpretation depends on op.
+  std::array<u8, 3> properties{};
 
-  constexpr Operation(Op op, Predicate predicate = Predicate::None, DataType type = {}) noexcept
-      : op(op), predicate(predicate), type(type) {}
-  constexpr Operation(Op op, DataType type, u8 alignment = 0) noexcept : op(op), type(type), alignment(alignment) {}
+  // The constructors store any predicate and data type, whatever the OperationFormat of the Op.
+  constexpr Operation(Op op, Predicate predicate = Predicate::None, DataType type = {}) noexcept : op(op) {
+    const auto bytes = std::bit_cast<std::array<u8, 2>>(type);
+    properties = {bytes[0], bytes[1], std::to_underlying(predicate)};
+  }
+  constexpr Operation(Op op, DataType type) noexcept : Operation(op, Predicate::None, type) {}
+  // The alignment is in bytes and must be a power of two.
+  static constexpr Operation alloc(u32 alignment) noexcept {
+    assert(std::has_single_bit(alignment));
+    Operation ret{Op::Alloc};
+    ret.properties[0] = static_cast<u8>(std::countr_zero(alignment));
+    return ret;
+  }
+
+  // Call predicate(), type() or alignment() only if the OperationFormat of the Op includes that value. The assertions
+  // run only outside constant evaluation, since op_info() is not constexpr.
+  constexpr Predicate predicate() const noexcept {
+    if !consteval {
+      assert(op_info(op).format == OperationFormat::Compare);
+    }
+    return static_cast<Predicate>(properties[2]);
+  }
+  constexpr DataType type() const noexcept {
+    if !consteval {
+      assert(has_type(op_info(op).format));
+    }
+    return unchecked_type();
+  }
+  // Returns the alignment in bytes.
+  constexpr u32 alignment() const noexcept {
+    if !consteval {
+      assert(op_info(op).format == OperationFormat::Alignment);
+    }
+    return u32{1} << properties[0];
+  }
+  // Returns the data type without checking the OperationFormat. accepts_type() uses it to reject a data type on an
+  // operation such as Add.
+  constexpr DataType unchecked_type() const noexcept {
+    return std::bit_cast<DataType>(std::array{properties[0], properties[1]});
+  }
+
   bool operator==(const Operation &) const = default;
 };
 

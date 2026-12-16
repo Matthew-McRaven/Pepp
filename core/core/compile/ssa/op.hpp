@@ -144,6 +144,19 @@ enum class ResultConstraint : u8 {
   Pointer,
 };
 
+// The values held in Operation::properties.
+enum class OperationFormat : u8 {
+  None,
+  Type,
+  // A predicate and a data type.
+  Compare,
+  Alignment,
+};
+
+constexpr bool has_type(OperationFormat format) noexcept {
+  return format == OperationFormat::Type || format == OperationFormat::Compare;
+}
+
 struct OpInfo {
   Op op;
   std::string_view name;
@@ -151,6 +164,7 @@ struct OpInfo {
   ClassTable<OperandKind> first_operand;
   ClassTable<OperandKind> second_operand;
   OpFlags flags;
+  OperationFormat format = OperationFormat::None;
   // The encodings the operation accepts. Empty if it takes no data type.
   Encoding encodings = Encoding{};
   ResultConstraint result_constraint = ResultConstraint::Any;

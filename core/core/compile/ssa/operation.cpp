@@ -20,13 +20,15 @@
 namespace pepp::tc::ssa {
 
 OpFlags flags(const Operation &operation) noexcept {
-  if (operation.op == Op::Cmp) return compare_flags(operation.predicate, operation.type).value_or(OpFlags{});
-  return op_info(operation.op).flags;
+  const auto &info = op_info(operation.op);
+  if (info.format == OperationFormat::Compare)
+    return compare_flags(operation.predicate(), operation.type()).value_or(OpFlags{});
+  return info.flags;
 }
 
 bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept {
   const auto &info = op_info(operation.op);
-  const auto &type = operation.type;
+  const auto type = has_type(info.format) ? operation.type() : DataType{};
   const auto class_bits = 8 * size_of(cls);
   if (info.first_operand[cls] == OperandKind::Invalid) return false;
   else if (info.result_constraint == ResultConstraint::Pointer) return cls == pointer_class(layout);
@@ -45,8 +47,9 @@ bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayo
 bool accepts_type(const Operation &operation) noexcept {
   using namespace bits;
   const auto &info = op_info(operation.op);
-  if (operation.type.bits == 0) return none(info.encodings) || info.type_optional;
-  return any(info.encodings & operation.type.encoding);
+  const auto type = operation.unchecked_type();
+  if (type.bits == 0) return none(info.encodings) || info.type_optional;
+  return any(info.encodings & type.encoding);
 }
 
 } // namespace pepp::tc::ssa
