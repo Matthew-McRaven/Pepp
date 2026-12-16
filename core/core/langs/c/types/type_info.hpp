@@ -33,6 +33,7 @@ namespace pepp::tc::c {
 struct ArrayType;
 struct BitIntType;
 struct BuiltinType;
+enum class BuiltinKind : u8;
 struct FunctionType;
 struct PointerType;
 
@@ -80,7 +81,8 @@ enum class Prototype : u8 { None, Fixed, Variadic };
 struct FunctionType {
   // Unqualified (C23 6.7.6.3p4).
   TypeRef result;
-  // Parameter types after adjustment and without qualifiers, as comapred by C23 6.7.6.3p14. Owned by long arena..
+  // Parameter types after adjustment and without qualifiers, as compared by C23 6.7.6.3p14. The long arena owns the
+  // array.
   std::span<const TypeRef> parameters;
   Prototype prototype;
 
@@ -91,6 +93,8 @@ enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction 
 enum class ArrayTypeError : u8 { IncompleteElement, FunctionElement };
 enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
 
+// Returns false for TypeRef{}, the absent type.
+bool is_builtin(TypeRef type, BuiltinKind kind) noexcept;
 bool is_void(TypeRef type) noexcept;
 bool is_bool(TypeRef type) noexcept;
 bool is_nullptr_t(TypeRef type) noexcept;

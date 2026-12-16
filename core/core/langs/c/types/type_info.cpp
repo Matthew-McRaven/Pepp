@@ -60,20 +60,16 @@ bool is_object_pointer(TypeRef type) noexcept {
   return pointee && !is_function(pointee->type);
 }
 
-bool is_bool(TypeRef type) noexcept {
+bool is_builtin(TypeRef type, BuiltinKind kind) noexcept {
   const auto *builtin = std::get_if<const BuiltinType *>(&type);
-  return builtin && *builtin && (*builtin)->kind == BuiltinKind::Bool;
+  return builtin && *builtin && (*builtin)->kind == kind;
 }
 
-bool is_nullptr_t(TypeRef type) noexcept {
-  const auto *builtin = std::get_if<const BuiltinType *>(&type);
-  return builtin && *builtin && (*builtin)->kind == BuiltinKind::NullPtr;
-}
+bool is_bool(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::Bool); }
 
-bool is_void(TypeRef type) noexcept {
-  const auto *builtin = std::get_if<const BuiltinType *>(&type);
-  return builtin && (*builtin)->kind == BuiltinKind::Void;
-}
+bool is_nullptr_t(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::NullPtr); }
+
+bool is_void(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::Void); }
 
 bool is_complete_object(TypeRef type) noexcept {
   if (const auto *array = std::get_if<const ArrayType *>(&type)) return (*array)->count.has_value();

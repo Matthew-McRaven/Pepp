@@ -235,8 +235,7 @@ std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &built
 
 TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {
   if (const auto promoted = integer_promotion(type, builtins)) return *promoted;
-  else if (const auto *floating = floating_type(type); floating && floating->kind == BuiltinKind::Float)
-    return TypeRef{builtins.get(BuiltinKind::Double)};
+  else if (is_builtin(type, BuiltinKind::Float)) return TypeRef{builtins.get(BuiltinKind::Double)};
   else return type;
 }
 

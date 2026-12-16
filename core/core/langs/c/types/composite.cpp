@@ -25,13 +25,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns true if the default argument promotions leave the type unchanged.
-bool survives_default_promotion(TypeRef type, const BuiltinTypes &builtins) {
-  if (const auto promoted = integer_promotion(type, builtins); promoted) return *promoted == type;
-  else if (const auto *builtin = std::get_if<const BuiltinType *>(&type)) return (*builtin)->kind != BuiltinKind::Float;
-  else return true;
-}
-
 // Composes types with the interner, which owns the results.
 class Composer {
 public:
@@ -95,7 +88,7 @@ private:
   // Returns the parameters of a prototype that agrees with an empty identifier list, or nullopt if it has an ellipsis
   // or a parameter changed by the default argument promotions.
   std::optional<std::vector<TypeRef>> adopt_prototype(const FunctionType &prototype) {
-    const auto survives = [&](TypeRef type) { return survives_default_promotion(type, _builtins); };
+    const auto survives = [&](TypeRef type) { return default_argument_promotion(type, _builtins) == type; };
     if (prototype.prototype == Prototype::Variadic || !std::ranges::all_of(prototype.parameters, survives))
       return std::nullopt;
     else return std::vector<TypeRef>(prototype.parameters.begin(), prototype.parameters.end());

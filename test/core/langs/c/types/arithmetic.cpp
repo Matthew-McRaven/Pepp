@@ -119,6 +119,7 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(binary_operand_types(Modulo, int_type, float_type, ctx.types(), builtins));
     CHECK_FALSE(binary_operand_types(ShiftLeft, float_type, int_type, ctx.types(), builtins));
     CHECK_FALSE(binary_operand_types(Add, TypeRef{}, int_type, ctx.types(), builtins));
+    CHECK_FALSE(is_void(TypeRef{}));
     // '+' and '-' take a pointer to a complete object type and an integer. The integer promotes, the result is the
     // pointer, and only '+' accepts the integer on the left.
     check_operands(Add, pointer, builtins.get(IntKind::Short), pointer, int_type, pointer);
