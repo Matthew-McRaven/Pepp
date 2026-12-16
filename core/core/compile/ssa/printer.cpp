@@ -28,7 +28,7 @@
 #include <type_traits>
 #include <unordered_set>
 #include <vector>
-#include "core/langs/expr/lexer.hpp"
+#include "core/compile/ssa/lexer.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -95,8 +95,7 @@ std::vector<std::string> block_names(const Function &fn, const Module &module) {
 // Returns the symbol after an '@'. Quotes and escapes a symbol holding any character other than an ASCII letter,
 // digit, '_', '.' or '$'.
 std::string global_name(std::string_view name) {
-  const auto plain = [](char c) { return expr::is_name_part(c, expr::Options::Identifiers::Dotted); };
-  return std::ranges::all_of(name, plain) ? fmt::format("@{}", name) : fmt::format("@{:?}", name);
+  return std::ranges::all_of(name, is_ident_char) ? fmt::format("@{}", name) : fmt::format("@{:?}", name);
 }
 
 // Returns the shortest decimal that reads back as the value. For infinities and NaNs, returns Cranelift's form without

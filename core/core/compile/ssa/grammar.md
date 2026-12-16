@@ -1,0 +1,102 @@
+# SSA IL text form
+
+## Example
+
+```
+define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
+^start:
+  %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
+  %x.1 = load.s8 %x : (i16) -> i16
+  %less = cmp.slt %x.1, undef : (i16, i16) -> i16
+  %0 = copy 0.1 : (f64) -> f64
+  store -3, @a+2 : (i16, i16) -> ()
+  %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
+  jump ^loop(%r)
+
+^loop(%i: i16):
+  brif %less, ^loop(%i), ^done
+
+^done:
+  ret %r
+}
+```
+
+## Tokens
+
+Whitespace, newlines included, only separates tokens. A comment runs from `;` to the end of its line.
+
+| Token | Form | Examples |
+|---|---|---|
+| Value | `%` and name characters | `%x`, `%x.1`, `%0` |
+| Block | `^` and name characters | `^loop`, `^bb0` |
+| Symbol | `@` and a name, or `@` and a string | `@main`, `@"g-1"` |
+| Integer | optional `-`, decimal digits | `2`, `-3` |
+| Float | a fraction or exponent, `Inf`, or a NaN | `0.1`, `1e+16`, `-Inf`, `NaN:0x1` |
+| String | double quotes with escapes | `"f.c"` |
+| Word | a letter or `_`, then name characters | `define`, `i16`, `cmp.slt` |
+
+Name characters are ASCII letters, digits, `$`, `.` and `_`. A value or block name may also hold non-ASCII UTF-8.
+
+## Grammar
+
+```
+// Tokens
+digit           ::= [0-9]
+hex_digit       ::= [0-9a-f]
+letter          ::= [a-zA-Z]
+id-punct        ::= [$._]
+non-ascii       ::= [\x80-\xff]                        // a byte of a UTF-8 sequence
+bare-id         ::= (letter | `_`) (letter | digit | id-punct)*
+suffix-id       ::= (letter | digit | id-punct | non-ascii)+
+value-id        ::= `%` suffix-id
+caret-id        ::= `^` suffix-id
+symbol-ref-id   ::= `@` ((letter | digit | id-punct)+ | string-literal)
+decimal-literal ::= digit+
+integer-literal ::= `-`? decimal-literal
+exponent        ::= `e` (`+` | `-`) decimal-literal
+float-literal   ::= `-`? ( decimal-literal (`.` decimal-literal exponent? | exponent)
+                         | `Inf` | `NaN` (`:0x` payload)? | `sNaN:0x` payload )
+payload         ::= [1-9a-f] hex_digit*
+string-literal  ::= `"` ([^"\\\x00-\x1f\x7f] | escape)* `"`
+hex-byte        ::= hex_digit hex_digit
+escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` hex-byte hex-byte hex-byte hex-byte)
+
+// Module and function
+module          ::= (target | function)*
+target          ::= `target` bare-id
+function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` data-type)?
+                    (`attributes` dictionary-attribute)? `{` entry-block block* `}`
+linkage         ::= `internal` | `common`
+param-list      ::= param (`,` param)* (`,` `...`)? | `...`
+param           ::= value-id `:` data-type
+value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
+data-type       ::= [isuf] decimal-literal
+
+// Attributes
+dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
+attribute-entry ::= bare-id `=` attribute-value
+attribute-value ::= integer-literal | string-literal | bare-id | `[` attribute-value (`,` attribute-value)* `]`
+
+// Blocks
+entry-block     ::= caret-id `:` instruction* terminator
+block           ::= block-label instruction* terminator
+block-label     ::= caret-id block-arg-list? `:`
+block-arg-list  ::= `(` value-id `:` value-class (`,` value-id `:` value-class)* `)`
+
+// Instructions
+instruction     ::= (value-id `=`)? operation operand-list dictionary-attribute? `:` trailing-type
+                  | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
+// An operation lexes as one bare-id. An op-name is any OpInfo::name except `call`, and a predicate is any result of
+// predicate_name().
+operation       ::= op-name (`.` (predicate | data-type))?
+operand-list    ::= operand (`,` operand)*
+// A `+` or `-` directly after a symbol starts its offset.
+operand         ::= value-id | symbol-ref-id ((`+` | `-`) decimal-literal)?
+                  | integer-literal | float-literal | `undef`
+trailing-type   ::= `(` value-class (`,` value-class)* `)` `->` (value-class | `(` `)`)
+function-type   ::= `(` (data-type (`,` data-type)*)? `)` `->` (data-type | `(` `)`)
+
+// Terminators
+terminator      ::= `jump` successor | `brif` operand `,` successor `,` successor | `ret` operand? | `trap`
+successor       ::= caret-id (`(` operand-list `)`)?
+```
