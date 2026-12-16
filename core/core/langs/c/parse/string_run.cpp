@@ -18,7 +18,6 @@
 #include <string>
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/pp/token_util.hpp"
-#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -69,17 +68,6 @@ std::expected<Joined, ParseError> concatenate(std::span<Token *const> literals, 
 }
 
 } // namespace
-
-const BuiltinType *code_unit_type(LiteralEncoding encoding, const BuiltinTypes &types) {
-  switch (encoding) {
-  case LiteralEncoding::None: return types.get(BuiltinKind::Char);
-  case LiteralEncoding::Utf8: return types.char8_type();
-  case LiteralEncoding::Utf16: return types.char16_type();
-  case LiteralEncoding::Utf32: return types.char32_type();
-  case LiteralEncoding::Wide: return types.wchar_type();
-  }
-  PEPP_UNREACHABLE();
-}
 
 bool next_is_string(ParserTokens &tokens) {
   const auto &token = tokens.peek();

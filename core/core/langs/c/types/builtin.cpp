@@ -17,7 +17,9 @@
 
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -84,5 +86,16 @@ const BuiltinType *BuiltinTypes::wchar_type() const noexcept { return get(_wchar
 const BuiltinType *BuiltinTypes::char8_type() const noexcept { return get(IntKind::UChar); }
 const BuiltinType *BuiltinTypes::char16_type() const noexcept { return get(_char16_type); }
 const BuiltinType *BuiltinTypes::char32_type() const noexcept { return get(_char32_type); }
+
+const BuiltinType *BuiltinTypes::code_unit_type(LiteralEncoding encoding) const noexcept {
+  switch (encoding) {
+  case LiteralEncoding::None: return get(BuiltinKind::Char);
+  case LiteralEncoding::Utf8: return char8_type();
+  case LiteralEncoding::Utf16: return char16_type();
+  case LiteralEncoding::Utf32: return char32_type();
+  case LiteralEncoding::Wide: return wchar_type();
+  }
+  PEPP_UNREACHABLE();
+}
 
 } // namespace pepp::tc::c

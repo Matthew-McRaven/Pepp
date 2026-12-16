@@ -30,6 +30,7 @@ class ObjectArena;
 namespace pepp::tc::c {
 
 struct IntLiteral;
+enum class LiteralEncoding : u8;
 
 enum class BuiltinKind : u8 {
   SChar = std::to_underlying(IntKind::SChar),
@@ -84,6 +85,8 @@ public:
   const BuiltinType *char8_type() const noexcept;
   const BuiltinType *char16_type() const noexcept;
   const BuiltinType *char32_type() const noexcept;
+  // Returns the type of a code unit of a string literal (C23 6.4.5p6) or of a prefixed character constant.
+  const BuiltinType *code_unit_type(LiteralEncoding encoding) const noexcept;
 
 private:
   std::array<BuiltinType, std::to_underlying(BuiltinKind::NullPtr) + 1> _builtins{};

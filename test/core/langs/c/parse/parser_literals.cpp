@@ -28,7 +28,6 @@
 #include "./parser.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
-#include "core/langs/c/parse/string_run.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 using namespace c_parser_test;
@@ -146,7 +145,7 @@ const char *p = "p" "q";
       CHECK(std::get<StringLiteral>(string.node).bytes == bytes);
       CHECK(string.category == ValueCategory::LValue);
       const auto *array = std::get<const ArrayType *>(string.type.type);
-      CHECK(array->element == QualifiedType{code_unit_type(encoding, builtins), {}});
+      CHECK(array->element == QualifiedType{builtins.code_unit_type(encoding), {}});
       CHECK(array->count == bytes.size() / code_unit_size(encoding, layout));
       const auto &query = std::get<SizeQueryExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
       CHECK(query.value == bytes.size());

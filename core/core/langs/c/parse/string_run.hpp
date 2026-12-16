@@ -22,7 +22,6 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/source_site.hpp"
-#include "core/langs/c/types/builtin.hpp"
 
 namespace pepp::tc::c {
 
@@ -34,9 +33,6 @@ struct StringRun {
   // The location of the first literal.
   SourceSite site;
 };
-
-// Returns the type of a code unit of a string literal (C23 6.4.5p6) or of a prefixed character constant.
-const BuiltinType *code_unit_type(LiteralEncoding encoding, const BuiltinTypes &types);
 
 // Returns true if the next token is a string literal without a preprocessing diagnostic.
 bool next_is_string(ParserTokens &tokens);

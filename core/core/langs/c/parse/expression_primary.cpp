@@ -36,7 +36,7 @@ TypeRef type_of(const IntLiteral &literal, CompileContext &ctx) {
 
 // Returns the type of a character constant (C23 6.4.4.4p11-p15).
 const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &types) {
-  return encoding == LiteralEncoding::None ? types.get(IntKind::Int) : code_unit_type(encoding, types);
+  return encoding == LiteralEncoding::None ? types.get(IntKind::Int) : types.code_unit_type(encoding);
 }
 
 // Returns the error for a number that is not a constant.
@@ -107,7 +107,7 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
 std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, CompileContext &ctx) {
   const auto run = read_string_run(tokens, ctx);
   if (!run) return std::unexpected(run.error());
-  const QualifiedType element{code_unit_type(run->encoding, ctx.builtin_types()), {}};
+  const QualifiedType element{ctx.builtin_types().code_unit_type(run->encoding), {}};
   const auto count = run->bytes.size() / code_unit_size(run->encoding, ctx.layout());
   // A code unit type is complete, so array_of always succeeds.
   const QualifiedType type{*ctx.types().array_of(element, count), {}};
