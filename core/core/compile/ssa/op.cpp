@@ -58,7 +58,11 @@ constexpr ClassTable<OperandKind> promoted_operand_i16{Promoted, Invalid, Invali
 constexpr ClassTable<OperandKind> pointer_operand_i16{Pointer, Invalid, Invalid, Invalid, Invalid};
 // Invalid where no data type can meet the result constraint (e.g., no float type is narrower than F32).
 constexpr ClassTable<OperandKind> promoted_operand{Promoted, Promoted, Promoted, Invalid, Promoted};
-constexpr ClassTable<OperandKind> typed_float_operand{Invalid, Invalid, Invalid, Typed, Invalid};
+constexpr ClassTable<OperandKind> typed_operand_f32{Invalid, Invalid, Invalid, Typed, Invalid};
+constexpr ClassTable<OperandKind> typed_operand_float{Invalid, Invalid, Invalid, Typed, Typed};
+// Maps each class to the class of the same width in the other of integer and floating-point. I16 has no
+// floating-point counterpart.
+constexpr ClassTable<OperandKind> other_domain_operand{Invalid, F32, F64, I32, I64};
 
 // Indexed by Op.
 constexpr std::array table{
@@ -127,18 +131,27 @@ constexpr std::array table{
            ResultConstraint::Wider},
     OpInfo{Op::Trunc,
            "trunc",
-           typed_float_operand,
+           typed_operand_f32,
            no_operand,
            {.can_fold = true},
            Encoding::Float,
            ResultConstraint::Narrower},
+    OpInfo{Op::Itof,
+           "itof",
+           typed_operand_float,
+           no_operand,
+           {.can_fold = true},
+           Encoding::Signed | Encoding::Unsigned},
+    OpInfo{Op::Ftosi, "ftosi", typed_operand, no_operand, {.can_fold = true}, Encoding::Float},
+    OpInfo{Op::Ftoui, "ftoui", typed_operand, no_operand, {.can_fold = true}, Encoding::Float},
+    OpInfo{Op::Bitcast, "bitcast", other_domain_operand, no_operand, {.can_fold = true}},
 };
 
 // Returns true if each table entry sits at the index of its Op.
 constexpr bool in_enum_order() {
   for (std::size_t i = 0; i < table.size(); ++i)
     if (std::to_underlying(table[i].op) != i) return false;
-  return table.size() == std::to_underlying(Op::Trunc) + 1u;
+  return table.size() == std::to_underlying(Op::Bitcast) + 1u;
 }
 static_assert(in_enum_order());
 } // namespace

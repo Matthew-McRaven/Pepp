@@ -74,6 +74,15 @@ enum class Op : u8 {
   Ext,
   // Narrows a floating-point value of the Operation's data type to the instruction's class.
   Trunc,
+  // Converts an integer of the Operation's data type to the instruction's floating-point class.
+  Itof,
+  // Converts a floating-point value of the Operation's data type to a signed integer of the instruction's class.
+  Ftosi,
+  // Converts a floating-point value of the Operation's data type to an unsigned integer of the instruction's class.
+  Ftoui,
+  // Reinterprets the bits of the operand as the instruction's class. The operand's class has the same width, in the
+  // other of integer and floating-point.
+  Bitcast,
 };
 
 // The constraint on one operand, selected by the class of the instruction.

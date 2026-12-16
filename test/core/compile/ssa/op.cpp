@@ -91,3 +91,27 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(accepts_class(Operation{Op::Trunc, {Encoding::Float, 64}}, ValueClass::F32));
   CHECK(!accepts_class(Operation{Op::Trunc, {Encoding::Float, 64}}, ValueClass::F64));
 }
+
+TEST_CASE("IL conversion operations", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  using namespace pepp::tc::ssa;
+  const auto pep = c::pep10();
+
+  // A conversion's data type gives the class of its operand, and the instruction's class gives the class of its result.
+  const auto itof = Operation{Op::Itof, {Encoding::Unsigned, 16}};
+  CHECK(accepts_class(itof, ValueClass::F32));
+  CHECK(!accepts_class(itof, ValueClass::I32));
+  CHECK(operand_class(op_info(Op::Itof).first_operand[ValueClass::F64], pep, itof.type) == ValueClass::I16);
+  CHECK(!accepts_type(Operation{Op::Itof, {Encoding::Float, 32}}));
+  const auto ftosi = Operation{Op::Ftosi, {Encoding::Float, 64}};
+  CHECK(accepts_class(ftosi, ValueClass::I16));
+  CHECK(!accepts_class(ftosi, ValueClass::F64));
+  CHECK(operand_class(op_info(Op::Ftosi).first_operand[ValueClass::I64], pep, ftosi.type) == ValueClass::F64);
+
+  const auto &bitcast = op_info(Op::Bitcast);
+  CHECK(accepts_type(Operation{Op::Bitcast}));
+  CHECK(!accepts_type(Operation{Op::Bitcast, {Encoding::Bits, 32}}));
+  CHECK(!accepts_class(Operation{Op::Bitcast}, ValueClass::I16));
+  CHECK(operand_class(bitcast.first_operand[ValueClass::F64], pep, {}) == ValueClass::I64);
+  CHECK(operand_class(bitcast.first_operand[ValueClass::I32], pep, {}) == ValueClass::F32);
+}
