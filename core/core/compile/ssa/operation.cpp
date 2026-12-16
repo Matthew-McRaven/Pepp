@@ -25,10 +25,26 @@ OpFlags flags(const Operation &operation) noexcept {
 }
 
 bool accepts_class(const Operation &operation, ValueClass cls) noexcept {
-  if (op_info(operation.op).first_operand[cls] == OperandKind::Invalid) return false;
-  else if (operation.op == Op::Load && operation.type.bits != 0)
-    return is_integer(cls) && operation.type.bits <= 8 * size_of(cls);
+  const auto &info = op_info(operation.op);
+  const auto &type = operation.type;
+  const auto class_bits = 8 * size_of(cls);
+  if (info.first_operand[cls] == OperandKind::Invalid) return false;
+  else if (info.result_constraint == ResultConstraint::Any || type.bits == 0) return true;
+  else if (is_integer(cls) != (type.encoding != Encoding::Float)) return false;
+  switch (info.result_constraint) {
+  case ResultConstraint::WiderOrEqual: return type.bits <= class_bits;
+  case ResultConstraint::Wider: return type.bits < class_bits;
+  case ResultConstraint::Narrower: return type.bits > class_bits;
+  case ResultConstraint::Any: break;
+  }
   return true;
+}
+
+bool accepts_type(const Operation &operation) noexcept {
+  using namespace bits;
+  const auto &info = op_info(operation.op);
+  if (operation.type.bits == 0) return none(info.encodings) || info.type_optional;
+  return any(info.encodings & operation.type.encoding);
 }
 
 } // namespace pepp::tc::ssa

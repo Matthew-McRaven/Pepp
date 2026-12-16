@@ -46,6 +46,7 @@ namespace pepp::tc::ssa {
 
 namespace {
 using enum OperandKind;
+using namespace bits;
 constexpr ClassTable<OperandKind> same_class{I16, I32, I64, F32, F64};
 constexpr ClassTable<OperandKind> same_integer{I16, I32, I64, Invalid, Invalid};
 constexpr ClassTable<OperandKind> shift_count{I16, I16, I16, Invalid, Invalid};
@@ -55,6 +56,9 @@ constexpr ClassTable<OperandKind> typed_operand{Typed, Typed, Typed, Invalid, In
 // An operation with no result carries I16, so only that column is valid.
 constexpr ClassTable<OperandKind> promoted_operand_i16{Promoted, Invalid, Invalid, Invalid, Invalid};
 constexpr ClassTable<OperandKind> pointer_operand_i16{Pointer, Invalid, Invalid, Invalid, Invalid};
+// Invalid where no data type can meet the result constraint (e.g., no float type is narrower than F32).
+constexpr ClassTable<OperandKind> promoted_operand{Promoted, Promoted, Promoted, Invalid, Promoted};
+constexpr ClassTable<OperandKind> typed_float_operand{Invalid, Invalid, Invalid, Typed, Invalid};
 
 // Indexed by Op.
 constexpr std::array table{
@@ -96,18 +100,45 @@ constexpr std::array table{
     OpInfo{Op::Sar, "sar", same_integer, shift_count, {.can_fold = true, .has_identity = true}},
     OpInfo{Op::Shr, "shr", same_integer, shift_count, {.can_fold = true, .has_identity = true}},
     OpInfo{Op::Shl, "shl", same_integer, shift_count, {.can_fold = true, .has_identity = true}},
-    OpInfo{Op::Load, "load", pointer_operand, no_operand, {.pinned = true}},
+    // A float load omits the data type.
+    OpInfo{Op::Load,
+           "load",
+           pointer_operand,
+           no_operand,
+           {.pinned = true},
+           Encoding::Signed | Encoding::Unsigned,
+           ResultConstraint::WiderOrEqual,
+           true},
     OpInfo{Op::Copy, "copy", same_class, no_operand, {}},
     // The text form appends a predicate and data type to the name. Flags come from flags(Operation).
-    OpInfo{Op::Cmp, "c", typed_operand, typed_operand, {}},
-    OpInfo{Op::Store, "store", promoted_operand_i16, pointer_operand_i16, {.pinned = true}},
+    OpInfo{Op::Cmp, "c", typed_operand, typed_operand, {}, Encoding::Bits | Encoding::Float},
+    OpInfo{Op::Store,
+           "store",
+           promoted_operand_i16,
+           pointer_operand_i16,
+           {.pinned = true},
+           Encoding::Bits | Encoding::Float},
+    OpInfo{Op::Ext,
+           "ext",
+           promoted_operand,
+           no_operand,
+           {.can_fold = true},
+           Encoding::Signed | Encoding::Unsigned | Encoding::Float,
+           ResultConstraint::Wider},
+    OpInfo{Op::Trunc,
+           "trunc",
+           typed_float_operand,
+           no_operand,
+           {.can_fold = true},
+           Encoding::Float,
+           ResultConstraint::Narrower},
 };
 
 // Returns true if each table entry sits at the index of its Op.
 constexpr bool in_enum_order() {
   for (std::size_t i = 0; i < table.size(); ++i)
     if (std::to_underlying(table[i].op) != i) return false;
-  return table.size() == std::to_underlying(Op::Store) + 1u;
+  return table.size() == std::to_underlying(Op::Trunc) + 1u;
 }
 static_assert(in_enum_order());
 } // namespace

@@ -20,11 +20,11 @@
 namespace pepp::tc::ssa {
 
 std::optional<ValueClass> value_class(DataType type) noexcept {
-  switch (type.kind) {
-  case DataKind::Int:
-  case DataKind::Signed:
-  case DataKind::Unsigned: return type.bits % 8 == 0 ? integer_class(type.bits / 8) : std::nullopt;
-  case DataKind::Float:
+  switch (type.encoding) {
+  case Encoding::Bits:
+  case Encoding::Signed:
+  case Encoding::Unsigned: return type.bits % 8 == 0 ? integer_class(type.bits / 8) : std::nullopt;
+  case Encoding::Float:
     if (type.bits == 8 * size_of(ValueClass::F32)) return ValueClass::F32;
     else if (type.bits == 8 * size_of(ValueClass::F64)) return ValueClass::F64;
     return std::nullopt;
@@ -34,7 +34,7 @@ std::optional<ValueClass> value_class(DataType type) noexcept {
 
 std::optional<ValueClass> promoted_class(DataType type) noexcept {
   if (type.bits == 0) return std::nullopt;
-  else if (type.kind != DataKind::Float && type.bits <= 8 * size_of(ValueClass::I16)) return ValueClass::I16;
+  else if (type.encoding != Encoding::Float && type.bits <= 8 * size_of(ValueClass::I16)) return ValueClass::I16;
   return value_class(type);
 }
 

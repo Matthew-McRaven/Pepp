@@ -19,22 +19,24 @@
 #include <optional>
 #include "core/compile/ssa/value_class.hpp"
 #include "core/integers.h"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa {
 
-// How an operation interprets the bits of a data type. Int has no signedness, and Signed and Unsigned extend the value
-// when the operation widens it.
-enum class DataKind : u8 { Int, Signed, Unsigned, Float };
+// How an operation interprets the bits of a data type, as DW_AT_encoding does for a DWARF base type. Bits has no
+// signedness, and Signed and Unsigned extend the value when the operation widens it.
+enum class Encoding : u8 { Bits = 1 << 0, Signed = 1 << 1, Unsigned = 1 << 2, Float = 1 << 3 };
+consteval void is_bitflags(Encoding);
 
 // The operand type written as a suffix of an operation's text form (e.g., i32, s16, f64).
 struct DataType {
-  DataKind kind = DataKind::Int;
+  Encoding encoding = Encoding::Bits;
   // 0 if the operation takes no data type.
   u8 bits = 0;
   bool operator==(const DataType &) const = default;
 };
 
-// Returns the class matching the type's width and integer-or-floating kind, or nullopt if no class matches both.
+// Returns the class whose width and integer or floating-point domain match the type, or nullopt if none does.
 std::optional<ValueClass> value_class(DataType type) noexcept;
 
 // Returns the class of a temporary that holds a value of the type, or nullopt if there is none. Integers of 16 bits or

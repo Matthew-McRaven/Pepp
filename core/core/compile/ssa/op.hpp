@@ -69,6 +69,11 @@ enum class Op : u8 {
   Cmp,
   // Writes a value of the Operation's data type to memory. With no result, the instruction's class is I16.
   Store,
+  // Widens a value of the Operation's data type to the instruction's class. Signed extends by sign, Unsigned by zero,
+  // and Float converts to the wider floating-point class.
+  Ext,
+  // Narrows a floating-point value of the Operation's data type to the instruction's class.
+  Trunc,
 };
 
 // The constraint on one operand, selected by the class of the instruction.
@@ -103,6 +108,20 @@ struct OpFlags {
   bool pinned = false;
 };
 
+// How the width of an instruction's class compares with the width of the operation's data type. Every constraint but
+// Any also requires the class and type to be both integer or both floating-point. If the operation has no data type,
+// every constraint accepts any class its operand table allows.
+enum class ResultConstraint : u8 {
+  // No comparison.
+  Any,
+  // The class is at least as wide as the type.
+  WiderOrEqual,
+  // The class is wider than the type.
+  Wider,
+  // The class is narrower than the type.
+  Narrower,
+};
+
 struct OpInfo {
   Op op;
   std::string_view name;
@@ -110,6 +129,11 @@ struct OpInfo {
   ClassTable<OperandKind> first_operand;
   ClassTable<OperandKind> second_operand;
   OpFlags flags;
+  // The encodings the operation accepts. Empty if it takes no data type.
+  Encoding encodings = Encoding{};
+  ResultConstraint result_constraint = ResultConstraint::Any;
+  // The data type may be omitted.
+  bool type_optional = false;
 };
 
 // Returns the table entry for an operation.

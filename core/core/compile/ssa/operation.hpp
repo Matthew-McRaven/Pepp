@@ -39,8 +39,12 @@ struct Operation {
 OpFlags flags(const Operation &operation) noexcept;
 
 // Returns true if an instruction of the operation may have the class. An instruction's class is its result class, or
-// I16 if it has no result. A Load with a data type also rejects a floating-point class and a class narrower than the
-// type.
+// I16 if it has no result. If the operation has a data type, the class must also be integer for an integer type and
+// floating-point for a float type, and must satisfy the width comparison of the result constraint.
 bool accepts_class(const Operation &operation, ValueClass cls) noexcept;
+
+// Returns true if the operation accepts the encoding of the data type. If the type is missing, returns true only if the
+// operation takes no type or may omit it.
+bool accepts_type(const Operation &operation) noexcept;
 
 } // namespace pepp::tc::ssa

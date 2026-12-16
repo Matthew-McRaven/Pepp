@@ -95,8 +95,8 @@ std::string_view predicate_name(Predicate predicate) noexcept { return table[std
 std::optional<OpFlags> compare_flags(Predicate predicate, DataType type) noexcept {
   const auto &info = table[std::to_underlying(predicate)];
   if (!value_class(type)) return std::nullopt;
-  else if (type.kind == DataKind::Float) return info.floating;
-  else if (type.kind != DataKind::Int || !info.integer) return std::nullopt;
+  else if (type.encoding == Encoding::Float) return info.floating;
+  else if (type.encoding != Encoding::Bits || !info.integer) return std::nullopt;
   auto result = *info.integer;
   if (value_class(type) == ValueClass::I64) {
     result.has_identity = false;
