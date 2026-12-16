@@ -313,6 +313,8 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
       // The reader reports each error found by verify() at its label, instruction or jump.
       {"define @f() {\n^a:\n  jump ^b(1, 2)\n^b(%x: i16, %x: i16):\n  trap\n}",
        to_string(VerifierErrorCode::Parameter_Repeated, "x"), 3, 0},
+      {"define @f() {\n^a:\n  %x = copy 1 : (i32) -> i32\n  call @g(%x) : (i16) -> ()\n  ret\n}",
+       to_string(VerifierErrorCode::CallArgument_Mismatch, "x"), 3, 2},
       {"define @f() {\n^a:\n  jump ^a\n}", to_string(VerifierErrorCode::Start_Targeted, "a"), 2, 2},
       {"define @f() -> i16 {\n^a:\n  ret\n}", to_string(VerifierErrorCode::Return_Mismatch), 2, 2},
       {"define @f() {\n^a:\n  jump ^b(1)\n^b:\n  trap\n}", to_string(VerifierErrorCode::Argument_Count, "b"), 2, 2},

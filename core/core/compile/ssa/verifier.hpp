@@ -47,6 +47,15 @@ enum class VerifierErrorCode : u8 {
   Parameter_Mismatch,
   // A block lists one temporary twice in its parameters.
   Parameter_Repeated,
+  // A Call's second operand is not a call site of the function.
+  CallSite_Invalid,
+  // A call site has more or fewer arguments than its signature has parameters.
+  CallArgument_Count,
+  // A temporary passed to a Call differs in class from the promoted_class() of its parameter's type. The error quotes
+  // the temporary's name without its sigil.
+  CallArgument_Mismatch,
+  // A Call's result class differs from the promoted_class() of its signature type.
+  CallResult_Mismatch,
 };
 
 // A rule broken by a function, block, instruction or jump.

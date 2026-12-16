@@ -21,6 +21,32 @@
 
 namespace pepp::tc::ssa {
 
+namespace {
+// Returns the temporary's name, or an empty view for an unnamed one.
+std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp) {
+  return module.names.text(fn.tmps[tmp.value].name);
+}
+
+// Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class.
+template <typename Report> void verify_call(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
+  const Ref target = ins.args[1];
+  if (target.kind != RefKind::Call || !target.call_id() || target.index >= fn.calls.size())
+    return report(VerifierErrorCode::CallSite_Invalid);
+  const CallSite &site = fn.calls[target.index];
+  const auto params = site.signature.params;
+  if (site.args.size() != params.size()) report(VerifierErrorCode::CallArgument_Count);
+  else
+    for (std::size_t i = 0; i < params.size(); ++i) {
+      const Ref arg = site.args[i];
+      // A constant takes the class of its parameter, so only a temporary can differ.
+      if (arg.kind == RefKind::Tmp && fn.tmps[arg.index].cls != promoted_class(params[i].type))
+        report(VerifierErrorCode::CallArgument_Mismatch, tmp_name(fn, module, arg.tmp_id()));
+    }
+  // For a signature without a result, promoted_class() returns nullopt, which differs from every class.
+  if (ins.to && ins.cls != promoted_class(site.signature.result.type)) report(VerifierErrorCode::CallResult_Mismatch);
+}
+} // namespace
+
 std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
@@ -28,10 +54,9 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     const auto report = [&](VerifierErrorCode code, std::optional<u32> ins, std::string_view argument = {}) {
       ret.push_back({code, block, ins, std::string(argument)});
     };
-    const auto tmp_name = [&](TmpID tmp) { return module.names.text(fn.tmps[tmp.value].name); };
     for (auto it = block->params.begin(); it != block->params.end(); ++it)
       if (std::ranges::contains(block->params.begin(), it, *it))
-        report(VerifierErrorCode::Parameter_Repeated, std::nullopt, tmp_name(*it));
+        report(VerifierErrorCode::Parameter_Repeated, std::nullopt, tmp_name(fn, module, *it));
     if (block == fn.start()) {
       const auto params = fn.signature.params;
       if (block->params.size() != params.size())
@@ -39,8 +64,13 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       else
         for (std::size_t i = 0; i < params.size(); ++i)
           if (fn.tmps[block->params[i].value].cls != promoted_class(params[i].type))
-            report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, tmp_name(block->params[i]));
+            report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, tmp_name(fn, module, block->params[i]));
     }
+
+    for (u32 i = 0; i < block->ins.size(); ++i)
+      if (block->ins[i].op.op == Op::Call)
+        verify_call(fn, module, block->ins[i],
+                    [&](VerifierErrorCode code, std::string_view argument = {}) { report(code, i, argument); });
 
     const Jump &jump = block->jump;
     const auto jump_ins = static_cast<u32>(block->ins.size());
@@ -72,6 +102,11 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Parameter_Mismatch:
     return fmt::format("The class of parameter %{} does not match the signature", argument);
   case VerifierErrorCode::Parameter_Repeated: return fmt::format("Repeated parameter %{}", argument);
+  case VerifierErrorCode::CallSite_Invalid: return "A call's second operand is not a call site of the function";
+  case VerifierErrorCode::CallArgument_Count: return "A call needs one argument for each parameter of its signature";
+  case VerifierErrorCode::CallArgument_Mismatch:
+    return fmt::format("The class of argument %{} does not match the signature", argument);
+  case VerifierErrorCode::CallResult_Mismatch: return "The class of a call's result does not match the signature";
   }
   return {};
 }
