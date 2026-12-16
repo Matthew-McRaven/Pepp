@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/specifier_record.hpp"
+#include <functional>
 #include <unordered_map>
 #include <vector>
 #include "core/langs/c/context.hpp"
@@ -23,6 +24,7 @@
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
+#include "core/langs/c/types/composite.hpp"
 
 namespace pepp::tc::c {
 
@@ -74,10 +76,7 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
 
   // A record declares each member name once (C23 6.2.3p1, 6.7p3).
   if (const auto [previous, added] = list.sites.try_emplace(name.ident_id(), name); !added)
-    return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateMember,
-                                      .site = name,
-                                      .quoted_text = name.text,
-                                      .previous_site = previous->second});
+    return std::unexpected(error_at(ParseErrorCode::DuplicateMember, name, previous->second));
   list.members.push_back({name.ident_id(), *type});
   return {};
 }
@@ -132,9 +131,21 @@ std::expected<StructOrUnionSpecifier, ParseError> read_untagged_definition(Parse
   else return StructOrUnionSpecifier{type, {}};
 }
 
+// Returns an error unless the standard is C23 and the members correspond to the record's with the same types (C23
+// 6.7.2.3p1). Callers must pass a complete record.
+std::expected<void, ParseError> check_redefinition(const CompileContext &ctx, const RecordType &record,
+                                                   std::span<const Member> members, const Token &name,
+                                                   SourceSite previous_site) {
+  if (ctx.options().std < CStd::C23)
+    return std::unexpected(error_at(ParseErrorCode::Redefinition, name, previous_site));
+  else if (!have_corresponding_members(record.kind(), record.members(), members, std::equal_to{}))
+    return std::unexpected(error_at(ParseErrorCode::IncompatibleRedefinition, name, previous_site));
+  else return {};
+}
+
 // <struct-or-union> <identifier> '{' <member-declaration-list> '}' (C23 6.7.2.1)
-// Return the tag's record after completing it in the innermost scope (C23 6.7.2.3p10). Callers must consume the '{'
-// first.
+// Return the innermost scope's record for the tag, after the member list completes or matches it (C23 6.7.2.3p4, p10).
+// Callers must consume the '{' first.
 std::expected<StructOrUnionSpecifier, ParseError> read_tag_definition(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols, Keyword keyword,
                                                                       SourceSite keyword_site, const Token &name) {
@@ -142,21 +153,20 @@ std::expected<StructOrUnionSpecifier, ParseError> read_tag_definition(ParserToke
   // A tag is in scope just after its name, so bind it before reading the members (C23 6.2.1p7).
   if (const auto bound = bind_tag(ctx, symbols, symbols.lookup_innermost_tag(tag), keyword, keyword_site, name); !bound)
     return std::unexpected(bound.error());
-  RecordType *type = symbols.lookup_innermost_tag(tag)->type;
+  const TagDecl declared = *symbols.lookup_innermost_tag(tag);
+  // Reject a tag redefined inside its own member list (C23 6.7.2.3p1).
+  if (declared.being_defined) return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared.site));
+  const bool was_complete = declared.type->is_complete();
+  symbols.define_tag(tag, {.type = declared.type, .site = declared.site, .being_defined = true});
   const auto members = read_member_declaration_list(tokens, ctx, symbols);
+  symbols.define_tag(tag, declared);
   if (!members) return std::unexpected(members.error());
-  // A complete record means this is a second definition. C23 6.7.2.3p1 forbids nesting one definition in the other,
-  // and repeating a compatible definition is unsupported.
-  else if (type->is_complete())
-    return std::unexpected(ParseError{.code = ParseErrorCode::Redefinition,
-                                      .site = name,
-                                      .quoted_text = name.text,
-                                      .previous_site = symbols.lookup_innermost_tag(tag)->site});
-  else if (const auto completed = complete_record(ctx, *type, *members, keyword_site); !completed)
-    return std::unexpected(completed.error());
-  // Point later notes at the definition.
-  symbols.define_tag(tag, {type, name});
-  return StructOrUnionSpecifier{type, tag};
+  const auto defined = was_complete ? check_redefinition(ctx, *declared.type, *members, name, declared.site)
+                                    : complete_record(ctx, *declared.type, *members, keyword_site);
+  if (!defined) return std::unexpected(defined.error());
+  // Point later notes at the first definition.
+  else if (!was_complete) symbols.define_tag(tag, {declared.type, name});
+  return StructOrUnionSpecifier{declared.type, tag};
 }
 
 } // namespace

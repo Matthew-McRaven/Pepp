@@ -111,6 +111,7 @@ enum class ParseErrorCode {
   RecordTooLarge,
   NoNamedMembers,
   IncompleteReturn,
+  IncompatibleRedefinition,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

@@ -223,7 +223,7 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
 
 TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "struct D { int a; }; struct D { int a; };\n"
+  const auto unit = parse_source(ctx, "struct D { int a; }; struct D { long a; };\n"
                                       "struct M { int a; char a; };\n"
                                       "struct I { struct I self; }; struct V { void v; }; struct G { int g(void); };\n"
                                       "struct N { struct N { int a; } b; };\n"
@@ -233,9 +233,15 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(Redefinition, "D"),     to_string(DuplicateMember, "a"), to_string(IncompleteMember, "self"),
-      to_string(IncompleteMember, "v"), to_string(FunctionMember, "g"),  to_string(Redefinition, "N"),
-      to_string(StorageInTypeName),     to_string(ExpectedName),         to_string(RecordTooLarge),
+      to_string(IncompatibleRedefinition, "D"),
+      to_string(DuplicateMember, "a"),
+      to_string(IncompleteMember, "self"),
+      to_string(IncompleteMember, "v"),
+      to_string(FunctionMember, "g"),
+      to_string(Redefinition, "N"),
+      to_string(StorageInTypeName),
+      to_string(ExpectedName),
+      to_string(RecordTooLarge),
       to_string(NoNamedMembers),
   };
   check_messages(ctx, messages);
@@ -246,6 +252,40 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
   ++diagnostic;
   REQUIRE(diagnostic->second.notes.size() == 1);
   CHECK(diagnostic->second.notes.front().where.span.lower() == support::Location(1, 15));
+}
+
+TEST_CASE("C parser compares a repeated struct or union definition",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto standard : {CStd::C17, CStd::C23}) {
+    CAPTURE(standard);
+    CompileOptions options;
+    options.std = standard;
+    CompileContext ctx(rv32(), options);
+    // Lines 1 to 3 are valid examples from C23 6.7.2.3p7, and lines 4 to 6 are invalid examples from p8. Line 7 nests
+    // a definition inside the redefinition of the same tag.
+    parse_source(ctx, "union bar { int x; float y; }; union bar { float y; int x; };\n"
+                      "typedef struct q { int x; } q_t; typedef struct q { int x; } q_t;\n"
+                      "struct S { int x; }; struct T { struct S s; }; struct S { int x; }; struct T { struct S s; };\n"
+                      "struct foo { int (*p)[3]; }; struct foo { int (*p)[]; };\n"
+                      "union u { int x; float y; }; union u { int z; float y; };\n"
+                      "typedef struct { int x; } r_t; typedef struct { int x; } r_t;\n"
+                      "struct P { struct P *p; }; struct P { struct P { struct P *p; } *p; };\n");
+    using enum ParseErrorCode;
+    const std::array c17{
+        to_string(Redefinition, "bar"),       to_string(Redefinition, "q"),   to_string(Redefinition, "S"),
+        to_string(Redefinition, "T"),         to_string(Redefinition, "foo"), to_string(Redefinition, "u"),
+        to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),
+    };
+    // C23 accepts lines 1 to 3, which redefine tags with the same members.
+    const std::array c23{
+        to_string(IncompatibleRedefinition, "foo"),
+        to_string(IncompatibleRedefinition, "u"),
+        to_string(ConflictingTypedef, "r_t"),
+        to_string(Redefinition, "P"),
+    };
+    if (standard == CStd::C17) check_messages(ctx, c17);
+    else check_messages(ctx, c23);
+  }
 }
 
 TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {

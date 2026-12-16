@@ -92,25 +92,11 @@ private:
     const std::pair pair{&lhs, &rhs};
     if (std::ranges::find(_comparing, pair) != _comparing.end()) return TypeRef{&lhs};
     _comparing.push_back(pair);
-    const bool corresponding = have_corresponding_members(lhs, rhs);
+    const auto compatible = [&](QualifiedType left, QualifiedType right) { return compose(left, right).has_value(); };
+    const bool corresponding = have_corresponding_members(lhs.kind(), lhs.members(), rhs.members(), compatible);
     _comparing.pop_back();
     if (corresponding) return TypeRef{&lhs};
     else return std::nullopt;
-  }
-
-  // Returns true if the members correspond one to one, with equal names and compatible types (C23 6.2.7p1). Structures
-  // must also declare corresponding members in the same order.
-  bool have_corresponding_members(const RecordType &lhs, const RecordType &rhs) {
-    const auto correspond = [&](const Member &left, const Member &right) {
-      return left.name == right.name && compose(left.type, right.type);
-    };
-    if (lhs.members().size() != rhs.members().size()) return false;
-    else if (lhs.kind() == TagTypeKind::Struct) return std::ranges::equal(lhs.members(), rhs.members(), correspond);
-    else
-      return std::ranges::all_of(lhs.members(), [&](const Member &left) {
-        const auto right = std::ranges::find(rhs.members(), left.name, &Member::name);
-        return right != rhs.members().end() && correspond(left, *right);
-      });
   }
 
   // Returns the composite of the parameter lists, or nullopt if they disagree in length, ellipsis or a parameter type

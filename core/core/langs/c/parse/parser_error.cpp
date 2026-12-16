@@ -138,6 +138,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::RecordTooLarge: return "structure or union is too large for the target";
   case ParseErrorCode::NoNamedMembers: return "structure or union has no named members";
   case ParseErrorCode::IncompleteReturn: return "the called function has an incomplete return type";
+  case ParseErrorCode::IncompatibleRedefinition:
+    return fmt::format("type '{}' has incompatible definitions", quoted_text);
   }
   PEPP_UNREACHABLE();
 }

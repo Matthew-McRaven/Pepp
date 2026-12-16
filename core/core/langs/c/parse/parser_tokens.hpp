@@ -66,6 +66,11 @@ inline ParseError error_at(ParseErrorCode code, const Token &token) {
   return {.code = code, .site = token, .quoted_text = token.text};
 }
 
+// Returns an error located at the token and quoting its text, with a note at an earlier declaration.
+inline ParseError error_at(ParseErrorCode code, const Token &token, SourceSite previous_site) {
+  return {.code = code, .site = token, .quoted_text = token.text, .previous_site = previous_site};
+}
+
 // Consume the punctuator and return its token. Return null if it is missing.
 inline const Token *match(ParserTokens &tokens, Punct punct) {
   return next_is(tokens, punct) ? &tokens.advance() : nullptr;

@@ -28,6 +28,8 @@ struct TagDecl {
   RecordType *type;
   // Where the tag is defined, or first declared if it has no definition.
   SourceSite site;
+  // True while the parser reads the tag's member list.
+  bool being_defined = false;
 };
 
 // The ordinary identifiers and tags visible at one point of a translation unit, in separate name spaces (C23 6.2.3p1).

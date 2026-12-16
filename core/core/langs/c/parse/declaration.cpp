@@ -118,9 +118,7 @@ std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token 
   const auto *previous = symbols.lookup_innermost(name.ident_id());
   const auto entity = identifier_of(storage, type, name, file_scope_linkage(storage, type, previous));
   const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
-  if (!declared)
-    return std::unexpected(ParseError{
-        .code = declared.error(), .site = name, .quoted_text = name.text, .previous_site = site_of(*previous)});
+  if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
   symbols.define(name.ident_id(), *declared);
   return {};
 }
