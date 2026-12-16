@@ -27,9 +27,9 @@ namespace pepp::tc::ssa {
 // temporary.
 std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources);
 
-// Returns the text form of the Module, with its target first, then its declarations, data definitions and functions. If
-// data_layout_name() returns an empty string, omits the target. The SourceFileTable must hold the files of the
-// functions' locations.
+// Returns the text form of the Module, with its target first, then its types, declarations, data definitions and
+// functions. If data_layout_name() returns an empty string, omits the target. The SourceFileTable must hold the files
+// of the functions' locations.
 std::string to_string(const Module &module, const support::SourceFileTable &sources);
 
 } // namespace pepp::tc::ssa

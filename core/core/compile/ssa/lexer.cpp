@@ -201,6 +201,7 @@ std::string token_repr(const Token &tok) {
   case lex::category_of(Category::ValueId): return fmt::format("ValueId({})", tok.text);
   case lex::category_of(Category::CaretId): return fmt::format("CaretId({})", tok.text);
   case lex::category_of(Category::SymbolRefId): return fmt::format("SymbolRefId({})", tok.text);
+  case lex::category_of(Category::TypeAlias): return fmt::format("TypeAlias({})", tok.text);
   case lex::category_of(Category::Float): return fmt::format("Float({})", tok.text);
   default: return fmt::format("Invalid({})", tok.text);
   }
@@ -295,6 +296,8 @@ Token Lexer::read_token() {
     if (const auto name = take_name(Category::CaretId, is_suffix_char)) return *name;
   } else if (first == '@') {
     if (const auto name = take_name(Category::SymbolRefId, is_ident_char)) return *name;
+  } else if (first == '!') {
+    if (const auto name = take_name(Category::TypeAlias, is_suffix_char)) return *name;
   } else {
     for (const auto &punct : puncts)
       if (rest.starts_with(punct.text)) return take_punct(punct.kind, punct.text.size());

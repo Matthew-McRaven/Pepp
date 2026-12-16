@@ -30,12 +30,13 @@ Whitespace, newlines included, only separates tokens. A comment runs from `;` to
 | Value | `%` and name characters | `%x`, `%x.1`, `%0` |
 | Block | `^` and name characters | `^loop`, `^bb0` |
 | Symbol | `@` and a name, or `@` and a string | `@main`, `@"g-1"` |
+| Type | `!` and name characters | `!pair` |
 | Integer | optional `-`, decimal digits | `2`, `-3` |
 | Float | a fraction or exponent, `Inf`, or a NaN | `0.1`, `1e+16`, `-Inf`, `NaN:0x1` |
 | String | double quotes with escapes | `"f.c"` |
 | Word | a letter or `_`, then name characters | `define`, `i16`, `cmp.slt` |
 
-Name characters are ASCII letters, digits, `$`, `.` and `_`. A value or block name may also hold non-ASCII UTF-8.
+Name characters are ASCII letters, digits, `$`, `.` and `_`. A value, block or type name may also hold non-ASCII UTF-8.
 
 ## Grammar
 
@@ -50,6 +51,7 @@ bare-id         ::= (letter | `_`) (letter | digit | id-punct)*
 suffix-id       ::= (letter | digit | id-punct | non-ascii)+
 value-id        ::= `%` suffix-id
 caret-id        ::= `^` suffix-id
+type-alias      ::= `!` suffix-id
 symbol-ref-id   ::= `@` ((letter | digit | id-punct)+ | string-literal)
 decimal-literal ::= digit+
 integer-literal ::= `-`? decimal-literal
@@ -65,7 +67,7 @@ escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` h
 // be a keyword.
 
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
-module          ::= target? (declare | data-def | function)*
+module          ::= target? (type-def | declare | data-def | function)*
 target          ::= `target` bare-id
 declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` data-type)?
 type-list       ::= data-type (`,` data-type)* (`,` `...`)? | `...`
@@ -76,6 +78,11 @@ param-list      ::= param (`,` param)* (`,` `...`)? | `...`
 param           ::= value-id `:` data-type
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
 data-type       ::= [isuf] decimal-literal
+
+// Aggregate types. Define each type once, before its first use. A `[1 x T]` field reads as a `T` field.
+type-def        ::= type-alias `=` `{` field (`,` field)* `}` dictionary-attribute?
+field           ::= element-type | `[` decimal-literal `x` element-type `]`
+element-type    ::= [if] decimal-literal | type-alias
 
 // Data. An integer literal of an integer data-type must fit its signed or unsigned range. A string must be as long as
 // the decimal-literal before `x`.

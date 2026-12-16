@@ -46,6 +46,8 @@ using TmpID = pepp::OpaqueHandle<struct TmpTag, u32>;
 using ConID = pepp::OpaqueHandle<struct ConTag, u32>;
 // The index of a call site in a function.
 using CallID = pepp::OpaqueHandle<struct CallTag, u32>;
+// The index of an aggregate type in a module. Zero is null.
+using TypeID = pepp::OpaqueHandle<struct TypeTag, u32>;
 
 // An operand of an IL instruction. The default Ref is null.
 struct Ref {

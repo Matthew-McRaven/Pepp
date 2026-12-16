@@ -40,6 +40,8 @@ std::string ParserError::to_string(NullaryError err) {
   case NullaryError::Global_Expected: return "Expected global or constant";
   case NullaryError::Length_Expected: return "Expected an array length (e.g., 4)";
   case NullaryError::Constant_Expected: return "Expected a constant (e.g., 1 or @x)";
+  case NullaryError::Type_TooLarge: return "The type is too large";
+  case NullaryError::Field_Type_Expected: return "Expected an i or f type (e.g., i8)";
   }
   return {};
 }
@@ -47,9 +49,12 @@ std::string ParserError::to_string(NullaryError err) {
 std::string ParserError::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Token_Expected: return fmt::format("Expected \"{}\"", arg);
-  case UnaryError::Token_Invalid: return fmt::format("Expected target, define, declare or a symbol, not {}", arg);
+  case UnaryError::Token_Invalid:
+    return fmt::format("Expected target, define, declare, a type or a symbol, not {}", arg);
   case UnaryError::Target_Unknown: return fmt::format("Unknown target {}", arg);
   case UnaryError::Length_Mismatch: return fmt::format("Expected a string of {} bytes", arg);
+  case UnaryError::Type_Unknown: return fmt::format("Type !{} is not defined", arg);
+  case UnaryError::Type_Redefined: return fmt::format("Type !{} is already defined", arg);
   case UnaryError::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", arg);
   case UnaryError::Attribute_Unknown: return fmt::format("Unknown attribute \"{}\"", arg);
   case UnaryError::Attribute_Repeated: return fmt::format("Repeated attribute \"{}\"", arg);

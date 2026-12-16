@@ -43,10 +43,10 @@ TEST_CASE("IL lexer", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
                                  "Literal(:)", "Literal(,)", "Literal(=)", "Literal(+)", "Literal(-)", "Literal(->)",
                                  "Literal(...)", "Keyword(define)", "Identifier(cmp.slt)", "Identifier(sNaN)",
                                  "EoF()"});
-  CHECK(reprs("%x.1 ^bb0 @f @\"a b\" \"c\" @a+4 @a-4") ==
+  CHECK(reprs("%x.1 ^bb0 @f @\"a b\" \"c\" @a+4 @a-4 !t") ==
         std::vector<std::string>{"ValueId(x.1)", "CaretId(bb0)", "SymbolRefId(f)", "SymbolRefId(a b)",
                                  "StringConstant(c)", "SymbolRefId(a)", "Literal(+)", "Integer(4)", "SymbolRefId(a)",
-                                 "Integer(-4)", "EoF()"});
+                                 "Integer(-4)", "TypeAlias(t)", "EoF()"});
   CHECK(reprs("2 -0 1.5 -1e+16 Inf -Inf NaN NaN:0x1 -sNaN:0x1") ==
         std::vector<std::string>{"Integer(2)", "Integer(-0)", "Float(1.5)", "Float(-1e+16)", "Float(Inf)",
                                  "Float(-Inf)", "Float(NaN)", "Float(NaN:0x1)", "Float(-sNaN:0x1)", "EoF()"});

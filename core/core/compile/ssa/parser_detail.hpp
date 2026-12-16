@@ -124,7 +124,7 @@ public:
   Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
          support::SourceFileID file);
 
-  // <target>? (<declare> | <data-def> | <function>)*
+  // <target>? (<type-def> | <declare> | <data-def> | <function>)*
   void read_module();
 
 private:
@@ -132,6 +132,16 @@ private:
   void target();
   // The rest of a declaration, after declare.
   void declare();
+  // <type-alias> = { <field> (, <field>)* } <dictionary-attribute>?
+  void type_definition();
+  // <element-type> | '[' <decimal-literal> x <element-type> ']'
+  Field field();
+  // An i or f <data-type>, or a <type-alias>.
+  std::variant<DataType, TypeID> element_type();
+  // Reads <decimal-literal> x after the '[' of an array, and returns the literal.
+  Token array_length();
+  // Returns the type with the name, or the null TypeID if there is none.
+  TypeID find_type(bts::StringID name) const;
   // <symbol-ref-id> = <linkage>? (global | constant) <{ <data-item> (, <data-item>)* }> <dictionary-attribute>?
   void data_definition();
   // <data-type> <constant> | '[' <decimal-literal> x i8 ']' (zeroinitializer | c <string-literal>)
@@ -213,8 +223,9 @@ private:
   bool at_instruction();
   bool at_operand();
   bool at_literal();
-  // Returns true if the next two tokens are a symbol and '=', since only a data definition starts that way.
-  bool at_data_definition();
+  // Returns true if the next token is a symbol or a type alias and '=' follows it, since only a definition starts that
+  // way.
+  bool at_definition();
   std::optional<Token> match_punct(Punct p);
   std::optional<Token> match_keyword(Keyword keyword);
   void expect_punct(Punct p);
@@ -233,7 +244,7 @@ private:
   // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false to reject the key.
   template <typename Value> void dictionary(Value &&value);
   ParserError missing(NullaryError error);
-  // Skip to the next define, declare or data definition.
+  // Skip to the next define, declare, or type or data definition.
   void synchronize();
 
   DiagnosticTable &_diag;

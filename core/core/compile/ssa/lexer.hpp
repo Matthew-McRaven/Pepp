@@ -49,6 +49,7 @@ enum class Category : u8 {
   ValueId,
   CaretId,
   SymbolRefId,
+  TypeAlias,
   Float,
 };
 

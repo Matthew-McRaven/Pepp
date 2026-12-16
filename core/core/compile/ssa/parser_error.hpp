@@ -44,6 +44,8 @@ public:
     Global_Expected,
     Length_Expected,
     Constant_Expected,
+    Type_TooLarge,
+    Field_Type_Expected,
   };
   enum class UnaryError {
     Token_Expected,   // Argument is the missing token's characters.
@@ -51,6 +53,9 @@ public:
     Target_Unknown,   // Argument is the target's name.
     Symbol_Redefined, // Argument is the symbol without its sigil.
     Length_Mismatch,  // Argument is the declared length.
+    // For the next two, the argument is the type's name without its sigil.
+    Type_Unknown,
+    Type_Redefined,
     // For the next two, the argument is the key.
     Attribute_Unknown,
     Attribute_Repeated,

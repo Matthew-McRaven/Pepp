@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ssa/parser.hpp"
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -71,6 +72,7 @@ void Parser::read_module() {
         }
       } else if (match_keyword(Keyword::Declare)) declare();
       else if (_cursor.peek().is_category(Category::SymbolRefId)) data_definition();
+      else if (_cursor.peek().is_category(Category::TypeAlias)) type_definition();
       else if (const auto keyword = match_keyword(Keyword::Target)) {
         if (!first) throw ParserError(NullaryError::Target_Misplaced, keyword->location);
         target();
@@ -97,6 +99,69 @@ void Parser::declare() {
   const AbiParam result = signature_result();
   _module.declarations.push_back({name, {_module.arena.copy_array<AbiParam>(params), result, variadic}});
   _symbols.insert(name);
+}
+
+void Parser::type_definition() {
+  const Token name = _cursor.advance();
+  AggregateType type;
+  type.name = _module.names.intern(name.text);
+  if (find_type(type.name)) throw ParserError(UnaryError::Type_Redefined, name.text, name.location);
+  expect_punct(Punct::Eq);
+  std::vector<Field> fields;
+  expect_punct(Punct::LBrace);
+  comma_list([&] { fields.push_back(field()); });
+  expect_punct(Punct::RBrace);
+  if (_cursor.peek().is_punct(Punct::LBrace)) {
+    dictionary([&](AttributeKey key) {
+      if (key != AttributeKey::Align) return false;
+      type.declared_alignment = alignment();
+      return true;
+    });
+  }
+  type.fields = _module.arena.copy_array<Field>(fields);
+  const auto layout = object_layout(type, _module.types, _module.layout);
+  if (!layout) throw ParserError(NullaryError::Type_TooLarge, name.location);
+  type.layout = *layout;
+  _module.types.push_back(type);
+}
+
+Field Parser::field() {
+  if (!match_punct(Punct::LBrack)) return {element_type()};
+  const Token length = array_length();
+  if (length.value > std::numeric_limits<u32>::max())
+    throw ParserError(UnaryError::Literal_OutOfRange, length.text, length.location);
+  const Field ret{element_type(), static_cast<u32>(length.value)};
+  expect_punct(Punct::RBrack);
+  return ret;
+}
+
+std::variant<DataType, TypeID> Parser::element_type() {
+  if (_cursor.peek().is_category(Category::TypeAlias)) {
+    const Token name = _cursor.advance();
+    const TypeID ret = find_type(_module.names.find(name.text));
+    if (!ret) throw ParserError(UnaryError::Type_Unknown, name.text, name.location);
+    return ret;
+  }
+  const auto location = _cursor.peek().location;
+  const DataType ret = data_type().first;
+  // A sign does not affect a layout.
+  if (ret.encoding != Encoding::Bits && ret.encoding != Encoding::Float)
+    throw ParserError(NullaryError::Field_Type_Expected, location);
+  return ret;
+}
+
+Token Parser::array_length() {
+  const Token &next = _cursor.peek();
+  if (next.category != TokenCategory::Int || next.text.starts_with('-')) throw missing(NullaryError::Length_Expected);
+  const Token ret = _cursor.advance();
+  expect_keyword(Keyword::X);
+  return ret;
+}
+
+TypeID Parser::find_type(bts::StringID name) const {
+  for (u32 i = 1; i < _module.types.size(); ++i)
+    if (_module.types[i].name == name) return TypeID{i};
+  return TypeID{};
 }
 
 void Parser::data_definition() {
@@ -128,10 +193,7 @@ DataItem Parser::data_item() {
     const auto [type, cls] = data_type();
     return DataValue{type, data_value(type, cls)};
   }
-  const Token &next = _cursor.peek();
-  if (next.category != TokenCategory::Int || next.text.starts_with('-')) throw missing(NullaryError::Length_Expected);
-  const Token length = _cursor.advance();
-  expect_keyword(Keyword::X);
+  const Token length = array_length();
   // i8 is a data type, not a keyword.
   const Token &element = _cursor.peek();
   if (element.category != TokenCategory::Ident || element.text != "i8")
@@ -228,11 +290,12 @@ Token Parser::expect_bare_id() {
 ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }
 
 void Parser::synchronize() {
-  while (!_cursor.peek().is_eof() && !starts_function(_cursor.peek()) && !at_data_definition()) _cursor.advance();
+  while (!_cursor.peek().is_eof() && !starts_function(_cursor.peek()) && !at_definition()) _cursor.advance();
 }
 
-bool Parser::at_data_definition() {
-  if (!_cursor.peek().is_category(Category::SymbolRefId)) return false;
+bool Parser::at_definition() {
+  const Token &next = _cursor.peek();
+  if (!next.is_category(Category::SymbolRefId) && !next.is_category(Category::TypeAlias)) return false;
   Cursor::Checkpoint checkpoint(_cursor);
   _cursor.advance();
   const bool ret = _cursor.peek().is_punct(Punct::Eq);

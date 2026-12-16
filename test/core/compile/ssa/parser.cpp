@@ -206,9 +206,24 @@ define internal @g() {
   CHECK(to_string(data.module, data.sources) == globals);
 
   // After an error, the reader skips symbol operands and resumes at the next data definition.
-  const Parsed recovered("@a = global <{ i8 256, i16 @b }>\n@b = global <{ i16 @a }>\n");
+  const Parsed recovered("@a = global <{ i8 256, i16 @b }>\n!t = { i8 }\n@b = global <{ i16 @a }>\n");
   CHECK(recovered.diag.count() == 1);
+  CHECK(recovered.module.types.size() == 2);
   CHECK(recovered.module.data.size() == 1);
+
+  // Aggregate types. The size of !v includes its tail padding.
+  const std::string_view types = R"(target pep10
+
+!pair = { i8, i32 }
+!v = { [3 x !pair], f64, i8 } {align = 16}
+)";
+  const Parsed aggregates(types);
+  REQUIRE(aggregates.diag.count() == 0);
+  CHECK(to_string(aggregates.module, aggregates.sources) == types);
+  CHECK(aggregates.module.types.at(1).layout.size == 6);
+  CHECK(aggregates.module.types.at(2).layout.size == 32);
+  const Parsed rv32_pair("target rv32\n!pair = { i8, i32 }\n");
+  CHECK(rv32_pair.module.types.at(1).layout.size == 8);
 }
 
 TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -226,6 +241,12 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
       {"@a = global <{ [3 x i8] c\"ab\" }>", unary(UnaryError::Length_Mismatch, "3"), 0, 16},
       {"@a = global <{ i8 0 }> {volatile = 1}", unary(UnaryError::Attribute_Unknown, "volatile"), 0, 24},
       {"@a = global <{ i8 %x }>", nullary(NullaryError::Constant_Expected), 0, 18},
+      {"!a = { !b }", unary(UnaryError::Type_Unknown, "b"), 0, 7},
+      {"!a = { s8 }", nullary(NullaryError::Field_Type_Expected), 0, 7},
+      {"!a = { i8 }\n!a = { i8 }", unary(UnaryError::Type_Redefined, "a"), 1, 0},
+      {"!a = { [2 x [3 x i8]] }", nullary(NullaryError::Type_Expected), 0, 12},
+      {"!a = { [4294967296 x i8] }", unary(UnaryError::Literal_OutOfRange, "4294967296"), 0, 8},
+      {"!a = { [4294967295 x i32] }", nullary(NullaryError::Type_TooLarge), 0, 0},
       {"target 5", nullary(NullaryError::Name_Expected), 0, 7},
       {"define f", nullary(NullaryError::Symbol_Expected), 0, 7},
       {"define @f(i32)", nullary(NullaryError::Value_Expected), 0, 10},

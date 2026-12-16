@@ -313,6 +313,29 @@ std::string to_string(const DataItem &item, const Module &module) {
   return fmt::format("[{} x i8] c{}", bytes.size(), string_literal(bytes));
 }
 
+// Returns the type after a '!'. For a TypeID outside the Module, returns a marker that the reader rejects.
+std::string type_name(TypeID id, const Module &module) {
+  if (!id || id.value >= module.types.size()) return "<<NULL TYPE>>";
+  return fmt::format("!{}", module.names.text(module.types[id.value].name));
+}
+
+std::string to_string(const Field &field, const Module &module) {
+  const auto *id = std::get_if<TypeID>(&field.type);
+  const auto element = id ? type_name(*id, module) : to_string(std::get<DataType>(field.type));
+  return field.count == 1 ? element : fmt::format("[{} x {}]", field.count, element);
+}
+
+// Returns the line defining an aggregate type.
+std::string type_line(TypeID id, const Module &module) {
+  const AggregateType &type = module.types[id.value];
+  std::vector<std::string> fields;
+  for (const Field &field : type.fields) fields.push_back(to_string(field, module));
+  const auto attributes = type.declared_alignment == 1
+                              ? ""
+                              : " " + dictionary(std::array{fmt::format("align = {}", type.declared_alignment)});
+  return fmt::format("{} = {{ {} }}{}\n", type_name(id, module), fmt::join(fields, ", "), attributes);
+}
+
 // Returns the line defining an object.
 std::string data_line(const DataDefinition &data, const Module &module) {
   std::vector<std::string> items;
@@ -363,6 +386,9 @@ std::string to_string(const Module &module, const support::SourceFileTable &sour
   std::vector<std::string> items;
   if (const auto target = c::data_layout_name(module.layout); !target.empty())
     items.push_back(fmt::format("target {}\n", target));
+  std::string types;
+  for (u32 i = 1; i < module.types.size(); ++i) types += type_line(TypeID{i}, module);
+  if (!types.empty()) items.push_back(std::move(types));
   std::string declarations;
   for (const Declaration &declaration : module.declarations) declarations += declare_line(declaration, module);
   if (!declarations.empty()) items.push_back(std::move(declarations));
