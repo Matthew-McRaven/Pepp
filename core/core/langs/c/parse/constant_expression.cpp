@@ -45,12 +45,10 @@ bool short_circuits(expr::BinaryOp op, IntegerValue lhs) noexcept {
   return (op == expr::BinaryOp::LogicalAnd && lhs.bits == 0) || (op == expr::BinaryOp::LogicalOr && lhs.bits != 0);
 }
 
-// Returns the floating constant the expression denotes, looking through parentheses (C23 6.5.1p5), or null if there is
-// none.
+// Returns the floating constant the expression denotes, looking through parentheses and generic selections, or null if
+// there is none.
 const FloatConstant *floating_constant_of(const Expression &expression) noexcept {
-  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
-    return floating_constant_of(*group->inner);
-  else return std::get_if<FloatConstant>(&expression.node);
+  return std::get_if<FloatConstant>(&ignore_parens(expression).node);
 }
 
 // Returns the value, or an error located at the expression if the operation failed.
@@ -74,6 +72,10 @@ struct Evaluate {
 
   std::expected<IntegerValue, ParseError> operator()(const ParenthesizedExpression &group) const {
     return evaluate(*group.inner);
+  }
+
+  std::expected<IntegerValue, ParseError> operator()(const GenericSelectionExpression &selection) const {
+    return evaluate(*selection.result);
   }
 
   std::expected<IntegerValue, ParseError> operator()(const UnaryExpression &unary) const {
@@ -148,12 +150,11 @@ std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expressi
 }
 
 bool is_null_pointer_constant(const Expression &expression) {
-  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
-    return is_null_pointer_constant(*group->inner);
-  else if (const auto *cast = std::get_if<Conversion>(&expression.node);
-           cast && cast->kind == ConversionKind::Explicit && is_unqualified_void_pointer(expression.type))
+  const auto &inner = ignore_parens(expression);
+  if (const auto *cast = std::get_if<Conversion>(&inner.node);
+      cast && cast->kind == ConversionKind::Explicit && is_unqualified_void_pointer(inner.type))
     return is_zero_constant(*cast->operand);
-  else return is_zero_constant(expression);
+  else return is_zero_constant(inner);
 }
 
 } // namespace pepp::tc::c

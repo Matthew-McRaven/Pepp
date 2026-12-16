@@ -206,6 +206,47 @@ TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.lan
   }
 }
 
+TEST_CASE("C parser types generic selections", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "int n; const int cn = 1; int arr[3]; double d;\n"
+                                        "unsigned s1 = sizeof _Generic(arr, int *: n, default: d);\n"
+                                        "unsigned s2 = sizeof _Generic(cn, int: n, default: d);\n"
+                                        "unsigned s3 = sizeof _Generic(cn, const int: n, default: d);\n"
+                                        "char ga[_Generic(n++, int: 2, default: 1 / 0)];\n"
+                                        "int *np = _Generic(1, int: 0, default: n);\n"
+                                        "double fd = _Generic(1, int: 2.5, default: 3.5);\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 10);
+    const auto &builtins = ctx.builtin_types();
+    const auto operand_of = [&](std::string_view name) -> const Expression & {
+      const auto &query = std::get<SizeQueryExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
+      REQUIRE(query.operand);
+      return *query.operand;
+    };
+    // Conversion of the controlling expression drops qualifiers and decays an array before matching, so s1 selects
+    // 'int *' and s2 selects 'int'. A selection copies the type and category of its result expression, an lvalue here.
+    const QualifiedType int_type{builtins.get(IntKind::Int), {}};
+    const QualifiedType double_type{builtins.get(BuiltinKind::Double), {}};
+    const std::array<std::pair<std::string_view, QualifiedType>, 3> selected{{
+        {"s1", int_type},
+        {"s2", int_type},
+        {"s3", double_type},
+    }};
+    for (const auto &[name, type] : selected) {
+      CAPTURE(name);
+      const auto &selection = operand_of(name);
+      CHECK(selection.type == type);
+      CHECK(selection.category == ValueCategory::LValue);
+      CHECK(std::holds_alternative<IdentifierReference>(
+          std::get<GenericSelectionExpression>(selection.node).result->node));
+    }
+    // Neither the controlling expression 'n++' nor the unselected '1 / 0' is evaluated, so the bound is constant.
+    CHECK(std::get<const ArrayType *>(find_declaration(ctx, unit, "ga").type.type)->count == 2);
+  }
+}
+
 TEST_CASE("C parser types assignment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
@@ -343,5 +384,25 @@ TEST_CASE("C parser diagnoses invalid increment expressions", "[scope:core][scop
   REQUIRE(unit.declarations.size() == 5);
   using enum ParseErrorCode;
   const std::array messages{to_string(NotAssignable), to_string(NotAssignable), to_string(InvalidOperand, "++")};
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser diagnoses invalid generic selections", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "int dd = _Generic(1, default: 1, default: 2);\n"
+                                      "int cc = _Generic(1, int: 1, signed int: 2);\n"
+                                      "int ic = _Generic(1, void: 1, default: 2); int ia = _Generic(1, int[]: 1);\n"
+                                      "int nf = _Generic(1, int(void): 1, default: 2);\n"
+                                      "int nm = _Generic(1.5, int: 1); int mp = _Generic(1 int: 1);\n"
+                                      "int mk = _Generic(1, int 1);\n");
+  // The parser keeps each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 8);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(DuplicateDefaultAssociation), to_string(CompatibleAssociationTypes),
+      to_string(IncompleteAssociationType),   to_string(IncompleteAssociationType),
+      to_string(NonObjectAssociationType),    to_string(NoMatchingAssociation),
+      to_string(ExpectedComma),               to_string(ExpectedColon),
+  };
   check_messages(ctx, messages);
 }

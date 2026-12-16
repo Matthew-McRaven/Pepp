@@ -97,6 +97,12 @@ enum class ParseErrorCode {
   UnsupportedFloatFormat,
   MixedStringPrefixes,
   UnconvertibleString,
+  ExpectedComma,
+  DuplicateDefaultAssociation,
+  CompatibleAssociationTypes,
+  IncompleteAssociationType,
+  NonObjectAssociationType,
+  NoMatchingAssociation,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

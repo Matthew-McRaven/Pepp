@@ -32,4 +32,7 @@ std::optional<QualifiedType> composite_type(QualifiedType lhs, QualifiedType rhs
 // interner.
 bool are_compatible(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinTypes &builtins);
 
+// Returns true if the types are compatible, where a difference in qualifiers makes them incompatible (C23 6.7.3p11).
+bool are_compatible(QualifiedType lhs, QualifiedType rhs, TypeInfo &types, const BuiltinTypes &builtins);
+
 } // namespace pepp::tc::c

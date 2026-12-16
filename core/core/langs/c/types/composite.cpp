@@ -126,4 +126,8 @@ bool are_compatible(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinType
   return Composer(types, builtins).compose(lhs, rhs).has_value();
 }
 
+bool are_compatible(QualifiedType lhs, QualifiedType rhs, TypeInfo &types, const BuiltinTypes &builtins) {
+  return composite_type(lhs, rhs, types, builtins).has_value();
+}
+
 } // namespace pepp::tc::c

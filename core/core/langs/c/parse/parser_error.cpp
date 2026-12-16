@@ -64,7 +64,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("'{}' is a typedef name, not an object or function", quoted_text);
   case ParseErrorCode::InvalidOperands: return fmt::format("invalid operands to binary '{}'", quoted_text);
   case ParseErrorCode::InvalidOperand: return fmt::format("invalid operand to unary '{}'", quoted_text);
-  case ParseErrorCode::ExpectedColon: return "expected ':' in conditional expression";
+  case ParseErrorCode::ExpectedColon: return "expected ':'";
   case ParseErrorCode::InvalidCondition: return "the condition of '?' must have scalar type";
   case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";
   case ParseErrorCode::NotAssignable: return "the operand must be a modifiable lvalue";
@@ -106,6 +106,14 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::MixedStringPrefixes: return "adjacent string literals have different encoding prefixes";
   case ParseErrorCode::UnconvertibleString:
     return "a string literal cannot be encoded with the prefix of the adjacent literals";
+  case ParseErrorCode::ExpectedComma: return "expected ','";
+  case ParseErrorCode::DuplicateDefaultAssociation: return "duplicate default generic association";
+  case ParseErrorCode::CompatibleAssociationTypes:
+    return "generic association type is compatible with the type of an earlier association";
+  case ParseErrorCode::IncompleteAssociationType: return "type in generic association is incomplete";
+  case ParseErrorCode::NonObjectAssociationType: return "type in generic association is not an object type";
+  case ParseErrorCode::NoMatchingAssociation:
+    return "the type of the controlling expression is compatible with no generic association";
   }
   PEPP_UNREACHABLE();
 }

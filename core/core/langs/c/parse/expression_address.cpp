@@ -26,10 +26,9 @@ std::unexpected<ParseError> invalid_operand(const Token &op) {
   return std::unexpected(ParseError{.code = ParseErrorCode::InvalidOperand, .site = op, .quoted_text = op.text});
 }
 
-// Returns true if the expression is the result of '*', possibly in parentheses.
+// Returns true if the expression is the result of '*', possibly in parentheses or a generic selection.
 bool is_indirection(const Expression &expression) {
-  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node)) return is_indirection(*group->inner);
-  else return std::holds_alternative<IndirectionExpression>(expression.node);
+  return std::holds_alternative<IndirectionExpression>(ignore_parens(expression).node);
 }
 
 // Returns an rvalue pointer to the unconverted operand (C23 6.3.2.1p2 to p4), or InvalidOperand at the '&' unless the

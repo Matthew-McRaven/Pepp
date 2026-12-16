@@ -43,6 +43,9 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
 
   CHECK(composite({builtins.get(BuiltinKind::Char), {}}, {builtins.get(IntKind::SChar), {}}) == std::nullopt);
   CHECK(composite(int_type, {int_type.type, {.is_const = true}}) == std::nullopt);
+  const QualifiedType const_int{int_type.type, {.is_const = true}};
+  CHECK(are_compatible(int_type, int_type, types, builtins));
+  CHECK_FALSE(are_compatible(int_type, const_int, types, builtins));
 
   // Arrays take the known size, including under a pointer parameter of a function.
   CHECK(composite(array_of(int_type, std::nullopt), array_of(int_type, 3)) == array_of(int_type, 3));

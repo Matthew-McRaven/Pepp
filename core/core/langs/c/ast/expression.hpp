@@ -154,6 +154,14 @@ struct ParenthesizedExpression {
   const Expression *inner;
 };
 
+// A generic selection, with the type, value and value category of its result expression (C23 6.5.1.1p4).
+struct GenericSelectionExpression {
+  // The expression of the association whose type is compatible with the type of the controlling expression, otherwise
+  // of the default association (C23 6.5.1.1p3). The tree drops the expressions of the other associations. Never null.
+  // Owned by the long arena.
+  const Expression *result;
+};
+
 // A function call, an rvalue of the called function's result type (C23 6.5.2.2p5).
 struct CallExpression {
   // The callee as an rvalue, a pointer to function. Never null. Owned by the long arena.
@@ -179,7 +187,7 @@ using ExpressionNode =
     std::variant<IntegerConstant, FloatConstant, StringLiteral, IdentifierReference, UnaryExpression,
                  ParenthesizedExpression, BinaryExpression, ConditionalExpression, AssignmentExpression,
                  CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression, CallExpression,
-                 IncrementExpression, Conversion>;
+                 IncrementExpression, Conversion, GenericSelectionExpression>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.
@@ -191,5 +199,13 @@ struct Expression {
   SourceSite site;
   ExpressionNode node;
 };
+
+// Returns the expression inside any parentheses (C23 6.5.1p5) or generic selections (C23 6.5.1.1p4) around it.
+inline const Expression &ignore_parens(const Expression &expression) noexcept {
+  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node)) return ignore_parens(*group->inner);
+  else if (const auto *selection = std::get_if<GenericSelectionExpression>(&expression.node))
+    return ignore_parens(*selection->result);
+  else return expression;
+}
 
 } // namespace pepp::tc::c

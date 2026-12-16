@@ -20,6 +20,7 @@
 #include "core/langs/c/lex/literal_float.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
+#include "core/langs/c/parse/expression_generic.hpp"
 #include "core/langs/c/parse/string_run.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
@@ -140,6 +141,8 @@ std::expected<Expression, ParseError> read_primary_expression(ParserTokens &toke
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(tokens.advance(), ctx);
   else if (next_is_string(tokens)) return string_literal(tokens, ctx);
+  else if (!is_diagnosed && keyword_at(token, ctx) == Keyword::Generic)
+    return read_generic_selection(tokens, ctx, symbols);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword_at(token, ctx))
     return identifier_reference(tokens.advance(), symbols);
   else

@@ -58,10 +58,9 @@ const Expression *converted_pointer(const Expression &expression) noexcept {
 }
 
 // Require every operand to be constant, since floating values have no evaluator yet.
-std::expected<void, ParseError> check_arithmetic(const Expression &expression) {
+std::expected<void, ParseError> check_arithmetic(const Expression &outer) {
+  const auto &expression = ignore_parens(outer);
   if (std::holds_alternative<FloatConstant>(expression.node)) return {};
-  else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
-    return check_constant_initializer(*group->inner);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
     return check_constant_initializer(*conversion->operand);
   else if (const auto *unary = std::get_if<UnaryExpression>(&expression.node))
@@ -76,11 +75,10 @@ std::expected<void, ParseError> check_address_constant(const Expression &express
 
 // Every named object has static storage duration at file scope, so any identifier has a constant address (C23 6.6p11).
 // A string literal also has a constant address, since its array has static storage duration (C23 6.4.5p6).
-std::expected<void, ParseError> check_designator(const Expression &expression) {
-  if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
-    return check_designator(*group->inner);
-  else if (std::holds_alternative<IdentifierReference>(expression.node) ||
-           std::holds_alternative<StringLiteral>(expression.node))
+std::expected<void, ParseError> check_designator(const Expression &outer) {
+  const auto &expression = ignore_parens(outer);
+  if (std::holds_alternative<IdentifierReference>(expression.node) ||
+      std::holds_alternative<StringLiteral>(expression.node))
     return {};
   else if (const auto *indirection = std::get_if<IndirectionExpression>(&expression.node))
     return check_address_constant(*indirection->operand);
@@ -107,10 +105,9 @@ std::expected<void, ParseError> check_offset_address(const BinaryExpression &add
 // Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept '&', a decay, a conversion of
 // another address constant, a pointer sum or difference, or a conditional whose evaluated operand is an address
 // constant.
-std::expected<void, ParseError> check_address_constant(const Expression &expression) {
-  if (expression.category != ValueCategory::RValue) return not_constant(expression);
-  else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
-    return check_address_constant(*group->inner);
+std::expected<void, ParseError> check_address_constant(const Expression &outer) {
+  const auto &expression = ignore_parens(outer);
+  if (expression.category != ValueCategory::RValue) return not_constant(outer);
   else if (const auto *address = std::get_if<AddressOfExpression>(&expression.node))
     return check_designator(*address->operand);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
