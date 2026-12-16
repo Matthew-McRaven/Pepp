@@ -109,6 +109,7 @@ enum class ParseErrorCode {
   FunctionMember,
   DuplicateMember,
   RecordTooLarge,
+  NoNamedMembers,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

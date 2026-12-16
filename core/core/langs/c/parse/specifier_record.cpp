@@ -19,6 +19,7 @@
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/declaration.hpp"
+#include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
@@ -81,11 +82,14 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
   return {};
 }
 
-// <member-declaration> ::= <specifier-qualifier-list> [<member-declarator-list>] ';' (C23 6.7.2.1)
-// Read one member declaration and append what it declares. Reject a missing declarator (C23 6.7.2.1p2), since anonymous
-// structures and unions are unsupported.
+// <member-declaration> ::= <specifier-qualifier-list> [<member-declarator-list>] ';' | <static_assert-declaration>
+//                          (C23 6.7.2.1)
+// Read one member declaration and append its members, if any. Reject a missing declarator (C23 6.7.2.1p2), since
+// anonymous structures and unions are unsupported.
 std::expected<void, ParseError> read_member_declaration(ParserTokens &tokens, CompileContext &ctx,
                                                         ScopedSymbolTable &symbols, MemberList &list) {
+  if (keyword_at(tokens.peek(), ctx) == Keyword::StaticAssert)
+    return read_declaration_static_assert(tokens, ctx, symbols);
   const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   return read_declarator_list(tokens,
@@ -104,11 +108,13 @@ std::expected<std::vector<Member>, ParseError> read_member_declaration_list(Pars
   return std::move(list.members);
 }
 
-// Complete the record, or return RecordTooLarge at the keyword.
+// Complete the record, or return NoNamedMembers or RecordTooLarge at the keyword.
 std::expected<void, ParseError> complete_record(CompileContext &ctx, RecordType &record,
                                                 std::span<const Member> members, SourceSite keyword_site) {
+  // A member list with no named member is undefined (C23 6.7.2.1p10).
+  if (members.empty()) return std::unexpected(ParseError{ParseErrorCode::NoNamedMembers, keyword_site});
   // Every member type is complete, so completion fails only if the record is too large.
-  if (!ctx.types().complete_record(record, members))
+  else if (!ctx.types().complete_record(record, members))
     return std::unexpected(ParseError{ParseErrorCode::RecordTooLarge, keyword_site});
   else return {};
 }

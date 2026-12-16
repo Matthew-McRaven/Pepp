@@ -179,11 +179,12 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    const auto unit =
-        parse_source(ctx, "_Static_assert(sizeof(long) == 4, \"long is four\"); static_assert(1 || 1 / 0);\n"
-                          "_Static_assert(sizeof(int) == 4, \"int is four\");\n"
-                          "static_assert(sizeof(int) == 2); static_assert(0, \"a\" \"b\"); int after;\n"
-                          "static_assert((int)1.5 == 1); static_assert(0.0 && 1 / 0);\n");
+    const auto unit = parse_source(
+        ctx, "_Static_assert(sizeof(long) == 4, \"long is four\"); static_assert(1 || 1 / 0);\n"
+             "_Static_assert(sizeof(int) == 4, \"int is four\");\n"
+             "static_assert(sizeof(int) == 2); static_assert(0, \"a\" \"b\"); int after;\n"
+             "static_assert((int)1.5 == 1); static_assert(0.0 && 1 / 0);\n"
+             "struct S { static_assert(1); int x; }; struct T { int y; static_assert(0, \"member\"); };\n");
     // An assertion declares nothing, and recovery after a failed one consumes its ';'.
     CHECK(unit.declarations.size() == 1);
     // Each int size fails a different assertion, the second on Pep/10 and the first of the third line on RV32. The
@@ -195,6 +196,7 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
         to_string(StaticAssertFailed, "\"a\" \"b\""),
         // C23 6.6p8 excludes a floating operand of '&&' from an integer constant expression.
         to_string(NotConstant),
+        to_string(StaticAssertFailed, "\"member\""),
     };
     check_messages(ctx, messages);
   }

@@ -228,13 +228,15 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
                                       "struct I { struct I self; }; struct V { void v; }; struct G { int g(void); };\n"
                                       "struct N { struct N { int a; } b; };\n"
                                       "struct Q { static int q; }; struct R { int; };\n"
-                                      "struct H { char a[0x7fffffff]; char b[0x7fffffff]; char c[2]; };\n");
+                                      "struct H { char a[0x7fffffff]; char b[0x7fffffff]; char c[2]; };\n"
+                                      "struct A { static_assert(1); };\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
       to_string(Redefinition, "D"),     to_string(DuplicateMember, "a"), to_string(IncompleteMember, "self"),
       to_string(IncompleteMember, "v"), to_string(FunctionMember, "g"),  to_string(Redefinition, "N"),
       to_string(StorageInTypeName),     to_string(ExpectedName),         to_string(RecordTooLarge),
+      to_string(NoNamedMembers),
   };
   check_messages(ctx, messages);
   // Each note points at the name in the earlier declaration.
