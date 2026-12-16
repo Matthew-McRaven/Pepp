@@ -83,6 +83,14 @@ enum class Op : u8 {
   // Reinterprets the bits of the operand as the instruction's class. The operand's class has the same width, in the
   // other of integer and floating-point.
   Bitcast,
+  // Allocates stack memory of the size in the operand, and yields its address.
+  Alloc,
+  // Fetches the next variadic argument from the argument list pointed to by the operand.
+  Vaarg,
+  // Initializes the argument list pointed to by the operand. With no result, the instruction's class is I16.
+  Vastart,
+  // Sets the source line and column, given by the operands, of the instructions that follow. With no result, the instruction's class is I16.
+  Dbgloc,
 };
 
 // The constraint on one operand, selected by the class of the instruction.
@@ -117,9 +125,10 @@ struct OpFlags {
   bool pinned = false;
 };
 
-// How the width of an instruction's class compares with the width of the operation's data type. Every constraint but
-// Any also requires the class and type to be both integer or both floating-point. If the operation has no data type,
-// every constraint accepts any class its operand table allows.
+// How the instruction's class compares with the pointer class of the layout or with the width of the operation's data
+// type. Every constraint but Any and Pointer also requires the class and type to be both integer or both
+// floating-point. If the operation has no data type, every constraint but Pointer accepts any class its operand table
+// allows.
 enum class ResultConstraint : u8 {
   // No comparison.
   Any,
@@ -129,6 +138,8 @@ enum class ResultConstraint : u8 {
   Wider,
   // The class is narrower than the type.
   Narrower,
+  // The class is the one the layout uses for pointers.
+  Pointer,
 };
 
 struct OpInfo {

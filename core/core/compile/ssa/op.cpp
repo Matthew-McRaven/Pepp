@@ -56,6 +56,7 @@ constexpr ClassTable<OperandKind> typed_operand{Typed, Typed, Typed, Invalid, In
 // An operation with no result carries I16, so only that column is valid.
 constexpr ClassTable<OperandKind> promoted_operand_i16{Promoted, Invalid, Invalid, Invalid, Invalid};
 constexpr ClassTable<OperandKind> pointer_operand_i16{Pointer, Invalid, Invalid, Invalid, Invalid};
+constexpr ClassTable<OperandKind> i32_operand_i16{I32, Invalid, Invalid, Invalid, Invalid};
 // Invalid where no data type can meet the result constraint (e.g., no float type is narrower than F32).
 constexpr ClassTable<OperandKind> promoted_operand{Promoted, Promoted, Promoted, Invalid, Promoted};
 constexpr ClassTable<OperandKind> typed_operand_f32{Invalid, Invalid, Invalid, Typed, Invalid};
@@ -145,13 +146,23 @@ constexpr std::array table{
     OpInfo{Op::Ftosi, "ftosi", typed_operand, no_operand, {.can_fold = true}, Encoding::Float},
     OpInfo{Op::Ftoui, "ftoui", typed_operand, no_operand, {.can_fold = true}, Encoding::Float},
     OpInfo{Op::Bitcast, "bitcast", other_domain_operand, no_operand, {.can_fold = true}},
+    OpInfo{Op::Alloc,
+           "alloc",
+           pointer_operand,
+           no_operand,
+           {.pinned = true},
+           Encoding{},
+           ResultConstraint::Pointer},
+    OpInfo{Op::Vaarg, "vaarg", pointer_operand, no_operand, {.pinned = true}},
+    OpInfo{Op::Vastart, "vastart", pointer_operand_i16, no_operand, {.pinned = true}},
+    OpInfo{Op::Dbgloc, "dbgloc", i32_operand_i16, i32_operand_i16, {.pinned = true}},
 };
 
 // Returns true if each table entry sits at the index of its Op.
 constexpr bool in_enum_order() {
   for (std::size_t i = 0; i < table.size(); ++i)
     if (std::to_underlying(table[i].op) != i) return false;
-  return table.size() == std::to_underlying(Op::Bitcast) + 1u;
+  return table.size() == std::to_underlying(Op::Dbgloc) + 1u;
 }
 static_assert(in_enum_order());
 } // namespace
