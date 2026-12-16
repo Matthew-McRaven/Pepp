@@ -16,28 +16,18 @@
  */
 #pragma once
 
-#include <bit>
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::ssa {
 
-// The kind of entity a Ref designates. An Int ref stores its value in place of an index.
 enum class RefKind : u8 {
   // A temporary of the function.
   Tmp,
   // A number or symbol address of the function.
   Con,
-  // A small signed integer, such as the size operand of a blit.
-  Int,
-  // An aggregate type of the module.
-  Type,
-  // A stack-frame slot, created by register allocation for a spill.
-  Slot,
   // A call site in the function.
   Call,
-  // A base, index, scale and offset operand, created by instruction selection.
-  Mem,
 };
 
 // The index of a function's temporary. Zero is null.
@@ -61,15 +51,12 @@ struct Ref {
   static constexpr Ref tmp(TmpID id) noexcept { return Ref{RefKind::Tmp, id.value}; }
   static constexpr Ref con(ConID id) noexcept { return Ref{RefKind::Con, id.value}; }
   static constexpr Ref call(CallID id) noexcept { return Ref{RefKind::Call, id.value}; }
-  static constexpr Ref integer(i32 value) noexcept { return Ref{RefKind::Int, std::bit_cast<u32>(value)}; }
   // Must only be called on a Tmp ref.
   constexpr TmpID tmp_id() const noexcept { return TmpID{index}; }
   // Must only be called on a Con ref.
   constexpr ConID con_id() const noexcept { return ConID{index}; }
   // Must only be called on a Call ref.
   constexpr CallID call_id() const noexcept { return CallID{index}; }
-  // Must only be called on an Int ref.
-  constexpr i32 int_value() const noexcept { return std::bit_cast<i32>(index); }
 };
 
 // Con index 0 is reserved for the value of an uninitialized temporary, and index 1 for zero.

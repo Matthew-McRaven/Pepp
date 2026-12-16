@@ -24,8 +24,6 @@ TEST_CASE("IL references", "[scope:core][scope:core.compile][kind:unit][arch:*]"
   CHECK(!Ref{});
   CHECK(undef);
   CHECK(Ref{RefKind::Tmp, 1} != Ref{RefKind::Con, 1});
-  CHECK(Ref::integer(-3).kind == RefKind::Int);
-  CHECK(Ref::integer(-3).int_value() == -3);
   CHECK(Ref::tmp(TmpID{3}).tmp_id() == TmpID{3});
   CHECK(Ref::con(ConID{5}).con_id() == ConID{5});
   CHECK(Ref::con(ConID{}) == undef);
