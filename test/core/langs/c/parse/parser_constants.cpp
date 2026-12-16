@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <array>
+#include <catch/catch.hpp>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include "./parser.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/types/builtin.hpp"
+#include "core/math/bitmanip/mask.hpp"
+
+using namespace c_parser_test;
+
+TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(
+        ctx, "char ba[1 + 2 * 3], bb[(3 > 2) && (0 || 5)], bc[1 ? 2 : 1 / 0], bd[1 || 1 / 0], be[-1u > 0];\n"
+             "char bf[(unsigned char)300], bg[sizeof(long) * 2], bh[7 % 3 << 1], bi[~0u >> 4], bj[5 > 3 ? 10 : 20];\n"
+             "char bm[1 + (0 && 1 / 0)], bn[1 + (1uwb + 1uwb)], bk[2][3][2 * 2];\n"
+             "char bp[(int)2.9 + 1], bq[(int)(2.9)];\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    // A conditional skips its unselected arm, and '&&' and '||' skip their right operand once the left decides, because
+    // evaluating any of them would divide by zero. A bit-precise sum wraps at its own width. A cast truncates a
+    // floating constant, even inside parentheses.
+    const std::array<std::pair<std::string_view, u64>, 14> counts{{
+        {"ba", 7},
+        {"bb", 1},
+        {"bc", 2},
+        {"bd", 1},
+        {"be", 1},
+        {"bf", 44},
+        {"bg", 2u * layout.long_t.size},
+        {"bh", 2},
+        {"bi", bits::mask(layout.int_t.size) >> 4},
+        {"bj", 10},
+        {"bm", 1},
+        {"bn", 1},
+        {"bp", 3},
+        {"bq", 2},
+    }};
+    for (const auto &[name, count] : counts) {
+      const auto type = find_declaration(ctx, unit, name).type.type;
+      CHECK(std::get<const ArrayType *>(type)->count == count);
+    }
+    const auto *outer = std::get<const ArrayType *>(find_declaration(ctx, unit, "bk").type.type);
+    const auto *middle = std::get<const ArrayType *>(outer->element.type);
+    const auto *inner = std::get<const ArrayType *>(middle->element.type);
+    CHECK(outer->count == 2);
+    CHECK(middle->count == 3);
+    CHECK(inner->count == 4);
+  }
+}
+
+TEST_CASE("C parser diagnoses invalid array bounds", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "int qa;\n"
+                                      "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
+                                      "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
+                                      "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
+                                      "int nf[(int)(1.5 + 1)];\n");
+  REQUIRE(unit.declarations.size() == 1);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(InvalidArrayBound),
+      to_string(InvalidArrayBound),
+      to_string(NotConstant),
+      to_string(ConstantDivisionByZero),
+      to_string(ConstantShiftOutOfRange),
+      to_string(ConstantOverflow),
+      to_string(NotConstant),
+      to_string(NotConstant),
+      to_string(ConstantOverflow),
+      to_string(NotConstant),
+  };
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser requires constant initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "int qa; int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr;\n"
+                                      "float fv; float fy = fv + 1; int *nt = &*nr; int ov = (int)1e10;\n");
+  // The parser declares each object before reading its initializer, so an invalid initializer keeps its object.
+  REQUIRE(unit.declarations.size() == 9);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(NotConstantInitializer), to_string(ConstantDivisionByZero), to_string(NotConstantInitializer),
+      to_string(NotConstantInitializer), to_string(NotConstantInitializer), to_string(ConstantOverflow),
+  };
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit =
+        parse_source(ctx, "_Static_assert(sizeof(long) == 4, \"long is four\"); static_assert(1 || 1 / 0);\n"
+                          "_Static_assert(sizeof(int) == 4, \"int is four\");\n"
+                          "static_assert(sizeof(int) == 2); static_assert(0, \"a\" \"b\"); int after;\n"
+                          "static_assert((int)1.5 == 1);\n");
+    // An assertion declares nothing, and recovery after a failed one consumes its ';'.
+    CHECK(unit.declarations.size() == 1);
+    // Each int size fails a different assertion, the second on Pep/10 and the first of the third line on RV32. The
+    // diagnostic quotes the adjacent literals as written, joined by single spaces.
+    using enum ParseErrorCode;
+    const bool is_pep10 = layout.arch == pep10().arch;
+    const std::array messages{
+        is_pep10 ? to_string(StaticAssertFailed, "\"int is four\"") : to_string(StaticAssertFailed),
+        to_string(StaticAssertFailed, "\"a\" \"b\""),
+    };
+    check_messages(ctx, messages);
+  }
+}
+
+TEST_CASE("C parser diagnoses malformed static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "int after;\n"
+                                        "static_assert(after, \"x\"); static_assert(1, 2); static_assert 1;\n"
+                                        "static_assert(1 / 0, \"d\"); static_assert(1, \"ok\"); int tail;\n");
+    CHECK(unit.declarations.size() == 2);
+    using enum ParseErrorCode;
+    const std::array messages{
+        to_string(NotConstant),
+        to_string(ExpectedStringLiteral),
+        to_string(ExpectedLeftParen),
+        to_string(ConstantDivisionByZero),
+    };
+    check_messages(ctx, messages);
+  }
+}
+
+TEST_CASE("C parser reads bit-precise integer types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "_BitInt(3) ba, *bb; unsigned _BitInt(sizeof(long) * 8) bc;\n"
+                                        "const _BitInt(5) signed bd; _BitInt(2) unsigned be; typedef _BitInt(7) Word;\n"
+                                        "Word bf; _BitInt(7) bg; unsigned bh = sizeof(_BitInt(9));\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    const auto bit_int = [&](u16 width, bool is_unsigned) {
+      return TypeRef{ctx.builtin_types().get(BitIntType{width, is_unsigned})};
+    };
+    const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type.type; };
+    CHECK(type_of("ba") == bit_int(3, false));
+    CHECK(type_of("bc") == bit_int(8u * layout.long_t.size, true));
+    CHECK(type_of("bd") == bit_int(5, false));
+    CHECK(find_declaration(ctx, unit, "bd").type.qualifiers.is_const);
+    CHECK(type_of("be") == bit_int(2, true));
+    // Equal widths and signedness give one type, whether written through a typedef or as a second _BitInt(7).
+    CHECK(type_of("bf") == bit_int(7, false));
+    CHECK(type_of("bf") == type_of("bg"));
+    CHECK(std::get<const PointerType *>(type_of("bb"))->pointee.type == bit_int(3, false));
+    // A type name reads the same specifier. A 9-bit type occupies 2 bytes.
+    const auto &size = unconverted(initializer_of(find_declaration(ctx, unit, "bh")));
+    CHECK(std::get<SizeQueryExpression>(size.node).value == 2);
+  }
+}
+
+TEST_CASE("C parser diagnoses invalid bit-precise integer types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "int one; _BitInt(-1) ec;\n"
+                                        "_BitInt(65536) ed; _BitInt 3 ee; _BitInt(3) int ef; _BitInt(one) eg;\n"
+                                        "char wide[(_BitInt(100))3]; _BitInt(3) unsigned tail;\n");
+    CHECK(find_declaration(ctx, unit, "tail").type.type == TypeRef{ctx.builtin_types().get(BitIntType{3, true})});
+    // The width must be a constant in range, and only signed or unsigned combines with _BitInt. The evaluator rejects
+    // an array bound cast to _BitInt(100) as wider than 64 bits.
+    using enum ParseErrorCode;
+    const std::array messages{
+        to_string(BitIntWidthTooSmall), to_string(BitIntWidthTooLarge), to_string(ExpectedLeftParen),
+        to_string(ConflictingTypes),    to_string(NotConstant),         to_string(ConstantTooWide),
+    };
+    check_messages(ctx, messages);
+  }
+}

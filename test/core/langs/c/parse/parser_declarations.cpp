@@ -1,0 +1,258 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <algorithm>
+#include <array>
+#include <catch/catch.hpp>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include "./parser.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/types/builtin.hpp"
+
+using namespace c_parser_test;
+
+TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(pep10());
+
+  SECTION("empty input") {
+    CHECK(parse_source(ctx, "").declarations.empty());
+    CHECK_FALSE(ctx.has_errors());
+  }
+
+  SECTION("macro-expanded declaration") {
+    const auto unit = parse_source(ctx, "#define DECL(n) int n;\nDECL(first)\nint second;\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 2);
+    ctx.reset_short();
+
+    const auto &first = unit.declarations[0];
+    const auto &second = unit.declarations[1];
+    CHECK(ctx.idents().text(first.name) == "first");
+    CHECK(ctx.idents().text(second.name) == "second");
+    CHECK(first.name != second.name);
+    CHECK(first.type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
+    CHECK(second.type == first.type);
+
+    const auto file = ctx.sources().find("main.c");
+    REQUIRE(file);
+    CHECK(first.type_site.location.file == file);
+    CHECK(first.type_site.location.span.lower() == support::Location(0, 16));
+    CHECK(first.name_site.location.file == file);
+    CHECK(first.name_site.location.span.lower() == support::Location(1, 5));
+    REQUIRE(first.type_site.expansion);
+    REQUIRE(first.name_site.expansion);
+    const auto &entry = ctx.locations().expansion(first.name_site.expansion);
+    const auto *argument = std::get_if<ArgumentExpansion>(&entry);
+    REQUIRE(argument);
+    CHECK(ctx.idents().text(argument->parameter) == "n");
+    CHECK(argument->parameter_site.span.lower() == support::Location(0, 20));
+    CHECK(argument->parent == first.type_site.expansion);
+    CHECK_FALSE(second.name_site.expansion);
+  }
+}
+
+TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
+                                        "extern volatile long double d;\nchar (e); signed char ((f));\n"
+                                        "typedef const unsigned long Fixed;\n"
+                                        "typedef const unsigned long Fixed; volatile Fixed g;\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 7);
+    const auto &builtins = ctx.builtin_types();
+    const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
+    for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
+      const auto &object = unit.declarations[index];
+      CHECK(ctx.idents().text(object.name) == name);
+      CHECK(object.type.type == unsigned_long);
+      CHECK(object.type.qualifiers.is_const);
+      CHECK(object.storage == StorageClass::Static);
+    }
+    CHECK(unit.declarations[0].type_site.location == unit.declarations[1].type_site.location);
+    CHECK(unit.declarations[0].name_site.location != unit.declarations[1].name_site.location);
+    CHECK(unit.declarations[3].type.type == TypeRef{builtins.get(BuiltinKind::LongDouble)});
+    CHECK(unit.declarations[3].type.qualifiers.is_volatile);
+    CHECK(unit.declarations[3].storage == StorageClass::Extern);
+    CHECK(unit.declarations[4].type.type == TypeRef{builtins.get(BuiltinKind::Char)});
+    CHECK(ctx.idents().text(unit.declarations[5].name) == "f");
+    CHECK(unit.declarations[5].type.type == TypeRef{builtins.get(IntKind::SChar)});
+    CHECK(unit.declarations[6].type == QualifiedType{unsigned_long, {.is_const = true, .is_volatile = true}});
+    CHECK_FALSE(unit.declarations[0].initializer);
+  }
+}
+
+TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "short float bad; static extern int lost; inline int alias;\n"
+                                      "typedef void V; typedef int T; typedef long T; T int y;\n"
+                                      "typedef int \\u00e9t; int \\u00e9t;\n"
+                                      "register int n;\n");
+  CHECK(unit.declarations.empty());
+  using enum ParseErrorCode;
+  // A message quotes an identifier as written.
+  const std::array messages{
+      to_string(ConflictingTypes),        to_string(ConflictingStorage), to_string(UnsupportedSpecifier),
+      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),   to_string(RedeclaredKind, "\\u00e9t"),
+      to_string(FileScopeRegister),
+  };
+  check_messages(ctx, messages);
+  CHECK(ctx.diagnostics().begin()->first.span.lower() == support::Location(0, 6));
+}
+
+TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit =
+      parse_source(ctx, "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
+                        "static int la; int la; int lb; static int lb; static int lc; extern int lc;\n"
+                        "static int ld(); int ld();\n");
+  // The parser keeps each compatible redeclaration and rejects the others.
+  REQUIRE(unit.declarations.size() == 10);
+  using enum ParseErrorCode;
+  const auto redeclared = [](std::string_view name) { return to_string(IncompatibleRedeclaration, name); };
+  const std::array messages{
+      redeclared("ra"),
+      redeclared("re"),
+      redeclared("rg"),
+      to_string(ConflictingLinkage, "la"),
+      to_string(ConflictingLinkage, "lb"),
+  };
+  check_messages(ctx, messages);
+  // The note points at the latest earlier declaration.
+  const auto conflict = std::ranges::find_if(
+      ctx.diagnostics(), [&](const auto &entry) { return entry.second.message == redeclared("ra"); });
+  REQUIRE(conflict != ctx.diagnostics().end());
+  REQUIRE(conflict->second.notes.size() == 1);
+  CHECK(conflict->second.notes.front().message == "previous declaration of 'ra' is here");
+  CHECK(conflict->second.notes.front().where.span.lower() == support::Location(0, 21));
+}
+
+TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
+                                      "int *nr; int *ib = 1; char *ic = nr;\n");
+  // The parser keeps an object or function whose initializer is invalid, but not a typedef.
+  REQUIRE(unit.declarations.size() == 5);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(NotInitializable),  to_string(NotInitializable),  to_string(UnsupportedInitializer),
+      to_string(InvalidAssignment), to_string(InvalidAssignment),
+  };
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  SECTION("C89 permits an omitted type and rejects long long and bracket keywords") {
+    CompileOptions options;
+    options.std = CStd::C89;
+    CompileContext ctx(pep10(), options);
+    const auto unit =
+        parse_source(ctx, "static legacy; long long later; long double long conflict; int bad[static 2];");
+    REQUIRE(unit.declarations.size() == 1);
+    CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
+    CHECK(unit.declarations.front().storage == StorageClass::Static);
+    REQUIRE(ctx.diagnostics().count() == 3);
+    auto diagnostic = ctx.diagnostics().begin();
+    CHECK(diagnostic->second.message == to_string(ParseErrorCode::LongLongRequiresC99));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ConflictingTypes));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::BracketKeywordRequiresC99));
+  }
+  SECTION("C99 rejects an omitted type, a restrict int, a void object and a repeated typedef") {
+    CompileOptions options;
+    options.std = CStd::C99;
+    CompileContext ctx(rv32(), options);
+    const auto unit = parse_source(
+        ctx,
+        "static legacy; int restrict bad; void nothing; long signed long int good;"
+        "typedef int T; typedef int T; int old(), none(void); void dots(...);"
+        "extern const int arr[]; const int arr[2]; int part(); int part(int); _Static_assert(1); _BitInt(3) wide;");
+    REQUIRE(unit.declarations.size() == 7);
+    CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
+    CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
+    CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
+    REQUIRE(ctx.diagnostics().count() == 7);
+    auto diagnostic = ctx.diagnostics().begin();
+    CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::VoidObject));
+    CHECK(diagnostic->first.span.lower() == support::Location(0, 38));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::TypedefRedefinitionRequiresC11, "T"));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ExpectedSpecifier));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::StaticAssertMessageRequiresC23));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::BitIntRequiresC23));
+  }
+}
+
+TEST_CASE("C parser yields pending declarators before pulling more input",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  Preprocessor pp(ctx);
+  REQUIRE(pp.open_string("main.c", "unsigned a, b;\n#include \"missing.h\"\n"));
+  Parser parser(ctx, pp);
+  const auto a = parser.next_declaration();
+  REQUIRE(a);
+  CHECK(ctx.idents().text(a->name) == "a");
+  const auto b = parser.next_declaration();
+  REQUIRE(b);
+  CHECK(ctx.idents().text(b->name) == "b");
+  CHECK_FALSE(ctx.has_errors());
+  CHECK_FALSE(parser.next_declaration());
+  CHECK(ctx.diagnostics().count() == 1);
+}
+
+TEST_CASE("C declaration parsing pulls preprocessing input on demand",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  Preprocessor pp(ctx);
+  REQUIRE(pp.open_string("main.c", "int first;\n#include \"missing.h\"\nint second;\n"));
+  Parser parser(ctx, pp);
+
+  const auto first = parser.next_declaration();
+  REQUIRE(first);
+  CHECK(ctx.idents().text(first->name) == "first");
+  CHECK(ctx.diagnostics().count() == 0);
+
+  const auto rest = parser.parse_translation_unit();
+  REQUIRE(rest.declarations.size() == 1);
+  CHECK(ctx.idents().text(rest.declarations.front().name) == "second");
+  REQUIRE(ctx.diagnostics().count() == 1);
+  CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::HeaderNotFound, "missing.h"));
+}
+
+TEST_CASE("C preprocessor counter output survives token buffer rollback",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  Preprocessor pp(ctx);
+  REQUIRE(pp.open_string("main.c", "__COUNTER__ __COUNTER__"));
+  lex::TokenBuffer<Token, Preprocessor> tokens(pp);
+
+  {
+    lex::TokenBuffer<Token, Preprocessor>::Savepoint savepoint(tokens);
+    CHECK(tokens.advance().text == "0");
+    savepoint.rollback();
+  }
+
+  CHECK(tokens.advance().text == "0");
+  CHECK(tokens.advance().text == "1");
+  CHECK(tokens.peek().is_eof());
+  CHECK_FALSE(ctx.has_errors());
+}
