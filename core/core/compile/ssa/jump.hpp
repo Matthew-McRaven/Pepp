@@ -19,7 +19,6 @@
 #include <array>
 #include <span>
 #include <string_view>
-#include "core/compile/ssa/data_type.hpp"
 #include "core/compile/ssa/ref.hpp"
 #include "core/integers.h"
 
@@ -49,8 +48,6 @@ struct BlockCall {
 // The jump that ends a block.
 struct Jump {
   JumpOp op = JumpOp::None;
-  // The data type of a Ret's value (e.g., s8). Zero bits if the Ret has no value.
-  DataType type;
   // The condition of a Brif, or the value of a Ret.
   Ref arg;
   // JumpOp::Jump goes to the first target. JumpOp::Brif goes to the first if the condition is nonzero, otherwise to

@@ -93,13 +93,6 @@ enum class Op : u8 {
   // Sets the source line and column of the following instructions, as given by the operands. With no result, the
   // instruction's class is I16.
   Dbgloc,
-  // Receives a parameter. If the parameter is narrower than the instruction's class, the data type (e.g., s8) gives its
-  // width and signedness. The result bits above the parameter are unspecified.
-  Par,
-  // Receives a pointer to an aggregate parameter. The first operand is the aggregate type.
-  Parc,
-  // Receives the environment parameter.
-  Pare,
   // Passes an argument of the Operation's data type to the following call. With no result, the instruction's class is
   // I16.
   Arg,

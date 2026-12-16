@@ -43,12 +43,12 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   const Ref address = builder.get_con({SymbolAddress{unit.names.intern("a"), 2}});
   builder.place({Operation{Op::Store, word}, ValueClass::I16, {}, {Ref::integer(-3), address}});
   std::array x_args{x};
-  builder.place_jump(start, {JumpOp::Jump, {}, {}, {BlockCall{loop, x_args}}});
+  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, x_args}}});
 
   std::array i_args{builder.append_block_param(loop, ValueClass::I16, unit.names.intern("i"))};
-  builder.place_jump(loop, {JumpOp::Brif, {}, x, {BlockCall{loop, i_args}, BlockCall{done}}});
-  builder.place_jump(done, {JumpOp::Jump, {}, {}, {BlockCall{end}}});
-  builder.place_jump(end, {JumpOp::Ret, {Encoding::Signed, 8}, x});
+  builder.place_jump(loop, {JumpOp::Brif, x, {BlockCall{loop, i_args}, BlockCall{done}}});
+  builder.place_jump(done, {JumpOp::Jump, {}, {BlockCall{end}}});
+  builder.place_jump(end, {JumpOp::Ret, x});
 
   CHECK(to_string(fn, unit) == "function $f() {\n"
                                "@start\n"
@@ -64,10 +64,10 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
                                "\tbrif %x, @loop(%i), @done\n"
                                "@done\n"
                                "@end\n"
-                               "\tret.s8 %x\n"
+                               "\tret %x\n"
                                "}\n");
 
   // The printer omits a JumpOp::Jump only if it targets the next block and passes no arguments.
-  end->jump = {JumpOp::Jump, {}, {}, {BlockCall{loop, x_args}}};
+  end->jump = {JumpOp::Jump, {}, {BlockCall{loop, x_args}}};
   CHECK(to_string(fn, unit).ends_with("@end\n\tjump @loop(%x)\n}\n"));
 }

@@ -133,8 +133,7 @@ std::string to_string(const Printer &printer, const Jump &jump) {
   std::vector<std::string> operands;
   if (jump.arg) operands.push_back(to_string(printer, jump.arg));
   for (const BlockCall &target : jump.successors()) operands.push_back(label(printer, *target.block, target.args));
-  const auto suffix = jump.type.bits != 0 ? "." + to_string(jump.type) : "";
-  return fmt::format("\t{}{}{}\n", jump_info(jump.op).name, suffix, operand_list(operands));
+  return fmt::format("\t{}{}\n", jump_info(jump.op).name, operand_list(operands));
 }
 
 std::string to_string(const Printer &printer, const Block &block, const Block *next) {

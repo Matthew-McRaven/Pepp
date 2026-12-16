@@ -142,17 +142,10 @@ TEST_CASE("IL allocation and variadic operations", "[scope:core][scope:core.comp
   CHECK(operand_class(op_info(Op::Dbgloc).second_operand, ValueClass::I16, pep, {}) == ValueClass::I32);
 }
 
-TEST_CASE("IL parameter, argument and call operations", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL argument and call operations", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::ssa;
   const auto pep = c::pep10();
-
-  const auto par = Operation{Op::Par, {Encoding::Signed, 16}};
-  CHECK(accepts_class(par, ValueClass::I32, pep));
-  CHECK(!accepts_class(par, ValueClass::F32, pep));
-  CHECK(accepts_class(Operation{Op::Par}, ValueClass::F64, pep));
-  CHECK(!accepts_type(Operation{Op::Par, {Encoding::Bits, 32}}));
-  CHECK(!accepts_class(Operation{Op::Parc}, ValueClass::I32, pep));
 
   const auto &arg = op_info(Op::Arg);
   CHECK(arg.first_operand == OperandConstraint::Promoted);

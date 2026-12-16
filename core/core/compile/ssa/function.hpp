@@ -20,19 +20,22 @@
 #include "core/compile/ssa/block.hpp"
 #include "core/compile/ssa/constant.hpp"
 #include "core/compile/ssa/linkage.hpp"
+#include "core/compile/ssa/signature.hpp"
 #include "core/compile/ssa/tmp.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 
 namespace pepp::tc::ssa {
 
-// A function of the IL. Allocate each Block and its arrays from the arena, and intern strings in the Module.
+// A function of the IL. Allocate each Block, its arrays and the signature's parameters from the arena, and intern
+// strings in the Module.
 struct Function {
   bts::ObjectArena arena;
   bts::StringID name;
   Linkage linkage = Linkage::Internal;
   Section section;
-  bool vararg = false;
+  // The start block's parameters (in the same order) and each Ret's value have these types.
+  Signature signature;
   // In layout order, the start block first.
   std::vector<Block *> blocks;
   // Indexed by TmpID. Index 0 is unused.

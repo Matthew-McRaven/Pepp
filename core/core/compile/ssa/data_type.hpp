@@ -29,7 +29,7 @@ namespace pepp::tc::ssa {
 enum class Encoding : u8 { Bits = 1 << 0, Signed = 1 << 1, Unsigned = 1 << 2, Float = 1 << 3 };
 consteval void is_bitflags(Encoding);
 
-// The type written as a suffix of an operation's text form (e.g., i32, s16, f64).
+// The width and encoding of a value (e.g., i32, s16, f64). An operation's text form writes it as a suffix.
 struct DataType {
   // Keep every default zero, since Operation copies a default DataType into its unused bytes.
   Encoding encoding{};

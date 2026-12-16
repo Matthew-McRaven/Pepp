@@ -32,9 +32,9 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     x = builder.new_tmp(ValueClass::I16);
     builder.place({Op::Copy, ValueClass::I16, x, {builder.get_con({i64{5}})}});
     std::array args{x};
-    builder.place_jump(start, {JumpOp::Jump, {}, {}, {BlockCall{done, args}}});
+    builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{done, args}}});
     y = builder.append_block_param(done, ValueClass::I16);
-    builder.place_jump(done, {JumpOp::Ret, {Encoding::Bits, 16}, y});
+    builder.place_jump(done, {JumpOp::Ret, y});
   };
 
   {
