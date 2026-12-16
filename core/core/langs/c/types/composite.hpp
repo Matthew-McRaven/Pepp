@@ -39,11 +39,11 @@ bool are_compatible(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinType
 bool are_compatible(QualifiedType lhs, QualifiedType rhs, TypeInfo &types, const BuiltinTypes &builtins);
 
 // Returns true if the members of two structures, or of two unions, correspond one to one. Paired members need equal
-// names and bit-field widths. Anonymous members need equal qualifiers and record kinds, and the members nested in them
-// must correspond. Other pairs need types accepted by the caller's predicate. Structures also require the same member
-// order (C23 6.2.7p1).
+// names and bit-field widths. Anonymous members need equal qualifiers and the same struct-or-union, and their nested
+// members must correspond. Other pairs need types accepted by the caller's predicate. Structures also require the same
+// member order (C23 6.2.7p1).
 template <class TypeRelation>
-bool have_corresponding_members(TagTypeKind kind, std::span<const Member> lhs, std::span<const Member> rhs,
+bool have_corresponding_members(StructOrUnion kind, std::span<const Member> lhs, std::span<const Member> rhs,
                                 TypeRelation related) {
   const auto correspond = [&](const Member &left, const Member &right) {
     if (left.name != right.name || left.width != right.width) return false;
@@ -54,7 +54,7 @@ bool have_corresponding_members(TagTypeKind kind, std::span<const Member> lhs, s
            have_corresponding_members(left_record->kind(), left_record->members(), right_record->members(), related);
   };
   if (lhs.size() != rhs.size()) return false;
-  else if (kind == TagTypeKind::Struct) return std::ranges::equal(lhs, rhs, correspond);
+  else if (kind == StructOrUnion::Struct) return std::ranges::equal(lhs, rhs, correspond);
   else {
     // Use each right member once, since two unnamed bit-fields of one type and width would otherwise match the same
     // one.

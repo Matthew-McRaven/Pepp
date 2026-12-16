@@ -24,20 +24,20 @@ namespace {
 // Returns the keyword that declares the type.
 Keyword tag_keyword(const TagType &type) {
   if (const auto *record = std::get_if<RecordType *>(&type))
-    return (*record)->kind() == TagTypeKind::Union ? Keyword::Union : Keyword::Struct;
+    return (*record)->kind() == StructOrUnion::Union ? Keyword::Union : Keyword::Struct;
   else return Keyword::Enum;
 }
 
 // Returns a new, incomplete enumeration for 'enum', otherwise a new, incomplete record.
 TagType make_tag_type(CompileContext &ctx, Keyword keyword, IdentID tag) {
   if (keyword == Keyword::Enum) return ctx.types().make_enum(tag, nullptr);
-  else return ctx.types().make_record(tag_type_kind(keyword), tag);
+  else return ctx.types().make_record(struct_or_union_of(keyword), tag);
 }
 
 } // namespace
 
-TagTypeKind tag_type_kind(Keyword keyword) {
-  return keyword == Keyword::Union ? TagTypeKind::Union : TagTypeKind::Struct;
+StructOrUnion struct_or_union_of(Keyword keyword) {
+  return keyword == Keyword::Union ? StructOrUnion::Union : StructOrUnion::Struct;
 }
 
 std::expected<TagDecl, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTable &symbols, const TagDecl *previous,

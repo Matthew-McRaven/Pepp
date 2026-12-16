@@ -163,7 +163,7 @@ TEST_CASE("C parser binds struct and union tags", "[scope:core][scope:core.langs
   CHECK(record_of("p") == record_of("q"));
   CHECK_FALSE(record_of("p")->is_complete());
   CHECK(ctx.idents().text(record_of("p")->tag()) == "S");
-  CHECK(record_of("u")->kind() == TagTypeKind::Union);
+  CHECK(record_of("u")->kind() == StructOrUnion::Union);
   const auto *prototype = std::get<const FunctionType *>(find_declaration(ctx, unit, "f").type.type);
   CHECK(std::get<const RecordType *>(pointee_of(prototype->parameters[0])->type) != record_of("t"));
 }

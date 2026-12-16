@@ -100,7 +100,7 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
     const auto value = ctx.idents().intern("value"), other = ctx.idents().intern("other");
     const TypeRef int_type = builtins.get(IntKind::Int), long_type = builtins.get(IntKind::Long);
     // Returns a complete record. The member `next` points back to it, and every other member has the number type.
-    const auto record_of = [&](TagTypeKind kind, IdentID record_tag, TypeRef number,
+    const auto record_of = [&](StructOrUnion kind, IdentID record_tag, TypeRef number,
                                std::initializer_list<IdentID> names) {
       auto *record = types.make_record(kind, record_tag);
       std::vector<Member> members;
@@ -113,7 +113,7 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
     };
     const auto compatible = [&](TypeRef lhs, TypeRef rhs) { return are_compatible(lhs, rhs, types, builtins); };
 
-    using enum TagTypeKind;
+    using enum StructOrUnion;
     const bool is_c23 = standard == CStd::C23;
     const auto list = record_of(Struct, tag, int_type, {next, value});
     CHECK(compatible(list, record_of(Struct, tag, int_type, {next, value})) == is_c23);
@@ -124,8 +124,8 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
     CHECK_FALSE(compatible(list, record_of(Union, tag, int_type, {next, value})));
     CHECK_FALSE(compatible(list, TypeRef{types.make_record(Struct, tag)}));
     CHECK_FALSE(compatible(record_of(Struct, {}, int_type, {value}), record_of(Struct, {}, int_type, {value})));
-    // Returns a structure containing only an anonymous record of the given kind, whose one member has the given type.
-    const auto with_anonymous = [&](TagTypeKind kind, TypeRef number) {
+    // Returns a structure whose only member is an anonymous struct or union with one member of the given type.
+    const auto with_anonymous = [&](StructOrUnion kind, TypeRef number) {
       return record_of(Struct, tag, record_of(kind, {}, number, {value}), {IdentID{}});
     };
     CHECK(compatible(with_anonymous(Struct, int_type), with_anonymous(Struct, int_type)) == is_c23);
@@ -134,8 +134,8 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
     const TypeRef inner = record_of(Struct, {}, int_type, {value});
     CHECK(compatible(record_of(Union, tag, inner, {next, IdentID{}}),
                      record_of(Union, tag, inner, {IdentID{}, next})) == is_c23);
-    // Returns a complete record with the given kind and members.
-    const auto record_with = [&](TagTypeKind kind, const std::vector<Member> &members) {
+    // Returns a complete structure or union with the given members.
+    const auto record_with = [&](StructOrUnion kind, const std::vector<Member> &members) {
       auto *record = types.make_record(kind, tag);
       REQUIRE(types.complete_record(*record, members));
       return TypeRef{record};

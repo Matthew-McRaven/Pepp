@@ -231,8 +231,8 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK(conditional(pointer, long_pointer).error() == ConditionalError::Operands);
     CHECK(conditional(void_pointer, function_pointer).error() == ConditionalError::Operands);
     // Assignment and '?:' accept two operands of one record, but not of two records.
-    const auto record = TypeRef{ctx.types().make_record(TagTypeKind::Struct, {})};
-    const auto other_record = TypeRef{ctx.types().make_record(TagTypeKind::Struct, {})};
+    const auto record = TypeRef{ctx.types().make_record(StructOrUnion::Struct, {})};
+    const auto other_record = TypeRef{ctx.types().make_record(StructOrUnion::Struct, {})};
     CHECK(can_assign(record, record, ctx.types(), builtins));
     CHECK_FALSE(can_assign(record, other_record, ctx.types(), builtins));
     CHECK(conditional(record, record) == record);

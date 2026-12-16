@@ -94,7 +94,7 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
     const auto chars = [&](u64 count) { return QualifiedType{*types.array_of(char_type, count), {}}; };
     const u64 int_size = layout.int_t.size;
 
-    auto *struct_record = types.make_record(TagTypeKind::Struct, {});
+    auto *struct_record = types.make_record(StructOrUnion::Struct, {});
     CHECK(object_layout(struct_record, layout) == std::unexpected(LayoutError::Unsized));
     const Member struct_members[]{{{}, char_type}, {{}, int_type}, {{}, char_type}};
     REQUIRE(types.complete_record(*struct_record, struct_members));
@@ -103,14 +103,14 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
     CHECK(struct_record->members()[2].offset == 2 * int_size);
     CHECK(object_layout(struct_record, layout) == ObjectLayout{3 * int_size, layout.int_t.align});
 
-    auto *union_record = types.make_record(TagTypeKind::Union, {});
+    auto *union_record = types.make_record(StructOrUnion::Union, {});
     const Member union_members[]{{{}, chars(3)}, {{}, int_type}};
     REQUIRE(types.complete_record(*union_record, union_members));
     CHECK(union_record->members()[1].offset == 0u);
     CHECK(object_layout(union_record, layout) == ObjectLayout{4, layout.int_t.align});
 
     // A member of record type, as an anonymous member is, keeps its record's layout.
-    auto *outer_record = types.make_record(TagTypeKind::Struct, {});
+    auto *outer_record = types.make_record(StructOrUnion::Struct, {});
     const Member outer_members[]{{{}, char_type}, {{}, {struct_record, {}}}, {{}, char_type}};
     REQUIRE(types.complete_record(*outer_record, outer_members));
     CHECK(outer_record->members()[1].offset == int_size);
@@ -118,8 +118,8 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
 
     // The three cases overflow size_t when adding a member's size, aligning its offset and padding the record.
     const u64 size_limit = bits::mask(layout.int_spec(layout.size_type).size);
-    const std::pair<TagTypeKind, QualifiedType> overflows[]{
-        {TagTypeKind::Struct, char_type}, {TagTypeKind::Struct, int_type}, {TagTypeKind::Union, int_type}};
+    const std::pair<StructOrUnion, QualifiedType> overflows[]{
+        {StructOrUnion::Struct, char_type}, {StructOrUnion::Struct, int_type}, {StructOrUnion::Union, int_type}};
     for (const auto &[kind, second] : overflows) {
       auto *huge = types.make_record(kind, {});
       const Member huge_members[]{{{}, chars(size_limit)}, {{}, second}};
@@ -136,7 +136,7 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
         {{{{}, char_type}, {{}, flexible_chars}}, {1, 1}},
         {{{{}, char_type}, {{}, flexible_ints}}, {int_size, layout.int_t.align}}};
     for (const auto &[members, expected] : flexible) {
-      auto *record = types.make_record(TagTypeKind::Struct, {});
+      auto *record = types.make_record(StructOrUnion::Struct, {});
       REQUIRE(types.complete_record(*record, members));
       CHECK(record->members().back().offset == expected.size);
       CHECK(object_layout(record, layout) == expected);
@@ -159,7 +159,7 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
       u16 bit_position;
     };
     struct BitFieldCase {
-      TagTypeKind kind;
+      StructOrUnion kind;
       std::vector<Member> members;
       std::vector<Placement> placements;
       ObjectLayout record;
@@ -167,29 +167,29 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
     // Two bits narrower than int, so a following 4-bit field would cross a boundary.
     const auto wide = static_cast<u16>(8 * int_size - 2);
     const BitFieldCase bit_fields[]{
-        {TagTypeKind::Struct,
+        {StructOrUnion::Struct,
          {{a, int_type, 3}, {b, int_type, 5}, {c, char_type}},
          {{0, position(int_size, 0, 3)}, {0, position(int_size, 3, 5)}, {1, 0}},
          {int_size, layout.int_t.align}},
-        {TagTypeKind::Struct,
+        {StructOrUnion::Struct,
          {{a, int_type, wide}, {b, int_type, 4}},
          {{0, position(int_size, 0, wide)}, {int_size, position(int_size, 0, 4)}},
          {2 * int_size, layout.int_t.align}},
-        {TagTypeKind::Struct,
+        {StructOrUnion::Struct,
          {{c, char_type}, {{}, int_type, 0}, {d, char_type}},
          {{0, 0}, {int_size, 0}, {int_size, 0}},
          {int_size + 1, 1}},
-        {TagTypeKind::Struct, {{c, char_type}, {{}, int_type, 3}}, {{0, 0}, {0, position(int_size, 8, 3)}}, {2, 1}},
-        {TagTypeKind::Struct,
+        {StructOrUnion::Struct, {{c, char_type}, {{}, int_type, 3}}, {{0, 0}, {0, position(int_size, 8, 3)}}, {2, 1}},
+        {StructOrUnion::Struct,
          {{a, int_type, 3}, {b, bool_type, 1}},
          {{0, position(int_size, 0, 3)}, {0, position(1, 3, 1)}},
          {int_size, layout.int_t.align}},
         // Pep/10 aligns long to half its size, so the second field crosses an alignment boundary there.
-        {TagTypeKind::Struct,
+        {StructOrUnion::Struct,
          {{a, int_type, 3}, {b, long_type, 20}},
          {{0, position(int_size, 0, 3)}, {0, position(layout.long_t.size, 3, 20)}},
          {layout.long_t.size, layout.long_t.align}},
-        {TagTypeKind::Union,
+        {StructOrUnion::Union,
          {{a, int_type, 3}, {b, char_type}},
          {{0, position(int_size, 0, 3)}, {0, 0}},
          {int_size, layout.int_t.align}}};
@@ -204,8 +204,8 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
       }
     }
 
-    const Member incomplete_members[]{{{}, {types.make_record(TagTypeKind::Struct, {}), {}}}};
-    CHECK(types.complete_record(*types.make_record(TagTypeKind::Struct, {}), incomplete_members) ==
+    const Member incomplete_members[]{{{}, {types.make_record(StructOrUnion::Struct, {}), {}}}};
+    CHECK(types.complete_record(*types.make_record(StructOrUnion::Struct, {}), incomplete_members) ==
           std::unexpected(LayoutError::Unsized));
   }
 }

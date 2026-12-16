@@ -35,7 +35,7 @@ std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataL
 // Set each member's offset and each bit-field's bit position, and return the record's layout or why it has none. Every
 // target places bit-fields by the RISC-V psABI's rules, and a big-endian one allocates from the most significant bit.
 // Callers must pass no bit-field wider than its type.
-std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::span<Member> members,
+std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
                                                        const DataLayout &layout);
 
 } // namespace pepp::tc::c

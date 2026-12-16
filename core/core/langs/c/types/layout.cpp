@@ -95,7 +95,7 @@ std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataL
   return std::visit([&](const auto *alternative) { return layout_of(*alternative, layout); }, type);
 }
 
-std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::span<Member> members,
+std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
                                                        const DataLayout &layout) {
   const u64 limit = max_size(layout);
   // The loop measures offsets in bits, so cap the byte limit at the largest size whose bit count fits in u64.
@@ -106,7 +106,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::sp
   for (auto &member : members) {
     // The last member of a structure may be a flexible array member (C23 6.7.2.1p3).
     const bool is_flexible =
-        kind == TagTypeKind::Struct && &member == &members.back() && is_incomplete_array(member.type.type);
+        kind == StructOrUnion::Struct && &member == &members.back() && is_incomplete_array(member.type.type);
     const auto object = is_flexible ? flexible_member_layout(*std::get<const ArrayType *>(member.type.type), layout)
                                     : object_layout(member.type.type, layout);
     if (!object) return object;
@@ -120,7 +120,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::sp
     // The members of a union overlap, each at bit 0 (C23 6.7.2.1p18). The members of a structure follow in declaration
     // order (C23 6.7.2.1p17).
     u64 start = 0;
-    if (kind == TagTypeKind::Struct) {
+    if (kind == StructOrUnion::Struct) {
       // If an object of the member's type at the preceding alignment boundary cannot hold the member, it starts at the
       // next boundary. For a type aligned to its size, this moves a bit-field that would cross a boundary (RISC-V
       // psABI, "Bit-Fields"). A bit-field of width 0 always starts at a boundary, as a non-bit-field member does.

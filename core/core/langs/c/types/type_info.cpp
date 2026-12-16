@@ -85,7 +85,8 @@ bool has_const_member(TypeRef type) noexcept {
 bool has_flexible_array_member(TypeRef type) noexcept {
   const auto *record = std::get_if<const RecordType *>(&type);
   if (!record || !(*record)->is_complete()) return false;
-  else if ((*record)->kind() == TagTypeKind::Struct) return is_incomplete_array((*record)->members().back().type.type);
+  else if ((*record)->kind() == StructOrUnion::Struct)
+    return is_incomplete_array((*record)->members().back().type.type);
   else
     return std::ranges::any_of((*record)->members(),
                                [](const Member &member) { return has_flexible_array_member(member.type.type); });
@@ -173,7 +174,7 @@ TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters,
   return intern(_functions, function, function, _arena);
 }
 
-RecordType *TypeInfo::make_record(TagTypeKind kind, IdentID tag) {
+RecordType *TypeInfo::make_record(StructOrUnion kind, IdentID tag) {
   static_assert(std::is_trivially_destructible_v<RecordType>, "only ObjectArena::make registers a destructor");
   return ::new (_arena.allocate(sizeof(RecordType), alignof(RecordType))) RecordType(kind, tag);
 }

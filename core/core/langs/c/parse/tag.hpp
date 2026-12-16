@@ -24,8 +24,8 @@
 
 namespace pepp::tc::c {
 
-// Returns the kind of record declared by 'struct' or 'union'.
-TagTypeKind tag_type_kind(Keyword keyword);
+// Returns Union for 'union', otherwise Struct.
+StructOrUnion struct_or_union_of(Keyword keyword);
 
 // Returns the caller's earlier declaration of the tag. If there is none, declares the tag in the innermost scope with a
 // new, incomplete type. Rejects a keyword differing from the earlier one (C23 6.7.2.3p1).

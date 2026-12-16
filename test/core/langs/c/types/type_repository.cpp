@@ -59,13 +59,13 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     CHECK(types.unqualified(*const_array) == int_array);
 
     // Records are distinct by address. An incomplete record cannot be an array element.
-    const auto *incomplete = types.make_record(TagTypeKind::Struct, {});
-    CHECK(types.make_record(TagTypeKind::Struct, {}) != incomplete);
+    const auto *incomplete = types.make_record(StructOrUnion::Struct, {});
+    CHECK(types.make_record(StructOrUnion::Struct, {}) != incomplete);
     CHECK(types.array_of({incomplete, {}}, 3) == std::unexpected(ArrayTypeError::IncompleteElement));
 
     // A const qualifier counts at any depth, through arrays and nested records.
     const auto record_of = [&](QualifiedType member_type) {
-      auto *record = types.make_record(TagTypeKind::Struct, {});
+      auto *record = types.make_record(StructOrUnion::Struct, {});
       const Member members[]{{{}, member_type}};
       REQUIRE(types.complete_record(*record, members));
       return TypeRef{record};

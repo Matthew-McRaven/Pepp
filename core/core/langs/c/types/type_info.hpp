@@ -102,7 +102,8 @@ struct ObjectLayout {
   bool operator==(const ObjectLayout &) const = default;
 };
 
-enum class TagTypeKind : u8 { Struct, Union };
+// The keyword of a structure or union specifier (C23 6.7.2.1p1).
+enum class StructOrUnion : u8 { Struct, Union };
 
 // A member of a structure or union.
 struct Member {
@@ -128,7 +129,7 @@ public:
   RecordType(const RecordType &) = delete;
   RecordType &operator=(const RecordType &) = delete;
 
-  TagTypeKind kind() const noexcept { return _kind; }
+  StructOrUnion kind() const noexcept { return _kind; }
   // Falsey for an untagged record.
   IdentID tag() const noexcept { return _tag; }
   bool is_complete() const noexcept { return !_members.empty(); }
@@ -140,9 +141,9 @@ private:
   // TypeInfo creates these.
   friend class TypeInfo;
 
-  RecordType(TagTypeKind kind, IdentID tag) noexcept : _kind(kind), _tag(tag) {}
+  RecordType(StructOrUnion kind, IdentID tag) noexcept : _kind(kind), _tag(tag) {}
 
-  TagTypeKind _kind;
+  StructOrUnion _kind;
   IdentID _tag;
   // The long arena owns the array.
   std::span<const Member> _members;
@@ -221,7 +222,7 @@ public:
   std::expected<const FunctionType *, FunctionTypeError>
   function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
   // Make an incomplete record, which lives until arena reset.
-  RecordType *make_record(TagTypeKind kind, IdentID tag);
+  RecordType *make_record(StructOrUnion kind, IdentID tag);
   // Lay out a copy of the members and complete the record. On a layout error, the record stays incomplete. Callers must
   // pass at least one member and an incomplete record.
   std::expected<void, LayoutError> complete_record(RecordType &record, std::span<const Member> members);
