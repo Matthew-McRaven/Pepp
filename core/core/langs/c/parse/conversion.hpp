@@ -34,8 +34,9 @@ Expression convert_implicitly(const Expression &expression, TypeRef type, Compil
 // conversion back to the array.
 Expression convert_to_rvalue(const Expression &expression, CompileContext &ctx);
 
-// Convert an arithmetic value to the unqualified type of an arithmetic object, as simple assignment does (C23
-// 6.5.16.1p2, 6.7.10p12). Read any other value as an rvalue.
-Expression convert_for_assignment(const Expression &expression, QualifiedType object, CompileContext &ctx);
+// Convert a value to the unqualified type of an object, as simple assignment does (C23 6.5.16.1p2, 6.7.10p12). A null
+// pointer constant converts to a pointer object. Return nullopt if C23 6.5.16.1p1 forbids the conversion.
+std::optional<Expression> convert_for_assignment(const Expression &expression, QualifiedType object,
+                                                 CompileContext &ctx);
 
 } // namespace pepp::tc::c

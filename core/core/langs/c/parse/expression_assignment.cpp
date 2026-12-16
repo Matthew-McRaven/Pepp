@@ -38,13 +38,17 @@ struct AssignmentOperands {
   TypeRef computation_result;
 };
 
-// Returns the converted right operand, with the computation types of a compound operator. Returns InvalidOperands at
-// the operator token if the operator rejects the operand types (C23 6.5.16.2p1, p2).
+// Returns the converted right operand, with the computation types of a compound operator. Returns InvalidAssignment at
+// the operator token if '=' rejects the operand types (C23 6.5.16.1p1), and InvalidOperands there if a compound
+// operator does (C23 6.5.16.2p1, p2).
 std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<expr::BinaryOp> op, const Token &token,
                                                                const Expression &target, const Expression &value,
                                                                CompileContext &ctx) {
-  // Simple assignment converts to the unqualified type of the left operand (C23 6.5.16.1p2).
-  if (!op) return AssignmentOperands{convert_for_assignment(value, target.type, ctx), {}, {}};
+  if (!op) {
+    const auto converted = convert_for_assignment(value, target.type, ctx);
+    if (!converted) return std::unexpected(ParseError{.code = ParseErrorCode::InvalidAssignment, .site = token});
+    else return AssignmentOperands{*converted, {}, {}};
+  }
   const auto types =
       compound_assignment_types(*op, target.type.type, value.type.type, ctx.types(), ctx.builtin_types());
   if (!types)
@@ -54,7 +58,8 @@ std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<exp
   return AssignmentOperands{convert_implicitly(value, types->rhs, ctx), types->lhs, types->result};
 }
 
-// Returns the rvalue of an assignment to the left operand, or NotAssignable or InvalidOperands at the operator token.
+// Returns the rvalue of an assignment to the left operand, or NotAssignable, InvalidAssignment or InvalidOperands at
+// the operator token.
 std::expected<Expression, ParseError> apply_assignment(const Token &token, const Expression &target,
                                                        const Expression &value, CompileContext &ctx) {
   if (!is_modifiable_lvalue(target))

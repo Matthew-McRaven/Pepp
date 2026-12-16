@@ -83,18 +83,21 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
   else return {};
 }
 
-// Convert the initializer for the object, and reject it unless it is a constant expression (C23 6.7.10p5).
+// Convert the initializer for the object, and reject it unless it is a constant expression (C23 6.7.10p5). Return
+// InvalidAssignment at the '=' if the object cannot take the value (C23 6.5.16.1p1, 6.7.10p12).
 std::expected<Expression, ParseError> convert_constant_initializer(const Expression &value, QualifiedType object,
-                                                                   CompileContext &ctx) {
+                                                                   const Token &equal, CompileContext &ctx) {
   const auto converted = convert_for_assignment(value, object, ctx);
-  if (const auto constant = check_constant_initializer(converted); !constant) return std::unexpected(constant.error());
-  else return converted;
+  if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, equal});
+  else if (const auto constant = check_constant_initializer(*converted); !constant)
+    return std::unexpected(constant.error());
+  else return *converted;
 }
 
 // Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4) and a
-// typedef. Reject an array, since braced lists and strings are unsupported. Convert an arithmetic initializer to the
-// unqualified type of an arithmetic object, and read any other initializer as an rvalue. Require a constant
-// initializer, since the parser reads only file-scope objects, which have static storage duration.
+// typedef. Reject an array, since braced lists and strings are unsupported. Convert the initializer as simple
+// assignment does. Require a constant initializer, since the parser reads only file-scope objects, which have static
+// storage duration.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols, QualifiedType type,
                                                                       bool is_typedef) {
@@ -104,7 +107,7 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   else if (is_array(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
-  else return convert_constant_initializer(*value, type, ctx);
+  else return convert_constant_initializer(*value, type, equal, ctx);
 }
 
 // Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.

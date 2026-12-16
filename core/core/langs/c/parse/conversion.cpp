@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -38,10 +39,13 @@ Expression convert_to_rvalue(const Expression &expression, CompileContext &ctx) 
   return convert_implicitly(value, value.type.type, ctx);
 }
 
-Expression convert_for_assignment(const Expression &expression, QualifiedType object, CompileContext &ctx) {
-  if (is_arithmetic(object.type) && is_arithmetic(expression.type.type))
-    return convert_implicitly(expression, object.type, ctx);
-  else return convert_to_rvalue(expression, ctx);
+std::optional<Expression> convert_for_assignment(const Expression &expression, QualifiedType object,
+                                                 CompileContext &ctx) {
+  const auto value = decay(expression, ctx);
+  const bool is_null_pointer = is_pointer(object.type) && is_null_pointer_constant(expression);
+  if (is_null_pointer || can_assign(object.type, value.type.type, ctx.types(), ctx.builtin_types()))
+    return convert_implicitly(value, object.type, ctx);
+  else return std::nullopt;
 }
 
 } // namespace pepp::tc::c

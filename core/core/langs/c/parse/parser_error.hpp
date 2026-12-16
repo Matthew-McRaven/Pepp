@@ -66,6 +66,7 @@ enum class ParseErrorCode {
   InvalidCondition,
   InvalidConditionalOperands,
   NotAssignable,
+  InvalidAssignment,
   ExpectedTypeName,
   StorageInTypeName,
   NameInTypeName,

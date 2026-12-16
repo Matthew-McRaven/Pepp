@@ -45,6 +45,11 @@ struct TypeQualifiers {
   bool is_restrict = false;
 
   bool operator==(const TypeQualifiers &) const = default;
+
+  // Returns true if every qualifier set in the argument is also set in this.
+  bool includes(const TypeQualifiers &other) const noexcept {
+    return (is_const || !other.is_const) && (is_volatile || !other.is_volatile) && (is_restrict || !other.is_restrict);
+  }
 };
 
 // A type reference with qualifiers on its outermost level.
@@ -87,6 +92,7 @@ enum class ArrayTypeError : u8 { IncompleteElement, FunctionElement };
 enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
 
 bool is_void(TypeRef type) noexcept;
+bool is_bool(TypeRef type) noexcept;
 bool is_function(TypeRef type) noexcept;
 bool is_pointer(TypeRef type) noexcept;
 bool is_array(TypeRef type) noexcept;

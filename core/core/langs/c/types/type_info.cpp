@@ -60,6 +60,11 @@ bool is_object_pointer(TypeRef type) noexcept {
   return pointee && !is_function(pointee->type);
 }
 
+bool is_bool(TypeRef type) noexcept {
+  const auto *builtin = std::get_if<const BuiltinType *>(&type);
+  return builtin && *builtin && (*builtin)->kind == BuiltinKind::Bool;
+}
+
 bool is_void(TypeRef type) noexcept {
   const auto *builtin = std::get_if<const BuiltinType *>(&type);
   return builtin && (*builtin)->kind == BuiltinKind::Void;

@@ -124,6 +124,12 @@ std::optional<BinaryOperandTypes> pointer_additive_types(expr::BinaryOp op, Type
   else return std::nullopt;
 }
 
+// Returns true if one type points to void and the other to an object type, which includes void (C23 6.5.9p2,
+// 6.5.16.1p1).
+bool points_to_void_and_object(TypeRef lhs, TypeRef rhs) noexcept {
+  return (is_void_pointer(lhs) && is_object_pointer(rhs)) || (is_void_pointer(rhs) && is_object_pointer(lhs));
+}
+
 // Returns the converted operand types and the result type (int) of a relational or equality operator with two pointer
 // operands, or an empty result if the operator rejects them. The pointees must be compatible, and for a relational
 // operator also object types (C23 6.5.8p2, 6.5.9p2). An equality operator also takes a pointer to an object type with
@@ -137,9 +143,20 @@ std::optional<BinaryOperandTypes> pointer_comparison_types(bool is_equality, Typ
   else if (are_compatible(lhs_pointee->type, rhs_pointee->type, types, builtins) &&
            (is_equality || !is_function(lhs_pointee->type)))
     return BinaryOperandTypes{lhs, rhs, result};
-  else if (is_equality && is_void_pointer(rhs) && is_object_pointer(lhs)) return BinaryOperandTypes{rhs, rhs, result};
-  else if (is_equality && is_void_pointer(lhs) && is_object_pointer(rhs)) return BinaryOperandTypes{lhs, lhs, result};
-  else return std::nullopt;
+  else if (is_equality && points_to_void_and_object(lhs, rhs)) {
+    const TypeRef void_pointer = is_void_pointer(lhs) ? lhs : rhs;
+    return BinaryOperandTypes{void_pointer, void_pointer, result};
+  } else return std::nullopt;
+}
+
+// Returns true if the target points to a type with every qualifier of the source's pointee, and both point to
+// compatible types or to void and an object type (C23 6.5.16.1p1). Both arguments must be pointers.
+bool can_assign_pointer(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins) {
+  const auto &target_pointee = *pointee_of(target);
+  const auto &source_pointee = *pointee_of(source);
+  return target_pointee.qualifiers.includes(source_pointee.qualifiers) &&
+         (points_to_void_and_object(target, source) ||
+          are_compatible(target_pointee.type, source_pointee.type, types, builtins));
 }
 
 // Returns the converted operand types and result type of a binary operator with a pointer operand, or an empty result
@@ -264,6 +281,12 @@ std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, T
     return operand_types->result == lhs ? operand_types : std::nullopt;
   else if (is_arithmetic(lhs) && is_arithmetic(rhs)) return operand_types;
   else return std::nullopt;
+}
+
+bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins) {
+  if (is_pointer(target) && is_pointer(source)) return can_assign_pointer(target, source, types, builtins);
+  else if (is_pointer(source)) return is_bool(target);
+  else return is_arithmetic(target) && is_arithmetic(source);
 }
 
 bool can_cast(TypeRef target, TypeRef operand) noexcept {

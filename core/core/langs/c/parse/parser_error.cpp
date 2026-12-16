@@ -68,6 +68,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidCondition: return "the condition of '?' must have scalar type";
   case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";
   case ParseErrorCode::NotAssignable: return "the left operand of an assignment must be a modifiable lvalue";
+  case ParseErrorCode::InvalidAssignment: return "incompatible types in assignment or initialization";
   case ParseErrorCode::ExpectedTypeName: return "expected a type name";
   case ParseErrorCode::StorageInTypeName: return "a type name cannot have a storage-class specifier";
   case ParseErrorCode::NameInTypeName: return fmt::format("unexpected name '{}' in a type name", quoted_text);

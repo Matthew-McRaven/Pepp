@@ -156,6 +156,21 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(binary_operand_types(Equal, function_pointer, void_pointer, ctx.types(), builtins));
     CHECK_FALSE(binary_operand_types(Equal, pointer, int_type, ctx.types(), builtins));
     CHECK_FALSE(binary_operand_types(LogicalOr, pointer, builtins.get(BuiltinKind::Void), ctx.types(), builtins));
+    // Assignment converts a pointer to a pointer with a compatible or void pointee if the target pointee has every
+    // qualifier of the source pointee. Among non-pointer targets, only _Bool takes a pointer.
+    const auto long_pointer = TypeRef{ctx.types().pointer_to({long_type, {}})};
+    CHECK(can_assign(long_type, int_type, ctx.types(), builtins));
+    CHECK(can_assign(function_pointer, function_pointer, ctx.types(), builtins));
+    CHECK(can_assign(const_pointer, pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(void_pointer, const_pointer, ctx.types(), builtins));
+    CHECK(can_assign(void_pointer, pointer, ctx.types(), builtins));
+    CHECK(can_assign(pointer, void_pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(pointer, const_pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(pointer, long_pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(void_pointer, function_pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(int_type, pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(pointer, int_type, ctx.types(), builtins));
+    CHECK(can_assign(builtins.get(BuiltinKind::Bool), pointer, ctx.types(), builtins));
     // Unary '+' and '-' promote an integer, '~' rejects a float, and '!' converts nothing.
     const auto unary = [&](pepp::tc::expr::UnaryOp op, TypeRef operand) {
       return unary_operand_types(op, operand, builtins);

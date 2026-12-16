@@ -73,6 +73,12 @@ const Expression &unconverted(const Expression &expression) {
   return conversion ? *conversion->operand : expression;
 }
 
+// Returns the operand of an implicit conversion, or the expression itself.
+const Expression &ignore_implicit_conversion(const Expression &expression) {
+  const auto *conversion = std::get_if<Conversion>(&expression.node);
+  return conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : expression;
+}
+
 // Returns the comma expression inside a parenthesized expression, which may carry a conversion.
 const CommaExpression &comma_in_parentheses(const Expression &expression) {
   const auto &group = std::get<ParenthesizedExpression>(unconverted(expression).node);
@@ -265,8 +271,10 @@ TEST_CASE("C parser types initializers and literals", "[scope:core][scope:core.l
     }
     CHECK(unconverted(init("fi")).type.type == TypeRef{builtins.get(BuiltinKind::Double)});
     // Not null pointer constants: a qualified pointee, a nonzero value, a nested cast, and a floating zero.
-    for (const auto *name : {"z1", "z2", "z3", "z4"}) CHECK(is_null_pointer_constant(init(name)));
-    for (const auto *name : {"y1", "y2", "y3", "y4"}) CHECK_FALSE(is_null_pointer_constant(init(name)));
+    for (const auto *name : {"z1", "z2", "z3", "z4"})
+      CHECK(is_null_pointer_constant(ignore_implicit_conversion(init(name))));
+    for (const auto *name : {"y1", "y2", "y3", "y4"})
+      CHECK_FALSE(is_null_pointer_constant(ignore_implicit_conversion(init(name))));
     for (const auto *name : {"wa", "wc"}) CHECK_FALSE(is_null_pointer_constant(sizeof_operand_of(decl(name))));
     // A character constant takes its type from its prefix.
     const std::array<std::pair<const BuiltinType *, u64>, 5> characters{{
@@ -451,6 +459,7 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "unsigned pc = sizeof(*pa), pg = sizeof(**x + 1), ph = sizeof((**v, 2));\n"
                                         "int (*pf)[3] = &*&mat; unsigned vq = sizeof(&**v);\n"
                                         "int *pn = 0, *pq = &(one), *pw = (&one);\n"
+                                        "const void *pz = &one; int *py = (void *)&one;\n"
                                         "unsigned ad = sizeof(mat + 1), ag = sizeof(*(x + 1));\n"
                                         "unsigned ai = sizeof(pa -= sh), ak = sizeof(mat - mat);\n"
                                         "unsigned sa = sizeof(mat[1]), sb = sizeof(1[mat]), sc = sizeof(x[1][2]);\n"
@@ -460,7 +469,7 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "unsigned ef = sizeof(mat ? 1 : 2);\n"
                                         "unsigned eg = sizeof(pd == (void *)0);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 47);
+    REQUIRE(unit.declarations.size() == 49);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -574,6 +583,9 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     CHECK(sizeof_operand("ef").type == int_type);
     CHECK(std::get<Conversion>(std::get<ConditionalExpression>(sizeof_operand("ef").node).condition->node).kind ==
           ConversionKind::Decay);
+    // A pointer initializer converts to the type of its object.
+    CHECK(init("pz").type == decl("pz").type);
+    CHECK(init("py").type == decl("py").type);
     CHECK(std::get<AddressOfExpression>(sizeof_operand("sd").node).operand->type == int_type);
     CHECK(sizeof_operand("ak").type == QualifiedType{builtins.ptrdiff_type(), {}});
     CHECK(std::get<Conversion>(std::get<BinaryExpression>(sizeof_operand("ak").node).rhs->node).kind ==
@@ -669,9 +681,9 @@ const char *p = "p" "q";
       const auto &query = std::get<SizeQueryExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
       CHECK(query.value == bytes.size());
     }
-    // A string literal has a constant address, so it may initialize a pointer.
-    CHECK(std::get<StringLiteral>(unconverted(initializer_of(find_declaration(ctx, unit, "p"))).node).bytes ==
-          "pq\0"sv);
+    // A string literal has a constant address, so it may initialize a pointer. The initializer decays, then adds const.
+    const auto &decayed = unconverted(initializer_of(find_declaration(ctx, unit, "p")));
+    CHECK(std::get<StringLiteral>(unconverted(decayed).node).bytes == "pq\0"sv);
   }
 
   SECTION("mixed prefixes and a literal the joined prefix cannot encode are rejected") {
@@ -784,7 +796,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int sz = alignof 4; char huge[4294967296]; int yz = (int)(void)1;\n"
       "int ph = &1; int pi = *1;\n"
       "int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr; float fy = fv + 1;\n"
-      "int *nt = &*nr;\n"
+      "int *nt = &*nr; int *ib = 1; char *ic = nr; int ig = (qa = nr);\n"
       "int *nv = nr + nr; int sx = qa[1]; int sy = nr[1; int tz = nr == 1;\n"
       "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
       "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
@@ -793,7 +805,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 57);
+  REQUIRE(unit.declarations.size() == 60);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -827,6 +839,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(ArrayTooLarge),        to_string(InvalidCast),                to_string(InvalidOperand, "&"),
       to_string(InvalidOperand, "*"),  to_string(NotConstantInitializer),     to_string(ConstantDivisionByZero),
       to_string(NotConstantInitializer), to_string(NotConstantInitializer),   to_string(NotConstantInitializer),
+      to_string(InvalidAssignment),    to_string(InvalidAssignment),          to_string(InvalidAssignment),
       to_string(InvalidOperands, "+"),    to_string(InvalidOperands, "["),       to_string(ExpectedRightBracket),
       to_string(InvalidOperands, "=="),
       to_string(InvalidArrayBound),    to_string(InvalidArrayBound),

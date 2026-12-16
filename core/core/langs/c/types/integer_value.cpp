@@ -28,12 +28,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns true if the type is _Bool.
-bool is_bool(TypeRef type) noexcept {
-  const auto *builtin = std::get_if<const BuiltinType *>(&type);
-  return builtin && *builtin && (*builtin)->kind == BuiltinKind::Bool;
-}
-
 // Returns the width of an integer type of at most 64 bits.
 u8 width_of(TypeRef type) noexcept { return static_cast<u8>(integer_traits(type)->width); }
 
