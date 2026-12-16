@@ -129,8 +129,8 @@ bool is_zero_constant(const Expression &expression) {
 
 // Returns true if the type is a pointer to void with no qualifiers on void.
 bool is_unqualified_void_pointer(const QualifiedType &type) noexcept {
-  const auto *pointer = std::get_if<const PointerType *>(&type.type);
-  return pointer && is_void((*pointer)->pointee.type) && (*pointer)->pointee.qualifiers == TypeQualifiers{};
+  const auto *pointee = pointee_of(type.type);
+  return pointee && is_void(pointee->type) && pointee->qualifiers == TypeQualifiers{};
 }
 
 } // namespace

@@ -122,4 +122,8 @@ std::optional<QualifiedType> composite_type(QualifiedType lhs, QualifiedType rhs
   return Composer(types, builtins).compose(lhs, rhs);
 }
 
+bool are_compatible(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinTypes &builtins) {
+  return Composer(types, builtins).compose(lhs, rhs).has_value();
+}
+
 } // namespace pepp::tc::c

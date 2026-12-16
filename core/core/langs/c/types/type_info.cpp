@@ -25,11 +25,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-bool is_object_pointer(TypeRef type) noexcept {
-  const auto *pointer = std::get_if<const PointerType *>(&type);
-  return pointer && !is_function((*pointer)->pointee.type);
-}
-
 // Intern a descriptor under a key, copying it into the arena on first use. Returns the interned copy.
 template <typename Map, typename T>
 const T *intern(Map &table, const typename Map::key_type &key, const T &value, bts::ObjectArena &arena) {
@@ -47,6 +42,21 @@ bool FunctionType::operator==(const FunctionType &other) const noexcept {
 bool is_function(TypeRef type) noexcept { return std::holds_alternative<const FunctionType *>(type); }
 
 bool is_pointer(TypeRef type) noexcept { return std::holds_alternative<const PointerType *>(type); }
+
+const QualifiedType *pointee_of(TypeRef type) noexcept {
+  const auto *pointer = std::get_if<const PointerType *>(&type);
+  return pointer ? &(*pointer)->pointee : nullptr;
+}
+
+bool is_void_pointer(TypeRef type) noexcept {
+  const auto *pointee = pointee_of(type);
+  return pointee && is_void(pointee->type);
+}
+
+bool is_object_pointer(TypeRef type) noexcept {
+  const auto *pointee = pointee_of(type);
+  return pointee && !is_function(pointee->type);
+}
 
 bool is_void(TypeRef type) noexcept {
   const auto *builtin = std::get_if<const BuiltinType *>(&type);

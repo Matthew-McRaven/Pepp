@@ -44,6 +44,9 @@ std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept;
 // Return true if the type is an integer or real floating type.
 bool is_arithmetic(TypeRef type) noexcept;
 
+// Return true if the type is arithmetic or a pointer (C23 6.2.5p26, which also lists nullptr_t).
+bool is_scalar(TypeRef type) noexcept;
+
 // The converted operand type and the result type of a unary operator.
 struct UnaryOperandTypes {
   TypeRef operand;
@@ -52,7 +55,7 @@ struct UnaryOperandTypes {
 
 // Return the type the operand converts to and the type of the result, or nullopt if the operator rejects the operand.
 // '+' and '-' accept an arithmetic operand (C23 6.5.3.3p1) and promote an integer (p2, p3). '~' accepts only an integer
-// (p1, p4). '!' keeps the operand type and yields int (p5).
+// (p1, p4). '!' accepts a scalar operand without converting it and yields int (p1, p5).
 std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef operand,
                                                      const BuiltinTypes &builtins) noexcept;
 
@@ -71,7 +74,9 @@ struct BinaryOperandTypes {
 // 6.5.7p2, 6.5.10p2 to 6.5.12p2). '+' also takes a pointer to a complete object type with an integer on either side,
 // and '-' takes the integer only on the right. Each yields the pointer type (C23 6.5.6p2, p3, p9). '-' also takes two
 // pointers to complete object types that are compatible once qualifiers are dropped, and yields ptrdiff_t (C23 6.5.6p3,
-// p10). Callers must decay arrays and functions first.
+// p10). A comparison takes two pointers to compatible types, or to void and an object type for equality (C23 6.5.8p2,
+// 6.5.9p2, p6). '&&' and '||' take any scalar operands (C23 6.5.13p2, 6.5.14p2). Callers must first decay arrays and
+// functions and convert a null pointer constant to a pointer type.
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                        const BuiltinTypes &builtins);
 
@@ -93,8 +98,8 @@ enum class ConditionalError : u8 { Condition, Operands };
 
 // Return the common type of the second and third operands of a conditional operation, which is also its result type, or
 // the part rejected by the type rule. The condition must have scalar type (C23 6.5.15p2) and both operands must have
-// arithmetic type (p3), so the result is their usual arithmetic type (p6). Until pointers are checked, the condition
-// must also be arithmetic.
+// arithmetic type (p3), so the result is their usual arithmetic type (p6). Until pointer operands
+// are supported, only the condition may be a pointer.
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
                                                                  TypeRef when_false,
                                                                  const BuiltinTypes &builtins) noexcept;

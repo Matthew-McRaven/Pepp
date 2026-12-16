@@ -455,9 +455,12 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "unsigned ai = sizeof(pa -= sh), ak = sizeof(mat - mat);\n"
                                         "unsigned sa = sizeof(mat[1]), sb = sizeof(1[mat]), sc = sizeof(x[1][2]);\n"
                                         "unsigned sd = sizeof(&mat[1]), ce = sizeof((long)mat);\n"
-                                        "unsigned cf = sizeof((char *)one); int *cg = (int *)1;\n");
+                                        "unsigned cf = sizeof((char *)one); int *cg = (int *)1;\n"
+                                        "unsigned ea = sizeof(pa == 0), eb = sizeof(0 == pa), ed = sizeof(!pa);\n"
+                                        "unsigned ef = sizeof(mat ? 1 : 2);\n"
+                                        "unsigned eg = sizeof(pd == (void *)0);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 42);
+    REQUIRE(unit.declarations.size() == 47);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -558,6 +561,19 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
           QualifiedType{ctx.types().pointer_to({builtins.get(BuiltinKind::Char), {}}), {}});
     CHECK(decl("cg").initializer);
     CHECK(sizeof_operand("sc").type == int_type);
+    // An equality operator converts a null pointer constant to the pointer type of the other operand.
+    const auto &null_equality = std::get<BinaryExpression>(sizeof_operand("ea").node);
+    CHECK(sizeof_operand("ea").type == int_type);
+    CHECK(null_equality.rhs->type == decl("pa").type);
+    CHECK(std::get<Conversion>(null_equality.rhs->node).kind == ConversionKind::Implicit);
+    CHECK(std::get<BinaryExpression>(sizeof_operand("eb").node).lhs->type == decl("pa").type);
+    // It does so even when the constant already has pointer type (e.g., (void *)0), as against a function pointer.
+    CHECK(std::get<BinaryExpression>(sizeof_operand("eg").node).rhs->type == decl("pd").type);
+    // '!' and the condition of '?' accept a pointer, decaying an array.
+    CHECK(std::get<UnaryExpression>(sizeof_operand("ed").node).operand->type == decl("pa").type);
+    CHECK(sizeof_operand("ef").type == int_type);
+    CHECK(std::get<Conversion>(std::get<ConditionalExpression>(sizeof_operand("ef").node).condition->node).kind ==
+          ConversionKind::Decay);
     CHECK(std::get<AddressOfExpression>(sizeof_operand("sd").node).operand->type == int_type);
     CHECK(sizeof_operand("ak").type == QualifiedType{builtins.ptrdiff_type(), {}});
     CHECK(std::get<Conversion>(std::get<BinaryExpression>(sizeof_operand("ak").node).rhs->node).kind ==
@@ -762,14 +778,14 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int qa, qb qc; unsigned use = sizeof qa; int ua = nothing; int ub = T;\n"
       "int io = re + 1; float fv; int fm = fv % 2; int ts = 1 +;\n"
       "float fq; int ni = ~fq; int mp = (1 + 2;\n"
-      "int cb = re ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
+      "int cb = (void)0 ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
       "int an = 1 = 2; const int cq = 1; int ao = cq = 3; int ar = fv %= 2;\n"
       "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
       "int sz = alignof 4; char huge[4294967296]; int yz = (int)(void)1;\n"
       "int ph = &1; int pi = *1;\n"
       "int nz = qa; int dz = 1 / 0; int *nr = &qa; int *ns = nr; float fy = fv + 1;\n"
       "int *nt = &*nr;\n"
-      "int *nv = nr + nr; int sx = qa[1]; int sy = nr[1;\n"
+      "int *nv = nr + nr; int sx = qa[1]; int sy = nr[1; int tz = nr == 1;\n"
       "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
       "int fc[1 << 40]; int fd[(int)(~0u >> 1) + 1];\n"
       "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
@@ -777,7 +793,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999; int tail =");
   // partial and missing (each read before its error), good, each valid redeclaration and linkage case, then the
   // objects with a failed initializer, each valid object between them, and use.
-  REQUIRE(unit.declarations.size() == 56);
+  REQUIRE(unit.declarations.size() == 57);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
   const auto &good = unit.declarations[2];
@@ -812,6 +828,7 @@ TEST_CASE("C parser diagnoses invalid declarations and resumes", "[scope:core][s
       to_string(InvalidOperand, "*"),  to_string(NotConstantInitializer),     to_string(ConstantDivisionByZero),
       to_string(NotConstantInitializer), to_string(NotConstantInitializer),   to_string(NotConstantInitializer),
       to_string(InvalidOperands, "+"),    to_string(InvalidOperands, "["),       to_string(ExpectedRightBracket),
+      to_string(InvalidOperands, "=="),
       to_string(InvalidArrayBound),    to_string(InvalidArrayBound),
       to_string(NotConstant),          to_string(ConstantDivisionByZero),     to_string(ConstantShiftOutOfRange),
       to_string(ConstantOverflow),     to_string(NotConstant),                to_string(NotConstant),

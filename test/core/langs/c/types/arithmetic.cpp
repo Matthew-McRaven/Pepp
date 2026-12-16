@@ -140,6 +140,22 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(compound_assignment_types(Add, long_type, pointer, ctx.types(), builtins));
     CHECK_FALSE(compound_assignment_types(Multiply, pointer, long_type, ctx.types(), builtins));
     CHECK_FALSE(compound_assignment_types(Subtract, pointer, pointer, ctx.types(), builtins));
+    // A comparison takes two pointers to compatible types and yields int. A relational operator rejects function
+    // pointers. An equality operator also takes a pointer to an object with a pointer to void, and converts the former.
+    // '&&' and '||' take any scalar operands.
+    const auto function = ctx.types().function_of({int_type, {}}, {}, Prototype::Fixed);
+    REQUIRE(function);
+    const auto function_pointer = TypeRef{ctx.types().pointer_to({*function, {}})};
+    check_operands(Less, pointer, const_pointer, pointer, const_pointer, int_type);
+    check_operands(Equal, function_pointer, function_pointer, function_pointer, function_pointer, int_type);
+    check_operands(Equal, pointer, void_pointer, void_pointer, void_pointer, int_type);
+    check_operands(NotEqual, void_pointer, pointer, void_pointer, void_pointer, int_type);
+    check_operands(LogicalAnd, pointer, long_type, pointer, long_type, int_type);
+    CHECK_FALSE(binary_operand_types(Less, function_pointer, function_pointer, ctx.types(), builtins));
+    CHECK_FALSE(binary_operand_types(Less, pointer, void_pointer, ctx.types(), builtins));
+    CHECK_FALSE(binary_operand_types(Equal, function_pointer, void_pointer, ctx.types(), builtins));
+    CHECK_FALSE(binary_operand_types(Equal, pointer, int_type, ctx.types(), builtins));
+    CHECK_FALSE(binary_operand_types(LogicalOr, pointer, builtins.get(BuiltinKind::Void), ctx.types(), builtins));
     // Unary '+' and '-' promote an integer, '~' rejects a float, and '!' converts nothing.
     const auto unary = [&](pepp::tc::expr::UnaryOp op, TypeRef operand) {
       return unary_operand_types(op, operand, builtins);
@@ -150,11 +166,17 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK(unary(LogicalNot, long_type)->operand == TypeRef{long_type});
     CHECK(unary(LogicalNot, long_type)->result == TypeRef{int_type});
     CHECK_FALSE(unary(BitNot, float_type));
-    // A conditional converts its second and third operands to their common type and rejects a non-arithmetic part.
+    CHECK(unary(LogicalNot, pointer)->result == TypeRef{int_type});
+    CHECK_FALSE(unary(Minus, pointer));
+    // A conditional converts its second and third operands to their common type, and rejects a non-scalar condition
+    // and a non-arithmetic operand.
     CHECK(conditional_result_type(int_type, int_type, long_type, builtins) == TypeRef{long_type});
-    CHECK(conditional_result_type(pointer, int_type, int_type, builtins).error() == ConditionalError::Condition);
+    CHECK(conditional_result_type(pointer, int_type, int_type, builtins) == TypeRef{int_type});
+    CHECK(conditional_result_type(builtins.get(BuiltinKind::Void), int_type, int_type, builtins).error() ==
+          ConditionalError::Condition);
     CHECK(conditional_result_type(int_type, TypeRef{}, int_type, builtins).error() == ConditionalError::Operands);
     CHECK(is_arithmetic(float_type));
     CHECK_FALSE(is_arithmetic(pointer));
+    CHECK(is_scalar(pointer));
   }
 }

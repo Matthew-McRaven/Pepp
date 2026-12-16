@@ -16,25 +16,42 @@
  */
 #include "core/langs/c/parse/expression_binary.hpp"
 #include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression_cast.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
 
+namespace {
+
+// Convert a null pointer constant to the pointer type of the other side of '==' or '!=' (C23 6.5.9p2, p6). Any other
+// operand passes through decayed.
+Expression convert_null_pointer(expr::BinaryOp op, const Expression &operand, const Expression &decayed,
+                                TypeRef other, CompileContext &ctx) {
+  const bool is_equality = op == expr::BinaryOp::Equal || op == expr::BinaryOp::NotEqual;
+  if (is_equality && is_pointer(other) && is_null_pointer_constant(operand))
+    return convert_implicitly(decayed, other, ctx);
+  else return decayed;
+}
+
+} // namespace
+
 std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, const Token &token,
                                                             const Expression &lhs, const Expression &rhs,
                                                             CompileContext &ctx) {
   const auto decayed_lhs = decay(lhs, ctx);
   const auto decayed_rhs = decay(rhs, ctx);
+  const auto lhs_operand = convert_null_pointer(op, lhs, decayed_lhs, decayed_rhs.type.type, ctx);
+  const auto rhs_operand = convert_null_pointer(op, rhs, decayed_rhs, decayed_lhs.type.type, ctx);
   const auto types =
-      binary_operand_types(op, decayed_lhs.type.type, decayed_rhs.type.type, ctx.types(), ctx.builtin_types());
+      binary_operand_types(op, lhs_operand.type.type, rhs_operand.type.type, ctx.types(), ctx.builtin_types());
   if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = expr::to_string(op)});
   auto &arena = ctx.long_arena();
-  const BinaryExpression node{op, arena.make<Expression>(convert_implicitly(decayed_lhs, types->lhs, ctx)),
-                              arena.make<Expression>(convert_implicitly(decayed_rhs, types->rhs, ctx))};
+  const BinaryExpression node{op, arena.make<Expression>(convert_implicitly(lhs_operand, types->lhs, ctx)),
+                              arena.make<Expression>(convert_implicitly(rhs_operand, types->rhs, ctx))};
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }
 

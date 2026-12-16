@@ -89,6 +89,12 @@ enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
 bool is_void(TypeRef type) noexcept;
 bool is_function(TypeRef type) noexcept;
 bool is_pointer(TypeRef type) noexcept;
+// Returns the qualified type a pointer points to, or null for any other type.
+const QualifiedType *pointee_of(TypeRef type) noexcept;
+// Returns true if the type is a pointer to void, qualified or not.
+bool is_void_pointer(TypeRef type) noexcept;
+// Returns true if the type is a pointer to an object type, which includes void (C23 6.2.5p23).
+bool is_object_pointer(TypeRef type) noexcept;
 // Returns true unless the type is void, a function, or an array of unknown size.
 bool is_complete_object(TypeRef type) noexcept;
 

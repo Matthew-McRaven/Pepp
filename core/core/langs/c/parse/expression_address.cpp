@@ -53,10 +53,10 @@ ValueCategory category_of_pointee(TypeRef pointee) {
 std::expected<Expression, ParseError> apply_indirection(const Token &op, const Expression &operand,
                                                         CompileContext &ctx) {
   const auto value = convert_to_rvalue(operand, ctx);
-  const auto *pointer = std::get_if<const PointerType *>(&value.type.type);
-  if (!pointer) return invalid_operand(op);
+  const auto *pointee = pointee_of(value.type.type);
+  if (!pointee) return invalid_operand(op);
   const IndirectionExpression node{ctx.long_arena().make<Expression>(value)};
-  return Expression{(*pointer)->pointee, category_of_pointee((*pointer)->pointee.type), op, node};
+  return Expression{*pointee, category_of_pointee(pointee->type), op, node};
 }
 
 std::expected<Expression, ParseError> read_address_expression(ParserTokens &tokens, CompileContext &ctx,

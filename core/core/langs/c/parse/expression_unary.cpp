@@ -31,11 +31,12 @@ namespace {
 // is rejected.
 std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Token &token, const Expression &operand,
                                                      CompileContext &ctx) {
-  const auto types = unary_operand_types(op, operand.type.type, ctx.builtin_types());
+  const auto value = decay(operand, ctx);
+  const auto types = unary_operand_types(op, value.type.type, ctx.builtin_types());
   if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperand, .site = token, .quoted_text = expr::to_string(op)});
-  const UnaryExpression node{op, ctx.long_arena().make<Expression>(convert_implicitly(operand, types->operand, ctx))};
+  const UnaryExpression node{op, ctx.long_arena().make<Expression>(convert_implicitly(value, types->operand, ctx))};
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }
 

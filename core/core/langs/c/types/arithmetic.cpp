@@ -96,24 +96,22 @@ TypeRef common_integer_type(IntegerOperand lhs, IntegerOperand rhs, const Builti
 }
 
 bool points_to_complete_object(TypeRef type) noexcept {
-  const auto *pointer = std::get_if<const PointerType *>(&type);
-  return pointer && is_complete_object((*pointer)->pointee.type);
+  const auto *pointee = pointee_of(type);
+  return pointee && is_complete_object(pointee->type);
 }
 
 // Returns true if both operands point to compatible complete object types, ignoring qualifiers (C23 6.5.6p3).
 bool are_subtractable(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinTypes &builtins) {
   if (!points_to_complete_object(lhs) || !points_to_complete_object(rhs)) return false;
-  const auto lhs_pointee = std::get<const PointerType *>(lhs)->pointee.type;
-  const auto rhs_pointee = std::get<const PointerType *>(rhs)->pointee.type;
-  return composite_type({lhs_pointee, {}}, {rhs_pointee, {}}, types, builtins).has_value();
+  return are_compatible(pointee_of(lhs)->type, pointee_of(rhs)->type, types, builtins);
 }
 
 // Returns the converted operand types and result type of '+' or '-' with a pointer operand, or an empty result for any
 // other operand types. '+' takes an integer on either side and '-' only on the right (C23 6.5.6p2, p3). The integer
 // promotes and the result has the pointer type (C23 6.5.6p9). '-' also takes two pointers and yields ptrdiff_t (C23
 // 6.5.6p10).
-std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
-                                                        const BuiltinTypes &builtins) {
+std::optional<BinaryOperandTypes> pointer_additive_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                         const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
   const auto promoted_lhs = integer_promotion(lhs, builtins);
   const auto promoted_rhs = integer_promotion(rhs, builtins);
@@ -124,6 +122,54 @@ std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeR
   else if (op == Subtract && are_subtractable(lhs, rhs, types, builtins))
     return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.ptrdiff_type()}};
   else return std::nullopt;
+}
+
+// Returns the converted operand types and the result type (int) of a relational or equality operator with two pointer
+// operands, or an empty result if the operator rejects them. The pointees must be compatible, and for a relational
+// operator also object types (C23 6.5.8p2, 6.5.9p2). An equality operator also takes a pointer to an object type with
+// a pointer to void, and converts the former to the type of the latter (C23 6.5.9p2, p6).
+std::optional<BinaryOperandTypes> pointer_comparison_types(bool is_equality, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                           const BuiltinTypes &builtins) {
+  const TypeRef result{builtins.get(IntKind::Int)};
+  const auto *lhs_pointee = pointee_of(lhs);
+  const auto *rhs_pointee = pointee_of(rhs);
+  if (!lhs_pointee || !rhs_pointee) return std::nullopt;
+  else if (are_compatible(lhs_pointee->type, rhs_pointee->type, types, builtins) &&
+           (is_equality || !is_function(lhs_pointee->type)))
+    return BinaryOperandTypes{lhs, rhs, result};
+  else if (is_equality && is_void_pointer(rhs) && is_object_pointer(lhs)) return BinaryOperandTypes{rhs, rhs, result};
+  else if (is_equality && is_void_pointer(lhs) && is_object_pointer(rhs)) return BinaryOperandTypes{lhs, lhs, result};
+  else return std::nullopt;
+}
+
+// Returns the converted operand types and result type of a binary operator with a pointer operand, or an empty result
+// if the operator rejects the operand types. Only '+', '-', the comparisons, '&&' and '||' accept a pointer operand.
+std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                        const BuiltinTypes &builtins) {
+  using enum expr::BinaryOp;
+  switch (op) {
+  case Add: [[fallthrough]];
+  case Subtract: return pointer_additive_types(op, lhs, rhs, types, builtins);
+  case Less: [[fallthrough]];
+  case LessEqual: [[fallthrough]];
+  case Greater: [[fallthrough]];
+  case GreaterEqual: return pointer_comparison_types(false, lhs, rhs, types, builtins);
+  case Equal: [[fallthrough]];
+  case NotEqual: return pointer_comparison_types(true, lhs, rhs, types, builtins);
+  case LogicalAnd: [[fallthrough]];
+  case LogicalOr:
+    if (is_scalar(lhs) && is_scalar(rhs)) return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
+    else return std::nullopt;
+  case Multiply: [[fallthrough]];
+  case Divide: [[fallthrough]];
+  case Modulo: [[fallthrough]];
+  case BitAnd: [[fallthrough]];
+  case BitXor: [[fallthrough]];
+  case BitOr: [[fallthrough]];
+  case ShiftLeft: [[fallthrough]];
+  case ShiftRight: return std::nullopt;
+  }
+  std::unreachable();
 }
 
 } // namespace
@@ -151,6 +197,8 @@ std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
 
 bool is_arithmetic(TypeRef type) noexcept { return integer_operand(type) || floating_type(type); }
 
+bool is_scalar(TypeRef type) noexcept { return is_arithmetic(type) || is_pointer(type); }
+
 std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef operand,
                                                      const BuiltinTypes &builtins) noexcept {
   using enum expr::UnaryOp;
@@ -165,7 +213,7 @@ std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef o
     if (promoted) return UnaryOperandTypes{*promoted, *promoted};
     else return std::nullopt;
   case LogicalNot:
-    if (is_arithmetic(operand)) return UnaryOperandTypes{operand, TypeRef{builtins.get(IntKind::Int)}};
+    if (is_scalar(operand)) return UnaryOperandTypes{operand, TypeRef{builtins.get(IntKind::Int)}};
     else return std::nullopt;
   }
   std::unreachable();
@@ -174,8 +222,7 @@ std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef o
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                        const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
-  if (is_pointer(lhs) || is_pointer(rhs))
-    return pointer_operand_types(op, lhs, rhs, types, builtins);
+  if (is_pointer(lhs) || is_pointer(rhs)) return pointer_operand_types(op, lhs, rhs, types, builtins);
   const auto common = usual_arithmetic_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
   const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
@@ -229,7 +276,7 @@ bool can_cast(TypeRef target, TypeRef operand) noexcept {
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
                                                                  TypeRef when_false,
                                                                  const BuiltinTypes &builtins) noexcept {
-  if (!is_arithmetic(condition)) return std::unexpected(ConditionalError::Condition);
+  if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
   else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
   else return std::unexpected(ConditionalError::Operands);
 }
