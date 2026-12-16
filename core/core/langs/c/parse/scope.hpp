@@ -16,15 +16,13 @@
  */
 #pragma once
 
-#include <unordered_map>
-#include <vector>
+#include "core/ds/scoped_map.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 
 // The ordinary identifiers visible at one point of a translation unit.
-// Follow the general API design of the object-code-oriented symbol table.
 class ScopedSymbolTable {
 public:
   void push_scope();
@@ -39,8 +37,7 @@ public:
   void define(IdentID name, const OrdinaryIdentifier &entity);
 
 private:
-  // File scope first, innermost last.
-  std::vector<std::unordered_map<IdentID, OrdinaryIdentifier, pepp::handle_hash<IdentID>>> _scopes;
+  pepp::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
 };
 
 } // namespace pepp::tc::c
