@@ -394,9 +394,13 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
                                       "int *rp; long *rl; int cf = 1 ? rp : rl;\n"
                                       "int an = 1 = 2; int ao = cq = 3; int ar = fv %= 2;\n"
                                       "struct S { int x; } s; struct U { int x; } u;\n"
-                                      "int sa = sizeof(s = u); int sc = sizeof(1 ? s : u);\n");
-  // The parser keeps re, fv, cq, rp, rl, s, u, and each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 16);
+                                      "int sa = sizeof(s = u); int sc = sizeof(1 ? s : u);\n"
+                                      "struct C { const int x; } c; struct N { struct C c; } n;\n"
+                                      "struct A { const int a[2]; } a; struct F; struct F *fp;\n"
+                                      "int ma = sizeof(c = c); int mb = sizeof(n = n); int mc = sizeof(a = a);\n"
+                                      "int md = sizeof(*fp = *fp); int me = sizeof(s = s);\n");
+  // The parser keeps every object and function, even if its initializer is invalid.
+  REQUIRE(unit.declarations.size() == 25);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(InvalidCondition), to_string(InvalidConditionalOperands),
@@ -404,6 +408,8 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
       to_string(NotAssignable),    to_string(NotAssignable),
       to_string(InvalidOperands, "%="),
       to_string(InvalidAssignment), to_string(InvalidConditionalOperands),
+      to_string(NotAssignable),     to_string(NotAssignable),
+      to_string(NotAssignable),     to_string(NotAssignable),
   };
   check_messages(ctx, messages);
 }
@@ -411,11 +417,14 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
 TEST_CASE("C parser diagnoses invalid increment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "const int cq = 1; void *vp;\n"
-                                      "int inc_const = ++cq; int dec_const = cq--; int inc_void = vp++;\n");
-  // The parser keeps cq, vp, and each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 5);
+                                      "int inc_const = ++cq; int dec_const = cq--; int inc_void = vp++;\n"
+                                      "struct S; struct S *sp; int inc_incomplete = sizeof((*sp)++);\n"
+                                      "struct C { const int x; } c; int inc_member = sizeof(++c);\n");
+  // The parser keeps every object, even if its initializer is invalid.
+  REQUIRE(unit.declarations.size() == 9);
   using enum ParseErrorCode;
-  const std::array messages{to_string(NotAssignable), to_string(NotAssignable), to_string(InvalidOperand, "++")};
+  const std::array messages{to_string(NotAssignable), to_string(NotAssignable), to_string(InvalidOperand, "++"),
+                            to_string(NotAssignable), to_string(NotAssignable)};
   check_messages(ctx, messages);
 }
 

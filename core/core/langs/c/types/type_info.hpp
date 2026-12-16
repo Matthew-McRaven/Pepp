@@ -153,6 +153,8 @@ bool is_function(TypeRef type) noexcept;
 bool is_pointer(TypeRef type) noexcept;
 bool is_array(TypeRef type) noexcept;
 bool is_record(TypeRef type) noexcept;
+// Returns true if the type is a structure or union with a const member or element at any depth (C23 6.3.2.1p1).
+bool has_const_member(TypeRef type) noexcept;
 // Returns the qualified type a pointer points to, or null for any other type.
 const QualifiedType *pointee_of(TypeRef type) noexcept;
 // Returns true if the type is a pointer to void, qualified or not.

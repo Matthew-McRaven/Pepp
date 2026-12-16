@@ -49,6 +49,18 @@ bool is_array(TypeRef type) noexcept { return std::holds_alternative<const Array
 
 bool is_record(TypeRef type) noexcept { return std::holds_alternative<const RecordType *>(type); }
 
+bool has_const_member(TypeRef type) noexcept {
+  const auto *record = std::get_if<const RecordType *>(&type);
+  if (!record) return false;
+  else
+    return std::ranges::any_of((*record)->members(), [](const Member &member) {
+      QualifiedType inner = member.type;
+      // An array's qualifiers are on its element (C23 6.2.5p31).
+      while (const auto *array = std::get_if<const ArrayType *>(&inner.type)) inner = (*array)->element;
+      return inner.qualifiers.is_const || has_const_member(inner.type);
+    });
+}
+
 const QualifiedType *pointee_of(TypeRef type) noexcept {
   const auto *pointer = std::get_if<const PointerType *>(&type);
   return pointer ? &(*pointer)->pointee : nullptr;
