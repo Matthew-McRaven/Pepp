@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/parse/specifier_record.hpp"
 #include <functional>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 #include "core/langs/c/context.hpp"
@@ -55,9 +56,12 @@ std::expected<StructOrUnionSpecifier, ParseError> bind_tag(CompileContext &ctx, 
 
 // A partly read member list.
 struct MemberList {
-  std::vector<Member> members;
+  TagTypeKind kind;
+  // The name of the flexible array member. Unset until one is read.
+  std::optional<Token> flexible_name = {};
+  std::vector<Member> members = {};
   // Where each member is declared, for a duplicate's note.
-  std::unordered_map<IdentID, SourceSite, pepp::handle_hash<IdentID>> sites;
+  std::unordered_map<IdentID, SourceSite, pepp::handle_hash<IdentID>> sites = {};
 };
 
 // <member-declarator> ::= <declarator> (C23 6.7.2.1)
@@ -67,17 +71,29 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
                                                        MemberList &list) {
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
+  // Only the last member of a structure may be a flexible array member (C23 6.7.2.1p3).
+  if (list.flexible_name) return std::unexpected(error_at(ParseErrorCode::FlexibleArrayNotAtEnd, *list.flexible_name));
   const Token &name = *declarator->name;
   const auto type = derive_type(base, declarator->operations, ctx);
   if (!type) return std::unexpected(type.error());
-  // A member has a complete object type (C23 6.7.2.1p3).
   else if (is_function(type->type)) return std::unexpected(error_at(ParseErrorCode::FunctionMember, name));
-  else if (!is_complete_object(type->type)) return std::unexpected(error_at(ParseErrorCode::IncompleteMember, name));
+  // A member has a complete object type (C23 6.7.2.1p3). In a structure, an incomplete array is instead a flexible
+  // array member.
+  const bool is_flexible = list.kind == TagTypeKind::Struct && is_incomplete_array(type->type);
+  if (!is_flexible && !is_complete_object(type->type))
+    return std::unexpected(error_at(ParseErrorCode::IncompleteMember, name));
+  // A flexible array member must follow a named member (C23 6.7.2.1p3).
+  else if (is_flexible && list.members.empty())
+    return std::unexpected(error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name));
+  // A structure may not contain a type with a flexible array member, though a union may (C23 6.7.2.1p3).
+  else if (list.kind == TagTypeKind::Struct && has_flexible_array_member(type->type))
+    return std::unexpected(error_at(ParseErrorCode::FlexibleArrayInStruct, name));
 
   // A record declares each member name once (C23 6.2.3p1, 6.7p3).
   if (const auto [previous, added] = list.sites.try_emplace(name.ident_id(), name); !added)
     return std::unexpected(error_at(ParseErrorCode::DuplicateMember, name, previous->second));
   list.members.push_back({name.ident_id(), *type});
+  if (is_flexible) list.flexible_name = name;
   return {};
 }
 
@@ -97,9 +113,9 @@ std::expected<void, ParseError> read_member_declaration(ParserTokens &tokens, Co
 
 // <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)
 // Return the members, consuming through the '}'. Callers must consume the '{' first.
-std::expected<std::vector<Member>, ParseError> read_member_declaration_list(ParserTokens &tokens, CompileContext &ctx,
-                                                                            ScopedSymbolTable &symbols) {
-  MemberList list;
+std::expected<std::vector<Member>, ParseError>
+read_member_declaration_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols, TagTypeKind kind) {
+  MemberList list{.kind = kind};
   do {
     if (const auto member = read_member_declaration(tokens, ctx, symbols, list); !member)
       return std::unexpected(member.error());
@@ -124,7 +140,7 @@ std::expected<StructOrUnionSpecifier, ParseError> read_untagged_definition(Parse
                                                                            ScopedSymbolTable &symbols, Keyword keyword,
                                                                            SourceSite keyword_site) {
   RecordType *type = ctx.types().make_record(tag_type_kind(keyword), {});
-  const auto members = read_member_declaration_list(tokens, ctx, symbols);
+  const auto members = read_member_declaration_list(tokens, ctx, symbols, type->kind());
   if (!members) return std::unexpected(members.error());
   else if (const auto completed = complete_record(ctx, *type, *members, keyword_site); !completed)
     return std::unexpected(completed.error());
@@ -158,7 +174,7 @@ std::expected<StructOrUnionSpecifier, ParseError> read_tag_definition(ParserToke
   if (declared.being_defined) return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared.site));
   const bool was_complete = declared.type->is_complete();
   symbols.define_tag(tag, {.type = declared.type, .site = declared.site, .being_defined = true});
-  const auto members = read_member_declaration_list(tokens, ctx, symbols);
+  const auto members = read_member_declaration_list(tokens, ctx, symbols, declared.type->kind());
   symbols.define_tag(tag, declared);
   if (!members) return std::unexpected(members.error());
   const auto defined = was_complete ? check_redefinition(ctx, *declared.type, *members, name, declared.site)

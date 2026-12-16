@@ -20,6 +20,7 @@
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/types/layout.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -36,6 +37,16 @@ std::expected<std::optional<u64>, ParseError> evaluate_bound(const Expression *b
   else return value->bits;
 }
 
+// Returns the parse error for a rejected array element, located at the brackets.
+ParseError to_parse_error(ArrayTypeError error, SourceSite site) {
+  switch (error) {
+  case ArrayTypeError::IncompleteElement: return {ParseErrorCode::IncompleteElement, site};
+  case ArrayTypeError::FunctionElement: return {ParseErrorCode::FunctionElement, site};
+  case ArrayTypeError::FlexibleArrayMemberElement: return {ParseErrorCode::FlexibleArrayInArray, site};
+  }
+  PEPP_UNREACHABLE();
+}
+
 // Returns a qualified pointer to the type. For a function type, rejects restrict (C23 6.7.3p2).
 std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, const PointerOperation &pointer,
                                                         CompileContext &ctx) {
@@ -44,16 +55,14 @@ std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, c
   else return *type;
 }
 
-// Returns an array of the element type. Rejects an invalid bound, an incomplete or function element, and a size that
-// sizeof cannot yield (C23 6.5.3.4p5). Ignores 'static' and qualifiers, which the caller rejects or applies.
+// Returns an array of the element type. Rejects an invalid bound, an element that is a function, is incomplete or has a
+// flexible array member, and a size that sizeof cannot yield (C23 6.5.3.4p5). Ignores 'static' and qualifiers, which
+// the caller rejects or applies.
 std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
                                                       CompileContext &ctx) {
   if (const auto count = evaluate_bound(array.bound); !count) return std::unexpected(count.error());
   else if (const auto type = ctx.types().array_of(element, *count); !type)
-    return std::unexpected(ParseError{type.error() == ArrayTypeError::FunctionElement
-                                          ? ParseErrorCode::FunctionElement
-                                          : ParseErrorCode::IncompleteElement,
-                                      array.site});
+    return std::unexpected(to_parse_error(type.error(), array.site));
   else if (object_layout(*type, ctx.layout()) == std::unexpected(LayoutError::TooLarge))
     return std::unexpected(ParseError{ParseErrorCode::ArrayTooLarge, array.site});
   else return QualifiedType{*type, {}};

@@ -229,7 +229,11 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
                                       "struct N { struct N { int a; } b; };\n"
                                       "struct Q { static int q; }; struct R { int; };\n"
                                       "struct H { char a[0x7fffffff]; char b[0x7fffffff]; char c[2]; };\n"
-                                      "struct A { static_assert(1); };\n");
+                                      "struct A { static_assert(1); };\n"
+                                      "struct X { int n; int x[]; int b; };\n"
+                                      "struct Y { int y[]; }; union Z { int n; int z[]; };\n"
+                                      "struct F { int n; int a[]; }; union U { struct F f; };\n"
+                                      "struct W { union U u; }; struct F two[2];\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
@@ -243,6 +247,11 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
       to_string(ExpectedName),
       to_string(RecordTooLarge),
       to_string(NoNamedMembers),
+      to_string(FlexibleArrayNotAtEnd, "x"),
+      to_string(FlexibleArrayEmptyStruct, "y"),
+      to_string(IncompleteMember, "z"),
+      to_string(FlexibleArrayInStruct, "u"),
+      to_string(FlexibleArrayInArray),
   };
   check_messages(ctx, messages);
   // Each note points at the name in the earlier declaration.

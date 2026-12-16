@@ -17,6 +17,7 @@
 #include "core/langs/c/types/layout.hpp"
 #include <algorithm>
 #include <catch/catch.hpp>
+#include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -95,6 +96,21 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
       const Member huge_members[]{{{}, chars(size_limit)}, {{}, second}};
       CHECK(types.complete_record(*huge, huge_members) == std::unexpected(LayoutError::TooLarge));
       CHECK_FALSE(huge->is_complete());
+    }
+
+    // A flexible array member adds no size, but its element's alignment pads the structure. Each expected size is also
+    // the flexible member's offset.
+    const QualifiedType flexible_chars{*types.array_of(char_type, std::nullopt), {}};
+    const QualifiedType flexible_ints{*types.array_of(int_type, std::nullopt), {}};
+    const std::pair<std::vector<Member>, ObjectLayout> flexible[]{
+        {{{{}, int_type}, {{}, char_type}, {{}, flexible_ints}}, {2 * int_size, layout.int_t.align}},
+        {{{{}, char_type}, {{}, flexible_chars}}, {1, 1}},
+        {{{{}, char_type}, {{}, flexible_ints}}, {int_size, layout.int_t.align}}};
+    for (const auto &[members, expected] : flexible) {
+      auto *record = types.make_record(TagTypeKind::Struct, {});
+      REQUIRE(types.complete_record(*record, members));
+      CHECK(record->members().back().offset == expected.size);
+      CHECK(object_layout(record, layout) == expected);
     }
 
     const Member incomplete_members[]{{{}, {types.make_record(TagTypeKind::Struct, {}), {}}}};

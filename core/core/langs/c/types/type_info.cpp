@@ -47,6 +47,8 @@ bool is_pointer(TypeRef type) noexcept { return std::holds_alternative<const Poi
 
 bool is_array(TypeRef type) noexcept { return std::holds_alternative<const ArrayType *>(type); }
 
+bool is_incomplete_array(TypeRef type) noexcept { return is_array(type) && !is_complete_object(type); }
+
 bool is_record(TypeRef type) noexcept { return std::holds_alternative<const RecordType *>(type); }
 
 bool has_const_member(TypeRef type) noexcept {
@@ -59,6 +61,15 @@ bool has_const_member(TypeRef type) noexcept {
       while (const auto *array = std::get_if<const ArrayType *>(&inner.type)) inner = (*array)->element;
       return inner.qualifiers.is_const || has_const_member(inner.type);
     });
+}
+
+bool has_flexible_array_member(TypeRef type) noexcept {
+  const auto *record = std::get_if<const RecordType *>(&type);
+  if (!record || !(*record)->is_complete()) return false;
+  else if ((*record)->kind() == TagTypeKind::Struct) return is_incomplete_array((*record)->members().back().type.type);
+  else
+    return std::ranges::any_of((*record)->members(),
+                               [](const Member &member) { return has_flexible_array_member(member.type.type); });
 }
 
 const QualifiedType *pointee_of(TypeRef type) noexcept {
@@ -120,6 +131,8 @@ const PointerType *TypeInfo::pointer_to(QualifiedType pointee) {
 std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedType element, std::optional<u64> count) {
   if (is_function(element.type)) return std::unexpected(ArrayTypeError::FunctionElement);
   else if (!is_complete_object(element.type)) return std::unexpected(ArrayTypeError::IncompleteElement);
+  // An array element may not have a flexible array member (C23 6.7.2.1p3).
+  else if (has_flexible_array_member(element.type)) return std::unexpected(ArrayTypeError::FlexibleArrayMemberElement);
   const ArrayType array{element, count};
   return intern(_arrays, array, array, _arena);
 }

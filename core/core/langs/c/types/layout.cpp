@@ -74,6 +74,15 @@ std::expected<ObjectLayout, LayoutError> layout_of(const RecordType &type, const
   else return type.layout();
 }
 
+// Returns the size and alignment of a flexible array member, which has size 0 and its element's alignment (C23
+// 6.7.2.1p20).
+std::expected<ObjectLayout, LayoutError> flexible_member_layout(const ArrayType &array,
+                                                                const DataLayout &layout) noexcept {
+  const auto element = object_layout(array.element.type, layout);
+  if (!element) return element;
+  else return ObjectLayout{0, element->align};
+}
+
 } // namespace
 
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept {
@@ -85,7 +94,11 @@ std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::sp
   const u64 limit = max_size(layout);
   ObjectLayout result{0, 1};
   for (auto &member : members) {
-    const auto object = object_layout(member.type.type, layout);
+    // The last member of a structure may be a flexible array member (C23 6.7.2.1p3).
+    const bool is_flexible =
+        kind == TagTypeKind::Struct && &member == &members.back() && is_incomplete_array(member.type.type);
+    const auto object = is_flexible ? flexible_member_layout(*std::get<const ArrayType *>(member.type.type), layout)
+                                    : object_layout(member.type.type, layout);
     if (!object) return object;
     result.align = std::max(result.align, object->align);
     // The members of a union overlap, each at offset 0 (C23 6.7.2.1p18).

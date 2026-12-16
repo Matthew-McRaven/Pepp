@@ -15,9 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/diagnostic.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/macros.hpp"
@@ -140,6 +140,13 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::IncompleteReturn: return "the called function has an incomplete return type";
   case ParseErrorCode::IncompatibleRedefinition:
     return fmt::format("type '{}' has incompatible definitions", quoted_text);
+  case ParseErrorCode::FlexibleArrayNotAtEnd:
+    return fmt::format("flexible array member '{}' is not at the end of the structure", quoted_text);
+  case ParseErrorCode::FlexibleArrayEmptyStruct:
+    return fmt::format("flexible array member '{}' is in an otherwise empty structure", quoted_text);
+  case ParseErrorCode::FlexibleArrayInStruct:
+    return fmt::format("a structure may not contain '{}', whose type has a flexible array member", quoted_text);
+  case ParseErrorCode::FlexibleArrayInArray: return "an array element may not have a flexible array member";
   }
   PEPP_UNREACHABLE();
 }
