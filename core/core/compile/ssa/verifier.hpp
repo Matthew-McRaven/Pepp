@@ -60,7 +60,7 @@ enum class VerifierErrorCode : u8 {
   // without its sigil.
   DataType_Mismatch,
   // For the next three, the argument is the operation's name.
-  // An operation rejects the class or data type of its instruction.
+  // An operation rejects the class or data type of its instruction, or a predicate does not apply to that type.
   Operation_Invalid,
   // An instruction lacks an operand or has an extra one.
   Operand_Count,
@@ -68,6 +68,15 @@ enum class VerifierErrorCode : u8 {
   Result_Count,
   // An instruction's class differs from the class of its result. The error quotes the result's name without its sigil.
   Class_Mismatch,
+  // For the next three, the argument is the temporary's name without its sigil.
+  // A temporary operand's class differs from the operand_class() of its OperandConstraint.
+  Operand_Mismatch,
+  // A temporary passed by a jump differs in class from its parameter.
+  Argument_Mismatch,
+  // A temporary returned by a ret differs in class from the promoted_class() of the signature's result type.
+  ReturnValue_Mismatch,
+  // A brif lacks a condition or tests a floating-point value.
+  Condition_Mismatch,
 };
 
 // Where a function or data definition breaks a rule.

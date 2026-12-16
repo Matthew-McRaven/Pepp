@@ -27,6 +27,18 @@ std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp) {
   return module.names.text(fn.tmps[tmp.value].name);
 }
 
+// Returns true for a constant, which takes the class of its use, or a temporary of that class. Returns false for the
+// null Ref. Unlike QBE's usecheck(), rejects an i64 temporary used as i32.
+bool accepts_use(const Function &fn, Ref ref, std::optional<ValueClass> cls) {
+  return ref.kind != RefKind::Tmp || (ref && fn.tmps[ref.index].cls == cls);
+}
+
+// Returns true if a brif can test the operand. Undef and symbol addresses count as integers.
+bool is_integer_value(const Function &fn, Ref ref) {
+  if (ref.kind == RefKind::Tmp) return is_integer(fn.tmps[ref.index].cls);
+  return ref.kind == RefKind::Con && !float_bits(fn.cons[ref.index]);
+}
+
 // Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message.
 template <typename Report> void verify_ins(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
@@ -36,16 +48,22 @@ template <typename Report> void verify_ins(const Function &fn, const Module &mod
     report(VerifierErrorCode::Class_Mismatch, tmp_name(fn, module, ins.to.tmp_id()));
 
   // operand_class() relies on accepts_class() to check the instruction's class.
-  if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout))
+  if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout) ||
+      (info.format == OperationFormat::Compare && !compare_flags(ins.op.predicate(), ins.op.type())))
     return report(VerifierErrorCode::Operation_Invalid, info.name);
   const auto constraints = info.operand_constraints();
   // The second operand of a Call is its call site, which verify_call() checks.
   const std::size_t checked_count = ins.op.op == Op::Call ? 1 : ins.args.size();
   for (std::size_t i = 0; i < checked_count; ++i) {
-    if (static_cast<bool>(ins.args[i]) != (constraints[i] != OperandConstraint::None))
+    const Ref arg = ins.args[i];
+    if (static_cast<bool>(arg) != (constraints[i] != OperandConstraint::None))
       return report(VerifierErrorCode::Operand_Count, info.name);
-    else if (ins.args[i] && !operand_class(constraints[i], ins.cls, module.layout, ins.op.unchecked_type()))
-      return report(VerifierErrorCode::Operation_Invalid, info.name);
+    else if (arg) {
+      const auto cls = operand_class(constraints[i], ins.cls, module.layout, ins.op.unchecked_type());
+      if (!cls) return report(VerifierErrorCode::Operation_Invalid, info.name);
+      else if (!accepts_use(fn, arg, cls))
+        report(VerifierErrorCode::Operand_Mismatch, tmp_name(fn, module, arg.tmp_id()));
+    }
   }
 }
 
@@ -60,8 +78,7 @@ template <typename Report> void verify_call(const Function &fn, const Module &mo
   else
     for (std::size_t i = 0; i < params.size(); ++i) {
       const Ref arg = site.args[i];
-      // A constant takes the class of its parameter, so only a temporary can differ.
-      if (arg.kind == RefKind::Tmp && fn.tmps[arg.index].cls != promoted_class(params[i].type))
+      if (!accepts_use(fn, arg, promoted_class(params[i].type)))
         report(VerifierErrorCode::CallArgument_Mismatch, tmp_name(fn, module, arg.tmp_id()));
     }
   // For a signature without a result, promoted_class() returns nullopt, which differs from every class.
@@ -102,6 +119,10 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     if (jump.op == JumpOp::None) report(VerifierErrorCode::Jump_Expected, jump_ins, module.names.text(block->name));
     if (jump.op == JumpOp::Ret && static_cast<bool>(jump.arg) != (fn.signature.result.type.bits != 0))
       report(VerifierErrorCode::Return_Mismatch, jump_ins);
+    else if (jump.op == JumpOp::Ret && jump.arg && !accepts_use(fn, jump.arg, promoted_class(fn.signature.result.type)))
+      report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, tmp_name(fn, module, jump.arg.tmp_id()));
+    else if (jump.op == JumpOp::Brif && !(jump.arg && is_integer_value(fn, jump.arg)))
+      report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     for (const BlockCall &target : jump.successors()) {
       const Block *to = target.block;
       // Only a block placed in this function sits at its id in fn.blocks.
@@ -110,6 +131,10 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       else if (to == fn.start()) report(VerifierErrorCode::Start_Targeted, jump_ins, module.names.text(to->name));
       else if (target.args.size() != to->params.size())
         report(VerifierErrorCode::Argument_Count, jump_ins, module.names.text(to->name));
+      else
+        for (std::size_t i = 0; i < to->params.size(); ++i)
+          if (!accepts_use(fn, target.args[i], fn.tmps[to->params[i].value].cls))
+            report(VerifierErrorCode::Argument_Mismatch, jump_ins, tmp_name(fn, module, target.args[i].tmp_id()));
     }
   }
   return ret;
@@ -151,6 +176,13 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Operand_Count: return fmt::format("Wrong number of operands for {}", argument);
   case VerifierErrorCode::Result_Count: return fmt::format("Wrong number of results for {}", argument);
   case VerifierErrorCode::Class_Mismatch: return fmt::format("Value %{} is given two classes", argument);
+  case VerifierErrorCode::Operand_Mismatch:
+    return fmt::format("The class of operand %{} does not match the operation", argument);
+  case VerifierErrorCode::Argument_Mismatch:
+    return fmt::format("The class of argument %{} does not match the parameter", argument);
+  case VerifierErrorCode::ReturnValue_Mismatch:
+    return fmt::format("The class of ret value %{} does not match the signature", argument);
+  case VerifierErrorCode::Condition_Mismatch: return "The condition of a brif must be an integer";
   }
   return {};
 }

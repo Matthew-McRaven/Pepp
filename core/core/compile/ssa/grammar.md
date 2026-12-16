@@ -111,9 +111,10 @@ block-arg-list  ::= `(` value-id `:` value-class (`,` value-id `:` value-class)*
 instruction     ::= (value-id `=`)? operation operand-list dictionary-attribute? `:` trailing-type
                   | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
 // An operation lexes as one bare-id. An op-name is any OpInfo::name except `call`, and a predicate is any result of
-// predicate_name(). A temporary passed to a call has its parameter's class. An operation must accept its instruction's
-// class and data type (accepts_type(), accepts_class(), operand_class()). `store` and `vastart` have no result. Only
-// `call` may discard one.
+// predicate_name(). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
+// operand_class()). A predicate must apply to that type. A temporary passed to a call has its parameter's class. Any
+// other temporary operand of an instruction has the class returned by operand_class(). `store` and `vastart` have no
+// result. Only `call` may discard one.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant
@@ -122,8 +123,9 @@ constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-liter
 trailing-type   ::= `(` value-class (`,` value-class)* `)` `->` (value-class | `(` `)`)
 function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
-// Terminators. No jump targets the entry block. A successor has one operand for each parameter of its block. A ret has
-// an operand if and only if the function has a result.
+// Terminators. No jump targets the entry block. A successor has one operand for each parameter of its block, and a ret
+// has one if and only if the function has a result. A temporary in either place has the class of the parameter or
+// result it fills. A brif condition has an integer class or is a constant other than a float.
 terminator      ::= `jump` successor | `brif` operand `,` successor `,` successor | `ret` operand? | `trap`
 successor       ::= caret-id (`(` operand-list `)`)?
 ```

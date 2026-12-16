@@ -16,8 +16,10 @@
  */
 #pragma once
 
+#include <bit>
 #include <concepts>
 #include <limits>
+#include <optional>
 #include <type_traits>
 #include <variant>
 #include "core/ds/hashed_string_pool.hpp"
@@ -48,5 +50,12 @@ struct Undefined {
 struct Con {
   std::variant<Undefined, i64, float, double, SymbolAddress> value;
 };
+
+// Returns the bits of a floating-point constant. Otherwise returns nullopt.
+inline std::optional<u64> float_bits(const Con &con) {
+  if (const auto *single = std::get_if<float>(&con.value)) return std::bit_cast<u32>(*single);
+  else if (const auto *wide = std::get_if<double>(&con.value)) return std::bit_cast<u64>(*wide);
+  return std::nullopt;
+}
 
 } // namespace pepp::tc::ssa

@@ -17,20 +17,11 @@
 
 #include "core/compile/ssa/builder.hpp"
 #include <algorithm>
-#include <bit>
 #include <functional>
-#include <optional>
 
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns the bits of a floating-point constant. Otherwise returns nullopt.
-std::optional<u64> float_bits(const Con &con) {
-  if (const auto *single = std::get_if<float>(&con.value)) return std::bit_cast<u32>(*single);
-  else if (const auto *wide = std::get_if<double>(&con.value)) return std::bit_cast<u64>(*wide);
-  return std::nullopt;
-}
-
 // Returns true if the constants match in type and value. Compares floats and doubles by their bits, so -0.0 differs
 // from 0.0.
 bool same_con(const Con &lhs, const Con &rhs) {
