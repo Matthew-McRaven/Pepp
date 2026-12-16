@@ -39,12 +39,6 @@ ConstantErrorCode code_of(IntegerError error) noexcept {
   std::unreachable();
 }
 
-// Returns true if the left operand of '&&' or '||' decides the result, so the right operand is not evaluated (C23
-// 6.5.13p4, 6.5.14p4).
-bool short_circuits(expr::BinaryOp op, IntegerValue lhs) noexcept {
-  return (op == expr::BinaryOp::LogicalAnd && lhs.bits == 0) || (op == expr::BinaryOp::LogicalOr && lhs.bits != 0);
-}
-
 // Returns the floating constant operand of an explicit cast, or null for any other conversion. Looks through
 // parentheses and generic selections (C23 6.6p8, 6.5.1p5, 6.5.1.1p4).
 const FloatConstant *cast_floating_constant(const Conversion &conversion) noexcept {
@@ -88,7 +82,7 @@ struct Evaluate {
   std::expected<IntegerValue, ConstantError> operator()(const BinaryExpression &binary) const {
     const auto lhs = evaluate(*binary.lhs);
     if (!lhs) return lhs;
-    else if (short_circuits(binary.op, *lhs))
+    else if (expr::short_circuits(binary.op, lhs->bits != 0))
       return IntegerValue{binary.op == expr::BinaryOp::LogicalOr, expression.type.type};
     const auto rhs = evaluate(*binary.rhs);
     if (!rhs) return rhs;

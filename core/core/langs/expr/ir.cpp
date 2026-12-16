@@ -132,6 +132,17 @@ int pepp::tc::expr::precedence(BinaryOp op) {
   return 0;
 }
 
+bool pepp::tc::expr::is_equality_op(BinaryOp op) noexcept { return op == BinaryOp::Equal || op == BinaryOp::NotEqual; }
+
+bool pepp::tc::expr::is_comparison_op(BinaryOp op) noexcept {
+  using enum BinaryOp;
+  return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || is_equality_op(op);
+}
+
+bool pepp::tc::expr::short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept {
+  return (op == BinaryOp::LogicalAnd && !lhs_is_nonzero) || (op == BinaryOp::LogicalOr && lhs_is_nonzero);
+}
+
 pepp::tc::expr::Kind pepp::tc::expr::kind(const Node &node) {
   auto f = [](const auto &n) -> Kind {
     using T = std::decay_t<decltype(n)>;

@@ -34,6 +34,14 @@ TEST_CASE("Expression parser IR", "[scope:core][scope:core.langs][kind:unit][arc
       CHECK(unary_op(to_string(op)) == op);
     CHECK_FALSE(unary_op("*"));
     CHECK_FALSE(binary_op("!"));
+    using enum BinaryOp;
+    CHECK(is_equality_op(NotEqual));
+    CHECK_FALSE(is_equality_op(Less));
+    CHECK(is_comparison_op(Less));
+    CHECK_FALSE(is_comparison_op(Add));
+    CHECK(short_circuits(LogicalAnd, false));
+    CHECK(short_circuits(LogicalOr, true));
+    CHECK_FALSE(short_circuits(LogicalOr, false));
   }
 
   SECTION("Each node type's KIND, narrowed to the operator") {

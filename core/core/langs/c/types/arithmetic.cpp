@@ -135,11 +135,12 @@ bool points_to_void_and_object(TypeRef lhs, TypeRef rhs) noexcept {
 // a relational operator also object types (C23 6.5.8p2, 6.5.9p2). An equality operator also takes two nullptr_t
 // operands (C23 6.5.9p2). If one pointer points to void and the other to an object type, it converts the object pointer
 // to the void pointer type (C23 6.5.9p2, p6).
-std::optional<BinaryOperandTypes> pointer_comparison_types(bool is_equality, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+std::optional<BinaryOperandTypes> pointer_comparison_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                            const BuiltinTypes &builtins) {
   const TypeRef result{builtins.get(IntKind::Int)};
   const auto *lhs_pointee = pointee_of(lhs);
   const auto *rhs_pointee = pointee_of(rhs);
+  const bool is_equality = expr::is_equality_op(op);
   if (is_equality && is_nullptr_t(lhs) && is_nullptr_t(rhs)) return BinaryOperandTypes{lhs, rhs, result};
   else if (!lhs_pointee || !rhs_pointee) return std::nullopt;
   else if (are_compatible(lhs_pointee->type, rhs_pointee->type, types, builtins) &&
@@ -207,9 +208,9 @@ std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeR
   case Less: [[fallthrough]];
   case LessEqual: [[fallthrough]];
   case Greater: [[fallthrough]];
-  case GreaterEqual: return pointer_comparison_types(false, lhs, rhs, types, builtins);
+  case GreaterEqual: [[fallthrough]];
   case Equal: [[fallthrough]];
-  case NotEqual: return pointer_comparison_types(true, lhs, rhs, types, builtins);
+  case NotEqual: return pointer_comparison_types(op, lhs, rhs, types, builtins);
   case LogicalAnd: [[fallthrough]];
   case LogicalOr:
     if (is_scalar(lhs) && is_scalar(rhs)) return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
