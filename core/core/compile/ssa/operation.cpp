@@ -62,7 +62,7 @@ bool accepts_type(const Operation &operation) noexcept {
   const auto &info = op_info(operation.op);
   const auto type = operation.unchecked_type();
   if (type.bits == 0) return none(info.encodings) || info.type_optional;
-  return any(info.encodings & type.encoding);
+  return is_valid(type) && any(info.encodings & type.encoding);
 }
 
 } // namespace pepp::tc::ssa

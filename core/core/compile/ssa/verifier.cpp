@@ -101,12 +101,22 @@ template <typename Report> void verify_ins(const Function &fn, const Module &mod
   }
 }
 
+// Reports each parameter or result type of the signature that fails is_valid(), adding the type quoted by the message.
+template <typename Report> void verify_signature(const Signature &signature, Report &&report) {
+  for (const AbiParam &param : signature.params)
+    if (!is_valid(param.type)) report(VerifierErrorCode::DataType_Invalid, to_string(param.type));
+  // A result of 0 bits is no result.
+  const DataType result = signature.result.type;
+  if (result.bits && !is_valid(result)) report(VerifierErrorCode::DataType_Invalid, to_string(result));
+}
+
 // Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class. The
 // instruction must pass has_valid_refs().
 template <typename Report> void verify_call(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
   const Ref target = ins.args[1];
   if (!target) return report(VerifierErrorCode::CallSite_Invalid);
   const CallSite &site = fn.calls[target.index];
+  verify_signature(site.signature, report);
   const auto params = site.signature.params;
   if (site.args.size() != params.size()) report(VerifierErrorCode::CallArgument_Count);
   else
@@ -123,6 +133,9 @@ template <typename Report> void verify_call(const Function &fn, const Module &mo
 std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
+  verify_signature(fn.signature, [&](VerifierErrorCode code, std::string_view argument) {
+    ret.push_back({code, nullptr, std::nullopt, std::string(argument)});
+  });
   for (const Block *block : fn.blocks) {
     const auto report = [&](VerifierErrorCode code, std::optional<u32> ins, std::string_view argument = {}) {
       ret.push_back({code, block, ins, std::string(argument)});
@@ -187,7 +200,9 @@ std::vector<VerifierError> verify(const DataDefinition &data, const Module &modu
   for (u32 i = 0; i < data.items.size(); ++i) {
     const auto *item = std::get_if<DataValue>(&data.items[i]);
     const auto *address = item ? std::get_if<SymbolAddress>(&item->value.value) : nullptr;
-    if (address && item->type != pointer)
+    if (item && !is_valid(item->type))
+      ret.push_back({VerifierErrorCode::DataType_Invalid, nullptr, i, to_string(item->type)});
+    else if (address && item->type != pointer)
       ret.push_back(
           {VerifierErrorCode::DataType_Mismatch, nullptr, i, std::string(module.names.text(address->symbol))});
   }
@@ -212,6 +227,8 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::CallArgument_Mismatch:
     return fmt::format("The class of argument %{} does not match the signature", argument);
   case VerifierErrorCode::CallResult_Mismatch: return "The class of a call's result does not match the signature";
+  case VerifierErrorCode::DataType_Invalid:
+    return fmt::format("A data item, parameter or result has the invalid type {}", argument);
   case VerifierErrorCode::DataType_Mismatch:
     return fmt::format("The address of @{} needs the i type as wide as a pointer", argument);
   case VerifierErrorCode::Operation_Invalid: return fmt::format("Wrong class or data type for {}", argument);

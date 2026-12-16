@@ -81,12 +81,12 @@ param           ::= value-id `:` abi-param
 abi-param       ::= data-type dictionary-attribute?
 result-type     ::= data-type | type-alias
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
-data-type       ::= [isuf] decimal-literal
+data-type       ::= [isu] (`8` | `16` | `32` | `64`) | `f32` | `f64`
 
 // Aggregate types. Define each type once, before its first use. A `[1 x T]` field reads as a `T` field.
 type-def        ::= type-alias `=` `{` field (`,` field)* `}` dictionary-attribute?
 field           ::= element-type | `[` decimal-literal `x` element-type `]`
-element-type    ::= [if] decimal-literal | type-alias
+element-type    ::= `i8` | `i16` | `i32` | `i64` | `f32` | `f64` | type-alias
 
 // Data. An integer literal of an integer data-type must fit its signed or unsigned range. A string must be as long as
 // the decimal-literal before `x`. A data-item holding a symbol's address must have the i type as wide as a pointer.

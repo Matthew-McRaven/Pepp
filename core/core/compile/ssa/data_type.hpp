@@ -41,7 +41,9 @@ struct DataType {
 
 // Returns the text form of the type (e.g., i32, s16). The type must have an encoding.
 std::string to_string(DataType type);
-// Returns the data type read from the text (e.g., s16), or nullopt for any other text.
+// Returns true for an integer type of 8, 16, 32 or 64 bits, and for f32 and f64.
+bool is_valid(DataType type) noexcept;
+// Returns the data type read from the text (e.g., s16), or nullopt for other text and types failing is_valid().
 std::optional<DataType> parse_data_type(std::string_view text) noexcept;
 
 // Returns the class whose width and integer or floating-point domain match the type, or nullopt if none does.

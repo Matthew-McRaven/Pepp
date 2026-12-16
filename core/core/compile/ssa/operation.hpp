@@ -95,8 +95,8 @@ DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept;
 // the layout.
 bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept;
 
-// Returns true if the operation accepts the encoding of the data type. If the type is missing, returns true only if the
-// operation takes no type or may omit it.
+// Returns true if the data type passes is_valid() and has an encoding accepted by the operation. If the type is
+// missing, returns true only if the operation takes no type or may omit it.
 bool accepts_type(const Operation &operation) noexcept;
 
 } // namespace pepp::tc::ssa

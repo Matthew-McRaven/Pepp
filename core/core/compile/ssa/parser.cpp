@@ -274,10 +274,9 @@ AbiParam Parser::result_type() {
 std::pair<DataType, ValueClass> Parser::data_type() {
   const Token &next = _cursor.peek();
   const auto type = parse_data_type(next.text);
-  const auto cls = type ? promoted_class(*type) : std::nullopt;
-  if (next.category != TokenCategory::Ident || !cls) throw missing(NullaryError::Type_Expected);
+  if (next.category != TokenCategory::Ident || !type) throw missing(NullaryError::Type_Expected);
   _cursor.advance();
-  return {*type, *cls};
+  return {*type, promoted_class(*type).value()};
 }
 
 ValueClass Parser::value_class_name() {

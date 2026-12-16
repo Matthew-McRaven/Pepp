@@ -21,6 +21,19 @@
 
 namespace pepp::tc::ssa {
 
+namespace {
+// Returns the encoding written as the letter, or nullopt for any other character.
+std::optional<Encoding> find_encoding(char letter) noexcept {
+  switch (letter) {
+  case 'i': return Encoding::Bits;
+  case 's': return Encoding::Signed;
+  case 'u': return Encoding::Unsigned;
+  case 'f': return Encoding::Float;
+  default: return std::nullopt;
+  }
+}
+} // namespace
+
 std::string to_string(DataType type) {
   switch (type.encoding) {
   case Encoding::Bits: return fmt::format("i{}", type.bits);
@@ -31,17 +44,19 @@ std::string to_string(DataType type) {
   return {};
 }
 
+bool is_valid(DataType type) noexcept {
+  using namespace bits;
+  return value_class(type) ||
+         (type.bits == 8 && any(type.encoding & (Encoding::Bits | Encoding::Signed | Encoding::Unsigned)));
+}
+
 std::optional<DataType> parse_data_type(std::string_view text) noexcept {
   if (text.empty()) return std::nullopt;
+  const auto encoding = find_encoding(text.front());
   const auto width = bits::from_chars_exact<u8>(text.substr(1));
-  if (!width || *width == 0) return std::nullopt;
-  switch (text.front()) {
-  case 'i': return DataType{Encoding::Bits, *width};
-  case 's': return DataType{Encoding::Signed, *width};
-  case 'u': return DataType{Encoding::Unsigned, *width};
-  case 'f': return DataType{Encoding::Float, *width};
-  default: return std::nullopt;
-  }
+  if (!encoding || !width) return std::nullopt;
+  const DataType ret{.encoding = *encoding, .bits = *width};
+  return is_valid(ret) ? std::optional{ret} : std::nullopt;
 }
 
 std::optional<ValueClass> value_class(DataType type) noexcept {

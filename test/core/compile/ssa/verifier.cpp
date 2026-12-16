@@ -40,6 +40,14 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const pepp::tc::support::SourceFileTable sources;
   CHECK(to_string(fn, module, sources).contains("jump <<UNLINKED BLOCK>>\n"));
 
+  // The reader rejects a data type that fails is_valid(), so only a DataDefinition built by hand can hold one.
+  std::array items{DataItem{DataValue{{Encoding::Bits, 9}, Con{i64{0}}}}};
+  DataDefinition data;
+  data.items = items;
+  const auto data_errors = verify(data, module);
+  REQUIRE(data_errors.size() == 1);
+  CHECK(data_errors[0].code == VerifierErrorCode::DataType_Invalid);
+
   // The reader requires a block and a jump and creates the start block's parameters from the signature, so only a
   // Builder can break these rules.
   const auto codes = [&](const Function &function) {
@@ -60,6 +68,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(codes(malformed) == std::vector{Parameter_Mismatch, Jump_Expected});
   malformed.signature.params = {};
   CHECK(codes(malformed) == std::vector{Parameter_Count, Jump_Expected});
+  std::array odd_params{AbiParam{{Encoding::Bits, 9}}};
+  malformed.signature.params = odd_params;
+  CHECK(codes(malformed) == std::vector{DataType_Invalid, Parameter_Mismatch, Jump_Expected});
 
   // The reader gives each Call a call site with one argument per parameter and a result in the signature's class, and
   // uses a call site nowhere else. It also rejects a wrong operand count, a temporary with two classes and a predicate

@@ -90,6 +90,7 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(!ext(Encoding::Float, 32, ValueClass::I64));
   CHECK(accepts_type(Operation{Op::Ext, {Encoding::Signed, 8}}));
   CHECK(!accepts_type(Operation{Op::Ext, {Encoding::Bits, 8}}));
+  CHECK(!accepts_type(Operation{Op::Ext, {Encoding::Signed, 3}}));
   CHECK(!accepts_type(Operation{Op::Store}));
   CHECK(accepts_type(Operation{Op::Load}));
   CHECK(!accepts_type(Operation{Op::Add, {Encoding::Bits, 32}}));

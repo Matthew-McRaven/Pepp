@@ -58,6 +58,8 @@ enum class VerifierErrorCode : u8 {
   CallArgument_Mismatch,
   // A Call's result class differs from the promoted_class() of its signature type.
   CallResult_Mismatch,
+  // A data item, parameter or result has a type that fails is_valid(). The error quotes the type.
+  DataType_Invalid,
   // A data item holds a symbol's address but lacks the i type as wide as a pointer. The error quotes the symbol's name
   // without its sigil.
   DataType_Mismatch,
@@ -89,11 +91,12 @@ struct VerifierError {
   // An index into block->ins or, for a data item, into DataDefinition::items. The jump has the index block->ins.size().
   // The index is empty if a whole block or function breaks the rule.
   std::optional<u32> ins = std::nullopt;
-  // The name quoted by the message, or empty.
+  // The name or type quoted by the message, or empty.
   std::string argument = {};
 };
 
-// Returns the function's errors in block order. The Module must hold the function's names.
+// Returns the function's errors in block order, after those of its signature. The Module must hold the function's
+// names.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
 // Returns the definition's errors in item order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
