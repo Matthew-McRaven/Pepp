@@ -17,8 +17,9 @@
 #include "core/langs/c/types/layout.hpp"
 #include <algorithm>
 #include <bit>
-#include <cassert>
+#include <limits>
 #include <optional>
+#include <stdexcept>
 #include <variant>
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -34,9 +35,9 @@ u64 max_size(const DataLayout &layout) noexcept { return bits::mask(layout.int_s
 
 // Returns the offset rounded up to a multiple of the alignment, or nullopt if the result exceeds the limit. The
 // alignment must be a power of two.
-std::optional<u64> checked_align_up(u64 offset, u8 align, u64 limit) noexcept {
-  assert(std::has_single_bit(align));
-  if (offset > bits::align_down(limit, align)) return std::nullopt;
+std::optional<u64> checked_align_up(u64 offset, u64 align, u64 limit) {
+  if (!std::has_single_bit(align)) throw std::logic_error("checked_align_up: alignment is not a power of two");
+  else if (offset > bits::align_down(limit, align)) return std::nullopt;
   else return bits::align_up(offset, align);
 }
 
@@ -90,9 +91,13 @@ std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataL
 }
 
 std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::span<Member> members,
-                                                       const DataLayout &layout) noexcept {
+                                                       const DataLayout &layout) {
   const u64 limit = max_size(layout);
-  ObjectLayout result{0, 1};
+  // The loop measures offsets in bits, so cap the byte limit at the largest size whose bit count fits in u64.
+  const u64 bit_limit = 8 * std::min(limit, std::numeric_limits<u64>::max() / 8);
+  // In a structure, the next free bit. In a union, the width in bits of the widest member.
+  u64 end = 0;
+  u8 record_align = 1;
   for (auto &member : members) {
     // The last member of a structure may be a flexible array member (C23 6.7.2.1p3).
     const bool is_flexible =
@@ -100,24 +105,37 @@ std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::sp
     const auto object = is_flexible ? flexible_member_layout(*std::get<const ArrayType *>(member.type.type), layout)
                                     : object_layout(member.type.type, layout);
     if (!object) return object;
-    result.align = std::max(result.align, object->align);
-    // The members of a union overlap, each at offset 0 (C23 6.7.2.1p18).
-    if (kind == TagTypeKind::Union) {
-      member.offset = 0;
-      result.size = std::max(result.size, object->size);
-    } else {
-      // The members of a structure follow in declaration order, each aligned for its type (C23 6.7.2.1p16, p17).
-      const auto offset = checked_align_up(result.size, object->align, limit);
-      if (!offset || object->size > limit - *offset) return std::unexpected(LayoutError::TooLarge);
-      member.offset = *offset;
-      result.size = *offset + object->size;
+    else if (object->size > bit_limit / 8) return std::unexpected(LayoutError::TooLarge);
+    const u64 unit_bits = 8 * object->size, align_bits = 8 * object->align;
+    const u64 width = member.width ? *member.width : unit_bits;
+    if (width > unit_bits) throw std::logic_error("record_layout: a bit-field is wider than its type");
+    // An unnamed bit-field adds no alignment to its record (RISC-V psABI, "Bit-Fields").
+    if (!member.width || member.name) record_align = std::max(record_align, object->align);
+
+    // The members of a union overlap, each at bit 0 (C23 6.7.2.1p18). The members of a structure follow in declaration
+    // order (C23 6.7.2.1p17).
+    u64 start = 0;
+    if (kind == TagTypeKind::Struct) {
+      // If an object of the member's type at the preceding alignment boundary cannot hold the member, it starts at the
+      // next boundary. For a type aligned to its size, this moves a bit-field that would cross a boundary (RISC-V
+      // psABI, "Bit-Fields"). A bit-field of width 0 always starts at a boundary, as a non-bit-field member does.
+      const bool is_moved = width == 0 || end % align_bits + width > unit_bits;
+      const auto next = is_moved ? checked_align_up(end, align_bits, bit_limit) : end;
+      if (!next || width > bit_limit - *next) return std::unexpected(LayoutError::TooLarge);
+      start = *next;
     }
+    member.offset = bits::align_down(start, align_bits) / 8;
+    if (member.width && width != 0) {
+      const u64 allocated = start - 8 * member.offset;
+      const u64 shift = layout.byte_order == std::endian::little ? allocated : unit_bits - allocated - width;
+      member.bit_position = static_cast<u16>(shift);
+    }
+    end = std::max(end, start + width);
   }
-  // Arrays have no gaps between elements, so pad the size to a multiple of the largest alignment.
-  const auto size = checked_align_up(result.size, result.align, limit);
+  // Arrays have no gaps between elements, so pad the size to a multiple of the record's alignment.
+  const auto size = checked_align_up(bits::ceil_div(end, 8), record_align, limit);
   if (!size) return std::unexpected(LayoutError::TooLarge);
-  result.size = *size;
-  return result;
+  return ObjectLayout{*size, record_align};
 }
 
 } // namespace pepp::tc::c

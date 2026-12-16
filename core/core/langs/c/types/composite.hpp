@@ -37,15 +37,15 @@ bool are_compatible(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinType
 // Returns true if the types are compatible, where a difference in qualifiers makes them incompatible (C23 6.7.3p11).
 bool are_compatible(QualifiedType lhs, QualifiedType rhs, TypeInfo &types, const BuiltinTypes &builtins);
 
-// Returns true if the members of two structures, or of two unions, correspond one to one. Named members need equal
-// names and types accepted by the caller's predicate. Anonymous members need equal qualifiers and record kinds, and
-// their own members must correspond. Structures pair members in declaration order, and unions in any order (C23
-// 6.2.7p1).
+// Returns true if the members of two structures, or of two unions, correspond one to one. Paired members need equal
+// names and bit-field widths. Anonymous members need equal qualifiers and record kinds, and the members nested in them
+// must correspond. Other pairs need types accepted by the caller's predicate. Structures also require the same member
+// order (C23 6.2.7p1).
 template <class TypeRelation>
 bool have_corresponding_members(TagTypeKind kind, std::span<const Member> lhs, std::span<const Member> rhs,
                                 TypeRelation related) {
   const auto correspond = [&](const Member &left, const Member &right) {
-    if (left.name != right.name) return false;
+    if (left.name != right.name || left.width != right.width) return false;
     else if (!left.is_anonymous()) return related(left.type, right.type);
     const auto *left_record = std::get<const RecordType *>(left.type.type);
     const auto *right_record = std::get<const RecordType *>(right.type.type);

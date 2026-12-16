@@ -104,14 +104,20 @@ enum class TagTypeKind : u8 { Struct, Union };
 
 // A member of a structure or union.
 struct Member {
-  // Falsey for an anonymous member.
+  // Falsey for an anonymous member and for an unnamed bit-field.
   IdentID name;
   QualifiedType type;
-  // In bytes from the start of the record. TypeInfo::complete_record sets it.
+  // The width in bits of a bit-field, absent for any other member.
+  std::optional<u16> width = std::nullopt;
+  // In bytes from the start of the record. For a bit-field, the offset of its storage unit, which is aligned for the
+  // declared type. TypeInfo::complete_record sets it.
   u64 offset = 0;
+  // The bit-field's distance in bits from the least significant bit of its storage unit. Big-endian targets allocate
+  // from the most significant bit down. TypeInfo::complete_record sets it and leaves 0 for any other member.
+  u16 bit_position = 0;
 
-  // Returns true for an anonymous structure or union.
-  bool is_anonymous() const noexcept { return !name; }
+  // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
+  bool is_anonymous() const noexcept { return !name && !width; }
 };
 
 // A structure or union type. Compare by address, since each new tag or untagged specifier creates a distinct type.

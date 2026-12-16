@@ -118,6 +118,16 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
     const TypeRef inner = record_of(Struct, {}, int_type, {value});
     CHECK(compatible(record_of(Union, tag, inner, {next, IdentID{}}),
                      record_of(Union, tag, inner, {IdentID{}, next})) == is_c23);
+    // Returns a structure whose only member is a bit-field.
+    const auto with_field = [&](IdentID name, u16 width) {
+      auto *record = types.make_record(Struct, tag);
+      const Member members[]{{name, {int_type, {}}, width}};
+      REQUIRE(types.complete_record(*record, members));
+      return TypeRef{record};
+    };
+    CHECK(compatible(with_field(value, 3), with_field(value, 3)) == is_c23);
+    CHECK_FALSE(compatible(with_field(value, 3), with_field(value, 4)));
+    CHECK(compatible(with_field({}, 3), with_field({}, 3)) == is_c23);
     // C23 matches union members by name, in any order.
     CHECK(compatible(record_of(Union, tag, int_type, {next, value}), record_of(Union, tag, int_type, {value, next})) ==
           is_c23);

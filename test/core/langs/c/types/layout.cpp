@@ -120,6 +120,68 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
       CHECK(object_layout(record, layout) == expected);
     }
 
+    // rv32 follows the RISC-V psABI, and GCC 15.2 and Apple Clang 17 produce its expected values. pep10 applies the
+    // same placement rules from the most significant bit.
+    const auto a = ctx.idents().intern("a"), b = ctx.idents().intern("b");
+    const auto c = ctx.idents().intern("c"), d = ctx.idents().intern("d");
+    const QualifiedType bool_type{builtins.get(BuiltinKind::Bool), {}};
+    const QualifiedType long_type{builtins.get(IntKind::Long), {}};
+    const bool is_big = layout.byte_order == std::endian::big;
+    // Returns the target's bit position for a bit-field, given its unit's size in bytes, the bits allocated before it
+    // and its width.
+    const auto position = [&](u64 unit_size, u64 allocated, u64 width) {
+      return static_cast<u16>(is_big ? 8 * unit_size - allocated - width : allocated);
+    };
+    struct Placement {
+      u64 offset;
+      u16 bit_position;
+    };
+    struct BitFieldCase {
+      TagTypeKind kind;
+      std::vector<Member> members;
+      std::vector<Placement> placements;
+      ObjectLayout record;
+    };
+    // Two bits narrower than int, so a following 4-bit field would cross a boundary.
+    const auto wide = static_cast<u16>(8 * int_size - 2);
+    const BitFieldCase bit_fields[]{
+        {TagTypeKind::Struct,
+         {{a, int_type, 3}, {b, int_type, 5}, {c, char_type}},
+         {{0, position(int_size, 0, 3)}, {0, position(int_size, 3, 5)}, {1, 0}},
+         {int_size, layout.int_t.align}},
+        {TagTypeKind::Struct,
+         {{a, int_type, wide}, {b, int_type, 4}},
+         {{0, position(int_size, 0, wide)}, {int_size, position(int_size, 0, 4)}},
+         {2 * int_size, layout.int_t.align}},
+        {TagTypeKind::Struct,
+         {{c, char_type}, {{}, int_type, 0}, {d, char_type}},
+         {{0, 0}, {int_size, 0}, {int_size, 0}},
+         {int_size + 1, 1}},
+        {TagTypeKind::Struct, {{c, char_type}, {{}, int_type, 3}}, {{0, 0}, {0, position(int_size, 8, 3)}}, {2, 1}},
+        {TagTypeKind::Struct,
+         {{a, int_type, 3}, {b, bool_type, 1}},
+         {{0, position(int_size, 0, 3)}, {0, position(1, 3, 1)}},
+         {int_size, layout.int_t.align}},
+        // Pep/10 aligns long to half its size, so the second field crosses an alignment boundary there.
+        {TagTypeKind::Struct,
+         {{a, int_type, 3}, {b, long_type, 20}},
+         {{0, position(int_size, 0, 3)}, {0, position(layout.long_t.size, 3, 20)}},
+         {layout.long_t.size, layout.long_t.align}},
+        {TagTypeKind::Union,
+         {{a, int_type, 3}, {b, char_type}},
+         {{0, position(int_size, 0, 3)}, {0, 0}},
+         {int_size, layout.int_t.align}}};
+    for (const auto &[kind, members, placements, expected] : bit_fields) {
+      auto *record = types.make_record(kind, {});
+      REQUIRE(types.complete_record(*record, members));
+      CHECK(object_layout(record, layout) == expected);
+      for (std::size_t it = 0; it < placements.size(); ++it) {
+        CAPTURE(it);
+        CHECK(record->members()[it].offset == placements[it].offset);
+        CHECK(record->members()[it].bit_position == placements[it].bit_position);
+      }
+    }
+
     const Member incomplete_members[]{{{}, {types.make_record(TagTypeKind::Struct, {}), {}}}};
     CHECK(types.complete_record(*types.make_record(TagTypeKind::Struct, {}), incomplete_members) ==
           std::unexpected(LayoutError::Unsized));
