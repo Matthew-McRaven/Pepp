@@ -95,6 +95,8 @@ struct Body {
   std::unordered_set<u32> typed{};
   std::unordered_map<std::string_view, NameEntry<Block *>> blocks{};
   std::vector<LiteralArgument> literals{};
+  // The text locations of each block's instructions and then its jump, indexed by Block::id.
+  std::vector<std::vector<support::SourceLocation>> locations{};
 };
 
 // An operand as written. In an instruction, a literal's class is in the trailing type, after all operands.
@@ -160,7 +162,7 @@ private:
   bts::StringID new_symbol();
   // The rest of a definition, after define.
   // <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
-  // Returns nullptr if a value or block is undefined.
+  // If finish() fails or verify() finds an error, reports each error and returns nullptr.
   std::unique_ptr<Function> function();
   // (internal | common)?
   Linkage linkage();

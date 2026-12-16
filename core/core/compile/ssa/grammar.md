@@ -120,7 +120,8 @@ constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-liter
 trailing-type   ::= `(` value-class (`,` value-class)* `)` `->` (value-class | `(` `)`)
 function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
-// Terminators
+// Terminators. No jump targets the entry block. A successor has one operand for each parameter of its block. A ret has
+// an operand if and only if the function has a result.
 terminator      ::= `jump` successor | `brif` operand `,` successor `,` successor | `ret` operand? | `trap`
 successor       ::= caret-id (`(` operand-list `)`)?
 ```

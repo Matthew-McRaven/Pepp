@@ -25,6 +25,7 @@
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ssa/parser_detail.hpp"
+#include "core/compile/ssa/verifier.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa::detail {
@@ -63,6 +64,11 @@ std::unique_ptr<Function> Parser::function() {
   entry_block(body, params);
   while (!match_punct(Punct::RBrace)) block(body);
   if (!finish(body)) return nullptr;
+  const auto errors = verify(*ret, _module);
+  for (const VerifierError &error : errors)
+    _diag.add_message(body.locations[error.block->id][error.ins], to_string(error.code, error.argument),
+                      Severity::Error);
+  if (!errors.empty()) return nullptr;
   return ret;
 }
 
@@ -113,7 +119,13 @@ void Parser::block(Body &body) {
 }
 
 void Parser::block_body(Body &body, Block *block) {
-  while (at_instruction()) instruction(body);
+  // The reader places blocks in text order, so the new element's index is the block's id.
+  auto &locations = body.locations.emplace_back();
+  while (at_instruction()) {
+    locations.push_back(_cursor.peek().location);
+    instruction(body);
+  }
+  locations.push_back(_cursor.peek().location);
   terminator(body, block);
 }
 

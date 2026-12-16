@@ -22,6 +22,7 @@
 #include <vector>
 #include "core/compile/ssa/parser_error.hpp"
 #include "core/compile/ssa/printer.hpp"
+#include "core/compile/ssa/verifier.hpp"
 
 namespace {
 using namespace pepp::tc::ssa;
@@ -309,6 +310,12 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
       {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"target rv32\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", unary(UnaryError::Symbol_Redefined, "f"), 1, 7},
+      // The reader reports each error found by verify() at its instruction or jump.
+      {"define @f() {\n^a:\n  jump ^a\n}", to_string(VerifierErrorCode::Start_Targeted, "a"), 2, 2},
+      {"define @f() -> i16 {\n^a:\n  ret\n}", to_string(VerifierErrorCode::Return_Mismatch), 2, 2},
+      {"define @f() {\n^a:\n  jump ^b(1)\n^b:\n  trap\n}", to_string(VerifierErrorCode::Argument_Count, "b"), 2, 2},
+      {"define @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  ret %x\n}", to_string(VerifierErrorCode::Return_Mismatch),
+       3, 2},
   };
   for (const auto &[text, message, row, column] : cases) {
     INFO(text);
