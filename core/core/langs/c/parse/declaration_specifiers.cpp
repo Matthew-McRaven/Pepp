@@ -205,17 +205,19 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
   BuiltinTypeSpecifiers type_specifiers;
   std::optional<SourceSite> first_type_site;
   for (const auto &specifier : specifiers.keywords) {
-    // _Atomic is unsupported, so it must reach the check below.
-    const bool atomic = specifier.keyword == Keyword::Atomic;
-    const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None;
-    if (is_storage || (is_type_qualifier(specifier.keyword) && !atomic)) continue;
-    if (!is_builtin_type_specifier(specifier.keyword))
-      return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
+    if (!is_builtin_type_specifier(specifier.keyword)) {
+      const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None;
+      // _Atomic is a qualifier but is unsupported, so reject it.
+      const bool atomic = specifier.keyword == Keyword::Atomic;
+      if (!is_storage && (!is_type_qualifier(specifier.keyword) || atomic))
+        return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
+    }
     // A typedef name or typeof specifier also gives the type, so report the conflict at this keyword.
-    if (specifiers.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, specifier.site});
-    if (!first_type_site) first_type_site = specifier.site;
-    if (const auto added = type_specifiers.add(specifier.keyword, standard); !added)
+    else if (specifiers.type)
+      return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, specifier.site});
+    else if (const auto added = type_specifiers.add(specifier.keyword, standard); !added)
       return std::unexpected(ParseError{added.error(), specifier.site});
+    else if (!first_type_site) first_type_site = specifier.site;
   }
   if (specifiers.type) return *specifiers.type;
   else if (type_specifiers.empty() && standard != CStd::C89)
@@ -224,8 +226,8 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
                                       .prefer_token_diagnostic = true});
   const auto site = first_type_site ? *first_type_site : specifiers.keywords.front().site;
   if (!type_specifiers.is_bit_int()) return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
-  const auto bit_int = select_bit_int(*specifiers.bit_int_width, type_specifiers.is_unsigned(), ctx);
-  if (!bit_int) return std::unexpected(bit_int.error());
+  else if (const auto bit_int = select_bit_int(*specifiers.bit_int_width, type_specifiers.is_unsigned(), ctx); !bit_int)
+    return std::unexpected(bit_int.error());
   else return BaseType{*bit_int, site};
 }
 

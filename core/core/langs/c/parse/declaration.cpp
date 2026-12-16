@@ -94,16 +94,14 @@ std::expected<Expression, ParseError> convert_constant_initializer(const Express
   else return *converted;
 }
 
-// Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4) and a
-// typedef. Reject an array, since braced lists and strings are unsupported. Convert the initializer as simple
-// assignment does. Require a constant initializer, since the parser reads only file-scope objects, which have static
-// storage duration.
+// Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4). Reject an
+// array, since braced lists and strings are unsupported. Convert the initializer as simple assignment does. Require a
+// constant initializer, since the parser reads only file-scope objects, which have static storage duration.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                      ScopedSymbolTable &symbols, QualifiedType type,
-                                                                      bool is_typedef) {
+                                                                      ScopedSymbolTable &symbols, QualifiedType type) {
   if (!next_is(tokens, Punct::Eq)) return std::nullopt;
   const Token &equal = tokens.advance();
-  if (is_typedef || is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
+  if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
   else if (is_array(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
@@ -123,7 +121,8 @@ std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token 
   return {};
 }
 
-// Read one declarator and declare its identifier. Appends the object or function unless it is a typedef name.
+// Read one declarator and declare its identifier. Appends an object or function. For a typedef name, appends nothing
+// and rejects an initializer.
 std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols,
                                                      const DeclarationProperties &properties,
@@ -137,11 +136,15 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
 
   if (const auto declared = declare(symbols, name, properties.storage, *type, ctx); !declared) return declared;
+  else if (is_typedef) {
+    if (const Token *equal = match(tokens, Punct::Eq))
+      return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
+    else return {};
+  }
   // The name is in scope in its own initializer (C23 6.2.1p7), so publish the declaration before reading it.
-  if (!is_typedef)
-    declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,
-                            parameters_of(*declarator, ctx)});
-  const auto initializer = read_initializer(tokens, ctx, symbols, *type, is_typedef);
+  declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,
+                          parameters_of(*declarator, ctx)});
+  const auto initializer = read_initializer(tokens, ctx, symbols, *type);
   if (!initializer) return std::unexpected(initializer.error());
   else if (*initializer) declarations.back().initializer = *initializer;
   return {};
