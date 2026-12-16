@@ -1,0 +1,83 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/compile/ssa/builder.hpp"
+#include <algorithm>
+#include <bit>
+#include <optional>
+
+namespace pepp::tc::ssa {
+
+namespace {
+// Returns the bits of a floating-point constant. Otherwise returns nullopt.
+std::optional<u64> float_bits(const Con &con) {
+  if (const auto *single = std::get_if<float>(&con.value)) return std::bit_cast<u32>(*single);
+  else if (const auto *wide = std::get_if<double>(&con.value)) return std::bit_cast<u64>(*wide);
+  return std::nullopt;
+}
+
+// Returns true if the constants match in type and value. Compares floats and doubles by their bits, so -0.0 differs
+// from 0.0.
+bool same_con(const Con &lhs, const Con &rhs) {
+  if (lhs.value.index() != rhs.value.index()) return false;
+  else if (const auto bits = float_bits(lhs)) return bits == float_bits(rhs);
+  return lhs.value == rhs.value;
+}
+} // namespace
+
+Builder::Builder(Function &fn) : _fn(fn), _blocks(fn.blocks.begin(), fn.blocks.end()) {}
+
+Block *Builder::new_block(bts::StringID name) {
+  auto *block = _fn.arena.make<Block>();
+  block->name = name;
+  return block;
+}
+
+Ref Builder::new_tmp(ValueClass cls, bts::StringID name) {
+  _fn.tmps.push_back({name, cls});
+  return Ref::tmp(TmpID{static_cast<u32>(_fn.tmps.size() - 1)});
+}
+
+Ref Builder::get_con(const Con &con) {
+  auto it = std::ranges::find_if(_fn.cons, [&](const Con &other) { return same_con(con, other); });
+  if (it == _fn.cons.end()) it = _fn.cons.insert(it, con);
+  return Ref::con(ConID{static_cast<u32>(it - _fn.cons.begin())});
+}
+
+void Builder::place(const Ins &ins) { _ins.push_back(ins); }
+
+void Builder::place_phi(const Phi &phi) { _phis.push_back({phi.to, phi.cls, _fn.arena.copy_array<PhiArg>(phi.args)}); }
+
+void Builder::place_jump(Block *block, const Jump &jump) {
+  block->id = static_cast<u32>(_blocks.size());
+  block->phis = _fn.arena.copy_array<Phi>(_phis);
+  block->ins = _fn.arena.copy_array<Ins>(_ins);
+  block->jump = jump;
+  _blocks.push_back(block);
+  _phis.clear();
+  _ins.clear();
+}
+
+void Builder::idup(Block *block) {
+  std::ranges::reverse(_ins);
+  block->ins = _fn.arena.copy_array<Ins>(_ins);
+  _ins.clear();
+}
+
+void Builder::finalize() { _fn.blocks = _fn.arena.copy_array<Block *>(_blocks); }
+
+} // namespace pepp::tc::ssa

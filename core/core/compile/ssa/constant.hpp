@@ -26,10 +26,13 @@ namespace pepp::tc::ssa {
 struct SymbolAddress {
   bts::StringID symbol;
   i64 offset = 0;
+  bool operator==(const SymbolAddress &) const = default;
 };
 
 // The value of an uninitialized temporary.
-struct Undefined {};
+struct Undefined {
+  bool operator==(const Undefined &) const = default;
+};
 
 // A constant of a function. An integer constant takes its width from the class of the instruction using it.
 struct Con {

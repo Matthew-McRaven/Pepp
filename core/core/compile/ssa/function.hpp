@@ -17,6 +17,7 @@
 #pragma once
 
 #include <span>
+#include <vector>
 #include "core/compile/ssa/block.hpp"
 #include "core/compile/ssa/constant.hpp"
 #include "core/compile/ssa/linkage.hpp"
@@ -26,7 +27,7 @@
 
 namespace pepp::tc::ssa {
 
-// A function of the IL. Allocate everything it points to from its arena, and intern its strings in the Module.
+// A function of the IL. Allocate blocks and span contents from the arena, and intern strings in the Module.
 struct Function {
   bts::ObjectArena arena;
   bts::StringID name;
@@ -36,9 +37,9 @@ struct Function {
   // In layout order, the start block first.
   std::span<Block *> blocks;
   // Indexed by TmpID. Index 0 is unused.
-  std::span<Tmp> tmps;
+  std::vector<Tmp> tmps{Tmp{}};
   // Indexed by ConID. Entries 0 and 1 are undef and zero_con.
-  std::span<Con> cons;
+  std::vector<Con> cons{Con{}, Con{i64{0}}};
 
   Block *start() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
 };

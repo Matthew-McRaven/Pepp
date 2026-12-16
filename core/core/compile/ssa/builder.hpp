@@ -1,0 +1,55 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <vector>
+#include "core/compile/ssa/function.hpp"
+
+namespace pepp::tc::ssa {
+
+// The construction state of a Function. place() and place_phi() queue input, which place_jump() moves into a block.
+// idup() moves only the instructions.
+class Builder {
+public:
+  explicit Builder(Function &fn);
+
+  // To list the block in Function::blocks, pass it to place_jump() and then call finalize().
+  Block *new_block(bts::StringID name);
+  Ref new_tmp(ValueClass cls, bts::StringID name = {});
+  // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
+  Ref get_con(const Con &con);
+
+  void place(const Ins &ins);
+  // Copies the incoming values into the function's arena, so the caller may discard its array.
+  void place_phi(const Phi &phi);
+  // Moves the placed phis and instructions into the block and ends it with the jump. Call it for blocks in layout
+  // order, the start block first.
+  void place_jump(Block *block, const Jump &jump);
+  // Replaces the instructions of a block that has a jump. Reverses the placed sequence first, so a pass that walks
+  // backward can place the last instruction first.
+  void idup(Block *block);
+  // Call after the last place_jump(), which leaves Function::blocks unchanged.
+  void finalize();
+
+private:
+  Function &_fn;
+  std::vector<Block *> _blocks;
+  std::vector<Phi> _phis;
+  std::vector<Ins> _ins;
+};
+
+} // namespace pepp::tc::ssa

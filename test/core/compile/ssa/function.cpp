@@ -17,22 +17,26 @@
 
 #include <catch/catch.hpp>
 #include <array>
-#include "core/compile/ssa/function.hpp"
+#include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/module.hpp"
 
 TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
   Module unit;
+  Ref x, y;
   const auto build = [&](Function &fn) {
-    auto *start = fn.arena.make<Block>();
-    auto *done = fn.arena.make<Block>();
-    start->name = unit.names.intern("start");
-    done->name = unit.names.intern("done");
-    start->jump = {JumpOp::Jmp, {}, {}, {done, nullptr}};
-    done->jump = {JumpOp::Ret, {Encoding::Bits, 32}, Ref::integer(5)};
-    const std::array order{start, done};
-    fn.blocks = fn.arena.copy_array<Block *>(order);
+    Builder builder(fn);
+    auto *start = builder.new_block(unit.names.intern("start"));
+    auto *done = builder.new_block(unit.names.intern("done"));
+    x = builder.new_tmp(ValueClass::I16);
+    y = builder.new_tmp(ValueClass::I16);
+    builder.place({Op::Copy, ValueClass::I16, x, {builder.get_con({i64{5}})}});
+    builder.place_jump(start, {JumpOp::Jmp, {}, {}, {done, nullptr}});
+    std::array incoming{PhiArg{x, start}};
+    builder.place_phi({y.tmp_id(), ValueClass::I16, incoming});
+    builder.place_jump(done, {JumpOp::Ret, {Encoding::Bits, 16}, y});
+    builder.finalize();
   };
 
   {
@@ -45,6 +49,23 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     CHECK(fn.blocks[1]->jump.successors().empty());
     Jump branch{JumpOp::Jnz};
     CHECK(branch.successors().size() == 2);
+
+    CHECK(fn.tmps.size() == 3);
+    CHECK(fn.start()->ins[0].to == x);
+    CHECK(fn.blocks[1]->id == 1);
+    CHECK(fn.blocks[1]->phis[0].args[0].from == fn.start());
+
+    Builder builder(fn);
+    CHECK(builder.get_con({i64{0}}) == zero_con);
+    CHECK(builder.get_con({i64{5}}) == fn.start()->ins[0].args[0]);
+    CHECK(builder.get_con({-0.0}) != builder.get_con({0.0}));
+
+    // Place the last instruction first, since idup() reverses the order.
+    builder.place({Op::Add, ValueClass::I16, y, {y, y}});
+    builder.place({Op::Copy, ValueClass::I16, y, {x}});
+    builder.idup(fn.blocks[1]);
+    REQUIRE(fn.blocks[1]->ins.size() == 2);
+    CHECK(fn.blocks[1]->ins[0].op.op == Op::Copy);
   }
 
   // The module owns the names, so they outlive the function that used them.
