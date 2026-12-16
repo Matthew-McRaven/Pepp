@@ -27,9 +27,11 @@ namespace {
 // operator.
 std::expected<Expression, ParseError> apply_increment(IncrementOp op, const Token &token,
                                                       const Expression &operand, CompileContext &ctx) {
+  // The operand must be a modifiable lvalue (C23 6.5.2.4p1, 6.5.3.1p1).
   if (!is_modifiable_lvalue(operand))
     return std::unexpected(ParseError{.code = ParseErrorCode::NotAssignable, .site = token});
-  // Type the update as 'E += 1' or 'E -= 1' with an int 1 (C23 6.5.3.1p2).
+  // Type the update as 'E += 1' or 'E -= 1', with int as the appropriate type of the 1 (C23 6.5.2.4p2, p3, 6.5.3.1p2,
+  // p3).
   const TypeRef one{ctx.builtin_types().get(IntKind::Int)};
   const auto types = compound_assignment_types(binary_op(op), operand.type.type, one, ctx.types(), ctx.builtin_types());
   if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));

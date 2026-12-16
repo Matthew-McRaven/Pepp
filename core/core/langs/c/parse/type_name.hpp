@@ -27,15 +27,14 @@ namespace pepp::tc::c {
 // Returns true if the next tokens are a '(' and a specifier keyword or typedef name. Consumes nothing.
 bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 
-// Read a '(', a type name and a ')', and return the type. Return ExpectedRightParen if the ')' is missing. Any other
-// error comes from the type name. The next token must be the '(' accepted by starts_parenthesized_type_name.
+// <parenthesized-type-name> ::= '(' <type-name> ')' (C23 6.5.4)
+// Returns the named type. The next token must be the '(' accepted by starts_parenthesized_type_name.
 std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols);
 
-// <type-name> ::= <specifier>+ [<abstract-declarator>] (C23 6.7.7)
-// Read specifiers and an optional abstract declarator, and return the type derived from them. Return StorageInTypeName
-// for a storage-class specifier, since a type name takes only a specifier-qualifier-list (C23 6.7.7p1), and
-// NameInTypeName for a declared name. The buffer must hold a consumed token, as for read_declarator.
+// <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
+// Returns the type derived from the specifiers and the declarator. The buffer must hold a consumed token, as for
+// read_declarator.
 std::expected<QualifiedType, ParseError> read_type_name(ParserTokens &tokens, CompileContext &ctx,
                                                         ScopedSymbolTable &symbols);
 

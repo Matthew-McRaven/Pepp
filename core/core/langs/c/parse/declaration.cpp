@@ -103,6 +103,7 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   const Token &equal = tokens.advance();
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
   else if (is_array(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
   else return convert_constant_initializer(*value, type, equal, ctx);
@@ -154,6 +155,7 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
 std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  const DeclarationProperties &properties,
                                                  std::vector<Declaration> &declarations) {
+  // Stop at the first failed declarator, keeping the names and declarations of earlier ones.
   auto result = read_init_declarator(tokens, ctx, symbols, properties, declarations);
   while (result && match(tokens, Punct::Comma))
     result = read_init_declarator(tokens, ctx, symbols, properties, declarations);

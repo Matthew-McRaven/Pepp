@@ -93,6 +93,7 @@ std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileCon
   const Token &open = tokens.advance();
   const auto function_pointer = convert_to_rvalue(callee, ctx);
   const auto *function = called_function(function_pointer);
+  // The callee must be a pointer to a function after decay (C23 6.5.2.2p1, 6.3.2.1p4).
   if (!function) return std::unexpected(ParseError{ParseErrorCode::NotCallable, open});
   const auto arguments = read_arguments(tokens, ctx, symbols);
   if (!arguments) return std::unexpected(arguments.error());

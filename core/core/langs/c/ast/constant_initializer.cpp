@@ -142,6 +142,8 @@ std::expected<void, ConstantError> check_address_constant(const Expression &oute
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer) {
   if (is_pointer(initializer.type.type) || is_nullptr_t(initializer.type.type))
     return check_address_constant(initializer);
+  // A _Bool initialized from a pointer or nullptr_t requires an address constant, since initialization converts as
+  // assignment does (C23 6.5.16.1p1, 6.6p9, 6.7.10p12).
   else if (const auto *operand = converted_pointer_or_nullptr(initializer)) return check_address_constant(*operand);
   else return check_arithmetic(initializer);
 }

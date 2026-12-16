@@ -34,11 +34,9 @@ struct ConstantError {
 // Returns an error with the code, located at the expression.
 std::unexpected<ConstantError> constant_error(ConstantErrorCode code, const Expression &expression);
 
-// Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Skip the unselected operand of a
-// conditional, and the right operand of an '&&' or '||' if the left operand decides the result. A cast truncates an
-// immediate floating constant operand (C23 6.6p8). Return NotConstant for any other operand that is not an integer
-// constant, including a floating operand. Return Overflow, DivisionByZero or ShiftOutOfRange for an operation with no
-// value.
+// Evaluate a typed expression as an integer constant expression (C23 6.6p8). Return NotConstant for an operand that
+// 6.6p8 excludes, including any floating operand other than a floating constant that is the immediate operand of a
+// cast.
 std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression);
 
 // Returns the operand of a conditional that it evaluates, given the value of its condition (C23 6.5.15p5).

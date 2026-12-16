@@ -21,13 +21,7 @@
 
 namespace pepp::tc::c {
 
-// Require the initializer of a static object to be a constant expression (C23 6.7.10p5). An arithmetic initializer must
-// be an arithmetic constant expression (C23 6.6p10). A pointer or nullptr_t initializer must be an address constant,
-// optionally plus or minus an integer constant expression (C23 6.6p9, p11, p12), or a conditional with an integer
-// constant condition and an address constant in the evaluated operand. A pointer or nullptr_t converted implicitly to
-// _Bool must be an address constant (C23 6.6p9), because initialization converts like simple assignment (C23
-// 6.7.10p12). Return NotConstantInitializer for the first operand that is not constant. For an operation with no value
-// in an integer constant expression, return the evaluator's code (e.g., DivisionByZero).
+// Check that the initializer of a static object is a constant expression (C23 6.7.10p5).
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer);
 
 } // namespace pepp::tc::c

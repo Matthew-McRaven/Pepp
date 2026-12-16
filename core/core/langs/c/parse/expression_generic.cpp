@@ -60,6 +60,7 @@ read_association_type(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTab
                       const Selection &selection) {
   const Token &first = tokens.peek();
   if (keyword_at(first, ctx) == Keyword::Default) {
+    // A generic selection has at most one 'default' association (C23 6.5.1.1p2).
     if (selection.fallback) return std::unexpected(ParseError{ParseErrorCode::DuplicateDefaultAssociation, first});
     tokens.advance();
     return std::nullopt;
@@ -106,8 +107,11 @@ std::expected<Expression, ParseError> read_generic_selection(ParserTokens &token
   } while (match(tokens, Punct::Comma));
   if (const auto close = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !close)
     return std::unexpected(close.error());
+  // Use the 'default' association only if no association type is compatible with the controlling type (C23 6.5.1.1p3).
   const auto &chosen = selection.matching ? selection.matching : selection.fallback;
+  // Without a 'default', the controlling type must be compatible with one association type (C23 6.5.1.1p2).
   if (!chosen) return std::unexpected(ParseError{ParseErrorCode::NoMatchingAssociation, controlling->site});
+  // The selection takes the type, value and category of the chosen expression (C23 6.5.1.1p4).
   const GenericSelectionExpression node{ctx.long_arena().make<Expression>(*chosen)};
   return Expression{chosen->type, chosen->category, keyword, node};
 }

@@ -27,11 +27,8 @@ namespace pepp::tc::c {
 // Returns true if the token is 'sizeof' or 'alignof'.
 bool is_size_query(const Token &token, const CompileContext &ctx);
 
-// ('sizeof' | 'alignof') '(' <type-name> ')' | 'sizeof' <unary-expression> (C23 6.5.3.4)
-// Read a size query, an rvalue of type size_t sited at the keyword. 'sizeof' keeps the operand's own type, so an array
-// operand yields the size of the whole array. Return InvalidSizeOperand if the operand is a function or an incomplete
-// type, and ExpectedTypeName if 'alignof' has no parenthesized type name. Any other error comes from reading the type
-// name or the operand. The next token must be the keyword.
+// <unary-expression> ::= 'sizeof' <unary-expression> | ('sizeof' | 'alignof') '(' <type-name> ')' (C23 6.5.3.4)
+// Returns an rvalue size query of type size_t, sited at the keyword. The next token must be the keyword.
 std::expected<Expression, ParseError> read_size_query_expression(ParserTokens &tokens, CompileContext &ctx,
                                                                  ScopedSymbolTable &symbols);
 

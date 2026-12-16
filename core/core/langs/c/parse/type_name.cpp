@@ -45,10 +45,12 @@ std::expected<QualifiedType, ParseError> read_type_name(ParserTokens &tokens, Co
                                                         ScopedSymbolTable &symbols) {
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
+  // A type name takes only a specifier-qualifier-list (C23 6.7.7p1).
   else if (properties->storage != StorageSpecifier::None)
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, properties->storage_site});
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
+  // A type name's declarator is abstract (C23 6.7.7p1).
   else if (declarator->name) return std::unexpected(error_at(ParseErrorCode::NameInTypeName, *declarator->name));
   else return derive_type(properties->type, declarator->operations, ctx);
 }

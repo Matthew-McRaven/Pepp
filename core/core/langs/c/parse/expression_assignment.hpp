@@ -24,10 +24,10 @@
 
 namespace pepp::tc::c {
 
-// Read a conditional expression, optionally followed by an assignment operator and an assignment expression
-// (C23 6.5.16). Assignment groups to the right. Return NotAssignable at an operator whose left operand is not a
-// modifiable lvalue, and InvalidOperands at a compound operator that rejects its operands. Any other error comes from
-// reading an operand. The buffer must hold a consumed token, as for read_primary_expression.
+// <assignment-expression> ::=
+//     <conditional-expression> | <unary-expression> <assignment-operator> <assignment-expression> (C23 6.5.16)
+// Returns an assignment, or only the conditional expression if no assignment operator follows. The buffer must hold a
+// consumed token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_assignment_expression(ParserTokens &tokens, CompileContext &ctx,
                                                                  ScopedSymbolTable &symbols);
 

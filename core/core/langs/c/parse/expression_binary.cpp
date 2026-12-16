@@ -70,7 +70,8 @@ std::expected<Expression, ParseError> read_operators(ParserTokens &tokens, Compi
   for (auto op = binary_op_of(tokens.peek()); op && expr::precedence(*op) >= min_precedence;
        op = binary_op_of(tokens.peek())) {
     const Token &token = tokens.advance();
-    // Read the right operand one precedence level higher, so that operators of equal precedence group to the left.
+    // Read the right operand one precedence level higher, so that operators of equal precedence group to the left (C23
+    // 6.5p3, 6.5.5 to 6.5.14).
     const auto rhs = read_operators(tokens, ctx, symbols, expr::precedence(*op) + 1);
     if (!rhs) return rhs;
     const auto applied = apply_binary_operator(*op, token, lhs, *rhs, ctx);

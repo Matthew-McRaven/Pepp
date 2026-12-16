@@ -35,6 +35,7 @@ Expression apply_comma(const Token &comma, const Expression &lhs, const Expressi
 
 std::expected<Expression, ParseError> read_comma_expression(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols) {
+  // Make the result so far the left operand of each comma, so that commas group to the left (C23 6.5p3, 6.5.17p1).
   auto result = read_assignment_expression(tokens, ctx, symbols);
   while (result && next_is(tokens, Punct::Comma)) {
     const Token &comma = tokens.advance();

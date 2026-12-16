@@ -54,9 +54,11 @@ struct ParameterList {
   Prototype prototype = Prototype::None;
 };
 
-// <parameter-list> ::= [<parameter> (',' <parameter>)* [',' '...'] | '...']
-// <parameter> ::= <specifier>+ <declarator>, whose name is optional
-// Consume the text after a '(' through the matching ')'. Parameter names are visible only inside those parentheses.
+// <parameter-type-list> ::= <parameter-list> [',' '...'] | '...' (C23 6.7.6)
+// <parameter-list> ::= <parameter-declaration> (',' <parameter-declaration>)* (C23 6.7.6)
+// <parameter-declaration> ::= <declaration-specifiers> (<declarator> | [<abstract-declarator>]) (C23 6.7.6)
+// Consume an optional <parameter-type-list> and its ')', and return the parameter list. The caller must have consumed
+// the '('.
 std::expected<ParameterList, ParseError> read_parameter_list(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols);
 

@@ -32,9 +32,11 @@ std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, c
                                                             const Expression &lhs, const Expression &rhs,
                                                             CompileContext &ctx);
 
-// Read an expression built from cast expressions and binary operators (C23 6.5.5 to 6.5.14). Operators of equal
-// precedence group to the left. Return InvalidOperands at an operator that rejects its operands. Any other error comes
-// from reading a cast expression. The buffer must hold a consumed token, as for read_primary_expression.
+// <logical-OR-expression> ::= <cast-expression> (<binary-operator> <cast-expression>)* (C23 6.5.5 to 6.5.14)
+// <binary-operator> ::= '*' | '/' | '%' | '+' | '-' | '<<' | '>>' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&' | '^'
+//     | '|' | '&&' | '||'
+// Returns the expression, grouping operators by precedence. The buffer must hold a consumed token, as for
+// read_primary_expression.
 std::expected<Expression, ParseError> read_binary_expression(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols);
 

@@ -29,6 +29,7 @@ namespace {
 std::expected<Expression, ParseError> size_query(const Token &keyword, QualifiedType type, const Expression *operand,
                                                  CompileContext &ctx) {
   const auto object = object_layout(type.type, ctx.layout());
+  // C23 6.5.3.4p1 rejects a function or an incomplete type.
   if (!object) return std::unexpected(error_at(ParseErrorCode::InvalidSizeOperand, keyword));
   const bool is_sizeof = keyword_at(keyword, ctx) == Keyword::Sizeof;
   const SizeQueryExpression node{is_sizeof ? SizeQueryOp::Sizeof : SizeQueryOp::Alignof, type, operand,
@@ -51,9 +52,11 @@ std::expected<Expression, ParseError> read_size_query_expression(ParserTokens &t
     if (!type) return std::unexpected(type.error());
     else return size_query(keyword, *type, nullptr, ctx);
   } else if (keyword_at(keyword, ctx) == Keyword::Alignof)
+    // 'alignof' takes only a parenthesized type name (C23 6.5.3p1).
     return std::unexpected(missing_syntax(ParseErrorCode::ExpectedTypeName, tokens));
   const auto operand = read_unary_expression(tokens, ctx, symbols);
   if (!operand) return operand;
+  // Skip decay, so that 'sizeof' yields the size of a whole array (C23 6.3.2.1p3).
   else return size_query(keyword, operand->type, ctx.long_arena().make<Expression>(*operand), ctx);
 }
 

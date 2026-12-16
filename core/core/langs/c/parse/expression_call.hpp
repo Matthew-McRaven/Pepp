@@ -24,14 +24,8 @@
 
 namespace pepp::tc::c {
 
-// <postfix-expression> '(' [<argument-expression-list>] ')' (C23 6.5.2)
-// Read the argument list after a called expression and build the call, sited at its '('. Convert the called expression
-// to an rvalue. Convert each argument to its parameter type as simple assignment does, or by the default argument
-// promotions if it has no parameter (C23 6.5.2.2p6). Return NotCallable at the '(' unless the expression has function
-// or pointer-to-function type (C23 6.3.2.1p4, 6.5.2.2p1). Return TooFewArguments at the ')' or TooManyArguments at the
-// first extra argument unless the count agrees with the prototype (C23 6.5.2.2p2), and InvalidArgument at an argument
-// with no valid conversion. Return ExpectedRightParen if the ')' is missing. Any other error comes from reading an
-// argument. The next token must be the '('.
+// <postfix-expression> ::= <postfix-expression> '(' [<argument-expression-list>] ')' (C23 6.5.2)
+// Returns a call, sited at the '('. The next token must be the '('.
 std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                 const Expression &callee);
 

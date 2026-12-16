@@ -149,8 +149,11 @@ std::expected<Expression, ParseError> read_primary_expression(ParserTokens &toke
   else if (!is_diagnosed && keyword == Keyword::Generic) return read_generic_selection(tokens, ctx, symbols);
   else if (!is_diagnosed && is_predefined_constant(keyword))
     return predefined_constant(tokens.advance(), *keyword, ctx);
+  // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an
+  // unconsumed typedef name.
   else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword)
     return identifier_reference(tokens.advance(), symbols);
+  // Leave any other token unconsumed for recovery.
   else
     return std::unexpected(
         ParseError{.code = ParseErrorCode::ExpectedExpression, .site = token, .prefer_token_diagnostic = true});

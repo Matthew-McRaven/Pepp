@@ -28,12 +28,12 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the unary operation on the converted operand, or InvalidOperand at the operator token if the operand's type
-// is rejected.
+// Returns the unary operation on the converted operand.
 std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Token &token, const Expression &operand,
                                                      CompileContext &ctx) {
   const auto value = decay(operand, ctx);
   const auto types = unary_operand_types(op, value.type.type, ctx.builtin_types());
+  // '+' and '-' take an arithmetic operand, '~' an integer, and '!' a scalar (C23 6.5.3.3p1).
   if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));
   const UnaryExpression node{op, ctx.long_arena().make<Expression>(convert_implicitly(value, types->operand, ctx))};
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};

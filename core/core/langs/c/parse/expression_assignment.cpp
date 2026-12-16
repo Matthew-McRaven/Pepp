@@ -54,6 +54,7 @@ std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<exp
 // the operator token.
 std::expected<Expression, ParseError> apply_assignment(const Token &token, const Expression &target,
                                                        const Expression &value, CompileContext &ctx) {
+  // The left operand must be a modifiable lvalue (C23 6.5.16p2).
   if (!is_modifiable_lvalue(target))
     return std::unexpected(ParseError{.code = ParseErrorCode::NotAssignable, .site = token});
   const auto op = compound_op_of(token);
@@ -69,9 +70,12 @@ std::expected<Expression, ParseError> apply_assignment(const Token &token, const
 
 std::expected<Expression, ParseError> read_assignment_expression(ParserTokens &tokens, CompileContext &ctx,
                                                                  ScopedSymbolTable &symbols) {
+  // Only a following operator distinguishes an assignment from a conditional expression, so read a conditional
+  // expression first. apply_assignment rejects a non-lvalue.
   const auto target = read_conditional_expression(tokens, ctx, symbols);
   if (!target || !is_assignment_op(tokens.peek())) return target;
   const Token &token = tokens.advance();
+  // Recurse, so that assignment groups to the right (C23 6.5p3, 6.5.16p1).
   const auto value = read_assignment_expression(tokens, ctx, symbols);
   if (!value) return value;
   else return apply_assignment(token, *target, *value, ctx);

@@ -24,12 +24,9 @@
 
 namespace pepp::tc::c {
 
-// Read a postfix expression, a size query (see read_size_query_expression), an address-of or indirection expression
-// (see read_address_expression), a prefix increment or decrement (see read_prefix_increment), or a unary expression
-// prefixed by '+', '-', '~' or '!' (C23 6.5.3.3) and followed by a cast expression. Return InvalidOperand at an
-// operator that rejects its operand, and NotAssignable at a '++' or '--' whose operand is not a modifiable lvalue. Any
-// other error comes from reading an operand or a size query. The buffer must hold a consumed token, as for
-// read_primary_expression.
+// <unary-expression> ::= <postfix-expression> | ('++' | '--') <unary-expression> | <unary-operator> <cast-expression>
+//     | 'sizeof' <unary-expression> | ('sizeof' | 'alignof') '(' <type-name> ')' (C23 6.5.3)
+// Returns the unary or postfix expression. The buffer must hold a consumed token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_unary_expression(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols);
 

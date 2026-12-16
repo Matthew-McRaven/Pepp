@@ -24,19 +24,15 @@
 
 namespace pepp::tc::c {
 
-// ('++' | '--') <unary-expression> (C23 6.5.3.1)
-// Read a prefix increment or decrement, sited at the operator. The result is an rvalue of the operand's unqualified
-// type. Return NotAssignable at the operator unless the operand is a modifiable lvalue, and InvalidOperand there
-// unless '+=' or '-=' accepts its type and the value 1 (C23 6.5.3.1p1, p2). Any other error comes from reading the
-// operand. The next token must be the '++' or '--'.
+// <unary-expression> ::= ('++' | '--') <unary-expression> (C23 6.5.3.1)
+// Returns an rvalue prefix increment or decrement of the operand's unqualified type, sited at the operator. The next
+// token must be the '++' or '--'.
 std::expected<Expression, ParseError> read_prefix_increment(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols);
 
-// <postfix-expression> ('++' | '--') (C23 6.5.2.4)
-// Read the '++' or '--' after an operand and build a postfix increment or decrement of it, sited at the operator. The
-// result is an rvalue of the operand's unqualified type. Return NotAssignable unless the operand is a modifiable
-// lvalue, and InvalidOperand unless '+=' or '-=' accepts its type and the value 1 (C23 6.5.2.4p1). The next token must
-// be the '++' or '--'.
+// <postfix-expression> ::= <postfix-expression> ('++' | '--') (C23 6.5.2.4)
+// Returns an rvalue postfix increment or decrement of the operand's unqualified type, sited at the operator. The next
+// token must be the '++' or '--'.
 std::expected<Expression, ParseError> read_postfix_increment(ParserTokens &tokens, CompileContext &ctx,
                                                              const Expression &operand);
 

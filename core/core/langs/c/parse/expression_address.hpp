@@ -29,11 +29,8 @@ namespace pepp::tc::c {
 std::expected<Expression, ParseError> apply_indirection(const Token &op, const Expression &operand,
                                                         CompileContext &ctx);
 
-// ('&' | '*') <cast-expression> (C23 6.5.3.2)
-// Read an address-of or indirection expression, sited at the operator. '&' yields an rvalue pointer to the operand,
-// which must be a function designator, an lvalue, or the result of '*'. '*' yields the object or function pointed to by
-// its operand, which must have pointer type after array and function decay. Return InvalidOperand at the operator if it
-// rejects its operand. Any other error comes from reading the operand. The next token must be the '&' or '*'.
+// <unary-expression> ::= ('&' | '*') <cast-expression> (C23 6.5.3.2)
+// Returns an address-of or indirection expression, sited at the operator. The next token must be the '&' or '*'.
 std::expected<Expression, ParseError> read_address_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols);
 

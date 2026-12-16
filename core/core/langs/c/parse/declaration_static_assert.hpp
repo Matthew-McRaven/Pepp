@@ -24,11 +24,9 @@
 namespace pepp::tc::c {
 
 // <static_assert-declaration> ::=
-//     ('static_assert' | '_Static_assert') '(' <conditional-expression> [',' <string>] ')' ';' (C23 6.7.11)
-// Consume a static assertion starting at its keyword, and append no declaration. If the condition is zero, return
-// StaticAssertFailed at the condition and leave the ';' for recovery. Before C23, return
-// StaticAssertMessageRequiresC23 if the message is missing. Return the errors of `join_string_literals` for a message
-// that cannot be joined.
+//     ('static_assert' | '_Static_assert') '(' <constant-expression> [',' <string-literal>] ')' ';' (C23 6.7.11)
+// Consume a static assertion starting at its keyword, declaring nothing. If the condition is zero, leave the ';' for
+// recovery.
 std::expected<void, ParseError> read_declaration_static_assert(ParserTokens &tokens, CompileContext &ctx,
                                                                ScopedSymbolTable &symbols);
 

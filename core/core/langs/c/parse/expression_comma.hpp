@@ -24,10 +24,9 @@
 
 namespace pepp::tc::c {
 
-// Read an assignment expression, then any number of ',' and assignment expressions (C23 6.5.17). A chain groups to the
-// left. Any error comes from reading an operand. The buffer must hold a consumed token, as for
-// read_primary_expression. Initializers and declarator lists read assignment expressions instead, since a ',' separates
-// their items.
+// <expression> ::= <assignment-expression> (',' <assignment-expression>)* (C23 6.5.17)
+// Returns a comma expression, or the lone assignment expression if no ',' follows. The buffer must hold a consumed
+// token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_comma_expression(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols);
 

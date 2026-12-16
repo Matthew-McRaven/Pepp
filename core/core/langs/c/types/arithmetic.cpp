@@ -115,6 +115,7 @@ std::optional<BinaryOperandTypes> pointer_additive_types(expr::BinaryOp op, Type
   using enum expr::BinaryOp;
   const auto promoted_lhs = integer_promotion(lhs, builtins);
   const auto promoted_rhs = integer_promotion(rhs, builtins);
+  // A pointer operand of '+' or '-' must point to a complete object type (C23 6.5.6p2, p3).
   if ((op == Add || op == Subtract) && points_to_complete_object(lhs) && promoted_rhs)
     return BinaryOperandTypes{lhs, *promoted_rhs, lhs};
   else if (op == Add && promoted_lhs && points_to_complete_object(rhs))
@@ -131,21 +132,21 @@ bool points_to_void_and_object(TypeRef lhs, TypeRef rhs) noexcept {
 }
 
 // Returns the converted operand types and the result type (int) of a relational or equality operator with a pointer or
-// nullptr_t operand, or an empty result if the operator rejects the operands. The pointees must be compatible, and for
-// a relational operator also object types (C23 6.5.8p2, 6.5.9p2). An equality operator also takes two nullptr_t
-// operands (C23 6.5.9p2). If one pointer points to void and the other to an object type, it converts the object pointer
-// to the void pointer type (C23 6.5.9p2, p6).
+// nullptr_t operand, or an empty result if its constraints (C23 6.5.8p2, 6.5.9p2) reject the operands.
 std::optional<BinaryOperandTypes> pointer_comparison_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                            const BuiltinTypes &builtins) {
   const TypeRef result{builtins.get(IntKind::Int)};
   const auto *lhs_pointee = pointee_of(lhs);
   const auto *rhs_pointee = pointee_of(rhs);
   const bool is_equality = expr::is_equality_op(op);
+  // '==' and '!=' take two nullptr_t operands (C23 6.5.9p2).
   if (is_equality && is_nullptr_t(lhs) && is_nullptr_t(rhs)) return BinaryOperandTypes{lhs, rhs, result};
   else if (!lhs_pointee || !rhs_pointee) return std::nullopt;
+  // Accept compatible pointees, except function types for a relational operator (C23 6.5.8p2, 6.5.9p2).
   else if (are_compatible(lhs_pointee->type, rhs_pointee->type, types, builtins) &&
            (is_equality || !is_function(lhs_pointee->type)))
     return BinaryOperandTypes{lhs, rhs, result};
+  // For '==' and '!=', convert an object pointer to the type of the void pointer opposite it (C23 6.5.9p2, p6).
   else if (is_equality && points_to_void_and_object(lhs, rhs)) {
     const TypeRef void_pointer = is_void_pointer(lhs) ? lhs : rhs;
     return BinaryOperandTypes{void_pointer, void_pointer, result};
@@ -213,6 +214,7 @@ std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeR
   case NotEqual: return pointer_comparison_types(op, lhs, rhs, types, builtins);
   case LogicalAnd: [[fallthrough]];
   case LogicalOr:
+    // '&&' and '||' take any scalar operands (C23 6.5.13p2, 6.5.14p2).
     if (is_scalar(lhs) && is_scalar(rhs)) return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
     else return std::nullopt;
   case Multiply: [[fallthrough]];
@@ -285,6 +287,9 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   using enum expr::BinaryOp;
   if (is_pointer(lhs) || is_pointer(rhs) || is_nullptr_t(lhs) || is_nullptr_t(rhs))
     return pointer_operand_types(op, lhs, rhs, types, builtins);
+  // '*', '/', '%', '+', '-', '&', '^', '|' and the comparisons convert both operands to their usual arithmetic type
+  // (C23 6.5.5p4, 6.5.6p5, 6.5.8p4, 6.5.9p5, 6.5.10p3 to 6.5.12p3). All but the comparisons also yield that type (C23
+  // 6.3.1.8p1).
   const auto common = usual_arithmetic_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
   const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
@@ -297,21 +302,25 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   case BitAnd: [[fallthrough]];
   case BitXor: [[fallthrough]];
   case BitOr:
+    // '%', '&', '^' and '|' reject floating operands (C23 6.5.5p2, 6.5.10p2 to 6.5.12p2).
     if (are_integers) return BinaryOperandTypes{*common, *common, *common};
     else return std::nullopt;
   case ShiftLeft: [[fallthrough]];
   case ShiftRight: {
+    // A shift takes integers, promotes each and yields the promoted left operand (C23 6.5.7p2, p3).
     const auto promoted_lhs = integer_promotion(lhs, builtins);
     const auto promoted_rhs = integer_promotion(rhs, builtins);
     if (promoted_lhs && promoted_rhs) return BinaryOperandTypes{*promoted_lhs, *promoted_rhs, *promoted_lhs};
     else return std::nullopt;
   }
+  // A comparison yields int (C23 6.5.8p7, 6.5.9p4).
   case Less: [[fallthrough]];
   case LessEqual: [[fallthrough]];
   case Greater: [[fallthrough]];
   case GreaterEqual: [[fallthrough]];
   case Equal: [[fallthrough]];
   case NotEqual: return BinaryOperandTypes{*common, *common, TypeRef{builtins.get(IntKind::Int)}};
+  // A logical operator yields int (C23 6.5.13p3, 6.5.14p3). It converts neither operand.
   case LogicalAnd: [[fallthrough]];
   case LogicalOr: return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
   }
@@ -330,24 +339,36 @@ std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, T
 
 bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins) {
   if (is_pointer(target) && is_pointer(source)) return can_assign_pointer(target, source, types, builtins);
+  // Of the non-pointer types, a pointer converts only to _Bool (C23 6.5.16.1p1).
   else if (is_pointer(source)) return is_bool(target);
+  // nullptr_t converts to itself, a pointer or _Bool (C23 6.5.16.1p1).
   else if (is_nullptr_t(source)) return can_convert_nullptr_t(target);
+  // Otherwise only arithmetic types convert, so no other type converts to nullptr_t (C23 6.5.16.1p1).
   else return is_arithmetic(target) && is_arithmetic(source);
 }
 
 bool can_cast(TypeRef target, TypeRef operand) noexcept {
+  // Any operand converts to void, and an arithmetic operand to an arithmetic target (C23 6.5.4p2).
   if (is_void(target) || (is_arithmetic(target) && is_arithmetic(operand))) return true;
+  // Otherwise nullptr_t converts only to _Bool, a pointer or itself (C23 6.5.4p4, 6.3.2.4p2).
   else if (is_nullptr_t(operand)) return can_convert_nullptr_t(target);
+  // A pointer or integer operand converts to a pointer, and a floating operand never does (C23 6.3.2.3p5 to p7,
+  // 6.5.4p4).
   else if (is_pointer(target)) return is_pointer(operand) || integer_traits(operand).has_value();
+  // A pointer converts to an integer and never to a floating type (C23 6.3.2.3p6, 6.5.4p4).
   else if (is_pointer(operand)) return integer_traits(target).has_value();
+  // Reject every remaining pair, including a cast to nullptr_t from another type (C23 6.5.4p4).
   else return false;
 }
 
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
                                                                  TypeRef when_false, TypeInfo &types,
                                                                  const BuiltinTypes &builtins) {
+  // The condition must have scalar type (C23 6.5.15p2).
   if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
+  // Arithmetic operands take their usual arithmetic type (C23 6.5.15p6).
   else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
+  // Two void or two nullptr_t operands keep their type (C23 6.5.15p6, p7).
   else if (is_void(when_true) && is_void(when_false)) return when_true;
   else if (is_nullptr_t(when_true) && is_nullptr_t(when_false)) return when_true;
   else if (const auto pointer = conditional_pointer_type(when_true, when_false, types, builtins)) return *pointer;

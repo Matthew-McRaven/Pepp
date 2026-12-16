@@ -49,11 +49,13 @@ std::expected<void, ParseError> read_declaration_static_assert(ParserTokens &tok
   if (!condition) return std::unexpected(condition.error());
   const auto message = read_message(tokens, ctx);
   if (!message) return std::unexpected(message.error());
+  // C23 makes the message of a static assertion optional (C23 6.7.11p1).
   else if (message->empty() && ctx.options().std < CStd::C23)
     return std::unexpected(ParseError{ParseErrorCode::StaticAssertMessageRequiresC23, keyword});
   if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed) return closed;
   const auto value = evaluate_integer_constant(*condition);
   if (!value) return std::unexpected(to_parse_error(value.error()));
+  // C23 6.7.11p3 rejects a zero condition.
   else if (value->bits == 0)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::StaticAssertFailed,

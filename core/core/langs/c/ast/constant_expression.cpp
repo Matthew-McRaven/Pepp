@@ -48,7 +48,8 @@ std::expected<IntegerValue, ConstantError> attach_site(std::expected<IntegerValu
   else return *value;
 }
 
-// Evaluates each node kind that an integer constant expression allows. Every other kind is not constant.
+// Evaluates each node kind that an integer constant expression allows. Every other kind is not constant. Reject an
+// operation whose value its type cannot represent (C23 6.5p5, 6.6p4).
 struct Evaluate {
   const Expression &expression;
 
@@ -77,6 +78,7 @@ struct Evaluate {
   std::expected<IntegerValue, ConstantError> operator()(const BinaryExpression &binary) const {
     const auto lhs = evaluate(*binary.lhs);
     if (!lhs) return lhs;
+    // Skip the right operand if the left one decides the result (C23 6.6p3, 6.5.13p4, 6.5.14p4).
     else if (expr::short_circuits(binary.op, lhs->bits != 0))
       return IntegerValue{binary.op == expr::BinaryOp::LogicalOr, expression.type.type};
     const auto rhs = evaluate(*binary.rhs);
@@ -92,6 +94,7 @@ struct Evaluate {
 
   std::expected<IntegerValue, ConstantError> operator()(const Conversion &conversion) const {
     if (conversion.kind == ConversionKind::Decay) return constant_error(ConstantErrorCode::NotConstant, expression);
+    // A cast may take an immediate floating constant operand (C23 6.6p8).
     else if (const auto *constant = cast_floating_constant(conversion))
       return attach_site(convert_floating(constant->value, expression.type.type), expression);
     const auto operand = evaluate(*conversion.operand);
