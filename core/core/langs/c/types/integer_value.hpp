@@ -44,6 +44,9 @@ i64 as_signed(IntegerValue value) noexcept;
 // Returns false for an unsigned value, otherwise true if the value is below zero.
 bool is_negative(IntegerValue value) noexcept;
 
+// Returns true if the value is in the range of the integer type.
+bool fits(IntegerValue value, TypeRef type) noexcept;
+
 // Convert the value to another integer type (C23 6.3.1.2p1, 6.3.1.3). A value outside a signed target wraps, as C23
 // 6.3.1.3p3 lets an implementation define.
 IntegerValue convert_integer(IntegerValue value, TypeRef target) noexcept;

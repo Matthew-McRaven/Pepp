@@ -266,3 +266,35 @@ TEST_CASE("C parser diagnoses invalid bit-precise integer types", "[scope:core][
     check_messages(ctx, messages);
   }
 }
+
+TEST_CASE("C parser reads enumeration constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    // E ends with a ',' and has an enumerator after a negative value. The last three lines test the range of int.
+    const auto unit =
+        parse_source(ctx, "enum E { e0, e5 = 5, e6, en = -1, em, }; char ea[e6], ec[sizeof(enum { u0 })];\n"
+                          "int ev = e6; enum E ex = e5; enum { u1 } ux; static_assert(em == 0);\n"
+                          "enum { lo = -(int)(~0u >> 1) - 1, hi = (int)(~0u >> 1) }; static_assert(lo < hi);\n"
+                          "enum { top = (int)(~0u >> 1), over }; enum { wide = ~0u };\n"
+                          "enum { under = -(long long)(int)(~0u >> 1) - 2 };\n");
+    using enum ParseErrorCode;
+    const std::array messages{
+        to_string(EnumValueNotInt, "over"),
+        to_string(EnumValueNotInt, "wide"),
+        to_string(EnumValueNotInt, "under"),
+    };
+    check_messages(ctx, messages);
+    const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type.type; };
+    CHECK(std::get<const ArrayType *>(type_of("ea"))->count == u64{6});
+    CHECK(std::get<const ArrayType *>(type_of("ec"))->count == u64{layout.int_t.size});
+    const auto &use = ignore_implicit_conversion(initializer_of(find_declaration(ctx, unit, "ev")));
+    CHECK(ctx.idents().text(std::get<EnumerationConstant>(use.node).name) == "e6");
+    // The underlying type is signed only if an enumerator is negative.
+    const auto underlying_of = [&](std::string_view name) {
+      return std::get<const EnumType *>(type_of(name))->underlying_type();
+    };
+    CHECK(underlying_of("ex") == ctx.builtin_types().get(IntKind::Int));
+    CHECK(underlying_of("ux") == ctx.builtin_types().get(IntKind::UInt));
+  }
+}

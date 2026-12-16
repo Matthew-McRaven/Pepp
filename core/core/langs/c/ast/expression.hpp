@@ -32,6 +32,13 @@ struct IntegerConstant {
   u64 value;
 };
 
+// A use of an enumeration constant (C23 6.4.4.3p2).
+struct EnumerationConstant {
+  IdentID name;
+  // The value's bit pattern. Bits above the width of the expression's type are zero.
+  u64 value;
+};
+
 // A floating constant (C23 6.4.4.2).
 struct FloatConstant {
   // The value rounded to the format of the expression's type. A binary32 value widens exactly.
@@ -187,10 +194,10 @@ struct Conversion {
 };
 
 using ExpressionNode =
-    std::variant<IntegerConstant, FloatConstant, NullptrConstant, StringLiteral, IdentifierReference, UnaryExpression,
-                 ParenthesizedExpression, BinaryExpression, ConditionalExpression, AssignmentExpression,
-                 CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression, CallExpression,
-                 IncrementExpression, Conversion, GenericSelectionExpression>;
+    std::variant<IntegerConstant, EnumerationConstant, FloatConstant, NullptrConstant, StringLiteral,
+                 IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression, ConditionalExpression,
+                 AssignmentExpression, CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression,
+                 CallExpression, IncrementExpression, Conversion, GenericSelectionExpression>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

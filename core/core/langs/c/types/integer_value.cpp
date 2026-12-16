@@ -147,6 +147,13 @@ i64 as_signed(IntegerValue value) noexcept { return static_cast<i64>(extended(va
 
 bool is_negative(IntegerValue value) noexcept { return integer_traits(value.type)->is_signed && as_signed(value) < 0; }
 
+bool fits(IntegerValue value, TypeRef type) noexcept {
+  const auto traits = *integer_traits(type);
+  if (is_negative(value)) return traits.is_signed && fits(extended(value), type);
+  // Test the bits below the sign bit, since sign-extending an unsigned value above INT64_MAX makes it negative.
+  else return (extended(value) & ~bits::mask_bits(width_of(type) - traits.is_signed)) == 0;
+}
+
 IntegerValue convert_integer(IntegerValue value, TypeRef target) noexcept { return make(extended(value), target); }
 
 std::expected<IntegerValue, IntegerError> convert_floating(double value, TypeRef target) noexcept {

@@ -70,13 +70,13 @@ bool closes_within_declaration(ParserTokens &tokens, Punct closer) {
 // A scan for the end of a failed declaration.
 struct RecoveryScan {
   std::vector<Punct> closers;
-  // True after a '*' or a member list, and through any qualifiers that follow.
+  // True after a '*' or a member or enumerator list, and through any qualifiers that follow.
   bool before_declarator = false;
   // True after a ';' outside all braces. A declaration cannot continue past it inside '(' or '['.
   bool after_semicolon = false;
-  // True while only identifiers follow a 'struct' or 'union' keyword. A '{' then opens a member list.
-  bool after_record_keyword = false;
-  // True inside an outermost '{' that starts a member list.
+  // True while only identifiers follow 'struct', 'union' or 'enum'. A '{' then opens a member or enumerator list.
+  bool after_tag_keyword = false;
+  // True inside an outermost '{' that starts a member or enumerator list.
   bool in_member_list = false;
 
   // Returns true if the token starts the next declaration. Before a declarator, a qualifier or typedef name does not.
@@ -92,11 +92,11 @@ struct RecoveryScan {
   bool ends_after(const Token &token, const CompileContext &ctx) {
     const auto keyword = keyword_at(token, ctx);
     before_declarator = token.is_punct(Punct::Star) || (before_declarator && keyword && is_type_qualifier(*keyword));
-    if (token.is_punct(Punct::LCurly) && closers.empty()) in_member_list = after_record_keyword;
-    after_record_keyword = keyword == Keyword::Struct || keyword == Keyword::Union ||
-                           (after_record_keyword && !keyword && token.category == lex::TokenCategory::Ident);
+    if (token.is_punct(Punct::LCurly) && closers.empty()) in_member_list = after_tag_keyword;
+    after_tag_keyword = keyword == Keyword::Struct || keyword == Keyword::Union || keyword == Keyword::Enum ||
+                        (after_tag_keyword && !keyword && token.category == lex::TokenCategory::Ident);
     bool ended = track_brackets(token, closers);
-    // A declarator, a qualifier or ';' may follow a member list, so its '}' does not end the declaration.
+    // A declarator, a qualifier or ';' may follow a member or enumerator list, so its '}' does not end the declaration.
     if (in_member_list && ended && token.is_punct(Punct::RCurly)) {
       in_member_list = false;
       ended = false;

@@ -108,8 +108,8 @@ std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, Compi
   return Expression{type, ValueCategory::LValue, run->site, StringLiteral{run->bytes}};
 }
 
-// Returns a reference to the object or function the identifier denotes, or UnknownIdentifier or TypedefAsExpression
-// (C23 6.5.1 Constraints, p2).
+// Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
+// undeclared identifier and a typedef name (C23 6.5.1p1).
 std::expected<Expression, ParseError> identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
   const auto *entity = symbols.lookup(token.ident_id());
   if (!entity) return std::unexpected(error_at(ParseErrorCode::UnknownIdentifier, token));
@@ -117,6 +117,9 @@ std::expected<Expression, ParseError> identifier_reference(const Token &token, c
     return reference_to(object->type, ValueCategory::LValue, token, *entity);
   else if (const auto *function = std::get_if<FunctionName>(entity))
     return reference_to(function->type, ValueCategory::FunctionDesignator, token, *entity);
+  else if (const auto *constant = std::get_if<EnumerationConstantName>(entity))
+    return Expression{constant->type, ValueCategory::RValue, token,
+                      EnumerationConstant{token.ident_id(), constant->value}};
   else return std::unexpected(error_at(ParseErrorCode::TypedefAsExpression, token));
 }
 

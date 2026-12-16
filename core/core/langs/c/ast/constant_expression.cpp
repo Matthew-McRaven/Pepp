@@ -61,6 +61,10 @@ struct Evaluate {
     return IntegerValue{constant.value, expression.type.type};
   }
 
+  std::expected<ArithmeticValue, ConstantError> operator()(const EnumerationConstant &constant) const {
+    return IntegerValue{constant.value, expression.type.type};
+  }
+
   std::expected<ArithmeticValue, ConstantError> operator()(const FloatConstant &constant) const {
     return FloatValue{constant.value, expression.type.type};
   }

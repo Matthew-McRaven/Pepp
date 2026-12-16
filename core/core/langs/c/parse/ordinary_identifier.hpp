@@ -50,18 +50,27 @@ struct FunctionName {
   Linkage linkage = Linkage::None;
 };
 
-// Associate between an ordinary identifier (C11 6.2.3) and its type in a single scope.
-using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName>;
+struct EnumerationConstantName {
+  QualifiedType type;
+  // Where the name is declared.
+  SourceSite site;
+  // The value's bit pattern. Bits above the width of the type are zero.
+  u64 value;
+};
+
+// An ordinary identifier's declaration in one scope (C23 6.2.3).
+using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName, EnumerationConstantName>;
 
 // Returns where the identifier was last declared.
 SourceSite site_of(const OrdinaryIdentifier &identifier);
 
-// Returns the identifier's linkage, or None for a typedef name.
+// Returns the identifier's linkage, or None for a typedef name or enumeration constant.
 Linkage linkage_of(const OrdinaryIdentifier &identifier);
 
 // Returns the entry that replaces an earlier declaration in the same scope, or the reason the two conflict.
 // An object or function with linkage takes the composite of the two types (C23 6.2.7p4). Reject declarations with
-// different linkage (C23 6.2.2p7).
+// different linkage (C23 6.2.2p7). Reject every redeclaration of an enumeration constant, though C23 6.7.2.2p13 lets a
+// repeated enum definition declare it again.
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx);
 

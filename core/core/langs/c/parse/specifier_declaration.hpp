@@ -61,6 +61,7 @@ struct DeclarationProperties {
   IdentID declared_tag;
   // Null unless the specifiers include a struct-or-union specifier.
   const RecordType *record;
+  bool has_enumerator_list;
 };
 
 // Returns true for const, volatile, restrict, and _Atomic.

@@ -190,6 +190,23 @@ TEST_CASE("C parser diagnoses invalid tags and empty declarations",
   CHECK(diagnostic.notes.front().where.span.lower() == support::Location(0, 7));
 }
 
+TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  // 'enum { A };' and 'enum F { B };' need no declarator.
+  const auto unit = parse_source(ctx, "enum { A }; enum F { B }; enum { C = C }; enum G; struct S; enum S { D };\n"
+                                      "enum { H, H }; int ob; enum { ob }; enum J { K = sizeof(enum J) };\n"
+                                      "enum L { M }; enum L { N }; enum L;\n");
+  REQUIRE(unit.declarations.size() == 1);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(UnknownIdentifier, "C"), to_string(ForwardReferenceToEnum, "G"),
+      to_string(RedeclaredKind, "S"),    to_string(Redefinition, "H"),
+      to_string(RedeclaredKind, "ob"),   to_string(ForwardReferenceToEnum, "J"),
+      to_string(Redefinition, "L"),      to_string(ExpectedName),
+  };
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

@@ -16,6 +16,8 @@
  */
 #pragma once
 
+#include <expected>
+#include <variant>
 #include "core/ds/scoped_map.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -24,11 +26,14 @@
 
 namespace pepp::tc::c {
 
+// The type declared by a tag.
+using TagType = std::variant<RecordType *, EnumType *>;
+
 struct TagDecl {
-  RecordType *type;
+  TagType type;
   // Where the tag is defined, or first declared if it has no definition.
   SourceSite site;
-  // True while the parser reads the tag's member list.
+  // True while the parser reads the tag's member or enumerator list.
   bool being_defined = false;
 };
 
@@ -58,5 +63,10 @@ private:
   pepp::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
   pepp::ScopedMap<IdentID, TagDecl> _tags;
 };
+
+// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration there.
+// Callers must open a scope first.
+std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
+                                                   const OrdinaryIdentifier &entity, CompileContext &ctx);
 
 } // namespace pepp::tc::c

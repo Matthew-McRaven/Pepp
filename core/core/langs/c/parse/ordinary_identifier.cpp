@@ -51,6 +51,7 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier) {
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx) {
   if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
+  else if (std::holds_alternative<EnumerationConstantName>(next)) return std::unexpected(ParseErrorCode::Redefinition);
   else if (const auto *typedef_name = std::get_if<TypedefName>(&next))
     return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx.options().std);
   else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)

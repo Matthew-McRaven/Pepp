@@ -27,6 +27,7 @@
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
+#include "core/langs/c/parse/tag.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -36,29 +37,6 @@
 namespace pepp::tc::c {
 
 namespace {
-
-TagTypeKind tag_type_kind(Keyword keyword) {
-  return keyword == Keyword::Union ? TagTypeKind::Union : TagTypeKind::Struct;
-}
-
-// Returns the record of the earlier declaration. Without one, declares the tag in the innermost scope and returns a new
-// record. Rejects a keyword differing from the earlier declaration's.
-std::expected<StructOrUnionSpecifier, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                           const TagDecl *previous, Keyword keyword,
-                                                           SourceSite keyword_site, const Token &name) {
-  const IdentID tag = name.ident_id();
-  const auto kind = tag_type_kind(keyword);
-  // Declarations of one type must use the same keyword (C23 6.7.2.3p1).
-  if (previous && previous->type->kind() != kind)
-    return std::unexpected(ParseError{.code = ParseErrorCode::RedeclaredKind,
-                                      .site = keyword_site,
-                                      .quoted_text = name.text,
-                                      .previous_site = previous->site});
-  else if (previous) return StructOrUnionSpecifier{previous->type, {}};
-  RecordType *type = ctx.types().make_record(kind, tag);
-  symbols.define_tag(tag, {type, name});
-  return StructOrUnionSpecifier{type, tag};
-}
 
 // A partly read member list.
 struct MemberList {
@@ -284,22 +262,23 @@ std::expected<StructOrUnionSpecifier, ParseError> read_tag_definition(ParserToke
                                                                       SourceSite keyword_site, const Token &name) {
   const IdentID tag = name.ident_id();
   // A tag is in scope just after its name, so bind it before reading the members (C23 6.2.1p7).
-  if (const auto bound = bind_tag(ctx, symbols, symbols.lookup_innermost_tag(tag), keyword, keyword_site, name); !bound)
-    return std::unexpected(bound.error());
-  const TagDecl declared = *symbols.lookup_innermost_tag(tag);
+  const auto declared = bind_tag(ctx, symbols, symbols.lookup_innermost_tag(tag), keyword, keyword_site, name);
+  if (!declared) return std::unexpected(declared.error());
   // Reject a tag redefined inside its own member list (C23 6.7.2.3p1).
-  if (declared.being_defined) return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared.site));
-  const bool was_complete = declared.type->is_complete();
-  symbols.define_tag(tag, {.type = declared.type, .site = declared.site, .being_defined = true});
-  const auto members = read_member_declaration_list(tokens, ctx, symbols, declared.type->kind());
-  symbols.define_tag(tag, declared);
+  else if (declared->being_defined)
+    return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared->site));
+  RecordType *const record = std::get<RecordType *>(declared->type);
+  const bool was_complete = record->is_complete();
+  symbols.define_tag(tag, {.type = record, .site = declared->site, .being_defined = true});
+  const auto members = read_member_declaration_list(tokens, ctx, symbols, record->kind());
+  symbols.define_tag(tag, *declared);
   if (!members) return std::unexpected(members.error());
-  const auto defined = was_complete ? check_redefinition(ctx, *declared.type, *members, name, declared.site)
-                                    : complete_record(ctx, *declared.type, *members, keyword_site);
+  const auto defined = was_complete ? check_redefinition(ctx, *record, *members, name, declared->site)
+                                    : complete_record(ctx, *record, *members, keyword_site);
   if (!defined) return std::unexpected(defined.error());
   // Point later notes at the first definition.
-  else if (!was_complete) symbols.define_tag(tag, {declared.type, name});
-  return StructOrUnionSpecifier{declared.type, tag};
+  else if (!was_complete) symbols.define_tag(tag, {record, name});
+  return StructOrUnionSpecifier{record, tag};
 }
 
 } // namespace
@@ -313,7 +292,11 @@ read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx, Scoped
   else if (match(tokens, Punct::LCurly)) return read_tag_definition(tokens, ctx, symbols, keyword, keyword_site, *name);
 
   // Reuse the visible tag, or declare one if there is none (C23 6.7.2.3p12, p13).
-  return bind_tag(ctx, symbols, symbols.lookup_tag(name->ident_id()), keyword, keyword_site, *name);
+  const TagDecl *visible = symbols.lookup_tag(name->ident_id());
+  const IdentID declared_tag = visible ? IdentID{} : name->ident_id();
+  const auto declared = bind_tag(ctx, symbols, visible, keyword, keyword_site, *name);
+  if (!declared) return std::unexpected(declared.error());
+  else return StructOrUnionSpecifier{std::get<RecordType *>(declared->type), declared_tag};
 }
 
 bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx) {
@@ -332,9 +315,9 @@ std::expected<void, ParseError> read_forward_declaration(ParserTokens &tokens, C
   const Token &name = tokens.advance();
   // A forward declaration hides a tag of an outer scope (C23 6.7.2.3p11).
   const TagDecl *previous = symbols.lookup_innermost_tag(name.ident_id());
-  const auto specifier = bind_tag(ctx, symbols, previous, *keyword_at(keyword_token, ctx), keyword_token, name);
+  const auto declared = bind_tag(ctx, symbols, previous, *keyword_at(keyword_token, ctx), keyword_token, name);
   // On error, leave the ';' for recovery.
-  if (!specifier) return std::unexpected(specifier.error());
+  if (!declared) return std::unexpected(declared.error());
   tokens.advance();
   return {};
 }

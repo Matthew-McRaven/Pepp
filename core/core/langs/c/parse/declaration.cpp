@@ -112,15 +112,11 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   else return convert_constant_initializer(*value, type, equal, ctx);
 }
 
-// Declare the name unless it conflicts in the innermost scope. A compatible redeclaration stores the composite type.
+// Declare a file-scope name, whose linkage depends on its storage class, type and any earlier declaration.
 std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, StorageSpecifier storage,
                                         QualifiedType type, CompileContext &ctx) {
-  const auto *previous = symbols.lookup_innermost(name.ident_id());
-  const auto entity = identifier_of(storage, type, name, file_scope_linkage(storage, type, previous));
-  const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
-  if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
-  symbols.define(name.ident_id(), *declared);
-  return {};
+  const auto linkage = file_scope_linkage(storage, type, symbols.lookup_innermost(name.ident_id()));
+  return declare_identifier(symbols, name, identifier_of(storage, type, name, linkage), ctx);
 }
 
 // Read one declarator and declare its identifier. Appends an object or function. For a typedef name, appends nothing
@@ -173,8 +169,8 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   // C23 6.9p2
   else if (properties->storage == StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::FileScopeRegister, properties->storage_site});
-  // A specifier that declares a tag needs no declarator (C23 6.7p2).
-  else if (properties->declared_tag && match(tokens, Punct::Semi)) return {};
+  // A specifier that declares a tag or the members of an enumeration needs no declarator (C23 6.7p2).
+  else if ((properties->declared_tag || properties->has_enumerator_list) && match(tokens, Punct::Semi)) return {};
   else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }
 

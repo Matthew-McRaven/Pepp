@@ -38,6 +38,7 @@
  * SOFTWARE.
  */
 
+#include "core/langs/c/parse/specifier_declaration.hpp"
 #include <optional>
 #include <span>
 #include <variant>
@@ -47,7 +48,7 @@
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/specifier_builtin.hpp"
-#include "core/langs/c/parse/specifier_declaration.hpp"
+#include "core/langs/c/parse/specifier_enum.hpp"
 #include "core/langs/c/parse/specifier_record.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/types/bit_int.hpp"
@@ -69,12 +70,13 @@ struct BaseType {
   IdentID declared_tag = {};
   // Null unless the specifier is a struct-or-union specifier.
   const RecordType *record = nullptr;
+  bool has_enumerator_list = false;
 };
 
 struct Specifiers {
   // In source order.
   std::vector<Specifier> keywords;
-  // Set by a typedef name, a typeof specifier, or a struct or union specifier.
+  // Set by a typedef name, a typeof specifier, or a struct, union or enum specifier.
   std::optional<BaseType> type;
   // The width of the first _BitInt, or null if there is none. Owned by the long arena.
   const Expression *bit_int_width = nullptr;
@@ -161,6 +163,15 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
       result.type =
           BaseType{{struct_or_union->type, {}}, result.last_site, struct_or_union->declared_tag, struct_or_union->type};
       has_type = true;
+    } else if (keyword && *keyword == Keyword::Enum) {
+      const auto enumeration = read_enum_specifier(tokens, ctx, symbols, result.last_site);
+      if (!enumeration) return std::unexpected(enumeration.error());
+      else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
+      result.type = BaseType{.type = {enumeration->type, {}},
+                             .site = result.last_site,
+                             .declared_tag = enumeration->declared_tag,
+                             .has_enumerator_list = enumeration->has_enumerator_list};
+      has_type = true;
     } else if (keyword) {
       result.keywords.push_back({*keyword, result.last_site});
       has_type = has_type || is_builtin_type_specifier(*keyword);
@@ -224,7 +235,7 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
       if (!is_storage && (!is_type_qualifier(specifier.keyword) || atomic))
         return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
     }
-    // A typedef name, typeof specifier, or struct or union specifier also gives the type, so report the conflict here.
+    // A typedef name, typeof, or struct, union or enum specifier also gives the type, so report the conflict here.
     else if (specifiers.type)
       return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, specifier.site});
     else if (const auto added = type_specifiers.add(specifier.keyword, standard); !added)
@@ -270,8 +281,8 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
   // The base type is valid, so an error here comes from this declaration's qualifiers.
   if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
-    return DeclarationProperties{*type,         storage->specifier, base->site,
-                                 storage->site, base->declared_tag, base->record};
+    return DeclarationProperties{*type,        storage->specifier,       base->site, storage->site, base->declared_tag,
+                                 base->record, base->has_enumerator_list};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
   else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});

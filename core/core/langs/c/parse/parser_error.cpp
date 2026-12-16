@@ -154,6 +154,11 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::BitFieldHasNegativeWidth: return "a bit-field cannot have a negative width";
   case ParseErrorCode::BitFieldWidthExceedsTypeWidth: return "a bit-field cannot be wider than its type";
   case ParseErrorCode::BitFieldHasZeroWidth: return fmt::format("bit-field '{}' cannot have a width of 0", quoted_text);
+  case ParseErrorCode::ExpectedRightBrace: return "expected '}'";
+  case ParseErrorCode::ForwardReferenceToEnum:
+    return fmt::format("'enum {}' is referenced before its definition is complete", quoted_text);
+  case ParseErrorCode::EnumValueNotInt:
+    return fmt::format("value of enumerator '{}' is outside the range of 'int'", quoted_text);
   }
   PEPP_UNREACHABLE();
 }
