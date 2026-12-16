@@ -24,6 +24,7 @@
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ssa/parser_detail.hpp"
+#include "core/compile/ssa/verifier.hpp"
 #include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
@@ -175,8 +176,12 @@ void Parser::data_definition() {
   data.constant = match_keyword(Keyword::Constant).has_value();
   if (!data.constant && !match_keyword(Keyword::Global)) throw missing(NullaryError::Global_Expected);
   std::vector<DataItem> items;
+  std::vector<support::SourceLocation> locations;
   expect_punct(Punct::LAngleBrace);
-  comma_list([&] { items.push_back(data_item()); });
+  comma_list([&] {
+    locations.push_back(_cursor.peek().location);
+    items.push_back(data_item());
+  });
   expect_punct(Punct::RAngleBrace);
   if (_cursor.peek().is_punct(Punct::LBrace)) {
     dictionary([&](AttributeKey key) {
@@ -187,6 +192,10 @@ void Parser::data_definition() {
     });
   }
   data.items = _module.arena.copy_array<DataItem>(items);
+  const auto errors = verify(data, _module);
+  for (const VerifierError &error : errors)
+    _diag.add_message(locations[error.ins.value()], to_string(error.code, error.argument), Severity::Error);
+  if (!errors.empty()) return;
   _module.data.push_back(data);
   _symbols.insert(data.name);
 }
@@ -251,17 +260,16 @@ AbiParam Parser::abi_param() {
     ret.aggregate = type_alias();
     return true;
   });
-  if (ret.type != pointer_type()) throw ParserError(UnaryError::Byval_Type, to_string(pointer_type()), location);
+  const DataType pointer = pointer_type(_module.layout);
+  if (ret.type != pointer) throw ParserError(UnaryError::Byval_Type, to_string(pointer), location);
   return ret;
 }
 
 AbiParam Parser::result_type() {
   if (!_cursor.peek().is_category(Category::TypeAlias)) return {data_type().first};
   const TypeID aggregate = type_alias();
-  return {pointer_type(), ArgumentPurpose::Normal, aggregate};
+  return {pointer_type(_module.layout), ArgumentPurpose::Normal, aggregate};
 }
-
-DataType Parser::pointer_type() const { return data_type_of(pointer_class(_module.layout).value()); }
 
 std::pair<DataType, ValueClass> Parser::data_type() {
   const Token &next = _cursor.peek();

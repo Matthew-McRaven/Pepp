@@ -26,7 +26,7 @@
 
 namespace pepp::tc::ssa {
 
-// A rule broken by a Function.
+// A rule broken by a function or data definition.
 enum class VerifierErrorCode : u8 {
   // A jump target is not a block of the function.
   Block_Invalid,
@@ -56,15 +56,18 @@ enum class VerifierErrorCode : u8 {
   CallArgument_Mismatch,
   // A Call's result class differs from the promoted_class() of its signature type.
   CallResult_Mismatch,
+  // A data item holds a symbol's address but lacks the i type as wide as a pointer. The error quotes the symbol's name
+  // without its sigil.
+  DataType_Mismatch,
 };
 
-// A rule broken by a function, block, instruction or jump.
+// Where a function or data definition breaks a rule.
 struct VerifierError {
   VerifierErrorCode code;
-  // The block is null if the whole function breaks the rule.
+  // The block is null if the whole function or a data item breaks the rule.
   const Block *block = nullptr;
-  // An index into block->ins, or block->ins.size() for the jump. It is empty if a whole block or function breaks the
-  // rule.
+  // An index into block->ins or, for a data item, into DataDefinition::items. The jump has the index block->ins.size().
+  // The index is empty if a whole block or function breaks the rule.
   std::optional<u32> ins = std::nullopt;
   // The name quoted by the message, or empty.
   std::string argument = {};
@@ -72,6 +75,8 @@ struct VerifierError {
 
 // Returns the function's errors in block order. The Module must hold the function's names.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
+// Returns the definition's errors in item order. The Module must hold the definition's names.
+std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
 std::string to_string(VerifierErrorCode code, std::string_view argument = {});
 
 } // namespace pepp::tc::ssa

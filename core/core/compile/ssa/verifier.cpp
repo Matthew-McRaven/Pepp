@@ -90,6 +90,19 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   return ret;
 }
 
+std::vector<VerifierError> verify(const DataDefinition &data, const Module &module) {
+  std::vector<VerifierError> ret;
+  const DataType pointer = pointer_type(module.layout);
+  for (u32 i = 0; i < data.items.size(); ++i) {
+    const auto *item = std::get_if<DataValue>(&data.items[i]);
+    const auto *address = item ? std::get_if<SymbolAddress>(&item->value.value) : nullptr;
+    if (address && item->type != pointer)
+      ret.push_back(
+          {VerifierErrorCode::DataType_Mismatch, nullptr, i, std::string(module.names.text(address->symbol))});
+  }
+  return ret;
+}
+
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";
@@ -107,6 +120,8 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::CallArgument_Mismatch:
     return fmt::format("The class of argument %{} does not match the signature", argument);
   case VerifierErrorCode::CallResult_Mismatch: return "The class of a call's result does not match the signature";
+  case VerifierErrorCode::DataType_Mismatch:
+    return fmt::format("The address of @{} needs the i type as wide as a pointer", argument);
   }
   return {};
 }

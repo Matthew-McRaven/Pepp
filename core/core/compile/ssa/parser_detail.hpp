@@ -146,13 +146,12 @@ private:
   AbiParam abi_param();
   // <data-type> | <type-alias>
   AbiParam result_type();
-  // Returns the i data type as wide as a pointer.
-  DataType pointer_type() const;
   // Reads <decimal-literal> x after the '[' of an array, and returns the literal.
   Token array_length();
   // Returns the type with the name, or the null TypeID if there is none.
   TypeID find_type(bts::StringID name) const;
   // <symbol-ref-id> = <linkage>? (global | constant) <{ <data-item> (, <data-item>)* }> <dictionary-attribute>?
+  // If verify() finds an error, reports each error and does not add the definition to the Module.
   void data_definition();
   // <data-type> <constant> | '[' <decimal-literal> x i8 ']' (zeroinitializer | c <string-literal>)
   DataItem data_item();

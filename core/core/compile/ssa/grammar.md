@@ -89,7 +89,7 @@ field           ::= element-type | `[` decimal-literal `x` element-type `]`
 element-type    ::= [if] decimal-literal | type-alias
 
 // Data. An integer literal of an integer data-type must fit its signed or unsigned range. A string must be as long as
-// the decimal-literal before `x`.
+// the decimal-literal before `x`. A data-item holding a symbol's address must have the i type as wide as a pointer.
 data-def        ::= symbol-ref-id `=` linkage? (`global` | `constant`) `<{` data-item (`,` data-item)* `}>`
                     dictionary-attribute?
 data-item       ::= data-type constant

@@ -48,6 +48,8 @@ std::optional<DataType> parse_data_type(std::string_view text) noexcept;
 std::optional<ValueClass> value_class(DataType type) noexcept;
 // Returns the Bits or Float type as wide as the class, the inverse of value_class().
 DataType data_type_of(ValueClass cls) noexcept;
+// Returns the i data type as wide as a pointer.
+DataType pointer_type(const c::DataLayout &layout);
 
 // Returns the class of a temporary that holds a value of the type, or nullopt if there is none. Integers of 16 bits or
 // fewer are promoted to I16, the narrowest class. Wider integers and floats must have the width of a class. A type with
