@@ -280,7 +280,8 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
                         "struct E { int n; int e[]; struct { int y; }; };\n"
                         "struct b1 { int a : 1.5; }; struct b2 { int : -1; }; struct b3 { _Bool b : 2; };\n"
                         "struct b4 { int d : 0; }; struct b5 { short : 3; };\n"
-                        "struct b6 { int : 3; }; struct b7 { int : 3; int g[]; };\n");
+                        "struct b6 { int : 3; }; struct b7 { int : 3; int g[]; };\n"
+                        "struct b8 { enum { B } f : 1; };\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
@@ -312,6 +313,7 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
       to_string(NotIntegralTypeBitField),
       to_string(NoNamedMembers),
       to_string(FlexibleArrayEmptyStruct, "g"),
+      to_string(NotIntegralTypeBitField),
   };
   check_messages(ctx, messages);
   // Each note points at the name in the earlier declaration.

@@ -89,10 +89,10 @@ std::expected<MemberDeclarator, ParseError> read_optional_declarator(ParserToken
 }
 
 // Returns true for a type that C23 6.7.2.1p5 requires every implementation to accept. We reject the
-// implementation-defined ones.
+// implementation-defined types, such as enumerations.
 bool is_bit_field_type(TypeRef type) noexcept {
-  return is_bool(type) || is_builtin(type, BuiltinKind::Int) || is_builtin(type, BuiltinKind::UInt) ||
-         std::holds_alternative<const BitIntType *>(type);
+  return is_builtin(type, BuiltinKind::Bool) || is_builtin(type, BuiltinKind::Int) ||
+         is_builtin(type, BuiltinKind::UInt) || std::holds_alternative<const BitIntType *>(type);
 }
 
 // <constant-expression> (C23 6.7.2.1)

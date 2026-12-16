@@ -152,6 +152,11 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(binary_operand_types(Subtract, pointer, TypeRef{ctx.types().pointer_to({long_type, {}})}, ctx.types(),
                                      builtins));
     CHECK_FALSE(binary_operand_types(Subtract, void_pointer, void_pointer, ctx.types(), builtins));
+    // An enumeration is compatible with its underlying type (C23 6.7.2.2p2, p15), here unsigned int and not int.
+    const auto enum_pointer = TypeRef{ctx.types().pointer_to({enumeration, {}})};
+    const auto uint_pointer = TypeRef{ctx.types().pointer_to({uint_type, {}})};
+    check_operands(Subtract, enum_pointer, uint_pointer, enum_pointer, uint_pointer, ptrdiff);
+    CHECK_FALSE(binary_operand_types(Subtract, enum_pointer, pointer, ctx.types(), builtins));
     // A compound assignment accepts a pointer on the left only for '+=' and '-=', and rejects a pointer on the right.
     const auto pointer_sum = compound_assignment_types(Add, pointer, long_type, ctx.types(), builtins);
     REQUIRE(pointer_sum);
