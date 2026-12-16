@@ -36,7 +36,6 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     std::array incoming{PhiArg{x, start}};
     builder.place_phi({y.tmp_id(), ValueClass::I16, incoming});
     builder.place_jump(done, {JumpOp::Ret, {Encoding::Bits, 16}, y});
-    builder.finalize();
   };
 
   {

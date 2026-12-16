@@ -39,8 +39,6 @@ bool same_con(const Con &lhs, const Con &rhs) {
 }
 } // namespace
 
-Builder::Builder(Function &fn) : _fn(fn), _blocks(fn.blocks.begin(), fn.blocks.end()) {}
-
 Block *Builder::new_block(bts::StringID name) {
   auto *block = _fn.arena.make<Block>();
   block->name = name;
@@ -63,11 +61,11 @@ void Builder::place(const Ins &ins) { _ins.push_back(ins); }
 void Builder::place_phi(const Phi &phi) { _phis.push_back({phi.to, phi.cls, _fn.arena.copy_array<PhiArg>(phi.args)}); }
 
 void Builder::place_jump(Block *block, const Jump &jump) {
-  block->id = static_cast<u32>(_blocks.size());
+  block->id = static_cast<u32>(_fn.blocks.size());
   block->phis = _fn.arena.copy_array<Phi>(_phis);
   block->ins = _fn.arena.copy_array<Ins>(_ins);
   block->jump = jump;
-  _blocks.push_back(block);
+  _fn.blocks.push_back(block);
   _phis.clear();
   _ins.clear();
 }
@@ -77,7 +75,5 @@ void Builder::idup(Block *block) {
   block->ins = _fn.arena.copy_array<Ins>(_ins);
   _ins.clear();
 }
-
-void Builder::finalize() { _fn.blocks = _fn.arena.copy_array<Block *>(_blocks); }
 
 } // namespace pepp::tc::ssa

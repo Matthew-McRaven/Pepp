@@ -25,9 +25,8 @@ namespace pepp::tc::ssa {
 // idup() moves only the instructions.
 class Builder {
 public:
-  explicit Builder(Function &fn);
+  explicit Builder(Function &fn) : _fn(fn) {}
 
-  // To list the block in Function::blocks, pass it to place_jump() and then call finalize().
   Block *new_block(bts::StringID name);
   Ref new_tmp(ValueClass cls, bts::StringID name = {});
   // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
@@ -36,18 +35,15 @@ public:
   void place(const Ins &ins);
   // Copies the incoming values into the function's arena, so the caller may discard its array.
   void place_phi(const Phi &phi);
-  // Moves the placed phis and instructions into the block and ends it with the jump. Call it for blocks in layout
-  // order, the start block first.
+  // Moves the placed phis and instructions into the block, ends it with the jump, and appends it to Function::blocks.
+  // Call it for blocks in layout order, the start block first.
   void place_jump(Block *block, const Jump &jump);
   // Replaces the instructions of a block that has a jump. Reverses the placed sequence first, so a pass that walks
   // backward can place the last instruction first.
   void idup(Block *block);
-  // Call after the last place_jump(), which leaves Function::blocks unchanged.
-  void finalize();
 
 private:
   Function &_fn;
-  std::vector<Block *> _blocks;
   std::vector<Phi> _phis;
   std::vector<Ins> _ins;
 };
