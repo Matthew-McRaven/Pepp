@@ -39,8 +39,8 @@
 
 #include "core/compile/ssa/predicate.hpp"
 #include <array>
-#include <cstddef>
 #include <utility>
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -81,13 +81,8 @@ constexpr std::array table{
     PredicateInfo{Predicate::Uo, "uo", std::nullopt, commutative},
 };
 
-// Returns true if each table entry sits at the index of its Predicate.
-constexpr bool in_enum_order() {
-  for (std::size_t i = 0; i < table.size(); ++i)
-    if (std::to_underlying(table[i].predicate) != i) return false;
-  return table.size() == std::to_underlying(Predicate::Uo) + 1u;
-}
-static_assert(in_enum_order());
+static_assert(bits::in_enum_order(table, &PredicateInfo::predicate));
+static_assert(table.size() == std::to_underlying(Predicate::Uo) + 1u);
 } // namespace
 
 std::string_view predicate_name(Predicate predicate) noexcept { return table[std::to_underlying(predicate)].name; }
