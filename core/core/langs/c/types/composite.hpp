@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <optional>
 #include <span>
+#include <vector>
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
@@ -54,11 +55,18 @@ bool have_corresponding_members(TagTypeKind kind, std::span<const Member> lhs, s
   };
   if (lhs.size() != rhs.size()) return false;
   else if (kind == TagTypeKind::Struct) return std::ranges::equal(lhs, rhs, correspond);
-  else
-    // A record declares each name once, even inside anonymous members, so two left members cannot match one right one.
+  else {
+    // Use each right member once, since two unnamed bit-fields of one type and width would otherwise match the same
+    // one.
+    std::vector<bool> is_used(rhs.size());
     return std::ranges::all_of(lhs, [&](const Member &left) {
-      return std::ranges::any_of(rhs, [&](const Member &right) { return correspond(left, right); });
+      std::size_t i = 0;
+      while (i < rhs.size() && (is_used[i] || !correspond(left, rhs[i]))) ++i;
+      if (i == rhs.size()) return false;
+      is_used[i] = true;
+      return true;
     });
+  }
 }
 
 } // namespace pepp::tc::c

@@ -200,7 +200,9 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
                                         "struct O { struct I { int x; } i; }; struct I ii;\n"
                                         // C23 6.7.2.1 EXAMPLE 2 and EXAMPLE 4.
                                         "struct v { union { struct { int i, j; }; struct { long k, l; } w; };\n"
-                                        "  int m; } v1; struct s { struct { int i; }; int a[]; } e4;\n");
+                                        "  int m; } v1; struct s { struct { int i; }; int a[]; } e4;\n"
+                                        "struct { unsigned a : 1; int : 0; _Bool b : 1; _BitInt(7) c : 7;\n"
+                                        "  struct { int : 1; int : 1; int d; }; } bf;\n");
     REQUIRE_FALSE(ctx.has_errors());
     const auto record_of = [&](std::string_view name) {
       return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type);
@@ -224,6 +226,19 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
     REQUIRE(record_of("v1")->members().size() == 2);
     CHECK_FALSE(static_cast<bool>(record_of("v1")->members()[0].name));
     CHECK(record_of("e4")->members().size() == 2);
+    // The ':0' moves `b` to the next int, where `c` follows it in the same byte.
+    const bool is_big = layout.byte_order == std::endian::big;
+    const auto fields = record_of("bf")->members();
+    REQUIRE(fields.size() == 5);
+    CHECK_FALSE(static_cast<bool>(fields[1].name));
+    CHECK(fields[1].width == u16{0});
+    CHECK(fields[3].width == u16{7});
+    CHECK(fields[0].offset == 0u);
+    CHECK(fields[0].bit_position == (is_big ? 8 * int_size - 1 : 0u));
+    CHECK(fields[2].offset == int_size);
+    CHECK(fields[2].bit_position == (is_big ? 7u : 0u));
+    CHECK(fields[3].offset == int_size);
+    CHECK(fields[3].bit_position == (is_big ? 0u : 1u));
   }
 }
 
@@ -245,7 +260,10 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
                         "struct L { union { struct { int l; }; }; int l; };\n"
                         "typedef struct { int x; } t; struct J { t; }; struct O { struct P { int x; }; };\n"
                         "struct B { int n; union { struct F f; }; };\n"
-                        "struct E { int n; int e[]; struct { int y; }; };\n");
+                        "struct E { int n; int e[]; struct { int y; }; };\n"
+                        "struct b1 { int a : 1.5; }; struct b2 { int : -1; }; struct b3 { _Bool b : 2; };\n"
+                        "struct b4 { int d : 0; }; struct b5 { short : 3; };\n"
+                        "struct b6 { int : 3; }; struct b7 { int : 3; int g[]; };\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
@@ -270,6 +288,13 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
       to_string(ExpectedName),
       to_string(FlexibleArrayInStruct),
       to_string(FlexibleArrayNotAtEnd, "e"),
+      to_string(NotConstant),
+      to_string(BitFieldHasNegativeWidth),
+      to_string(BitFieldWidthExceedsTypeWidth),
+      to_string(BitFieldHasZeroWidth, "d"),
+      to_string(NotIntegralTypeBitField),
+      to_string(NoNamedMembers),
+      to_string(FlexibleArrayEmptyStruct, "g"),
   };
   check_messages(ctx, messages);
   // Each note points at the name in the earlier declaration.
@@ -290,7 +315,8 @@ TEST_CASE("C parser compares a repeated struct or union definition",
     CompileContext ctx(rv32(), options);
     // Lines 1 to 3 are valid examples from C23 6.7.2.3p7, and lines 4 to 6 are invalid examples from p8. Line 7 nests
     // a definition inside the redefinition of the same tag. Lines 8 and 9 redefine structs holding an anonymous
-    // member, and line 9 changes `x` to `long`. Line 11 swaps the anonymous members of a union.
+    // member, and line 9 changes `x` to `long`. Line 11 swaps the anonymous members of a union, and line 12 changes a
+    // bit-field's width.
     parse_source(ctx, "union bar { int x; float y; }; union bar { float y; int x; };\n"
                       "typedef struct q { int x; } q_t; typedef struct q { int x; } q_t;\n"
                       "struct S { int x; }; struct T { struct S s; }; struct S { int x; }; struct T { struct S s; };\n"
@@ -301,19 +327,20 @@ TEST_CASE("C parser compares a repeated struct or union definition",
                       "struct a { struct { int x; }; }; struct a { struct { int x; }; };\n"
                       "struct b { struct { int x; }; }; struct b { struct { long x; }; };\n"
                       "union c { struct { int x; }; struct { int y; }; };\n"
-                      "union c { struct { int y; }; struct { int x; }; };\n");
+                      "union c { struct { int y; }; struct { int x; }; };\n"
+                      "struct w { int x : 3; }; struct w { int x : 4; };\n");
     using enum ParseErrorCode;
     const std::array c17{
         to_string(Redefinition, "bar"),       to_string(Redefinition, "q"),   to_string(Redefinition, "S"),
         to_string(Redefinition, "T"),         to_string(Redefinition, "foo"), to_string(Redefinition, "u"),
         to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),   to_string(Redefinition, "a"),
-        to_string(Redefinition, "b"),         to_string(Redefinition, "c"),
+        to_string(Redefinition, "b"),         to_string(Redefinition, "c"),   to_string(Redefinition, "w"),
     };
     // C23 accepts lines 1 to 3, 8 and 11, which redefine tags with the same members.
     const std::array c23{
         to_string(IncompatibleRedefinition, "foo"), to_string(IncompatibleRedefinition, "u"),
         to_string(ConflictingTypedef, "r_t"),       to_string(Redefinition, "P"),
-        to_string(IncompatibleRedefinition, "b"),
+        to_string(IncompatibleRedefinition, "b"),   to_string(IncompatibleRedefinition, "w"),
     };
     if (standard == CStd::C17) check_messages(ctx, c17);
     else check_messages(ctx, c23);

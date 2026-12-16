@@ -15,17 +15,23 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/specifier_record.hpp"
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <unordered_map>
 #include <vector>
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
+#include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
+#include "core/langs/c/types/integer_value.hpp"
 
 namespace pepp::tc::c {
 
@@ -77,34 +83,100 @@ std::expected<void, ParseError> check_flexible_array_placement(const MemberList 
   else return {};
 }
 
-// <member-declarator> ::= <declarator> (C23 6.7.2.1)
-// Read one declarator and append its member to the list. Bit-fields are unsupported.
+// Returns true if the list declares a name (C23 6.7.2.1p10). An anonymous member counts, since completing its record
+// required one.
+bool has_named_member(std::span<const Member> members) {
+  return std::ranges::any_of(members, [](const Member &member) { return member.name || member.is_anonymous(); });
+}
+
+// A member declarator without its bit-field width.
+struct MemberDeclarator {
+  // Unset for an unnamed bit-field.
+  std::optional<Token> name = {};
+  QualifiedType type;
+};
+
+// [<declarator>] (C23 6.7.2.1)
+// Read a declarator and return its name and derived type. If the next token is ':', consume nothing and return the base
+// type.
+std::expected<MemberDeclarator, ParseError> read_optional_declarator(ParserTokens &tokens, CompileContext &ctx,
+                                                                     ScopedSymbolTable &symbols,
+                                                                     const QualifiedType &base) {
+  if (next_is(tokens, Punct::Colon)) return MemberDeclarator{.type = base};
+  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
+  if (!declarator) return std::unexpected(declarator.error());
+  const auto type = derive_type(base, declarator->operations, ctx);
+  if (!type) return std::unexpected(type.error());
+  else return MemberDeclarator{declarator->name, *type};
+}
+
+// Returns true for a type that C23 6.7.2.1p5 requires every implementation to accept. We reject the
+// implementation-defined ones.
+bool is_bit_field_type(TypeRef type) noexcept {
+  return is_bool(type) || is_builtin(type, BuiltinKind::Int) || is_builtin(type, BuiltinKind::UInt) ||
+         std::holds_alternative<const BitIntType *>(type);
+}
+
+// <constant-expression> (C23 6.7.2.1)
+// Return a bit-field's width. Reject a bit-field type or width disallowed by C23 6.7.2.1p4 and p5. Callers must consume
+// the ':' first.
+std::expected<u16, ParseError> read_bit_field_width(ParserTokens &tokens, CompileContext &ctx,
+                                                    ScopedSymbolTable &symbols, const MemberDeclarator &declarator,
+                                                    const Token &name_or_colon) {
+  const auto width = read_conditional_expression(tokens, ctx, symbols);
+  if (!width) return std::unexpected(width.error());
+  else if (!is_bit_field_type(declarator.type.type))
+    return std::unexpected(error_at(ParseErrorCode::NotIntegralTypeBitField, name_or_colon));
+  const auto value = evaluate_integer_constant(*width);
+  if (!value) return std::unexpected(to_parse_error(value.error()));
+  else if (is_negative(*value))
+    return std::unexpected(ParseError{ParseErrorCode::BitFieldHasNegativeWidth, width->site});
+  else if (value->bits > integer_traits(declarator.type.type)->width)
+    return std::unexpected(ParseError{ParseErrorCode::BitFieldWidthExceedsTypeWidth, width->site});
+  // A bit-field of width 0 must have no declarator (C23 6.7.2.1p4).
+  else if (value->bits == 0 && declarator.name)
+    return std::unexpected(ParseError{
+        .code = ParseErrorCode::BitFieldHasZeroWidth, .site = width->site, .quoted_text = declarator.name->text});
+  else return static_cast<u16>(value->bits);
+}
+
+// <member-declarator> ::= <declarator> | [<declarator>] ':' <constant-expression> (C23 6.7.2.1)
+// Read one declarator or bit-field and append its member to the list.
 std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                        ScopedSymbolTable &symbols, const QualifiedType &base,
                                                        MemberList &list) {
-  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
+  const auto declarator = read_optional_declarator(tokens, ctx, symbols, base);
   if (!declarator) return std::unexpected(declarator.error());
-  const Token &name = *declarator->name;
-  const auto type = derive_type(base, declarator->operations, ctx);
-  if (!type) return std::unexpected(type.error());
-  else if (is_function(type->type)) return std::unexpected(error_at(ParseErrorCode::FunctionMember, name));
+  const auto &[name, type] = *declarator;
+  const Token *colon = match(tokens, Punct::Colon);
+  // Only a bit-field may lack a name, so an unnamed member has a ':'.
+  const Token &name_or_colon = name ? *name : *colon;
+  std::optional<u16> width;
+  if (colon) {
+    const auto bit_width = read_bit_field_width(tokens, ctx, symbols, *declarator, name_or_colon);
+    if (!bit_width) return std::unexpected(bit_width.error());
+    width = *bit_width;
+  }
+  if (is_function(type.type)) return std::unexpected(error_at(ParseErrorCode::FunctionMember, name_or_colon));
   // A member has a complete object type (C23 6.7.2.1p3). In a structure, an incomplete array is instead a flexible
   // array member.
-  const bool is_flexible = list.kind == TagTypeKind::Struct && is_incomplete_array(type->type);
-  if (!is_flexible && !is_complete_object(type->type))
-    return std::unexpected(error_at(ParseErrorCode::IncompleteMember, name));
-  // A flexible array member must follow a named member (C23 6.7.2.1p3). An anonymous member counts, since its own
-  // member list needs a name (C23 6.7.2.1p10).
-  else if (is_flexible && list.members.empty())
-    return std::unexpected(error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name));
-  else if (const auto placed = check_flexible_array_placement(list, type->type, name.text, name); !placed)
+  const bool is_flexible = list.kind == TagTypeKind::Struct && is_incomplete_array(type.type);
+  if (!is_flexible && !is_complete_object(type.type))
+    return std::unexpected(error_at(ParseErrorCode::IncompleteMember, name_or_colon));
+  // A flexible array member must follow a named member (C23 6.7.2.1p3).
+  else if (is_flexible && !has_named_member(list.members))
+    return std::unexpected(error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name_or_colon));
+  else if (const auto placed = check_flexible_array_placement(list, type.type, name_or_colon.text, name_or_colon);
+           !placed)
     return placed;
 
-  // A record declares each member name once (C23 6.2.3p1, 6.7p3).
-  if (const auto [previous, added] = list.sites.try_emplace(name.ident_id(), name); !added)
-    return std::unexpected(error_at(ParseErrorCode::DuplicateMember, name, previous->second));
-  list.members.push_back({name.ident_id(), *type});
-  if (is_flexible) list.flexible_name = name;
+  // A record declares each member name once (C23 6.2.3p1, 6.7p3). An unnamed bit-field declares none.
+  if (name) {
+    if (const auto [previous, added] = list.sites.try_emplace(name->ident_id(), *name); !added)
+      return std::unexpected(error_at(ParseErrorCode::DuplicateMember, *name, previous->second));
+  }
+  list.members.push_back({name ? name->ident_id() : IdentID{}, type, width});
+  if (is_flexible) list.flexible_name = *name;
   return {};
 }
 
@@ -116,7 +188,8 @@ std::expected<void, ParseError> add_member_names(const CompileContext &ctx, cons
     if (member.is_anonymous()) {
       const auto *inner = std::get<const RecordType *>(member.type.type);
       if (const auto added = add_member_names(ctx, *inner, keyword_site, list); !added) return added;
-    } else if (const auto [previous, added] = list.sites.try_emplace(member.name, keyword_site); !added)
+    } else if (!member.name) continue; // An unnamed bit-field declares no name.
+    else if (const auto [previous, added] = list.sites.try_emplace(member.name, keyword_site); !added)
       return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateMember,
                                         .site = keyword_site,
                                         .quoted_text = ctx.idents().text(member.name),
@@ -170,9 +243,8 @@ read_member_declaration_list(ParserTokens &tokens, CompileContext &ctx, ScopedSy
 // Complete the record, or return NoNamedMembers or RecordTooLarge at the keyword.
 std::expected<void, ParseError> complete_record(CompileContext &ctx, RecordType &record,
                                                 std::span<const Member> members, SourceSite keyword_site) {
-  // A member list with no named member is undefined (C23 6.7.2.1p10). The rule also applies to an anonymous member's
-  // list, so testing for an empty list suffices.
-  if (members.empty()) return std::unexpected(ParseError{ParseErrorCode::NoNamedMembers, keyword_site});
+  // A member list with no named member is undefined (C23 6.7.2.1p10).
+  if (!has_named_member(members)) return std::unexpected(ParseError{ParseErrorCode::NoNamedMembers, keyword_site});
   // Every member type is complete, so completion fails only if the record is too large.
   else if (!ctx.types().complete_record(record, members))
     return std::unexpected(ParseError{ParseErrorCode::RecordTooLarge, keyword_site});

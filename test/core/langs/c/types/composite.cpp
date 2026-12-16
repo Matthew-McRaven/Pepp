@@ -118,16 +118,19 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
     const TypeRef inner = record_of(Struct, {}, int_type, {value});
     CHECK(compatible(record_of(Union, tag, inner, {next, IdentID{}}),
                      record_of(Union, tag, inner, {IdentID{}, next})) == is_c23);
-    // Returns a structure whose only member is a bit-field.
-    const auto with_field = [&](IdentID name, u16 width) {
-      auto *record = types.make_record(Struct, tag);
-      const Member members[]{{name, {int_type, {}}, width}};
+    // Returns a complete record with the given kind and members.
+    const auto record_with = [&](TagTypeKind kind, const std::vector<Member> &members) {
+      auto *record = types.make_record(kind, tag);
       REQUIRE(types.complete_record(*record, members));
       return TypeRef{record};
     };
-    CHECK(compatible(with_field(value, 3), with_field(value, 3)) == is_c23);
-    CHECK_FALSE(compatible(with_field(value, 3), with_field(value, 4)));
-    CHECK(compatible(with_field({}, 3), with_field({}, 3)) == is_c23);
+    const Member field{value, {int_type, {}}, 3}, wider{value, {int_type, {}}, 4}, unnamed{{}, {int_type, {}}, 3};
+    CHECK(compatible(record_with(Struct, {field}), record_with(Struct, {field})) == is_c23);
+    CHECK_FALSE(compatible(record_with(Struct, {field}), record_with(Struct, {wider})));
+    CHECK(compatible(record_with(Struct, {unnamed}), record_with(Struct, {unnamed})) == is_c23);
+    // Each unnamed bit-field in the left union needs its own corresponding member in the right one.
+    CHECK_FALSE(compatible(record_with(Union, {unnamed, unnamed}),
+                           record_with(Union, {unnamed, {next, {builtins.get(BuiltinKind::Char), {}}}})));
     // C23 matches union members by name, in any order.
     CHECK(compatible(record_of(Union, tag, int_type, {next, value}), record_of(Union, tag, int_type, {value, next})) ==
           is_c23);

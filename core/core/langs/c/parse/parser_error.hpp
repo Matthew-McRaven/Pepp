@@ -116,6 +116,10 @@ enum class ParseErrorCode {
   FlexibleArrayEmptyStruct,
   FlexibleArrayInStruct,
   FlexibleArrayInArray,
+  NotIntegralTypeBitField,
+  BitFieldHasNegativeWidth,
+  BitFieldWidthExceedsTypeWidth,
+  BitFieldHasZeroWidth,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.
