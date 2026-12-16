@@ -17,6 +17,7 @@
 
 #include "core/compile/ssa/verifier.hpp"
 #include <algorithm>
+#include <stdexcept>
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
@@ -243,7 +244,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return fmt::format("The class of ret value %{} does not match the signature", argument);
   case VerifierErrorCode::Condition_Mismatch: return "The condition of a brif must be an integer";
   }
-  return {};
+  throw std::logic_error("to_string: VerifierErrorCode out of range");
 }
 
 } // namespace pepp::tc::ssa

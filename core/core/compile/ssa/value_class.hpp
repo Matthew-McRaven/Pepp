@@ -21,6 +21,7 @@
 #include <string_view>
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -40,7 +41,7 @@ struct ClassTable {
     case ValueClass::F32: return f32;
     case ValueClass::F64: return f64;
     }
-    return i16;
+    PEPP_UNREACHABLE();
   }
 };
 
@@ -53,7 +54,7 @@ constexpr u8 size_of(ValueClass cls) noexcept {
   case ValueClass::I64:
   case ValueClass::F64: return 8;
   }
-  return 0;
+  PEPP_UNREACHABLE();
 }
 
 constexpr bool is_integer(ValueClass cls) noexcept {
@@ -64,7 +65,7 @@ constexpr bool is_integer(ValueClass cls) noexcept {
   case ValueClass::F32:
   case ValueClass::F64: return false;
   }
-  return false;
+  PEPP_UNREACHABLE();
 }
 
 constexpr bool is_floating(ValueClass cls) noexcept { return !is_integer(cls); }

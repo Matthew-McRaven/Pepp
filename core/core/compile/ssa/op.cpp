@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <array>
 #include <utility>
+#include "core/macros.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa {
@@ -246,7 +247,7 @@ std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass
     return value_class({is_integer(cls) ? Encoding::Float : Encoding::Bits, static_cast<u8>(8 * size_of(cls))});
   case OperandConstraint::I16: return ValueClass::I16;
   }
-  return std::nullopt;
+  PEPP_UNREACHABLE();
 }
 
 } // namespace pepp::tc::ssa

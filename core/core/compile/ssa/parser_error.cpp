@@ -44,7 +44,7 @@ std::string ParserError::to_string(NullaryError err) {
   case NullaryError::Field_Type_Expected: return "Expected an i or f type (e.g., i8)";
   case NullaryError::Aggregate_Expected: return "Expected an aggregate type (e.g., !pair)";
   }
-  return {};
+  throw std::logic_error("ParserError::to_string: NullaryError out of range");
 }
 
 std::string ParserError::to_string(UnaryError err, std::string_view arg) {
@@ -70,7 +70,7 @@ std::string ParserError::to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Literal_OutOfRange: return fmt::format("Literal {} is out of range", arg);
   case UnaryError::Constant_Class: return fmt::format("Wrong class for the constant {}", arg);
   }
-  return {};
+  throw std::logic_error("ParserError::to_string: UnaryError out of range");
 }
 
 ParserError::ParserError(NullaryError err, support::SourceLocation loc) : std::logic_error(to_string(err)), loc(loc) {}

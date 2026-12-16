@@ -39,7 +39,7 @@ struct DataType {
   bool operator==(const DataType &) const = default;
 };
 
-// Returns the text form of the type (e.g., i32, s16). The type must have an encoding.
+// Returns the text form of the type (e.g., i32, s16), or an empty string for a type with no encoding or several.
 std::string to_string(DataType type);
 // Returns true for an integer type of 8, 16, 32 or 64 bits, and for f32 and f64.
 bool is_valid(DataType type) noexcept;

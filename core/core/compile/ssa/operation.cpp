@@ -16,6 +16,7 @@
  */
 
 #include "core/compile/ssa/operation.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -54,7 +55,7 @@ bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayo
   case ResultConstraint::Any:
   case ResultConstraint::Pointer: break;
   }
-  return true;
+  PEPP_UNREACHABLE();
 }
 
 bool accepts_type(const Operation &operation) noexcept {
