@@ -96,6 +96,9 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(!accepts_type(Operation{Op::Load, {Encoding::Float, 32}}));
   CHECK(accepts_class(Operation{Op::Trunc, {Encoding::Float, 64}}, ValueClass::F32, pep));
   CHECK(!accepts_class(Operation{Op::Trunc, {Encoding::Float, 64}}, ValueClass::F64, pep));
+  CHECK(accepts_class(Operation{Op::Trunc, {Encoding::Bits, 32}}, ValueClass::I16, pep));
+  CHECK(!accepts_class(Operation{Op::Trunc, {Encoding::Bits, 16}}, ValueClass::I16, pep));
+  CHECK(!accepts_class(Operation{Op::Trunc, {Encoding::Bits, 32}}, ValueClass::F32, pep));
 }
 
 TEST_CASE("IL conversion operations", "[scope:core][scope:core.compile][kind:unit][arch:*]") {

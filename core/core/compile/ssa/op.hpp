@@ -73,7 +73,8 @@ enum class Op : u8 {
   // Widens a value of the Operation's data type to the instruction's class. Signed extends by sign, Unsigned by zero,
   // and Float converts to the wider floating-point class.
   Ext,
-  // Narrows a floating-point value of the Operation's data type to the instruction's class.
+  // Narrows a value of the Operation's data type to the instruction's class. Keeps the low bits of an integer, and
+  // converts a floating-point value.
   Trunc,
   // Converts an integer of the Operation's data type to the instruction's floating-point class.
   Itof,

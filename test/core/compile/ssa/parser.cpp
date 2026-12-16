@@ -85,7 +85,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
 }
 )");
 
-  // QBE's test/collatz.ssa. For Pep/10, its l values are i16, and each extsw is a copy that narrows.
+  // QBE's test/collatz.ssa. For Pep/10, its l values are i16, so a trunc from i32 replaces each extsw.
   check_round_trip(R"(define @test() {
 ^start:
   %mem = alloc 4000 {align = 4} : (i16) -> i16
@@ -118,7 +118,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   jump ^cloop(%n3, %c1)
 
 ^getmemo:
-  %n0l = copy %n0 : (i32) -> i16
+  %n0l = trunc %n0 : (i32) -> i16
   %idx0 = mul %n0l, 4 : (i16, i16) -> i16
   %loc0 = add %idx0, %mem : (i16, i16) -> i16
   %cn0 = load.s32 %loc0 : (i16) -> i32
@@ -126,7 +126,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   jump ^endcl(%c2)
 
 ^endcl(%c: i32):
-  %nl = copy %n : (i32) -> i16
+  %nl = trunc %n : (i32) -> i16
   %idx1 = mul %nl, 4 : (i16, i16) -> i16
   %loc1 = add %idx1, %mem : (i16, i16) -> i16
   store %c, %loc1 : (i32, i16) -> ()

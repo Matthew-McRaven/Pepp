@@ -53,9 +53,10 @@ constexpr ClassTable integer_classes{.i16 = true, .i32 = true, .i64 = true};
 constexpr ClassTable float_classes{.f32 = true, .f64 = true};
 // An instruction with no result has class I16.
 constexpr ClassTable i16_only{.i16 = true};
-constexpr ClassTable f32_only{.f32 = true};
 // Ext rejects F32, the narrowest floating-point class.
 constexpr ClassTable all_but_f32{.i16 = true, .i32 = true, .i64 = true, .f64 = true};
+// No operand is wider than I64 or F64, so a Trunc cannot yield either.
+constexpr ClassTable all_but_i64_f64{.i16 = true, .i32 = true, .f32 = true};
 // Bitcast rejects I16, which is narrower than every floating-point class.
 constexpr ClassTable all_but_i16{.i32 = true, .i64 = true, .f32 = true, .f64 = true};
 
@@ -150,12 +151,12 @@ constexpr std::array table{
            ResultConstraint::Wider},
     OpInfo{Op::Trunc,
            "trunc",
-           f32_only,
+           all_but_i64_f64,
            Typed,
            None,
            {.can_fold = true},
            OperationFormat::Type,
-           Encoding::Float,
+           Encoding::Bits | Encoding::Float,
            ResultConstraint::Narrower},
     OpInfo{Op::Itof,
            "itof",
