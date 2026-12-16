@@ -54,7 +54,7 @@ inline bool starts_function(const Token &tok) noexcept {
   return is_keyword(tok, "define") || is_keyword(tok, "declare");
 }
 
-// Returns true for the keyword that starts a target, a declaration or a definition.
+// Returns true for the keyword that starts a target, a declaration or a function definition.
 inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || is_keyword(tok, "target"); }
 
 // A value or block name seen in the function being read, as in ForwardRefVals of LLVM's LLParser. A Ref is an index, so
@@ -111,7 +111,7 @@ public:
   Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
          support::SourceFileID file);
 
-  // <target>? (<declare> | <function>)*
+  // <target>? (<declare> | <data-def> | <function>)*
   void read_module();
 
 private:
@@ -119,6 +119,12 @@ private:
   void target();
   // The rest of a declaration, after declare.
   void declare();
+  // <symbol-ref-id> = <linkage>? (global | constant) <{ <data-item> (, <data-item>)* }> <dictionary-attribute>?
+  void data_definition();
+  // <data-type> <constant> | '[' <decimal-literal> x i8 ']' (zeroinitializer | c <string-literal>)
+  DataItem data_item();
+  // Reads a constant. Rejects an integer literal that does not fit the data type.
+  Con data_value(DataType type, ValueClass cls);
   // Reads the symbol of a declaration or definition. Rejects a symbol already declared or defined in the Module.
   bts::StringID new_symbol();
   // The rest of a definition, after define.
@@ -129,8 +135,8 @@ private:
   Linkage linkage();
   // ( <param-list>? ) (-> <data-type>)? (attributes <dictionary-attribute>)?
   std::vector<Parameter> signature(Function &fn);
-  // Reads the dictionary of section attributes into the function.
-  void section_attributes(Function &fn);
+  // Stores the string following section or section_flags in the Section. Returns false for any other key.
+  bool section_attribute(std::string_view key, Section &section);
   // (-> <data-type>)?. Without an arrow, the result type has zero bits.
   AbiParam signature_result();
   // <caret-id> : <instruction>* <terminator>
@@ -168,6 +174,8 @@ private:
   Operand read_operand();
   // Returns the operand's Ref, without giving a value a class. Converts a literal in the class, if there is one.
   Ref operand_ref(Body &body, const Operand &operand, std::optional<ValueClass> cls);
+  // Returns the constant denoted by a symbol, undef or literal operand.
+  Con operand_con(const Operand &operand, std::optional<ValueClass> cls);
   // Reads the offset attached to the symbol just read (e.g., @a+4, @a-4). Returns 0 if there is none.
   i64 offset();
   // If a value or block is undefined, reports each one and returns false. Otherwise fills in the literal jump
@@ -192,9 +200,12 @@ private:
   bool at_instruction();
   bool at_operand();
   bool at_literal();
+  // Returns true if the next two tokens are a symbol and '=', since only a data definition starts that way.
+  bool at_data_definition();
   std::optional<Token> match_punct(Punct p);
   std::optional<Token> match_keyword(std::string_view keyword);
   void expect_punct(Punct p);
+  void expect_keyword(std::string_view keyword);
   Token expect(TokenCategory category, NullaryError error);
   Token expect(Category category, NullaryError error) { return expect(lex::category_of(category), error); }
   // <item> (, <item>)*
@@ -205,11 +216,11 @@ private:
   template <typename Item> void parenthesized_or_empty(Item &&item);
   // '(' (<item> (, <item>)* (, ...)? | ...)? ')'. Returns true if the list ends with '...'.
   template <typename Item> bool param_list(Item &&item);
-  // { <attribute-entry> (, <attribute-entry>)* }. The callback reads what follows '=' and returns false for an unknown
-  // key.
+  // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false for an unknown key.
+  // Only thread_local has no value.
   template <typename Value> void dictionary(Value &&value);
   ParserError missing(NullaryError error);
-  // Skip to the next define or declare.
+  // Skip to the next define, declare or data definition.
   void synchronize();
 
   DiagnosticTable &_diag;
@@ -217,7 +228,7 @@ private:
   support::SourceFileTable &_sources;
   Lexer _lexer;
   Cursor _cursor;
-  // The names of the Module's declarations and functions.
+  // The names of the Module's declarations and definitions.
   std::unordered_set<bts::StringID, handle_hash<bts::StringID>> _symbols;
 };
 
@@ -259,7 +270,7 @@ template <typename Value> void Parser::dictionary(Value &&value) {
     if (std::ranges::contains(keys, key.text))
       throw ParserError(UnaryError::Attribute_Repeated, key.text, key.location);
     keys.push_back(key.text);
-    expect_punct(Punct::Eq);
+    if (key.text != "thread_local") expect_punct(Punct::Eq);
     if (!value(key.text)) throw ParserError(UnaryError::Attribute_Unknown, key.text, key.location);
   } while (match_punct(Punct::Comma));
   expect_punct(Punct::RBrace);

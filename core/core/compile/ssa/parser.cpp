@@ -29,11 +29,22 @@ namespace pepp::tc::ssa {
 
 namespace detail {
 
+namespace {
+// Returns true if the integer literal fits the signed or unsigned range of the width. Callers must pass a width from 1
+// to 64 bits.
+bool fits_width(const Token &tok, u8 bits) noexcept {
+  const u64 max = ~u64{0} >> (64 - bits);
+  // Negate the two's complement value to get the magnitude.
+  return tok.text.starts_with('-') ? 0 - tok.value <= max / 2 + 1 : tok.value <= max;
+}
+} // namespace
+
 Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
                support::SourceFileID file)
     : _diag(diag), _module(module), _sources(sources), _lexer(support::SeekableData(text), file), _cursor(_lexer) {
   for (const Declaration &declaration : module.declarations) _symbols.insert(declaration.name);
   for (const auto &fn : module.functions) _symbols.insert(fn->name);
+  for (const DataDefinition &data : module.data) _symbols.insert(data.name);
 }
 
 void Parser::read_module() {
@@ -45,6 +56,7 @@ void Parser::read_module() {
           _module.functions.push_back(std::move(fn));
         }
       } else if (match_keyword("declare")) declare();
+      else if (_cursor.peek().is_category(Category::SymbolRefId)) data_definition();
       else if (const auto keyword = match_keyword("target")) {
         if (!first) throw ParserError(NullaryError::Target_Misplaced, keyword->location);
         target();
@@ -71,6 +83,65 @@ void Parser::declare() {
   const AbiParam result = signature_result();
   _module.declarations.push_back({name, {_module.arena.copy_array<AbiParam>(params), result, variadic}});
   _symbols.insert(name);
+}
+
+void Parser::data_definition() {
+  DataDefinition data;
+  data.name = new_symbol();
+  expect_punct(Punct::Eq);
+  data.linkage = linkage();
+  data.constant = match_keyword("constant").has_value();
+  if (!data.constant && !match_keyword("global")) throw missing(NullaryError::Global_Expected);
+  std::vector<DataItem> items;
+  expect_punct(Punct::LAngleBrace);
+  comma_list([&] { items.push_back(data_item()); });
+  expect_punct(Punct::RAngleBrace);
+  if (_cursor.peek().is_punct(Punct::LBrace)) {
+    dictionary([&](std::string_view key) {
+      if (key == "align") data.alignment = alignment();
+      else if (key == "thread_local") data.duration = StorageDuration::Thread;
+      else return section_attribute(key, data.section);
+      return true;
+    });
+  }
+  data.items = _module.arena.copy_array<DataItem>(items);
+  _module.data.push_back(data);
+  _symbols.insert(data.name);
+}
+
+DataItem Parser::data_item() {
+  if (!match_punct(Punct::LBrack)) {
+    const auto [type, cls] = data_type();
+    return DataValue{type, data_value(type, cls)};
+  }
+  const Token &next = _cursor.peek();
+  if (next.category != TokenCategory::Int || next.text.starts_with('-')) throw missing(NullaryError::Length_Expected);
+  const Token length = _cursor.advance();
+  expect_keyword("x");
+  expect_keyword("i8");
+  expect_punct(Punct::RBrack);
+  if (match_keyword("zeroinitializer")) return DataZeros{length.value};
+  expect_keyword("c");
+  const std::string bytes = expect(TokenCategory::String, NullaryError::String_Expected).string_value();
+  if (bytes.size() != length.value) throw ParserError(UnaryError::Length_Mismatch, length.text, length.location);
+  return DataString{_module.names.intern(bytes)};
+}
+
+Con Parser::data_value(DataType type, ValueClass cls) {
+  if (!at_operand() || _cursor.peek().is_category(Category::ValueId)) throw missing(NullaryError::Constant_Expected);
+  const Operand operand = read_operand();
+  const Token &tok = operand.token;
+  if (tok.category == TokenCategory::Int && is_integer(cls) && !fits_width(tok, type.bits))
+    throw ParserError(UnaryError::Literal_OutOfRange, tok.text, tok.location);
+  return operand_con(operand, cls);
+}
+
+bool Parser::section_attribute(std::string_view key, Section &section) {
+  if (key != "section" && key != "section_flags") return false;
+  const Token value = expect(TokenCategory::String, NullaryError::String_Expected);
+  auto &field = key == "section" ? section.name : section.flags;
+  field = _module.names.intern(value.string_value());
+  return true;
 }
 
 bts::StringID Parser::new_symbol() {
@@ -127,10 +198,23 @@ Token Parser::expect(TokenCategory category, NullaryError error) {
   return _cursor.advance();
 }
 
+void Parser::expect_keyword(std::string_view keyword) {
+  if (!match_keyword(keyword)) throw ParserError(UnaryError::Token_Expected, keyword, _cursor.peek().location);
+}
+
 ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }
 
 void Parser::synchronize() {
-  while (!_cursor.peek().is_eof() && !starts_function(_cursor.peek())) _cursor.advance();
+  while (!_cursor.peek().is_eof() && !starts_function(_cursor.peek()) && !at_data_definition()) _cursor.advance();
+}
+
+bool Parser::at_data_definition() {
+  if (!_cursor.peek().is_category(Category::SymbolRefId)) return false;
+  Cursor::Checkpoint checkpoint(_cursor);
+  _cursor.advance();
+  const bool ret = _cursor.peek().is_punct(Punct::Eq);
+  checkpoint.rollback();
+  return ret;
 }
 
 } // namespace detail

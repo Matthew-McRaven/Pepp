@@ -281,6 +281,52 @@ std::string declare_line(const Declaration &declaration, const Module &module) {
                      result_arrow(signature.result));
 }
 
+// Appends the section's attributes to a dictionary's entries.
+void section_entries(std::vector<std::string> &entries, const Section &section, const Module &module) {
+  if (const auto name = module.names.text(section.name); !name.empty())
+    entries.push_back(fmt::format("section = {:?}", name));
+  if (const auto flags = module.names.text(section.flags); !flags.empty())
+    entries.push_back(fmt::format("section_flags = {:?}", flags));
+}
+
+// Returns the bytes as a string-literal with each byte above 0x7f written as \x. Formats one byte at a time, since
+// fmt's {:?} writes some multibyte code points as one \x, which reads back as one byte.
+std::string string_literal(std::string_view bytes) {
+  std::string ret = "\"";
+  for (const char c : bytes) {
+    const auto byte = static_cast<u8>(c);
+    if (byte >= 0x80) ret += fmt::format("\\x{:02x}", byte);
+    else {
+      const auto quoted = fmt::format("{:?}", std::string_view(&c, 1));
+      ret.append(quoted, 1, quoted.size() - 2);
+    }
+  }
+  return ret + '"';
+}
+
+std::string to_string(const DataItem &item, const Module &module) {
+  if (const auto *value = std::get_if<DataValue>(&item))
+    return fmt::format("{} {}", to_string(value->type), to_string(value->value, module));
+  else if (const auto *zeros = std::get_if<DataZeros>(&item))
+    return fmt::format("[{} x i8] zeroinitializer", zeros->count);
+  const auto bytes = module.names.text(std::get<DataString>(item).bytes);
+  return fmt::format("[{} x i8] c{}", bytes.size(), string_literal(bytes));
+}
+
+// Returns the line defining an object.
+std::string data_line(const DataDefinition &data, const Module &module) {
+  std::vector<std::string> items;
+  for (const DataItem &item : data.items) items.push_back(to_string(item, module));
+  std::vector<std::string> entries;
+  if (data.alignment != 1) entries.push_back(fmt::format("align = {}", data.alignment));
+  section_entries(entries, data.section, module);
+  if (data.duration == StorageDuration::Thread) entries.emplace_back("thread_local");
+  const auto attributes = entries.empty() ? "" : " " + dictionary(entries);
+  return fmt::format("{} = {}{} <{{ {} }}>{}\n", global_name(module.names.text(data.name)),
+                     linkage_prefix(data.linkage), data.constant ? "constant" : "global", fmt::join(items, ", "),
+                     attributes);
+}
+
 // Returns the line opening the function, with its linkage, signature and section.
 std::string define_line(const Printer &printer) {
   const Function &fn = printer.fn;
@@ -296,10 +342,7 @@ std::string define_line(const Printer &printer) {
   }
 
   std::vector<std::string> entries;
-  if (const auto section = printer.module.names.text(fn.section.name); !section.empty())
-    entries.push_back(fmt::format("section = {:?}", section));
-  if (const auto flags = printer.module.names.text(fn.section.flags); !flags.empty())
-    entries.push_back(fmt::format("section_flags = {:?}", flags));
+  section_entries(entries, fn.section, printer.module);
   const auto function_attributes = entries.empty() ? "" : " attributes " + dictionary(entries);
 
   const auto name = global_name(printer.module.names.text(fn.name));
@@ -323,6 +366,9 @@ std::string to_string(const Module &module, const support::SourceFileTable &sour
   std::string declarations;
   for (const Declaration &declaration : module.declarations) declarations += declare_line(declaration, module);
   if (!declarations.empty()) items.push_back(std::move(declarations));
+  std::string definitions;
+  for (const DataDefinition &data : module.data) definitions += data_line(data, module);
+  if (!definitions.empty()) items.push_back(std::move(definitions));
   for (const auto &fn : module.functions) items.push_back(to_string(*fn, module, sources));
   return fmt::format("{}", fmt::join(items, "\n"));
 }

@@ -62,7 +62,7 @@ hex-byte        ::= hex_digit hex_digit
 escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` hex-byte hex-byte hex-byte hex-byte)
 
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
-module          ::= target? (declare | function)*
+module          ::= target? (declare | data-def | function)*
 target          ::= `target` bare-id
 declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` data-type)?
 type-list       ::= data-type (`,` data-type)* (`,` `...`)? | `...`
@@ -74,9 +74,16 @@ param           ::= value-id `:` data-type
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
 data-type       ::= [isuf] decimal-literal
 
-// Attributes
+// Data. An integer literal of an integer data-type must fit its signed or unsigned range. A string must be as long as
+// the decimal-literal before `x`.
+data-def        ::= symbol-ref-id `=` linkage? (`global` | `constant`) `<{` data-item (`,` data-item)* `}>`
+                    dictionary-attribute?
+data-item       ::= data-type constant
+                  | `[` decimal-literal `x` `i8` `]` (`zeroinitializer` | `c` string-literal)
+
+// Attributes. Only thread_local has no value.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
-attribute-entry ::= bare-id `=` attribute-value
+attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | bare-id | `[` attribute-value (`,` attribute-value)* `]`
 
 // Blocks
@@ -92,9 +99,9 @@ instruction     ::= (value-id `=`)? operation operand-list dictionary-attribute?
 // predicate_name().
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
+operand         ::= value-id | constant
 // A `+` or `-` directly after a symbol starts its offset.
-operand         ::= value-id | symbol-ref-id ((`+` | `-`) decimal-literal)?
-                  | integer-literal | float-literal | `undef`
+constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-literal | float-literal | `undef`
 trailing-type   ::= `(` value-class (`,` value-class)* `)` `->` (value-class | `(` `)`)
 function-type   ::= `(` (data-type (`,` data-type)*)? `)` `->` (data-type | `(` `)`)
 

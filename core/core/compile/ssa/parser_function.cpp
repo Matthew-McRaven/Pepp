@@ -89,18 +89,8 @@ std::vector<Parameter> Parser::signature(Function &fn) {
   });
   const AbiParam result = signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
-  if (match_keyword("attributes")) section_attributes(fn);
+  if (match_keyword("attributes")) dictionary([&](std::string_view key) { return section_attribute(key, fn.section); });
   return ret;
-}
-
-void Parser::section_attributes(Function &fn) {
-  dictionary([&](std::string_view key) {
-    if (key != "section" && key != "section_flags") return false;
-    const Token value = expect(TokenCategory::String, NullaryError::String_Expected);
-    auto &field = key == "section" ? fn.section.name : fn.section.flags;
-    field = _module.names.intern(value.string_value());
-    return true;
-  });
 }
 
 void Parser::entry_block(Body &body, std::span<const Parameter> params) {
@@ -314,11 +304,16 @@ Operand Parser::read_operand() {
 Ref Parser::operand_ref(Body &body, const Operand &operand, std::optional<ValueClass> cls) {
   const Token &tok = operand.token;
   if (tok.is_category(Category::ValueId)) return value_entry(body, tok).target;
-  else if (tok.is_category(Category::SymbolRefId)) {
-    const auto symbol = _module.names.intern(tok.string_value());
-    return body.builder.get_con(Con{SymbolAddress{symbol, operand.offset}});
-  } else if (tok.category == TokenCategory::Ident) return undef;
-  return body.builder.get_con(literal_con(tok, cls));
+  else if (is_keyword(tok, "undef")) return undef;
+  return body.builder.get_con(operand_con(operand, cls));
+}
+
+Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
+  const Token &tok = operand.token;
+  if (tok.is_category(Category::SymbolRefId))
+    return Con{SymbolAddress{_module.names.intern(tok.string_value()), operand.offset}};
+  else if (is_keyword(tok, "undef")) return Con{Undefined{}};
+  return literal_con(tok, cls);
 }
 
 i64 Parser::offset() {

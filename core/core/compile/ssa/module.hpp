@@ -18,6 +18,7 @@
 
 #include <memory>
 #include <vector>
+#include "core/compile/ssa/data.hpp"
 #include "core/compile/ssa/function.hpp"
 #include "core/compile/ssa/signature.hpp"
 #include "core/ds/alloc/object_arena.hpp"
@@ -40,6 +41,7 @@ struct Module {
   // Sets the class of a pointer.
   c::DataLayout layout = c::pep10();
   std::vector<Declaration> declarations;
+  std::vector<DataDefinition> data;
   std::vector<std::unique_ptr<Function>> functions;
 };
 

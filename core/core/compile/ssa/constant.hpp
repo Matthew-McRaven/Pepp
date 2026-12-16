@@ -38,12 +38,13 @@ struct SymbolAddress {
   bool operator==(const SymbolAddress &) const = default;
 };
 
-// The value of an uninitialized temporary.
+// The value written as undef, also held by an uninitialized temporary.
 struct Undefined {
   bool operator==(const Undefined &) const = default;
 };
 
-// A constant of a function. An integer constant takes its width from the class of the instruction using it.
+// A constant of a function or data definition. An integer takes its width from the instruction's class or the item's
+// data type.
 struct Con {
   std::variant<Undefined, i64, float, double, SymbolAddress> value;
 };

@@ -38,6 +38,8 @@ enum class Punct : u16 {
   Minus,
   Arrow,
   Dot3,
+  LAngleBrace,
+  RAngleBrace,
 };
 
 // A token kind specific to the IL. The enumerators follow the productions of the text form (e.g., value-id).

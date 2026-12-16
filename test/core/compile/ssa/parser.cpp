@@ -193,6 +193,22 @@ define internal @g() {
   // The printer omits the target if the layout has no target name.
   unit.module.layout.ptr_t = {8, 8};
   CHECK(to_string(unit.module, unit.sources).starts_with("declare @puts"));
+
+  // Data definitions, with explicit padding and a forward reference to @s.
+  const std::string_view globals = R"(target pep10
+
+@tab = internal constant <{ i16 3, i16 -1, i16 65535, i16 @s }> {align = 2, section = ".rodata"}
+@s = constant <{ i8 -128, [1 x i8] zeroinitializer, i16 @tab+2, f32 -0, f64 -Inf, [4 x i8] c"a\x00\xff\"" }>
+@t = common global <{ i32 undef }> {thread_local}
+)";
+  const Parsed data(globals);
+  REQUIRE(data.diag.count() == 0);
+  CHECK(to_string(data.module, data.sources) == globals);
+
+  // After an error, the reader skips symbol operands and resumes at the next data definition.
+  const Parsed recovered("@a = global <{ i8 256, i16 @b }>\n@b = global <{ i16 @a }>\n");
+  CHECK(recovered.diag.count() == 1);
+  CHECK(recovered.module.data.size() == 1);
 }
 
 TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -205,6 +221,11 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
   const auto unary = [](UnaryError err, std::string_view arg) { return ParserError::to_string(err, arg); };
   const std::vector<Case> cases{
       {"nope", unary(UnaryError::Token_Invalid, "Identifier(nope)"), 0, 0},
+      {"@a = global <{ i8 256 }>", unary(UnaryError::Literal_OutOfRange, "256"), 0, 18},
+      {"@a = global <{ i8 -129 }>", unary(UnaryError::Literal_OutOfRange, "-129"), 0, 18},
+      {"@a = global <{ [3 x i8] c\"ab\" }>", unary(UnaryError::Length_Mismatch, "3"), 0, 16},
+      {"@a = global <{ i8 0 }> {volatile = 1}", unary(UnaryError::Attribute_Unknown, "volatile"), 0, 24},
+      {"@a = global <{ i8 %x }>", nullary(NullaryError::Constant_Expected), 0, 18},
       {"target 5", nullary(NullaryError::Name_Expected), 0, 7},
       {"define f", nullary(NullaryError::Symbol_Expected), 0, 7},
       {"define @f(i32)", nullary(NullaryError::Value_Expected), 0, 10},
@@ -250,6 +271,7 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
     INFO(text);
     const Parsed parsed(text);
     CHECK(parsed.module.functions.empty());
+    CHECK(parsed.module.data.empty());
     REQUIRE(parsed.diag.count() == 1);
     const auto &[where, diagnostic] = *parsed.diag.cbegin();
     CHECK(diagnostic.message == message);

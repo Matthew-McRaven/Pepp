@@ -22,7 +22,7 @@
 
 namespace pepp::tc::ssa {
 
-// Reads the text form of the IL and appends each error-free declaration and function to the Module in text order. A
+// Reads the text form of the IL and appends each error-free declaration and definition to the Module in text order. A
 // target sets the Module's layout. Reports each error at its location in the file, and adds the filenames in loc
 // attributes to the SourceFileTable.
 void parse(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,

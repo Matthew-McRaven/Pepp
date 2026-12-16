@@ -125,10 +125,11 @@ struct PunctText {
   Punct kind;
 };
 
-// The first match wins, so -> must precede its prefix -.
+// The first match wins, so each punctuator must precede its prefixes (e.g., -> before -).
 constexpr PunctText puncts[] = {
-    {"...", Punct::Dot3}, {"->", Punct::Arrow}, {"{", Punct::LBrace}, {"}", Punct::RBrace}, {"(", Punct::LParen},
-    {")", Punct::RParen}, {"[", Punct::LBrack}, {"]", Punct::RBrack}, {":", Punct::Colon},  {",", Punct::Comma},
+    {"...", Punct::Dot3}, {"->", Punct::Arrow}, {"<{", Punct::LAngleBrace}, {"}>", Punct::RAngleBrace},
+    {"{", Punct::LBrace}, {"}", Punct::RBrace}, {"(", Punct::LParen},       {")", Punct::RParen},
+    {"[", Punct::LBrack}, {"]", Punct::RBrack}, {":", Punct::Colon},        {",", Punct::Comma},
     {"=", Punct::Eq},     {"+", Punct::Plus},   {"-", Punct::Minus},
 };
 
