@@ -345,7 +345,9 @@ bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTy
   else if (is_pointer(source)) return is_bool(target);
   // nullptr_t converts to itself, a pointer or _Bool (C23 6.5.16.1p1).
   else if (is_nullptr_t(source)) return can_convert_nullptr_t(target);
-  // Otherwise only arithmetic types convert, so no other type converts to nullptr_t (C23 6.5.16.1p1).
+  // Only a source of compatible type converts to a structure or union (C23 6.5.16.1p1).
+  else if (is_record(target)) return are_compatible(target, source, types, builtins);
+  // Otherwise only an arithmetic source converts, and only to an arithmetic target (C23 6.5.16.1p1).
   else return is_arithmetic(target) && is_arithmetic(source);
 }
 
@@ -373,6 +375,8 @@ std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef conditi
   // Two void or two nullptr_t operands keep their type (C23 6.5.15p6, p7).
   else if (is_void(when_true) && is_void(when_false)) return when_true;
   else if (is_nullptr_t(when_true) && is_nullptr_t(when_false)) return when_true;
+  // Two operands of the same structure or union type keep it (C23 6.5.15p3, p6).
+  else if (is_record(when_true) && when_true == when_false) return when_true;
   else if (const auto pointer = conditional_pointer_type(when_true, when_false, types, builtins)) return *pointer;
   else return std::unexpected(ConditionalError::Operands);
 }

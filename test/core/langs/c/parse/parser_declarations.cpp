@@ -297,13 +297,14 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
 TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
-                                      "int *nr; int *ib = 1; char *ic = nr;\n");
+                                      "int *nr; int *ib = 1; char *ic = nr;\n"
+                                      "struct P { int x; } pa; struct P pb = pa;\n");
   // The parser keeps an object or function whose initializer is invalid, but not a typedef.
-  REQUIRE(unit.declarations.size() == 5);
+  REQUIRE(unit.declarations.size() == 7);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(NotInitializable),  to_string(NotInitializable),  to_string(UnsupportedInitializer),
-      to_string(InvalidAssignment), to_string(InvalidAssignment),
+      to_string(InvalidAssignment), to_string(InvalidAssignment), to_string(UnsupportedInitializer),
   };
   check_messages(ctx, messages);
 }

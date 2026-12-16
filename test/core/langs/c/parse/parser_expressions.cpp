@@ -172,9 +172,10 @@ TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.lan
                                         "int cm = 1 ? 2 ? 3 : 4 : 5;\n"
                                         "int *ip; int fn(void), (*fp)(void);\n"
                                         "unsigned kc = sizeof(1 ? ip : 0), kd = sizeof(1 ? (void *)0 : ip);\n"
-                                        "unsigned ke = sizeof(1 ? fp : (void *)0), kf = sizeof(1 ? fn : fp);\n");
+                                        "unsigned ke = sizeof(1 ? fp : (void *)0), kf = sizeof(1 ? fn : fp);\n"
+                                        "struct S { int x; } s; const struct S t; unsigned kg = sizeof(1 ? s : t);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 11);
+    REQUIRE(unit.declarations.size() == 14);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto init = [&](std::string_view name) -> const Expression & {
@@ -203,6 +204,8 @@ TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.lan
     CHECK(sizeof_operand("kd").type == pointer_type);
     CHECK(sizeof_operand("ke").type == find_declaration(ctx, unit, "fp").type);
     CHECK(sizeof_operand("kf").type == find_declaration(ctx, unit, "fp").type);
+    // '?:' yields the unqualified record type of its operands.
+    CHECK(sizeof_operand("kg").type == find_declaration(ctx, unit, "s").type);
   }
 }
 
@@ -278,9 +281,10 @@ TEST_CASE("C parser types assignment expressions", "[scope:core][scope:core.lang
     const auto unit =
         parse_source(ctx, "int one = 42; short sh;\n"
                           "unsigned at = sizeof(one = 2), au = sizeof(one += 3 * 2), av = sizeof(sh <<= 1L);\n"
-                          "unsigned aw = sizeof(one = sh = 3), ax = sizeof(sh += 5L);\n");
+                          "unsigned aw = sizeof(one = sh = 3), ax = sizeof(sh += 5L);\n"
+                          "struct S { int x; } s; const struct S t; unsigned ay = sizeof(s = t);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 7);
+    REQUIRE(unit.declarations.size() == 10);
     const auto &builtins = ctx.builtin_types();
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
     const auto sizeof_operand = [&](std::string_view name) -> const Expression & {
@@ -309,6 +313,7 @@ TEST_CASE("C parser types assignment expressions", "[scope:core][scope:core.lang
     const auto &inner = *std::get<Conversion>(assignment_of("aw").value->node).operand;
     CHECK(std::get<IdentifierReference>(std::get<AssignmentExpression>(inner.node).target->node).name ==
           decl("sh").name);
+    CHECK(sizeof_operand("ay").type == decl("s").type);
   }
 }
 
@@ -387,15 +392,18 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
   const auto unit = parse_source(ctx, "int re(int); float fv; const int cq = 1;\n"
                                       "int cb = (void)0 ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
                                       "int *rp; long *rl; int cf = 1 ? rp : rl;\n"
-                                      "int an = 1 = 2; int ao = cq = 3; int ar = fv %= 2;\n");
-  // The parser keeps re, fv, cq, rp, rl, and each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 12);
+                                      "int an = 1 = 2; int ao = cq = 3; int ar = fv %= 2;\n"
+                                      "struct S { int x; } s; struct U { int x; } u;\n"
+                                      "int sa = sizeof(s = u); int sc = sizeof(1 ? s : u);\n");
+  // The parser keeps re, fv, cq, rp, rl, s, u, and each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 16);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(InvalidCondition), to_string(InvalidConditionalOperands),
       to_string(ExpectedColon),    to_string(InvalidConditionalOperands),
       to_string(NotAssignable),    to_string(NotAssignable),
       to_string(InvalidOperands, "%="),
+      to_string(InvalidAssignment), to_string(InvalidConditionalOperands),
   };
   check_messages(ctx, messages);
 }

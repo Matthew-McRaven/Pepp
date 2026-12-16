@@ -47,6 +47,8 @@ bool is_pointer(TypeRef type) noexcept { return std::holds_alternative<const Poi
 
 bool is_array(TypeRef type) noexcept { return std::holds_alternative<const ArrayType *>(type); }
 
+bool is_record(TypeRef type) noexcept { return std::holds_alternative<const RecordType *>(type); }
+
 const QualifiedType *pointee_of(TypeRef type) noexcept {
   const auto *pointer = std::get_if<const PointerType *>(&type);
   return pointer ? &(*pointer)->pointee : nullptr;

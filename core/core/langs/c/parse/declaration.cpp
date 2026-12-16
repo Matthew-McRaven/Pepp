@@ -96,14 +96,16 @@ std::expected<Expression, ParseError> convert_constant_initializer(const Express
 }
 
 // Read the initializer after a declarator, or return nullopt without '='. Reject a function (C23 6.7.10p4). Reject an
-// array, since braced lists and strings are unsupported. Convert the initializer as simple assignment does. Require a
-// constant initializer, since the parser reads only file-scope objects, which have static storage duration.
+// array, structure or union, since braced lists, and strings for arrays, are unsupported. Convert the initializer as
+// simple assignment does. Require a constant initializer, since the parser reads only file-scope objects, which have
+// static storage duration.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols, QualifiedType type) {
   if (!next_is(tokens, Punct::Eq)) return std::nullopt;
   const Token &equal = tokens.advance();
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
-  else if (is_array(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  else if (is_array(type.type) || is_record(type.type))
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
