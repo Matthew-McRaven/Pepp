@@ -57,9 +57,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   malformed.signature.params = {};
   CHECK(codes(malformed) == std::vector{Parameter_Count, Jump_Expected});
 
-  // The reader gives each Call a call site with one argument per parameter and a result in the signature's class. It
-  // also rejects a wrong operand count, a temporary with two classes and a predicate that does not apply to its data
-  // type. Only a Builder can break these rules.
+  // The reader gives each Call a call site with one argument per parameter and a result in the signature's class, and
+  // uses a call site nowhere else. It also rejects a wrong operand count, a temporary with two classes and a predicate
+  // that does not apply to its data type. Only a Builder can break these rules.
   Function caller;
   Builder caller_builder(caller);
   Block *body = caller_builder.new_block(module.names.intern("start"));
@@ -69,7 +69,25 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   caller_builder.place({Op::Call, ValueClass::I16, result, {undef, site}});
   caller_builder.place({Op::Add, ValueClass::I32, result, {undef}});
   caller_builder.place({{Op::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
+  caller_builder.place({Op::Add, ValueClass::I16, result, {site, undef}});
   caller_builder.place_jump(body, {JumpOp::Trap});
   CHECK(codes(caller) == std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
-                                     Operand_Count, Operation_Invalid});
+                                     Operand_Count, Operation_Invalid, Value_Invalid});
+
+  // The reader creates a temporary for each value name and accepts only a value name as a result, so only a Builder can
+  // break these rules. The four errors come from a Con result, a call argument, a parameter and a ret value.
+  Function dangling;
+  Builder dangling_builder(dangling);
+  Block *first = dangling_builder.new_block(module.names.intern("start"));
+  Block *second = dangling_builder.new_block(module.names.intern("next"));
+  const Ref missing = Ref::tmp(TmpID{9});
+  std::array missing_args{missing};
+  std::array jump_args{undef};
+  const Ref dangling_site = dangling_builder.new_call_site({missing_args, {params, {}}});
+  dangling_builder.place({Op::Copy, ValueClass::I16, undef, {undef}});
+  dangling_builder.place({Op::Call, ValueClass::I16, {}, {undef, dangling_site}});
+  dangling_builder.place_jump(first, {JumpOp::Jump, {}, {BlockCall{second, jump_args}}});
+  dangling_builder.append_block_param(second, missing);
+  dangling_builder.place_jump(second, {JumpOp::Ret, missing});
+  CHECK(codes(dangling) == std::vector{Value_Invalid, Value_Invalid, Value_Invalid, Value_Invalid});
 }

@@ -39,7 +39,40 @@ bool is_integer_value(const Function &fn, Ref ref) {
   return ref.kind == RefKind::Con && !float_bits(fn.cons[ref.index]);
 }
 
-// Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message.
+// Returns true for a temporary or constant passing Function::is_valid().
+bool is_value(const Function &fn, Ref ref) { return ref.kind != RefKind::Call && fn.is_valid(ref); }
+
+// Returns true if every Ref passes is_value().
+bool all_values(const Function &fn, std::span<const Ref> refs) {
+  return std::ranges::all_of(refs, [&](Ref ref) { return is_value(fn, ref); });
+}
+
+// Returns true for a valid Call Ref whose call site passes only values.
+bool is_call_site(const Function &fn, Ref ref) {
+  return ref.kind == RefKind::Call && fn.is_valid(ref) && all_values(fn, fn.calls[ref.index].args);
+}
+
+// Returns true if the result is null or a valid temporary, and each non-null operand is a call site or a value, as its
+// constraint requires.
+bool has_valid_refs(const Function &fn, const Ins &ins) {
+  if (ins.to && (ins.to.kind != RefKind::Tmp || !fn.is_valid(ins.to))) return false;
+  const auto constraints = op_info(ins.op.op).operand_constraints();
+  for (std::size_t i = 0; i < ins.args.size(); ++i) {
+    const Ref arg = ins.args[i];
+    const bool wants_site = constraints[i] == OperandConstraint::CallSite;
+    if (arg && !(wants_site ? is_call_site(fn, arg) : is_value(fn, arg))) return false;
+  }
+  return true;
+}
+
+// Returns true if the condition or returned value is null or a value, and each argument to a target is a value.
+bool has_valid_refs(const Function &fn, const Jump &jump) {
+  return (!jump.arg || is_value(fn, jump.arg)) &&
+         std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
+}
+
+// Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message. The
+// instruction must pass has_valid_refs().
 template <typename Report> void verify_ins(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
   if ((info.result_count == ResultCount::ZeroResults && ins.to) ||
@@ -68,11 +101,11 @@ template <typename Report> void verify_ins(const Function &fn, const Module &mod
   }
 }
 
-// Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class.
+// Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class. The
+// instruction must pass has_valid_refs().
 template <typename Report> void verify_call(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
   const Ref target = ins.args[1];
-  if (target.kind != RefKind::Call || !target.call_id() || target.index >= fn.calls.size())
-    return report(VerifierErrorCode::CallSite_Invalid);
+  if (!target) return report(VerifierErrorCode::CallSite_Invalid);
   const CallSite &site = fn.calls[target.index];
   const auto params = site.signature.params;
   if (site.args.size() != params.size()) report(VerifierErrorCode::CallArgument_Count);
@@ -95,7 +128,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       ret.push_back({code, block, ins, std::string(argument)});
     };
     for (auto it = block->params.begin(); it != block->params.end(); ++it)
-      if (std::ranges::contains(block->params.begin(), it, *it))
+      if (!fn.is_valid(Ref::tmp(*it))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
+      else if (std::ranges::contains(block->params.begin(), it, *it))
         report(VerifierErrorCode::Parameter_Repeated, std::nullopt, tmp_name(fn, module, *it));
     if (block == fn.start()) {
       const auto params = fn.signature.params;
@@ -103,7 +137,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
         report(VerifierErrorCode::Parameter_Count, std::nullopt, module.names.text(block->name));
       else
         for (std::size_t i = 0; i < params.size(); ++i)
-          if (fn.tmps[block->params[i].value].cls != promoted_class(params[i].type))
+          if (fn.is_valid(Ref::tmp(block->params[i])) &&
+              fn.tmps[block->params[i].value].cls != promoted_class(params[i].type))
             report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, tmp_name(fn, module, block->params[i]));
     }
 
@@ -111,14 +146,19 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       const auto report_ins = [&](VerifierErrorCode code, std::string_view argument = {}) {
         report(code, i, argument);
       };
-      verify_ins(fn, module, block->ins[i], report_ins);
-      if (block->ins[i].op.op == Op::Call) verify_call(fn, module, block->ins[i], report_ins);
+      if (!has_valid_refs(fn, block->ins[i])) report_ins(VerifierErrorCode::Value_Invalid);
+      else {
+        verify_ins(fn, module, block->ins[i], report_ins);
+        if (block->ins[i].op.op == Op::Call) verify_call(fn, module, block->ins[i], report_ins);
+      }
     }
 
     const Jump &jump = block->jump;
     const auto jump_ins = static_cast<u32>(block->ins.size());
     if (jump.op == JumpOp::None) report(VerifierErrorCode::Jump_Expected, jump_ins, module.names.text(block->name));
-    if (jump.op == JumpOp::Ret && static_cast<bool>(jump.arg) != (fn.signature.result.type.bits != 0))
+    const bool valid_jump = has_valid_refs(fn, jump);
+    if (!valid_jump) report(VerifierErrorCode::Value_Invalid, jump_ins);
+    else if (jump.op == JumpOp::Ret && static_cast<bool>(jump.arg) != (fn.signature.result.type.bits != 0))
       report(VerifierErrorCode::Return_Mismatch, jump_ins);
     else if (jump.op == JumpOp::Ret && jump.arg && !accepts_use(fn, jump.arg, promoted_class(fn.signature.result.type)))
       report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, tmp_name(fn, module, jump.arg.tmp_id()));
@@ -132,9 +172,11 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       else if (to == fn.start()) report(VerifierErrorCode::Start_Targeted, jump_ins, module.names.text(to->name));
       else if (target.args.size() != to->params.size())
         report(VerifierErrorCode::Argument_Count, jump_ins, module.names.text(to->name));
-      else
+      else if (valid_jump)
         for (std::size_t i = 0; i < to->params.size(); ++i)
-          if (!accepts_use(fn, target.args[i], fn.tmps[to->params[i].value].cls))
+          // Skip an invalid parameter, since the parameter loop reports it for the target block.
+          if (fn.is_valid(Ref::tmp(to->params[i])) &&
+              !accepts_use(fn, target.args[i], fn.tmps[to->params[i].value].cls))
             report(VerifierErrorCode::Argument_Mismatch, jump_ins, tmp_name(fn, module, target.args[i].tmp_id()));
     }
   }
@@ -157,6 +199,7 @@ std::vector<VerifierError> verify(const DataDefinition &data, const Module &modu
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";
+  case VerifierErrorCode::Value_Invalid: return "A value reference is invalid";
   case VerifierErrorCode::Start_Targeted: return fmt::format("A jump cannot target the start block ^{}", argument);
   case VerifierErrorCode::Argument_Count: return fmt::format("Wrong number of arguments for ^{}", argument);
   case VerifierErrorCode::Return_Mismatch: return "A ret must have a value if and only if the function has a result";

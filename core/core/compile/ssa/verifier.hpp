@@ -30,6 +30,8 @@ namespace pepp::tc::ssa {
 enum class VerifierErrorCode : u8 {
   // A jump target is not a block of the function.
   Block_Invalid,
+  // An operand, result, argument or parameter is out of range or of the wrong kind.
+  Value_Invalid,
   // For the next two, the argument is the target's name without its sigil.
   Start_Targeted,
   // A jump passes more or fewer arguments than its target has parameters.
@@ -47,7 +49,7 @@ enum class VerifierErrorCode : u8 {
   Parameter_Mismatch,
   // A block lists one temporary twice in its parameters.
   Parameter_Repeated,
-  // A Call's second operand is not a call site of the function.
+  // A Call has no call site.
   CallSite_Invalid,
   // A call site has more or fewer arguments than its signature has parameters.
   CallArgument_Count,

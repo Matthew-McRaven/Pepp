@@ -22,6 +22,7 @@
 #include "core/compile/ssa/call_site.hpp"
 #include "core/compile/ssa/constant.hpp"
 #include "core/compile/ssa/linkage.hpp"
+#include "core/compile/ssa/ref.hpp"
 #include "core/compile/ssa/signature.hpp"
 #include "core/compile/ssa/tmp.hpp"
 #include "core/ds/alloc/object_arena.hpp"
@@ -50,6 +51,15 @@ struct Function {
   std::vector<support::SourceLocation> locations{support::SourceLocation{}};
 
   Block *start() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
+  // Returns true if the Ref indexes an entry of the table for its kind, excluding the unused entry 0 of tmps and calls.
+  bool is_valid(Ref ref) const noexcept {
+    switch (ref.kind) {
+    case RefKind::Tmp: return ref.index != 0 && ref.index < tmps.size();
+    case RefKind::Con: return ref.index < cons.size();
+    case RefKind::Call: return ref.index != 0 && ref.index < calls.size();
+    }
+    return false;
+  }
 };
 
 } // namespace pepp::tc::ssa
