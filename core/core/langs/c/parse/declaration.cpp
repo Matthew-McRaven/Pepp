@@ -90,7 +90,7 @@ std::expected<Expression, ParseError> convert_constant_initializer(const Express
   const auto converted = convert_for_assignment(value, object, ctx);
   if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, equal});
   else if (const auto constant = check_constant_initializer(*converted); !constant)
-    return std::unexpected(constant.error());
+    return std::unexpected(to_parse_error(constant.error()));
   else return *converted;
 }
 

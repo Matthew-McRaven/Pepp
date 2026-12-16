@@ -17,17 +17,26 @@
 #pragma once
 #include <expected>
 #include "core/langs/c/ast/expression.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 
 namespace pepp::tc::c {
 
-// Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Skip the conditional operand left
-// unselected by the condition, and the right operand of an '&&' or '||' already decided by the left operand. A cast
-// truncates an immediate floating constant operand (C23 6.6p8). Return NotConstant for any other operand that is not an
-// integer constant, including other floating operands. Return ConstantOverflow, ConstantDivisionByZero or
-// ConstantShiftOutOfRange for an operation with no value.
-std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression);
+// Why an expression cannot serve as a constant.
+enum class ConstantErrorCode { NotConstant, NotConstantInitializer, DivisionByZero, Overflow, ShiftOutOfRange };
+
+// The error from a rejected constant expression, located at the offending operand or operation.
+struct ConstantError {
+  ConstantErrorCode code;
+  SourceSite site;
+};
+
+// Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Skip the unselected operand of a
+// conditional, and the right operand of an '&&' or '||' if the left operand decides the result. A cast truncates an
+// immediate floating constant operand (C23 6.6p8). Return NotConstant for any other operand that is not an integer
+// constant, including a floating operand. Return Overflow, DivisionByZero or ShiftOutOfRange for an operation with no
+// value.
+std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression);
 
 // Returns the operand of a conditional that it evaluates, given the value of its condition (C23 6.5.15p5).
 const Expression &evaluated_operand(const ConditionalExpression &conditional, const IntegerValue &condition) noexcept;

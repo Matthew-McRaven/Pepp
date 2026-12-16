@@ -54,7 +54,7 @@ std::expected<void, ParseError> read_declaration_static_assert(ParserTokens &tok
     return std::unexpected(ParseError{ParseErrorCode::StaticAssertMessageRequiresC23, keyword});
   if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed) return closed;
   const auto value = evaluate_integer_constant(*condition);
-  if (!value) return std::unexpected(value.error());
+  if (!value) return std::unexpected(to_parse_error(value.error()));
   else if (value->bits == 0)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::StaticAssertFailed,

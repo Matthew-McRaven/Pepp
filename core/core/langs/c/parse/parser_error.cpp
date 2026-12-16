@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/types/bit_int.hpp"
@@ -23,6 +24,21 @@
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
+
+namespace {
+
+ParseErrorCode code_of(ConstantErrorCode code) noexcept {
+  switch (code) {
+  case ConstantErrorCode::NotConstant: return ParseErrorCode::NotConstant;
+  case ConstantErrorCode::NotConstantInitializer: return ParseErrorCode::NotConstantInitializer;
+  case ConstantErrorCode::DivisionByZero: return ParseErrorCode::ConstantDivisionByZero;
+  case ConstantErrorCode::Overflow: return ParseErrorCode::ConstantOverflow;
+  case ConstantErrorCode::ShiftOutOfRange: return ParseErrorCode::ConstantShiftOutOfRange;
+  }
+  PEPP_UNREACHABLE();
+}
+
+} // namespace
 
 std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   switch (code) {
@@ -117,6 +133,10 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return "the type of the controlling expression is compatible with no generic association";
   }
   PEPP_UNREACHABLE();
+}
+
+ParseError to_parse_error(const ConstantError &error) {
+  return ParseError{.code = code_of(error.code), .site = error.site};
 }
 
 SourceSite site_after_token(SourceSite site) {

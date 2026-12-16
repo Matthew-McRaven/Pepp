@@ -25,6 +25,7 @@
 namespace pepp::tc::c {
 
 class CompileContext;
+struct ConstantError;
 
 enum class ParseErrorCode {
   ExpectedSpecifier,
@@ -118,6 +119,8 @@ struct ParseError {
   // Where the name was last declared. Set only for a redeclaration or a duplicate parameter.
   std::optional<SourceSite> previous_site = {};
 };
+
+ParseError to_parse_error(const ConstantError &error);
 
 // Return an empty site just past the token, keeping its file and expansion.
 SourceSite site_after_token(SourceSite site);

@@ -23,18 +23,18 @@ namespace pepp::tc::c {
 
 namespace {
 
-std::expected<IntegerValue, ParseError> evaluate(const Expression &expression);
+std::expected<IntegerValue, ConstantError> evaluate(const Expression &expression);
 
 // Returns an error with the code, located at the expression.
-std::unexpected<ParseError> failure(ParseErrorCode code, const Expression &expression) {
-  return std::unexpected(ParseError{.code = code, .site = expression.site});
+std::unexpected<ConstantError> failure(ConstantErrorCode code, const Expression &expression) {
+  return std::unexpected(ConstantError{.code = code, .site = expression.site});
 }
 
-ParseErrorCode code_of(IntegerError error) noexcept {
+ConstantErrorCode code_of(IntegerError error) noexcept {
   switch (error) {
-  case IntegerError::DivisionByZero: return ParseErrorCode::ConstantDivisionByZero;
-  case IntegerError::Overflow: return ParseErrorCode::ConstantOverflow;
-  case IntegerError::ShiftOutOfRange: return ParseErrorCode::ConstantShiftOutOfRange;
+  case IntegerError::DivisionByZero: return ConstantErrorCode::DivisionByZero;
+  case IntegerError::Overflow: return ConstantErrorCode::Overflow;
+  case IntegerError::ShiftOutOfRange: return ConstantErrorCode::ShiftOutOfRange;
   }
   std::unreachable();
 }
@@ -53,8 +53,8 @@ const FloatConstant *cast_floating_constant(const Conversion &conversion) noexce
 }
 
 // Returns the value, or an error located at the expression if the operation failed.
-std::expected<IntegerValue, ParseError> attach_site(std::expected<IntegerValue, IntegerError> value,
-                                                    const Expression &expression) {
+std::expected<IntegerValue, ConstantError> attach_site(std::expected<IntegerValue, IntegerError> value,
+                                                       const Expression &expression) {
   if (!value) return failure(code_of(value.error()), expression);
   else return *value;
 }
@@ -63,29 +63,29 @@ std::expected<IntegerValue, ParseError> attach_site(std::expected<IntegerValue, 
 struct Evaluate {
   const Expression &expression;
 
-  std::expected<IntegerValue, ParseError> operator()(const IntegerConstant &constant) const {
+  std::expected<IntegerValue, ConstantError> operator()(const IntegerConstant &constant) const {
     return IntegerValue{constant.value, expression.type.type};
   }
 
-  std::expected<IntegerValue, ParseError> operator()(const SizeQueryExpression &query) const {
+  std::expected<IntegerValue, ConstantError> operator()(const SizeQueryExpression &query) const {
     return IntegerValue{query.value, expression.type.type};
   }
 
-  std::expected<IntegerValue, ParseError> operator()(const ParenthesizedExpression &group) const {
+  std::expected<IntegerValue, ConstantError> operator()(const ParenthesizedExpression &group) const {
     return evaluate(*group.inner);
   }
 
-  std::expected<IntegerValue, ParseError> operator()(const GenericSelectionExpression &selection) const {
+  std::expected<IntegerValue, ConstantError> operator()(const GenericSelectionExpression &selection) const {
     return evaluate(*selection.result);
   }
 
-  std::expected<IntegerValue, ParseError> operator()(const UnaryExpression &unary) const {
+  std::expected<IntegerValue, ConstantError> operator()(const UnaryExpression &unary) const {
     const auto operand = evaluate(*unary.operand);
     if (!operand) return operand;
     else return attach_site(apply_unary(unary.op, *operand, expression.type.type), expression);
   }
 
-  std::expected<IntegerValue, ParseError> operator()(const BinaryExpression &binary) const {
+  std::expected<IntegerValue, ConstantError> operator()(const BinaryExpression &binary) const {
     const auto lhs = evaluate(*binary.lhs);
     if (!lhs) return lhs;
     else if (short_circuits(binary.op, *lhs))
@@ -95,14 +95,14 @@ struct Evaluate {
     else return attach_site(apply_binary(binary.op, *lhs, *rhs, expression.type.type), expression);
   }
 
-  std::expected<IntegerValue, ParseError> operator()(const ConditionalExpression &conditional) const {
+  std::expected<IntegerValue, ConstantError> operator()(const ConditionalExpression &conditional) const {
     const auto condition = evaluate(*conditional.condition);
     if (!condition) return condition;
     else return evaluate(evaluated_operand(conditional, *condition));
   }
 
-  std::expected<IntegerValue, ParseError> operator()(const Conversion &conversion) const {
-    if (conversion.kind == ConversionKind::Decay) return failure(ParseErrorCode::NotConstant, expression);
+  std::expected<IntegerValue, ConstantError> operator()(const Conversion &conversion) const {
+    if (conversion.kind == ConversionKind::Decay) return failure(ConstantErrorCode::NotConstant, expression);
     else if (const auto *constant = cast_floating_constant(conversion))
       return attach_site(convert_floating(constant->value, expression.type.type), expression);
     const auto operand = evaluate(*conversion.operand);
@@ -111,13 +111,13 @@ struct Evaluate {
   }
 
   // An identifier, assignment, comma, address-of, indirection or call is not an integer constant (C23 6.6p3, p8).
-  template <typename Node> std::expected<IntegerValue, ParseError> operator()(const Node &) const {
-    return failure(ParseErrorCode::NotConstant, expression);
+  template <typename Node> std::expected<IntegerValue, ConstantError> operator()(const Node &) const {
+    return failure(ConstantErrorCode::NotConstant, expression);
   }
 };
 
-std::expected<IntegerValue, ParseError> evaluate(const Expression &expression) {
-  if (!integer_traits(expression.type.type)) return failure(ParseErrorCode::NotConstant, expression);
+std::expected<IntegerValue, ConstantError> evaluate(const Expression &expression) {
+  if (!integer_traits(expression.type.type)) return failure(ConstantErrorCode::NotConstant, expression);
   else return std::visit(Evaluate{expression}, expression.node);
 }
 
@@ -139,7 +139,7 @@ const Expression &evaluated_operand(const ConditionalExpression &conditional, co
   return condition.bits != 0 ? *conditional.when_true : *conditional.when_false;
 }
 
-std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression) {
+std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression) {
   return evaluate(expression);
 }
 

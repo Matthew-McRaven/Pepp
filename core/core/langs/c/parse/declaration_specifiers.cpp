@@ -189,7 +189,7 @@ std::expected<Storage, ParseError> select_storage(std::span<const Specifier> spe
 std::expected<QualifiedType, ParseError> select_bit_int(const Expression &width, bool is_unsigned,
                                                         CompileContext &ctx) {
   const auto value = evaluate_integer_constant(width);
-  if (!value) return std::unexpected(value.error());
+  if (!value) return std::unexpected(to_parse_error(value.error()));
   else if (is_negative(*value)) return std::unexpected(ParseError{ParseErrorCode::BitIntWidthTooSmall, width.site});
   else if (const auto type = make_bit_int(value->bits, is_unsigned); !type)
     return std::unexpected(ParseError{type.error() == BitIntError::TooNarrow ? ParseErrorCode::BitIntWidthTooSmall

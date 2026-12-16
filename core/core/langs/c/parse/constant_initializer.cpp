@@ -23,18 +23,18 @@ namespace pepp::tc::c {
 
 namespace {
 
-std::unexpected<ParseError> not_constant(const Expression &expression) {
-  return std::unexpected(ParseError{.code = ParseErrorCode::NotConstantInitializer, .site = expression.site});
+std::unexpected<ConstantError> not_constant(const Expression &expression) {
+  return std::unexpected(ConstantError{.code = ConstantErrorCode::NotConstantInitializer, .site = expression.site});
 }
 
 // Returns the error as an unexpected value, replacing NotConstant (which reports a missing integer constant expression)
 // with NotConstantInitializer. Other codes pass through.
-std::unexpected<ParseError> initializer_error(ParseError error) {
-  if (error.code == ParseErrorCode::NotConstant) error.code = ParseErrorCode::NotConstantInitializer;
+std::unexpected<ConstantError> initializer_error(ConstantError error) {
+  if (error.code == ConstantErrorCode::NotConstant) error.code = ConstantErrorCode::NotConstantInitializer;
   return std::unexpected(error);
 }
 
-std::expected<void, ParseError> check_integer(const Expression &expression) {
+std::expected<void, ConstantError> check_integer(const Expression &expression) {
   const auto value = evaluate_integer_constant(expression);
   if (value) return {};
   else return initializer_error(value.error());
@@ -50,11 +50,11 @@ const Expression *converted_pointer_or_nullptr(const Expression &expression) noe
   else return nullptr;
 }
 
-std::expected<void, ParseError> check_arithmetic(const Expression &expression);
+std::expected<void, ConstantError> check_arithmetic(const Expression &expression);
 
 // Require the condition and the operand it selects to be constant. If evaluate_integer_constant fails on the condition,
 // check both operands, since floating values cannot be computed yet.
-std::expected<void, ParseError> check_selected_arithmetic(const ConditionalExpression &conditional) {
+std::expected<void, ConstantError> check_selected_arithmetic(const ConditionalExpression &conditional) {
   if (const auto checked = check_arithmetic(*conditional.condition); !checked) return checked;
   else if (const auto condition = evaluate_integer_constant(*conditional.condition))
     return check_arithmetic(evaluated_operand(conditional, *condition));
@@ -63,7 +63,7 @@ std::expected<void, ParseError> check_selected_arithmetic(const ConditionalExpre
 }
 
 // Require constant operands in an expression the integer evaluator cannot compute.
-std::expected<void, ParseError> check_arithmetic_operands(const Expression &outer) {
+std::expected<void, ConstantError> check_arithmetic_operands(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
   if (std::holds_alternative<FloatConstant>(expression.node)) return {};
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
@@ -79,20 +79,20 @@ std::expected<void, ParseError> check_arithmetic_operands(const Expression &oute
 
 // Require an arithmetic constant expression (C23 6.6p10). Floating values (e.g., in '1.0 < 2.0') make the integer
 // evaluator report NotConstant, so check the operands after that code.
-std::expected<void, ParseError> check_arithmetic(const Expression &expression) {
+std::expected<void, ConstantError> check_arithmetic(const Expression &expression) {
   if (!is_arithmetic(expression.type.type)) return not_constant(expression);
   else if (!integer_traits(expression.type.type)) return check_arithmetic_operands(expression);
   const auto value = evaluate_integer_constant(expression);
   if (value) return {};
-  else if (value.error().code == ParseErrorCode::NotConstant) return check_arithmetic_operands(expression);
+  else if (value.error().code == ConstantErrorCode::NotConstant) return check_arithmetic_operands(expression);
   else return std::unexpected(value.error());
 }
 
-std::expected<void, ParseError> check_address_constant(const Expression &expression);
+std::expected<void, ConstantError> check_address_constant(const Expression &expression);
 
 // Every named object has static storage duration at file scope, so any identifier has a constant address (C23 6.6p11).
 // A string literal also has a constant address, since its array has static storage duration (C23 6.4.5p6).
-std::expected<void, ParseError> check_designator(const Expression &outer) {
+std::expected<void, ConstantError> check_designator(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
   if (std::holds_alternative<IdentifierReference>(expression.node) ||
       std::holds_alternative<StringLiteral>(expression.node))
@@ -103,7 +103,7 @@ std::expected<void, ParseError> check_designator(const Expression &outer) {
 }
 
 // Require an integer constant condition and an address constant in the operand it evaluates. Skip the other operand.
-std::expected<void, ParseError> check_selected_address(const ConditionalExpression &conditional) {
+std::expected<void, ConstantError> check_selected_address(const ConditionalExpression &conditional) {
   const auto condition = evaluate_integer_constant(*conditional.condition);
   if (!condition) return initializer_error(condition.error());
   else return check_address_constant(evaluated_operand(conditional, *condition));
@@ -111,7 +111,7 @@ std::expected<void, ParseError> check_selected_address(const ConditionalExpressi
 
 // Accept an address constant plus or minus an integer constant expression (C23 6.6p9). A binary expression of pointer
 // type is always such a sum or difference.
-std::expected<void, ParseError> check_offset_address(const BinaryExpression &additive) {
+std::expected<void, ConstantError> check_offset_address(const BinaryExpression &additive) {
   const bool is_pointer_first = is_pointer(additive.lhs->type.type);
   const Expression &pointer = is_pointer_first ? *additive.lhs : *additive.rhs;
   const Expression &offset = is_pointer_first ? *additive.rhs : *additive.lhs;
@@ -122,7 +122,7 @@ std::expected<void, ParseError> check_offset_address(const BinaryExpression &add
 // Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept 'nullptr' (C23 6.6p11), '&', a
 // decay, a converted integer constant expression or address constant, a pointer sum or difference, or a conditional
 // with an address constant in the evaluated operand.
-std::expected<void, ParseError> check_address_constant(const Expression &outer) {
+std::expected<void, ConstantError> check_address_constant(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
   if (expression.category != ValueCategory::RValue) return not_constant(outer);
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return {};
@@ -141,7 +141,7 @@ std::expected<void, ParseError> check_address_constant(const Expression &outer) 
 
 } // namespace
 
-std::expected<void, ParseError> check_constant_initializer(const Expression &initializer) {
+std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer) {
   if (is_pointer(initializer.type.type) || is_nullptr_t(initializer.type.type))
     return check_address_constant(initializer);
   else if (const auto *operand = converted_pointer_or_nullptr(initializer)) return check_address_constant(*operand);

@@ -30,7 +30,7 @@ namespace {
 std::expected<std::optional<u64>, ParseError> evaluate_bound(const Expression *bound) {
   if (!bound) return std::nullopt;
   const auto value = evaluate_integer_constant(*bound);
-  if (!value) return std::unexpected(value.error());
+  if (!value) return std::unexpected(to_parse_error(value.error()));
   else if (is_negative(*value) || value->bits == 0)
     return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, bound->site});
   else return value->bits;
