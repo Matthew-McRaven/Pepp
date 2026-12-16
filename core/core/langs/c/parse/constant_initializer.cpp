@@ -92,7 +92,7 @@ std::expected<void, ParseError> check_address_constant(const Expression &express
 } // namespace
 
 std::expected<void, ParseError> check_constant_initializer(const Expression &initializer) {
-  if (std::holds_alternative<const PointerType *>(initializer.type.type)) return check_address_constant(initializer);
+  if (is_pointer(initializer.type.type)) return check_address_constant(initializer);
   else if (integer_traits(initializer.type.type) && !converts_floating(initializer)) return check_integer(initializer);
   else if (is_arithmetic(initializer.type.type)) return check_arithmetic(initializer);
   else return not_constant(initializer);

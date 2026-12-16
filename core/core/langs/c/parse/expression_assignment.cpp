@@ -16,7 +16,6 @@
  */
 #include "core/langs/c/parse/expression_assignment.hpp"
 #include <optional>
-#include <variant>
 #include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
@@ -29,7 +28,7 @@ namespace {
 // Modifiable lvalues exclude arrays and const-qualified types (C23 6.3.2.1p1). Incomplete types are not modeled yet.
 bool is_modifiable_lvalue(const Expression &expression) {
   return expression.category == ValueCategory::LValue && !expression.type.qualifiers.is_const &&
-         !std::holds_alternative<const ArrayType *>(expression.type.type);
+         !is_array(expression.type.type);
 }
 
 // A converted right operand. A compound assignment also sets the computation types, which are empty for '='.

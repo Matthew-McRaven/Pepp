@@ -43,6 +43,8 @@ bool is_function(TypeRef type) noexcept { return std::holds_alternative<const Fu
 
 bool is_pointer(TypeRef type) noexcept { return std::holds_alternative<const PointerType *>(type); }
 
+bool is_array(TypeRef type) noexcept { return std::holds_alternative<const ArrayType *>(type); }
+
 const QualifiedType *pointee_of(TypeRef type) noexcept {
   const auto *pointer = std::get_if<const PointerType *>(&type);
   return pointer ? &(*pointer)->pointee : nullptr;
@@ -100,7 +102,7 @@ std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedTyp
 
 std::expected<const FunctionType *, FunctionTypeError>
 TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype) {
-  if (std::holds_alternative<const ArrayType *>(result.type) || is_function(result.type))
+  if (is_array(result.type) || is_function(result.type))
     return std::unexpected(FunctionTypeError::ArrayOrFunctionResult);
   const FunctionType key{result.type, parameters, prototype};
   if (const auto entry = _functions.find(key); entry != _functions.end()) return entry->second;
@@ -109,9 +111,14 @@ TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters,
   return intern(_functions, function, function, _arena);
 }
 
+std::optional<TypeRef> TypeInfo::decayed_type(TypeRef type) {
+  if (const auto *array = std::get_if<const ArrayType *>(&type)) return TypeRef{pointer_to((*array)->element)};
+  else if (const auto *function = std::get_if<const FunctionType *>(&type)) return TypeRef{pointer_to({*function, {}})};
+  else return std::nullopt;
+}
+
 QualifiedType TypeInfo::adjust_parameter(QualifiedType type) {
-  if (const auto *array = std::get_if<const ArrayType *>(&type.type)) return {pointer_to((*array)->element), {}};
-  else if (is_function(type.type)) return {pointer_to(type), {}};
+  if (const auto pointer = decayed_type(type.type)) return {*pointer, {}};
   else return type;
 }
 

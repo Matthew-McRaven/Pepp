@@ -89,6 +89,7 @@ enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
 bool is_void(TypeRef type) noexcept;
 bool is_function(TypeRef type) noexcept;
 bool is_pointer(TypeRef type) noexcept;
+bool is_array(TypeRef type) noexcept;
 // Returns the qualified type a pointer points to, or null for any other type.
 const QualifiedType *pointee_of(TypeRef type) noexcept;
 // Returns true if the type is a pointer to void, qualified or not.
@@ -111,6 +112,8 @@ public:
   // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
   std::expected<const FunctionType *, FunctionTypeError>
   function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
+  // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
+  std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
   QualifiedType adjust_parameter(QualifiedType type);
   // For an array, qualify the element (C23 6.7.3p10).

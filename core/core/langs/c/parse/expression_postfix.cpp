@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/expression_postfix.hpp"
-#include <variant>
 #include "core/langs/c/parse/expression_address.hpp"
 #include "core/langs/c/parse/expression_binary.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
@@ -30,7 +29,7 @@ namespace {
 std::expected<Expression, ParseError> subscript(const Token &open, const Expression &operand, const Expression &index,
                                                 CompileContext &ctx) {
   const auto sum = apply_binary_operator(expr::BinaryOp::Add, open, operand, index, ctx);
-  if (!sum || !std::holds_alternative<const PointerType *>(sum->type.type))
+  if (!sum || !is_pointer(sum->type.type))
     return std::unexpected(ParseError{.code = ParseErrorCode::InvalidOperands, .site = open, .quoted_text = open.text});
   else return apply_indirection(open, *sum, ctx);
 }

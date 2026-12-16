@@ -101,8 +101,7 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   if (!next_is(tokens, Punct::Eq)) return std::nullopt;
   const Token &equal = tokens.advance();
   if (is_typedef || is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
-  else if (std::holds_alternative<const ArrayType *>(type.type))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  else if (is_array(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
   else return convert_constant_initializer(*value, type, ctx);
