@@ -17,6 +17,7 @@
 #include "core/langs/c/parse/expression_postfix.hpp"
 #include "core/langs/c/parse/expression_address.hpp"
 #include "core/langs/c/parse/expression_binary.hpp"
+#include "core/langs/c/parse/expression_call.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_primary.hpp"
 
@@ -45,12 +46,24 @@ std::expected<Expression, ParseError> read_subscript(ParserTokens &tokens, Compi
   else return subscript(open, operand, *index, ctx);
 }
 
+// Returns true if the next token is a '[' or '(' (C23 6.5.2).
+bool starts_postfix_suffix(ParserTokens &tokens) {
+  return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen);
+}
+
+// Read the subscript or call starting at the next token, which must be a '[' or '(', and return the extended operand.
+std::expected<Expression, ParseError> read_postfix_suffix(ParserTokens &tokens, CompileContext &ctx,
+                                                          ScopedSymbolTable &symbols, const Expression &operand) {
+  if (next_is(tokens, Punct::LBrack)) return read_subscript(tokens, ctx, symbols, operand);
+  else return read_call(tokens, ctx, symbols, operand);
+}
+
 } // namespace
 
 std::expected<Expression, ParseError> read_postfix_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols) {
   auto operand = read_primary_expression(tokens, ctx, symbols);
-  while (operand && next_is(tokens, Punct::LBrack)) operand = read_subscript(tokens, ctx, symbols, *operand);
+  while (operand && starts_postfix_suffix(tokens)) operand = read_postfix_suffix(tokens, ctx, symbols, *operand);
   return operand;
 }
 

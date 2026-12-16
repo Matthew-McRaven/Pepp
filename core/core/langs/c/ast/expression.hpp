@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <optional>
+#include <span>
 #include <string_view>
 #include <variant>
 #include "core/integers.h"
@@ -131,6 +132,15 @@ struct ParenthesizedExpression {
   const Expression *inner;
 };
 
+// A function call, an rvalue of the called function's result type (C23 6.5.2.2p5).
+struct CallExpression {
+  // The callee as an rvalue, a pointer to function. Never null. Owned by the long arena.
+  const Expression *callee;
+  // The arguments in source order, each converted to its parameter type, or by the default argument promotions if it
+  // has no parameter (C23 6.5.2.2p6). Never null. Owned by the long arena.
+  std::span<const Expression *const> arguments;
+};
+
 // An implicit conversion comes from an operator or assignment (C23 6.3), an explicit conversion from a cast
 // (C23 6.5.4), and a decay from an array or function designator operand (C23 6.3.2.1p3, p4).
 enum class ConversionKind : u8 { Implicit, Explicit, Decay };
@@ -146,7 +156,8 @@ struct Conversion {
 using ExpressionNode =
     std::variant<IntegerConstant, FloatConstant, StringLiteral, IdentifierReference, UnaryExpression,
                  ParenthesizedExpression, BinaryExpression, ConditionalExpression, AssignmentExpression,
-                 CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression, Conversion>;
+                 CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression, CallExpression,
+                 Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

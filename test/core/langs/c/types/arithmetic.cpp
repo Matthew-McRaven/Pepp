@@ -40,6 +40,12 @@ TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:c
     CHECK(integer_promotion(bit_int, builtins) == TypeRef{bit_int});
     CHECK_FALSE(integer_promotion(builtins.get(BuiltinKind::Float), builtins));
     CHECK_FALSE(integer_promotion(TypeRef{}, builtins));
+
+    // The default argument promotions convert float to double, promote integers, and leave other types alone.
+    const auto *double_type = builtins.get(BuiltinKind::Double);
+    CHECK(default_argument_promotion(builtins.get(BuiltinKind::Float), builtins) == TypeRef{double_type});
+    CHECK(default_argument_promotion(builtins.get(IntKind::UShort), builtins) == TypeRef{promoted_ushort_type});
+    CHECK(default_argument_promotion(double_type, builtins) == TypeRef{double_type});
   }
 }
 

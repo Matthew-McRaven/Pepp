@@ -107,7 +107,7 @@ struct Evaluate {
     else return convert_integer(*operand, expression.type.type);
   }
 
-  // An identifier, assignment, comma, address-of or indirection is not an integer constant (C23 6.6p3, p8).
+  // An identifier, assignment, comma, address-of, indirection or call is not an integer constant (C23 6.6p3, p8).
   template <typename Node> std::expected<IntegerValue, ParseError> operator()(const Node &) const {
     return failure(ParseErrorCode::NotConstant, expression);
   }

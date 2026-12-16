@@ -69,6 +69,10 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";
   case ParseErrorCode::NotAssignable: return "the left operand of an assignment must be a modifiable lvalue";
   case ParseErrorCode::InvalidAssignment: return "incompatible types in assignment or initialization";
+  case ParseErrorCode::NotCallable: return "the called object is not a function or a pointer to a function";
+  case ParseErrorCode::TooFewArguments: return "too few arguments in function call";
+  case ParseErrorCode::TooManyArguments: return "too many arguments in function call";
+  case ParseErrorCode::InvalidArgument: return "incompatible argument type in function call";
   case ParseErrorCode::ExpectedTypeName: return "expected a type name";
   case ParseErrorCode::StorageInTypeName: return "a type name cannot have a storage-class specifier";
   case ParseErrorCode::NameInTypeName: return fmt::format("unexpected name '{}' in a type name", quoted_text);

@@ -261,6 +261,59 @@ TEST_CASE("C parser types subscripts", "[scope:core][scope:core.langs][kind:int]
   }
 }
 
+TEST_CASE("C parser types function calls", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "short sh; float fl; int *ip; long lg;\n"
+                                        "int fn(void), take(long, int *), (*fp)(long, int *), vary(int, ...);\n"
+                                        "int (*table[2])(void);\n"
+                                        "unsigned ka = sizeof(fn()), kb = sizeof(take(sh, 0));\n"
+                                        "unsigned kc = sizeof((*fp)(1, ip)), kd = sizeof(fp(lg, ip));\n"
+                                        "unsigned ke = sizeof(vary(1, sh, fl, ip)), kf = sizeof(table[1]());\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    const auto &builtins = ctx.builtin_types();
+    const QualifiedType int_type{builtins.get(IntKind::Int), {}};
+    const auto call_of = [&](std::string_view name) -> const CallExpression & {
+      return std::get<CallExpression>(sizeof_operand_of(find_declaration(ctx, unit, name)).node);
+    };
+    const auto argument_type = [&](std::string_view name, std::size_t index) {
+      return call_of(name).arguments[index]->type.type;
+    };
+    // A call is an rvalue of the result type, and its callee is a pointer to function.
+    const auto &call = sizeof_operand_of(find_declaration(ctx, unit, "ka"));
+    CHECK(call.type == int_type);
+    CHECK(call.category == ValueCategory::RValue);
+    CHECK(call_of("ka").callee->type.type == TypeRef{ctx.types().pointer_to(find_declaration(ctx, unit, "fn").type)});
+    CHECK(call_of("ka").arguments.empty());
+    // An argument converts to its parameter type, so a null pointer constant becomes a pointer.
+    CHECK(argument_type("kb", 0) == TypeRef{builtins.get(IntKind::Long)});
+    CHECK(argument_type("kb", 1) == find_declaration(ctx, unit, "ip").type.type);
+    // A callee can be a dereferenced, named, or subscripted pointer to function.
+    CHECK(call_of("kc").callee->type == find_declaration(ctx, unit, "fp").type);
+    CHECK(call_of("kd").callee->type == find_declaration(ctx, unit, "fp").type);
+    CHECK(sizeof_operand_of(find_declaration(ctx, unit, "kf")).type == int_type);
+    // A trailing argument has the type its default argument promotion produces.
+    CHECK(argument_type("ke", 0) == int_type.type);
+    CHECK(argument_type("ke", 1) == int_type.type);
+    CHECK(argument_type("ke", 2) == TypeRef{builtins.get(BuiltinKind::Double)});
+    CHECK(argument_type("ke", 3) == find_declaration(ctx, unit, "ip").type.type);
+  }
+}
+
+TEST_CASE("C parser promotes the arguments of an unprototyped call",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileOptions options;
+  options.std = CStd::C17;
+  CompileContext ctx(rv32(), options);
+  const auto unit = parse_source(ctx, "short sh; float fl; int legacy();\nunsigned ka = sizeof(legacy(sh, fl, 1));\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  const auto &call = std::get<CallExpression>(sizeof_operand_of(find_declaration(ctx, unit, "ka")).node);
+  REQUIRE(call.arguments.size() == 3);
+  CHECK(call.arguments[0]->type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
+  CHECK(call.arguments[1]->type.type == TypeRef{ctx.builtin_types().get(BuiltinKind::Double)});
+}
+
 TEST_CASE("C parser compares and tests pointers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
@@ -305,6 +358,23 @@ TEST_CASE("C parser diagnoses invalid size queries and casts", "[scope:core][sco
       to_string(StorageInTypeName),
       to_string(ExpectedTypeName),
       to_string(InvalidCast),
+  };
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "int qa; int *nr; void nothing(void); int take(int, int *);\n"
+                                      "int ca = qa(); int cb = take(1); int cc = take(1, nr, 2);\n"
+                                      "int cd = take(nr, nr); int ce = take(1, nothing());\n"
+                                      "int cf = take(1, nr; int cg = take(1, );\n");
+  // The parser keeps qa, nr, nothing, take, and each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 11);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(NotCallable),     to_string(TooFewArguments),    to_string(TooManyArguments),
+      to_string(InvalidArgument), to_string(InvalidArgument),    to_string(ExpectedRightParen),
+      to_string(ExpectedExpression),
   };
   check_messages(ctx, messages);
 }

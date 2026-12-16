@@ -28,6 +28,10 @@ class BuiltinTypes;
 // Return the promoted type of a non-bit-field integer operand, or an empty result for other types.
 std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept;
 
+// Return the integer promotion of a type, or double for float, as the default argument promotions do (C23 6.5.2.2p6).
+// Return any other type unchanged.
+TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept;
+
 // Return the common type of two arithmetic operands, or an empty result for invalid operands.
 std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept;
 

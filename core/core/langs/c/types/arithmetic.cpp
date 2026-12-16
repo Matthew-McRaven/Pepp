@@ -222,6 +222,13 @@ std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &built
   else return promote(*operand, builtins).type;
 }
 
+TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {
+  if (const auto promoted = integer_promotion(type, builtins)) return *promoted;
+  else if (const auto *floating = floating_type(type); floating && floating->kind == BuiltinKind::Float)
+    return TypeRef{builtins.get(BuiltinKind::Double)};
+  else return type;
+}
+
 std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept {
   const auto lhs_integer = integer_operand(lhs);
   const auto rhs_integer = integer_operand(rhs);
