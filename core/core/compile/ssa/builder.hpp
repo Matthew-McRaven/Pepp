@@ -21,22 +21,24 @@
 
 namespace pepp::tc::ssa {
 
-// The construction state of a Function. place() and place_phi() queue input, which place_jump() moves into a block.
-// idup() moves only the instructions.
+// The construction state of a Function. place() queues an instruction, and place_jump() or idup() moves it into a
+// block.
 class Builder {
 public:
   explicit Builder(Function &fn) : _fn(fn) {}
 
   Block *new_block(bts::StringID name);
   Ref new_tmp(ValueClass cls, bts::StringID name = {});
+  // Appends a new temporary to the block's parameters and returns its Ref. The block may already have a jump. Each
+  // call copies all the parameters into a new arena array.
+  Ref append_block_param(Block *block, ValueClass cls, bts::StringID name = {});
   // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
   Ref get_con(const Con &con);
 
   void place(const Ins &ins);
-  // Copies the incoming values into the function's arena, so the caller may discard its array.
-  void place_phi(const Phi &phi);
-  // Moves the placed phis and instructions into the block, ends it with the jump, and appends it to Function::blocks.
-  // Call it for blocks in layout order, the start block first.
+  // Moves the placed instructions into the block, ends it with the jump, and appends it to Function::blocks. Copies
+  // the arguments of the jump into the function's arena, so the caller may discard its arrays. Call place_jump() for
+  // blocks in layout order, the start block first.
   void place_jump(Block *block, const Jump &jump);
   // Replaces the instructions of a block that has a jump. Reverses the placed sequence first, so a pass that walks
   // backward can place the last instruction first.
@@ -44,7 +46,6 @@ public:
 
 private:
   Function &_fn;
-  std::vector<Phi> _phis;
   std::vector<Ins> _ins;
 };
 

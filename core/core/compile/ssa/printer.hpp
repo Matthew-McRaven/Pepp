@@ -22,7 +22,7 @@
 
 namespace pepp::tc::ssa {
 
-// Returns the function as text in the format of printfn() in QBE. The Module must hold the function's names.
+// Returns the function as text in a format adapted from printfn() in QBE. The Module must hold the function's names.
 std::string to_string(const Function &fn, const Module &module);
 
 } // namespace pepp::tc::ssa

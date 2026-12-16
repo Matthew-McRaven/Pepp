@@ -110,20 +110,15 @@ std::string to_string(const Operation &operation) {
   return std::string{info.name};
 }
 
-std::string label(const Printer &printer, const Block &block) {
-  return fmt::format("@{}", printer.module.names.text(block.name));
+// Returns the label of the block, followed by any parameters or arguments in parentheses.
+std::string label(const Printer &printer, const Block &block, std::span<const Ref> refs) {
+  const auto text = [&](Ref ref) { return to_string(printer, ref); };
+  const auto list = refs.empty() ? "" : fmt::format("({})", fmt::join(refs | std::views::transform(text), ", "));
+  return fmt::format("@{}{}", printer.module.names.text(block.name), list);
 }
 
 std::string operand_list(std::span<const std::string> operands) {
   return operands.empty() ? "" : fmt::format(" {}", fmt::join(operands, ", "));
-}
-
-std::string to_string(const Printer &printer, const Phi &phi) {
-  const auto incoming = [&](const PhiArg &arg) {
-    return fmt::format("{} {}", label(printer, *arg.from), to_string(printer, arg.value));
-  };
-  return fmt::format("\t{} ={} phi {}\n", to_string(printer, Ref::tmp(phi.to)), to_string(phi.cls),
-                     fmt::join(phi.args | std::views::transform(incoming), ", "));
 }
 
 std::string to_string(const Printer &printer, const Ins &ins) {
@@ -137,16 +132,18 @@ std::string to_string(const Printer &printer, const Ins &ins) {
 std::string to_string(const Printer &printer, const Jump &jump) {
   std::vector<std::string> operands;
   if (jump.arg) operands.push_back(to_string(printer, jump.arg));
-  for (const Block *target : jump.successors()) operands.push_back(label(printer, *target));
+  for (const BlockCall &target : jump.successors()) operands.push_back(label(printer, *target.block, target.args));
   const auto suffix = jump.type.bits != 0 ? "." + to_string(jump.type) : "";
   return fmt::format("\t{}{}{}\n", jump_info(jump.op).name, suffix, operand_list(operands));
 }
 
 std::string to_string(const Printer &printer, const Block &block, const Block *next) {
-  auto ret = label(printer, block) + "\n";
-  for (const Phi &phi : block.phis) ret += to_string(printer, phi);
+  std::vector<Ref> params;
+  for (const TmpID param : block.params) params.push_back(Ref::tmp(param));
+  auto ret = label(printer, block, params) + "\n";
   for (const Ins &ins : block.ins) ret += to_string(printer, ins);
-  const bool falls_through = block.jump.op == JumpOp::Jmp && block.jump.targets[0] == next;
+  const BlockCall &first = block.jump.targets[0];
+  const bool falls_through = block.jump.op == JumpOp::Jump && first.block == next && first.args.empty();
   if (block.jump.op != JumpOp::None && !falls_through) ret += to_string(printer, block.jump);
   return ret;
 }

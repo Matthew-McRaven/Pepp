@@ -28,6 +28,7 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   auto *start = builder.new_block(unit.names.intern("start"));
   auto *loop = builder.new_block(unit.names.intern("loop"));
   auto *done = builder.new_block(unit.names.intern("done"));
+  auto *end = builder.new_block(unit.names.intern("end"));
   const Ref x = builder.new_tmp(ValueClass::I16, unit.names.intern("x"));
   const Ref second_x = builder.new_tmp(ValueClass::I16, unit.names.intern("x"));
   const Ref unnamed = builder.new_tmp(ValueClass::F64);
@@ -41,12 +42,13 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   builder.place({Op::Copy, ValueClass::F32, unnamed, {builder.get_con({1.5f})}});
   const Ref address = builder.get_con({SymbolAddress{unit.names.intern("a"), 2}});
   builder.place({Operation{Op::Store, word}, ValueClass::I16, {}, {Ref::integer(-3), address}});
-  builder.place_jump(start, {JumpOp::Jmp, {}, {}, {loop, nullptr}});
+  std::array x_args{x};
+  builder.place_jump(start, {JumpOp::Jump, {}, {}, {BlockCall{loop, x_args}}});
 
-  std::array incoming{PhiArg{x, start}, PhiArg{second_x, loop}};
-  builder.place_phi({second_x.tmp_id(), ValueClass::I16, incoming});
-  builder.place_jump(loop, {JumpOp::Jnz, {}, x, {loop, done}});
-  builder.place_jump(done, {JumpOp::Ret, {Encoding::Signed, 8}, x});
+  std::array i_args{builder.append_block_param(loop, ValueClass::I16, unit.names.intern("i"))};
+  builder.place_jump(loop, {JumpOp::Brif, {}, x, {BlockCall{loop, i_args}, BlockCall{done}}});
+  builder.place_jump(done, {JumpOp::Jump, {}, {}, {BlockCall{end}}});
+  builder.place_jump(end, {JumpOp::Ret, {Encoding::Signed, 8}, x});
 
   CHECK(to_string(fn, unit) == "function $f() {\n"
                                "@start\n"
@@ -57,14 +59,15 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
                                "\t%.3 =f64 copy d_0.1\n"
                                "\t%.3 =f32 copy s_1.5\n"
                                "\tstore.i16 -3, $a+2\n"
-                               "@loop\n"
-                               "\t%x.2 =i16 phi @start %x, @loop %x.2\n"
-                               "\tjnz %x, @loop, @done\n"
+                               "\tjump @loop(%x)\n"
+                               "@loop(%i)\n"
+                               "\tbrif %x, @loop(%i), @done\n"
                                "@done\n"
+                               "@end\n"
                                "\tret.s8 %x\n"
                                "}\n");
 
-  // The printer keeps a jmp whose target is not the next block.
-  done->jump = {JumpOp::Jmp, {}, {}, {loop, nullptr}};
-  CHECK(to_string(fn, unit).ends_with("@done\n\tjmp @loop\n}\n"));
+  // The printer omits a JumpOp::Jump only if it targets the next block and passes no arguments.
+  end->jump = {JumpOp::Jump, {}, {}, {BlockCall{loop, x_args}}};
+  CHECK(to_string(fn, unit).ends_with("@end\n\tjump @loop(%x)\n}\n"));
 }

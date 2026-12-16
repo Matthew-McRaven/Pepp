@@ -56,17 +56,22 @@ Ref Builder::get_con(const Con &con) {
   return Ref::con(ConID{static_cast<u32>(it - _fn.cons.begin())});
 }
 
-void Builder::place(const Ins &ins) { _ins.push_back(ins); }
+Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name) {
+  const Ref param = new_tmp(cls, name);
+  std::vector<TmpID> params(block->params.begin(), block->params.end());
+  params.push_back(param.tmp_id());
+  block->params = _fn.arena.copy_array<TmpID>(params);
+  return param;
+}
 
-void Builder::place_phi(const Phi &phi) { _phis.push_back({phi.to, phi.cls, _fn.arena.copy_array<PhiArg>(phi.args)}); }
+void Builder::place(const Ins &ins) { _ins.push_back(ins); }
 
 void Builder::place_jump(Block *block, const Jump &jump) {
   block->id = static_cast<u32>(_fn.blocks.size());
-  block->phis = _fn.arena.copy_array<Phi>(_phis);
   block->ins = _fn.arena.copy_array<Ins>(_ins);
   block->jump = jump;
+  for (BlockCall &target : block->jump.targets) target.args = _fn.arena.copy_array<Ref>(target.args);
   _fn.blocks.push_back(block);
-  _phis.clear();
   _ins.clear();
 }
 

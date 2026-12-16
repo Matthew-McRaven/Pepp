@@ -30,11 +30,10 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     auto *start = builder.new_block(unit.names.intern("start"));
     auto *done = builder.new_block(unit.names.intern("done"));
     x = builder.new_tmp(ValueClass::I16);
-    y = builder.new_tmp(ValueClass::I16);
     builder.place({Op::Copy, ValueClass::I16, x, {builder.get_con({i64{5}})}});
-    builder.place_jump(start, {JumpOp::Jmp, {}, {}, {done, nullptr}});
-    std::array incoming{PhiArg{x, start}};
-    builder.place_phi({y.tmp_id(), ValueClass::I16, incoming});
+    std::array args{x};
+    builder.place_jump(start, {JumpOp::Jump, {}, {}, {BlockCall{done, args}}});
+    y = builder.append_block_param(done, ValueClass::I16);
     builder.place_jump(done, {JumpOp::Ret, {Encoding::Bits, 16}, y});
   };
 
@@ -44,15 +43,15 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     build(fn);
     CHECK(fn.start() == fn.blocks[0]);
     CHECK(fn.start()->jump.successors().size() == 1);
-    CHECK(fn.start()->jump.successors()[0] == fn.blocks[1]);
+    CHECK(fn.start()->jump.successors()[0].block == fn.blocks[1]);
     CHECK(fn.blocks[1]->jump.successors().empty());
-    Jump branch{JumpOp::Jnz};
+    Jump branch{JumpOp::Brif};
     CHECK(branch.successors().size() == 2);
 
     CHECK(fn.tmps.size() == 3);
     CHECK(fn.start()->ins[0].to == x);
     CHECK(fn.blocks[1]->id == 1);
-    CHECK(fn.blocks[1]->phis[0].args[0].from == fn.start());
+    CHECK(fn.start()->jump.targets[0].args[0] == x);
 
     Builder builder(fn);
     CHECK(builder.get_con({i64{0}}) == zero_con);

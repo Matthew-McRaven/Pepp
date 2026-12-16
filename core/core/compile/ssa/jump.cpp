@@ -27,18 +27,18 @@ namespace {
 constexpr std::array table{
     JumpInfo{JumpOp::None, "", 0},
     JumpInfo{JumpOp::Ret, "ret", 0},
-    JumpInfo{JumpOp::Jmp, "jmp", 1},
-    JumpInfo{JumpOp::Jnz, "jnz", 2},
-    JumpInfo{JumpOp::Hlt, "hlt", 0},
+    JumpInfo{JumpOp::Jump, "jump", 1},
+    JumpInfo{JumpOp::Brif, "brif", 2},
+    JumpInfo{JumpOp::Trap, "trap", 0},
 };
 static_assert(bits::in_enum_order(table, &JumpInfo::op));
-static_assert(table.size() == std::to_underlying(JumpOp::Hlt) + 1u);
+static_assert(table.size() == std::to_underlying(JumpOp::Trap) + 1u);
 } // namespace
 
 const JumpInfo &jump_info(JumpOp op) noexcept { return table[std::to_underlying(op)]; }
 
-std::span<Block *const> Jump::successors() const noexcept {
-  return std::span<Block *const>{targets}.first(jump_info(op).target_count);
+std::span<const BlockCall> Jump::successors() const noexcept {
+  return std::span<const BlockCall>{targets}.first(jump_info(op).target_count);
 }
 
 } // namespace pepp::tc::ssa

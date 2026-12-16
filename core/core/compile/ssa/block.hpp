@@ -19,7 +19,7 @@
 #include <span>
 #include "core/compile/ssa/ins.hpp"
 #include "core/compile/ssa/jump.hpp"
-#include "core/compile/ssa/phi.hpp"
+#include "core/compile/ssa/ref.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
 
@@ -30,7 +30,8 @@ struct Block {
   bts::StringID name;
   // Index in Function::blocks.
   u32 id = 0;
-  std::span<Phi> phis;
+  // A jump to the block assigns its arguments to these temporaries, in order.
+  std::span<TmpID> params;
   std::span<Ins> ins;
   Jump jump;
   // Empty until predecessors are computed.
