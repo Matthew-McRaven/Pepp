@@ -58,6 +58,8 @@ public:
       return compose_function(**function, *std::get<const FunctionType *>(rhs));
     else if (const auto *record = std::get_if<const RecordType *>(&lhs))
       return compose_record(**record, *std::get<const RecordType *>(rhs));
+    else if (const auto *enumeration = std::get_if<const EnumType *>(&lhs))
+      return compose_enumeration(**enumeration, *std::get<const EnumType *>(rhs));
     else return std::nullopt;
   }
 
@@ -105,6 +107,19 @@ private:
     _comparing.pop_back();
     if (corresponding) return TypeRef{&lhs};
     else return std::nullopt;
+  }
+
+  // Returns the first enumeration if the second is compatible with it.
+  std::optional<TypeRef> compose_enumeration(const EnumType &lhs, const EnumType &rhs) {
+    // Within one translation unit, C17 makes an enumeration compatible only with itself (C17 6.2.7p1). C23 also allows
+    // defined enumerations with one tag. Their enumerators may match in any order, since C23 6.2.7p1 orders only
+    // structure members. Both must have one underlying type, and both or neither a fixed one.
+    if (_types.options().std < CStd::C23 || !lhs.tag() || lhs.tag() != rhs.tag() || !lhs.is_defined() ||
+        lhs.has_fixed_underlying_type() != rhs.has_fixed_underlying_type() ||
+        lhs.underlying_type() != rhs.underlying_type() ||
+        !std::ranges::is_permutation(lhs.enumerators(), rhs.enumerators()))
+      return std::nullopt;
+    else return TypeRef{&lhs};
   }
 
   // Returns the composite of the parameter lists, or nullopt if they disagree in length, ellipsis or a parameter type

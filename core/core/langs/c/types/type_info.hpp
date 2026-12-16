@@ -154,6 +154,7 @@ struct Enumerator {
   IdentID name;
   // The value's bits in the underlying type. Bits above that type's width are zero.
   u64 value;
+  bool operator==(const Enumerator &) const = default;
 };
 
 // An enumerated type. Compare by address, since each new tag or untagged specifier creates a distinct type.

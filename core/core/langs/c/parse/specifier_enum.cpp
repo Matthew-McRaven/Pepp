@@ -63,7 +63,7 @@ std::optional<IntegerValue> increment(IntegerValue value, CompileContext &ctx) {
 }
 
 // ['=' <constant-expression>] (C23 6.7.2.2)
-// Return the enumeration constant's value, typed as C23 6.7.2.2p11 requires inside the list.
+// Return the enumeration constant's value, in the type C23 6.7.2.2p11 gives a first declaration.
 std::expected<IntegerValue, ParseError> read_enumerator_value(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols, const EnumType &enumeration,
                                                               const Token &name,
@@ -102,17 +102,27 @@ std::expected<IntegerValue, ParseError> read_enumerator_value(ParserTokens &toke
 }
 
 // <enumerator> ::= <enumeration-constant> ['=' <constant-expression>] (C23 6.7.2.2)
-// Declare the enumeration constant, and add it to the list.
+// Add the enumeration constant to the list, and declare it unless the enumeration is already defined.
 std::expected<void, ParseError> read_enumerator(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                 const EnumType &enumeration, EnumeratorList &list) {
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
-  const auto value = read_enumerator_value(tokens, ctx, symbols, enumeration, *name, list.previous);
+  auto value = read_enumerator_value(tokens, ctx, symbols, enumeration, *name, list.previous);
   if (!value) return std::unexpected(value.error());
 
+  // A redeclared constant keeps its previously declared type (C23 6.7.2.2p11). A value outside that type cannot match,
+  // so leave it for check_redefinition to reject.
+  const bool is_redefinition = enumeration.is_defined();
+  if (is_redefinition) {
+    const auto *previous = std::get_if<EnumerationConstantName>(symbols.lookup_innermost(name->ident_id()));
+    if (previous && fits(*value, previous->type.type)) value = convert_integer(*value, previous->type.type);
+  }
   // The constant's scope begins after its enumerator (C23 6.2.1p7).
   const EnumerationConstantName constant{{value->type, {}}, *name, value->bits};
-  if (const auto declared = declare_identifier(symbols, *name, constant, ctx); !declared) return declared;
+  // A redefinition reuses the constants its first definition declared (C23 6.7.2.2p13).
+  if (!is_redefinition) {
+    if (const auto declared = declare_identifier(symbols, *name, constant, ctx); !declared) return declared;
+  }
 
   if (is_negative(*value))
     list.negative_bits = std::max<u16>(list.negative_bits, bits::signed_bitcount(as_signed(*value)));
@@ -121,6 +131,11 @@ std::expected<void, ParseError> read_enumerator(ParserTokens &tokens, CompileCon
   list.previous = *value;
   list.constants.emplace_back(name->ident_id(), constant);
   return {};
+}
+
+// Returns the constant's value converted to the enumeration's underlying type.
+u64 underlying_bits(const EnumerationConstantName &constant, const EnumType &enumeration) {
+  return convert_integer({constant.value, constant.type.type}, &enumeration).bits;
 }
 
 // Define the enumeration with the list's enumerators, first choosing an integer type if it has no fixed underlying
@@ -138,7 +153,7 @@ std::expected<void, ParseError> define_enumeration(CompileContext &ctx, ScopedSy
   std::vector<Enumerator> enumerators;
   for (auto [name, constant] : list.constants) {
     if (use_enumerated_type) {
-      constant.value = convert_integer({constant.value, constant.type.type}, &enumeration).bits;
+      constant.value = underlying_bits(constant, enumeration);
       constant.type = {&enumeration, {}};
       symbols.define(name, constant);
     }
@@ -149,16 +164,37 @@ std::expected<void, ParseError> define_enumeration(CompileContext &ctx, ScopedSy
 }
 
 // '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
-// Read the enumerators and define the enumeration, consuming through the '}'. Callers must consume the '{' first.
-std::expected<void, ParseError> read_enumerators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 EnumType &enumeration, SourceSite keyword_site) {
+// Return the enumerator list, consuming through the '}'. Callers must consume the '{' first.
+std::expected<EnumeratorList, ParseError> read_enumerators(ParserTokens &tokens, CompileContext &ctx,
+                                                           ScopedSymbolTable &symbols, const EnumType &enumeration) {
   EnumeratorList list;
   do {
     if (const auto enumerator = read_enumerator(tokens, ctx, symbols, enumeration, list); !enumerator)
-      return enumerator;
+      return std::unexpected(enumerator.error());
   } while (match(tokens, Punct::Comma) && !next_is(tokens, Punct::RCurly));
-  if (const auto closed = read_punct(tokens, Punct::RCurly, ParseErrorCode::ExpectedRightBrace); !closed) return closed;
-  else return define_enumeration(ctx, symbols, enumeration, list, keyword_site);
+  if (const auto closed = read_punct(tokens, Punct::RCurly, ParseErrorCode::ExpectedRightBrace); !closed)
+    return std::unexpected(closed.error());
+  else return list;
+}
+
+// Returns an error unless the standard is C23 and the list's enumerators match the enumeration's in any order (C23
+// 6.2.7p1, 6.7.2.3p1). Any order is allowed because 6.2.7p1 orders only structure members. Callers must pass a defined
+// enumeration.
+std::expected<void, ParseError> check_redefinition(const CompileContext &ctx, const EnumType &enumeration,
+                                                   const EnumeratorList &list, const Token &name,
+                                                   SourceSite previous_site) {
+  if (ctx.options().std < CStd::C23)
+    return std::unexpected(error_at(ParseErrorCode::Redefinition, name, previous_site));
+  std::vector<Enumerator> enumerators;
+  bool representable = true;
+  for (const auto &[identifier, constant] : list.constants) {
+    // Check the range too, since a value outside the underlying type can convert to an enumerator's bits.
+    representable &= fits({constant.value, constant.type.type}, &enumeration);
+    enumerators.push_back({identifier, underlying_bits(constant, enumeration)});
+  }
+  if (!representable || !std::ranges::is_permutation(enumeration.enumerators(), enumerators))
+    return std::unexpected(error_at(ParseErrorCode::IncompatibleRedefinition, name, previous_site));
+  else return {};
 }
 
 // Return the identifier after 'enum', or nullopt if '{' or a ':' starting an enum type specifier comes next.
@@ -196,8 +232,10 @@ std::expected<EnumSpecifier, ParseError> read_untagged_definition(ParserTokens &
                                                                   ScopedSymbolTable &symbols, SourceSite keyword_site,
                                                                   const BuiltinType *fixed_underlying_type) {
   EnumType *type = ctx.types().make_enum({}, fixed_underlying_type);
-  if (const auto read = read_enumerators(tokens, ctx, symbols, *type, keyword_site); !read)
-    return std::unexpected(read.error());
+  const auto list = read_enumerators(tokens, ctx, symbols, *type);
+  if (!list) return std::unexpected(list.error());
+  else if (const auto defined = define_enumeration(ctx, symbols, *type, *list, keyword_site); !defined)
+    return std::unexpected(defined.error());
   else return EnumSpecifier{.type = type, .has_enumerator_list = true};
 }
 
@@ -219,7 +257,8 @@ std::expected<TagDecl, ParseError> declare_enum_tag(CompileContext &ctx, ScopedS
 }
 
 // 'enum' <identifier> [<enum-type-specifier>] '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
-// Declare the tag in the innermost scope and return its defined enumeration. Callers must consume the '{' first.
+// Define the tag's enumeration in the innermost scope, or check a redefinition against it, and return the enumeration
+// (C23 6.7.2.3p4). Callers must consume the '{' first.
 std::expected<EnumSpecifier, ParseError> read_tag_definition(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols, SourceSite keyword_site,
                                                              const Token &name,
@@ -228,16 +267,20 @@ std::expected<EnumSpecifier, ParseError> read_tag_definition(ParserTokens &token
   // A tag is in scope just after its name, so bind it before reading the enumerators (C23 6.2.1p7).
   const auto declared = declare_enum_tag(ctx, symbols, keyword_site, name, fixed_underlying_type);
   if (!declared) return std::unexpected(declared.error());
-  EnumType *const type = std::get<EnumType *>(declared->type);
-  // Reject any redefinition, though C23 6.7.2.3p1 allows a compatible one.
-  if (declared->being_defined || type->is_defined())
+  // Reject a tag redefined inside its own enumerator list (C23 6.7.2.3p1).
+  else if (declared->being_defined)
     return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared->site));
+  EnumType *const type = std::get<EnumType *>(declared->type);
+  const bool was_defined = type->is_defined();
   symbols.define_tag(tag, {.type = type, .site = declared->site, .being_defined = true});
-  const auto read = read_enumerators(tokens, ctx, symbols, *type, keyword_site);
+  const auto list = read_enumerators(tokens, ctx, symbols, *type);
   symbols.define_tag(tag, *declared);
-  if (!read) return std::unexpected(read.error());
-  // Point later notes at the definition.
-  symbols.define_tag(tag, {type, name});
+  if (!list) return std::unexpected(list.error());
+  const auto defined = was_defined ? check_redefinition(ctx, *type, *list, name, declared->site)
+                                   : define_enumeration(ctx, symbols, *type, *list, keyword_site);
+  if (!defined) return std::unexpected(defined.error());
+  // Point later notes at the first definition.
+  else if (!was_defined) symbols.define_tag(tag, {type, name});
   return EnumSpecifier{.type = type, .declared_tag = tag, .has_enumerator_list = true};
 }
 

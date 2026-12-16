@@ -32,8 +32,8 @@ struct EnumSpecifier {
 
 // <enum-specifier> ::= 'enum' [<identifier>] [<enum-type-specifier>] '{' <enumerator-list> [','] '}'
 //                    | 'enum' <identifier> [<enum-type-specifier>] (C23 6.7.2.2)
-// Return the enumeration. An enumerator list declares its enumeration constants and any tag. Without that list, an enum
-// type specifier declares the tag. Callers must consume the 'enum' first.
+// Return the enumeration. An enumerator list declares any tag, and its enumeration constants unless it redefines an
+// enumeration. Without that list, an enum type specifier declares the tag. Callers must consume the 'enum' first.
 std::expected<EnumSpecifier, ParseError> read_enum_specifier(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols, SourceSite keyword_site);
 

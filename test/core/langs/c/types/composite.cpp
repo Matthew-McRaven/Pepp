@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <array>
 #include <catch/catch.hpp>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -85,7 +86,7 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
   CHECK(composite(unprototyped, function(int_type, {color.type})) == function(int_type, {color.type}));
 }
 
-TEST_CASE("C record compatibility follows the tag, the members and the standard",
+TEST_CASE("C record and enum compatibility follows the tag, the members and the standard",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
 
@@ -115,6 +116,16 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
 
     using enum StructOrUnion;
     const bool is_c23 = standard == CStd::C23;
+
+    // Returns a new defined enumeration. Every call uses the tag T and the same enumerator.
+    const auto enumeration = [&] {
+      auto *type = types.make_enum(tag, nullptr);
+      REQUIRE(types.complete_enum(*type, 0, 1, builtins));
+      types.define_enum(*type, std::array{Enumerator{value, 1}});
+      return TypeRef{type};
+    };
+    CHECK(compatible(enumeration(), enumeration()) == is_c23);
+
     const auto list = record_of(Struct, tag, int_type, {next, value});
     CHECK(compatible(list, record_of(Struct, tag, int_type, {next, value})) == is_c23);
     CHECK_FALSE(compatible(list, record_of(Struct, tag, int_type, {next, other})));

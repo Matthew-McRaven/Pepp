@@ -69,8 +69,8 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier);
 
 // Returns the entry that replaces an earlier declaration in the same scope, or the reason the two conflict.
 // An object or function with linkage takes the composite of the two types (C23 6.2.7p4). Reject declarations with
-// different linkage (C23 6.2.2p7). Reject every redeclaration of an enumeration constant, though C23 6.7.2.2p13 lets a
-// repeated enum definition declare it again.
+// different linkage (C23 6.2.2p7). Reject every redeclaration of an enumeration constant, so an enum redefinition must
+// not declare its constants again (C23 6.7.2.2p13).
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx);
 

@@ -199,10 +199,10 @@ TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][sc
   REQUIRE(unit.declarations.size() == 1);
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(UnknownIdentifier, "C"), to_string(ForwardReferenceToEnum, "G"),
-      to_string(RedeclaredKind, "S"),    to_string(Redefinition, "H"),
-      to_string(RedeclaredKind, "ob"),   to_string(ForwardReferenceToEnum, "J"),
-      to_string(Redefinition, "L"),      to_string(ExpectedName),
+      to_string(UnknownIdentifier, "C"),        to_string(ForwardReferenceToEnum, "G"),
+      to_string(RedeclaredKind, "S"),           to_string(Redefinition, "H"),
+      to_string(RedeclaredKind, "ob"),          to_string(ForwardReferenceToEnum, "J"),
+      to_string(IncompatibleRedefinition, "L"), to_string(ExpectedName),
   };
   check_messages(ctx, messages);
 }
@@ -253,7 +253,7 @@ TEST_CASE("C parser checks fixed underlying types", "[scope:core][scope:core.lan
       to_string(EnumeratorTooLarge, "n"),
       to_string(EnumeratorWrapped, "p"),
       to_string(EnumRedeclareFixedMismatch, "L"),
-      to_string(Redefinition, "L"),
+      to_string(IncompatibleRedefinition, "L"),
       to_string(EnumBaseInTypeSpecifier),
       to_string(EnumBaseInTypeSpecifier),
       to_string(ExpectedLeftBrace),
@@ -389,7 +389,7 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
   CHECK(diagnostic->second.notes.front().where.span.lower() == support::Location(1, 15));
 }
 
-TEST_CASE("C parser compares a repeated struct or union definition",
+TEST_CASE("C parser compares a repeated struct, union or enum definition",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto standard : {CStd::C17, CStd::C23}) {
     CAPTURE(standard);
@@ -399,7 +399,11 @@ TEST_CASE("C parser compares a repeated struct or union definition",
     // Lines 1 to 3 are valid examples from C23 6.7.2.3p7, and lines 4 to 6 are invalid examples from p8. Line 7 nests
     // a definition inside the redefinition of the same tag. Lines 8 and 9 redefine structs holding an anonymous
     // member, and line 9 changes `x` to `long`. Line 11 swaps the anonymous members of a union, and line 12 changes a
-    // bit-field's width.
+    // bit-field's width. Line 13 is a valid enum example from p7. Line 14 changes a value. Line 15 drops an enumerator
+    // from one enumeration and adds an enumerator to another. Line 16 redeclares a constant in a second untagged
+    // enumeration and under a second tag. Line 17 changes -1 to 0xffffffff, which has the same 32 bits. In line 18, the
+    // second `v1` is implicit and needs the type `v0` already has to hold its value. Line 19 defines a tag inside its
+    // own first definition.
     parse_source(ctx, "union bar { int x; float y; }; union bar { float y; int x; };\n"
                       "typedef struct q { int x; } q_t; typedef struct q { int x; } q_t;\n"
                       "struct S { int x; }; struct T { struct S s; }; struct S { int x; }; struct T { struct S s; };\n"
@@ -411,19 +415,41 @@ TEST_CASE("C parser compares a repeated struct or union definition",
                       "struct b { struct { int x; }; }; struct b { struct { long x; }; };\n"
                       "union c { struct { int x; }; struct { int y; }; };\n"
                       "union c { struct { int y; }; struct { int x; }; };\n"
-                      "struct w { int x : 3; }; struct w { int x : 4; };\n");
+                      "struct w { int x : 3; }; struct w { int x : 4; };\n"
+                      "enum X { A = 1, B = 1 + 1 }; enum X { B = 2, A = 1 };\n"
+                      "enum Y { C = 1, D = 2 }; enum Y { C = 1, D = 3 };\n"
+                      "enum Z { E, F }; enum Z { E }; enum W { G }; enum W { G, H };\n"
+                      "enum { I }; enum { I }; enum R { J = 1 }; enum Q { J = 1 };\n"
+                      "enum N { n0 = -1 }; enum N { n0 = 0xffffffff };\n"
+                      "enum V { v0 = 0x7fffffffffffffff, v1 = 0x8000000000000000u }; "
+                      "enum V { v0 = 0x7fffffffffffffff, v1 };\n"
+                      "enum T2 { t1 = sizeof(enum T2 { t2 }) };\n");
     using enum ParseErrorCode;
     const std::array c17{
-        to_string(Redefinition, "bar"),       to_string(Redefinition, "q"),   to_string(Redefinition, "S"),
-        to_string(Redefinition, "T"),         to_string(Redefinition, "foo"), to_string(Redefinition, "u"),
-        to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),   to_string(Redefinition, "a"),
-        to_string(Redefinition, "b"),         to_string(Redefinition, "c"),   to_string(Redefinition, "w"),
+        to_string(Redefinition, "bar"),       to_string(Redefinition, "q"),     to_string(Redefinition, "S"),
+        to_string(Redefinition, "T"),         to_string(Redefinition, "foo"),   to_string(Redefinition, "u"),
+        to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),     to_string(Redefinition, "a"),
+        to_string(Redefinition, "b"),         to_string(Redefinition, "c"),     to_string(Redefinition, "w"),
+        to_string(Redefinition, "X"),         to_string(Redefinition, "Y"),     to_string(Redefinition, "Z"),
+        to_string(Redefinition, "W"),         to_string(Redefinition, "I"),     to_string(Redefinition, "J"),
+        to_string(EnumValueNotInt, "n0"),     to_string(EnumValueNotInt, "v0"), to_string(EnumValueNotInt, "v0"),
+        to_string(Redefinition, "T2"),
     };
-    // C23 accepts lines 1 to 3, 8 and 11, which redefine tags with the same members.
+    // C23 accepts lines 1 to 3, 8, 11, 13 and 18, which redefine tags with the same members or enumerators.
     const std::array c23{
-        to_string(IncompatibleRedefinition, "foo"), to_string(IncompatibleRedefinition, "u"),
-        to_string(ConflictingTypedef, "r_t"),       to_string(Redefinition, "P"),
-        to_string(IncompatibleRedefinition, "b"),   to_string(IncompatibleRedefinition, "w"),
+        to_string(IncompatibleRedefinition, "foo"),
+        to_string(IncompatibleRedefinition, "u"),
+        to_string(ConflictingTypedef, "r_t"),
+        to_string(Redefinition, "P"),
+        to_string(IncompatibleRedefinition, "b"),
+        to_string(IncompatibleRedefinition, "w"),
+        to_string(IncompatibleRedefinition, "Y"),
+        to_string(IncompatibleRedefinition, "Z"),
+        to_string(IncompatibleRedefinition, "W"),
+        to_string(Redefinition, "I"),
+        to_string(Redefinition, "J"),
+        to_string(IncompatibleRedefinition, "N"),
+        to_string(Redefinition, "T2"),
     };
     if (standard == CStd::C17) check_messages(ctx, c17);
     else check_messages(ctx, c23);
