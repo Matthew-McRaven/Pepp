@@ -18,7 +18,7 @@
 
 #include <array>
 #include <bit>
-#include <cassert>
+#include <stdexcept>
 #include <utility>
 #include "core/compile/ssa/data_type.hpp"
 #include "core/compile/ssa/op.hpp"
@@ -38,32 +38,32 @@ struct Operation {
     properties = {bytes[0], bytes[1], std::to_underlying(predicate)};
   }
   constexpr Operation(Op op, DataType type) noexcept : Operation(op, Predicate::None, type) {}
-  // The alignment is in bytes and must be a power of two.
-  static constexpr Operation alloc(u32 alignment) noexcept {
-    assert(std::has_single_bit(alignment));
+  // The alignment is in bytes.
+  static constexpr Operation alloc(u32 alignment) {
+    if (!std::has_single_bit(alignment)) throw std::logic_error("Operation: the alignment is not a power of two");
     Operation ret{Op::Alloc};
     ret.properties[0] = static_cast<u8>(std::countr_zero(alignment));
     return ret;
   }
 
-  // Call predicate(), type() or alignment() only if the OperationFormat of the Op includes that value. The assertions
-  // run only outside constant evaluation, since op_info() is not constexpr.
-  constexpr Predicate predicate() const noexcept {
+  // Constant evaluation skips the format checks, since op_info() is not constexpr.
+  constexpr Predicate predicate() const {
     if !consteval {
-      assert(op_info(op).format == OperationFormat::Compare);
+      if (op_info(op).format != OperationFormat::Compare) throw std::logic_error("Operation: the Op has no predicate");
     }
     return static_cast<Predicate>(properties[2]);
   }
-  constexpr DataType type() const noexcept {
+  constexpr DataType type() const {
     if !consteval {
-      assert(has_type(op_info(op).format));
+      if (!has_type(op_info(op).format)) throw std::logic_error("Operation: the Op has no data type");
     }
     return unchecked_type();
   }
   // Returns the alignment in bytes.
-  constexpr u32 alignment() const noexcept {
+  constexpr u32 alignment() const {
     if !consteval {
-      assert(op_info(op).format == OperationFormat::Alignment);
+      if (op_info(op).format != OperationFormat::Alignment)
+        throw std::logic_error("Operation: the Op has no alignment");
     }
     return u32{1} << properties[0];
   }

@@ -122,7 +122,7 @@ constexpr std::array table{
            ResultConstraint::WiderOrEqual,
            true},
     OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None, {}},
-    // The text form appends a predicate and data type to the name. Call flags(Operation), since both select the flags.
+    // Call flags(Operation), because the predicate and data type select the flags.
     OpInfo{Op::Cmp,
            "cmp",
            integer_classes,

@@ -19,16 +19,17 @@
 #include "fmt/format.h"
 
 namespace pepp::tc::expr {
+
+bool is_name_part(char c, Options::Identifiers identifiers) noexcept {
+  return bits::is_ascii_ident(c) || (identifiers == Options::Identifiers::Dotted && (c == '.' || c == '$'));
+}
+
 namespace {
 using Identifiers = Options::Identifiers;
 using Integers = Options::Integers;
 
 bool is_name_start(char c, Identifiers identifiers) noexcept {
   return bits::is_ascii_alpha(c) || c == '_' || (identifiers == Identifiers::Dotted && (c == '.' || c == '$'));
-}
-
-bool is_name_part(char c, Identifiers identifiers) noexcept {
-  return bits::is_ascii_ident(c) || (identifiers == Identifiers::Dotted && (c == '.' || c == '$'));
 }
 
 // Returns the length of the identifier starting the text, or 0 if there is none. A leading % marks a function name

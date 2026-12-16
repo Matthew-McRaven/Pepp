@@ -19,10 +19,13 @@
 #include <string>
 #include "core/compile/ssa/function.hpp"
 #include "core/compile/ssa/module.hpp"
+#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
-// Returns the function as text in a format adapted from printfn() in QBE. The Module must hold the function's names.
-std::string to_string(const Function &fn, const Module &module);
+// Returns the text form of the function. The Module must hold the function's names, and the SourceFileTable must hold
+// the files of the function's locations. The layout sets the class of a pointer operand other than a temporary.
+std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources,
+                      const c::DataLayout &layout);
 
 } // namespace pepp::tc::ssa

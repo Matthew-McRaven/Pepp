@@ -13,72 +13,116 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- *
- * Portions of this file are derived from QBE under the MIT License.
- *
- * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in all
- * copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- * SOFTWARE.
  */
 
 #include "core/compile/ssa/printer.hpp"
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <concepts>
+#include <limits>
+#include <optional>
 #include <ranges>
 #include <span>
+#include <type_traits>
 #include <unordered_set>
 #include <vector>
+#include "core/langs/expr/lexer.hpp"
+#include "core/math/bitmanip/enums.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 
 namespace pepp::tc::ssa {
 
 namespace {
+// Markers for a value or type missing from malformed IL, as printed by Value::print() and
+// AsmPrinter::Impl::printType() in MLIR.
+constexpr const char *null_value = "<<NULL VALUE>>";
+constexpr const char *null_type = "<<NULL TYPE>>";
+
 // The context for printing one function.
 struct Printer {
   const Function &fn;
   const Module &module;
+  const support::SourceFileTable &sources;
+  const c::DataLayout &layout;
   // Indexed by TmpID. Index 0 is unused.
   std::vector<std::string> tmp_names;
+  // Indexed by Block::id.
+  std::vector<std::string> block_names;
 };
 
-// Returns a unique name for each temporary. If a temporary has no name or repeats an earlier name, append a period and
-// its TmpID, as newtmp() in QBE appends a counter.
-std::vector<std::string> tmp_names(const Function &fn, const Module &module) {
-  std::vector<std::string> ret(fn.tmps.size());
-  std::unordered_set<std::string> taken;
-  for (u32 id = 1; id < fn.tmps.size(); ++id) {
-    std::string text{module.names.text(fn.tmps[id].name)};
-    while (text.empty() || taken.contains(text)) text = fmt::format("{}.{}", text, id);
-    ret[id] = *taken.insert(std::move(text)).first;
-  }
+// Returns a unique name and records it as taken. Appends a period and the first unused number to a repeated name.
+// Replaces an empty name with the next unused number, prefixed for blocks (e.g., bb0).
+std::string unique_name(std::string_view name, std::string_view prefix, u32 &next_number,
+                        std::unordered_set<std::string> &taken) {
+  std::string ret{name};
+  for (u32 suffix = 1; ret.empty() || !taken.insert(ret).second;)
+    ret = name.empty() ? fmt::format("{}{}", prefix, next_number++) : fmt::format("{}.{}", name, suffix++);
   return ret;
 }
 
-// Print every digit needed to read a floating-point value back. The %f in printcon() of QBE drops digits.
+// Returns a unique name for each temporary, indexed by TmpID. Numbers unnamed parameters and results in printed order,
+// then temporaries without a definition.
+std::vector<std::string> tmp_names(const Function &fn, const Module &module) {
+  std::vector<std::string> ret(fn.tmps.size());
+  std::unordered_set<std::string> taken;
+  u32 next_number = 0;
+  const auto add = [&](TmpID id) {
+    if (ret[id.value].empty())
+      ret[id.value] = unique_name(module.names.text(fn.tmps[id.value].name), "", next_number, taken);
+  };
+  for (const Block *block : fn.blocks) {
+    for (const TmpID param : block->params) add(param);
+    for (const Ins &ins : block->ins)
+      if (ins.to) add(ins.to.tmp_id());
+  }
+  for (u32 id = 1; id < fn.tmps.size(); ++id) add(TmpID{id});
+  return ret;
+}
+
+// Returns a unique label for each block, indexed by Block::id. Unnamed blocks become bbN.
+std::vector<std::string> block_names(const Function &fn, const Module &module) {
+  std::vector<std::string> ret;
+  std::unordered_set<std::string> taken;
+  u32 next_number = 0;
+  for (const Block *block : fn.blocks)
+    ret.push_back(unique_name(module.names.text(block->name), "bb", next_number, taken));
+  return ret;
+}
+
+// Returns the symbol after an '@'. Quotes and escapes a symbol holding any character other than an ASCII letter,
+// digit, '_', '.' or '$'.
+std::string global_name(std::string_view name) {
+  const auto plain = [](char c) { return expr::is_name_part(c, expr::Options::Identifiers::Dotted); };
+  return std::ranges::all_of(name, plain) ? fmt::format("@{}", name) : fmt::format("@{:?}", name);
+}
+
+// Returns the shortest decimal that reads back as the value. For infinities and NaNs, returns Cranelift's form without
+// the plus sign (e.g., -Inf, NaN, NaN:0x1, sNaN:0x1).
+template <std::floating_point T> std::string float_text(T value) {
+  if (std::isfinite(value)) return fmt::format("{}", value);
+  const std::string_view sign = std::signbit(value) ? "-" : "";
+  if (std::isinf(value)) return fmt::format("{}Inf", sign);
+  using Bits = std::conditional_t<sizeof(T) == sizeof(u32), u32, u64>;
+  // The quiet bit is the highest stored bit of the significand.
+  const Bits quiet = Bits{1} << (std::numeric_limits<T>::digits - 2);
+  const Bits raw = std::bit_cast<Bits>(value);
+  const Bits payload = raw & (quiet - 1);
+  const std::string_view kind = raw & quiet ? "NaN" : "sNaN";
+  return payload ? fmt::format("{}{}:{:#x}", sign, kind, payload) : fmt::format("{}{}", sign, kind);
+}
+
 std::string to_string(const Con &con, const Module &module) {
   if (const auto *integer = std::get_if<i64>(&con.value)) return fmt::format("{}", *integer);
-  else if (const auto *single = std::get_if<float>(&con.value)) return fmt::format("s_{}", *single);
-  else if (const auto *wide = std::get_if<double>(&con.value)) return fmt::format("d_{}", *wide);
+  else if (const auto *single = std::get_if<float>(&con.value)) return float_text(*single);
+  else if (const auto *wide = std::get_if<double>(&con.value)) return float_text(*wide);
   else if (const auto *address = std::get_if<SymbolAddress>(&con.value)) {
     const auto offset = address->offset ? fmt::format("{:+}", address->offset) : "";
-    return fmt::format("${}{}", module.names.text(address->symbol), offset);
+    return global_name(module.names.text(address->symbol)) + offset;
   }
-  return "UNDEF";
+  return "undef";
 }
 
 std::string to_string(const Printer &printer, Ref ref);
@@ -103,72 +147,158 @@ std::string to_string(const Printer &printer, Ref ref) {
   return {};
 }
 
-// Returns the text form of the operation (e.g., cmp.slt.i16, store.i8, alloc4).
+// Returns the operation's name with any predicate and data type (e.g., cmp.slt, load.s8). Omits a data type already
+// shown by the operand types, i.e., a Bits or Float one as wide as a class.
 std::string to_string(const Operation &operation) {
   const auto &info = op_info(operation.op);
-  switch (info.format) {
-  case OperationFormat::Compare:
-    return fmt::format("{}.{}.{}", info.name, predicate_name(operation.predicate()), to_string(operation.type()));
-  case OperationFormat::Alignment: return fmt::format("{}{}", info.name, operation.alignment());
-  case OperationFormat::Type:
-    if (operation.type().bits != 0) return fmt::format("{}.{}", info.name, to_string(operation.type()));
-    break;
-  case OperationFormat::None: break;
-  }
-  return std::string{info.name};
+  std::string ret{info.name};
+  if (info.format == OperationFormat::Compare) ret += fmt::format(".{}", predicate_name(operation.predicate()));
+  if (!has_type(info.format)) return ret;
+  const DataType type = operation.type();
+  using namespace bits;
+  const bool shown_by_operand = any(type.encoding & (Encoding::Bits | Encoding::Float)) && value_class(type);
+  if (type.bits != 0 && !shown_by_operand) ret += fmt::format(".{}", to_string(type));
+  return ret;
 }
 
-// Returns the label of the block, followed by any parameters or arguments in parentheses.
-std::string label(const Printer &printer, const Block &block, std::span<const Ref> refs) {
-  const auto list = refs.empty() ? "" : ref_list(printer, refs);
-  return fmt::format("@{}{}", printer.module.names.text(block.name), list);
+// Returns the entries as an attribute dictionary (e.g., {align = 2}).
+std::string dictionary(std::span<const std::string> entries) {
+  return fmt::format("{{{}}}", fmt::join(entries, ", "));
+}
+
+// Returns a space and the instruction's attribute dictionary. If the instruction has no attributes, returns an empty
+// string.
+std::string attributes(const Printer &printer, const Ins &ins) {
+  std::vector<std::string> entries;
+  if (op_info(ins.op.op).format == OperationFormat::Alignment)
+    entries.push_back(fmt::format("align = {}", ins.op.alignment()));
+  if (const SourceLocationID id = ins.location()) {
+    const auto &at = printer.fn.locations[id.value];
+    const auto file = printer.sources.name(at.file);
+    const auto column = at.span.lower().column + 1;
+    entries.push_back(fmt::format("loc = [{:?}, {}, {}]", file, at.physical_line(), column));
+  }
+  return entries.empty() ? "" : " " + dictionary(entries);
+}
+
+// Returns a temporary's class. For any other operand, returns the class required by the operation. If a malformed
+// instruction lacks that class, returns a null type.
+std::string operand_type(const Printer &printer, const Ins &ins, Ref ref, OperandConstraint constraint) {
+  const auto cls = ref.kind == RefKind::Tmp
+                       ? std::optional{printer.fn.tmps[ref.index].cls}
+                       : operand_class(constraint, ins.cls, printer.layout, ins.op.unchecked_type());
+  return cls ? to_string(*cls) : null_type;
+}
+
+// Returns " : (operand types) -> result type". For a call, uses the callee's signature, which keeps the data types
+// (e.g., s8) lost in value classes.
+std::string trailing_type(const Printer &printer, const Ins &ins) {
+  std::vector<std::string> operands;
+  std::string result = ins.to ? to_string(ins.cls) : "()";
+  if (ins.op.op == Op::Call) {
+    const Signature &signature = printer.fn.calls[ins.args[1].index].signature;
+    for (const AbiParam &param : signature.params) operands.push_back(to_string(param.type));
+    result = signature.result.type.bits ? to_string(signature.result.type) : "()";
+  } else {
+    const auto &info = op_info(ins.op.op);
+    const std::array constraints{info.first_operand, info.second_operand};
+    for (std::size_t i = 0; i < ins.args.size(); ++i)
+      if (ins.args[i]) operands.push_back(operand_type(printer, ins, ins.args[i], constraints[i]));
+  }
+  return fmt::format(" : ({}) -> {}", fmt::join(operands, ", "), result);
 }
 
 std::string operand_list(std::span<const std::string> operands) {
   return operands.empty() ? "" : fmt::format(" {}", fmt::join(operands, ", "));
 }
 
-// Returns " loc(file:line:column)", or an empty string if the instruction has no location.
-std::string location_suffix(const Printer &printer, SourceLocationID id) {
-  if (!id) return {};
-  const auto &at = printer.fn.locations[id.value];
-  return fmt::format(" loc({}:{}:{})", at.file.value, at.physical_line(), at.span.lower().column + 1);
+std::string to_string(const Printer &printer, const Ins &ins) {
+  const auto result = ins.to ? to_string(printer, ins.to) + " = " : "";
+  std::vector<std::string> operands;
+  for (const Ref arg : ins.args) {
+    // Append the argument list to the callee, as in @f(%x).
+    if (arg.kind == RefKind::Call) operands.back() += to_string(printer, arg);
+    else if (arg) operands.push_back(to_string(printer, arg));
+  }
+  return fmt::format("  {}{}{}{}{}\n", result, to_string(ins.op), operand_list(operands), attributes(printer, ins),
+                     trailing_type(printer, ins));
 }
 
-std::string to_string(const Printer &printer, const Ins &ins) {
-  const auto result = ins.to ? fmt::format("{} ={} ", to_string(printer, ins.to), to_string(ins.cls)) : "";
-  std::vector<std::string> operands;
-  for (const Ref arg : ins.args)
-    if (arg) operands.push_back(to_string(printer, arg));
-  return fmt::format("\t{}{}{}{}\n", result, to_string(ins.op), operand_list(operands),
-                     location_suffix(printer, ins.location()));
+// Returns a jump target in MLIR's block syntax (e.g., ^loop(%x)).
+std::string to_string(const Printer &printer, const BlockCall &target) {
+  const auto args = target.args.empty() ? "" : ref_list(printer, target.args);
+  return fmt::format("^{}{}", printer.block_names[target.block->id], args);
 }
 
 std::string to_string(const Printer &printer, const Jump &jump) {
   std::vector<std::string> operands;
   if (jump.arg) operands.push_back(to_string(printer, jump.arg));
-  for (const BlockCall &target : jump.successors()) operands.push_back(label(printer, *target.block, target.args));
-  return fmt::format("\t{}{}\n", jump_info(jump.op).name, operand_list(operands));
+  for (const BlockCall &target : jump.successors()) operands.push_back(to_string(printer, target));
+  return fmt::format("  {}{}\n", jump_info(jump.op).name, operand_list(operands));
 }
 
-std::string to_string(const Printer &printer, const Block &block, const Block *next) {
-  std::vector<Ref> params;
-  for (const TmpID param : block.params) params.push_back(Ref::tmp(param));
-  auto ret = label(printer, block, params) + "\n";
+// Returns a parameter and its type (e.g., %i: i16).
+std::string typed_param(std::string_view name, std::string_view type) { return fmt::format("{}: {}", name, type); }
+
+std::string to_string(const Printer &printer, const Block &block) {
+  std::vector<std::string> params;
+  // Omit the start block's parameters, since the define line lists them.
+  if (&block != printer.fn.start())
+    for (const TmpID param : block.params)
+      params.push_back(typed_param(to_string(printer, Ref::tmp(param)), to_string(printer.fn.tmps[param.value].cls)));
+  const auto list = params.empty() ? "" : fmt::format("({})", fmt::join(params, ", "));
+  auto ret = fmt::format("^{}{}:\n", printer.block_names[block.id], list);
   for (const Ins &ins : block.ins) ret += to_string(printer, ins);
-  const BlockCall &first = block.jump.targets[0];
-  const bool falls_through = block.jump.op == JumpOp::Jump && first.block == next && first.args.empty();
-  if (block.jump.op != JumpOp::None && !falls_through) ret += to_string(printer, block.jump);
+  if (block.jump.op != JumpOp::None) ret += to_string(printer, block.jump);
   return ret;
+}
+
+// Returns the linkage's keyword and a space. For External, returns an empty string, as LLVM writes no keyword for it.
+std::string_view linkage_prefix(Linkage linkage) {
+  switch (linkage) {
+  case Linkage::Internal: return "internal ";
+  case Linkage::External: break;
+  case Linkage::Common: return "common ";
+  }
+  return "";
+}
+
+// Returns the line opening the function, with its linkage, signature and section.
+std::string define_line(const Printer &printer) {
+  const Function &fn = printer.fn;
+  std::vector<std::string> params;
+  const Block *start = fn.start();
+  const std::size_t block_param_count = start ? start->params.size() : 0;
+  const std::size_t signature_param_count = fn.signature.params.size();
+  // Only a malformed function has different numbers of start block and signature parameters.
+  for (std::size_t i = 0; i < std::max(block_param_count, signature_param_count); ++i) {
+    const std::string param_name = i < block_param_count ? to_string(printer, Ref::tmp(start->params[i])) : null_value;
+    const std::string param_type = i < signature_param_count ? to_string(fn.signature.params[i].type) : null_type;
+    params.push_back(typed_param(param_name, param_type));
+  }
+  if (fn.signature.variadic) params.emplace_back("...");
+  const DataType type = fn.signature.result.type;
+  const auto result = type.bits ? fmt::format(" -> {}", to_string(type)) : "";
+
+  std::vector<std::string> entries;
+  if (const auto section = printer.module.names.text(fn.section.name); !section.empty())
+    entries.push_back(fmt::format("section = {:?}", section));
+  if (const auto flags = printer.module.names.text(fn.section.flags); !flags.empty())
+    entries.push_back(fmt::format("section_flags = {:?}", flags));
+  const auto function_attributes = entries.empty() ? "" : " attributes " + dictionary(entries);
+
+  const auto name = global_name(printer.module.names.text(fn.name));
+  return fmt::format("define {}{}({}){}{} {{\n", linkage_prefix(fn.linkage), name, fmt::join(params, ", "), result,
+                     function_attributes);
 }
 } // namespace
 
-std::string to_string(const Function &fn, const Module &module) {
-  const Printer printer{fn, module, tmp_names(fn, module)};
-  auto ret = fmt::format("function ${}() {{\n", module.names.text(fn.name));
-  for (std::size_t i = 0; i < fn.blocks.size(); ++i)
-    ret += to_string(printer, *fn.blocks[i], i + 1 < fn.blocks.size() ? fn.blocks[i + 1] : nullptr);
-  return ret + "}\n";
+std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources,
+                      const c::DataLayout &layout) {
+  const Printer printer{fn, module, sources, layout, tmp_names(fn, module), block_names(fn, module)};
+  std::vector<std::string> blocks;
+  for (const Block *block : fn.blocks) blocks.push_back(to_string(printer, *block));
+  return fmt::format("{}{}}}\n", define_line(printer), fmt::join(blocks, "\n"));
 }
 
 } // namespace pepp::tc::ssa

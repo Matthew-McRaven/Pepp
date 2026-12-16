@@ -17,8 +17,8 @@
 #pragma once
 
 #include <array>
-#include <cassert>
 #include <span>
+#include <stdexcept>
 #include "core/compile/ssa/operation.hpp"
 #include "core/compile/ssa/ref.hpp"
 #include "core/compile/ssa/value_class.hpp"
@@ -50,9 +50,8 @@ struct Ins {
     const std::span<const u8> bytes{location_bytes};
     return SourceLocationID{bits::memcpy_endian<u32>(bytes, bits::Order::LittleEndian)};
   }
-  // The index must fit in 24 bits.
-  void set_location(SourceLocationID id) noexcept {
-    assert(id.value < (1u << 24));
+  void set_location(SourceLocationID id) {
+    if (id.value >= (1u << 24)) throw std::logic_error("Ins: the source location index exceeds 24 bits");
     bits::memcpy_endian(std::span<u8>{location_bytes}, bits::Order::LittleEndian, id.value);
   }
 };

@@ -16,64 +16,84 @@
  */
 #include <catch/catch.hpp>
 #include <array>
+#include <bit>
 #include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/printer.hpp"
 
 TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
   Module unit;
+  pepp::tc::support::SourceFileTable sources;
+  const auto file = sources.find_or_add("f.c");
+  const DataType word{Encoding::Bits, 16};
+  const DataType byte{Encoding::Signed, 8};
+  std::array params{AbiParam{byte}};
   Function fn;
   fn.name = unit.names.intern("f");
+  fn.section = {unit.names.intern(".text.f"), unit.names.intern("ax")};
+  fn.signature = {params, {word}, true};
   Builder builder(fn);
   auto *start = builder.new_block(unit.names.intern("start"));
   auto *loop = builder.new_block(unit.names.intern("loop"));
-  auto *done = builder.new_block(unit.names.intern("done"));
-  auto *end = builder.new_block(unit.names.intern("end"));
+  auto *done = builder.new_block(unit.names.intern("loop"));
+  auto *end = builder.new_block({});
+  const Ref c = builder.append_block_param(start, ValueClass::I16, unit.names.intern("c"));
   const Ref x = builder.new_tmp(ValueClass::I16, unit.names.intern("x"));
   const Ref second_x = builder.new_tmp(ValueClass::I16, unit.names.intern("x"));
-  const Ref unnamed = builder.new_tmp(ValueClass::F64);
-  const DataType word{Encoding::Bits, 16};
+  const Ref y = builder.new_tmp(ValueClass::I16, unit.names.intern("y"));
+  const Ref less = builder.new_tmp(ValueClass::I16, unit.names.intern("less"));
+  const Ref wide = builder.new_tmp(ValueClass::F64);
+  const Ref single = builder.new_tmp(ValueClass::F32);
+  const Ref r = builder.new_tmp(ValueClass::I16, unit.names.intern("r"));
 
-  builder.place({Operation::alloc(4), ValueClass::I16, x, {builder.get_con({i64{8}})}});
-  builder.place({Operation{Op::Load, {Encoding::Signed, 8}}, ValueClass::I16, second_x, {x}});
-  builder.place({Op::Load, ValueClass::I16, second_x, {x}});
-  builder.place({Operation{Op::Cmp, Predicate::Slt, word}, ValueClass::I16, x, {second_x, undef}});
-  builder.place({Op::Copy, ValueClass::F64, unnamed, {builder.get_con({0.1})}});
-  builder.place({Op::Copy, ValueClass::F32, unnamed, {builder.get_con({1.5f})}});
+  builder.set_current_location({file, pepp::tc::support::Location{2, 4}});
+  builder.place({Operation::alloc(2), ValueClass::I16, x, {builder.get_con({i64{8}})}});
+  builder.set_current_location({});
+  builder.place({Operation{Op::Load, byte}, ValueClass::I16, second_x, {x}});
+  builder.place({Op::Load, ValueClass::I16, y, {x}});
+  builder.place({Operation{Op::Cmp, Predicate::Slt, word}, ValueClass::I16, less, {second_x, undef}});
+  builder.place({Op::Copy, ValueClass::F64, wide, {builder.get_con({0.1})}});
+  builder.place({Op::Copy, ValueClass::F32, single, {builder.get_con({std::bit_cast<float>(u32{0x7fc00001})})}});
   const Ref address = builder.get_con({SymbolAddress{unit.names.intern("a"), 2}});
   builder.place({Operation{Op::Store, word}, ValueClass::I16, {}, {Ref::integer(-3), address}});
-  std::array call_args{x, Ref::integer(2)};
-  std::array call_params{AbiParam{word}, AbiParam{word}};
-  builder.set_current_location({pepp::tc::support::SourceFileID{1}, pepp::tc::support::Location{2, 4}});
-  builder.place({Op::Call, ValueClass::I16, x, {address, builder.new_call_site({call_args, {call_params, {word}}})}});
-  builder.set_current_location({});
-  std::array x_args{x};
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, x_args}}});
+  const Ref callee = builder.get_con({SymbolAddress{unit.names.intern("g-1")}});
+  std::array call_args{c, Ref::integer(2)};
+  std::array call_params{AbiParam{byte}, AbiParam{word}};
+  builder.place({Op::Call, ValueClass::I16, r, {callee, builder.new_call_site({call_args, {call_params, {word}}})}});
+  std::array r_args{r};
+  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, r_args}}});
 
   std::array i_args{builder.append_block_param(loop, ValueClass::I16, unit.names.intern("i"))};
-  builder.place_jump(loop, {JumpOp::Brif, x, {BlockCall{loop, i_args}, BlockCall{done}}});
+  builder.place_jump(loop, {JumpOp::Brif, less, {BlockCall{loop, i_args}, BlockCall{done}}});
   builder.place_jump(done, {JumpOp::Jump, {}, {BlockCall{end}}});
-  builder.place_jump(end, {JumpOp::Ret, x});
+  builder.place_jump(end, {JumpOp::Ret, r});
 
-  CHECK(to_string(fn, unit) == "function $f() {\n"
-                               "@start\n"
-                               "\t%x =i16 alloc4 8\n"
-                               "\t%x.2 =i16 load.s8 %x\n"
-                               "\t%x.2 =i16 load %x\n"
-                               "\t%x =i16 cmp.slt.i16 %x.2, UNDEF\n"
-                               "\t%.3 =f64 copy d_0.1\n"
-                               "\t%.3 =f32 copy s_1.5\n"
-                               "\tstore.i16 -3, $a+2\n"
-                               "\t%x =i16 call $a+2, (%x, 2) loc(1:3:5)\n"
-                               "\tjump @loop(%x)\n"
-                               "@loop(%i)\n"
-                               "\tbrif %x, @loop(%i), @done\n"
-                               "@done\n"
-                               "@end\n"
-                               "\tret %x\n"
-                               "}\n");
+  const auto layout = pepp::tc::c::pep10();
+  const std::string_view expected =
+      R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
+^start:
+  %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
+  %x.1 = load.s8 %x : (i16) -> i16
+  %y = load %x : (i16) -> i16
+  %less = cmp.slt %x.1, undef : (i16, i16) -> i16
+  %0 = copy 0.1 : (f64) -> f64
+  %1 = copy NaN:0x1 : (f32) -> f32
+  store -3, @a+2 : (i16, i16) -> ()
+  %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
+  jump ^loop(%r)
 
-  // The printer omits a JumpOp::Jump only if it targets the next block and passes no arguments.
-  end->jump = {JumpOp::Jump, {}, {BlockCall{loop, x_args}}};
-  CHECK(to_string(fn, unit).ends_with("@end\n\tjump @loop(%x)\n}\n"));
+^loop(%i: i16):
+  brif %less, ^loop(%i), ^loop.1
+
+^loop.1:
+  jump ^bb0
+
+^bb0:
+  ret %r
+}
+)";
+  CHECK(to_string(fn, unit, sources, layout) == expected);
+
+  fn.linkage = Linkage::External;
+  CHECK(to_string(fn, unit, sources, layout).starts_with("define @f("));
 }
