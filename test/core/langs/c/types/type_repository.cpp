@@ -58,6 +58,11 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     CHECK(types.unqualified(*const_pointer) == QualifiedType{pointer_to_int, {}});
     CHECK(types.unqualified(*const_array) == int_array);
 
+    // Records are distinct by address. An incomplete record cannot be an array element.
+    const auto *incomplete = types.make_record(TagTypeKind::Struct, {});
+    CHECK(types.make_record(TagTypeKind::Struct, {}) != incomplete);
+    CHECK(types.array_of({incomplete, {}}, 3) == std::unexpected(ArrayTypeError::IncompleteElement));
+
     const auto *outer_pointer = types.pointer_to(*const_pointer);
     CHECK(outer_pointer->pointee == *const_pointer);
     ctx.reset_short();

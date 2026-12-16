@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include <variant>
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::bts {
 class ObjectArena;
@@ -35,10 +36,12 @@ struct BitIntType;
 struct BuiltinType;
 enum class BuiltinKind : u8;
 struct FunctionType;
+enum class LayoutError : u8;
 struct PointerType;
+class RecordType;
 
-using TypeRef =
-    std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *, const FunctionType *>;
+using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *,
+                             const FunctionType *, const RecordType *>;
 
 struct TypeQualifiers {
   bool is_const = false;
@@ -89,6 +92,54 @@ struct FunctionType {
   bool operator==(const FunctionType &other) const noexcept;
 };
 
+// The size in bytes and the alignment of a complete object type.
+struct ObjectLayout {
+  u64 size;
+  u8 align;
+  bool operator==(const ObjectLayout &) const = default;
+};
+
+enum class TagTypeKind : u8 { Struct, Union };
+
+// A member of a structure or union.
+struct Member {
+  IdentID name;
+  QualifiedType type;
+  // In bytes from the start of the record. TypeInfo::complete_record sets it.
+  u64 offset = 0;
+};
+
+// A structure or union type. Compare by address, since each new tag or untagged specifier creates a distinct type.
+class RecordType {
+public:
+  // Only TypeInfo can construct a Passkey, so only TypeInfo can create a record.
+  class Passkey {
+    friend class TypeInfo;
+    Passkey() = default;
+  };
+
+  RecordType(Passkey, TagTypeKind kind, IdentID tag) noexcept : _kind(kind), _tag(tag) {}
+  RecordType(const RecordType &) = delete;
+  RecordType &operator=(const RecordType &) = delete;
+
+  TagTypeKind kind() const noexcept { return _kind; }
+  // Falsey for an untagged record.
+  IdentID tag() const noexcept { return _tag; }
+  bool is_complete() const noexcept { return !_members.empty(); }
+  std::span<const Member> members() const noexcept { return _members; }
+  // Callers must check that the record is complete.
+  ObjectLayout layout() const noexcept { return _object_layout; }
+
+private:
+  friend class TypeInfo;
+
+  TagTypeKind _kind;
+  IdentID _tag;
+  // The long arena owns the array.
+  std::span<const Member> _members;
+  ObjectLayout _object_layout{};
+};
+
 enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction };
 enum class ArrayTypeError : u8 { IncompleteElement, FunctionElement };
 enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
@@ -107,7 +158,7 @@ const QualifiedType *pointee_of(TypeRef type) noexcept;
 bool is_void_pointer(TypeRef type) noexcept;
 // Returns true if the type is a pointer to an object type, which includes void (C23 6.2.5p23).
 bool is_object_pointer(TypeRef type) noexcept;
-// Returns true unless the type is void, a function, or an array of unknown size.
+// Returns true unless the type is void, a function, an array of unknown size, or an incomplete structure or union.
 bool is_complete_object(TypeRef type) noexcept;
 
 class TypeInfo {
@@ -123,6 +174,11 @@ public:
   // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
   std::expected<const FunctionType *, FunctionTypeError>
   function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
+  // Make an incomplete record, which lives until arena reset.
+  RecordType *make_record(TagTypeKind kind, IdentID tag);
+  // Lay out a copy of the members and complete the record. On a layout error, the record stays incomplete. Callers must
+  // pass at least one member and an incomplete record.
+  std::expected<void, LayoutError> complete_record(RecordType &record, std::span<const Member> members);
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
@@ -143,7 +199,8 @@ private:
     std::size_t operator()(const FunctionType &function) const noexcept;
   };
 
-  TypeSpec _pointer_spec;
+  // Owned by the compile context, which must outlive this TypeInfo.
+  const DataLayout &_layout;
   bts::ObjectArena &_arena;
   std::unordered_map<QualifiedType, const PointerType *, QualifiedTypeHash> _pointers;
   std::unordered_map<ArrayType, const ArrayType *, ArrayHash> _arrays;

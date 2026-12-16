@@ -58,3 +58,47 @@ TEST_CASE("C object layout derives size and alignment from the target",
           std::unexpected(LayoutError::TooLarge));
   }
 }
+
+TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc::c;
+
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    auto &types = ctx.types();
+    auto &builtins = ctx.builtin_types();
+    const QualifiedType char_type{builtins.get(BuiltinKind::Char), {}}, int_type{builtins.get(IntKind::Int), {}};
+    const auto chars = [&](u64 count) { return QualifiedType{*types.array_of(char_type, count), {}}; };
+    const u64 int_size = layout.int_t.size;
+
+    auto *struct_record = types.make_record(TagTypeKind::Struct, {});
+    CHECK(object_layout(struct_record, layout) == std::unexpected(LayoutError::Unsized));
+    const Member struct_members[]{{{}, char_type}, {{}, int_type}, {{}, char_type}};
+    REQUIRE(types.complete_record(*struct_record, struct_members));
+    CHECK(struct_record->members()[0].offset == 0u);
+    CHECK(struct_record->members()[1].offset == int_size);
+    CHECK(struct_record->members()[2].offset == 2 * int_size);
+    CHECK(object_layout(struct_record, layout) == ObjectLayout{3 * int_size, layout.int_t.align});
+
+    auto *union_record = types.make_record(TagTypeKind::Union, {});
+    const Member union_members[]{{{}, chars(3)}, {{}, int_type}};
+    REQUIRE(types.complete_record(*union_record, union_members));
+    CHECK(union_record->members()[1].offset == 0u);
+    CHECK(object_layout(union_record, layout) == ObjectLayout{4, layout.int_t.align});
+
+    // The three cases overflow size_t when adding a member's size, aligning its offset and padding the record.
+    const u64 size_limit = bits::mask(layout.int_spec(layout.size_type).size);
+    const std::pair<TagTypeKind, QualifiedType> overflows[]{
+        {TagTypeKind::Struct, char_type}, {TagTypeKind::Struct, int_type}, {TagTypeKind::Union, int_type}};
+    for (const auto &[kind, second] : overflows) {
+      auto *huge = types.make_record(kind, {});
+      const Member huge_members[]{{{}, chars(size_limit)}, {{}, second}};
+      CHECK(types.complete_record(*huge, huge_members) == std::unexpected(LayoutError::TooLarge));
+      CHECK_FALSE(huge->is_complete());
+    }
+
+    const Member incomplete_members[]{{{}, {types.make_record(TagTypeKind::Struct, {}), {}}}};
+    CHECK(types.complete_record(*types.make_record(TagTypeKind::Struct, {}), incomplete_members) ==
+          std::unexpected(LayoutError::Unsized));
+  }
+}

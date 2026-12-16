@@ -17,9 +17,11 @@
 
 #include "core/langs/c/types/type_info.hpp"
 #include <algorithm>
+#include <cassert>
 #include <functional>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {
 
@@ -73,10 +75,11 @@ bool is_void(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::Void)
 
 bool is_complete_object(TypeRef type) noexcept {
   if (const auto *array = std::get_if<const ArrayType *>(&type)) return (*array)->count.has_value();
+  else if (const auto *record = std::get_if<const RecordType *>(&type)) return (*record)->is_complete();
   else return !is_void(type) && !is_function(type);
 }
 
-TypeInfo::TypeInfo(const DataLayout &layout, bts::ObjectArena &arena) : _pointer_spec(layout.ptr_t), _arena(arena) {}
+TypeInfo::TypeInfo(const DataLayout &layout, bts::ObjectArena &arena) : _layout(layout), _arena(arena) {}
 
 std::size_t TypeInfo::QualifiedTypeHash::operator()(const QualifiedType &type) const noexcept {
   const auto [is_const, is_volatile, is_restrict] = type.qualifiers;
@@ -96,7 +99,7 @@ std::size_t TypeInfo::FunctionHash::operator()(const FunctionType &function) con
 }
 
 const PointerType *TypeInfo::pointer_to(QualifiedType pointee) {
-  return intern(_pointers, pointee, PointerType{pointee, _pointer_spec}, _arena);
+  return intern(_pointers, pointee, PointerType{pointee, _layout.ptr_t}, _arena);
 }
 
 std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedType element, std::optional<u64> count) {
@@ -115,6 +118,21 @@ TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters,
   // Copy the parameters, since the caller's span may expire before arena reset.
   const FunctionType function{result.type, _arena.copy_array(parameters), prototype};
   return intern(_functions, function, function, _arena);
+}
+
+RecordType *TypeInfo::make_record(TagTypeKind kind, IdentID tag) {
+  return _arena.make<RecordType>(RecordType::Passkey{}, kind, tag);
+}
+
+std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, std::span<const Member> members) {
+  assert(!record.is_complete());
+  assert(!members.empty());
+  const auto owned_members = _arena.copy_array(members);
+  const auto computed = record_layout(record._kind, owned_members, _layout);
+  if (!computed) return std::unexpected(computed.error());
+  record._members = owned_members;
+  record._object_layout = *computed;
+  return {};
 }
 
 std::optional<TypeRef> TypeInfo::decayed_type(TypeRef type) {

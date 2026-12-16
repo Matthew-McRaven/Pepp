@@ -17,6 +17,8 @@
 #include "core/langs/c/types/layout.hpp"
 #include <algorithm>
 #include <bit>
+#include <cassert>
+#include <optional>
 #include <variant>
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -29,6 +31,14 @@ namespace {
 
 // Returns the maximum value of the target's size_t.
 u64 max_size(const DataLayout &layout) noexcept { return bits::mask(layout.int_spec(layout.size_type).size); }
+
+// Returns the offset rounded up to a multiple of the alignment, or nullopt if the result exceeds the limit. The
+// alignment must be a power of two.
+std::optional<u64> checked_align_up(u64 offset, u8 align, u64 limit) noexcept {
+  assert(std::has_single_bit(align));
+  if (offset > bits::align_down(limit, align)) return std::nullopt;
+  else return bits::align_up(offset, align);
+}
 
 std::expected<ObjectLayout, LayoutError> layout_of(const BuiltinType &type, const DataLayout &) noexcept {
   if (type.kind == BuiltinKind::Void) return std::unexpected(LayoutError::Unsized);
@@ -59,10 +69,42 @@ std::expected<ObjectLayout, LayoutError> layout_of(const FunctionType &, const D
   return std::unexpected(LayoutError::Unsized);
 }
 
+std::expected<ObjectLayout, LayoutError> layout_of(const RecordType &type, const DataLayout &) noexcept {
+  if (!type.is_complete()) return std::unexpected(LayoutError::Unsized);
+  else return type.layout();
+}
+
 } // namespace
 
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept {
   return std::visit([&](const auto *alternative) { return layout_of(*alternative, layout); }, type);
+}
+
+std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::span<Member> members,
+                                                       const DataLayout &layout) noexcept {
+  const u64 limit = max_size(layout);
+  ObjectLayout result{0, 1};
+  for (auto &member : members) {
+    const auto object = object_layout(member.type.type, layout);
+    if (!object) return object;
+    result.align = std::max(result.align, object->align);
+    // The members of a union overlap, each at offset 0 (C23 6.7.2.1p18).
+    if (kind == TagTypeKind::Union) {
+      member.offset = 0;
+      result.size = std::max(result.size, object->size);
+    } else {
+      // The members of a structure follow in declaration order, each aligned for its type (C23 6.7.2.1p16, p17).
+      const auto offset = checked_align_up(result.size, object->align, limit);
+      if (!offset || object->size > limit - *offset) return std::unexpected(LayoutError::TooLarge);
+      member.offset = *offset;
+      result.size = *offset + object->size;
+    }
+  }
+  // Arrays have no gaps between elements, so pad the size to a multiple of the largest alignment.
+  const auto size = checked_align_up(result.size, result.align, limit);
+  if (!size) return std::unexpected(LayoutError::TooLarge);
+  result.size = *size;
+  return result;
 }
 
 } // namespace pepp::tc::c

@@ -16,25 +16,23 @@
  */
 #pragma once
 #include <expected>
+#include <span>
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
 
-// The size in bytes and the alignment of a complete object type.
-struct ObjectLayout {
-  u64 size;
-  u8 align;
-  bool operator==(const ObjectLayout &) const = default;
-};
-
-// Void, a function and an array of unknown bound are Unsized (C23 6.5.3.4p1). A type larger than the maximum value of
-// size_t is TooLarge, since sizeof cannot yield it (C23 6.5.3.4p5).
+// Void, a function, an array of unknown size and an incomplete structure or union are Unsized (C23 6.5.3.4p1). A type
+// larger than the maximum value of size_t is TooLarge, since sizeof cannot yield its size (C23 6.5.3.4p5).
 enum class LayoutError : u8 { Unsized, TooLarge };
 
 // Returns the size and alignment of an object type on the target, or why it has none. A bit-precise integer's alignment
 // is its byte width rounded up to a power of two, capped at the target's maximum alignment. Its size is padded to a
 // multiple of that alignment.
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept;
+
+// Set each member's offset and return the record's layout, or why it has none.
+std::expected<ObjectLayout, LayoutError> record_layout(TagTypeKind kind, std::span<Member> members,
+                                                       const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc::c
