@@ -16,8 +16,8 @@
  */
 #pragma once
 #include <expected>
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/ast/expression.hpp"
-#include "core/langs/c/parse/constant_expression.hpp"
 
 namespace pepp::tc::c {
 

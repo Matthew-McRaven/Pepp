@@ -15,8 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/diagnostic.hpp"
-#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/types/bit_int.hpp"

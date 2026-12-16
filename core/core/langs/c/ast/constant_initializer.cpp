@@ -14,9 +14,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/constant_initializer.hpp"
+#include "core/langs/c/ast/constant_initializer.hpp"
 #include <variant>
-#include "core/langs/c/parse/constant_expression.hpp"
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {

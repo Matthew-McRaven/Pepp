@@ -20,7 +20,7 @@
 #include <string_view>
 #include <variant>
 #include "./parser.hpp"
-#include "core/langs/c/parse/constant_expression.hpp"
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/builtin.hpp"
 

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/declaration_static_assert.hpp"
-#include "core/langs/c/parse/constant_expression.hpp"
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/string_run.hpp"
 

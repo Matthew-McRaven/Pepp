@@ -17,8 +17,8 @@
 
 #include <variant>
 #include <vector>
-#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {

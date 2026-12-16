@@ -40,7 +40,7 @@
 
 #include "core/langs/c/parse/declaration.hpp"
 #include <variant>
-#include "core/langs/c/parse/constant_initializer.hpp"
+#include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declaration_static_assert.hpp"
