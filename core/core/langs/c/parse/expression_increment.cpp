@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/expression_increment.hpp"
-#include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/parse/expression_unary.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"

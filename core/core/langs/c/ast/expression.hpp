@@ -211,4 +211,11 @@ inline const Expression &ignore_parens(const Expression &expression) noexcept {
   else return expression;
 }
 
+// Returns true if the expression is a non-array lvalue without const qualification (C23 6.3.2.1p1). The check ignores
+// incomplete types for now.
+inline bool is_modifiable_lvalue(const Expression &expression) noexcept {
+  return expression.category == ValueCategory::LValue && !expression.type.qualifiers.is_const &&
+         !is_array(expression.type.type);
+}
+
 } // namespace pepp::tc::c
