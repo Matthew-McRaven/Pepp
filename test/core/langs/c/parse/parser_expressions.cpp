@@ -206,6 +206,30 @@ TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.lan
   }
 }
 
+TEST_CASE("C parser types predefined constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "typeof(nullptr) n = (nullptr); int *p = nullptr;\n"
+                                        "_Bool b = nullptr, t = true, f = false;\n"
+                                        "char ga[true + 1];\n"
+                                        "unsigned s = sizeof(nullptr && 1), u = sizeof(!nullptr);\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 8);
+    const auto &builtins = ctx.builtin_types();
+    const auto init = [&](std::string_view name) -> const Expression & {
+      return initializer_of(find_declaration(ctx, unit, name));
+    };
+    CHECK(find_declaration(ctx, unit, "n").type.type == TypeRef{builtins.get(BuiltinKind::NullPtr)});
+    CHECK(std::holds_alternative<NullptrConstant>(unconverted(init("p")).node));
+    CHECK(std::holds_alternative<NullptrConstant>(unconverted(init("b")).node));
+    CHECK(init("t").type.type == TypeRef{builtins.get(BuiltinKind::Bool)});
+    CHECK(std::get<IntegerConstant>(init("t").node).value == 1);
+    CHECK(std::get<IntegerConstant>(init("f").node).value == 0);
+    CHECK(std::get<const ArrayType *>(find_declaration(ctx, unit, "ga").type.type)->count == 2);
+  }
+}
+
 TEST_CASE("C parser types generic selections", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
@@ -403,6 +427,22 @@ TEST_CASE("C parser diagnoses invalid generic selections", "[scope:core][scope:c
       to_string(IncompleteAssociationType),   to_string(IncompleteAssociationType),
       to_string(NonObjectAssociationType),    to_string(NoMatchingAssociation),
       to_string(ExpectedComma),               to_string(ExpectedColon),
+  };
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser diagnoses invalid nullptr_t operands", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  // Reading n is not constant, although each of its three conversions is valid. No other type converts to nullptr_t,
+  // and relational operators reject it.
+  const auto unit = parse_source(ctx, "typeof(nullptr) n; int *q = n; _Bool bn = n; typeof(nullptr) o = n;\n"
+                                      "typeof(nullptr) m = 0; int i = nullptr; int r = nullptr < 1;\n");
+  // The parser keeps n and each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 7);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(NotConstantInitializer), to_string(NotConstantInitializer), to_string(NotConstantInitializer),
+      to_string(InvalidAssignment),      to_string(InvalidAssignment),      to_string(InvalidOperands, "<"),
   };
   check_messages(ctx, messages);
 }

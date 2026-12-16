@@ -151,8 +151,9 @@ std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expressi
 
 bool is_null_pointer_constant(const Expression &expression) {
   const auto &inner = ignore_parens(expression);
-  if (const auto *cast = std::get_if<Conversion>(&inner.node);
-      cast && cast->kind == ConversionKind::Explicit && is_unqualified_void_pointer(inner.type))
+  if (std::holds_alternative<NullptrConstant>(inner.node)) return true;
+  else if (const auto *cast = std::get_if<Conversion>(&inner.node);
+           cast && cast->kind == ConversionKind::Explicit && is_unqualified_void_pointer(inner.type))
     return is_zero_constant(*cast->operand);
   else return is_zero_constant(inner);
 }

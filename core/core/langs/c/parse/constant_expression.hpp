@@ -37,8 +37,8 @@ std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expressi
 // Returns the operand of a conditional that it evaluates, given the value of its condition (C23 6.5.15p5).
 const Expression &evaluated_operand(const ConditionalExpression &conditional, const IntegerValue &condition) noexcept;
 
-// Returns true if the expression is an integer constant expression with the value 0, or one cast to void * (C23
-// 6.3.2.3p3). Parentheses around the expression are allowed.
+// Returns true if the expression is 'nullptr', an integer constant expression with the value 0, or such an expression
+// cast to void * (C23 6.3.2.3p3). Parentheses around the expression are allowed.
 bool is_null_pointer_constant(const Expression &expression);
 
 } // namespace pepp::tc::c

@@ -44,6 +44,8 @@ BuiltinTypes::BuiltinTypes(const DataLayout &layout, bts::ObjectArena &arena)
   _builtins[std::to_underlying(Float)] = {Float, layout.float_t};
   _builtins[std::to_underlying(Double)] = {Double, layout.double_t};
   _builtins[std::to_underlying(LongDouble)] = {LongDouble, layout.ldouble_t};
+  // nullptr_t has the size and alignment of a pointer to char (C23 7.21.2p3).
+  _builtins[std::to_underlying(NullPtr)] = {NullPtr, layout.ptr_t};
 
   constexpr std::pair<IntKind, StandardIntRank> ranks[] = {
       {IntKind::SChar, StandardIntRank::Char},     {IntKind::UChar, StandardIntRank::Char},

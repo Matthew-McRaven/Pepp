@@ -48,7 +48,7 @@ std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept;
 // Return true if the type is an integer or real floating type.
 bool is_arithmetic(TypeRef type) noexcept;
 
-// Return true if the type is arithmetic or a pointer (C23 6.2.5p26, which also lists nullptr_t).
+// Return true if the type is arithmetic, a pointer or nullptr_t (C23 6.2.5p26).
 bool is_scalar(TypeRef type) noexcept;
 
 // The converted operand type and the result type of a unary operator.
@@ -99,10 +99,11 @@ bool can_cast(TypeRef target, TypeRef operand) noexcept;
 
 // Returns true if simple assignment may convert a value of the source type to the target type (C23 6.5.16.1p1). The
 // target is the unqualified type of the object, and callers must decay an array or function source first. Arithmetic
-// types convert to each other, and a pointer converts to _Bool. A pointer converts to a pointer if the target pointee
-// has every qualifier of the source pointee, and the pointees are compatible or one is void and the other an object
-// type. A null pointer constant converts to any pointer (C23 6.5.16.1p1), so callers accept one before calling, since
-// that rule depends on the value, not the type.
+// types convert to each other, and a pointer converts to _Bool. nullptr_t converts to itself, a pointer or _Bool. No
+// other type converts to nullptr_t. A pointer converts to a pointer if the target pointee has every qualifier of the
+// source pointee, and the pointees are compatible or one is void and the other an object type. A null pointer constant
+// converts to any pointer (C23 6.5.16.1p1), so callers accept one before calling, since that rule depends on the value,
+// not the type.
 bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins);
 
 // The part of a conditional operation rejected by its type rule.

@@ -93,6 +93,7 @@ enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
 
 bool is_void(TypeRef type) noexcept;
 bool is_bool(TypeRef type) noexcept;
+bool is_nullptr_t(TypeRef type) noexcept;
 bool is_function(TypeRef type) noexcept;
 bool is_pointer(TypeRef type) noexcept;
 bool is_array(TypeRef type) noexcept;

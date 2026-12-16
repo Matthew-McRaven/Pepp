@@ -30,6 +30,9 @@ TEST_CASE("C keyword classification by dialect", "[scope:core][scope:core.langs]
   CHECK(!classify_keyword("typeof", c89));
   CHECK(!classify_keyword("typeof_unqual", c89));
   CHECK(classify_keyword("__typeof__", c89) == Keyword::Typeof);
+  CHECK(!classify_keyword("true", c89));
+  CHECK(!classify_keyword("false", c89));
+  CHECK(!classify_keyword("nullptr", c89));
   CHECK(classify_keyword("int", c89) == Keyword::Int);
   CHECK(classify_keyword("_Bool", c89) == Keyword::Bool);
   CHECK(classify_keyword("_Static_assert", c89) == Keyword::StaticAssert);

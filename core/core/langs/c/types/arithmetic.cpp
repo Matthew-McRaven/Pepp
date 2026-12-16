@@ -185,8 +185,9 @@ bool can_assign_pointer(TypeRef target, TypeRef source, TypeInfo &types, const B
           are_compatible(target_pointee.type, source_pointee.type, types, builtins));
 }
 
-// Returns the converted operand types and result type of a binary operator with a pointer operand, or an empty result
-// if the operator rejects the operand types. Only '+', '-', the comparisons, '&&' and '||' accept a pointer operand.
+// Returns the converted operand types and result type of a binary operator with a pointer or nullptr_t operand, or an
+// empty result if the operator rejects the operand types. Only '+', '-', the comparisons, '&&' and '||' accept a
+// pointer, and only '&&' and '||' accept nullptr_t.
 std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                         const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
@@ -247,7 +248,7 @@ std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
 
 bool is_arithmetic(TypeRef type) noexcept { return integer_operand(type) || floating_type(type); }
 
-bool is_scalar(TypeRef type) noexcept { return is_arithmetic(type) || is_pointer(type); }
+bool is_scalar(TypeRef type) noexcept { return is_arithmetic(type) || is_pointer(type) || is_nullptr_t(type); }
 
 std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef operand,
                                                      const BuiltinTypes &builtins) noexcept {
@@ -272,7 +273,8 @@ std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef o
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                        const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
-  if (is_pointer(lhs) || is_pointer(rhs)) return pointer_operand_types(op, lhs, rhs, types, builtins);
+  if (is_pointer(lhs) || is_pointer(rhs) || is_nullptr_t(lhs) || is_nullptr_t(rhs))
+    return pointer_operand_types(op, lhs, rhs, types, builtins);
   const auto common = usual_arithmetic_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
   const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
@@ -319,6 +321,7 @@ std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, T
 bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins) {
   if (is_pointer(target) && is_pointer(source)) return can_assign_pointer(target, source, types, builtins);
   else if (is_pointer(source)) return is_bool(target);
+  else if (is_nullptr_t(source)) return is_nullptr_t(target) || is_pointer(target) || is_bool(target);
   else return is_arithmetic(target) && is_arithmetic(source);
 }
 

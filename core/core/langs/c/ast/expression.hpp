@@ -38,6 +38,9 @@ struct FloatConstant {
   double value;
 };
 
+// The predefined constant nullptr, of type nullptr_t (C23 6.4.4.5p4, 7.21.2p2).
+struct NullptrConstant {};
+
 // The concatenation of adjacent string literals (C23 6.4.5p5, p6).
 struct StringLiteral {
   // The code units in target byte order, then a zero code unit as terminator. Embedded zero code units are allowed.
@@ -184,7 +187,7 @@ struct Conversion {
 };
 
 using ExpressionNode =
-    std::variant<IntegerConstant, FloatConstant, StringLiteral, IdentifierReference, UnaryExpression,
+    std::variant<IntegerConstant, FloatConstant, NullptrConstant, StringLiteral, IdentifierReference, UnaryExpression,
                  ParenthesizedExpression, BinaryExpression, ConditionalExpression, AssignmentExpression,
                  CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression, CallExpression,
                  IncrementExpression, Conversion, GenericSelectionExpression>;

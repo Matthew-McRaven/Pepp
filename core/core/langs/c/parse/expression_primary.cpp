@@ -82,6 +82,20 @@ Expression reference_to(QualifiedType type, ValueCategory category, const Token 
   return {type, category, token, IdentifierReference{token.ident_id(), site_of(entity)}};
 }
 
+bool is_predefined_constant(std::optional<Keyword> keyword) noexcept {
+  return keyword == Keyword::False || keyword == Keyword::True || keyword == Keyword::Nullptr;
+}
+
+// Returns the constant for a keyword accepted by is_predefined_constant (C23 6.4.4.5p3, p4).
+Expression predefined_constant(const Token &token, Keyword keyword, CompileContext &ctx) {
+  const auto &builtins = ctx.builtin_types();
+  if (keyword == Keyword::Nullptr)
+    return {{builtins.get(BuiltinKind::NullPtr), {}}, ValueCategory::RValue, token, NullptrConstant{}};
+  else
+    return {{builtins.get(BuiltinKind::Bool), {}}, ValueCategory::RValue, token,
+            IntegerConstant{keyword == Keyword::True}};
+}
+
 // Types a character constant by its prefix. The lexer already decoded the value for the target.
 Expression character_constant(const Token &token, CompileContext &ctx) {
   const QualifiedType type{character_type(token.encoding(), ctx.builtin_types()), {}};
@@ -135,15 +149,17 @@ std::expected<Expression, ParseError> read_primary_expression(ParserTokens &toke
                                                               ScopedSymbolTable &symbols) {
   const auto &token = tokens.peek();
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
+  const auto keyword = keyword_at(token, ctx);
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
   else if (!is_diagnosed && token.is_punct(Punct::LParen)) return parenthesized_expression(tokens, ctx, symbols);
   else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return number_constant(tokens.advance(), ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(tokens.advance(), ctx);
   else if (next_is_string(tokens)) return string_literal(tokens, ctx);
-  else if (!is_diagnosed && keyword_at(token, ctx) == Keyword::Generic)
-    return read_generic_selection(tokens, ctx, symbols);
-  else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword_at(token, ctx))
+  else if (!is_diagnosed && keyword == Keyword::Generic) return read_generic_selection(tokens, ctx, symbols);
+  else if (!is_diagnosed && is_predefined_constant(keyword))
+    return predefined_constant(tokens.advance(), *keyword, ctx);
+  else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword)
     return identifier_reference(tokens.advance(), symbols);
   else
     return std::unexpected(

@@ -65,6 +65,11 @@ bool is_bool(TypeRef type) noexcept {
   return builtin && *builtin && (*builtin)->kind == BuiltinKind::Bool;
 }
 
+bool is_nullptr_t(TypeRef type) noexcept {
+  const auto *builtin = std::get_if<const BuiltinType *>(&type);
+  return builtin && *builtin && (*builtin)->kind == BuiltinKind::NullPtr;
+}
+
 bool is_void(TypeRef type) noexcept {
   const auto *builtin = std::get_if<const BuiltinType *>(&type);
   return builtin && (*builtin)->kind == BuiltinKind::Void;

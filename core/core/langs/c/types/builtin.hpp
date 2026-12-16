@@ -48,6 +48,7 @@ enum class BuiltinKind : u8 {
   Float,
   Double,
   LongDouble,
+  NullPtr,
 };
 
 enum class StandardIntRank : u8 { None, Bool, Char, Short, Int, Long, LongLong };
@@ -85,7 +86,7 @@ public:
   const BuiltinType *char32_type() const noexcept;
 
 private:
-  std::array<BuiltinType, std::to_underlying(BuiltinKind::LongDouble) + 1> _builtins{};
+  std::array<BuiltinType, std::to_underlying(BuiltinKind::NullPtr) + 1> _builtins{};
   IntKind _size_type;
   IntKind _ptrdiff_type;
   IntKind _intmax_type;

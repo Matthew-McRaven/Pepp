@@ -77,6 +77,7 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
     CHECK(double_type->spec == layout.double_t);
     CHECK(double_type->rank == StandardIntRank::None);
     CHECK(long_double->spec == layout.ldouble_t);
+    CHECK(types.get(BuiltinKind::NullPtr)->spec == layout.ptr_t);
 
     ctx.reset_short();
     CHECK(ctx.builtin_types().get(IntKind::Int) == int_type);

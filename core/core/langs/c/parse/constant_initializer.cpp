@@ -48,11 +48,12 @@ bool converts_floating(const Expression &expression) noexcept {
          !integer_traits(conversion->operand->type.type) && !cast_floating_constant(*conversion);
 }
 
-// Returns the operand of an implicit conversion from a pointer, or null for any other expression. Only a _Bool
-// initializer holds such a conversion (C23 6.5.16.1p1).
-const Expression *converted_pointer(const Expression &expression) noexcept {
+// Returns the operand of an implicit conversion from a pointer or nullptr_t, or null for any other expression. Aside
+// from pointer and nullptr_t initializers, only a _Bool initializer holds such a conversion (C23 6.5.16.1p1).
+const Expression *converted_pointer_or_nullptr(const Expression &expression) noexcept {
   const auto *conversion = std::get_if<Conversion>(&expression.node);
-  if (conversion && conversion->kind == ConversionKind::Implicit && is_pointer(conversion->operand->type.type))
+  if (conversion && conversion->kind == ConversionKind::Implicit &&
+      (is_pointer(conversion->operand->type.type) || is_nullptr_t(conversion->operand->type.type)))
     return conversion->operand;
   else return nullptr;
 }
@@ -102,12 +103,13 @@ std::expected<void, ParseError> check_offset_address(const BinaryExpression &add
   else return check_integer(offset);
 }
 
-// Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept '&', a decay, a conversion of
-// another address constant, a pointer sum or difference, or a conditional whose evaluated operand is an address
-// constant.
+// Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept 'nullptr' (C23 6.6p11), '&', a
+// decay, a conversion of another address constant, a pointer sum or difference, or a conditional whose evaluated
+// operand is an address constant.
 std::expected<void, ParseError> check_address_constant(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
   if (expression.category != ValueCategory::RValue) return not_constant(outer);
+  else if (std::holds_alternative<NullptrConstant>(expression.node)) return {};
   else if (const auto *address = std::get_if<AddressOfExpression>(&expression.node))
     return check_designator(*address->operand);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
@@ -123,8 +125,9 @@ std::expected<void, ParseError> check_address_constant(const Expression &outer) 
 } // namespace
 
 std::expected<void, ParseError> check_constant_initializer(const Expression &initializer) {
-  if (is_pointer(initializer.type.type)) return check_address_constant(initializer);
-  else if (const auto *pointer = converted_pointer(initializer)) return check_address_constant(*pointer);
+  if (is_pointer(initializer.type.type) || is_nullptr_t(initializer.type.type))
+    return check_address_constant(initializer);
+  else if (const auto *operand = converted_pointer_or_nullptr(initializer)) return check_address_constant(*operand);
   else if (integer_traits(initializer.type.type) && !converts_floating(initializer)) return check_integer(initializer);
   else if (is_arithmetic(initializer.type.type)) return check_arithmetic(initializer);
   else return not_constant(initializer);
