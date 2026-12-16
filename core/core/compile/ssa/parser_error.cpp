@@ -31,6 +31,11 @@ std::string ParserError::to_string(NullaryError err) {
   case NullaryError::Class_Expected: return "Expected a value class (e.g., i16)";
   case NullaryError::String_Expected: return "Expected a string";
   case NullaryError::Offset_Expected: return "Expected an offset";
+  case NullaryError::Operation_Expected: return "Expected an operation";
+  case NullaryError::Type_Count: return "Expected one type for each operand";
+  case NullaryError::Result_Mismatch: return "The result type does not match the result";
+  case NullaryError::Alignment_Expected: return "Expected an alignment that is a power of two";
+  case NullaryError::LineColumn_Expected: return "Expected a line or column counting from one";
   }
   return {};
 }
@@ -41,11 +46,15 @@ std::string ParserError::to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Token_Invalid: return fmt::format("Expected define or target, not {}", arg);
   case UnaryError::Attribute_Unknown: return fmt::format("Unknown attribute \"{}\"", arg);
   case UnaryError::Attribute_Repeated: return fmt::format("Repeated attribute \"{}\"", arg);
+  case UnaryError::Operation_Unknown: return fmt::format("Unknown operation {}", arg);
+  case UnaryError::Suffix_Invalid: return fmt::format("Missing or wrong suffix on {}", arg);
+  case UnaryError::Operand_Count: return fmt::format("Wrong number of operands for {}", arg);
   case UnaryError::Block_Redefined: return fmt::format("Block ^{} is already defined", arg);
   case UnaryError::Block_Undefined: return fmt::format("Block ^{} is never defined", arg);
   case UnaryError::Value_Undefined: return fmt::format("Value %{} is used but never defined", arg);
-  case UnaryError::Class_Mismatch: return fmt::format("Value %{} is defined with two classes", arg);
+  case UnaryError::Class_Mismatch: return fmt::format("Value %{} is given two classes", arg);
   case UnaryError::Literal_OutOfRange: return fmt::format("Literal {} is out of range", arg);
+  case UnaryError::Constant_Class: return fmt::format("Wrong class for the constant {}", arg);
   }
   return {};
 }

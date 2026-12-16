@@ -53,6 +53,8 @@ enum class Predicate : u8 { None, Eq, Ne, Sge, Sgt, Sle, Slt, Uge, Ugt, Ule, Ult
 
 // Returns the text form of the predicate (e.g., slt).
 std::string_view predicate_name(Predicate predicate) noexcept;
+// Returns the predicate with the given text form, or nullopt if there is none.
+std::optional<Predicate> find_predicate(std::string_view name) noexcept;
 
 // Returns the flags of a comparison, or nullopt if the predicate does not apply to the data type.
 std::optional<OpFlags> compare_flags(Predicate predicate, DataType type) noexcept;

@@ -205,6 +205,12 @@ static_assert(std::ranges::all_of(table, [](const OpInfo &row) {
 
 const OpInfo &op_info(Op op) noexcept { return table[std::to_underlying(op)]; }
 
+std::optional<Op> find_op(std::string_view name) noexcept {
+  const auto it = std::ranges::find(table, name, &OpInfo::name);
+  if (it == table.end()) return std::nullopt;
+  return it->op;
+}
+
 std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
                                         DataType type) noexcept {
   switch (constraint) {

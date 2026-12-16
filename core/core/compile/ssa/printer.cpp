@@ -195,7 +195,7 @@ std::string trailing_type(const Printer &printer, const Ins &ins) {
     result = signature.result.type.bits ? to_string(signature.result.type) : "()";
   } else {
     const auto &info = op_info(ins.op.op);
-    const std::array constraints{info.first_operand, info.second_operand};
+    const auto constraints = info.operand_constraints();
     for (std::size_t i = 0; i < ins.args.size(); ++i)
       if (ins.args[i]) operands.push_back(operand_type(printer, ins, ins.args[i], constraints[i]));
   }

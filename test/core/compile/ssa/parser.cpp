@@ -30,21 +30,26 @@ using UnaryError = ParserError::UnaryError;
 
 struct Parsed {
   Module module;
+  pepp::tc::support::SourceFileTable sources;
+  pepp::tc::c::DataLayout layout = pepp::tc::c::pep10();
   pepp::tc::DiagnosticTable diag;
   std::vector<std::unique_ptr<Function>> functions;
 
-  explicit Parsed(std::string_view text) : functions(parse(diag, module, text)) {}
+  explicit Parsed(std::string_view text) : functions(parse(diag, module, sources, layout, text)) {}
 };
 
-std::string print(const Parsed &parsed, const Function &fn) {
-  const pepp::tc::support::SourceFileTable sources;
-  return to_string(fn, parsed.module, sources, pepp::tc::c::pep10());
+// Checks that the text prints back as itself. It must hold exactly one function.
+void check_round_trip(std::string_view text) {
+  const Parsed parsed(text);
+  REQUIRE(parsed.diag.count() == 0);
+  REQUIRE(parsed.functions.size() == 1);
+  CHECK(to_string(*parsed.functions[0], parsed.module, parsed.sources, parsed.layout) == text);
 }
 } // namespace
 
 TEST_CASE("IL reader", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   // A printed function reads back as itself. The text uses %later before defining it.
-  const std::string text =
+  check_round_trip(
       R"(define internal @f(%c: s8, %n: i16, ...) -> f64 attributes {section = ".text.f", section_flags = "ax"} {
 ^start:
   jump ^loop(%c, Inf, -0, @g-4)
@@ -58,12 +63,90 @@ TEST_CASE("IL reader", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
 ^exit(%later: i16):
   ret %x
 }
-)";
-  const Parsed round_trip(text);
-  REQUIRE(round_trip.diag.count() == 0);
-  REQUIRE(round_trip.functions.size() == 1);
-  const Function &fn = *round_trip.functions[0];
-  CHECK(print(round_trip, fn) == text);
+)");
+
+  // The example of grammar.md, with a narrowing conversion and two calls without results.
+  check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
+^start:
+  %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
+  %x.1 = load.s8 %x : (i16) -> i16
+  %less = cmp.slt %x.1, undef : (i16, i16) -> i16
+  %0 = copy 0.1 : (f64) -> f64
+  %1 = trunc %0 : (f64) -> f32
+  store -3, @a+2 : (i16, i16) -> ()
+  %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
+  call %r() : () -> ()
+  call @h() : () -> s16
+  jump ^loop(%r)
+
+^loop(%i: i16):
+  brif %less, ^loop(%i), ^done
+
+^done:
+  ret %r
+}
+)");
+
+  // QBE's test/collatz.ssa. For Pep/10, its l values are i16, and each extsw is a copy that narrows.
+  check_round_trip(R"(define @test() {
+^start:
+  %mem = alloc 4000 {align = 4} : (i16) -> i16
+  jump ^loop(1, 0)
+
+^loop(%n: i32, %cmax: i32):
+  %fin = cmp.slt %n, 1000 : (i32, i32) -> i32
+  brif %fin, ^cloop(%n, 0), ^end
+
+^cloop(%n0: i32, %c0: i32):
+  %no1 = cmp.ne %n0, 1 : (i32, i32) -> i32
+  brif %no1, ^iter0, ^endcl(%c0)
+
+^iter0:
+  %ism = cmp.slt %n0, %n : (i32, i32) -> i32
+  brif %ism, ^getmemo, ^iter1
+
+^iter1:
+  %c1 = add %c0, 1 : (i32, i32) -> i32
+  %p = and %n0, 1 : (i32, i32) -> i32
+  brif %p, ^odd, ^even
+
+^odd:
+  %n1 = mul 3, %n0 : (i32, i32) -> i32
+  %n2 = add %n1, 1 : (i32, i32) -> i32
+  jump ^cloop(%n2, %c1)
+
+^even:
+  %n3 = shr %n0, 1 : (i32, i16) -> i32
+  jump ^cloop(%n3, %c1)
+
+^getmemo:
+  %n0l = copy %n0 : (i32) -> i16
+  %idx0 = mul %n0l, 4 : (i16, i16) -> i16
+  %loc0 = add %idx0, %mem : (i16, i16) -> i16
+  %cn0 = load.s32 %loc0 : (i16) -> i32
+  %c2 = add %c0, %cn0 : (i32, i32) -> i32
+  jump ^endcl(%c2)
+
+^endcl(%c: i32):
+  %nl = copy %n : (i32) -> i16
+  %idx1 = mul %nl, 4 : (i16, i16) -> i16
+  %loc1 = add %idx1, %mem : (i16, i16) -> i16
+  store %c, %loc1 : (i32, i16) -> ()
+  %n9 = add 1, %n : (i32, i32) -> i32
+  %big = cmp.sle %cmax, %c : (i32, i32) -> i32
+  brif %big, ^newm, ^oldm
+
+^newm:
+  jump ^loop(%n9, %c)
+
+^oldm:
+  jump ^loop(%n9, %cmax)
+
+^end:
+  store %cmax, @a : (i32, i16) -> ()
+  ret
+}
+)");
 
   // A literal argument takes the class of its parameter. A subnormal is in range.
   const Parsed numbers("define @g() -> f64 {\n^a:\n  jump ^b(1e-45, 5e-324)\n^b(%x: f32, %y: f64):\n  ret 2\n}\n");
@@ -113,6 +196,21 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
       {"define @f() {\n^a:\n  ret %x\n}", unary(UnaryError::Value_Undefined, "x"), 2, 6},
       {"define @f() {\n^a:\n  trap\n^a:\n  trap\n}", unary(UnaryError::Block_Redefined, "a"), 3, 0},
       {"define @f(%x: i32) {\n^a:\n  trap\n^b(%x: i64):\n  trap\n}", unary(UnaryError::Class_Mismatch, "x"), 3, 3},
+      {"define @f() {\n^a:\n  %x = 5\n}", nullary(NullaryError::Operation_Expected), 2, 7},
+      {"define @f() {\n^a:\n  frob 1\n}", unary(UnaryError::Operation_Unknown, "frob"), 2, 2},
+      {"define @f() {\n^a:\n  %x = add.s8 1, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Suffix_Invalid, "add.s8"), 2,
+       7},
+      {"define @f() {\n^a:\n  %x = add 1 : (i16) -> i16\n}", unary(UnaryError::Operand_Count, "add"), 2, 7},
+      {"define @f() {\n^a:\n  %x = add 1, 2 : (i16) -> i16\n}", nullary(NullaryError::Type_Count), 2, 7},
+      {"define @f() {\n^a:\n  add 1, 2 : (i16, i16) -> i16\n}", nullary(NullaryError::Result_Mismatch), 2, 27},
+      {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Constant_Class, "2"), 2, 14},
+      {"define @f() {\n^a:\n  %x = alloc 8 : (i16) -> i16\n}", nullary(NullaryError::Alignment_Expected), 2, 7},
+      {"define @f() {\n^a:\n  %x = copy 1 {loc = [\"a.c\", 0, 1]} : (i16) -> i16\n}",
+       nullary(NullaryError::LineColumn_Expected), 2, 29},
+      {"define @f() {\n^a:\n  %y = copy %x : (i32) -> i32\n  %x = copy 1 : (i16) -> i16\n}",
+       unary(UnaryError::Class_Mismatch, "x"), 3, 2},
+      {"define @f() {\n^a:\n  %x = add 1.5, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Constant_Class, "1.5"), 2, 11},
+      {"define @f() {\n^a:\ntarget rv32", nullary(NullaryError::Terminator_Expected), 2, 0},
   };
   for (const auto &[text, message, row, column] : cases) {
     INFO(text);

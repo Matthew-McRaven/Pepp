@@ -38,6 +38,7 @@
  */
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string_view>
 #include "core/compile/ssa/data_type.hpp"
@@ -169,10 +170,17 @@ struct OpInfo {
   ResultConstraint result_constraint = ResultConstraint::Any;
   // The data type may be omitted.
   bool type_optional = false;
+
+  // Returns the constraints on the two operands, in order.
+  constexpr std::array<OperandConstraint, 2> operand_constraints() const noexcept {
+    return {first_operand, second_operand};
+  }
 };
 
 // Returns the table entry for an operation.
 const OpInfo &op_info(Op op) noexcept;
+// Returns the operation with the given name, or nullopt if there is none.
+std::optional<Op> find_op(std::string_view name) noexcept;
 
 // Returns the operand class required by the constraint in an instruction of the given class. Returns nullopt for None,
 // or if the layout, data type or instruction class yields no operand class (e.g., SameSizeAsResult in I16). Call

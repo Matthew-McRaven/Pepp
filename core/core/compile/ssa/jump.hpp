@@ -39,7 +39,7 @@ struct JumpInfo {
 
 const JumpInfo &jump_info(JumpOp op) noexcept;
 // Returns the jump with the given name, or nullopt if there is none.
-std::optional<JumpOp> jump_op(std::string_view name) noexcept;
+std::optional<JumpOp> find_jump_op(std::string_view name) noexcept;
 
 // One target of a jump.
 struct BlockCall {

@@ -35,6 +35,11 @@ public:
     Class_Expected,
     String_Expected,
     Offset_Expected,
+    Operation_Expected,
+    Type_Count,
+    Result_Mismatch,
+    Alignment_Expected,
+    LineColumn_Expected,
   };
   enum class UnaryError {
     Token_Expected, // Argument is the missing punctuation.
@@ -42,12 +47,18 @@ public:
     // For the next two, the argument is the key.
     Attribute_Unknown,
     Attribute_Repeated,
+    // For the next three, the argument is the operation's name with any suffix.
+    Operation_Unknown,
+    Suffix_Invalid,
+    Operand_Count,
     // For the next four, the argument is a block or value name without its sigil.
     Block_Redefined,
     Block_Undefined,
     Value_Undefined,
     Class_Mismatch,
-    Literal_OutOfRange, // Argument is the literal.
+    // For the next two, the argument is the constant's text without any sigil.
+    Literal_OutOfRange,
+    Constant_Class,
   };
 
   static std::string to_string(NullaryError err);

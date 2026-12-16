@@ -25,8 +25,10 @@
 namespace pepp::tc::ssa {
 
 // Reads the text form of the IL and returns, in order, the functions parsed without error. Reports each error at its
-// location in the file, and interns names in the Module. The Module holds no functions yet, so the caller gets them.
-std::vector<std::unique_ptr<Function>> parse(DiagnosticTable &diag, Module &module, std::string_view text,
+// location in the file, interns names in the Module, and adds the filenames in loc attributes to the SourceFileTable.
+// The Module holds no functions yet, so the caller gets them. The layout determines the class of a pointer.
+std::vector<std::unique_ptr<Function>> parse(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources,
+                                             const c::DataLayout &layout, std::string_view text,
                                              support::SourceFileID file = {});
 
 } // namespace pepp::tc::ssa

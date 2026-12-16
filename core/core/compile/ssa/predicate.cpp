@@ -38,6 +38,7 @@
  */
 
 #include "core/compile/ssa/predicate.hpp"
+#include <algorithm>
 #include <array>
 #include <utility>
 #include "core/math/bitmanip/enums.hpp"
@@ -86,6 +87,13 @@ static_assert(table.size() == std::to_underlying(Predicate::Uo) + 1u);
 } // namespace
 
 std::string_view predicate_name(Predicate predicate) noexcept { return table[std::to_underlying(predicate)].name; }
+
+std::optional<Predicate> find_predicate(std::string_view name) noexcept {
+  const auto it = std::ranges::find(table, name, &PredicateInfo::name);
+  // The entry for None has an empty name.
+  if (it == table.end() || it->predicate == Predicate::None) return std::nullopt;
+  return it->predicate;
+}
 
 std::optional<OpFlags> compare_flags(Predicate predicate, DataType type) noexcept {
   const auto &info = table[std::to_underlying(predicate)];

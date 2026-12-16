@@ -37,7 +37,7 @@ static_assert(table.size() == std::to_underlying(JumpOp::Trap) + 1u);
 
 const JumpInfo &jump_info(JumpOp op) noexcept { return table[std::to_underlying(op)]; }
 
-std::optional<JumpOp> jump_op(std::string_view name) noexcept {
+std::optional<JumpOp> find_jump_op(std::string_view name) noexcept {
   for (const JumpInfo &info : table)
     if (info.op != JumpOp::None && info.name == name) return info.op;
   return std::nullopt;
