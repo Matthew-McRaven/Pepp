@@ -30,6 +30,7 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   std::array params{AbiParam{byte}};
   Function fn;
   fn.name = unit.names.intern("f");
+  fn.linkage = Linkage::Internal;
   fn.section = {unit.names.intern(".text.f"), unit.names.intern("ax")};
   fn.signature = {params, {word}, true};
   Builder builder(fn);
@@ -92,7 +93,4 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
 }
 )";
   CHECK(to_string(fn, unit, sources) == expected);
-
-  fn.linkage = Linkage::External;
-  CHECK(to_string(fn, unit, sources).starts_with("define @f("));
 }

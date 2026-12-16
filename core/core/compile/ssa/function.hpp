@@ -35,7 +35,7 @@ namespace pepp::tc::ssa {
 struct Function {
   bts::ObjectArena arena;
   bts::StringID name;
-  Linkage linkage = Linkage::Internal;
+  Linkage linkage = Linkage::External;
   Section section;
   // The start block's parameters (in the same order) and each Ret's value have these types.
   Signature signature;
