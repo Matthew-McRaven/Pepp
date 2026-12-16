@@ -60,6 +60,10 @@ struct Function {
     }
     return false;
   }
+  // Returns true for a Block placed in this function, and false for null.
+  bool is_valid(const Block *block) const noexcept {
+    return block && block->id < blocks.size() && blocks[block->id] == block;
+  }
 };
 
 } // namespace pepp::tc::ssa

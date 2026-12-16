@@ -21,7 +21,6 @@
 #include <bit>
 #include <cmath>
 #include <concepts>
-#include <optional>
 #include <ranges>
 #include <span>
 #include <unordered_set>
@@ -33,10 +32,12 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Markers for a value or type missing from malformed IL, as printed by Value::print() and
-// AsmPrinter::Impl::printType() in MLIR.
+// Markers for a value, type or block missing from malformed IL. MLIR prints the same text from Value::print(),
+// AsmPrinter::Impl::printType(), SSANameState::printValueID() and Block::printAsOperand().
 constexpr const char *null_value = "<<NULL VALUE>>";
 constexpr const char *null_type = "<<NULL TYPE>>";
+constexpr const char *unknown_value = "<<UNKNOWN SSA VALUE>>";
+constexpr const char *unlinked_block = "<<UNLINKED BLOCK>>";
 
 // The context for printing one function.
 struct Printer {
@@ -66,7 +67,7 @@ std::vector<std::string> tmp_names(const Function &fn, const Module &module) {
   std::unordered_set<std::string> taken;
   u32 next_number = 0;
   const auto add = [&](TmpID id) {
-    if (ret[id.value].empty())
+    if (fn.is_valid(Ref::tmp(id)) && ret[id.value].empty())
       ret[id.value] = unique_name(module.names.text(fn.tmps[id.value].name), "", next_number, taken);
   };
   for (const Block *block : fn.blocks) {
@@ -119,13 +120,15 @@ std::string to_string(const Con &con, const Module &module) {
 
 std::string to_string(const Printer &printer, Ref ref);
 
-// Returns the Refs as a parenthesized, comma-separated list (e.g., (%x, 2)).
+// Returns the Refs as a parenthesized, comma-separated list (e.g., (%x, 2)). Returns a marker in place of a Call ref,
+// since only an instruction's operand may name a call site.
 std::string ref_list(const Printer &printer, std::span<const Ref> refs) {
-  const auto text = [&](Ref ref) { return to_string(printer, ref); };
+  const auto text = [&](Ref ref) { return ref.kind == RefKind::Call ? unknown_value : to_string(printer, ref); };
   return fmt::format("({})", fmt::join(refs | std::views::transform(text), ", "));
 }
 
 std::string to_string(const Printer &printer, Ref ref) {
+  if (!printer.fn.is_valid(ref)) return unknown_value;
   switch (ref.kind) {
   case RefKind::Tmp: return "%" + printer.tmp_names[ref.index];
   case RefKind::Con: return to_string(printer.fn.cons[ref.index], printer.module);
@@ -154,7 +157,9 @@ std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
   if (op_info(ins.op.op).format == OperationFormat::Alignment)
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
-  if (const SourceLocationID id = ins.location()) {
+  if (const SourceLocationID id = ins.location(); id.value >= printer.fn.locations.size())
+    entries.push_back(fmt::format("loc = {}", null_value));
+  else if (id) {
     const auto &at = printer.fn.locations[id.value];
     const auto file = printer.sources.name(at.file);
     const auto column = at.span.lower().column + 1;
@@ -163,18 +168,22 @@ std::string attributes(const Printer &printer, const Ins &ins) {
   return entries.empty() ? "" : " " + dictionary(entries);
 }
 
-// Returns a temporary's class. For any other operand, returns the class required by the operation. If a malformed
-// instruction lacks that class, returns a null type.
+// Returns the temporary's class. For a temporary missing from the function, returns a null type.
+std::string tmp_type(const Printer &printer, Ref ref) {
+  return printer.fn.is_valid(ref) ? to_string(printer.fn.tmps[ref.index].cls) : null_type;
+}
+
+// Returns a temporary's class. For any other operand, returns the class required by the operation. Returns a null type
+// for a temporary missing from the function or an operand without a required class.
 std::string operand_type(const Printer &printer, const Ins &ins, Ref ref, OperandConstraint constraint) {
-  const auto cls = ref.kind == RefKind::Tmp
-                       ? std::optional{printer.fn.tmps[ref.index].cls}
-                       : operand_class(constraint, ins.cls, printer.module.layout, ins.op.unchecked_type());
+  if (ref.kind == RefKind::Tmp) return tmp_type(printer, ref);
+  const auto cls = operand_class(constraint, ins.cls, printer.module.layout, ins.op.unchecked_type());
   return cls ? to_string(*cls) : null_type;
 }
 
 // Returns the type after a '!'. For a TypeID outside the Module, returns a marker that the reader rejects.
 std::string type_name(TypeID id, const Module &module) {
-  if (!id || id.value >= module.types.size()) return "<<NULL TYPE>>";
+  if (!id || id.value >= module.types.size()) return null_type;
   return fmt::format("!{}", module.names.text(module.types[id.value].name));
 }
 
@@ -198,15 +207,20 @@ std::vector<std::string> param_types(const Signature &signature, const Module &m
 }
 
 // Returns " : (operand types) -> result type". For a call, uses the callee's signature, which keeps the data types
-// (e.g., s8) lost in value classes.
+// (e.g., s8) lost in value classes. If the second operand is not a call site of the function, returns a marker as the
+// operand types.
 std::string trailing_type(const Printer &printer, const Ins &ins) {
   const auto &info = op_info(ins.op.op);
   std::vector<std::string> operands;
   std::string result = ins.to ? to_string(ins.cls) : "()";
   if (info.second_operand == OperandConstraint::CallSite) {
-    const Signature &signature = printer.fn.calls[ins.args[1].index].signature;
-    operands = param_types(signature, printer.module);
-    result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
+    const Ref site = ins.args[1];
+    if (site.kind != RefKind::Call || !printer.fn.is_valid(site)) operands = {unknown_value};
+    else {
+      const Signature &signature = printer.fn.calls[site.index].signature;
+      operands = param_types(signature, printer.module);
+      result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
+    }
   } else {
     const auto constraints = info.operand_constraints();
     for (std::size_t i = 0; i < ins.args.size(); ++i)
@@ -224,17 +238,22 @@ std::string to_string(const Printer &printer, const Ins &ins) {
   std::vector<std::string> operands;
   for (const Ref arg : ins.args) {
     // Append the argument list to the callee, as in @f(%x).
-    if (arg.kind == RefKind::Call) operands.back() += to_string(printer, arg);
+    if (arg.kind == RefKind::Call && !operands.empty()) operands.back() += to_string(printer, arg);
     else if (arg) operands.push_back(to_string(printer, arg));
   }
   return fmt::format("  {}{}{}{}{}\n", result, to_string(ins.op), operand_list(operands), attributes(printer, ins),
                      trailing_type(printer, ins));
 }
 
+// Returns the label after a '^', or a marker for a Block missing from the function.
+std::string block_label(const Printer &printer, const Block *block) {
+  return printer.fn.is_valid(block) ? "^" + printer.block_names[block->id] : unlinked_block;
+}
+
 // Returns a jump target in MLIR's block syntax (e.g., ^loop(%x)).
 std::string to_string(const Printer &printer, const BlockCall &target) {
   const auto args = target.args.empty() ? "" : ref_list(printer, target.args);
-  return fmt::format("^{}{}", printer.block_names[target.block->id], args);
+  return block_label(printer, target.block) + args;
 }
 
 std::string to_string(const Printer &printer, const Jump &jump) {
@@ -252,9 +271,9 @@ std::string to_string(const Printer &printer, const Block &block) {
   // Omit the start block's parameters, since the define line lists them.
   if (&block != printer.fn.start())
     for (const TmpID param : block.params)
-      params.push_back(typed_param(to_string(printer, Ref::tmp(param)), to_string(printer.fn.tmps[param.value].cls)));
+      params.push_back(typed_param(to_string(printer, Ref::tmp(param)), tmp_type(printer, Ref::tmp(param))));
   const auto list = params.empty() ? "" : fmt::format("({})", fmt::join(params, ", "));
-  auto ret = fmt::format("^{}{}:\n", printer.block_names[block.id], list);
+  auto ret = fmt::format("{}{}:\n", block_label(printer, &block), list);
   for (const Ins &ins : block.ins) ret += to_string(printer, ins);
   if (block.jump.op != JumpOp::None) ret += to_string(printer, block.jump);
   return ret;

@@ -166,9 +166,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     for (const BlockCall &target : jump.successors()) {
       const Block *to = target.block;
-      // Only a block placed in this function sits at its id in fn.blocks.
-      if (!to || to->id >= fn.blocks.size() || fn.blocks[to->id] != to)
-        report(VerifierErrorCode::Block_Invalid, jump_ins);
+      if (!fn.is_valid(to)) report(VerifierErrorCode::Block_Invalid, jump_ins);
       else if (to == fn.start()) report(VerifierErrorCode::Start_Targeted, jump_ins, module.names.text(to->name));
       else if (target.args.size() != to->params.size())
         report(VerifierErrorCode::Argument_Count, jump_ins, module.names.text(to->name));

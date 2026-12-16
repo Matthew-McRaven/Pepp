@@ -19,6 +19,7 @@
 #include <array>
 #include <catch/catch.hpp>
 #include "core/compile/ssa/builder.hpp"
+#include "core/compile/ssa/printer.hpp"
 
 TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
@@ -35,6 +36,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(errors[0].code == VerifierErrorCode::Block_Invalid);
   CHECK(errors[0].block == start);
   CHECK(errors[0].ins == 0);
+
+  const pepp::tc::support::SourceFileTable sources;
+  CHECK(to_string(fn, module, sources).contains("jump <<UNLINKED BLOCK>>\n"));
 
   // The reader requires a block and a jump and creates the start block's parameters from the signature, so only a
   // Builder can break these rules.
@@ -73,6 +77,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   caller_builder.place_jump(body, {JumpOp::Trap});
   CHECK(codes(caller) == std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
                                      Operand_Count, Operation_Invalid, Value_Invalid});
+  CHECK(to_string(caller, module, sources).contains("call undef : (<<UNKNOWN SSA VALUE>>) -> ()\n"));
 
   // The reader creates a temporary for each value name and accepts only a value name as a result, so only a Builder can
   // break these rules. The four errors come from a Con result, a call argument, a parameter and a ret value.
@@ -81,13 +86,20 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Block *first = dangling_builder.new_block(module.names.intern("start"));
   Block *second = dangling_builder.new_block(module.names.intern("next"));
   const Ref missing = Ref::tmp(TmpID{9});
-  std::array missing_args{missing};
+  // The second argument names the call site that lists it, which gets CallID 1.
+  std::array missing_args{missing, Ref::call(CallID{1})};
   std::array jump_args{undef};
   const Ref dangling_site = dangling_builder.new_call_site({missing_args, {params, {}}});
-  dangling_builder.place({Op::Copy, ValueClass::I16, undef, {undef}});
+  Ins copy{Op::Copy, ValueClass::I16, undef, {undef}};
+  copy.set_location(SourceLocationID{9});
+  dangling_builder.place(copy);
   dangling_builder.place({Op::Call, ValueClass::I16, {}, {undef, dangling_site}});
   dangling_builder.place_jump(first, {JumpOp::Jump, {}, {BlockCall{second, jump_args}}});
   dangling_builder.append_block_param(second, missing);
   dangling_builder.place_jump(second, {JumpOp::Ret, missing});
   CHECK(codes(dangling) == std::vector{Value_Invalid, Value_Invalid, Value_Invalid, Value_Invalid});
+  const auto text = to_string(dangling, module, sources);
+  CHECK(text.contains("^next(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
+  CHECK(text.contains("copy undef {loc = <<NULL VALUE>>} : (i16) -> i16\n"));
+  CHECK(text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) : (i16) -> ()\n"));
 }
