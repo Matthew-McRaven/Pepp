@@ -455,6 +455,7 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "int **da = x; unsigned dc = sizeof((1, x)), dd = sizeof((1, fn));\n"
                                         "unsigned ya = sizeof((const long)one + 1); long yb = (unsigned char)300;\n"
                                         "unsigned yc = sizeof((int)(short)-sh), yd = sizeof(((void)one, 2));\n"
+                                        "unsigned ye = sizeof((one ? (void)0 : (void)1, 2));\n"
                                         "int *pa = &one, **pb = &pa, (*pd)(void) = &fn, (*pe)(void) = *fn;\n"
                                         "unsigned pc = sizeof(*pa), pg = sizeof(**x + 1), ph = sizeof((**v, 2));\n"
                                         "int (*pf)[3] = &*&mat; unsigned vq = sizeof(&**v);\n"
@@ -469,7 +470,7 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
                                         "unsigned ef = sizeof(mat ? 1 : 2);\n"
                                         "unsigned eg = sizeof(pd == (void *)0);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 49);
+    REQUIRE(unit.declarations.size() == 50);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
@@ -518,6 +519,7 @@ TEST_CASE("C parser types size queries, conversions, and address operators",
     const auto &outer = cast_of(sizeof_operand("yc"), int_type.type);
     cast_of(*outer.operand, builtins.get(IntKind::Short));
     cast_of(*comma_in_parentheses(sizeof_operand("yd")).lhs, builtins.get(BuiltinKind::Void));
+    CHECK(comma_in_parentheses(sizeof_operand("ye")).lhs->type == QualifiedType{builtins.get(BuiltinKind::Void), {}});
     // '&' yields an rvalue pointer to its operand, without converting the operand. '*' yields an lvalue for an object,
     // a function designator for a function, and an rvalue for void.
     const auto address_of = [&](std::string_view name) -> const AddressOfExpression & {

@@ -183,13 +183,18 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK_FALSE(unary(BitNot, float_type));
     CHECK(unary(LogicalNot, pointer)->result == TypeRef{int_type});
     CHECK_FALSE(unary(Minus, pointer));
-    // A conditional converts its second and third operands to their common type, and rejects a non-scalar condition
-    // and a non-arithmetic operand.
+    // A conditional converts its second and third operands to their common type, or to void if both are void. It
+    // rejects a non-scalar condition, a void paired with an arithmetic operand, and a non-arithmetic operand of any
+    // other kind.
     CHECK(conditional_result_type(int_type, int_type, long_type, builtins) == TypeRef{long_type});
     CHECK(conditional_result_type(pointer, int_type, int_type, builtins) == TypeRef{int_type});
     CHECK(conditional_result_type(builtins.get(BuiltinKind::Void), int_type, int_type, builtins).error() ==
           ConditionalError::Condition);
-    CHECK(conditional_result_type(int_type, TypeRef{}, int_type, builtins).error() == ConditionalError::Operands);
+    CHECK(conditional_result_type(int_type, pointer, int_type, builtins).error() == ConditionalError::Operands);
+    CHECK(conditional_result_type(int_type, builtins.get(BuiltinKind::Void), builtins.get(BuiltinKind::Void),
+                                  builtins) == TypeRef{builtins.get(BuiltinKind::Void)});
+    CHECK(conditional_result_type(int_type, builtins.get(BuiltinKind::Void), int_type, builtins).error() ==
+          ConditionalError::Operands);
     CHECK(is_arithmetic(float_type));
     CHECK_FALSE(is_arithmetic(pointer));
     CHECK(is_scalar(pointer));

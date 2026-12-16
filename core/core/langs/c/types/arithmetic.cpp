@@ -301,6 +301,7 @@ std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef conditi
                                                                  const BuiltinTypes &builtins) noexcept {
   if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
   else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
+  else if (is_void(when_true) && is_void(when_false)) return when_true;
   else return std::unexpected(ConditionalError::Operands);
 }
 
