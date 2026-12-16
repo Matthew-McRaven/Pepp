@@ -258,7 +258,9 @@ std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
   else return std::nullopt;
 }
 
-bool is_arithmetic(TypeRef type) noexcept { return integer_operand(type) || floating_type(type); }
+bool is_integer(TypeRef type) noexcept { return integer_operand(type).has_value(); }
+
+bool is_arithmetic(TypeRef type) noexcept { return is_integer(type) || floating_type(type); }
 
 bool is_scalar(TypeRef type) noexcept { return is_arithmetic(type) || is_pointer(type) || is_nullptr_t(type); }
 
@@ -292,7 +294,7 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   // 6.3.1.8p1).
   const auto common = usual_arithmetic_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
-  const bool are_integers = integer_operand(lhs) && integer_operand(rhs);
+  const bool are_integers = is_integer(lhs) && is_integer(rhs);
   switch (op) {
   case Multiply: [[fallthrough]];
   case Divide: [[fallthrough]];
@@ -354,9 +356,9 @@ bool can_cast(TypeRef target, TypeRef operand) noexcept {
   else if (is_nullptr_t(operand)) return can_convert_nullptr_t(target);
   // A pointer or integer operand converts to a pointer, and a floating operand never does (C23 6.3.2.3p5 to p7,
   // 6.5.4p4).
-  else if (is_pointer(target)) return is_pointer(operand) || integer_traits(operand).has_value();
+  else if (is_pointer(target)) return is_pointer(operand) || is_integer(operand);
   // A pointer converts to an integer and never to a floating type (C23 6.3.2.3p6, 6.5.4p4).
-  else if (is_pointer(operand)) return integer_traits(target).has_value();
+  else if (is_pointer(operand)) return is_integer(target);
   // Reject every remaining pair, including a cast to nullptr_t from another type (C23 6.5.4p4).
   else return false;
 }

@@ -18,7 +18,7 @@
 #include <expected>
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/source_site.hpp"
-#include "core/langs/c/types/integer_value.hpp"
+#include "core/langs/c/types/floating_value.hpp"
 
 namespace pepp::tc::c {
 
@@ -39,8 +39,12 @@ std::unexpected<ConstantError> constant_error(ConstantErrorCode code, const Expr
 // cast.
 std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression);
 
+// Evaluate an arithmetic constant expression (C23 6.6p10). Return NotConstant for an operand that 6.6p10 excludes.
+std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const Expression &expression);
+
 // Returns the operand of a conditional that it evaluates, given the value of its condition (C23 6.5.15p5).
-const Expression &evaluated_operand(const ConditionalExpression &conditional, const IntegerValue &condition) noexcept;
+const Expression &evaluated_operand(const ConditionalExpression &conditional,
+                                    const ArithmeticValue &condition) noexcept;
 
 // Returns true if the expression is 'nullptr', an integer constant expression with the value 0, or such an expression
 // cast to void * (C23 6.3.2.3p3). Parentheses around the expression are allowed.

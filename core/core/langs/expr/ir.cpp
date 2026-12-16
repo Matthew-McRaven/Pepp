@@ -139,6 +139,10 @@ bool pepp::tc::expr::is_comparison_op(BinaryOp op) noexcept {
   return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || is_equality_op(op);
 }
 
+bool pepp::tc::expr::is_logical_op(BinaryOp op) noexcept {
+  return op == BinaryOp::LogicalAnd || op == BinaryOp::LogicalOr;
+}
+
 bool pepp::tc::expr::short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept {
   return (op == BinaryOp::LogicalAnd && !lhs_is_nonzero) || (op == BinaryOp::LogicalOr && lhs_is_nonzero);
 }

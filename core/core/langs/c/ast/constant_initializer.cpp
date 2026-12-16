@@ -23,8 +23,8 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the error as an unexpected value, replacing NotConstant (which reports a missing integer constant expression)
-// with NotConstantInitializer. Other codes pass through.
+// Returns the error as an unexpected value. Report NotConstant as NotConstantInitializer, since the NotConstant
+// diagnostic asks for an integer constant expression.
 std::unexpected<ConstantError> initializer_error(ConstantError error) {
   if (error.code == ConstantErrorCode::NotConstant) error.code = ConstantErrorCode::NotConstantInitializer;
   return std::unexpected(error);
@@ -46,43 +46,11 @@ const Expression *converted_pointer_or_nullptr(const Expression &expression) noe
   else return nullptr;
 }
 
-std::expected<void, ConstantError> check_arithmetic(const Expression &expression);
-
-// Require the condition and the operand it selects to be constant. If evaluate_integer_constant fails on the condition,
-// check both operands, since floating values cannot be computed yet.
-std::expected<void, ConstantError> check_selected_arithmetic(const ConditionalExpression &conditional) {
-  if (const auto checked = check_arithmetic(*conditional.condition); !checked) return checked;
-  else if (const auto condition = evaluate_integer_constant(*conditional.condition))
-    return check_arithmetic(evaluated_operand(conditional, *condition));
-  else if (const auto when_true = check_arithmetic(*conditional.when_true); !when_true) return when_true;
-  else return check_arithmetic(*conditional.when_false);
-}
-
-// Require constant operands in an expression the integer evaluator cannot compute.
-std::expected<void, ConstantError> check_arithmetic_operands(const Expression &outer) {
-  const auto &expression = ignore_parens(outer);
-  if (std::holds_alternative<FloatConstant>(expression.node)) return {};
-  else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
-    return check_arithmetic(*conversion->operand);
-  else if (const auto *unary = std::get_if<UnaryExpression>(&expression.node)) return check_arithmetic(*unary->operand);
-  else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node)) {
-    if (const auto lhs = check_arithmetic(*binary->lhs); !lhs) return lhs;
-    else return check_arithmetic(*binary->rhs);
-  } else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
-    return check_selected_arithmetic(*conditional);
-  else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
-}
-
-// Require an arithmetic constant expression (C23 6.6p10). Floating values (e.g., in '1.0 < 2.0') make the integer
-// evaluator report NotConstant, so check the operands after that code.
+// Require an arithmetic constant expression (C23 6.6p10).
 std::expected<void, ConstantError> check_arithmetic(const Expression &expression) {
-  if (!is_arithmetic(expression.type.type))
-    return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
-  else if (!integer_traits(expression.type.type)) return check_arithmetic_operands(expression);
-  const auto value = evaluate_integer_constant(expression);
+  const auto value = evaluate_arithmetic_constant(expression);
   if (value) return {};
-  else if (value.error().code == ConstantErrorCode::NotConstant) return check_arithmetic_operands(expression);
-  else return std::unexpected(value.error());
+  else return initializer_error(value.error());
 }
 
 std::expected<void, ConstantError> check_address_constant(const Expression &expression);
@@ -99,9 +67,9 @@ std::expected<void, ConstantError> check_designator(const Expression &outer) {
   else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
 }
 
-// Require an integer constant condition and an address constant in the operand it evaluates. Skip the other operand.
+// The condition must be an arithmetic constant and the selected operand an address constant. Skip the other operand.
 std::expected<void, ConstantError> check_selected_address(const ConditionalExpression &conditional) {
-  const auto condition = evaluate_integer_constant(*conditional.condition);
+  const auto condition = evaluate_arithmetic_constant(*conditional.condition);
   if (!condition) return initializer_error(condition.error());
   else return check_address_constant(evaluated_operand(conditional, *condition));
 }
@@ -128,7 +96,7 @@ std::expected<void, ConstantError> check_address_constant(const Expression &oute
     return check_designator(*address->operand);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node)) {
     if (conversion->kind == ConversionKind::Decay) return check_designator(*conversion->operand);
-    else if (integer_traits(conversion->operand->type.type)) return check_integer(*conversion->operand);
+    else if (is_integer(conversion->operand->type.type)) return check_integer(*conversion->operand);
     else return check_address_constant(*conversion->operand);
   } else if (const auto *additive = std::get_if<BinaryExpression>(&expression.node))
     return check_offset_address(*additive);

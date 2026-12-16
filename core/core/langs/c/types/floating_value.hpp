@@ -32,6 +32,9 @@ struct FloatValue {
 // The value of an arithmetic constant expression (C23 6.6p10).
 using ArithmeticValue = std::variant<IntegerValue, FloatValue>;
 
+// Returns true for a value unequal to zero, including NaN but not -0.0.
+bool is_nonzero(const ArithmeticValue &value) noexcept;
+
 // Convert the value to another arithmetic type (C23 6.3.1.2 to 6.3.1.5), rounding a floating result to nearest (C23
 // F.8.2p1). Return Overflow if a floating value is infinite or NaN, or its integral part is outside the range of an
 // integer target other than _Bool (C23 6.3.1.4p1, F.4p1).

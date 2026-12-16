@@ -43,8 +43,13 @@ template <typename Number> FloatValue rounded(Number number, TypeRef type) noexc
 
 } // namespace
 
+bool is_nonzero(const ArithmeticValue &value) noexcept {
+  if (const auto *integer = std::get_if<IntegerValue>(&value)) return integer->bits != 0;
+  else return std::get<FloatValue>(value).value != 0;
+}
+
 std::expected<ArithmeticValue, IntegerError> convert_arithmetic(ArithmeticValue value, TypeRef target) noexcept {
-  const bool to_integer = integer_traits(target).has_value();
+  const bool to_integer = is_integer(target);
   if (const auto *integer = std::get_if<IntegerValue>(&value)) {
     if (to_integer) return convert_integer(*integer, target);
     else if (is_negative(*integer)) return rounded(as_signed(*integer), target);

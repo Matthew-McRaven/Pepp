@@ -45,6 +45,8 @@ struct IntegerTraits {
 // Return the width and signedness of an integer type, or an empty result for other types.
 std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept;
 
+bool is_integer(TypeRef type) noexcept;
+
 // Return true if the type is an integer or real floating type.
 bool is_arithmetic(TypeRef type) noexcept;
 

@@ -21,6 +21,7 @@
 #include <utility>
 #include <variant>
 #include "./parser.hpp"
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -110,21 +111,26 @@ TEST_CASE("C parser requires constant initializers", "[scope:core][scope:core.la
 TEST_CASE("C parser checks arithmetic constant initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "static int a = 1.0 < 2.0; static int b = (int)(1.5 + 1.0) + 1;\n"
-                                      "static double d = 1 ? 1.0 : 2.0; static double e = 1.5 ? 1.0 : 2.0;\n"
+                                      "static double d = 1 ? 1.0 : 2.0;\n"
                                       "static int ni = 1.5 < a; static int nz = (1.0 < 2.0) + 1 / 0;\n"
-                                      "static double np = !&a; static int *pm = (int *)(1.0 < 2.0);\n");
+                                      "static double np = !&a; static int *pm = (int *)(1.0 < 2.0);\n"
+                                      "static double sum = 1.0 + 2.0; static int sk = 0.0 && 1 / 0;\n"
+                                      "static double sl = 1.5 ? 1.0 : a; static int oi = 1.0 / 0.0;\n");
   // Floating constants may be nested operands (C23 6.6p10). 'ni' fails because it reads the object 'a', and 'np'
   // because '&a' is not an arithmetic operand. 'nz' divides by zero. 'pm' casts '1.0 < 2.0' to a pointer, but a
-  // comparison of floating constants is not an integer constant expression (C23 6.6p8, p11).
-  REQUIRE(unit.declarations.size() == 8);
+  // comparison of floating constants is not an integer constant expression (C23 6.6p8, p11). 'sk' and 'sl' pass because
+  // '1 / 0' after 0.0 and the object 'a' after 1.5 are never evaluated. 'oi' fails because infinity is outside the
+  // range of int (C23 6.6p4, F.4p1).
+  REQUIRE(unit.declarations.size() == 11);
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(NotConstantInitializer),
-      to_string(ConstantDivisionByZero),
-      to_string(NotConstantInitializer),
-      to_string(NotConstantInitializer),
+      to_string(NotConstantInitializer), to_string(ConstantDivisionByZero), to_string(NotConstantInitializer),
+      to_string(NotConstantInitializer), to_string(ConstantOverflow),
   };
   check_messages(ctx, messages);
+  const auto sum = evaluate_arithmetic_constant(initializer_of(find_declaration(ctx, unit, "sum")));
+  REQUIRE(sum);
+  CHECK(std::get<FloatValue>(*sum).value == 3.0);
 }
 
 TEST_CASE("C parser checks address constants with an offset", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -145,13 +151,15 @@ TEST_CASE("C parser checks conditional address constants", "[scope:core][scope:c
   CompileContext ctx(rv32());
   const auto unit =
       parse_source(ctx, "int a[4], b[4], n; int *ip; char *ca = (char *)&n; int *cb = (int *)0x10;\n"
-                        "int *cc = 1 ? a : ip; int *cd = 1 ? 0 : a; int *ce = n ? a : b; int *cf = 1 ? ip : a;\n");
-  // A conditional checks only the operand it evaluates, so 'cc' passes and 'cf' fails because it evaluates the object
-  // 'ip'. 'ce' fails because its condition reads the object 'n'. 'ca' and 'cb' pass because a pointer cast keeps an
-  // address constant or integer constant (C23 6.6p11, p12).
-  REQUIRE(unit.declarations.size() == 10);
+                        "int *cc = 1 ? a : ip; int *cd = 1 ? 0 : a; int *ce = n ? a : b; int *cf = 1 ? ip : a;\n"
+                        "int *cg = 1.5 ? a : ip; int *ch = 0.0 ? a : ip;\n");
+  // A conditional checks only the operand it evaluates, so 'cc' and 'cg' pass, and 'cf' and 'ch' fail because they
+  // evaluate the object 'ip'. 'ce' fails because its condition reads the object 'n'. 'ca' and 'cb' pass because a
+  // pointer cast keeps an address constant or integer constant (C23 6.6p11, p12).
+  REQUIRE(unit.declarations.size() == 12);
   using enum ParseErrorCode;
-  const std::array messages{to_string(NotConstantInitializer), to_string(NotConstantInitializer)};
+  const std::array messages{to_string(NotConstantInitializer), to_string(NotConstantInitializer),
+                            to_string(NotConstantInitializer)};
   check_messages(ctx, messages);
 }
 
@@ -175,7 +183,7 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
         parse_source(ctx, "_Static_assert(sizeof(long) == 4, \"long is four\"); static_assert(1 || 1 / 0);\n"
                           "_Static_assert(sizeof(int) == 4, \"int is four\");\n"
                           "static_assert(sizeof(int) == 2); static_assert(0, \"a\" \"b\"); int after;\n"
-                          "static_assert((int)1.5 == 1);\n");
+                          "static_assert((int)1.5 == 1); static_assert(0.0 && 1 / 0);\n");
     // An assertion declares nothing, and recovery after a failed one consumes its ';'.
     CHECK(unit.declarations.size() == 1);
     // Each int size fails a different assertion, the second on Pep/10 and the first of the third line on RV32. The
@@ -185,6 +193,8 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
     const std::array messages{
         is_pep10 ? to_string(StaticAssertFailed, "\"int is four\"") : to_string(StaticAssertFailed),
         to_string(StaticAssertFailed, "\"a\" \"b\""),
+        // C23 6.6p8 excludes a floating operand of '&&' from an integer constant expression.
+        to_string(NotConstant),
     };
     check_messages(ctx, messages);
   }

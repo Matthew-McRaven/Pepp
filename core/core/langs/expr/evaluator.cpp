@@ -81,7 +81,7 @@ OperationTypes operation_types(UnaryOp op, Type t, Type default_type) {
 OperationTypes operation_types(BinaryOp op, Type a, Type b, Type default_type) {
   using enum BinaryOp;
   // Comparisons against 0, so we can just work on ints.
-  if (op == LogicalAnd || op == LogicalOr) return {int_type(default_type), int_type(default_type)};
+  if (is_logical_op(op)) return {int_type(default_type), int_type(default_type)};
   if (op == ShiftLeft || op == ShiftRight) {
     // Promote shift amount to be the same as the value's type. Shifts are < 64 bits, which would fit even in an i8!
     const auto lhs = op == ShiftLeft && a.bits >= default_type.bits ? a : promote(a, a, default_type);
