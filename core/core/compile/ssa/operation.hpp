@@ -29,7 +29,7 @@ namespace pepp::tc::ssa {
 // An Op with the data required by its OperationFormat.
 struct Operation {
   Op op;
-  // Use type accessors to thead these bytes. Interpretation depends on op.
+  // Use type accessors to read these bytes. Interpretation depends on op.
   std::array<u8, 3> properties{};
 
   // The constructors store any predicate and data type, whatever the OperationFormat of the Op.
@@ -81,9 +81,9 @@ struct Operation {
 OpFlags flags(const Operation &operation) noexcept;
 
 // Returns true if an instruction of the operation may have the class. An instruction's class is its result class, or
-// I16 if it has no result. If the operation has a data type, the class must also be integer for an integer type and
-// floating-point for a float type, and must satisfy the width comparison of the result constraint. A Pointer
-// constraint instead requires the pointer class of the layout.
+// I16 if it has no result. The class must be in the operation's result_classes. If the operation has a data type, the
+// class must also be integer for an integer type and floating-point for a float type, and must satisfy the width
+// comparison of the result constraint. A Pointer constraint instead requires the pointer class of the layout.
 bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept;
 
 // Returns true if the operation accepts the encoding of the data type. If the type is missing, returns true only if the

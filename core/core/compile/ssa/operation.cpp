@@ -30,7 +30,7 @@ bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayo
   const auto &info = op_info(operation.op);
   const auto type = has_type(info.format) ? operation.type() : DataType{};
   const auto class_bits = 8 * size_of(cls);
-  if (info.first_operand[cls] == OperandKind::Invalid) return false;
+  if (!info.result_classes[cls]) return false;
   else if (info.result_constraint == ResultConstraint::Pointer) return cls == pointer_class(layout);
   else if (info.result_constraint == ResultConstraint::Any || type.bits == 0) return true;
   else if (is_integer(cls) != (type.encoding != Encoding::Float)) return false;

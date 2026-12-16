@@ -25,11 +25,12 @@ namespace pepp::tc::ssa {
 // The size and integer-or-floating kind of an IL value.
 enum class ValueClass : u8 { I16, I32, I64, F32, F64 };
 
-// One value for each ValueClass.
-template <class T> struct ClassTable {
-  T i16, i32, i64, f32, f64;
+// A set of value classes. Each class is a named bool, which rows set with designated initializers. A bitflags enum
+// would mirror ValueClass, and a FixedBitset is built from an unnamed integer mask.
+struct ClassTable {
+  bool i16, i32, i64, f32, f64;
 
-  constexpr const T &operator[](ValueClass cls) const noexcept {
+  constexpr bool operator[](ValueClass cls) const noexcept {
     switch (cls) {
     case ValueClass::I16: return i16;
     case ValueClass::I32: return i32;

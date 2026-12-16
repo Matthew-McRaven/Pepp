@@ -95,10 +95,8 @@ enum class Op : u8 {
   Dbgloc,
 };
 
-// The constraint on one operand, selected by the class of the instruction.
-enum class OperandKind : u8 {
-  // The operation rejects the instruction class.
-  Invalid,
+// The constraint on the class of one operand.
+enum class OperandConstraint : u8 {
   // The operation takes no operand in this position.
   None,
   // The pointer class of the layout.
@@ -107,11 +105,12 @@ enum class OperandKind : u8 {
   Typed,
   // The class of the data type of the operation, promoted to I16 if narrower.
   Promoted,
+  // The class of the instruction.
+  SameAsResult,
+  // The class as wide as the instruction's, in the other of integer and floating-point.
+  SameSizeAsResult,
   I16,
   I32,
-  I64,
-  F32,
-  F64,
 };
 
 struct OpFlags {
@@ -129,8 +128,8 @@ struct OpFlags {
 
 // How the instruction's class compares with the pointer class of the layout or with the width of the operation's data
 // type. Every constraint but Any and Pointer also requires the class and type to be both integer or both
-// floating-point. If the operation has no data type, every constraint but Pointer accepts any class its operand table
-// allows.
+// floating-point. If the operation has no data type, every constraint but Pointer accepts any class in
+// OpInfo::result_classes.
 enum class ResultConstraint : u8 {
   // No comparison.
   Any,
@@ -160,12 +159,13 @@ constexpr bool has_type(OperationFormat format) noexcept {
 struct OpInfo {
   Op op;
   std::string_view name;
-  // The operand constraint, selected by the class of the instruction.
-  ClassTable<OperandKind> first_operand;
-  ClassTable<OperandKind> second_operand;
+  // The classes allowed for an instruction of the operation.
+  ClassTable result_classes;
+  OperandConstraint first_operand;
+  OperandConstraint second_operand;
   OpFlags flags;
   OperationFormat format = OperationFormat::None;
-  // The encodings the operation accepts. Empty if it takes no data type.
+  // The encodings accepted by the operation. Empty if it takes no data type.
   Encoding encodings = Encoding{};
   ResultConstraint result_constraint = ResultConstraint::Any;
   // The data type may be omitted.
@@ -175,8 +175,10 @@ struct OpInfo {
 // Returns the table entry for an operation.
 const OpInfo &op_info(Op op) noexcept;
 
-// Returns the class selected by an operand constraint, or nullopt for Invalid and None. Pointer takes its class from
-// the layout, and Typed and Promoted from the data type. Each gives nullopt if that source has no class.
-std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout, DataType type) noexcept;
+// Returns the operand class required by the constraint in an instruction of the given class. Returns nullopt for None,
+// or if the layout, data type or instruction class yields no operand class (e.g., SameSizeAsResult in I16). Call
+// accepts_class() to check the instruction class.
+std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
+                                        DataType type) noexcept;
 
 } // namespace pepp::tc::ssa

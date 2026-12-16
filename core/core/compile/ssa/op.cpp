@@ -46,141 +46,154 @@
 namespace pepp::tc::ssa {
 
 namespace {
-using enum OperandKind;
+using enum OperandConstraint;
 using namespace bits;
-constexpr ClassTable<OperandKind> same_class{I16, I32, I64, F32, F64};
-constexpr ClassTable<OperandKind> same_integer{I16, I32, I64, Invalid, Invalid};
-constexpr ClassTable<OperandKind> shift_count{I16, I16, I16, Invalid, Invalid};
-constexpr ClassTable<OperandKind> pointer_operand{Pointer, Pointer, Pointer, Pointer, Pointer};
-constexpr ClassTable<OperandKind> no_operand{None, None, None, None, None};
-constexpr ClassTable<OperandKind> typed_operand{Typed, Typed, Typed, Invalid, Invalid};
-// An operation with no result carries I16, so only that column is valid.
-constexpr ClassTable<OperandKind> promoted_operand_i16{Promoted, Invalid, Invalid, Invalid, Invalid};
-constexpr ClassTable<OperandKind> pointer_operand_i16{Pointer, Invalid, Invalid, Invalid, Invalid};
-constexpr ClassTable<OperandKind> i32_operand_i16{I32, Invalid, Invalid, Invalid, Invalid};
-// Invalid where no data type can meet the result constraint (e.g., no float type is narrower than F32).
-constexpr ClassTable<OperandKind> promoted_operand{Promoted, Promoted, Promoted, Invalid, Promoted};
-constexpr ClassTable<OperandKind> typed_operand_f32{Invalid, Invalid, Invalid, Typed, Invalid};
-constexpr ClassTable<OperandKind> typed_operand_float{Invalid, Invalid, Invalid, Typed, Typed};
-// Maps each class to the class of the same width in the other of integer and floating-point. I16 has no
-// floating-point counterpart.
-constexpr ClassTable<OperandKind> other_domain_operand{Invalid, F32, F64, I32, I64};
+constexpr ClassTable all_classes{.i16 = true, .i32 = true, .i64 = true, .f32 = true, .f64 = true};
+constexpr ClassTable integer_classes{.i16 = true, .i32 = true, .i64 = true};
+constexpr ClassTable float_classes{.f32 = true, .f64 = true};
+// An instruction with no result has class I16.
+constexpr ClassTable i16_only{.i16 = true};
+constexpr ClassTable f32_only{.f32 = true};
+// Ext rejects F32, the narrowest floating-point class.
+constexpr ClassTable all_but_f32{.i16 = true, .i32 = true, .i64 = true, .f64 = true};
+// Bitcast rejects I16, which is narrower than every floating-point class.
+constexpr ClassTable all_but_i16{.i32 = true, .i64 = true, .f32 = true, .f64 = true};
 
 // Indexed by Op.
 constexpr std::array table{
     OpInfo{Op::Add,
            "add",
-           same_class,
-           same_class,
+           all_classes,
+           SameAsResult,
+           SameAsResult,
            {.can_fold = true, .has_identity = true, .commutative = true, .associative = true}},
-    OpInfo{Op::Sub, "sub", same_class, same_class, {.can_fold = true, .has_identity = true}},
-    OpInfo{Op::Neg, "neg", same_class, no_operand, {.can_fold = true}},
-    OpInfo{Op::Div, "div", same_class, same_class, {.can_fold = true, .has_identity = true, .identity_is_one = true}},
-    OpInfo{Op::Rem, "rem", same_integer, same_integer, {.can_fold = true}},
+    OpInfo{Op::Sub, "sub", all_classes, SameAsResult, SameAsResult, {.can_fold = true, .has_identity = true}},
+    OpInfo{Op::Neg, "neg", all_classes, SameAsResult, None, {.can_fold = true}},
+    OpInfo{Op::Div,
+           "div",
+           all_classes,
+           SameAsResult,
+           SameAsResult,
+           {.can_fold = true, .has_identity = true, .identity_is_one = true}},
+    OpInfo{Op::Rem, "rem", integer_classes, SameAsResult, SameAsResult, {.can_fold = true}},
     OpInfo{Op::Udiv,
            "udiv",
-           same_integer,
-           same_integer,
+           integer_classes,
+           SameAsResult,
+           SameAsResult,
            {.can_fold = true, .has_identity = true, .identity_is_one = true}},
-    OpInfo{Op::Urem, "urem", same_integer, same_integer, {.can_fold = true}},
+    OpInfo{Op::Urem, "urem", integer_classes, SameAsResult, SameAsResult, {.can_fold = true}},
     OpInfo{Op::Mul,
            "mul",
-           same_class,
-           same_class,
+           all_classes,
+           SameAsResult,
+           SameAsResult,
            {.can_fold = true, .has_identity = true, .identity_is_one = true, .commutative = true}},
     OpInfo{Op::And,
            "and",
-           same_integer,
-           same_integer,
+           integer_classes,
+           SameAsResult,
+           SameAsResult,
            {.can_fold = true, .commutative = true, .associative = true, .idempotent = true}},
     OpInfo{Op::Or,
            "or",
-           same_integer,
-           same_integer,
+           integer_classes,
+           SameAsResult,
+           SameAsResult,
            {.can_fold = true, .has_identity = true, .commutative = true, .associative = true, .idempotent = true}},
     OpInfo{Op::Xor,
            "xor",
-           same_integer,
-           same_integer,
+           integer_classes,
+           SameAsResult,
+           SameAsResult,
            {.can_fold = true, .has_identity = true, .commutative = true, .associative = true}},
-    OpInfo{Op::Sar, "sar", same_integer, shift_count, {.can_fold = true, .has_identity = true}},
-    OpInfo{Op::Shr, "shr", same_integer, shift_count, {.can_fold = true, .has_identity = true}},
-    OpInfo{Op::Shl, "shl", same_integer, shift_count, {.can_fold = true, .has_identity = true}},
+    OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
+    OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
+    OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
     // A float load omits the data type.
     OpInfo{Op::Load,
            "load",
-           pointer_operand,
-           no_operand,
+           all_classes,
+           Pointer,
+           None,
            {.pinned = true},
            OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned,
            ResultConstraint::WiderOrEqual,
            true},
-    OpInfo{Op::Copy, "copy", same_class, no_operand, {}},
+    OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None, {}},
     // The text form appends a predicate and data type to the name. Call flags(Operation), since both select the flags.
     OpInfo{Op::Cmp,
            "c",
-           typed_operand,
-           typed_operand,
+           integer_classes,
+           Typed,
+           Typed,
            {},
            OperationFormat::Compare,
            Encoding::Bits | Encoding::Float},
     OpInfo{Op::Store,
            "store",
-           promoted_operand_i16,
-           pointer_operand_i16,
+           i16_only,
+           Promoted,
+           Pointer,
            {.pinned = true},
            OperationFormat::Type,
            Encoding::Bits | Encoding::Float},
     OpInfo{Op::Ext,
            "ext",
-           promoted_operand,
-           no_operand,
+           all_but_f32,
+           Promoted,
+           None,
            {.can_fold = true},
            OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned | Encoding::Float,
            ResultConstraint::Wider},
     OpInfo{Op::Trunc,
            "trunc",
-           typed_operand_f32,
-           no_operand,
+           f32_only,
+           Typed,
+           None,
            {.can_fold = true},
            OperationFormat::Type,
            Encoding::Float,
            ResultConstraint::Narrower},
     OpInfo{Op::Itof,
            "itof",
-           typed_operand_float,
-           no_operand,
+           float_classes,
+           Typed,
+           None,
            {.can_fold = true},
            OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned},
     OpInfo{Op::Ftosi,
            "ftosi",
-           typed_operand,
-           no_operand,
+           integer_classes,
+           Typed,
+           None,
            {.can_fold = true},
            OperationFormat::Type,
            Encoding::Float},
     OpInfo{Op::Ftoui,
            "ftoui",
-           typed_operand,
-           no_operand,
+           integer_classes,
+           Typed,
+           None,
            {.can_fold = true},
            OperationFormat::Type,
            Encoding::Float},
-    OpInfo{Op::Bitcast, "bitcast", other_domain_operand, no_operand, {.can_fold = true}},
+    OpInfo{Op::Bitcast, "bitcast", all_but_i16, SameSizeAsResult, None, {.can_fold = true}},
     OpInfo{Op::Alloc,
            "alloc",
-           pointer_operand,
-           no_operand,
+           all_classes,
+           Pointer,
+           None,
            {.pinned = true},
            OperationFormat::Alignment,
            Encoding{},
            ResultConstraint::Pointer},
-    OpInfo{Op::Vaarg, "vaarg", pointer_operand, no_operand, {.pinned = true}},
-    OpInfo{Op::Vastart, "vastart", pointer_operand_i16, no_operand, {.pinned = true}},
-    OpInfo{Op::Dbgloc, "dbgloc", i32_operand_i16, i32_operand_i16, {.pinned = true}},
+    OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None, {.pinned = true}},
+    OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, {.pinned = true}},
+    OpInfo{Op::Dbgloc, "dbgloc", i16_only, I32, I32, {.pinned = true}},
 };
 
 static_assert(bits::in_enum_order(table, &OpInfo::op));
@@ -192,18 +205,18 @@ static_assert(std::ranges::all_of(table, [](const OpInfo &row) {
 
 const OpInfo &op_info(Op op) noexcept { return table[std::to_underlying(op)]; }
 
-std::optional<ValueClass> operand_class(OperandKind kind, const c::DataLayout &layout, DataType type) noexcept {
-  switch (kind) {
-  case OperandKind::Invalid:
-  case OperandKind::None: return std::nullopt;
-  case OperandKind::Pointer: return pointer_class(layout);
-  case OperandKind::Typed: return value_class(type);
-  case OperandKind::Promoted: return promoted_class(type);
-  case OperandKind::I16: return ValueClass::I16;
-  case OperandKind::I32: return ValueClass::I32;
-  case OperandKind::I64: return ValueClass::I64;
-  case OperandKind::F32: return ValueClass::F32;
-  case OperandKind::F64: return ValueClass::F64;
+std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
+                                        DataType type) noexcept {
+  switch (constraint) {
+  case OperandConstraint::None: return std::nullopt;
+  case OperandConstraint::Pointer: return pointer_class(layout);
+  case OperandConstraint::Typed: return value_class(type);
+  case OperandConstraint::Promoted: return promoted_class(type);
+  case OperandConstraint::SameAsResult: return cls;
+  case OperandConstraint::SameSizeAsResult:
+    return value_class({is_integer(cls) ? Encoding::Float : Encoding::Bits, static_cast<u8>(8 * size_of(cls))});
+  case OperandConstraint::I16: return ValueClass::I16;
+  case OperandConstraint::I32: return ValueClass::I32;
   }
   return std::nullopt;
 }
