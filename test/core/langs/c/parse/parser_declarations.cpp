@@ -197,7 +197,10 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
     const auto unit = parse_source(ctx, "struct S { char c; int i; char d; } s; struct N { struct N *next; } n;\n"
                                         "struct F; struct F *f; struct F { int a, *b; }; struct F g;\n"
                                         "struct { char c; } u; union U { char c; int i; } w;\n"
-                                        "struct O { struct I { int x; } i; }; struct I ii;\n");
+                                        "struct O { struct I { int x; } i; }; struct I ii;\n"
+                                        // C23 6.7.2.1 EXAMPLE 2 and EXAMPLE 4.
+                                        "struct v { union { struct { int i, j; }; struct { long k, l; } w; };\n"
+                                        "  int m; } v1; struct s { struct { int i; }; int a[]; } e4;\n");
     REQUIRE_FALSE(ctx.has_errors());
     const auto record_of = [&](std::string_view name) {
       return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type);
@@ -218,22 +221,31 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
     CHECK(record_of("w")->layout().size == int_size);
     // A member list opens no scope, so a tag defined inside one stays visible.
     CHECK(record_of("ii")->is_complete());
+    REQUIRE(record_of("v1")->members().size() == 2);
+    CHECK_FALSE(static_cast<bool>(record_of("v1")->members()[0].name));
+    CHECK(record_of("e4")->members().size() == 2);
   }
 }
 
 TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "struct D { int a; }; struct D { long a; };\n"
-                                      "struct M { int a; char a; };\n"
-                                      "struct I { struct I self; }; struct V { void v; }; struct G { int g(void); };\n"
-                                      "struct N { struct N { int a; } b; };\n"
-                                      "struct Q { static int q; }; struct R { int; };\n"
-                                      "struct H { char a[0x7fffffff]; char b[0x7fffffff]; char c[2]; };\n"
-                                      "struct A { static_assert(1); };\n"
-                                      "struct X { int n; int x[]; int b; };\n"
-                                      "struct Y { int y[]; }; union Z { int n; int z[]; };\n"
-                                      "struct F { int n; int a[]; }; union U { struct F f; };\n"
-                                      "struct W { union U u; }; struct F two[2];\n");
+  const auto unit =
+      parse_source(ctx, "struct D { int a; }; struct D { long a; };\n"
+                        "struct M { int a; char a; };\n"
+                        "struct I { struct I self; }; struct V { void v; }; struct G { int g(void); };\n"
+                        "struct N { struct N { int a; } b; };\n"
+                        "struct Q { static int q; }; struct R { int; };\n"
+                        "struct H { char a[0x7fffffff]; char b[0x7fffffff]; char c[2]; };\n"
+                        "struct A { static_assert(1); };\n"
+                        "struct X { int n; int x[]; int b; };\n"
+                        "struct Y { int y[]; }; union Z { int n; int z[]; };\n"
+                        "struct F { int n; int a[]; }; union U { struct F f; };\n"
+                        "struct W { union U u; }; struct F two[2];\n"
+                        "struct K { int k; struct { int k; }; };\n"
+                        "struct L { union { struct { int l; }; }; int l; };\n"
+                        "typedef struct { int x; } t; struct J { t; }; struct O { struct P { int x; }; };\n"
+                        "struct B { int n; union { struct F f; }; };\n"
+                        "struct E { int n; int e[]; struct { int y; }; };\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
@@ -252,6 +264,12 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
       to_string(IncompleteMember, "z"),
       to_string(FlexibleArrayInStruct, "u"),
       to_string(FlexibleArrayInArray),
+      to_string(DuplicateMember, "k"),
+      to_string(DuplicateMember, "l"),
+      to_string(ExpectedName),
+      to_string(ExpectedName),
+      to_string(FlexibleArrayInStruct),
+      to_string(FlexibleArrayNotAtEnd, "e"),
   };
   check_messages(ctx, messages);
   // Each note points at the name in the earlier declaration.
@@ -271,26 +289,31 @@ TEST_CASE("C parser compares a repeated struct or union definition",
     options.std = standard;
     CompileContext ctx(rv32(), options);
     // Lines 1 to 3 are valid examples from C23 6.7.2.3p7, and lines 4 to 6 are invalid examples from p8. Line 7 nests
-    // a definition inside the redefinition of the same tag.
+    // a definition inside the redefinition of the same tag. Lines 8 and 9 redefine structs holding an anonymous
+    // member, and line 9 changes `x` to `long`. Line 11 swaps the anonymous members of a union.
     parse_source(ctx, "union bar { int x; float y; }; union bar { float y; int x; };\n"
                       "typedef struct q { int x; } q_t; typedef struct q { int x; } q_t;\n"
                       "struct S { int x; }; struct T { struct S s; }; struct S { int x; }; struct T { struct S s; };\n"
                       "struct foo { int (*p)[3]; }; struct foo { int (*p)[]; };\n"
                       "union u { int x; float y; }; union u { int z; float y; };\n"
                       "typedef struct { int x; } r_t; typedef struct { int x; } r_t;\n"
-                      "struct P { struct P *p; }; struct P { struct P { struct P *p; } *p; };\n");
+                      "struct P { struct P *p; }; struct P { struct P { struct P *p; } *p; };\n"
+                      "struct a { struct { int x; }; }; struct a { struct { int x; }; };\n"
+                      "struct b { struct { int x; }; }; struct b { struct { long x; }; };\n"
+                      "union c { struct { int x; }; struct { int y; }; };\n"
+                      "union c { struct { int y; }; struct { int x; }; };\n");
     using enum ParseErrorCode;
     const std::array c17{
         to_string(Redefinition, "bar"),       to_string(Redefinition, "q"),   to_string(Redefinition, "S"),
         to_string(Redefinition, "T"),         to_string(Redefinition, "foo"), to_string(Redefinition, "u"),
-        to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),
+        to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),   to_string(Redefinition, "a"),
+        to_string(Redefinition, "b"),         to_string(Redefinition, "c"),
     };
-    // C23 accepts lines 1 to 3, which redefine tags with the same members.
+    // C23 accepts lines 1 to 3, 8 and 11, which redefine tags with the same members.
     const std::array c23{
-        to_string(IncompatibleRedefinition, "foo"),
-        to_string(IncompatibleRedefinition, "u"),
-        to_string(ConflictingTypedef, "r_t"),
-        to_string(Redefinition, "P"),
+        to_string(IncompatibleRedefinition, "foo"), to_string(IncompatibleRedefinition, "u"),
+        to_string(ConflictingTypedef, "r_t"),       to_string(Redefinition, "P"),
+        to_string(IncompatibleRedefinition, "b"),
     };
     if (standard == CStd::C17) check_messages(ctx, c17);
     else check_messages(ctx, c23);

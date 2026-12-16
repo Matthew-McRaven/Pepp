@@ -67,6 +67,8 @@ struct BaseType {
   SourceSite site;
   // Falsey unless the specifier declares a tag.
   IdentID declared_tag = {};
+  // Null unless the specifier is a struct-or-union specifier.
+  const RecordType *record = nullptr;
 };
 
 struct Specifiers {
@@ -156,7 +158,8 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
       const auto struct_or_union = read_struct_or_union_specifier(tokens, ctx, symbols, *keyword, result.last_site);
       if (!struct_or_union) return std::unexpected(struct_or_union.error());
       else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
-      result.type = BaseType{{struct_or_union->type, {}}, result.last_site, struct_or_union->declared_tag};
+      result.type =
+          BaseType{{struct_or_union->type, {}}, result.last_site, struct_or_union->declared_tag, struct_or_union->type};
       has_type = true;
     } else if (keyword) {
       result.keywords.push_back({*keyword, result.last_site});
@@ -267,7 +270,8 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
   // The base type is valid, so an error here comes from this declaration's qualifiers.
   if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
-    return DeclarationProperties{*type, storage->specifier, base->site, storage->site, base->declared_tag};
+    return DeclarationProperties{*type,         storage->specifier, base->site,
+                                 storage->site, base->declared_tag, base->record};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
   else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});

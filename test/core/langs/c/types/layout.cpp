@@ -87,6 +87,13 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
     CHECK(union_record->members()[1].offset == 0u);
     CHECK(object_layout(union_record, layout) == ObjectLayout{4, layout.int_t.align});
 
+    // A member of record type, as an anonymous member is, keeps its record's layout.
+    auto *outer_record = types.make_record(TagTypeKind::Struct, {});
+    const Member outer_members[]{{{}, char_type}, {{}, {struct_record, {}}}, {{}, char_type}};
+    REQUIRE(types.complete_record(*outer_record, outer_members));
+    CHECK(outer_record->members()[1].offset == int_size);
+    CHECK(outer_record->members()[2].offset == 4 * int_size);
+
     // The three cases overflow size_t when adding a member's size, aligning its offset and padding the record.
     const u64 size_limit = bits::mask(layout.int_spec(layout.size_type).size);
     const std::pair<TagTypeKind, QualifiedType> overflows[]{

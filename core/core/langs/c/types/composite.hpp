@@ -37,21 +37,27 @@ bool are_compatible(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinType
 // Returns true if the types are compatible, where a difference in qualifiers makes them incompatible (C23 6.7.3p11).
 bool are_compatible(QualifiedType lhs, QualifiedType rhs, TypeInfo &types, const BuiltinTypes &builtins);
 
-// Returns true if the members of two structures, or of two unions, correspond one to one, with equal names and types
-// accepted by the caller's predicate. Structures must also declare corresponding members in the same order
-// (C23 6.2.7p1).
+// Returns true if the members of two structures, or of two unions, correspond one to one. Named members need equal
+// names and types accepted by the caller's predicate. Anonymous members need equal qualifiers and record kinds, and
+// their own members must correspond. Structures pair members in declaration order, and unions in any order (C23
+// 6.2.7p1).
 template <class TypeRelation>
 bool have_corresponding_members(TagTypeKind kind, std::span<const Member> lhs, std::span<const Member> rhs,
                                 TypeRelation related) {
   const auto correspond = [&](const Member &left, const Member &right) {
-    return left.name == right.name && related(left.type, right.type);
+    if (left.name != right.name) return false;
+    else if (!left.is_anonymous()) return related(left.type, right.type);
+    const auto *left_record = std::get<const RecordType *>(left.type.type);
+    const auto *right_record = std::get<const RecordType *>(right.type.type);
+    return left.type.qualifiers == right.type.qualifiers && left_record->kind() == right_record->kind() &&
+           have_corresponding_members(left_record->kind(), left_record->members(), right_record->members(), related);
   };
   if (lhs.size() != rhs.size()) return false;
   else if (kind == TagTypeKind::Struct) return std::ranges::equal(lhs, rhs, correspond);
   else
+    // A record declares each name once, even inside anonymous members, so two left members cannot match one right one.
     return std::ranges::all_of(lhs, [&](const Member &left) {
-      const auto right = std::ranges::find(rhs, left.name, &Member::name);
-      return right != rhs.end() && correspond(left, *right);
+      return std::ranges::any_of(rhs, [&](const Member &right) { return correspond(left, right); });
     });
 }
 

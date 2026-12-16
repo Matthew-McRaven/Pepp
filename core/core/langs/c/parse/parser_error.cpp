@@ -145,7 +145,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::FlexibleArrayEmptyStruct:
     return fmt::format("flexible array member '{}' is in an otherwise empty structure", quoted_text);
   case ParseErrorCode::FlexibleArrayInStruct:
-    return fmt::format("a structure may not contain '{}', whose type has a flexible array member", quoted_text);
+    return quoted_text.empty()
+               ? "an anonymous member of a structure may not have a flexible array member"
+               : fmt::format("a structure may not contain '{}', whose type has a flexible array member", quoted_text);
   case ParseErrorCode::FlexibleArrayInArray: return "an array element may not have a flexible array member";
   }
   PEPP_UNREACHABLE();

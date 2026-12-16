@@ -59,6 +59,8 @@ struct DeclarationProperties {
   SourceSite storage_site;
   // Falsey unless the specifiers declare a tag.
   IdentID declared_tag;
+  // Null unless the specifiers include a struct-or-union specifier.
+  const RecordType *record;
 };
 
 // Returns true for const, volatile, restrict, and _Atomic.

@@ -104,10 +104,14 @@ enum class TagTypeKind : u8 { Struct, Union };
 
 // A member of a structure or union.
 struct Member {
+  // Falsey for an anonymous member.
   IdentID name;
   QualifiedType type;
   // In bytes from the start of the record. TypeInfo::complete_record sets it.
   u64 offset = 0;
+
+  // Returns true for an anonymous structure or union.
+  bool is_anonymous() const noexcept { return !name; }
 };
 
 // A structure or union type. Compare by address, since each new tag or untagged specifier creates a distinct type.

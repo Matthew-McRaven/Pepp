@@ -60,9 +60,22 @@ struct MemberList {
   // The name of the flexible array member. Unset until one is read.
   std::optional<Token> flexible_name = {};
   std::vector<Member> members = {};
-  // Where each member is declared, for a duplicate's note.
+  // Where each name is declared, for a duplicate's note. For a name inside an anonymous member, the site is the
+  // member's keyword.
   std::unordered_map<IdentID, SourceSite, pepp::handle_hash<IdentID>> sites = {};
 };
+
+// Returns an error if a member of the type cannot join the list. Only the last member of a structure may be a flexible
+// array member, and a structure may not contain a type with one, though a union may (C23 6.7.2.1p3). The name is empty
+// for an anonymous member.
+std::expected<void, ParseError> check_flexible_array_placement(const MemberList &list, TypeRef type,
+                                                               std::string_view name, SourceSite site) {
+  if (list.flexible_name) return std::unexpected(error_at(ParseErrorCode::FlexibleArrayNotAtEnd, *list.flexible_name));
+  else if (list.kind == TagTypeKind::Struct && has_flexible_array_member(type))
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::FlexibleArrayInStruct, .site = site, .quoted_text = name});
+  else return {};
+}
 
 // <member-declarator> ::= <declarator> (C23 6.7.2.1)
 // Read one declarator and append its member to the list. Bit-fields are unsupported.
@@ -71,8 +84,6 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
                                                        MemberList &list) {
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  // Only the last member of a structure may be a flexible array member (C23 6.7.2.1p3).
-  if (list.flexible_name) return std::unexpected(error_at(ParseErrorCode::FlexibleArrayNotAtEnd, *list.flexible_name));
   const Token &name = *declarator->name;
   const auto type = derive_type(base, declarator->operations, ctx);
   if (!type) return std::unexpected(type.error());
@@ -82,12 +93,12 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
   const bool is_flexible = list.kind == TagTypeKind::Struct && is_incomplete_array(type->type);
   if (!is_flexible && !is_complete_object(type->type))
     return std::unexpected(error_at(ParseErrorCode::IncompleteMember, name));
-  // A flexible array member must follow a named member (C23 6.7.2.1p3).
+  // A flexible array member must follow a named member (C23 6.7.2.1p3). An anonymous member counts, since its own
+  // member list needs a name (C23 6.7.2.1p10).
   else if (is_flexible && list.members.empty())
     return std::unexpected(error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name));
-  // A structure may not contain a type with a flexible array member, though a union may (C23 6.7.2.1p3).
-  else if (list.kind == TagTypeKind::Struct && has_flexible_array_member(type->type))
-    return std::unexpected(error_at(ParseErrorCode::FlexibleArrayInStruct, name));
+  else if (const auto placed = check_flexible_array_placement(list, type->type, name.text, name); !placed)
+    return placed;
 
   // A record declares each member name once (C23 6.2.3p1, 6.7p3).
   if (const auto [previous, added] = list.sites.try_emplace(name.ident_id(), name); !added)
@@ -97,18 +108,51 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
   return {};
 }
 
+// An anonymous member's names belong to the containing record (C23 6.7.2.1p15). Add each to the list, rejecting a
+// duplicate.
+std::expected<void, ParseError> add_member_names(const CompileContext &ctx, const RecordType &record,
+                                                 SourceSite keyword_site, MemberList &list) {
+  for (const auto &member : record.members()) {
+    if (member.is_anonymous()) {
+      const auto *inner = std::get<const RecordType *>(member.type.type);
+      if (const auto added = add_member_names(ctx, *inner, keyword_site, list); !added) return added;
+    } else if (const auto [previous, added] = list.sites.try_emplace(member.name, keyword_site); !added)
+      return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateMember,
+                                        .site = keyword_site,
+                                        .quoted_text = ctx.idents().text(member.name),
+                                        .previous_site = previous->second});
+  }
+  return {};
+}
+
+// Append an anonymous member, rejecting a duplicate name or a misplaced flexible array member. Callers must pass the
+// specifiers of an untagged structure or union.
+std::expected<void, ParseError> add_anonymous_member(const CompileContext &ctx, const DeclarationProperties &properties,
+                                                     MemberList &list) {
+  const TypeRef type = properties.type.type;
+  if (const auto placed = check_flexible_array_placement(list, type, {}, properties.type_site); !placed) return placed;
+  else if (const auto added = add_member_names(ctx, *properties.record, properties.type_site, list); !added)
+    return added;
+  list.members.push_back({{}, properties.type});
+  return {};
+}
+
 // <member-declaration> ::= <specifier-qualifier-list> [<member-declarator-list>] ';' | <static_assert-declaration>
 //                          (C23 6.7.2.1)
-// Read one member declaration and append its members, if any. Reject a missing declarator (C23 6.7.2.1p2), since
-// anonymous structures and unions are unsupported.
+// Read one member declaration and append its members, if any. Only an anonymous structure or union may omit the
+// declarator list (C23 6.7.2.1p2).
 std::expected<void, ParseError> read_member_declaration(ParserTokens &tokens, CompileContext &ctx,
                                                         ScopedSymbolTable &symbols, MemberList &list) {
   if (keyword_at(tokens.peek(), ctx) == Keyword::StaticAssert)
     return read_declaration_static_assert(tokens, ctx, symbols);
   const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
-  return read_declarator_list(tokens,
-                              [&] { return read_member_declarator(tokens, ctx, symbols, properties->type, list); });
+  // An untagged struct or union specifier without a declarator declares an anonymous member (C23 6.7.2.1p15).
+  else if (const auto *record = properties->record; record && !record->tag() && match(tokens, Punct::Semi))
+    return add_anonymous_member(ctx, *properties, list);
+  else
+    return read_declarator_list(tokens,
+                                [&] { return read_member_declarator(tokens, ctx, symbols, properties->type, list); });
 }
 
 // <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)
@@ -126,7 +170,8 @@ read_member_declaration_list(ParserTokens &tokens, CompileContext &ctx, ScopedSy
 // Complete the record, or return NoNamedMembers or RecordTooLarge at the keyword.
 std::expected<void, ParseError> complete_record(CompileContext &ctx, RecordType &record,
                                                 std::span<const Member> members, SourceSite keyword_site) {
-  // A member list with no named member is undefined (C23 6.7.2.1p10).
+  // A member list with no named member is undefined (C23 6.7.2.1p10). The rule also applies to an anonymous member's
+  // list, so testing for an empty list suffices.
   if (members.empty()) return std::unexpected(ParseError{ParseErrorCode::NoNamedMembers, keyword_site});
   // Every member type is complete, so completion fails only if the record is too large.
   else if (!ctx.types().complete_record(record, members))

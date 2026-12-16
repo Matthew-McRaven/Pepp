@@ -108,6 +108,16 @@ TEST_CASE("C record compatibility follows the tag, the members and the standard"
     CHECK_FALSE(compatible(list, record_of(Union, tag, int_type, {next, value})));
     CHECK_FALSE(compatible(list, TypeRef{types.make_record(Struct, tag)}));
     CHECK_FALSE(compatible(record_of(Struct, {}, int_type, {value}), record_of(Struct, {}, int_type, {value})));
+    // Returns a structure containing only an anonymous record of the given kind, whose one member has the given type.
+    const auto with_anonymous = [&](TagTypeKind kind, TypeRef number) {
+      return record_of(Struct, tag, record_of(kind, {}, number, {value}), {IdentID{}});
+    };
+    CHECK(compatible(with_anonymous(Struct, int_type), with_anonymous(Struct, int_type)) == is_c23);
+    CHECK_FALSE(compatible(with_anonymous(Struct, int_type), with_anonymous(Struct, long_type)));
+    CHECK_FALSE(compatible(with_anonymous(Struct, int_type), with_anonymous(Union, int_type)));
+    const TypeRef inner = record_of(Struct, {}, int_type, {value});
+    CHECK(compatible(record_of(Union, tag, inner, {next, IdentID{}}),
+                     record_of(Union, tag, inner, {IdentID{}, next})) == is_c23);
     // C23 matches union members by name, in any order.
     CHECK(compatible(record_of(Union, tag, int_type, {next, value}), record_of(Union, tag, int_type, {value, next})) ==
           is_c23);
