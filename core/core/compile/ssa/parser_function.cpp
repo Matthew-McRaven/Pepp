@@ -30,11 +30,6 @@
 namespace pepp::tc::ssa::detail {
 
 namespace {
-// Returns the Bits or Float type as wide as the class.
-DataType data_type_of(ValueClass cls) noexcept {
-  return {is_integer(cls) ? Encoding::Bits : Encoding::Float, static_cast<u8>(8 * size_of(cls))};
-}
-
 // Returns the Operation for an op and its suffix, or nullopt if the suffix is wrong or missing. If the text omits the
 // data type, takes it from the class of the first operand, as the printer omits it. Uses the alignment, which must be a
 // power of two, only for alloc.
@@ -83,9 +78,9 @@ std::vector<Parameter> Parser::signature(Function &fn) {
   const bool variadic = param_list([&] {
     const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
     expect_punct(Punct::Colon);
-    const auto [type, cls] = data_type();
-    ret.push_back({name, cls});
-    params.push_back({type});
+    const AbiParam param = abi_param();
+    ret.push_back({name, *promoted_class(param.type)});
+    params.push_back(param);
   });
   const AbiParam result = signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
@@ -252,10 +247,10 @@ std::optional<ValueClass> Parser::result_class() {
 
 std::pair<std::vector<AbiParam>, AbiParam> Parser::function_type() {
   std::vector<AbiParam> params;
-  parenthesized_or_empty([&] { params.push_back({data_type().first}); });
+  parenthesized_or_empty([&] { params.push_back(abi_param()); });
   expect_punct(Punct::Arrow);
   AbiParam result;
-  if (!match_punct(Punct::LParen)) result = {data_type().first};
+  if (!match_punct(Punct::LParen)) result = result_type();
   else expect_punct(Punct::RParen);
   return {std::move(params), result};
 }

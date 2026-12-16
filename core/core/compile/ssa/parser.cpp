@@ -33,6 +33,7 @@ namespace detail {
 namespace {
 constexpr AttributeInfo attributes[] = {
     {"align", AttributeKey::Align},
+    {"byval", AttributeKey::Byval},
     {"loc", AttributeKey::Loc},
     {"section", AttributeKey::Section},
     {"section_flags", AttributeKey::SectionFlags},
@@ -95,7 +96,7 @@ void Parser::target() {
 void Parser::declare() {
   const bts::StringID name = new_symbol();
   std::vector<AbiParam> params;
-  const bool variadic = param_list([&] { params.push_back({data_type().first}); });
+  const bool variadic = param_list([&] { params.push_back(abi_param()); });
   const AbiParam result = signature_result();
   _module.declarations.push_back({name, {_module.arena.copy_array<AbiParam>(params), result, variadic}});
   _symbols.insert(name);
@@ -136,17 +137,19 @@ Field Parser::field() {
 }
 
 std::variant<DataType, TypeID> Parser::element_type() {
-  if (_cursor.peek().is_category(Category::TypeAlias)) {
-    const Token name = _cursor.advance();
-    const TypeID ret = find_type(_module.names.find(name.text));
-    if (!ret) throw ParserError(UnaryError::Type_Unknown, name.text, name.location);
-    return ret;
-  }
+  if (_cursor.peek().is_category(Category::TypeAlias)) return type_alias();
   const auto location = _cursor.peek().location;
   const DataType ret = data_type().first;
   // A sign does not affect a layout.
   if (ret.encoding != Encoding::Bits && ret.encoding != Encoding::Float)
     throw ParserError(NullaryError::Field_Type_Expected, location);
+  return ret;
+}
+
+TypeID Parser::type_alias() {
+  const Token name = expect(Category::TypeAlias, NullaryError::Aggregate_Expected);
+  const TypeID ret = find_type(_module.names.find(name.text));
+  if (!ret) throw ParserError(UnaryError::Type_Unknown, name.text, name.location);
   return ret;
 }
 
@@ -234,9 +237,31 @@ bts::StringID Parser::new_symbol() {
 
 AbiParam Parser::signature_result() {
   AbiParam ret;
-  if (match_punct(Punct::Arrow)) ret = {data_type().first};
+  if (match_punct(Punct::Arrow)) ret = result_type();
   return ret;
 }
+
+AbiParam Parser::abi_param() {
+  const auto location = _cursor.peek().location;
+  AbiParam ret{data_type().first};
+  if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
+  dictionary([&](AttributeKey key) {
+    if (key != AttributeKey::Byval) return false;
+    ret.purpose = ArgumentPurpose::StructArgument;
+    ret.aggregate = type_alias();
+    return true;
+  });
+  if (ret.type != pointer_type()) throw ParserError(UnaryError::Byval_Type, to_string(pointer_type()), location);
+  return ret;
+}
+
+AbiParam Parser::result_type() {
+  if (!_cursor.peek().is_category(Category::TypeAlias)) return {data_type().first};
+  const TypeID aggregate = type_alias();
+  return {pointer_type(), ArgumentPurpose::Normal, aggregate};
+}
+
+DataType Parser::pointer_type() const { return data_type_of(pointer_class(_module.layout).value()); }
 
 std::pair<DataType, ValueClass> Parser::data_type() {
   const Token &next = _cursor.peek();

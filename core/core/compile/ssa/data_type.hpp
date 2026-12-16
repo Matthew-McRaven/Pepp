@@ -46,6 +46,8 @@ std::optional<DataType> parse_data_type(std::string_view text) noexcept;
 
 // Returns the class whose width and integer or floating-point domain match the type, or nullopt if none does.
 std::optional<ValueClass> value_class(DataType type) noexcept;
+// Returns the Bits or Float type as wide as the class, the inverse of value_class().
+DataType data_type_of(ValueClass cls) noexcept;
 
 // Returns the class of a temporary that holds a value of the type, or nullopt if there is none. Integers of 16 bits or
 // fewer are promoted to I16, the narrowest class. Wider integers and floats must have the width of a class. A type with

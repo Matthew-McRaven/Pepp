@@ -57,6 +57,10 @@ std::optional<ValueClass> value_class(DataType type) noexcept {
   return std::nullopt;
 }
 
+DataType data_type_of(ValueClass cls) noexcept {
+  return {is_integer(cls) ? Encoding::Bits : Encoding::Float, static_cast<u8>(8 * size_of(cls))};
+}
+
 std::optional<ValueClass> promoted_class(DataType type) noexcept {
   if (type.bits == 0) return std::nullopt;
   else if (type.encoding != Encoding::Float && type.bits <= 8 * size_of(ValueClass::I16)) return ValueClass::I16;

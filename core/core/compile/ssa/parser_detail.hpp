@@ -59,7 +59,7 @@ inline bool starts_function(const Token &tok) noexcept {
 inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || tok.is_keyword(Keyword::Target); }
 
 // A key accepted in an attribute dictionary.
-enum class AttributeKey : u8 { Align, Loc, Section, SectionFlags, ThreadLocal };
+enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, ThreadLocal };
 
 struct AttributeInfo {
   std::string_view name;
@@ -138,6 +138,14 @@ private:
   Field field();
   // An i or f <data-type>, or a <type-alias>.
   std::variant<DataType, TypeID> element_type();
+  // Reads a <type-alias> and returns its aggregate type. Rejects an undefined alias.
+  TypeID type_alias();
+  // <data-type> <dictionary-attribute>?. Accepts only the key byval.
+  AbiParam abi_param();
+  // <data-type> | <type-alias>
+  AbiParam result_type();
+  // Returns the i data type as wide as a pointer.
+  DataType pointer_type() const;
   // Reads <decimal-literal> x after the '[' of an array, and returns the literal.
   Token array_length();
   // Returns the type with the name, or the null TypeID if there is none.
@@ -156,11 +164,11 @@ private:
   std::unique_ptr<Function> function();
   // (internal | common)?
   Linkage linkage();
-  // ( <param-list>? ) (-> <data-type>)? (attributes <dictionary-attribute>)?
+  // ( <param-list>? ) (-> <result-type>)? (attributes <dictionary-attribute>)?
   std::vector<Parameter> signature(Function &fn);
   // Stores the string following section or section_flags in the Section. Returns false for any other key.
   bool section_attribute(AttributeKey key, Section &section);
-  // (-> <data-type>)?. Without an arrow, the result type has zero bits.
+  // (-> <result-type>)?. Without an arrow, the result type has zero bits.
   AbiParam signature_result();
   // <caret-id> : <instruction>* <terminator>
   void entry_block(Body &body, std::span<const Parameter> params);

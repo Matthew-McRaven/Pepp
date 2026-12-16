@@ -42,6 +42,7 @@ std::string ParserError::to_string(NullaryError err) {
   case NullaryError::Constant_Expected: return "Expected a constant (e.g., 1 or @x)";
   case NullaryError::Type_TooLarge: return "The type is too large";
   case NullaryError::Field_Type_Expected: return "Expected an i or f type (e.g., i8)";
+  case NullaryError::Aggregate_Expected: return "Expected an aggregate type (e.g., !pair)";
   }
   return {};
 }
@@ -55,6 +56,7 @@ std::string ParserError::to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Length_Mismatch: return fmt::format("Expected a string of {} bytes", arg);
   case UnaryError::Type_Unknown: return fmt::format("Type !{} is not defined", arg);
   case UnaryError::Type_Redefined: return fmt::format("Type !{} is already defined", arg);
+  case UnaryError::Byval_Type: return fmt::format("A byval parameter must have the type {}", arg);
   case UnaryError::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", arg);
   case UnaryError::Attribute_Unknown: return fmt::format("Unknown attribute \"{}\"", arg);
   case UnaryError::Attribute_Repeated: return fmt::format("Repeated attribute \"{}\"", arg);

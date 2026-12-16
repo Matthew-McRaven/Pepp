@@ -69,13 +69,17 @@ escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` h
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
 module          ::= target? (type-def | declare | data-def | function)*
 target          ::= `target` bare-id
-declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` data-type)?
-type-list       ::= data-type (`,` data-type)* (`,` `...`)? | `...`
-function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` data-type)?
+declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` result-type)?
+type-list       ::= abi-param (`,` abi-param)* (`,` `...`)? | `...`
+function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` result-type)?
                     (`attributes` dictionary-attribute)? `{` entry-block block* `}`
 linkage         ::= `internal` | `common`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
-param           ::= value-id `:` data-type
+param           ::= value-id `:` abi-param
+// An abi-param's dictionary accepts only byval = type-alias. With byval, the data-type must be the i type as wide as a
+// pointer (i16 on pep10). A type-alias result-type also has that i type.
+abi-param       ::= data-type dictionary-attribute?
+result-type     ::= data-type | type-alias
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
 data-type       ::= [isuf] decimal-literal
 
@@ -94,7 +98,8 @@ data-item       ::= data-type constant
 // Attributes. Only thread_local has no value.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
 attribute-entry ::= bare-id (`=` attribute-value)?
-attribute-value ::= integer-literal | string-literal | bare-id | `[` attribute-value (`,` attribute-value)* `]`
+attribute-value ::= integer-literal | string-literal | type-alias | bare-id
+                  | `[` attribute-value (`,` attribute-value)* `]`
 
 // Blocks
 entry-block     ::= caret-id `:` instruction* terminator
@@ -113,7 +118,7 @@ operand         ::= value-id | constant
 // A `+` or `-` directly after a symbol starts its offset.
 constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-literal | float-literal | `undef`
 trailing-type   ::= `(` value-class (`,` value-class)* `)` `->` (value-class | `(` `)`)
-function-type   ::= `(` (data-type (`,` data-type)*)? `)` `->` (data-type | `(` `)`)
+function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
 // Terminators
 terminator      ::= `jump` successor | `brif` operand `,` successor `,` successor | `ret` operand? | `trap`

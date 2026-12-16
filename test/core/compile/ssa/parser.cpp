@@ -224,6 +224,24 @@ define internal @g() {
   CHECK(aggregates.module.types.at(2).layout.size == 32);
   const Parsed rv32_pair("target rv32\n!pair = { i8, i32 }\n");
   CHECK(rv32_pair.module.types.at(1).layout.size == 8);
+
+  // Aggregate arguments and results have the i type as wide as a pointer.
+  const std::string_view by_value = R"(target pep10
+
+!pair = { i8, i32 }
+
+declare @take(i16 {byval = !pair}) -> !pair
+
+define @give(%q: i16 {byval = !pair}) -> !pair {
+^start:
+  %r = call @take(%q) : (i16 {byval = !pair}) -> !pair
+  ret %r
+}
+)";
+  const Parsed passed(by_value);
+  REQUIRE(passed.diag.count() == 0);
+  CHECK(to_string(passed.module, passed.sources) == by_value);
+  CHECK(passed.module.functions.at(0)->signature.result.type == DataType{Encoding::Bits, 16});
 }
 
 TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -242,6 +260,10 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
       {"@a = global <{ i8 0 }> {volatile = 1}", unary(UnaryError::Attribute_Unknown, "volatile"), 0, 24},
       {"@a = global <{ i8 %x }>", nullary(NullaryError::Constant_Expected), 0, 18},
       {"!a = { !b }", unary(UnaryError::Type_Unknown, "b"), 0, 7},
+      {"declare @f(i16 {byval = !p})", unary(UnaryError::Type_Unknown, "p"), 0, 24},
+      {"!p = { i8 }\ndeclare @f(i32 {byval = !p})", unary(UnaryError::Byval_Type, "i16"), 1, 11},
+      {"declare @f(i16 {align = 2})", unary(UnaryError::Attribute_Unknown, "align"), 0, 16},
+      {"declare @f(i16 {byval = 2})", nullary(NullaryError::Aggregate_Expected), 0, 24},
       {"!a = { s8 }", nullary(NullaryError::Field_Type_Expected), 0, 7},
       {"!a = { i8 }\n!a = { i8 }", unary(UnaryError::Type_Redefined, "a"), 1, 0},
       {"!a = { [2 x [3 x i8]] }", nullary(NullaryError::Type_Expected), 0, 12},

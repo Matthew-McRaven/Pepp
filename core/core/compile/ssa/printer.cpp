@@ -183,9 +183,28 @@ std::string operand_type(const Printer &printer, const Ins &ins, Ref ref, Operan
   return cls ? to_string(*cls) : null_type;
 }
 
-std::vector<std::string> param_types(const Signature &signature) {
+// Returns the type after a '!'. For a TypeID outside the Module, returns a marker that the reader rejects.
+std::string type_name(TypeID id, const Module &module) {
+  if (!id || id.value >= module.types.size()) return "<<NULL TYPE>>";
+  return fmt::format("!{}", module.names.text(module.types[id.value].name));
+}
+
+// Returns the data type. For a StructArgument, appends the byval entry.
+std::string to_string(const AbiParam &param, const Module &module) {
+  auto ret = to_string(param.type);
+  if (param.purpose == ArgumentPurpose::StructArgument)
+    ret += " " + dictionary(std::array{fmt::format("byval = {}", type_name(param.aggregate, module))});
+  return ret;
+}
+
+// Returns the result's aggregate type. Without an aggregate, returns the data type.
+std::string result_text(const AbiParam &result, const Module &module) {
+  return result.aggregate ? type_name(result.aggregate, module) : to_string(result.type);
+}
+
+std::vector<std::string> param_types(const Signature &signature, const Module &module) {
   std::vector<std::string> ret;
-  for (const AbiParam &param : signature.params) ret.push_back(to_string(param.type));
+  for (const AbiParam &param : signature.params) ret.push_back(to_string(param, module));
   return ret;
 }
 
@@ -196,8 +215,8 @@ std::string trailing_type(const Printer &printer, const Ins &ins) {
   std::string result = ins.to ? to_string(ins.cls) : "()";
   if (ins.op.op == Op::Call) {
     const Signature &signature = printer.fn.calls[ins.args[1].index].signature;
-    operands = param_types(signature);
-    result = signature.result.type.bits ? to_string(signature.result.type) : "()";
+    operands = param_types(signature, printer.module);
+    result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
   } else {
     const auto &info = op_info(ins.op.op);
     const auto constraints = info.operand_constraints();
@@ -269,16 +288,16 @@ std::string param_list(std::vector<std::string> params, bool variadic) {
 }
 
 // Returns the arrow and the result type (e.g., " -> i32"). If there is no result, returns an empty string.
-std::string result_arrow(const AbiParam &result) {
-  return result.type.bits ? fmt::format(" -> {}", to_string(result.type)) : "";
+std::string result_arrow(const AbiParam &result, const Module &module) {
+  return result.type.bits ? fmt::format(" -> {}", result_text(result, module)) : "";
 }
 
 std::string declare_line(const Declaration &declaration, const Module &module) {
   const Signature &signature = declaration.signature;
-  auto params = param_types(signature);
+  auto params = param_types(signature, module);
   const auto name = global_name(module.names.text(declaration.name));
   return fmt::format("declare {}{}{}\n", name, param_list(std::move(params), signature.variadic),
-                     result_arrow(signature.result));
+                     result_arrow(signature.result, module));
 }
 
 // Appends the section's attributes to a dictionary's entries.
@@ -311,12 +330,6 @@ std::string to_string(const DataItem &item, const Module &module) {
     return fmt::format("[{} x i8] zeroinitializer", zeros->count);
   const auto bytes = module.names.text(std::get<DataString>(item).bytes);
   return fmt::format("[{} x i8] c{}", bytes.size(), string_literal(bytes));
-}
-
-// Returns the type after a '!'. For a TypeID outside the Module, returns a marker that the reader rejects.
-std::string type_name(TypeID id, const Module &module) {
-  if (!id || id.value >= module.types.size()) return "<<NULL TYPE>>";
-  return fmt::format("!{}", module.names.text(module.types[id.value].name));
 }
 
 std::string to_string(const Field &field, const Module &module) {
@@ -360,7 +373,8 @@ std::string define_line(const Printer &printer) {
   // Only a malformed function has different numbers of start block and signature parameters.
   for (std::size_t i = 0; i < std::max(block_param_count, signature_param_count); ++i) {
     const std::string param_name = i < block_param_count ? to_string(printer, Ref::tmp(start->params[i])) : null_value;
-    const std::string param_type = i < signature_param_count ? to_string(fn.signature.params[i].type) : null_type;
+    const std::string param_type =
+        i < signature_param_count ? to_string(fn.signature.params[i], printer.module) : null_type;
     params.push_back(typed_param(param_name, param_type));
   }
 
@@ -370,8 +384,8 @@ std::string define_line(const Printer &printer) {
 
   const auto name = global_name(printer.module.names.text(fn.name));
   return fmt::format("define {}{}{}{}{} {{\n", linkage_prefix(fn.linkage), name,
-                     param_list(std::move(params), fn.signature.variadic), result_arrow(fn.signature.result),
-                     function_attributes);
+                     param_list(std::move(params), fn.signature.variadic),
+                     result_arrow(fn.signature.result, printer.module), function_attributes);
 }
 } // namespace
 

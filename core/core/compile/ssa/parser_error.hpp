@@ -46,6 +46,7 @@ public:
     Constant_Expected,
     Type_TooLarge,
     Field_Type_Expected,
+    Aggregate_Expected,
   };
   enum class UnaryError {
     Token_Expected,   // Argument is the missing token's characters.
@@ -56,6 +57,7 @@ public:
     // For the next two, the argument is the type's name without its sigil.
     Type_Unknown,
     Type_Redefined,
+    Byval_Type, // Argument is the i type as wide as a pointer.
     // For the next two, the argument is the key.
     Attribute_Unknown,
     Attribute_Repeated,

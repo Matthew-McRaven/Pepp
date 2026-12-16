@@ -18,14 +18,23 @@
 
 #include <span>
 #include "core/compile/ssa/data_type.hpp"
+#include "core/compile/ssa/ref.hpp"
 
 namespace pepp::tc::ssa {
+
+// How a parameter receives its argument, after Cranelift's ArgumentPurpose. StructArgument, LLVM's byval, passes an
+// aggregate by value through a pointer to it.
+enum class ArgumentPurpose : u8 { Normal, StructArgument };
 
 // The type of one parameter or result, after Cranelift's AbiParam.
 struct AbiParam {
   // A parameter's temporary has the class promoted_class(type). If the type is narrower than the class, the bits
   // above it are unspecified.
   DataType type;
+  ArgumentPurpose purpose = ArgumentPurpose::Normal;
+  // The aggregate passed by a StructArgument or returned by a function, otherwise null. With an aggregate, the data
+  // type is the i type as wide as a pointer.
+  TypeID aggregate;
 };
 
 // The type of a function, after Cranelift's Signature.
