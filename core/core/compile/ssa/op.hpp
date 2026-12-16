@@ -93,11 +93,31 @@ enum class Op : u8 {
   // Sets the source line and column of the following instructions, as given by the operands. With no result, the
   // instruction's class is I16.
   Dbgloc,
+  // Receives a parameter. If the parameter is narrower than the instruction's class, the data type (e.g., s8) gives its
+  // width and signedness. The result bits above the parameter are unspecified.
+  Par,
+  // Receives a pointer to an aggregate parameter. The first operand is the aggregate type.
+  Parc,
+  // Receives the environment parameter.
+  Pare,
+  // Passes an argument of the Operation's data type to the following call. With no result, the instruction's class is
+  // I16.
+  Arg,
+  // Passes an aggregate to the following call. The operands are the aggregate's type and address. With no result, the
+  // instruction's class is I16.
+  Argc,
+  // Passes the environment argument to the following call. With no result, the instruction's class is I16.
+  Arge,
+  // Precedes the variadic arguments of the following call. With no result, the instruction's class is I16.
+  Argv,
+  // Calls the function pointed to by the first operand. For an aggregate return value, the second operand is the type
+  // and the result points to the value.
+  Call,
 };
 
 // The constraint on the class of one operand.
 enum class OperandConstraint : u8 {
-  // The operation takes no operand in this position.
+  // The operand is absent or an aggregate type, which has no class.
   None,
   // The pointer class of the layout.
   Pointer,

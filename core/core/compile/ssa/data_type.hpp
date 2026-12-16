@@ -24,11 +24,11 @@
 namespace pepp::tc::ssa {
 
 // How an operation interprets the bits of a data type, as DW_AT_encoding does for a DWARF base type. Bits has no
-// signedness, and Signed and Unsigned extend the value when the operation widens it.
+// signedness. Signed and Unsigned give the signedness.
 enum class Encoding : u8 { Bits = 1 << 0, Signed = 1 << 1, Unsigned = 1 << 2, Float = 1 << 3 };
 consteval void is_bitflags(Encoding);
 
-// The operand type written as a suffix of an operation's text form (e.g., i32, s16, f64).
+// The type written as a suffix of an operation's text form (e.g., i32, s16, f64).
 struct DataType {
   // Keep every default zero, since Operation copies a default DataType into its unused bytes.
   Encoding encoding{};

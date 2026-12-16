@@ -194,10 +194,51 @@ constexpr std::array table{
     OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None, {.pinned = true}},
     OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, {.pinned = true}},
     OpInfo{Op::Dbgloc, "dbgloc", i16_only, I32, I32, {.pinned = true}},
+    // Omit the data type for a parameter as wide as the instruction's class (e.g., i32, f64).
+    OpInfo{Op::Par,
+           "par",
+           all_classes,
+           None,
+           None,
+           {.pinned = true},
+           OperationFormat::Type,
+           Encoding::Signed | Encoding::Unsigned,
+           ResultConstraint::WiderOrEqual,
+           true},
+    OpInfo{Op::Parc,
+           "parc",
+           all_classes,
+           None,
+           None,
+           {.pinned = true},
+           OperationFormat::None,
+           Encoding{},
+           ResultConstraint::Pointer},
+    OpInfo{Op::Pare,
+           "pare",
+           all_classes,
+           None,
+           None,
+           {.pinned = true},
+           OperationFormat::None,
+           Encoding{},
+           ResultConstraint::Pointer},
+    OpInfo{Op::Arg,
+           "arg",
+           i16_only,
+           Promoted,
+           None,
+           {.pinned = true},
+           OperationFormat::Type,
+           Encoding::Bits | Encoding::Signed | Encoding::Unsigned | Encoding::Float},
+    OpInfo{Op::Argc, "argc", i16_only, None, Pointer, {.pinned = true}},
+    OpInfo{Op::Arge, "arge", i16_only, Pointer, None, {.pinned = true}},
+    OpInfo{Op::Argv, "argv", i16_only, None, None, {.pinned = true}},
+    OpInfo{Op::Call, "call", all_classes, Pointer, None, {.pinned = true}},
 };
 
 static_assert(bits::in_enum_order(table, &OpInfo::op));
-static_assert(table.size() == std::to_underlying(Op::Dbgloc) + 1u);
+static_assert(table.size() == std::to_underlying(Op::Call) + 1u);
 static_assert(std::ranges::all_of(table, [](const OpInfo &row) {
   return none(row.encodings) || has_type(row.format);
 }));
