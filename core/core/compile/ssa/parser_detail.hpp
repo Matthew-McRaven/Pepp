@@ -1,0 +1,240 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/lex/token_buffer.hpp"
+#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ssa/function.hpp"
+#include "core/compile/ssa/lexer.hpp"
+#include "core/compile/ssa/module.hpp"
+#include "core/compile/ssa/parser_error.hpp"
+#include "core/langs/c/data_layout.hpp"
+
+// Only the parser*.cpp files include this header. Other code includes parser.hpp and calls parse().
+namespace pepp::tc::ssa::detail {
+using lex::TokenCategory;
+using NullaryError = ParserError::NullaryError;
+using UnaryError = ParserError::UnaryError;
+using Cursor = lex::TokenBuffer<Token, Lexer>;
+
+// Returns the constant denoted by a literal in a class. An integer literal yields an i64 and a float literal a double,
+// unless the class is floating-point. Rejects a float literal in an integer class.
+Con literal_con(const Token &tok, std::optional<ValueClass> cls);
+
+inline bool is_keyword(const Token &tok, std::string_view keyword) noexcept {
+  return tok.category == TokenCategory::Ident && tok.text == keyword;
+}
+
+// Returns true for the keyword that starts a target or a function.
+inline bool starts_item(const Token &tok) noexcept { return is_keyword(tok, "define") || is_keyword(tok, "target"); }
+
+// A value or block name seen in the function being read, as in ForwardRefVals of LLVM's LLParser. A Ref is an index, so
+// a use before the definition needs no rewriting.
+template <typename T> struct NameEntry {
+  T target{};
+  bool defined = false;
+  support::SourceLocation first_location;
+};
+
+// A literal argument of a jump, converted once the class of its parameter is known.
+struct LiteralArgument {
+  Block *from;
+  // Indexes into Jump::targets and BlockCall::args.
+  std::size_t target, index;
+  Token literal;
+};
+
+// The state of the function being read.
+struct Body {
+  Function &fn;
+  Builder builder;
+  std::unordered_map<std::string_view, NameEntry<Ref>> values{};
+  // Indices of the temporaries assigned a class by a definition or a trailing type.
+  std::unordered_set<u32> typed{};
+  std::unordered_map<std::string_view, NameEntry<Block *>> blocks{};
+  std::vector<LiteralArgument> literals{};
+};
+
+// An operand as written. In an instruction, a literal's class is in the trailing type, after all operands.
+struct Operand {
+  Token token;
+  // Bytes added to a symbol's address.
+  i64 offset = 0;
+};
+
+// The attribute dictionary of an instruction.
+struct Attributes {
+  // In bytes.
+  std::optional<u32> alignment;
+  support::SourceLocation location;
+};
+
+// A parameter of the function and of its start block.
+struct Parameter {
+  Token name;
+  ValueClass cls;
+};
+
+// Recursive descent parser for the text form of the IL.
+// See: grammar.md
+class Parser {
+public:
+  Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, const c::DataLayout &layout,
+         std::string_view text, support::SourceFileID file);
+
+  // (<target> | <function>)*
+  std::vector<std::unique_ptr<Function>> functions();
+
+private:
+  // define <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
+  // Returns nullptr if a value or block is undefined.
+  std::unique_ptr<Function> function();
+  // (internal | common)?
+  Linkage linkage();
+  // ( <param-list>? ) (-> <data-type>)? (attributes <dictionary-attribute>)?
+  std::vector<Parameter> signature(Function &fn);
+  // Reads the dictionary of section attributes into the function.
+  void section_attributes(Function &fn);
+  // <caret-id> : <instruction>* <terminator>
+  void entry_block(Body &body, std::span<const Parameter> params);
+  // <caret-id> <block-arg-list>? : <instruction>* <terminator>
+  void block(Body &body);
+  // <instruction>* <terminator>
+  void block_body(Body &body, Block *block);
+  // (<value-id> =)? <operation> <operand-list> <dictionary-attribute>? : <trailing-type>
+  // (<value-id> =)? call <operand> '(' <operand-list>? ')' <dictionary-attribute>? : <function-type>
+  void instruction(Body &body);
+  // The rest of the call form, after call.
+  void call_instruction(Body &body, const std::optional<Token> &result, const Token &name);
+  // The rest of the other form, after the operation.
+  void operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op);
+  // Defines the result, if there is one, then places the instruction with the source location.
+  void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
+             std::array<Ref, 2> args, const support::SourceLocation &location);
+  // Reads the attribute dictionary, if present. Only alloc accepts align.
+  Attributes instruction_attributes(Op op);
+  u32 alignment();
+  // '[' <string-literal> , <integer-literal> , <integer-literal> ']'
+  support::SourceLocation source_location();
+  // Reads a one-based line or column.
+  u32 line_or_column();
+  // <value-class> | '(' ')'. Returns nullopt for '(' ')'.
+  std::optional<ValueClass> result_class();
+  // <function-type>. Returns the parameters and the result, which has zero bits for '(' ')'.
+  std::pair<std::vector<AbiParam>, AbiParam> function_type();
+  // Reads the jump that ends the block, then places the block.
+  void terminator(Body &body, Block *block);
+  // <caret-id> ('(' <operand-list> ')')?
+  void successor(Body &body, Block *from, std::size_t target, BlockCall &call, std::vector<Ref> &args);
+  // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
+  Operand read_operand();
+  // Returns the operand's Ref, without giving a value a class. Converts a literal in the class, if there is one.
+  Ref operand_ref(Body &body, const Operand &operand, std::optional<ValueClass> cls);
+  // Reads the offset attached to the symbol just read (e.g., @a+4, @a-4). Returns 0 if there is none.
+  i64 offset();
+  // If a value or block is undefined, reports each one and returns false. Otherwise fills in the literal jump
+  // arguments, and returns false if one cannot be converted.
+  bool finish(Body &body);
+
+  // Returns the entry for the name, creating it on first sight.
+  NameEntry<Ref> &value_entry(Body &body, const Token &name);
+  NameEntry<Block *> &block_entry(Body &body, const Token &label);
+  // Gives the value a class and returns its Ref. Rejects a class that differs from an earlier one.
+  Ref typed_value(Body &body, const Token &name, ValueClass cls);
+  // Like typed_value(), but also marks the value as defined.
+  Ref define_value(Body &body, const Token &name, ValueClass cls);
+  // Returns the block. Rejects a second definition.
+  Block *define_block(Body &body, const Token &label);
+
+  // Reads a data type and returns it with its promoted class. Rejects a type that has none.
+  std::pair<DataType, ValueClass> data_type();
+  // Reads a value class (e.g., i16).
+  ValueClass value_class_name();
+
+  bool at_instruction();
+  bool at_operand();
+  bool at_literal();
+  std::optional<Token> match_punct(Punct p);
+  std::optional<Token> match_keyword(std::string_view keyword);
+  void expect_punct(Punct p);
+  Token expect(TokenCategory category, NullaryError error);
+  Token expect(Category category, NullaryError error) { return expect(lex::category_of(category), error); }
+  // <item> (, <item>)*
+  template <typename Item> void comma_list(Item &&item);
+  // '(' <item> (, <item>)* ')'
+  template <typename Item> void parenthesized(Item &&item);
+  // '(' (<item> (, <item>)*)? ')'
+  template <typename Item> void parenthesized_or_empty(Item &&item);
+  // { <attribute-entry> (, <attribute-entry>)* }. The callback reads what follows '=' and returns false for an unknown
+  // key.
+  template <typename Value> void dictionary(Value &&value);
+  ParserError missing(NullaryError error);
+  // Skip to the next define or target.
+  void synchronize();
+
+  DiagnosticTable &_diag;
+  Module &_module;
+  support::SourceFileTable &_sources;
+  const c::DataLayout &_layout;
+  Lexer _lexer;
+  Cursor _cursor;
+};
+
+template <typename Item> void Parser::comma_list(Item &&item) {
+  do item();
+  while (match_punct(Punct::Comma));
+}
+
+template <typename Item> void Parser::parenthesized(Item &&item) {
+  expect_punct(Punct::LParen);
+  comma_list(item);
+  expect_punct(Punct::RParen);
+}
+
+template <typename Item> void Parser::parenthesized_or_empty(Item &&item) {
+  expect_punct(Punct::LParen);
+  if (match_punct(Punct::RParen)) return;
+  comma_list(item);
+  expect_punct(Punct::RParen);
+}
+
+template <typename Value> void Parser::dictionary(Value &&value) {
+  expect_punct(Punct::LBrace);
+  std::vector<std::string_view> keys;
+  do {
+    const Token key = expect(TokenCategory::Ident, NullaryError::Name_Expected);
+    if (std::ranges::contains(keys, key.text))
+      throw ParserError(UnaryError::Attribute_Repeated, key.text, key.location);
+    keys.push_back(key.text);
+    expect_punct(Punct::Eq);
+    if (!value(key.text)) throw ParserError(UnaryError::Attribute_Unknown, key.text, key.location);
+  } while (match_punct(Punct::Comma));
+  expect_punct(Punct::RBrace);
+}
+
+} // namespace pepp::tc::ssa::detail
