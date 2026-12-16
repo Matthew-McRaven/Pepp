@@ -306,8 +306,11 @@ TEST_CASE("C parser promotes the arguments of an unprototyped call",
   CompileOptions options;
   options.std = CStd::C17;
   CompileContext ctx(rv32(), options);
-  const auto unit = parse_source(ctx, "short sh; float fl; int legacy();\nunsigned ka = sizeof(legacy(sh, fl, 1));\n");
-  REQUIRE_FALSE(ctx.has_errors());
+  const auto unit = parse_source(ctx, "short sh; float fl; int legacy();\nunsigned ka = sizeof(legacy(sh, fl, 1));\n"
+                                      "struct S; struct S *sp; unsigned kb = sizeof(legacy(*sp));\n");
+  // An argument without a parameter still needs a complete type.
+  const std::array messages{to_string(ParseErrorCode::InvalidArgument)};
+  check_messages(ctx, messages);
   const auto &call = std::get<CallExpression>(sizeof_operand_of(find_declaration(ctx, unit, "ka")).node);
   REQUIRE(call.arguments.size() == 3);
   CHECK(call.arguments[0]->type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
@@ -364,17 +367,21 @@ TEST_CASE("C parser diagnoses invalid size queries and casts", "[scope:core][sco
 
 TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "int qa; int *nr; void nothing(void); int take(int, int *);\n"
-                                      "int ca = qa(); int cb = take(1); int cc = take(1, nr, 2);\n"
-                                      "int cd = take(nr, nr); int ce = take(1, nothing());\n"
-                                      "int cf = take(1, nr; int cg = take(1, );\n");
-  // The parser keeps qa, nr, nothing, take, and each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 11);
+  const auto unit =
+      parse_source(ctx, "int qa; int *nr; void nothing(void); int take(int, int *);\n"
+                        "int ca = qa(); int cb = take(1); int cc = take(1, nr, 2);\n"
+                        "int cd = take(nr, nr); int ce = take(1, nothing());\n"
+                        "int cf = take(1, nr; int cg = take(1, );\n"
+                        "struct S; struct S make(void); struct S *sp; int ts(struct S), tv(int, ...);\n"
+                        "int ch = sizeof(make()); int ci = sizeof(ts(*sp)); int cj = sizeof(tv(1, *sp));\n");
+  // The parser keeps qa, nr, nothing, take, make, sp, ts, tv, and each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 18);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(NotCallable),     to_string(TooFewArguments),    to_string(TooManyArguments),
       to_string(InvalidArgument), to_string(InvalidArgument),    to_string(ExpectedRightParen),
-      to_string(ExpectedExpression),
+      to_string(ExpectedExpression), to_string(IncompleteReturn),   to_string(InvalidArgument),
+      to_string(InvalidArgument),
   };
   check_messages(ctx, messages);
 }

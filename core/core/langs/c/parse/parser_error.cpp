@@ -137,6 +137,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::DuplicateMember: return fmt::format("duplicate member '{}'", quoted_text);
   case ParseErrorCode::RecordTooLarge: return "structure or union is too large for the target";
   case ParseErrorCode::NoNamedMembers: return "structure or union has no named members";
+  case ParseErrorCode::IncompleteReturn: return "the called function has an incomplete return type";
   }
   PEPP_UNREACHABLE();
 }

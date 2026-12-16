@@ -58,13 +58,13 @@ std::expected<void, ParseError> check_count(const FunctionType &function, std::s
 }
 
 // Returns the argument converted, as simple assignment does, to its parameter type, or by the default argument
-// promotions if it has no parameter (C23 6.5.2.2p6). Returns nullopt if assignment forbids the conversion or a trailing
-// argument is void (C23 6.5.2.2p4).
+// promotions if it has no parameter (C23 6.5.2.2p6). Returns nullopt if the argument has no complete object type
+// (C23 6.5.2.2p4) or assignment forbids the conversion.
 std::optional<Expression> convert_argument(const Expression &argument, std::optional<TypeRef> parameter,
                                            CompileContext &ctx) {
-  if (parameter) return convert_for_assignment(argument, {*parameter, {}}, ctx);
   const auto decayed = decay(argument, ctx);
-  if (is_void(decayed.type.type)) return std::nullopt;
+  if (!is_complete_object(decayed.type.type)) return std::nullopt;
+  else if (parameter) return convert_for_assignment(decayed, {*parameter, {}}, ctx);
   else return convert_implicitly(decayed, default_argument_promotion(decayed.type.type, ctx.builtin_types()), ctx);
 }
 
@@ -95,6 +95,9 @@ std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileCon
   const auto *function = called_function(function_pointer);
   // The callee must be a pointer to a function after decay (C23 6.5.2.2p1, 6.3.2.1p4).
   if (!function) return std::unexpected(ParseError{ParseErrorCode::NotCallable, open});
+  // The called function must return void or a complete object type (C23 6.5.2.2p1).
+  else if (!is_void(function->result) && !is_complete_object(function->result))
+    return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, open});
   const auto arguments = read_arguments(tokens, ctx, symbols);
   if (!arguments) return std::unexpected(arguments.error());
   else if (const Token *close = match(tokens, Punct::RParen); !close)
