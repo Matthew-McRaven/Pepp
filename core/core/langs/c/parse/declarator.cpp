@@ -58,8 +58,8 @@ std::optional<Keyword> qualifier_at(const Token &token, const CompileContext &ct
 std::expected<std::vector<PointerOperation>, ParseError> read_pointers(ParserTokens &tokens,
                                                                        const CompileContext &ctx) {
   std::vector<PointerOperation> pointers;
-  while (next_is(tokens, Punct::Star)) {
-    PointerOperation pointer{.site = tokens.advance()};
+  while (const Token *star = match(tokens, Punct::Star)) {
+    PointerOperation pointer{.site = *star};
     while (const auto keyword = qualifier_at(tokens.peek(), ctx)) {
       if (!add_qualifier(pointer.qualifiers, *keyword))
         return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()});

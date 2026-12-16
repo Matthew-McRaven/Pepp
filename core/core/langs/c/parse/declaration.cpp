@@ -152,10 +152,8 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
                                                  const DeclarationProperties &properties,
                                                  std::vector<Declaration> &declarations) {
   auto result = read_init_declarator(tokens, ctx, symbols, properties, declarations);
-  while (result && next_is(tokens, Punct::Comma)) {
-    tokens.advance();
+  while (result && match(tokens, Punct::Comma))
     result = read_init_declarator(tokens, ctx, symbols, properties, declarations);
-  }
   if (!result) return result;
   else return read_punct(tokens, Punct::Semi, ParseErrorCode::ExpectedSemicolon);
 }

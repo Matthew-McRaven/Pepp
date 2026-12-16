@@ -100,13 +100,10 @@ std::expected<Expression, ParseError> read_generic_selection(ParserTokens &token
   else if (const auto comma = read_punct(tokens, Punct::Comma, ParseErrorCode::ExpectedComma); !comma)
     return std::unexpected(comma.error());
   Selection selection{.controlling = convert_to_rvalue(*controlling, ctx).type};
-  bool more = true;
-  while (more) {
+  do {
     if (const auto read = read_association(tokens, ctx, symbols, selection); !read)
       return std::unexpected(read.error());
-    more = next_is(tokens, Punct::Comma);
-    if (more) tokens.advance();
-  }
+  } while (match(tokens, Punct::Comma));
   if (const auto close = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !close)
     return std::unexpected(close.error());
   const auto &chosen = selection.matching ? selection.matching : selection.fallback;

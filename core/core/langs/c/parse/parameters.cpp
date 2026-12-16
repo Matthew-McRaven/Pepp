@@ -96,30 +96,22 @@ bool is_sole_void(const ParameterList &list) {
 std::expected<ParameterList, ParseError> read_parameter_list(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols) {
   ParameterList list;
-  if (next_is(tokens, Punct::RParen)) {
-    tokens.advance();
-    return list;
-  }
+  if (match(tokens, Punct::RParen)) return list;
   const PrototypeScope scope(symbols);
   list.prototype = Prototype::Fixed;
   std::optional<SourceSite> void_site;
-  bool more = true;
-  while (more) {
+  do {
     // Before C23, a parameter must precede the ellipsis.
-    if (next_is(tokens, Punct::Dot3) && (!list.parameters.empty() || ctx.options().std >= CStd::C23)) {
-      tokens.advance();
+    if ((!list.parameters.empty() || ctx.options().std >= CStd::C23) && match(tokens, Punct::Dot3))
       list.prototype = Prototype::Variadic;
-      more = false;
-    } else {
+    else {
       const SourceSite start = tokens.peek();
       const auto parameter = read_parameter(tokens, ctx, symbols);
       if (!parameter) return std::unexpected(parameter.error());
       if (!void_site && is_void(parameter->type.type)) void_site = start;
       list.parameters.push_back(*parameter);
-      more = next_is(tokens, Punct::Comma);
-      if (more) tokens.advance();
     }
-  }
+  } while (list.prototype == Prototype::Fixed && match(tokens, Punct::Comma));
   if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
     return std::unexpected(closed.error());
   else if (is_sole_void(list)) list.parameters.clear();

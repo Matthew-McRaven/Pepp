@@ -35,14 +35,12 @@ const FunctionType *called_function(const Expression &callee) {
 std::expected<std::vector<Expression>, ParseError> read_arguments(ParserTokens &tokens, CompileContext &ctx,
                                                                   ScopedSymbolTable &symbols) {
   std::vector<Expression> arguments;
-  bool more = !next_is(tokens, Punct::RParen);
-  while (more) {
+  if (next_is(tokens, Punct::RParen)) return arguments;
+  do {
     const auto argument = read_assignment_expression(tokens, ctx, symbols);
     if (!argument) return std::unexpected(argument.error());
     arguments.push_back(*argument);
-    more = next_is(tokens, Punct::Comma);
-    if (more) tokens.advance();
-  }
+  } while (match(tokens, Punct::Comma));
   return arguments;
 }
 
@@ -98,10 +96,9 @@ std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileCon
   if (!function) return std::unexpected(ParseError{ParseErrorCode::NotCallable, open});
   const auto arguments = read_arguments(tokens, ctx, symbols);
   if (!arguments) return std::unexpected(arguments.error());
-  else if (!next_is(tokens, Punct::RParen))
+  else if (const Token *close = match(tokens, Punct::RParen); !close)
     return std::unexpected(missing_syntax(ParseErrorCode::ExpectedRightParen, tokens));
-  const Token &close = tokens.advance();
-  if (const auto checked = check_count(*function, *arguments, close); !checked)
+  else if (const auto checked = check_count(*function, *arguments, *close); !checked)
     return std::unexpected(checked.error());
   else return apply_call(open, function_pointer, *function, *arguments, ctx);
 }

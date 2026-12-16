@@ -26,8 +26,7 @@ namespace {
 // Consume an optional ',' and the adjacent string literals after it, and return the literals. Return no literals if
 // there is no ','. Reject a ',' with no string literal after it, and literals that cannot be joined.
 std::expected<std::span<Token *const>, ParseError> read_message(ParserTokens &tokens, CompileContext &ctx) {
-  if (!next_is(tokens, Punct::Comma)) return std::span<Token *const>{};
-  tokens.advance();
+  if (!match(tokens, Punct::Comma)) return std::span<Token *const>{};
   if (!next_is_string(tokens)) {
     const auto &token = tokens.peek();
     if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedStringLiteral, tokens));

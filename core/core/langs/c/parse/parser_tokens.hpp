@@ -44,11 +44,15 @@ inline ParseError missing_syntax(ParseErrorCode code, const ParserTokens &tokens
   return {.code = code, .site = site_after_token(*tokens.matched().back()), .prefer_token_diagnostic = true};
 }
 
+// Consume the punctuator and return its token. Return null if it is missing.
+inline const Token *match(ParserTokens &tokens, Punct punct) {
+  return next_is(tokens, punct) ? &tokens.advance() : nullptr;
+}
+
 // Consume the punctuator. If it is missing, return an error and leave the next token for recovery.
 inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct punct, ParseErrorCode code) {
-  if (!next_is(tokens, punct)) return std::unexpected(missing_syntax(code, tokens));
-  tokens.advance();
-  return {};
+  if (!match(tokens, punct)) return std::unexpected(missing_syntax(code, tokens));
+  else return {};
 }
 
 } // namespace pepp::tc::c
