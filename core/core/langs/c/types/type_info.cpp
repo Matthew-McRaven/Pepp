@@ -146,4 +146,11 @@ std::expected<QualifiedType, TypeQualifierError> TypeInfo::qualify(QualifiedType
   else return QualifiedType{type.type, qualifiers};
 }
 
+QualifiedType TypeInfo::unqualified(QualifiedType type) {
+  if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
+    const ArrayType stripped{unqualified((*array)->element), (*array)->count};
+    return QualifiedType{intern(_arrays, stripped, stripped, _arena), {}};
+  } else return QualifiedType{type.type, {}};
+}
+
 } // namespace pepp::tc::c

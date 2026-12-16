@@ -99,6 +99,44 @@ TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:
   }
 }
 
+TEST_CASE("C parser reads typeof specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "const int cx = 1; int arr[3]; const char *const names[2];\n"
+                                        "typeof(cx) a; typeof_unqual(cx) b; typeof(int *) c;\n"
+                                        "typeof(arr) d; typeof_unqual(names) e; typeof(cx) const volatile f;\n"
+                                        "__typeof__(1 + 2L) g;\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 10);
+    const auto &builtins = ctx.builtin_types();
+    auto &types = ctx.types();
+    const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type; };
+    const QualifiedType int_type{builtins.get(IntKind::Int), {}};
+    const QualifiedType const_int{int_type.type, {.is_const = true}};
+    const QualifiedType const_char{builtins.get(BuiltinKind::Char), {.is_const = true}};
+    // An expression operand keeps its qualifiers and array type. typeof_unqual strips an array's element, but keeps the
+    // qualifiers of a pointee.
+    CHECK(type_of("a") == const_int);
+    CHECK(type_of("b") == int_type);
+    CHECK(type_of("c") == QualifiedType{types.pointer_to(int_type), {}});
+    CHECK(type_of("d") == type_of("arr"));
+    CHECK(type_of("e") == QualifiedType{*types.array_of({types.pointer_to(const_char), {}}, 2), {}});
+    CHECK(type_of("f") == QualifiedType{int_type.type, {.is_const = true, .is_volatile = true}});
+    CHECK(type_of("g") == QualifiedType{builtins.get(IntKind::Long), {}});
+  }
+}
+
+TEST_CASE("C parser rejects a typeof specifier beside another type",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "typeof(int) long tl; typeof(int) typeof(long) tt; long typeof(int) lt;\n");
+  CHECK(unit.declarations.empty());
+  using enum ParseErrorCode;
+  const std::array messages{to_string(ConflictingTypes), to_string(ConflictingTypes), to_string(ConflictingTypes)};
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "short float bad; static extern int lost; inline int alias;\n"

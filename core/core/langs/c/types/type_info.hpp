@@ -124,6 +124,8 @@ public:
   QualifiedType adjust_parameter(QualifiedType type);
   // For an array, qualify the element (C23 6.7.3p10).
   std::expected<QualifiedType, TypeQualifierError> qualify(QualifiedType type, TypeQualifiers added);
+  // Returns the type with its qualifiers removed. For an array, remove the element's qualifiers (C23 6.2.5p31).
+  QualifiedType unqualified(QualifiedType type);
 
 private:
   struct QualifiedTypeHash {

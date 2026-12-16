@@ -45,7 +45,9 @@
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/declaration_specifiers.hpp"
+#include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/parse/type_specifiers.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -67,8 +69,8 @@ struct BaseType {
 struct Specifiers {
   // In source order.
   std::vector<Specifier> keywords;
-  // The type of a typedef name, and the name's site.
-  std::optional<BaseType> typedef_type;
+  // The type given by a typedef name or typeof specifier, and its site.
+  std::optional<BaseType> type;
   // The width of the first _BitInt, or null if there is none. Owned by the long arena.
   const Expression *bit_int_width = nullptr;
   // Unset if there are no specifiers.
@@ -110,6 +112,29 @@ std::expected<const Expression *, ParseError> read_bit_int_width(ParserTokens &t
   else return ctx.long_arena().make<Expression>(std::move(*width));
 }
 
+// Consume the parenthesized type name or expression after a typeof operator and return its type (C23 6.7.2.5p4). An
+// expression operand keeps its qualifiers and array type.
+std::expected<QualifiedType, ParseError> read_typeof_operand(ParserTokens &tokens, CompileContext &ctx,
+                                                             ScopedSymbolTable &symbols) {
+  if (starts_parenthesized_type_name(tokens, ctx, symbols)) return read_parenthesized_type_name(tokens, ctx, symbols);
+  else if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open)
+    return std::unexpected(open.error());
+  const auto operand = read_comma_expression(tokens, ctx, symbols);
+  if (!operand) return std::unexpected(operand.error());
+  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
+    return std::unexpected(closed.error());
+  else return operand->type;
+}
+
+// Consume the argument after a typeof or typeof_unqual keyword and return its type. typeof_unqual removes the type's
+// qualifiers (C23 6.7.2.5p5).
+std::expected<QualifiedType, ParseError> read_typeof_type(ParserTokens &tokens, CompileContext &ctx,
+                                                          ScopedSymbolTable &symbols, Keyword keyword) {
+  const auto operand = read_typeof_operand(tokens, ctx, symbols);
+  if (operand && keyword == Keyword::TypeofUnqual) return ctx.types().unqualified(*operand);
+  else return operand;
+}
+
 // Consume and return the leading specifiers.
 std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, CompileContext &ctx,
                                                       ScopedSymbolTable &symbols) {
@@ -117,7 +142,14 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
   bool has_type = false;
   while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, has_type)) {
     result.last_site = tokens.advance();
-    if (const auto *keyword = std::get_if<Keyword>(&*specifier)) {
+    const auto *keyword = std::get_if<Keyword>(&*specifier);
+    if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual)) {
+      const auto type = read_typeof_type(tokens, ctx, symbols, *keyword);
+      if (!type) return std::unexpected(type.error());
+      else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
+      result.type = BaseType{*type, result.last_site};
+      has_type = true;
+    } else if (keyword) {
       result.keywords.push_back({*keyword, result.last_site});
       has_type = has_type || is_builtin_type_specifier(*keyword);
       if (*keyword == Keyword::BitInt) {
@@ -126,7 +158,7 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
         else if (!result.bit_int_width) result.bit_int_width = *width;
       }
     } else {
-      result.typedef_type = BaseType{std::get<QualifiedType>(*specifier), result.last_site};
+      result.type = BaseType{std::get<QualifiedType>(*specifier), result.last_site};
       has_type = true;
     }
   }
@@ -179,13 +211,13 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
     if (is_storage || (is_type_qualifier(specifier.keyword) && !atomic)) continue;
     if (!is_builtin_type_specifier(specifier.keyword))
       return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
-    // The typedef name precedes this keyword, so report the conflict here.
-    if (specifiers.typedef_type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, specifier.site});
+    // A typedef name or typeof specifier also gives the type, so report the conflict at this keyword.
+    if (specifiers.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, specifier.site});
     if (!first_type_site) first_type_site = specifier.site;
     if (const auto added = type_specifiers.add(specifier.keyword, standard); !added)
       return std::unexpected(ParseError{added.error(), specifier.site});
   }
-  if (specifiers.typedef_type) return *specifiers.typedef_type;
+  if (specifiers.type) return *specifiers.type;
   else if (type_specifiers.empty() && standard != CStd::C89)
     return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedType,
                                       .site = site_after_token(specifiers.last_site),
@@ -222,7 +254,7 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto base = select_base_type(specifiers, ctx);
   if (!base) return std::unexpected(base.error());
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
-  // A typedef's type is already valid, so only this declaration's qualifiers can fail.
+  // A typedef name or typeof specifier already gives a valid type, so only this declaration's qualifiers can fail.
   if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
     return DeclarationProperties{*type, storage->specifier, base->site, storage->site};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
@@ -267,7 +299,7 @@ std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(Par
                                                                              ScopedSymbolTable &symbols) {
   const auto specifiers = read_specifiers(tokens, ctx, symbols);
   if (!specifiers) return std::unexpected(specifiers.error());
-  else if (specifiers->keywords.empty() && !specifiers->typedef_type)
+  else if (specifiers->keywords.empty() && !specifiers->type)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::ExpectedSpecifier, .site = tokens.peek(), .prefer_token_diagnostic = true});
   else return resolve_specifiers(*specifiers, ctx);

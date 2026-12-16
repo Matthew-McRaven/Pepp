@@ -51,6 +51,13 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     CHECK(types.qualify({int_type, {}}, {.is_restrict = true}) ==
           std::unexpected(TypeQualifierError::RestrictRequiresPointer));
 
+    // An array and its element are identically qualified (C23 6.2.5p31), so unqualified also strips the element.
+    const auto int_array = QualifiedType{*types.array_of({int_type, {}}, 3), {}};
+    const auto const_array = types.qualify(int_array, {.is_const = true});
+    REQUIRE(const_array);
+    CHECK(types.unqualified(*const_pointer) == QualifiedType{pointer_to_int, {}});
+    CHECK(types.unqualified(*const_array) == int_array);
+
     const auto *outer_pointer = types.pointer_to(*const_pointer);
     CHECK(outer_pointer->pointee == *const_pointer);
     ctx.reset_short();
