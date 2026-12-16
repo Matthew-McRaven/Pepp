@@ -19,9 +19,15 @@
 
 namespace pepp::tc::c {
 
-void ScopedSymbolTable::push_scope() { _ordinary.push_scope(); }
+void ScopedSymbolTable::push_scope() {
+  _ordinary.push_scope();
+  _tags.push_scope();
+}
 
-void ScopedSymbolTable::pop() { _ordinary.pop(); }
+void ScopedSymbolTable::pop() {
+  _ordinary.pop();
+  _tags.pop();
+}
 
 const OrdinaryIdentifier *ScopedSymbolTable::lookup(IdentID name) const { return _ordinary.lookup(name); }
 
@@ -30,5 +36,11 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) cons
 }
 
 void ScopedSymbolTable::define(IdentID name, const OrdinaryIdentifier &entity) { _ordinary.define(name, entity); }
+
+const TagDecl *ScopedSymbolTable::lookup_tag(IdentID name) const { return _tags.lookup(name); }
+
+const TagDecl *ScopedSymbolTable::lookup_innermost_tag(IdentID name) const { return _tags.lookup_innermost(name); }
+
+void ScopedSymbolTable::define_tag(IdentID name, const TagDecl &tag) { _tags.define(name, tag); }
 
 } // namespace pepp::tc::c

@@ -48,7 +48,7 @@
 
 namespace pepp::tc::c {
 
-// <declaration> ::= <declaration-specifiers> <init-declarator-list> ';' | <static_assert-declaration> (C23 6.7)
+// <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)
 // Add one declaration's names to the innermost scope and append its objects and functions.
 std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  std::vector<Declaration> &declarations);

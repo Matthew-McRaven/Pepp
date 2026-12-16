@@ -57,6 +57,8 @@ struct DeclarationProperties {
   SourceSite type_site;
   // Unset for StorageSpecifier::None.
   SourceSite storage_site;
+  // Falsey unless the specifiers declare a tag.
+  IdentID declared_tag;
 };
 
 // Returns true for const, volatile, restrict, and _Atomic.

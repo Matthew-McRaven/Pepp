@@ -46,6 +46,7 @@
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression_assignment.hpp"
+#include "core/langs/c/parse/specifier_record.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
 namespace pepp::tc::c {
@@ -169,11 +170,14 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
                                                  std::vector<Declaration> &declarations) {
   if (keyword_at(tokens.peek(), ctx) == Keyword::StaticAssert)
     return read_declaration_static_assert(tokens, ctx, symbols);
+  else if (starts_forward_declaration(tokens, ctx)) return read_forward_declaration(tokens, ctx, symbols);
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   // C23 6.9p2
   else if (properties->storage == StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::FileScopeRegister, properties->storage_site});
+  // A specifier that declares a tag needs no declarator (C23 6.7p2).
+  else if (properties->declared_tag && match(tokens, Punct::Semi)) return {};
   else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }
 

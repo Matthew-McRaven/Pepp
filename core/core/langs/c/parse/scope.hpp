@@ -19,12 +19,21 @@
 #include "core/ds/scoped_map.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
+#include "core/langs/c/source_site.hpp"
+#include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
 
-// The ordinary identifiers visible at one point of a translation unit.
+struct TagDecl {
+  RecordType *type;
+  // Where the tag is first declared.
+  SourceSite site;
+};
+
+// The ordinary identifiers and tags visible at one point of a translation unit, in separate name spaces (C23 6.2.3p1).
 class ScopedSymbolTable {
 public:
+  // Enter a scope in both name spaces.
   void push_scope();
   // An empty stack ignores the call.
   void pop();
@@ -36,8 +45,16 @@ public:
   // Declare a name in the innermost scope, replacing an earlier declaration there. Requires a scope.
   void define(IdentID name, const OrdinaryIdentifier &entity);
 
+  // Search from the innermost scope outward. Returns null for an undeclared tag.
+  const TagDecl *lookup_tag(IdentID name) const;
+  // Returns the tag's declaration in the innermost scope, or null.
+  const TagDecl *lookup_innermost_tag(IdentID name) const;
+  // Declare a tag in the innermost scope. Requires a scope.
+  void define_tag(IdentID name, const TagDecl &tag);
+
 private:
   pepp::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
+  pepp::ScopedMap<IdentID, TagDecl> _tags;
 };
 
 } // namespace pepp::tc::c

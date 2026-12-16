@@ -70,18 +70,6 @@ std::expected<std::vector<PointerOperation>, ParseError> read_pointers(ParserTok
   return pointers;
 }
 
-// Read a non-keyword identifier. At EOF, place the error after the preceding token.
-std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx) {
-  const auto &token = tokens.peek();
-  if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedName, tokens));
-  else if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed) ||
-           keyword_at(token, ctx))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::ExpectedName, .site = token, .prefer_token_diagnostic = true});
-  tokens.advance();
-  return token;
-}
-
 // Returns true for a parameter list and false for a parenthesized declarator. Call just after the '('.
 bool starts_parameter_list(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   // A typedef name starts a parameter list, since C23 6.7.6.3p10 takes it as a type.

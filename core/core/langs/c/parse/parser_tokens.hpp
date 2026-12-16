@@ -77,4 +77,16 @@ inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct pu
   else return {};
 }
 
+// Read a non-keyword identifier. At EOF, place the error after the preceding token.
+inline std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx) {
+  const auto &token = tokens.peek();
+  if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedName, tokens));
+  else if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed) ||
+           keyword_at(token, ctx))
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::ExpectedName, .site = token, .prefer_token_diagnostic = true});
+  tokens.advance();
+  return token;
+}
+
 } // namespace pepp::tc::c

@@ -142,11 +142,52 @@ TEST_CASE("C parser reads typeof specifiers", "[scope:core][scope:core.langs][ki
 TEST_CASE("C parser rejects a typeof specifier beside another type",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "typeof(int) long tl; typeof(int) typeof(long) tt; long typeof(int) lt;\n");
+  const auto unit = parse_source(
+      ctx, "typeof(int) long tl; typeof(int) typeof(long) tt; long typeof(int) lt; typeof(int) struct S s;\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
-  const std::array messages{to_string(ConflictingTypes), to_string(ConflictingTypes), to_string(ConflictingTypes)};
+  const std::array messages{to_string(ConflictingTypes), to_string(ConflictingTypes), to_string(ConflictingTypes),
+                            to_string(ConflictingTypes)};
   check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser binds struct and union tags", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  // Tags have their own name space. The scope of a tag declared in a prototype ends at the ')'.
+  const auto unit = parse_source(ctx, "struct S; const struct S *p; struct S *q; struct S; int S; union U *u;\n"
+                                      "void f(struct T *); struct T *t; typedef struct R; const struct W;\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  const auto record_of = [&](std::string_view name) {
+    return std::get<const RecordType *>(pointee_of(find_declaration(ctx, unit, name).type.type)->type);
+  };
+  CHECK(record_of("p") == record_of("q"));
+  CHECK_FALSE(record_of("p")->is_complete());
+  CHECK(ctx.idents().text(record_of("p")->tag()) == "S");
+  CHECK(record_of("u")->kind() == TagTypeKind::Union);
+  const auto *prototype = std::get<const FunctionType *>(find_declaration(ctx, unit, "f").type.type);
+  CHECK(std::get<const RecordType *>(pointee_of(prototype->parameters[0])->type) != record_of("t"));
+}
+
+TEST_CASE("C parser diagnoses invalid tags and empty declarations",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "struct S; union S; void f(union S *);\n"
+                                      "const struct S; typedef struct S; typedef struct S T; T; int;\n"
+                                      "struct S int x; struct; struct V {} struct {}\n");
+  CHECK(unit.declarations.empty());
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(RedeclaredKind, "S"),  to_string(RedeclaredKind, "S"), to_string(ExpectedName),
+      to_string(ExpectedName),         to_string(ExpectedName),        to_string(ExpectedName),
+      to_string(ConflictingTypes),     to_string(ExpectedName),        to_string(UnsupportedSpecifier),
+      to_string(UnsupportedSpecifier),
+  };
+  check_messages(ctx, messages);
+  // The diagnostic points at the mismatched keyword, and its note at the first declaration of the tag.
+  const auto &[where, diagnostic] = *ctx.diagnostics().begin();
+  CHECK(where.span.lower() == support::Location(0, 10));
+  REQUIRE(diagnostic.notes.size() == 1);
+  CHECK(diagnostic.notes.front().where.span.lower() == support::Location(0, 7));
 }
 
 TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
