@@ -65,6 +65,7 @@ enum class ParseErrorCode {
   ExpectedColon,
   InvalidCondition,
   InvalidConditionalOperands,
+  InvalidSubscript,
   NotAssignable,
   InvalidAssignment,
   NotCallable,

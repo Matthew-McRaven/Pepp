@@ -27,13 +27,13 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the indirection of the sum of the two operands (C23 6.5.2.1p2), or InvalidOperands at the '[' unless the sum
-// has pointer type (C23 6.5.2.1p1).
+// Returns the indirection of the sum of the two operands (C23 6.5.2.1p2). If that sum does not exist or lacks pointer
+// type (C23 6.5.2.1p1), returns InvalidSubscript at the '['.
 std::expected<Expression, ParseError> subscript(const Token &open, const Expression &operand, const Expression &index,
                                                 CompileContext &ctx) {
   const auto sum = apply_binary_operator(expr::BinaryOp::Add, open, operand, index, ctx);
   if (!sum || !is_pointer(sum->type.type))
-    return std::unexpected(ParseError{.code = ParseErrorCode::InvalidOperands, .site = open, .quoted_text = open.text});
+    return std::unexpected(ParseError{.code = ParseErrorCode::InvalidSubscript, .site = open});
   else return apply_indirection(open, *sum, ctx);
 }
 

@@ -67,6 +67,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedColon: return "expected ':'";
   case ParseErrorCode::InvalidCondition: return "the condition of '?' must have scalar type";
   case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";
+  case ParseErrorCode::InvalidSubscript:
+    return "one subscript operand must be a pointer to a complete object type and the other an integer";
   case ParseErrorCode::NotAssignable: return "the operand must be a modifiable lvalue";
   case ParseErrorCode::InvalidAssignment: return "incompatible types in assignment or initialization";
   case ParseErrorCode::NotCallable: return "the called object is not a function or a pointer to a function";
