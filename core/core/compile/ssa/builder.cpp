@@ -76,6 +76,8 @@ Ref Builder::new_call_site(const CallSite &site) {
 }
 
 void Builder::set_current_location(const support::SourceLocation &location) {
+  // Consecutive instructions often share a location.
+  if (location == _fn.locations[_current_location.value]) return;
   _current_location = SourceLocationID{find_or_add(_fn.locations, location)};
 }
 
