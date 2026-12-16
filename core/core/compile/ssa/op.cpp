@@ -194,17 +194,6 @@ constexpr std::array table{
     OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None, {.pinned = true}},
     OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, {.pinned = true}},
     OpInfo{Op::Dbgloc, "dbgloc", i16_only, I32, I32, {.pinned = true}},
-    OpInfo{Op::Arg,
-           "arg",
-           i16_only,
-           Promoted,
-           None,
-           {.pinned = true},
-           OperationFormat::Type,
-           Encoding::Bits | Encoding::Signed | Encoding::Unsigned | Encoding::Float},
-    OpInfo{Op::Argc, "argc", i16_only, None, Pointer, {.pinned = true}},
-    OpInfo{Op::Arge, "arge", i16_only, Pointer, None, {.pinned = true}},
-    OpInfo{Op::Argv, "argv", i16_only, None, None, {.pinned = true}},
     OpInfo{Op::Call, "call", all_classes, Pointer, None, {.pinned = true}},
 };
 

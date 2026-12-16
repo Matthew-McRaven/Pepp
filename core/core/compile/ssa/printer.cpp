@@ -81,15 +81,23 @@ std::string to_string(const Con &con, const Module &module) {
   return "UNDEF";
 }
 
+std::string to_string(const Printer &printer, Ref ref);
+
+// Returns the Refs as a parenthesized, comma-separated list (e.g., (%x, 2)).
+std::string ref_list(const Printer &printer, std::span<const Ref> refs) {
+  const auto text = [&](Ref ref) { return to_string(printer, ref); };
+  return fmt::format("({})", fmt::join(refs | std::views::transform(text), ", "));
+}
+
 std::string to_string(const Printer &printer, Ref ref) {
   switch (ref.kind) {
   case RefKind::Tmp: return "%" + printer.tmp_names[ref.index];
   case RefKind::Con: return to_string(printer.fn.cons[ref.index], printer.module);
   case RefKind::Int: return fmt::format("{}", ref.int_value());
+  case RefKind::Call: return ref_list(printer, printer.fn.calls[ref.index].args);
   // Nothing creates a Ref of these kinds yet.
   case RefKind::Type:
   case RefKind::Slot:
-  case RefKind::Call:
   case RefKind::Mem: break;
   }
   return {};
@@ -112,8 +120,7 @@ std::string to_string(const Operation &operation) {
 
 // Returns the label of the block, followed by any parameters or arguments in parentheses.
 std::string label(const Printer &printer, const Block &block, std::span<const Ref> refs) {
-  const auto text = [&](Ref ref) { return to_string(printer, ref); };
-  const auto list = refs.empty() ? "" : fmt::format("({})", fmt::join(refs | std::views::transform(text), ", "));
+  const auto list = refs.empty() ? "" : ref_list(printer, refs);
   return fmt::format("@{}{}", printer.module.names.text(block.name), list);
 }
 

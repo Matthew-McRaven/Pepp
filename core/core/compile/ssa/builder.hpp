@@ -34,6 +34,9 @@ public:
   Ref append_block_param(Block *block, ValueClass cls, bts::StringID name = {});
   // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
   Ref get_con(const Con &con);
+  // Appends the call site to Function::calls and returns its Ref, the second operand of a Call. Copies the arguments
+  // and parameter types into the function's arena, so the caller may discard its arrays.
+  Ref new_call_site(const CallSite &site);
 
   void place(const Ins &ins);
   // Moves the placed instructions into the block, ends it with the jump, and appends it to Function::blocks. Copies

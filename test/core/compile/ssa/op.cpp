@@ -45,6 +45,9 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
 
   CHECK(operand_class(op_info(Op::Copy).first_operand, ValueClass::F32, pep, {}) == ValueClass::F32);
 
+  CHECK(accepts_class(Operation{Op::Call}, ValueClass::F32, pep));
+  CHECK(operand_class(op_info(Op::Call).first_operand, ValueClass::F32, pep, {}) == ValueClass::I16);
+
   // The predicate and data type select the flags of Cmp, and the data type selects the operand class.
   const auto i32 = DataType{Encoding::Bits, 32};
   CHECK(op_info(Op::Cmp).first_operand == OperandConstraint::Typed);
@@ -140,16 +143,4 @@ TEST_CASE("IL allocation and variadic operations", "[scope:core][scope:core.comp
 
   CHECK(!accepts_class(Operation{Op::Dbgloc}, ValueClass::I32, pep));
   CHECK(operand_class(op_info(Op::Dbgloc).second_operand, ValueClass::I16, pep, {}) == ValueClass::I32);
-}
-
-TEST_CASE("IL argument and call operations", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc;
-  using namespace pepp::tc::ssa;
-  const auto pep = c::pep10();
-
-  const auto &arg = op_info(Op::Arg);
-  CHECK(arg.first_operand == OperandConstraint::Promoted);
-
-  CHECK(accepts_class(Operation{Op::Call}, ValueClass::F32, pep));
-  CHECK(operand_class(op_info(Op::Call).first_operand, ValueClass::F32, pep, {}) == ValueClass::I16);
 }

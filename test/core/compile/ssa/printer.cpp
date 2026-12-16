@@ -42,6 +42,9 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   builder.place({Op::Copy, ValueClass::F32, unnamed, {builder.get_con({1.5f})}});
   const Ref address = builder.get_con({SymbolAddress{unit.names.intern("a"), 2}});
   builder.place({Operation{Op::Store, word}, ValueClass::I16, {}, {Ref::integer(-3), address}});
+  std::array call_args{x, Ref::integer(2)};
+  std::array call_params{AbiParam{word}, AbiParam{word}};
+  builder.place({Op::Call, ValueClass::I16, x, {address, builder.new_call_site({call_args, {call_params, {word}}})}});
   std::array x_args{x};
   builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, x_args}}});
 
@@ -59,6 +62,7 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
                                "\t%.3 =f64 copy d_0.1\n"
                                "\t%.3 =f32 copy s_1.5\n"
                                "\tstore.i16 -3, $a+2\n"
+                               "\t%x =i16 call $a+2, (%x, 2)\n"
                                "\tjump @loop(%x)\n"
                                "@loop(%i)\n"
                                "\tbrif %x, @loop(%i), @done\n"

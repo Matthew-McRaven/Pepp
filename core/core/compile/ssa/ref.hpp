@@ -34,7 +34,7 @@ enum class RefKind : u8 {
   Type,
   // A stack-frame slot, created by register allocation for a spill.
   Slot,
-  // The ABI description of a call, created by ABI lowering.
+  // A call site in the function.
   Call,
   // A base, index, scale and offset operand, created by instruction selection.
   Mem,
@@ -44,6 +44,8 @@ enum class RefKind : u8 {
 using TmpID = pepp::OpaqueHandle<struct TmpTag, u32>;
 // The index of a function's constant.
 using ConID = pepp::OpaqueHandle<struct ConTag, u32>;
+// The index of a call site in a function.
+using CallID = pepp::OpaqueHandle<struct CallTag, u32>;
 
 // An operand of an IL instruction. The default Ref is null.
 struct Ref {
@@ -56,11 +58,14 @@ struct Ref {
 
   static constexpr Ref tmp(TmpID id) noexcept { return Ref{RefKind::Tmp, id.value}; }
   static constexpr Ref con(ConID id) noexcept { return Ref{RefKind::Con, id.value}; }
+  static constexpr Ref call(CallID id) noexcept { return Ref{RefKind::Call, id.value}; }
   static constexpr Ref integer(i32 value) noexcept { return Ref{RefKind::Int, std::bit_cast<u32>(value)}; }
   // Must only be called on a Tmp ref.
   constexpr TmpID tmp_id() const noexcept { return TmpID{index}; }
   // Must only be called on a Con ref.
   constexpr ConID con_id() const noexcept { return ConID{index}; }
+  // Must only be called on a Call ref.
+  constexpr CallID call_id() const noexcept { return CallID{index}; }
   // Must only be called on an Int ref.
   constexpr i32 int_value() const noexcept { return std::bit_cast<i32>(index); }
 };

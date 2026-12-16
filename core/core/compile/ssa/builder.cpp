@@ -64,6 +64,13 @@ Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name
   return param;
 }
 
+Ref Builder::new_call_site(const CallSite &site) {
+  CallSite &added = _fn.calls.emplace_back(site);
+  added.args = _fn.arena.copy_array<Ref>(added.args);
+  added.signature.params = _fn.arena.copy_array<AbiParam>(added.signature.params);
+  return Ref::call(CallID{static_cast<u32>(_fn.calls.size() - 1)});
+}
+
 void Builder::place(const Ins &ins) { _ins.push_back(ins); }
 
 void Builder::place_jump(Block *block, const Jump &jump) {

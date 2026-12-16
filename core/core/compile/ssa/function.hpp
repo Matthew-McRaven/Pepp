@@ -18,6 +18,7 @@
 
 #include <vector>
 #include "core/compile/ssa/block.hpp"
+#include "core/compile/ssa/call_site.hpp"
 #include "core/compile/ssa/constant.hpp"
 #include "core/compile/ssa/linkage.hpp"
 #include "core/compile/ssa/signature.hpp"
@@ -27,8 +28,8 @@
 
 namespace pepp::tc::ssa {
 
-// A function of the IL. Allocate each Block, its arrays and the signature's parameters from the arena, and intern
-// strings in the Module.
+// A function of the IL. Allocate from the arena each Block and every array spanned by a block, signature or call site.
+// Intern strings in the Module.
 struct Function {
   bts::ObjectArena arena;
   bts::StringID name;
@@ -42,6 +43,8 @@ struct Function {
   std::vector<Tmp> tmps{Tmp{}};
   // Indexed by ConID. Entries 0 and 1 are undef and zero_con.
   std::vector<Con> cons{Con{}, Con{i64{0}}};
+  // Indexed by CallID. Index 0 is unused.
+  std::vector<CallSite> calls{CallSite{}};
 
   Block *start() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
 };
