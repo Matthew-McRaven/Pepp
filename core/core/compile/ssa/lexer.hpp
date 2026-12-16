@@ -57,6 +57,8 @@ struct Token : lex::TokenHeader {
 
 static_assert(std::is_trivially_destructible_v<Token>);
 
+// Returns the punctuation's characters (e.g., ->).
+std::string_view to_string(Punct p) noexcept;
 // Formats a token as Category(text) for diagnostics and tests.
 std::string token_repr(const Token &tok);
 
@@ -72,7 +74,7 @@ public:
 
 private:
   void skip_blanks();
-  // Lexes the next token. next_token() stores it.
+  // Lexes the token at the cursor. next_token() stores it.
   Token read_token();
   // Consume one token of a known length.
   Token take(lex::TokenCategory category, std::size_t length);

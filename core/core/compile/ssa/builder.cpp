@@ -65,11 +65,17 @@ Ref Builder::get_con(const Con &con) {
 
 Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name) {
   const Ref param = new_tmp(cls, name);
+  append_block_param(block, param);
+  return param;
+}
+
+void Builder::append_block_param(Block *block, Ref param) {
   std::vector<TmpID> params(block->params.begin(), block->params.end());
   params.push_back(param.tmp_id());
   block->params = _fn.arena.copy_array<TmpID>(params);
-  return param;
 }
+
+void Builder::set_tmp_class(Ref tmp, ValueClass cls) { _fn.tmps[tmp.index].cls = cls; }
 
 Ref Builder::new_call_site(const CallSite &site) {
   CallSite &added = _fn.calls.emplace_back(site);

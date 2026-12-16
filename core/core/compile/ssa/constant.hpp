@@ -16,11 +16,20 @@
  */
 #pragma once
 
+#include <concepts>
+#include <limits>
+#include <type_traits>
 #include <variant>
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::ssa {
+
+// The unsigned integer as wide as a floating-point type.
+template <std::floating_point T> using FloatBits = std::conditional_t<sizeof(T) == sizeof(u32), u32, u64>;
+// The quiet bit of a NaN, which is the highest stored bit of the significand.
+template <std::floating_point T>
+inline constexpr FloatBits<T> quiet_bit = FloatBits<T>{1} << (std::numeric_limits<T>::digits - 2);
 
 // The address of a symbol plus a byte offset.
 struct SymbolAddress {

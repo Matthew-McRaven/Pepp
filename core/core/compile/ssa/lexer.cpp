@@ -150,6 +150,12 @@ std::string Token::string_value() const {
   return ret;
 }
 
+std::string_view to_string(Punct p) noexcept {
+  for (const auto &punct : puncts)
+    if (punct.kind == p) return punct.text;
+  return {};
+}
+
 std::string token_repr(const Token &tok) {
   using lex::TokenCategory;
   switch (tok.category) {
@@ -166,7 +172,14 @@ std::string token_repr(const Token &tok) {
   }
 }
 
-Token *Lexer::next_token() { return token_arena().make<Token>(read_token()); }
+Token *Lexer::next_token() {
+  const auto before = _cursor.location();
+  skip_blanks();
+  const bool has_space = _cursor.location() != before;
+  auto *ret = token_arena().make<Token>(read_token());
+  ret->set_flag(lex::TokenFlag::HasSpace, has_space);
+  return ret;
+}
 
 void Lexer::skip_blanks() {
   for (skip_whitespace(); _cursor.rest().starts_with(';'); skip_whitespace())
@@ -217,7 +230,6 @@ std::optional<Token> Lexer::take_name(Category category, bool (*predicate)(char)
 
 Token Lexer::read_token() {
   using lex::TokenCategory;
-  skip_blanks();
   const auto rest = _cursor.rest();
   if (rest.empty()) return take(TokenCategory::Eof, 0);
 

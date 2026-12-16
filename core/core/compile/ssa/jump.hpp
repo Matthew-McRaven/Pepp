@@ -17,6 +17,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string_view>
 #include "core/compile/ssa/ref.hpp"
@@ -37,6 +38,8 @@ struct JumpInfo {
 };
 
 const JumpInfo &jump_info(JumpOp op) noexcept;
+// Returns the jump with the given name, or nullopt if there is none.
+std::optional<JumpOp> jump_op(std::string_view name) noexcept;
 
 // One target of a jump.
 struct BlockCall {

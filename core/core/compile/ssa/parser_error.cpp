@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/compile/ssa/parser_error.hpp"
+#include "fmt/format.h"
+
+namespace pepp::tc::ssa {
+
+std::string ParserError::to_string(NullaryError err) {
+  switch (err) {
+  case NullaryError::Name_Expected: return "Expected a name";
+  case NullaryError::Symbol_Expected: return "Expected a symbol (e.g., @main)";
+  case NullaryError::Value_Expected: return "Expected a value (e.g., %x)";
+  case NullaryError::Block_Expected: return "Expected a block (e.g., ^start)";
+  case NullaryError::Operand_Expected: return "Expected an operand";
+  case NullaryError::Terminator_Expected: return "Expected a terminator";
+  case NullaryError::Type_Expected: return "Expected a data type (e.g., s8)";
+  case NullaryError::Class_Expected: return "Expected a value class (e.g., i16)";
+  case NullaryError::String_Expected: return "Expected a string";
+  case NullaryError::Offset_Expected: return "Expected an offset";
+  }
+  return {};
+}
+
+std::string ParserError::to_string(UnaryError err, std::string_view arg) {
+  switch (err) {
+  case UnaryError::Token_Expected: return fmt::format("Expected \"{}\"", arg);
+  case UnaryError::Token_Invalid: return fmt::format("Expected define or target, not {}", arg);
+  case UnaryError::Attribute_Unknown: return fmt::format("Unknown attribute \"{}\"", arg);
+  case UnaryError::Attribute_Repeated: return fmt::format("Repeated attribute \"{}\"", arg);
+  case UnaryError::Block_Redefined: return fmt::format("Block ^{} is already defined", arg);
+  case UnaryError::Block_Undefined: return fmt::format("Block ^{} is never defined", arg);
+  case UnaryError::Value_Undefined: return fmt::format("Value %{} is used but never defined", arg);
+  case UnaryError::Class_Mismatch: return fmt::format("Value %{} is defined with two classes", arg);
+  case UnaryError::Literal_OutOfRange: return fmt::format("Literal {} is out of range", arg);
+  }
+  return {};
+}
+
+ParserError::ParserError(NullaryError err, support::SourceLocation loc) : std::logic_error(to_string(err)), loc(loc) {}
+
+ParserError::ParserError(UnaryError err, std::string_view arg, support::SourceLocation loc)
+    : std::logic_error(to_string(err, arg)), loc(loc) {}
+
+} // namespace pepp::tc::ssa

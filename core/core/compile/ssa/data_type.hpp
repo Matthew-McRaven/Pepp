@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include "core/compile/ssa/value_class.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/enums.hpp"
@@ -40,6 +41,8 @@ struct DataType {
 
 // Returns the text form of the type (e.g., i32, s16). The type must have an encoding.
 std::string to_string(DataType type);
+// Returns the data type read from the text (e.g., s16), or nullopt for any other text.
+std::optional<DataType> parse_data_type(std::string_view text) noexcept;
 
 // Returns the class whose width and integer or floating-point domain match the type, or nullopt if none does.
 std::optional<ValueClass> value_class(DataType type) noexcept;

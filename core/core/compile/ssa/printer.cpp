@@ -21,11 +21,9 @@
 #include <bit>
 #include <cmath>
 #include <concepts>
-#include <limits>
 #include <optional>
 #include <ranges>
 #include <span>
-#include <type_traits>
 #include <unordered_set>
 #include <vector>
 #include "core/compile/ssa/lexer.hpp"
@@ -104,12 +102,9 @@ template <std::floating_point T> std::string float_text(T value) {
   if (std::isfinite(value)) return fmt::format("{}", value);
   const std::string_view sign = std::signbit(value) ? "-" : "";
   if (std::isinf(value)) return fmt::format("{}Inf", sign);
-  using Bits = std::conditional_t<sizeof(T) == sizeof(u32), u32, u64>;
-  // The quiet bit is the highest stored bit of the significand.
-  const Bits quiet = Bits{1} << (std::numeric_limits<T>::digits - 2);
-  const Bits raw = std::bit_cast<Bits>(value);
-  const Bits payload = raw & (quiet - 1);
-  const std::string_view kind = raw & quiet ? "NaN" : "sNaN";
+  const auto raw = std::bit_cast<FloatBits<T>>(value);
+  const auto payload = raw & (quiet_bit<T> - 1);
+  const std::string_view kind = raw & quiet_bit<T> ? "NaN" : "sNaN";
   return payload ? fmt::format("{}{}:{:#x}", sign, kind, payload) : fmt::format("{}{}", sign, kind);
 }
 

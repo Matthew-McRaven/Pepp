@@ -32,6 +32,10 @@ public:
   // Appends a new temporary to the block's parameters and returns its Ref. The block may already have a jump. Each
   // call copies all the parameters into a new arena array.
   Ref append_block_param(Block *block, ValueClass cls, bts::StringID name = {});
+  // Appends an existing temporary to the block's parameters (e.g., one used before its definition).
+  void append_block_param(Block *block, Ref param);
+  // Replaces the placeholder class of a temporary used before its definition.
+  void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
   Ref get_con(const Con &con);
   // Appends the call site to Function::calls and returns its Ref, the second operand of a Call. Copies the arguments

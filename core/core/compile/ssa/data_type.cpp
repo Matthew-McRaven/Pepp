@@ -16,6 +16,7 @@
  */
 
 #include "core/compile/ssa/data_type.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
@@ -28,6 +29,19 @@ std::string to_string(DataType type) {
   case Encoding::Float: return fmt::format("f{}", type.bits);
   }
   return {};
+}
+
+std::optional<DataType> parse_data_type(std::string_view text) noexcept {
+  if (text.empty()) return std::nullopt;
+  const auto width = bits::from_chars_exact<u8>(text.substr(1));
+  if (!width || *width == 0) return std::nullopt;
+  switch (text.front()) {
+  case 'i': return DataType{Encoding::Bits, *width};
+  case 's': return DataType{Encoding::Signed, *width};
+  case 'u': return DataType{Encoding::Unsigned, *width};
+  case 'f': return DataType{Encoding::Float, *width};
+  default: return std::nullopt;
+  }
 }
 
 std::optional<ValueClass> value_class(DataType type) noexcept {
