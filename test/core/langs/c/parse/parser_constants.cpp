@@ -107,6 +107,20 @@ TEST_CASE("C parser requires constant initializers", "[scope:core][scope:core.la
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser checks address constants with an offset", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit =
+      parse_source(ctx, "int a[4]; int *ip; int n; int *pa = a + 2, *pb = &a[1], *pc = 2 + a, *pd = &a[3] - 1;\n"
+                        "int (*pe)[4] = &a + 1; int *pf = ip + 1; int *pg = &a[n];\n");
+  // The parser declares each object before reading its initializer, so a rejected initializer keeps its object. A
+  // subscript is the indirection of a sum, so '&a[1]' takes the same path as 'a + 1'. 'pf' and 'pg' read the objects
+  // 'ip' and 'n' (C23 6.6p12).
+  REQUIRE(unit.declarations.size() == 10);
+  using enum ParseErrorCode;
+  const std::array messages{to_string(NotConstantInitializer), to_string(NotConstantInitializer)};
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

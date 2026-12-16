@@ -75,8 +75,18 @@ std::expected<void, ParseError> check_designator(const Expression &expression) {
   else return not_constant(expression);
 }
 
-// Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept '&', a decay, or a conversion of
-// another address constant.
+// Accept an address constant plus or minus an integer constant expression (C23 6.6p9). A binary expression of pointer
+// type is always such a sum or difference.
+std::expected<void, ParseError> check_offset_address(const BinaryExpression &additive) {
+  const bool is_pointer_first = is_pointer(additive.lhs->type.type);
+  const Expression &pointer = is_pointer_first ? *additive.lhs : *additive.rhs;
+  const Expression &offset = is_pointer_first ? *additive.rhs : *additive.lhs;
+  if (const auto checked = check_address_constant(pointer); !checked) return checked;
+  else return check_integer(offset);
+}
+
+// Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept '&', a decay, a conversion of
+// another address constant, or a pointer sum or difference.
 std::expected<void, ParseError> check_address_constant(const Expression &expression) {
   if (expression.category != ValueCategory::RValue) return not_constant(expression);
   else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
@@ -86,6 +96,8 @@ std::expected<void, ParseError> check_address_constant(const Expression &express
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
     return conversion->kind == ConversionKind::Decay ? check_designator(*conversion->operand)
                                                      : check_constant_initializer(*conversion->operand);
+  else if (const auto *additive = std::get_if<BinaryExpression>(&expression.node))
+    return check_offset_address(*additive);
   else return not_constant(expression);
 }
 
