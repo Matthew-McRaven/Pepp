@@ -38,6 +38,7 @@ public:
 
 private:
   CompileContext &_ctx;
+  PragmaFilter _pragma_filter;
   ParserTokens _tokens;
   ScopedSymbolTable _symbols;
   std::vector<Declaration> _pending_declarations;

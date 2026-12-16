@@ -65,6 +65,18 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
     CHECK(argument->parent == first.type_site.expansion);
     CHECK_FALSE(second.name_site.expansion);
   }
+
+  SECTION("retained pragmas") {
+    const auto unit = parse_source(ctx, "#pragma pack(1)\nint _Pragma(\"pack(1)\") a;\n");
+    CHECK_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 1);
+    CHECK(ctx.idents().text(unit.declarations.front().name) == "a");
+  }
+
+  SECTION("a hash from a macro starts no pragma") {
+    parse_source(ctx, "#define P # pragma pack(1)\nP int x;\n");
+    check_messages(ctx, std::vector<std::string>{to_string(ParseErrorCode::ExpectedSpecifier)});
+  }
 }
 
 TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:core.langs][kind:int][arch:*]") {

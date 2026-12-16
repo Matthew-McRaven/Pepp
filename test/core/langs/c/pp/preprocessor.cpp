@@ -518,6 +518,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     auto list = preprocess_string(pp, "paste.c",
+                                  "#pragma pack(1)\n"
                                   "#define P +\n"
                                   "#define E\n"
                                   "#define N 1e\n"
@@ -528,7 +529,8 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     PreprocessedWriter writer(ctx, false);
     for (const auto &tok : list) writer.add(tok);
     const auto written = writer.finish();
-    CHECK(written == "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n"
+    CHECK(written == "#pragma pack(1)\n"
+                     "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n"
                      "1e + / * . 1 foo bar < : : >\n");
     const auto relexed = lex_text(ctx, written, ctx.short_arena());
     REQUIRE(relexed.size() == list.size());

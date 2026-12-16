@@ -182,6 +182,8 @@ enum class CTokenFlag : u8 {
   DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
   // The preprocessor reported an error and kept the token for recovery.
   Diagnosed = static_cast<u8>(lex::TokenFlag::FirstUser) << 1,
+  // The preprocessor kept the token as part of a #pragma directive, and the parser skips it.
+  Pragma = static_cast<u8>(lex::TokenFlag::FirstUser) << 2,
 };
 
 // Returns the non-digraph text of a punctuator, or an empty view for Punct::Other.

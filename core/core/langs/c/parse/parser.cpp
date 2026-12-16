@@ -24,7 +24,8 @@
 
 namespace pepp::tc::c {
 
-Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor) : _ctx(ctx), _tokens(preprocessor) {
+Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
+    : _ctx(ctx), _pragma_filter(preprocessor), _tokens(_pragma_filter) {
   _symbols.push_scope(); // File scope.
 }
 

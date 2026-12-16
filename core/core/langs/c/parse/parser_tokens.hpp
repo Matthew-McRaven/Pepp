@@ -25,7 +25,24 @@
 
 namespace pepp::tc::c {
 
-using ParserTokens = lex::TokenBuffer<Token, Preprocessor>;
+// A token source that drops retained pragmas. The parser recognizes none, so it ignores all of them (C23 6.10.7p1).
+class PragmaFilter {
+public:
+  explicit PragmaFilter(Preprocessor &preprocessor) : _preprocessor(preprocessor) {}
+
+  Token *next_token() {
+    Token *token = _preprocessor.next_token();
+    while (token->has_flag(CTokenFlag::Pragma)) token = _preprocessor.next_token();
+    return token;
+  }
+  bts::ObjectArena &token_arena() noexcept { return _preprocessor.token_arena(); }
+  void release_tokens() noexcept { _preprocessor.release_tokens(); }
+
+private:
+  Preprocessor &_preprocessor;
+};
+
+using ParserTokens = lex::TokenBuffer<Token, PragmaFilter>;
 
 // Pass only expanded tokens, since keywords may be macro names.
 inline std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx) {
