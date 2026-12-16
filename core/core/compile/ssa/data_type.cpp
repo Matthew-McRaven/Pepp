@@ -16,8 +16,19 @@
  */
 
 #include "core/compile/ssa/data_type.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::ssa {
+
+std::string to_string(DataType type) {
+  switch (type.encoding) {
+  case Encoding::Bits: return fmt::format("i{}", type.bits);
+  case Encoding::Signed: return fmt::format("s{}", type.bits);
+  case Encoding::Unsigned: return fmt::format("u{}", type.bits);
+  case Encoding::Float: return fmt::format("f{}", type.bits);
+  }
+  return {};
+}
 
 std::optional<ValueClass> value_class(DataType type) noexcept {
   switch (type.encoding) {

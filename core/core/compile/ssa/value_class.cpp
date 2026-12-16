@@ -16,8 +16,11 @@
  */
 
 #include "core/compile/ssa/value_class.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::ssa {
+
+std::string to_string(ValueClass cls) { return fmt::format("{}{}", is_integer(cls) ? 'i' : 'f', 8 * size_of(cls)); }
 
 std::optional<ValueClass> integer_class(u8 bytes) noexcept {
   switch (bytes) {

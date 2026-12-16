@@ -1,0 +1,70 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include <catch/catch.hpp>
+#include <array>
+#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ssa/printer.hpp"
+
+TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::ssa;
+  Module unit;
+  Function fn;
+  fn.name = unit.names.intern("f");
+  Builder builder(fn);
+  auto *start = builder.new_block(unit.names.intern("start"));
+  auto *loop = builder.new_block(unit.names.intern("loop"));
+  auto *done = builder.new_block(unit.names.intern("done"));
+  const Ref x = builder.new_tmp(ValueClass::I16, unit.names.intern("x"));
+  const Ref second_x = builder.new_tmp(ValueClass::I16, unit.names.intern("x"));
+  const Ref unnamed = builder.new_tmp(ValueClass::F64);
+  const DataType word{Encoding::Bits, 16};
+
+  builder.place({Operation::alloc(4), ValueClass::I16, x, {builder.get_con({i64{8}})}});
+  builder.place({Operation{Op::Load, {Encoding::Signed, 8}}, ValueClass::I16, second_x, {x}});
+  builder.place({Op::Load, ValueClass::I16, second_x, {x}});
+  builder.place({Operation{Op::Cmp, Predicate::Slt, word}, ValueClass::I16, x, {second_x, undef}});
+  builder.place({Op::Copy, ValueClass::F64, unnamed, {builder.get_con({0.1})}});
+  builder.place({Op::Copy, ValueClass::F32, unnamed, {builder.get_con({1.5f})}});
+  const Ref address = builder.get_con({SymbolAddress{unit.names.intern("a"), 2}});
+  builder.place({Operation{Op::Store, word}, ValueClass::I16, {}, {Ref::integer(-3), address}});
+  builder.place_jump(start, {JumpOp::Jmp, {}, {}, {loop, nullptr}});
+
+  std::array incoming{PhiArg{x, start}, PhiArg{second_x, loop}};
+  builder.place_phi({second_x.tmp_id(), ValueClass::I16, incoming});
+  builder.place_jump(loop, {JumpOp::Jnz, {}, x, {loop, done}});
+  builder.place_jump(done, {JumpOp::Ret, {Encoding::Signed, 8}, x});
+
+  CHECK(to_string(fn, unit) == "function $f() {\n"
+                               "@start\n"
+                               "\t%x =i16 alloc4 8\n"
+                               "\t%x.2 =i16 load.s8 %x\n"
+                               "\t%x.2 =i16 load %x\n"
+                               "\t%x =i16 cslt.i16 %x.2, UNDEF\n"
+                               "\t%.3 =f64 copy d_0.1\n"
+                               "\t%.3 =f32 copy s_1.5\n"
+                               "\tstore.i16 -3, $a+2\n"
+                               "@loop\n"
+                               "\t%x.2 =i16 phi @start %x, @loop %x.2\n"
+                               "\tjnz %x, @loop, @done\n"
+                               "@done\n"
+                               "\tret.s8 %x\n"
+                               "}\n");
+
+  // The printer keeps a jmp whose target is not the next block.
+  done->jump = {JumpOp::Jmp, {}, {}, {loop, nullptr}};
+  CHECK(to_string(fn, unit).ends_with("@done\n\tjmp @loop\n}\n"));
+}

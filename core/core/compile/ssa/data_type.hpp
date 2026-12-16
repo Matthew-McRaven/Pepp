@@ -17,6 +17,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 #include "core/compile/ssa/value_class.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/enums.hpp"
@@ -36,6 +37,9 @@ struct DataType {
   u8 bits = 0;
   bool operator==(const DataType &) const = default;
 };
+
+// Returns the text form of the type (e.g., i32, s16). The type must have an encoding.
+std::string to_string(DataType type);
 
 // Returns the class whose width and integer or floating-point domain match the type, or nullopt if none does.
 std::optional<ValueClass> value_class(DataType type) noexcept;
