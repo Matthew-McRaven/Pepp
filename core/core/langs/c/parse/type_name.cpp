@@ -15,8 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/type_name.hpp"
-#include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
 namespace pepp::tc::c {

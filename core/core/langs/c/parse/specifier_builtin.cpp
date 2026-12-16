@@ -42,7 +42,7 @@
 #include <optional>
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/options.hpp"
-#include "core/langs/c/parse/type_specifiers.hpp"
+#include "core/langs/c/parse/specifier_builtin.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
 

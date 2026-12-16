@@ -40,9 +40,9 @@
 
 #include <optional>
 #include "core/langs/c/lex/token_enum.hpp"
-#include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/parameters.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
 namespace pepp::tc::c {

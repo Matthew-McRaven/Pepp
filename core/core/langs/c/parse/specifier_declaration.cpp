@@ -44,12 +44,12 @@
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
-#include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/specifier_builtin.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/specifier_record.hpp"
 #include "core/langs/c/parse/type_name.hpp"
-#include "core/langs/c/parse/type_specifiers.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
 

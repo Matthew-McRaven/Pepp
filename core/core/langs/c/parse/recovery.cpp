@@ -18,8 +18,8 @@
 #include <algorithm>
 #include <vector>
 #include "core/langs/c/lex/token_enum.hpp"
-#include "core/langs/c/parse/declaration_specifiers.hpp"
 #include "core/langs/c/parse/recovery.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 
 namespace pepp::tc::c {
 

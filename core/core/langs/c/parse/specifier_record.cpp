@@ -16,7 +16,7 @@
  */
 #include "core/langs/c/parse/specifier_record.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/parse/declaration_specifiers.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 
 namespace pepp::tc::c {
 
