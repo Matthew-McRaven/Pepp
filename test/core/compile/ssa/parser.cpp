@@ -284,7 +284,7 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
       {"define @f() {\n^a:\n}", nullary(NullaryError::Terminator_Expected), 2, 0},
       {"define @f() {\n^a:\n  brif , ^a, ^a\n}", nullary(NullaryError::Operand_Expected), 2, 7},
       {"define @f() {\n^a:\n  ret @g+ 4\n}", nullary(NullaryError::Offset_Expected), 2, 10},
-      {"define @f() {\n^a:\n  trap\n^b(%x: s8):\n  trap\n}", nullary(NullaryError::Class_Expected), 3, 7},
+      {"define @f() {\n^a:\n  trap\n^b(%x: s16):\n  trap\n}", nullary(NullaryError::Class_Expected), 3, 7},
       {"define @f() -> f64 {\n^a:\n  ret 1e+999\n}", unary(UnaryError::Literal_OutOfRange, "1e+999"), 2, 6},
       {"define @f() {\n^a:\n  jump ^b(1e+999)\n^b(%x: f64):\n  trap\n}",
        unary(UnaryError::Literal_OutOfRange, "1e+999"), 2, 10},

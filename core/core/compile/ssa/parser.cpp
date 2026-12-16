@@ -281,11 +281,8 @@ std::pair<DataType, ValueClass> Parser::data_type() {
 
 ValueClass Parser::value_class_name() {
   const Token &next = _cursor.peek();
-  const auto type = parse_data_type(next.text);
-  const auto cls = type ? value_class(*type) : std::nullopt;
-  // s16 and u16 also have a class, but only an i or f type spells one.
-  if (next.category != TokenCategory::Ident || !cls || to_string(*cls) != next.text)
-    throw missing(NullaryError::Class_Expected);
+  const auto cls = find_value_class(next.text);
+  if (next.category != TokenCategory::Ident || !cls) throw missing(NullaryError::Class_Expected);
   _cursor.advance();
   return *cls;
 }

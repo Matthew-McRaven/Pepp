@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
 
@@ -70,6 +71,8 @@ constexpr bool is_floating(ValueClass cls) noexcept { return !is_integer(cls); }
 
 // Returns the text form of the class (e.g., i16, f64).
 std::string to_string(ValueClass cls);
+// Returns the class with the given text form, or nullopt if there is none.
+std::optional<ValueClass> find_value_class(std::string_view name) noexcept;
 
 // Returns the integer class occupying the given number of bytes, or nullopt if no class has that size.
 std::optional<ValueClass> integer_class(u8 bytes) noexcept;

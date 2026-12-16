@@ -16,11 +16,24 @@
  */
 
 #include "core/compile/ssa/value_class.hpp"
+#include <array>
+#include <utility>
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
 
+namespace {
+constexpr std::array classes{ValueClass::I16, ValueClass::I32, ValueClass::I64, ValueClass::F32, ValueClass::F64};
+static_assert(classes.size() == std::to_underlying(ValueClass::F64) + 1u);
+} // namespace
+
 std::string to_string(ValueClass cls) { return fmt::format("{}{}", is_integer(cls) ? 'i' : 'f', 8 * size_of(cls)); }
+
+std::optional<ValueClass> find_value_class(std::string_view name) noexcept {
+  for (const ValueClass cls : classes)
+    if (to_string(cls) == name) return cls;
+  return std::nullopt;
+}
 
 std::optional<ValueClass> integer_class(u8 bytes) noexcept {
   switch (bytes) {
