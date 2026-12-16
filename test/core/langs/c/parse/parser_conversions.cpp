@@ -47,7 +47,7 @@ TEST_CASE("C parser types size queries", "[scope:core][scope:core.langs][kind:in
     CHECK(query_of(init("sq")).value == layout.ptr_t.size);
     CHECK(query_of(init("sr")).value == 2u * layout.ptr_t.size);
     CHECK(query_of(init("ss")).value == layout.long_t.align);
-    CHECK(query_of(init("ss")).kind == SizeQueryKind::Alignof);
+    CHECK(query_of(init("ss")).op == SizeQueryOp::Alignof);
     CHECK_FALSE(query_of(init("sq")).operand);
     CHECK(query_of(init("sr")).operand);
     CHECK(query_of(*std::get<BinaryExpression>(init("st").node).lhs).value == 2u * layout.ptr_t.size);

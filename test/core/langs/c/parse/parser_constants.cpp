@@ -37,9 +37,9 @@ TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope
              "char bm[1 + (0 && 1 / 0)], bn[1 + (1uwb + 1uwb)], bk[2][3][2 * 2];\n"
              "char bp[(int)2.9 + 1], bq[(int)(2.9)];\n");
     REQUIRE_FALSE(ctx.has_errors());
-    // A conditional skips its unselected arm, and '&&' and '||' skip their right operand once the left decides, because
-    // evaluating any of them would divide by zero. A bit-precise sum wraps at its own width. A cast truncates a
-    // floating constant, even inside parentheses.
+    // A conditional skips the operand its condition does not select, and '&&' and '||' skip their right operand once
+    // the left decides, because evaluating any of them would divide by zero. A bit-precise sum wraps at its own width.
+    // A cast truncates a floating constant, even inside parentheses.
     const std::array<std::pair<std::string_view, u64>, 14> counts{{
         {"ba", 7},
         {"bb", 1},

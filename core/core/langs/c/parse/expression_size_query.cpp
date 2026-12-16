@@ -33,7 +33,7 @@ std::expected<Expression, ParseError> size_query(const Token &keyword, Qualified
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidSizeOperand, .site = keyword, .quoted_text = keyword.text});
   const bool is_sizeof = keyword_at(keyword, ctx) == Keyword::Sizeof;
-  const SizeQueryExpression node{is_sizeof ? SizeQueryKind::Sizeof : SizeQueryKind::Alignof, type, operand,
+  const SizeQueryExpression node{is_sizeof ? SizeQueryOp::Sizeof : SizeQueryOp::Alignof, type, operand,
                                  is_sizeof ? object->size : object->align};
   return Expression{{ctx.builtin_types().size_type(), {}}, ValueCategory::RValue, keyword, node};
 }

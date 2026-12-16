@@ -119,11 +119,11 @@ struct IncrementExpression {
   TypeRef computation_result;
 };
 
-enum class SizeQueryKind : u8 { Sizeof, Alignof };
+enum class SizeQueryOp : u8 { Sizeof, Alignof };
 
 // A 'sizeof' or 'alignof' expression, which yields an rvalue of type size_t (C23 6.5.3.4p5).
 struct SizeQueryExpression {
-  SizeQueryKind kind;
+  SizeQueryOp op;
   // The type being measured, either written as a type name or taken from the operand expression.
   QualifiedType operand_type;
   // The operand of 'sizeof', or null for a type name. Never evaluated. Owned by the long arena.
