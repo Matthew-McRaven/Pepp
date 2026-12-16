@@ -27,7 +27,6 @@
 #include <unordered_set>
 #include <vector>
 #include "core/compile/ssa/lexer.hpp"
-#include "core/math/bitmanip/enums.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 
@@ -135,17 +134,12 @@ std::string to_string(const Printer &printer, Ref ref) {
   return {};
 }
 
-// Returns the operation's name with any predicate and data type (e.g., cmp.slt, load.s8). Omits a data type already
-// shown by the operand types, i.e., a Bits or Float one as wide as a class.
+// Returns the text form of the operation (e.g., cmp.slt, load.s8).
 std::string to_string(const Operation &operation) {
   const auto &info = op_info(operation.op);
   std::string ret{info.name};
   if (info.format == OperationFormat::Compare) ret += fmt::format(".{}", predicate_name(operation.predicate()));
-  if (!has_type(info.format)) return ret;
-  const DataType type = operation.type();
-  using namespace bits;
-  const bool shown_by_operand = any(type.encoding & (Encoding::Bits | Encoding::Float)) && value_class(type);
-  if (type.bits != 0 && !shown_by_operand) ret += fmt::format(".{}", to_string(type));
+  if (has_type_suffix(operation)) ret += fmt::format(".{}", to_string(operation.type()));
   return ret;
 }
 

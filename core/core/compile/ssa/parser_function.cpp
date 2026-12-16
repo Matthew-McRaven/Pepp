@@ -26,29 +26,26 @@
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ssa/parser_detail.hpp"
 #include "core/compile/ssa/verifier.hpp"
-#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa::detail {
 
 namespace {
-// Returns the Operation for an op and its suffix, or nullopt if the suffix is wrong or missing. If the text omits the
-// data type, takes it from the class of the first operand, as the printer omits it. Uses the alignment, which must be a
+// Returns the Operation for an op and its suffix, or nullopt if the suffix is wrong or a required one is missing. If
+// the suffix gives no data type, takes one from the class of the first operand. Reads the alignment, which must be a
 // power of two, only for alloc.
 std::optional<Operation> make_operation(Op op, std::optional<std::string_view> suffix, ValueClass first,
                                         u32 alignment) {
-  using namespace bits;
   const OpInfo &info = op_info(op);
   if (info.format == OperationFormat::Compare) {
     const auto predicate = suffix ? find_predicate(*suffix) : std::nullopt;
-    if (!predicate || !compare_flags(*predicate, data_type_of(first))) return std::nullopt;
-    return Operation{op, *predicate, data_type_of(first)};
+    const DataType type = unsuffixed_type(op, first);
+    if (!predicate || !compare_flags(*predicate, type)) return std::nullopt;
+    return Operation{op, *predicate, type};
   } else if (info.format == OperationFormat::Alignment) {
     if (suffix) return std::nullopt;
     return Operation::alloc(alignment);
   }
-  std::optional<DataType> type = DataType{};
-  if (suffix) type = parse_data_type(*suffix);
-  else if (any(info.encodings & (Encoding::Bits | Encoding::Float))) type = data_type_of(first);
+  const std::optional<DataType> type = suffix ? parse_data_type(*suffix) : unsuffixed_type(op, first);
   if (!type || !accepts_type({op, *type})) return std::nullopt;
   return Operation{op, *type};
 }

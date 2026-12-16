@@ -80,6 +80,14 @@ struct Operation {
 // does not apply to the data type. Use this instead of op_info(...).flags, which holds none for Cmp.
 OpFlags flags(const Operation &operation) noexcept;
 
+// Returns true if the operation's text form needs a data type suffix. If the data type is Bits or Float and as wide as
+// a value class, returns false, since the operand classes already show it.
+bool has_type_suffix(const Operation &operation) noexcept;
+
+// Returns the data type implied by the first operand's class, for an operation written without a suffix. If the
+// operation accepts no Bits or Float type, returns 0 bits.
+DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept;
+
 // Returns true if an instruction of the operation may have the class. An instruction's class is its result class, or
 // I16 if it has no result. The class must be in the operation's result_classes. For a WiderOrEqual, Wider or Narrower
 // constraint on an operation with a data type, the class must also be integer for an integer type and floating-point

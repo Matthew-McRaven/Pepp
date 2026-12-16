@@ -26,6 +26,19 @@ OpFlags flags(const Operation &operation) noexcept {
   return info.flags;
 }
 
+bool has_type_suffix(const Operation &operation) noexcept {
+  if (!has_type(op_info(operation.op).format)) return false;
+  const DataType type = operation.type();
+  const auto cls = value_class(type);
+  return type.bits != 0 && !(cls && type == data_type_of(*cls));
+}
+
+DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept {
+  using namespace bits;
+  if (none(op_info(op).encodings & (Encoding::Bits | Encoding::Float))) return {};
+  return data_type_of(first_operand_class);
+}
+
 bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept {
   const auto &info = op_info(operation.op);
   const auto type = has_type(info.format) ? operation.type() : DataType{};
