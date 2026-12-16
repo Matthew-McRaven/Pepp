@@ -60,13 +60,29 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
   CHECK(composite(function(int_type, {int_type.type}), function(int_type, {})) == std::nullopt);
   CHECK(composite(function(int_type, {int_type.type}), function(float_type, {int_type.type})) == std::nullopt);
 
-  // An empty identifier list agrees with a prototype only if it has no ellipsis and no parameter changed by the default
-  // promotions.
+  // An empty identifier list agrees with a prototype only if it has no ellipsis and every parameter is compatible with
+  // its promoted type.
   const auto unprototyped = function(int_type, {}, Prototype::None);
   CHECK(composite(unprototyped, function(int_type, {int_type.type})) == function(int_type, {int_type.type}));
   CHECK(composite(function(int_type, {rows.type}), unprototyped) == function(int_type, {rows.type}));
   CHECK(composite(unprototyped, function(int_type, {float_type.type})) == std::nullopt);
   CHECK(composite(unprototyped, function(int_type, {int_type.type}, Prototype::Variadic)) == std::nullopt);
+
+  // An enumeration is compatible with its underlying type, here unsigned int, and their composite is the enumeration.
+  const auto enumeration = [&] {
+    auto *type = types.make_enum({}, nullptr);
+    REQUIRE(types.complete_enum(*type, 0, 1, builtins));
+    return QualifiedType{type, {}};
+  };
+  const QualifiedType color = enumeration(), shape = enumeration();
+  const QualifiedType uint_type{builtins.get(IntKind::UInt), {}};
+  CHECK(composite(color, uint_type) == color);
+  CHECK(composite(uint_type, color) == color);
+  CHECK(composite(color, int_type) == std::nullopt);
+  CHECK(composite(color, shape) == std::nullopt);
+  // The default argument promotions convert this enumeration to a compatible type, so a prototype with a parameter of
+  // this type agrees with an empty identifier list.
+  CHECK(composite(unprototyped, function(int_type, {color.type})) == function(int_type, {color.type}));
 }
 
 TEST_CASE("C record compatibility follows the tag, the members and the standard",

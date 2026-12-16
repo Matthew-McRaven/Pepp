@@ -17,8 +17,12 @@
 
 #include "core/langs/c/types/type_info.hpp"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <functional>
+#include <new>
+#include <stdexcept>
+#include <type_traits>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/layout.hpp"
@@ -33,6 +37,21 @@ const T *intern(Map &table, const typename Map::key_type &key, const T &value, b
   if (const auto entry = table.find(key); entry != table.end()) return entry->second;
   const auto *descriptor = arena.make<T>(value);
   return table.emplace(key, descriptor).first->second;
+}
+
+// Returns the narrowest of int, long and long long holding the values, unsigned if none is negative (GCC's rule).
+std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept {
+  constexpr std::array signed_kinds{IntKind::Int, IntKind::Long, IntKind::LLong};
+  constexpr std::array unsigned_kinds{IntKind::UInt, IntKind::ULong, IntKind::ULLong};
+  const bool is_signed = negative_bits > 0;
+  // A signed type spends one bit on the sign of a positive value.
+  const unsigned width = is_signed ? std::max<unsigned>(negative_bits, positive_bits + 1u) : positive_bits;
+  const auto &kinds = is_signed ? signed_kinds : unsigned_kinds;
+  const auto is_wide_enough = [&](IntKind kind) { return width <= layout.int_spec(kind).size * 8u; };
+  const auto kind = std::ranges::find_if(kinds, is_wide_enough);
+  // No integer type represents every value (C23 6.7.2.2p4).
+  if (kind == kinds.end()) return std::nullopt;
+  else return *kind;
 }
 
 } // namespace
@@ -92,7 +111,12 @@ bool is_builtin(TypeRef type, BuiltinKind kind) noexcept {
   return builtin && *builtin && (*builtin)->kind == kind;
 }
 
-bool is_bool(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::Bool); }
+bool is_bool(TypeRef type) noexcept {
+  // An enumeration converts like its underlying type (C23 6.7.2.2p15).
+  const auto *enumeration = std::get_if<const EnumType *>(&type);
+  if (enumeration && (*enumeration)->is_complete()) return (*enumeration)->underlying_type()->kind == BuiltinKind::Bool;
+  else return is_builtin(type, BuiltinKind::Bool);
+}
 
 bool is_nullptr_t(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::NullPtr); }
 
@@ -101,6 +125,7 @@ bool is_void(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::Void)
 bool is_complete_object(TypeRef type) noexcept {
   if (const auto *array = std::get_if<const ArrayType *>(&type)) return (*array)->count.has_value();
   else if (const auto *record = std::get_if<const RecordType *>(&type)) return (*record)->is_complete();
+  else if (const auto *enumeration = std::get_if<const EnumType *>(&type)) return (*enumeration)->is_complete();
   else return !is_void(type) && !is_function(type);
 }
 
@@ -149,7 +174,8 @@ TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters,
 }
 
 RecordType *TypeInfo::make_record(TagTypeKind kind, IdentID tag) {
-  return _arena.make<RecordType>(RecordType::Passkey{}, kind, tag);
+  static_assert(std::is_trivially_destructible_v<RecordType>, "only ObjectArena::make registers a destructor");
+  return ::new (_arena.allocate(sizeof(RecordType), alignof(RecordType))) RecordType(kind, tag);
 }
 
 std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, std::span<const Member> members) {
@@ -161,6 +187,20 @@ std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, s
   record._members = owned_members;
   record._object_layout = *computed;
   return {};
+}
+
+EnumType *TypeInfo::make_enum(IdentID tag, const BuiltinType *fixed_underlying_type) {
+  static_assert(std::is_trivially_destructible_v<EnumType>, "only ObjectArena::make registers a destructor");
+  return ::new (_arena.allocate(sizeof(EnumType), alignof(EnumType))) EnumType(tag, fixed_underlying_type);
+}
+
+bool TypeInfo::complete_enum(EnumType &enumeration, u16 negative_bits, u16 positive_bits,
+                             const BuiltinTypes &builtins) {
+  if (enumeration.is_complete()) throw std::logic_error("complete_enum: the enumeration is already complete");
+  const auto kind = best_enum_type(negative_bits, positive_bits, _layout);
+  if (!kind) return false;
+  enumeration._underlying_type = builtins.get(*kind);
+  return true;
 }
 
 std::optional<TypeRef> TypeInfo::decayed_type(TypeRef type) {

@@ -36,13 +36,15 @@ struct ArrayType;
 struct BitIntType;
 struct BuiltinType;
 enum class BuiltinKind : u8;
+class BuiltinTypes;
+class EnumType;
 struct FunctionType;
 enum class LayoutError : u8;
 struct PointerType;
 class RecordType;
 
 using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *,
-                             const FunctionType *, const RecordType *>;
+                             const FunctionType *, const RecordType *, const EnumType *>;
 
 struct TypeQualifiers {
   bool is_const = false;
@@ -123,13 +125,6 @@ struct Member {
 // A structure or union type. Compare by address, since each new tag or untagged specifier creates a distinct type.
 class RecordType {
 public:
-  // Only TypeInfo can construct a Passkey, so only TypeInfo can create a record.
-  class Passkey {
-    friend class TypeInfo;
-    Passkey() = default;
-  };
-
-  RecordType(Passkey, TagTypeKind kind, IdentID tag) noexcept : _kind(kind), _tag(tag) {}
   RecordType(const RecordType &) = delete;
   RecordType &operator=(const RecordType &) = delete;
 
@@ -142,13 +137,44 @@ public:
   ObjectLayout layout() const noexcept { return _object_layout; }
 
 private:
+  // TypeInfo creates these.
   friend class TypeInfo;
+
+  RecordType(TagTypeKind kind, IdentID tag) noexcept : _kind(kind), _tag(tag) {}
 
   TagTypeKind _kind;
   IdentID _tag;
   // The long arena owns the array.
   std::span<const Member> _members;
   ObjectLayout _object_layout{};
+};
+
+// An enumerated type. Compare by address, since each new tag or untagged specifier creates a distinct type.
+class EnumType {
+public:
+  EnumType(const EnumType &) = delete;
+  EnumType &operator=(const EnumType &) = delete;
+
+  // Falsey for an untagged enumeration.
+  IdentID tag() const noexcept { return _tag; }
+  // Without a fixed underlying type, an enumeration is incomplete until the '}' closing its enumerator list (C23
+  // 6.7.2.3p5, p6).
+  bool is_complete() const noexcept { return _underlying_type != nullptr; }
+  bool has_fixed_underlying_type() const noexcept { return _has_fixed_underlying_type; }
+  // Null until the enumeration is complete.
+  const BuiltinType *underlying_type() const noexcept { return _underlying_type; }
+
+private:
+  // TypeInfo creates these.
+  friend class TypeInfo;
+
+  EnumType(IdentID tag, const BuiltinType *fixed_underlying_type) noexcept
+      : _tag(tag), _underlying_type(fixed_underlying_type),
+        _has_fixed_underlying_type(fixed_underlying_type != nullptr) {}
+
+  IdentID _tag;
+  const BuiltinType *_underlying_type;
+  bool _has_fixed_underlying_type;
 };
 
 enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction };
@@ -176,7 +202,8 @@ const QualifiedType *pointee_of(TypeRef type) noexcept;
 bool is_void_pointer(TypeRef type) noexcept;
 // Returns true if the type is a pointer to an object type, which includes void (C23 6.2.5p23).
 bool is_object_pointer(TypeRef type) noexcept;
-// Returns true unless the type is void, a function, an array of unknown size, or an incomplete structure or union.
+// Returns true unless the type is void, a function, an array of unknown size, or an incomplete structure, union or
+// enumeration.
 bool is_complete_object(TypeRef type) noexcept;
 
 class TypeInfo {
@@ -198,6 +225,13 @@ public:
   // Lay out a copy of the members and complete the record. On a layout error, the record stays incomplete. Callers must
   // pass at least one member and an incomplete record.
   std::expected<void, LayoutError> complete_record(RecordType &record, std::span<const Member> members);
+  // Make an enumeration, which lives until arena reset. A null fixed underlying type leaves it incomplete.
+  EnumType *make_enum(IdentID tag, const BuiltinType *fixed_underlying_type);
+  // Complete the enumeration with an underlying type wide enough for its values. The first count is the bits of the
+  // most negative value, sign bit included, or 0 if no value is negative. The second is the bits of the largest
+  // nonnegative value. If no integer type is wide enough, return false and leave the enumeration incomplete. Callers
+  // must pass an incomplete enumeration.
+  bool complete_enum(EnumType &enumeration, u16 negative_bits, u16 positive_bits, const BuiltinTypes &builtins);
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).

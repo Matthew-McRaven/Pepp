@@ -40,7 +40,15 @@ public:
 
   // Returns the composite of two unqualified types, or nullopt if the types are incompatible.
   std::optional<TypeRef> compose(TypeRef lhs, TypeRef rhs) {
+    const auto has_underlying_type = [](TypeRef enumerated, TypeRef underlying) {
+      const auto *enumeration = std::get_if<const EnumType *>(&enumerated);
+      return enumeration && underlying == TypeRef{(*enumeration)->underlying_type()};
+    };
     if (lhs == rhs) return lhs;
+    // An enumeration is compatible with its underlying type (C23 6.7.2.2p2, p15). As in GCC, the composite type is the
+    // enumeration.
+    else if (has_underlying_type(lhs, rhs)) return lhs;
+    else if (has_underlying_type(rhs, lhs)) return rhs;
     else if (lhs.index() != rhs.index()) return std::nullopt;
     else if (const auto *pointer = std::get_if<const PointerType *>(&lhs))
       return compose_pointer(**pointer, *std::get<const PointerType *>(rhs));
@@ -109,9 +117,12 @@ private:
   }
 
   // Returns the parameters of a prototype that agrees with an empty identifier list, or nullopt if it has an ellipsis
-  // or a parameter changed by the default argument promotions.
+  // or a parameter incompatible with its promoted type.
   std::optional<std::vector<TypeRef>> adopt_prototype(const FunctionType &prototype) {
-    const auto survives = [&](TypeRef type) { return default_argument_promotion(type, _builtins) == type; };
+    // An enumeration with the rank of int or higher promotes to its underlying type, a different but compatible type.
+    const auto survives = [&](TypeRef type) {
+      return compose(default_argument_promotion(type, _builtins), type).has_value();
+    };
     if (prototype.prototype == Prototype::Variadic || !std::ranges::all_of(prototype.parameters, survives))
       return std::nullopt;
     else return std::vector<TypeRef>(prototype.parameters.begin(), prototype.parameters.end());

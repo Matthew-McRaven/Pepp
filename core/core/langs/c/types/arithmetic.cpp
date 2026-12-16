@@ -45,6 +45,9 @@ std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
   else if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
            builtin && *builtin && (*builtin)->rank != StandardIntRank::None)
     return standard_integer(*builtin);
+  // An enumeration has the rank and representation of its underlying type (C23 6.3.1.1p1, 6.7.2.2p2).
+  else if (const auto *enumeration = std::get_if<const EnumType *>(&type); enumeration && (*enumeration)->is_complete())
+    return standard_integer((*enumeration)->underlying_type());
   else return std::nullopt;
 }
 

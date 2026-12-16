@@ -50,6 +50,28 @@ TEST_CASE("C object layout derives size and alignment from the target",
     CHECK(layout_of(builtins.get(BitIntType{24, true})) == ObjectLayout{4, std::min<u8>(4, layout.max_align)});
     CHECK(layout_of(builtins.get(BitIntType{100, false})) == ObjectLayout{is_pep10 ? 14u : 16u, layout.max_align});
 
+    // An enumeration takes the layout of its underlying type. That type is the first of int, long and long long wide
+    // enough for every value, unsigned if none is negative.
+    const u16 int_bits = static_cast<u16>(layout.int_t.size * 8), wider = static_cast<u16>(int_bits + 1);
+    const struct {
+      u16 negative_bits, positive_bits;
+      IntKind kind;
+    } enumerations[]{{0, 1, IntKind::UInt},
+                     {1, 1, IntKind::Int},
+                     {0, wider, is_pep10 ? IntKind::ULong : IntKind::ULLong},
+                     {1, int_bits, is_pep10 ? IntKind::Long : IntKind::LLong}};
+    for (const auto &[negative_bits, positive_bits, kind] : enumerations) {
+      auto *enumeration = types.make_enum({}, nullptr);
+      CHECK(layout_of(enumeration) == std::unexpected(LayoutError::Unsized));
+      REQUIRE(types.complete_enum(*enumeration, negative_bits, positive_bits, builtins));
+      CHECK(enumeration->underlying_type() == builtins.get(kind));
+      CHECK(layout_of(enumeration) == layout_of(builtins.get(kind)));
+    }
+    // No integer type holds both a negative value and 64 positive bits.
+    CHECK_FALSE(types.complete_enum(*types.make_enum({}, nullptr), 1, 64, builtins));
+    CHECK(layout_of(types.make_enum({}, builtins.get(IntKind::Long))) ==
+          ObjectLayout{layout.long_t.size, layout.long_t.align});
+
     CHECK(layout_of(builtins.get(BuiltinKind::Void)) == std::unexpected(LayoutError::Unsized));
     CHECK(layout_of(array_of(int_type, std::nullopt)) == std::unexpected(LayoutError::Unsized));
     CHECK(layout_of(*types.function_of(int_type, {}, Prototype::Fixed)) == std::unexpected(LayoutError::Unsized));

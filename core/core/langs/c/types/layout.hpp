@@ -22,8 +22,9 @@
 
 namespace pepp::tc::c {
 
-// Void, a function, an array of unknown size and an incomplete structure or union are Unsized (C23 6.5.3.4p1). A type
-// larger than the maximum value of size_t is TooLarge, since sizeof cannot yield its size (C23 6.5.3.4p5).
+// Void, a function, an array of unknown size and an incomplete structure, union or enumeration are Unsized (C23
+// 6.5.3.4p1). A type larger than the maximum value of size_t is TooLarge, since sizeof cannot yield its size
+// (C23 6.5.3.4p5).
 enum class LayoutError : u8 { Unsized, TooLarge };
 
 // Returns the size and alignment of an object type on the target, or why it has none. A bit-precise integer's alignment

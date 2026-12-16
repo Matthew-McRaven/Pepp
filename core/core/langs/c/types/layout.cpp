@@ -75,6 +75,11 @@ std::expected<ObjectLayout, LayoutError> layout_of(const RecordType &type, const
   else return type.layout();
 }
 
+std::expected<ObjectLayout, LayoutError> layout_of(const EnumType &type, const DataLayout &layout) noexcept {
+  if (!type.is_complete()) return std::unexpected(LayoutError::Unsized);
+  else return layout_of(*type.underlying_type(), layout);
+}
+
 // Returns the size and alignment of a flexible array member, which has size 0 and its element's alignment (C23
 // 6.7.2.1p20).
 std::expected<ObjectLayout, LayoutError> flexible_member_layout(const ArrayType &array,

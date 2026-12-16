@@ -41,6 +41,16 @@ TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:c
     CHECK_FALSE(integer_promotion(builtins.get(BuiltinKind::Float), builtins));
     CHECK_FALSE(integer_promotion(TypeRef{}, builtins));
 
+    // A complete enumeration promotes like its underlying type. An incomplete enumeration is not an integer.
+    auto *enumeration = ctx.types().make_enum({}, nullptr);
+    CHECK_FALSE(integer_promotion(enumeration, builtins));
+    REQUIRE(ctx.types().complete_enum(*enumeration, 0, 1, builtins));
+    CHECK(integer_promotion(enumeration, builtins) == TypeRef{builtins.get(IntKind::UInt)});
+    // A pointer converts to an enumeration with the fixed underlying type _Bool.
+    auto *flag = ctx.types().make_enum({}, builtins.get(BuiltinKind::Bool));
+    CHECK(flag->has_fixed_underlying_type());
+    CHECK(can_assign(flag, ctx.types().pointer_to({int_type, {}}), ctx.types(), builtins));
+
     // The default argument promotions convert float to double, promote integers, and leave other types alone.
     const auto *double_type = builtins.get(BuiltinKind::Double);
     CHECK(default_argument_promotion(builtins.get(BuiltinKind::Float), builtins) == TypeRef{double_type});
@@ -68,6 +78,9 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     const auto *ulong_type = builtins.get(IntKind::ULong);
     check_common_type(int_type, long_type, long_type);
     check_common_type(int_type, uint_type, uint_type);
+    auto *enumeration = ctx.types().make_enum({}, nullptr);
+    REQUIRE(ctx.types().complete_enum(*enumeration, 0, 1, builtins));
+    check_common_type(enumeration, int_type, uint_type);
     check_common_type(uint_type, long_type, layout.arch == pepp::Architecture::PEP10 ? long_type : ulong_type);
 
     const auto *narrow_bit_int = builtins.get(BitIntType{3, true});
