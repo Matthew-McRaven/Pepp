@@ -9,7 +9,7 @@ import "../pins" as Pins
 
 SplitView {
     id: root
-    property string gateType: bpLib.gateType //"qrc:/xor"
+    property string gateType: bpLib.gateImage //"qrc:/xor"
     property int preferredWidth: 200
 
     orientation: Qt.Horizontal
@@ -77,6 +77,8 @@ SplitView {
                 //  Gate selection
                 Bp.GateProperties {
                     Layout.fillWidth: true
+                    gateType: bpLib.gateType
+                    typeName: bpLib.typeName
                 }
 
                 //  Pin logic

@@ -8,7 +8,9 @@ import QtQuick.Dialogs
 Item {
     id: root
 
-    property string gateType: "qrc:/xor"
+    property string gateImage: ""
+    property string gateType: ""
+    property string typeName: ""
 
     //
     property int selectedFamilyIndex: -1
@@ -22,7 +24,7 @@ Item {
             familyIcon: "qrc:/and"
             types: [
                 ListElement {
-                    typeName: "2x1"
+                    typeName: "2 x 1"
                 }
             ]
         }
@@ -31,10 +33,10 @@ Item {
             familyIcon: "qrc:/or"
             types: [
                 ListElement {
-                    typeName: "2x1"
+                    typeName: "2 x 1"
                 },
                 ListElement {
-                    typeName: "3x1"
+                    typeName: "3 x 1"
                 }
             ]
         }
@@ -43,10 +45,10 @@ Item {
             familyIcon: "qrc:/inverter"
             types: [
                 ListElement {
-                    typeName: "2x1"
+                    typeName: "2 x 1"
                 },
                 ListElement {
-                    typeName: "4x1"
+                    typeName: "4 x 1"
                 }
             ]
         }
@@ -55,13 +57,13 @@ Item {
             familyIcon: "qrc:/nand"
             types: [
                 ListElement {
-                    typeName: "2x1"
+                    typeName: "2 x 1"
                 },
                 ListElement {
-                    typeName: "3x1"
+                    typeName: "3 x 1"
                 },
                 ListElement {
-                    typeName: "4x1"
+                    typeName: "4 x 1"
                 }
             ]
         }
@@ -70,22 +72,22 @@ Item {
             familyIcon: "qrc:/nor"
             types: [
                 ListElement {
-                    typeName: "2x1"
+                    typeName: "2 x 1"
                 },
                 ListElement {
-                    typeName: "5x1"
+                    typeName: "5 x 1"
                 }
             ]
         }
         ListElement {
-            family: "xor"
+            family: "Xor"
             familyIcon: "qrc:/xor"
             types: [
                 ListElement {
-                    typeName: "3x1"
+                    typeName: "3 x 1"
                 },
                 ListElement {
-                    typeName: "4x1"
+                    typeName: "4 x 1"
                 }
             ]
         }
@@ -160,13 +162,15 @@ Item {
                             }
 
                             onClicked: {
-                                //console.log("Family Icon: ", gate.familyIcon);
-                                root.gateType = gate.familyIcon;
-
+                                //  Update index in nested model
                                 gateList.currentIndex = gate.index;
                                 root.selectedFamilyIndex = gate.index;
                                 root.selectedTypeIndex = button.index;
-                                root.gateType = gate.familyIcon;
+
+                                //  Update global variables
+                                root.gateType = gate.family.toUpperCase();
+                                root.gateImage = gate.familyIcon;
+                                root.typeName = button.typeName;
                             }
                         }  //   Button
                     }   //  Repeater
