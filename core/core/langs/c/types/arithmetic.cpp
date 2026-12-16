@@ -125,7 +125,7 @@ std::optional<BinaryOperandTypes> pointer_additive_types(expr::BinaryOp op, Type
 }
 
 // Returns true if one type points to void and the other to an object type, which includes void (C23 6.5.9p2,
-// 6.5.16.1p1).
+// 6.5.15p3, 6.5.16.1p1).
 bool points_to_void_and_object(TypeRef lhs, TypeRef rhs) noexcept {
   return (is_void_pointer(lhs) && is_object_pointer(rhs)) || (is_void_pointer(rhs) && is_object_pointer(lhs));
 }
@@ -147,6 +147,32 @@ std::optional<BinaryOperandTypes> pointer_comparison_types(bool is_equality, Typ
     const TypeRef void_pointer = is_void_pointer(lhs) ? lhs : rhs;
     return BinaryOperandTypes{void_pointer, void_pointer, result};
   } else return std::nullopt;
+}
+
+// Returns void if one pointer points to void and the other to an object type, otherwise the composite type of the
+// pointees, or nullopt if they are incompatible (C23 6.5.15p3, p7). Both arguments must be pointers.
+std::optional<TypeRef> conditional_pointee(TypeRef when_true, TypeRef when_false, TypeInfo &types,
+                                           const BuiltinTypes &builtins) {
+  const auto true_pointee = pointee_of(when_true)->type;
+  const auto false_pointee = pointee_of(when_false)->type;
+  if (points_to_void_and_object(when_true, when_false)) return is_void(true_pointee) ? true_pointee : false_pointee;
+  else if (const auto composite = composite_type({true_pointee, {}}, {false_pointee, {}}, types, builtins))
+    return composite->type;
+  else return std::nullopt;
+}
+
+// Returns a pointer to the composite type or to void, with the qualifiers of both pointees (C23 6.5.15p7), or nullopt
+// if an operand is not a pointer or the pointees are incompatible.
+std::optional<TypeRef> conditional_pointer_type(TypeRef when_true, TypeRef when_false, TypeInfo &types,
+                                                const BuiltinTypes &builtins) {
+  const auto *true_pointee = pointee_of(when_true);
+  const auto *false_pointee = pointee_of(when_false);
+  if (!true_pointee || !false_pointee) return std::nullopt;
+  const auto pointee = conditional_pointee(when_true, when_false, types, builtins);
+  if (!pointee) return std::nullopt;
+  const auto qualified = types.qualify({*pointee, true_pointee->qualifiers}, false_pointee->qualifiers);
+  if (!qualified) return std::nullopt;
+  else return TypeRef{types.pointer_to(*qualified)};
 }
 
 // Returns true if the target points to a type with every qualifier of the source's pointee, and both point to
@@ -297,11 +323,12 @@ bool can_cast(TypeRef target, TypeRef operand) noexcept {
 }
 
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
-                                                                 TypeRef when_false,
-                                                                 const BuiltinTypes &builtins) noexcept {
+                                                                 TypeRef when_false, TypeInfo &types,
+                                                                 const BuiltinTypes &builtins) {
   if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
   else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
   else if (is_void(when_true) && is_void(when_false)) return when_true;
+  else if (const auto pointer = conditional_pointer_type(when_true, when_false, types, builtins)) return *pointer;
   else return std::unexpected(ConditionalError::Operands);
 }
 

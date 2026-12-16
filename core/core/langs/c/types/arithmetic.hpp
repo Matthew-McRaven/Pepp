@@ -105,11 +105,13 @@ bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTy
 enum class ConditionalError : u8 { Condition, Operands };
 
 // Return the result type of a conditional operation, or the part rejected by the type rule. The condition must have
-// scalar type (C23 6.5.15p2), and the second and third operands must both have arithmetic type or both have void type
-// (p3). The result is their usual arithmetic type, or void (p6). Until pointer operands are supported, only the
-// condition may be a pointer.
+// scalar type (C23 6.5.15p2), and the second and third operands must both have arithmetic type, both have void type, or
+// both be pointers (p3). The result is their usual arithmetic type, void, or a pointer (p6, p7). Pointer operands must
+// point to compatible types, or to void and an object type. The result points to the composite of the pointee types,
+// or to void, with the qualifiers of both pointees. Callers must first decay arrays and functions, and convert a null
+// pointer constant to the type of the pointer opposite it.
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
-                                                                 TypeRef when_false,
-                                                                 const BuiltinTypes &builtins) noexcept;
+                                                                 TypeRef when_false, TypeInfo &types,
+                                                                 const BuiltinTypes &builtins);
 
 } // namespace pepp::tc::c

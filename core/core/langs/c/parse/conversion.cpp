@@ -39,11 +39,15 @@ Expression convert_to_rvalue(const Expression &expression, CompileContext &ctx) 
   return convert_implicitly(value, value.type.type, ctx);
 }
 
+Expression convert_null_pointer(const Expression &decayed, TypeRef other, CompileContext &ctx) {
+  if (is_pointer(other) && is_null_pointer_constant(decayed)) return convert_implicitly(decayed, other, ctx);
+  else return decayed;
+}
+
 std::optional<Expression> convert_for_assignment(const Expression &expression, QualifiedType object,
                                                  CompileContext &ctx) {
-  const auto value = decay(expression, ctx);
-  const bool is_null_pointer = is_pointer(object.type) && is_null_pointer_constant(expression);
-  if (is_null_pointer || can_assign(object.type, value.type.type, ctx.types(), ctx.builtin_types()))
+  const auto value = convert_null_pointer(decay(expression, ctx), object.type, ctx);
+  if (can_assign(object.type, value.type.type, ctx.types(), ctx.builtin_types()))
     return convert_implicitly(value, object.type, ctx);
   else return std::nullopt;
 }

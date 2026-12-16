@@ -168,10 +168,13 @@ TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.lan
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    const auto unit =
-        parse_source(ctx, "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5, cm = 1 ? 2 ? 3 : 4 : 5;\n");
+    const auto unit = parse_source(ctx, "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5;\n"
+                                        "int cm = 1 ? 2 ? 3 : 4 : 5;\n"
+                                        "int *ip; int fn(void), (*fp)(void);\n"
+                                        "unsigned kc = sizeof(1 ? ip : 0), kd = sizeof(1 ? (void *)0 : ip);\n"
+                                        "unsigned ke = sizeof(1 ? fp : (void *)0), kf = sizeof(1 ? fn : fp);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 4);
+    REQUIRE(unit.declarations.size() == 11);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto init = [&](std::string_view name) -> const Expression & {
@@ -190,6 +193,16 @@ TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.lan
     CHECK(std::holds_alternative<ConditionalExpression>(conditional_in(init("cr")).when_false->node));
     CHECK(std::holds_alternative<IntegerConstant>(conditional_in(init("cr")).when_true->node));
     CHECK(std::holds_alternative<ConditionalExpression>(conditional_in(init("cm")).when_true->node));
+    // A null pointer constant, including (void *)0, takes the type of the pointer opposite it, and a function decays.
+    const auto sizeof_operand = [&](std::string_view name) -> const Expression & {
+      return sizeof_operand_of(find_declaration(ctx, unit, name));
+    };
+    const auto &pointer_type = find_declaration(ctx, unit, "ip").type;
+    CHECK(sizeof_operand("kc").type == pointer_type);
+    CHECK(std::get<ConditionalExpression>(sizeof_operand("kc").node).when_false->type == pointer_type);
+    CHECK(sizeof_operand("kd").type == pointer_type);
+    CHECK(sizeof_operand("ke").type == find_declaration(ctx, unit, "fp").type);
+    CHECK(sizeof_operand("kf").type == find_declaration(ctx, unit, "fp").type);
   }
 }
 
@@ -284,14 +297,16 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "int re(int); float fv; const int cq = 1;\n"
                                       "int cb = (void)0 ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
+                                      "int *rp; long *rl; int cf = 1 ? rp : rl;\n"
                                       "int an = 1 = 2; int ao = cq = 3; int ar = fv %= 2;\n");
-  // The parser keeps re, fv, cq, and each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 9);
+  // The parser keeps re, fv, cq, rp, rl, and each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 12);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(InvalidCondition), to_string(InvalidConditionalOperands),
-      to_string(ExpectedColon),    to_string(NotAssignable),
-      to_string(NotAssignable),    to_string(InvalidOperands, "%="),
+      to_string(ExpectedColon),    to_string(InvalidConditionalOperands),
+      to_string(NotAssignable),    to_string(NotAssignable),
+      to_string(InvalidOperands, "%="),
   };
   check_messages(ctx, messages);
 }

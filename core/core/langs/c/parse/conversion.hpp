@@ -34,6 +34,10 @@ Expression convert_implicitly(const Expression &expression, TypeRef type, Compil
 // conversion back to the array.
 Expression convert_to_rvalue(const Expression &expression, CompileContext &ctx);
 
+// Convert a decayed null pointer constant to the pointer type of the operand opposite it (C23 6.5.9p6, 6.5.15p7).
+// Return any other expression unchanged.
+Expression convert_null_pointer(const Expression &decayed, TypeRef other, CompileContext &ctx);
+
 // Convert a value to the unqualified type of an object, as simple assignment does (C23 6.5.16.1p2, 6.7.10p12). A null
 // pointer constant converts to a pointer object. Return nullopt if C23 6.5.16.1p1 forbids the conversion.
 std::optional<Expression> convert_for_assignment(const Expression &expression, QualifiedType object,

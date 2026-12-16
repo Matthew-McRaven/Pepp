@@ -30,8 +30,12 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
                                                         const Expression &when_true, const Expression &when_false,
                                                         CompileContext &ctx) {
   const auto value = convert_to_rvalue(condition, ctx);
-  const auto type =
-      conditional_result_type(value.type.type, when_true.type.type, when_false.type.type, ctx.builtin_types());
+  const auto decayed_true = decay(when_true, ctx);
+  const auto decayed_false = decay(when_false, ctx);
+  const auto true_operand = convert_null_pointer(decayed_true, decayed_false.type.type, ctx);
+  const auto false_operand = convert_null_pointer(decayed_false, decayed_true.type.type, ctx);
+  const auto type = conditional_result_type(value.type.type, true_operand.type.type, false_operand.type.type,
+                                            ctx.types(), ctx.builtin_types());
   if (!type) {
     const auto code = type.error() == ConditionalError::Condition ? ParseErrorCode::InvalidCondition
                                                                   : ParseErrorCode::InvalidConditionalOperands;
@@ -39,8 +43,8 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
   }
   auto &arena = ctx.long_arena();
   const ConditionalExpression node{arena.make<Expression>(value),
-                                   arena.make<Expression>(convert_implicitly(when_true, *type, ctx)),
-                                   arena.make<Expression>(convert_implicitly(when_false, *type, ctx))};
+                                   arena.make<Expression>(convert_implicitly(true_operand, *type, ctx)),
+                                   arena.make<Expression>(convert_implicitly(false_operand, *type, ctx))};
   return Expression{{*type, {}}, ValueCategory::RValue, question, node};
 }
 

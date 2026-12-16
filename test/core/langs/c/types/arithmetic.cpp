@@ -184,17 +184,32 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK(unary(LogicalNot, pointer)->result == TypeRef{int_type});
     CHECK_FALSE(unary(Minus, pointer));
     // A conditional converts its second and third operands to their common type, or to void if both are void. It
-    // rejects a non-scalar condition, a void paired with an arithmetic operand, and a non-arithmetic operand of any
-    // other kind.
-    CHECK(conditional_result_type(int_type, int_type, long_type, builtins) == TypeRef{long_type});
-    CHECK(conditional_result_type(pointer, int_type, int_type, builtins) == TypeRef{int_type});
-    CHECK(conditional_result_type(builtins.get(BuiltinKind::Void), int_type, int_type, builtins).error() ==
+    // rejects a non-scalar condition, and an arithmetic operand paired with a void or a pointer.
+    CHECK(conditional_result_type(int_type, int_type, long_type, ctx.types(), builtins) == TypeRef{long_type});
+    CHECK(conditional_result_type(pointer, int_type, int_type, ctx.types(), builtins) == TypeRef{int_type});
+    CHECK(conditional_result_type(builtins.get(BuiltinKind::Void), int_type, int_type, ctx.types(), builtins).error() ==
           ConditionalError::Condition);
-    CHECK(conditional_result_type(int_type, pointer, int_type, builtins).error() == ConditionalError::Operands);
-    CHECK(conditional_result_type(int_type, builtins.get(BuiltinKind::Void), builtins.get(BuiltinKind::Void),
-                                  builtins) == TypeRef{builtins.get(BuiltinKind::Void)});
-    CHECK(conditional_result_type(int_type, builtins.get(BuiltinKind::Void), int_type, builtins).error() ==
+    CHECK(conditional_result_type(int_type, pointer, int_type, ctx.types(), builtins).error() ==
           ConditionalError::Operands);
+    CHECK(conditional_result_type(int_type, builtins.get(BuiltinKind::Void), builtins.get(BuiltinKind::Void),
+                                  ctx.types(), builtins) == TypeRef{builtins.get(BuiltinKind::Void)});
+    CHECK(conditional_result_type(int_type, builtins.get(BuiltinKind::Void), int_type, ctx.types(), builtins).error() ==
+          ConditionalError::Operands);
+    // Pointer operands yield a pointer to the composite type or void, qualified with both pointees' qualifiers.
+    const auto conditional = [&](TypeRef when_true, TypeRef when_false) {
+      return conditional_result_type(int_type, when_true, when_false, ctx.types(), builtins);
+    };
+    const auto const_void_pointer =
+        TypeRef{ctx.types().pointer_to({builtins.get(BuiltinKind::Void), {.is_const = true}})};
+    const auto volatile_pointer = TypeRef{ctx.types().pointer_to({int_type, {.is_volatile = true}})};
+    const auto const_volatile_pointer =
+        TypeRef{ctx.types().pointer_to({int_type, {.is_const = true, .is_volatile = true}})};
+    CHECK(conditional(pointer, pointer) == pointer);
+    CHECK(conditional(volatile_pointer, const_pointer) == const_volatile_pointer);
+    CHECK(conditional(pointer, const_void_pointer) == const_void_pointer);
+    CHECK(conditional(function_pointer, function_pointer) == function_pointer);
+    CHECK(conditional(pointer, long_pointer).error() == ConditionalError::Operands);
+    CHECK(conditional(void_pointer, function_pointer).error() == ConditionalError::Operands);
     CHECK(is_arithmetic(float_type));
     CHECK_FALSE(is_arithmetic(pointer));
     CHECK(is_scalar(pointer));
