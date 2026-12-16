@@ -37,6 +37,10 @@ static_assert(max_bit_int_width <= std::numeric_limits<u64>::digits);
 // constant expression must evaluate to a value in range (C23 6.6p4).
 enum class IntegerError : u8 { DivisionByZero, Overflow, ShiftOutOfRange };
 
+// Returns the value extended to 64 bits, by sign for a signed type. An unsigned value above INT64_MAX gives a negative
+// number.
+i64 as_signed(IntegerValue value) noexcept;
+
 // Returns false for an unsigned value, otherwise true if the value is below zero.
 bool is_negative(IntegerValue value) noexcept;
 

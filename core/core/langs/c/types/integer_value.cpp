@@ -36,9 +36,6 @@ u64 extended(IntegerValue value) noexcept {
   return integer_traits(value.type)->is_signed ? bits::sign_extend_bits(value.bits, width_of(value.type)) : value.bits;
 }
 
-// Returns the extended value as a signed number.
-i64 as_signed(IntegerValue value) noexcept { return static_cast<i64>(extended(value)); }
-
 // Returns the pattern truncated to the width of the type, or 1 if the pattern is nonzero and the type is _Bool.
 IntegerValue make(u64 pattern, TypeRef type) noexcept {
   if (is_bool(type)) return {pattern != 0, type};
@@ -145,6 +142,8 @@ bool compare(expr::BinaryOp op, IntegerValue lhs, IntegerValue rhs) noexcept {
 }
 
 } // namespace
+
+i64 as_signed(IntegerValue value) noexcept { return static_cast<i64>(extended(value)); }
 
 bool is_negative(IntegerValue value) noexcept { return integer_traits(value.type)->is_signed && as_signed(value) < 0; }
 
