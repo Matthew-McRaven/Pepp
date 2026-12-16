@@ -45,10 +45,11 @@ bool short_circuits(expr::BinaryOp op, IntegerValue lhs) noexcept {
   return (op == expr::BinaryOp::LogicalAnd && lhs.bits == 0) || (op == expr::BinaryOp::LogicalOr && lhs.bits != 0);
 }
 
-// Returns the floating constant the expression denotes, looking through parentheses and generic selections, or null if
-// there is none.
-const FloatConstant *floating_constant_of(const Expression &expression) noexcept {
-  return std::get_if<FloatConstant>(&ignore_parens(expression).node);
+// Returns the floating constant operand of an explicit cast, or null for any other conversion. Looks through
+// parentheses and generic selections (C23 6.6p8, 6.5.1p5, 6.5.1.1p4).
+const FloatConstant *cast_floating_constant(const Conversion &conversion) noexcept {
+  if (conversion.kind != ConversionKind::Explicit) return nullptr;
+  else return std::get_if<FloatConstant>(&ignore_parens(*conversion.operand).node);
 }
 
 // Returns the value, or an error located at the expression if the operation failed.
@@ -136,10 +137,6 @@ bool is_unqualified_void_pointer(const QualifiedType &type) noexcept {
 }
 
 } // namespace
-
-const FloatConstant *cast_floating_constant(const Conversion &conversion) noexcept {
-  return conversion.kind == ConversionKind::Explicit ? floating_constant_of(*conversion.operand) : nullptr;
-}
 
 const Expression &evaluated_operand(const ConditionalExpression &conditional, const IntegerValue &condition) noexcept {
   return condition.bits != 0 ? *conditional.when_true : *conditional.when_false;

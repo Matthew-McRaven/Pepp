@@ -107,6 +107,26 @@ TEST_CASE("C parser requires constant initializers", "[scope:core][scope:core.la
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser checks arithmetic constant initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "static int a = 1.0 < 2.0; static int b = (int)(1.5 + 1.0) + 1;\n"
+                                      "static double d = 1 ? 1.0 : 2.0; static double e = 1.5 ? 1.0 : 2.0;\n"
+                                      "static int ni = 1.5 < a; static int nz = (1.0 < 2.0) + 1 / 0;\n"
+                                      "static double np = !&a; static int *pm = (int *)(1.0 < 2.0);\n");
+  // Floating constants may be nested operands (C23 6.6p10). 'ni' fails because it reads the object 'a', and 'np'
+  // because '&a' is not an arithmetic operand. 'nz' divides by zero. 'pm' casts '1.0 < 2.0' to a pointer, but a
+  // comparison of floating constants is not an integer constant expression (C23 6.6p8, p11).
+  REQUIRE(unit.declarations.size() == 8);
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(NotConstantInitializer),
+      to_string(ConstantDivisionByZero),
+      to_string(NotConstantInitializer),
+      to_string(NotConstantInitializer),
+  };
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser checks address constants with an offset", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit =
