@@ -34,8 +34,6 @@ struct Block {
   std::span<TmpID> params;
   std::span<Ins> ins;
   Jump jump;
-  // Empty until predecessors are computed.
-  std::span<Block *> preds;
 };
 
 } // namespace pepp::tc::ssa
