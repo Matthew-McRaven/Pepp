@@ -19,6 +19,7 @@
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression_address.hpp"
 #include "core/langs/c/parse/expression_cast.hpp"
+#include "core/langs/c/parse/expression_increment.hpp"
 #include "core/langs/c/parse/expression_postfix.hpp"
 #include "core/langs/c/parse/expression_size_query.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -47,6 +48,7 @@ std::expected<Expression, ParseError> read_unary_expression(ParserTokens &tokens
   if (is_size_query(tokens.peek(), ctx)) return read_size_query_expression(tokens, ctx, symbols);
   else if (next_is(tokens, Punct::Amp) || next_is(tokens, Punct::Star))
     return read_address_expression(tokens, ctx, symbols);
+  else if (is_increment_op(tokens.peek())) return read_prefix_increment(tokens, ctx, symbols);
   const auto op = unary_op_of(tokens.peek());
   if (!op) return read_postfix_expression(tokens, ctx, symbols);
   const Token &token = tokens.advance();

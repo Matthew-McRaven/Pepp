@@ -15,10 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/expression_postfix.hpp"
+#include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/parse/expression_address.hpp"
 #include "core/langs/c/parse/expression_binary.hpp"
 #include "core/langs/c/parse/expression_call.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
+#include "core/langs/c/parse/expression_increment.hpp"
 #include "core/langs/c/parse/expression_primary.hpp"
 
 namespace pepp::tc::c {
@@ -46,16 +48,18 @@ std::expected<Expression, ParseError> read_subscript(ParserTokens &tokens, Compi
   else return subscript(open, operand, *index, ctx);
 }
 
-// Returns true if the next token is a '[' or '(' (C23 6.5.2).
+// Returns true if the next token is a '[', '(', '++' or '--' (C23 6.5.2).
 bool starts_postfix_suffix(ParserTokens &tokens) {
-  return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen);
+  return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen) || is_increment_op(tokens.peek());
 }
 
-// Read the subscript or call starting at the next token, which must be a '[' or '(', and return the extended operand.
+// Read the subscript, call or increment at the next token, which must satisfy starts_postfix_suffix, and return the
+// extended operand.
 std::expected<Expression, ParseError> read_postfix_suffix(ParserTokens &tokens, CompileContext &ctx,
                                                           ScopedSymbolTable &symbols, const Expression &operand) {
   if (next_is(tokens, Punct::LBrack)) return read_subscript(tokens, ctx, symbols, operand);
-  else return read_call(tokens, ctx, symbols, operand);
+  else if (next_is(tokens, Punct::LParen)) return read_call(tokens, ctx, symbols, operand);
+  else return read_postfix_increment(tokens, ctx, operand);
 }
 
 } // namespace

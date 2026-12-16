@@ -247,6 +247,30 @@ TEST_CASE("C parser types assignment expressions", "[scope:core][scope:core.lang
   }
 }
 
+TEST_CASE("C parser types increment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "int one; short sh; int *ip;\n"
+                                        "unsigned pre = sizeof(++one), post = sizeof(sh--), ptr = sizeof(ip++);\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(unit.declarations.size() == 6);
+    const auto &builtins = ctx.builtin_types();
+    const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
+    const auto increment_of = [&](std::string_view name) -> const IncrementExpression & {
+      return std::get<IncrementExpression>(sizeof_operand_of(decl(name)).node);
+    };
+    // '++E' and 'E--' yield an rvalue of the operand's unqualified type (C23 6.5.3.1p2, 6.5.2.4p2).
+    CHECK(increment_of("pre").op == IncrementOp::PrefixIncrement);
+    CHECK(increment_of("pre").operand->category == ValueCategory::LValue);
+    CHECK(sizeof_operand_of(decl("pre")).category == ValueCategory::RValue);
+    CHECK(increment_of("post").op == IncrementOp::PostfixDecrement);
+    CHECK(sizeof_operand_of(decl("post")).type.type == TypeRef{builtins.get(IntKind::Short)});
+    CHECK(sizeof_operand_of(decl("ptr")).type == decl("ip").type);
+    CHECK(increment_of("ptr").computation_result == decl("ip").type.type);
+  }
+}
+
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
@@ -308,5 +332,16 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
       to_string(NotAssignable),    to_string(NotAssignable),
       to_string(InvalidOperands, "%="),
   };
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser diagnoses invalid increment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "const int cq = 1; void *vp;\n"
+                                      "int inc_const = ++cq; int dec_const = cq--; int inc_void = vp++;\n");
+  // The parser keeps cq, vp, and each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 5);
+  using enum ParseErrorCode;
+  const std::array messages{to_string(NotAssignable), to_string(NotAssignable), to_string(InvalidOperand, "++")};
   check_messages(ctx, messages);
 }

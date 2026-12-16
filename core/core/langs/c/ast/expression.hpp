@@ -97,6 +97,28 @@ struct AssignmentExpression {
   TypeRef computation_result;
 };
 
+// The prefix and postfix increment and decrement operators (C23 6.5.2.4, 6.5.3.1).
+enum class IncrementOp : u8 { PrefixIncrement, PrefixDecrement, PostfixIncrement, PostfixDecrement };
+
+// Returns Add for an increment and Subtract for a decrement.
+constexpr expr::BinaryOp binary_op(IncrementOp op) noexcept {
+  return op == IncrementOp::PrefixIncrement || op == IncrementOp::PostfixIncrement ? expr::BinaryOp::Add
+                                                                                   : expr::BinaryOp::Subtract;
+}
+
+// A prefix or postfix '++' or '--', which yields an rvalue of the unqualified type of its operand (C23 6.5.16p3,
+// 6.5.2.4p2, 6.5.3.1p2). It updates the operand as '+= 1' or '-= 1' does.
+struct IncrementExpression {
+  IncrementOp op;
+  // The modifiable lvalue updated by the increment. Never null. Owned by the long arena.
+  const Expression *operand;
+  // The left operand type of the equivalent '+=' or '-=' (C23 6.5.16.2p4).
+  TypeRef computation_lhs;
+  // The result type of the equivalent operator. The increment converts the result to the unqualified type of the
+  // operand.
+  TypeRef computation_result;
+};
+
 enum class SizeQueryKind : u8 { Sizeof, Alignof };
 
 // A 'sizeof' or 'alignof' expression, which yields an rvalue of type size_t (C23 6.5.3.4p5).
@@ -157,7 +179,7 @@ using ExpressionNode =
     std::variant<IntegerConstant, FloatConstant, StringLiteral, IdentifierReference, UnaryExpression,
                  ParenthesizedExpression, BinaryExpression, ConditionalExpression, AssignmentExpression,
                  CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression, CallExpression,
-                 Conversion>;
+                 IncrementExpression, Conversion>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

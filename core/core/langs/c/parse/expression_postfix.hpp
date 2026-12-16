@@ -24,12 +24,14 @@
 
 namespace pepp::tc::c {
 
-// <postfix-expression> ::= <primary-expression> ('[' <expression> ']' | '(' [<argument-expression-list>] ')')*
-// Read a primary expression followed by any number of subscripts and calls (C23 6.5.2; see read_call). Build each
-// subscript as the indirection of the sum of its operands (C23 6.5.2.1p2), sited at its '['. Return InvalidOperands at
-// the '[' unless one operand is a pointer to a complete object type after array decay and the other has integer type
-// (C23 6.5.2.1p1). Return ExpectedRightBracket if the ']' is missing. Any other error comes from reading an operand or
-// argument. The buffer must hold a consumed token, as for read_primary_expression.
+// <postfix-expression> ::= <primary-expression> <postfix-suffix>*
+// <postfix-suffix> ::= '[' <expression> ']' | '(' [<argument-expression-list>] ')' | '++' | '--'
+// Read a primary expression followed by any number of subscripts, calls and increments (C23 6.5.2; see read_call and
+// read_postfix_increment). Build each subscript as the indirection of the sum of its operands (C23 6.5.2.1p2), sited
+// at its '['. Return InvalidOperands at the '[' unless one operand is a pointer to a complete object type after array
+// decay and the other has integer type (C23 6.5.2.1p1). Return ExpectedRightBracket if the ']' is missing. Return
+// NotAssignable or InvalidOperand at a '++' or '--' (see read_postfix_increment). Any other error comes from reading an
+// operand or argument. The buffer must hold a consumed token, as for read_primary_expression.
 std::expected<Expression, ParseError> read_postfix_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols);
 

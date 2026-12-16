@@ -21,6 +21,8 @@
 
 namespace pepp::tc::c {
 
+// Returns true if the token is a '++' or '--'.
+bool is_increment_op(const Token &token) noexcept;
 // Returns the unary operator for a token such as '~', or nullopt for any other token.
 std::optional<expr::UnaryOp> unary_op_of(const Token &token) noexcept;
 // Returns the binary operator for a token such as '<<', or nullopt for any other token. Rank the result with

@@ -24,6 +24,10 @@
 
 namespace pepp::tc::c {
 
+// Returns true if the expression is a non-array lvalue without const qualification (C23 6.3.2.1p1). The check ignores
+// incomplete types for now.
+bool is_modifiable_lvalue(const Expression &expression);
+
 // Read a conditional expression, optionally followed by an assignment operator and an assignment expression
 // (C23 6.5.16). Assignment groups to the right. Return NotAssignable at an operator whose left operand is not a
 // modifiable lvalue, and InvalidOperands at a compound operator that rejects its operands. Any other error comes from

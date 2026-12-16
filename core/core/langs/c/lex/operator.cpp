@@ -18,6 +18,10 @@
 
 namespace pepp::tc::c {
 
+bool is_increment_op(const Token &token) noexcept {
+  return token.is_punct(Punct::Plus2) || token.is_punct(Punct::Minus2);
+}
+
 std::optional<expr::UnaryOp> unary_op_of(const Token &token) noexcept {
   if (token.category != lex::TokenCategory::Punct) return std::nullopt;
   else return expr::unary_op(to_string(token.punct()));
