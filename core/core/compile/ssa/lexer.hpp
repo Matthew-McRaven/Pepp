@@ -42,16 +42,37 @@ enum class Punct : u16 {
   RAngleBrace,
 };
 
-// A token kind specific to the IL. The enumerators follow the productions of the text form (e.g., value-id).
+// A token kind specific to the IL. Except Keyword, each enumerator follows a production of the text form (e.g.,
+// value-id).
 enum class Category : u8 {
-  ValueId = static_cast<u8>(lex::TokenCategory::FirstUser),
+  Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
+  ValueId,
   CaretId,
   SymbolRefId,
   Float,
 };
 
+// A word with a fixed meaning in the grammar (e.g., define). Data types and operation names are not keywords.
+enum class Keyword : u16 {
+  Target,
+  Define,
+  Declare,
+  Attributes,
+  Internal,
+  Common,
+  Global,
+  Constant,
+  Zeroinitializer,
+  X,
+  C,
+  Undef,
+};
+
 // A token of the IL, whose text omits any sigil and surrounding quotes. An Int stores its value in two's complement.
 struct Token : lex::TokenHeader {
+  constexpr bool is_keyword(Keyword k) const noexcept {
+    return is_category(Category::Keyword) && subcategory<Keyword>() == k;
+  }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   // Returns the text with its escapes decoded. The token must be a name or a string.
   std::string string_value() const;
@@ -61,6 +82,9 @@ static_assert(std::is_trivially_destructible_v<Token>);
 
 // Returns the punctuation's characters (e.g., ->).
 std::string_view to_string(Punct p) noexcept;
+std::string_view to_string(Keyword k) noexcept;
+// Returns the keyword with the given characters, or nullopt if there is none.
+std::optional<Keyword> classify_keyword(std::string_view name) noexcept;
 // Formats a token as Category(text) for diagnostics and tests.
 std::string token_repr(const Token &tok);
 
@@ -81,6 +105,8 @@ private:
   // Consume one token of a known length.
   Token take(lex::TokenCategory category, std::size_t length);
   Token take_punct(Punct kind, std::size_t length);
+  // Consume an identifier or a keyword of the given length.
+  Token take_word(std::size_t length);
   // Consume a decimal literal of the given length.
   Token take_int(std::size_t length);
   // Consume a string, or a quoted name if a sigil of the given length precedes the quote.

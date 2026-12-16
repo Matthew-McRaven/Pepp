@@ -45,17 +45,30 @@ using Cursor = lex::TokenBuffer<Token, Lexer>;
 // unless the class is floating-point. Rejects a float literal in an integer class.
 Con literal_con(const Token &tok, std::optional<ValueClass> cls);
 
-inline bool is_keyword(const Token &tok, std::string_view keyword) noexcept {
-  return tok.category == TokenCategory::Ident && tok.text == keyword;
+// Returns true for a bare-id, keywords included.
+inline bool is_bare_id(const Token &tok) noexcept {
+  return tok.category == TokenCategory::Ident || tok.is_category(Category::Keyword);
 }
 
 // Returns true for the keyword that starts a function's declaration or definition.
 inline bool starts_function(const Token &tok) noexcept {
-  return is_keyword(tok, "define") || is_keyword(tok, "declare");
+  return tok.is_keyword(Keyword::Define) || tok.is_keyword(Keyword::Declare);
 }
 
 // Returns true for the keyword that starts a target, a declaration or a function definition.
-inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || is_keyword(tok, "target"); }
+inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || tok.is_keyword(Keyword::Target); }
+
+// A key accepted in an attribute dictionary.
+enum class AttributeKey : u8 { Align, Loc, Section, SectionFlags, ThreadLocal };
+
+struct AttributeInfo {
+  std::string_view name;
+  AttributeKey key;
+  bool takes_value = true;
+};
+
+// Returns the table entry for an attribute name, or nullopt for an unknown name.
+std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept;
 
 // A value or block name seen in the function being read, as in ForwardRefVals of LLVM's LLParser. A Ref is an index, so
 // a use before the definition needs no rewriting.
@@ -136,7 +149,7 @@ private:
   // ( <param-list>? ) (-> <data-type>)? (attributes <dictionary-attribute>)?
   std::vector<Parameter> signature(Function &fn);
   // Stores the string following section or section_flags in the Section. Returns false for any other key.
-  bool section_attribute(std::string_view key, Section &section);
+  bool section_attribute(AttributeKey key, Section &section);
   // (-> <data-type>)?. Without an arrow, the result type has zero bits.
   AbiParam signature_result();
   // <caret-id> : <instruction>* <terminator>
@@ -203,9 +216,10 @@ private:
   // Returns true if the next two tokens are a symbol and '=', since only a data definition starts that way.
   bool at_data_definition();
   std::optional<Token> match_punct(Punct p);
-  std::optional<Token> match_keyword(std::string_view keyword);
+  std::optional<Token> match_keyword(Keyword keyword);
   void expect_punct(Punct p);
-  void expect_keyword(std::string_view keyword);
+  void expect_keyword(Keyword keyword);
+  Token expect_bare_id();
   Token expect(TokenCategory category, NullaryError error);
   Token expect(Category category, NullaryError error) { return expect(lex::category_of(category), error); }
   // <item> (, <item>)*
@@ -216,8 +230,7 @@ private:
   template <typename Item> void parenthesized_or_empty(Item &&item);
   // '(' (<item> (, <item>)* (, ...)? | ...)? ')'. Returns true if the list ends with '...'.
   template <typename Item> bool param_list(Item &&item);
-  // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false for an unknown key.
-  // Only thread_local has no value.
+  // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false to reject the key.
   template <typename Value> void dictionary(Value &&value);
   ParserError missing(NullaryError error);
   // Skip to the next define, declare or data definition.
@@ -266,12 +279,13 @@ template <typename Value> void Parser::dictionary(Value &&value) {
   expect_punct(Punct::LBrace);
   std::vector<std::string_view> keys;
   do {
-    const Token key = expect(TokenCategory::Ident, NullaryError::Name_Expected);
+    const Token key = expect_bare_id();
     if (std::ranges::contains(keys, key.text))
       throw ParserError(UnaryError::Attribute_Repeated, key.text, key.location);
     keys.push_back(key.text);
-    if (key.text != "thread_local") expect_punct(Punct::Eq);
-    if (!value(key.text)) throw ParserError(UnaryError::Attribute_Unknown, key.text, key.location);
+    const auto attribute = find_attribute(key.text);
+    if (!attribute || attribute->takes_value) expect_punct(Punct::Eq);
+    if (!attribute || !value(attribute->key)) throw ParserError(UnaryError::Attribute_Unknown, key.text, key.location);
   } while (match_punct(Punct::Comma));
   expect_punct(Punct::RBrace);
 }

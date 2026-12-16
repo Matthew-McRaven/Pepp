@@ -72,8 +72,8 @@ std::unique_ptr<Function> Parser::function() {
 }
 
 Linkage Parser::linkage() {
-  if (match_keyword("internal")) return Linkage::Internal;
-  else if (match_keyword("common")) return Linkage::Common;
+  if (match_keyword(Keyword::Internal)) return Linkage::Internal;
+  else if (match_keyword(Keyword::Common)) return Linkage::Common;
   return Linkage::External;
 }
 
@@ -89,7 +89,8 @@ std::vector<Parameter> Parser::signature(Function &fn) {
   });
   const AbiParam result = signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
-  if (match_keyword("attributes")) dictionary([&](std::string_view key) { return section_attribute(key, fn.section); });
+  if (match_keyword(Keyword::Attributes))
+    dictionary([&](AttributeKey key) { return section_attribute(key, fn.section); });
   return ret;
 }
 
@@ -129,7 +130,7 @@ void Parser::instruction(Body &body) {
   }
   // Leave a bad token unread, so that synchronize() can stop at it if it is define or declare.
   const Token &next = _cursor.peek();
-  if (next.category != TokenCategory::Ident) throw missing(NullaryError::Operation_Expected);
+  if (!is_bare_id(next)) throw missing(NullaryError::Operation_Expected);
   const auto op = find_op(next.text.substr(0, next.text.find('.')));
   if (!op) throw ParserError(UnaryError::Operation_Unknown, next.text, next.location);
   const Token name = _cursor.advance();
@@ -206,9 +207,9 @@ void Parser::place(Body &body, const std::optional<Token> &result, Operation ope
 Attributes Parser::instruction_attributes(Op op) {
   Attributes ret;
   if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
-  dictionary([&](std::string_view key) {
-    if (key == "align" && op_info(op).format == OperationFormat::Alignment) ret.alignment = alignment();
-    else if (key == "loc") ret.location = source_location();
+  dictionary([&](AttributeKey key) {
+    if (key == AttributeKey::Align && op_info(op).format == OperationFormat::Alignment) ret.alignment = alignment();
+    else if (key == AttributeKey::Loc) ret.location = source_location();
     else return false;
     return true;
   });
@@ -304,7 +305,7 @@ Operand Parser::read_operand() {
 Ref Parser::operand_ref(Body &body, const Operand &operand, std::optional<ValueClass> cls) {
   const Token &tok = operand.token;
   if (tok.is_category(Category::ValueId)) return value_entry(body, tok).target;
-  else if (is_keyword(tok, "undef")) return undef;
+  else if (tok.is_keyword(Keyword::Undef)) return undef;
   return body.builder.get_con(operand_con(operand, cls));
 }
 
@@ -312,7 +313,7 @@ Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
   const Token &tok = operand.token;
   if (tok.is_category(Category::SymbolRefId))
     return Con{SymbolAddress{_module.names.intern(tok.string_value()), operand.offset}};
-  else if (is_keyword(tok, "undef")) return Con{Undefined{}};
+  else if (tok.is_keyword(Keyword::Undef)) return Con{Undefined{}};
   return literal_con(tok, cls);
 }
 
@@ -394,14 +395,14 @@ Block *Parser::define_block(Body &body, const Token &label) {
 
 bool Parser::at_instruction() {
   const Token &next = _cursor.peek();
-  if (next.category == TokenCategory::Ident) return !find_jump_op(next.text) && !starts_item(next);
+  if (is_bare_id(next)) return !find_jump_op(next.text) && !starts_item(next);
   return next.is_category(Category::ValueId);
 }
 
 bool Parser::at_operand() {
   const Token &next = _cursor.peek();
   return at_literal() || next.is_category(Category::ValueId) || next.is_category(Category::SymbolRefId) ||
-         is_keyword(next, "undef");
+         next.is_keyword(Keyword::Undef);
 }
 
 bool Parser::at_literal() {

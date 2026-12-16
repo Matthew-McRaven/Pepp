@@ -30,6 +30,14 @@ namespace pepp::tc::ssa {
 namespace detail {
 
 namespace {
+constexpr AttributeInfo attributes[] = {
+    {"align", AttributeKey::Align},
+    {"loc", AttributeKey::Loc},
+    {"section", AttributeKey::Section},
+    {"section_flags", AttributeKey::SectionFlags},
+    {.name = "thread_local", .key = AttributeKey::ThreadLocal, .takes_value = false},
+};
+
 // Returns true if the integer literal fits the signed or unsigned range of the width. Callers must pass a width from 1
 // to 64 bits.
 bool fits_width(const Token &tok, u8 bits) noexcept {
@@ -38,6 +46,12 @@ bool fits_width(const Token &tok, u8 bits) noexcept {
   return tok.text.starts_with('-') ? 0 - tok.value <= max / 2 + 1 : tok.value <= max;
 }
 } // namespace
+
+std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept {
+  for (const AttributeInfo &attribute : attributes)
+    if (attribute.name == name) return attribute;
+  return std::nullopt;
+}
 
 Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
                support::SourceFileID file)
@@ -50,14 +64,14 @@ Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &
 void Parser::read_module() {
   for (bool first = true; !_cursor.peek().is_eof(); first = false) {
     try {
-      if (match_keyword("define")) {
+      if (match_keyword(Keyword::Define)) {
         if (auto fn = function()) {
           _symbols.insert(fn->name);
           _module.functions.push_back(std::move(fn));
         }
-      } else if (match_keyword("declare")) declare();
+      } else if (match_keyword(Keyword::Declare)) declare();
       else if (_cursor.peek().is_category(Category::SymbolRefId)) data_definition();
-      else if (const auto keyword = match_keyword("target")) {
+      else if (const auto keyword = match_keyword(Keyword::Target)) {
         if (!first) throw ParserError(NullaryError::Target_Misplaced, keyword->location);
         target();
       } else throw ParserError(UnaryError::Token_Invalid, token_repr(_cursor.peek()), _cursor.peek().location);
@@ -70,7 +84,7 @@ void Parser::read_module() {
 }
 
 void Parser::target() {
-  const Token name = expect(TokenCategory::Ident, NullaryError::Name_Expected);
+  const Token name = expect_bare_id();
   const auto layout = c::find_data_layout(name.text);
   if (!layout) throw ParserError(UnaryError::Target_Unknown, name.text, name.location);
   _module.layout = *layout;
@@ -90,16 +104,16 @@ void Parser::data_definition() {
   data.name = new_symbol();
   expect_punct(Punct::Eq);
   data.linkage = linkage();
-  data.constant = match_keyword("constant").has_value();
-  if (!data.constant && !match_keyword("global")) throw missing(NullaryError::Global_Expected);
+  data.constant = match_keyword(Keyword::Constant).has_value();
+  if (!data.constant && !match_keyword(Keyword::Global)) throw missing(NullaryError::Global_Expected);
   std::vector<DataItem> items;
   expect_punct(Punct::LAngleBrace);
   comma_list([&] { items.push_back(data_item()); });
   expect_punct(Punct::RAngleBrace);
   if (_cursor.peek().is_punct(Punct::LBrace)) {
-    dictionary([&](std::string_view key) {
-      if (key == "align") data.alignment = alignment();
-      else if (key == "thread_local") data.duration = StorageDuration::Thread;
+    dictionary([&](AttributeKey key) {
+      if (key == AttributeKey::Align) data.alignment = alignment();
+      else if (key == AttributeKey::ThreadLocal) data.duration = StorageDuration::Thread;
       else return section_attribute(key, data.section);
       return true;
     });
@@ -117,11 +131,15 @@ DataItem Parser::data_item() {
   const Token &next = _cursor.peek();
   if (next.category != TokenCategory::Int || next.text.starts_with('-')) throw missing(NullaryError::Length_Expected);
   const Token length = _cursor.advance();
-  expect_keyword("x");
-  expect_keyword("i8");
+  expect_keyword(Keyword::X);
+  // i8 is a data type, not a keyword.
+  const Token &element = _cursor.peek();
+  if (element.category != TokenCategory::Ident || element.text != "i8")
+    throw ParserError(UnaryError::Token_Expected, "i8", element.location);
+  _cursor.advance();
   expect_punct(Punct::RBrack);
-  if (match_keyword("zeroinitializer")) return DataZeros{length.value};
-  expect_keyword("c");
+  if (match_keyword(Keyword::Zeroinitializer)) return DataZeros{length.value};
+  expect_keyword(Keyword::C);
   const std::string bytes = expect(TokenCategory::String, NullaryError::String_Expected).string_value();
   if (bytes.size() != length.value) throw ParserError(UnaryError::Length_Mismatch, length.text, length.location);
   return DataString{_module.names.intern(bytes)};
@@ -136,10 +154,10 @@ Con Parser::data_value(DataType type, ValueClass cls) {
   return operand_con(operand, cls);
 }
 
-bool Parser::section_attribute(std::string_view key, Section &section) {
-  if (key != "section" && key != "section_flags") return false;
+bool Parser::section_attribute(AttributeKey key, Section &section) {
+  if (key != AttributeKey::Section && key != AttributeKey::SectionFlags) return false;
   const Token value = expect(TokenCategory::String, NullaryError::String_Expected);
-  auto &field = key == "section" ? section.name : section.flags;
+  auto &field = key == AttributeKey::Section ? section.name : section.flags;
   field = _module.names.intern(value.string_value());
   return true;
 }
@@ -183,9 +201,8 @@ std::optional<Token> Parser::match_punct(Punct p) {
   return std::nullopt;
 }
 
-std::optional<Token> Parser::match_keyword(std::string_view keyword) {
-  const Token &next = _cursor.peek();
-  if (is_keyword(next, keyword)) return _cursor.advance();
+std::optional<Token> Parser::match_keyword(Keyword keyword) {
+  if (_cursor.peek().is_keyword(keyword)) return _cursor.advance();
   return std::nullopt;
 }
 
@@ -198,8 +215,14 @@ Token Parser::expect(TokenCategory category, NullaryError error) {
   return _cursor.advance();
 }
 
-void Parser::expect_keyword(std::string_view keyword) {
-  if (!match_keyword(keyword)) throw ParserError(UnaryError::Token_Expected, keyword, _cursor.peek().location);
+void Parser::expect_keyword(Keyword keyword) {
+  if (!match_keyword(keyword))
+    throw ParserError(UnaryError::Token_Expected, to_string(keyword), _cursor.peek().location);
+}
+
+Token Parser::expect_bare_id() {
+  if (!is_bare_id(_cursor.peek())) throw missing(NullaryError::Name_Expected);
+  return _cursor.advance();
 }
 
 ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }

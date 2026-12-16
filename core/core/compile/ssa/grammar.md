@@ -61,6 +61,9 @@ string-literal  ::= `"` ([^"\\\x00-\x1f\x7f] | escape)* `"`
 hex-byte        ::= hex_digit hex_digit
 escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` hex-byte hex-byte hex-byte hex-byte)
 
+// Below, each quoted word is a keyword, except a data type (e.g., i8), `call` and the jumps (e.g., ret). A bare-id may
+// be a keyword.
+
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
 module          ::= target? (declare | data-def | function)*
 target          ::= `target` bare-id

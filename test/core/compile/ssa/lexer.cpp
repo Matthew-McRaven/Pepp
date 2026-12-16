@@ -41,7 +41,7 @@ TEST_CASE("IL lexer", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   CHECK(reprs("{}()[]:,=+ - -> ... ; c\r\n define cmp.slt sNaN") ==
         std::vector<std::string>{"Literal({)", "Literal(})", "Literal(()", "Literal())", "Literal([)", "Literal(])",
                                  "Literal(:)", "Literal(,)", "Literal(=)", "Literal(+)", "Literal(-)", "Literal(->)",
-                                 "Literal(...)", "Identifier(define)", "Identifier(cmp.slt)", "Identifier(sNaN)",
+                                 "Literal(...)", "Keyword(define)", "Identifier(cmp.slt)", "Identifier(sNaN)",
                                  "EoF()"});
   CHECK(reprs("%x.1 ^bb0 @f @\"a b\" \"c\" @a+4 @a-4") ==
         std::vector<std::string>{"ValueId(x.1)", "CaretId(bb0)", "SymbolRefId(f)", "SymbolRefId(a b)",
@@ -52,7 +52,7 @@ TEST_CASE("IL lexer", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
                                  "Float(-Inf)", "Float(NaN)", "Float(NaN:0x1)", "Float(-sNaN:0x1)", "EoF()"});
   CHECK(reprs("18446744073709551616 ! \u00e9 % x") == std::vector<std::string>{"Invalid(18446744073709551616)",
                                                                                "Invalid(!)", "Invalid(\u00e9)",
-                                                                               "Invalid(%)", "Identifier(x)", "EoF()"});
+                                                                               "Invalid(%)", "Keyword(x)", "EoF()"});
   CHECK(reprs("\"a\\q\" x\n@\"b\ny") ==
         std::vector<std::string>{"Invalid(\"a\\q\" x)", "Invalid(@\"b)", "Identifier(y)", "EoF()"});
 

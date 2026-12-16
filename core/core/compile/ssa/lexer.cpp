@@ -133,6 +133,26 @@ constexpr PunctText puncts[] = {
     {"=", Punct::Eq},     {"+", Punct::Plus},   {"-", Punct::Minus},
 };
 
+struct KeywordText {
+  std::string_view text;
+  Keyword kind;
+};
+
+constexpr KeywordText keywords[] = {
+    {"target", Keyword::Target},
+    {"define", Keyword::Define},
+    {"declare", Keyword::Declare},
+    {"attributes", Keyword::Attributes},
+    {"internal", Keyword::Internal},
+    {"common", Keyword::Common},
+    {"global", Keyword::Global},
+    {"constant", Keyword::Constant},
+    {"zeroinitializer", Keyword::Zeroinitializer},
+    {"x", Keyword::X},
+    {"c", Keyword::C},
+    {"undef", Keyword::Undef},
+};
+
 } // namespace
 
 bool is_ident_char(char c) noexcept { return expr::is_name_part(c, expr::Options::Identifiers::Dotted); }
@@ -157,6 +177,18 @@ std::string_view to_string(Punct p) noexcept {
   return {};
 }
 
+std::string_view to_string(Keyword k) noexcept {
+  for (const auto &keyword : keywords)
+    if (keyword.kind == k) return keyword.text;
+  return {};
+}
+
+std::optional<Keyword> classify_keyword(std::string_view name) noexcept {
+  for (const auto &keyword : keywords)
+    if (keyword.text == name) return keyword.kind;
+  return std::nullopt;
+}
+
 std::string token_repr(const Token &tok) {
   using lex::TokenCategory;
   switch (tok.category) {
@@ -165,6 +197,7 @@ std::string token_repr(const Token &tok) {
   case TokenCategory::Int: return fmt::format("Integer({})", tok.text);
   case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
   case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
+  case lex::category_of(Category::Keyword): return fmt::format("Keyword({})", tok.text);
   case lex::category_of(Category::ValueId): return fmt::format("ValueId({})", tok.text);
   case lex::category_of(Category::CaretId): return fmt::format("CaretId({})", tok.text);
   case lex::category_of(Category::SymbolRefId): return fmt::format("SymbolRefId({})", tok.text);
@@ -198,6 +231,15 @@ Token Lexer::take(lex::TokenCategory category, std::size_t length) {
 Token Lexer::take_punct(Punct kind, std::size_t length) {
   auto ret = take(lex::TokenCategory::Punct, length);
   ret.set_subcategory(kind);
+  return ret;
+}
+
+Token Lexer::take_word(std::size_t length) {
+  auto ret = take(lex::TokenCategory::Ident, length);
+  if (const auto keyword = classify_keyword(ret.text)) {
+    ret.category = lex::category_of(Category::Keyword);
+    ret.set_subcategory(*keyword);
+  }
   return ret;
 }
 
@@ -244,7 +286,7 @@ Token Lexer::read_token() {
   } else if (const auto nonfinite = nonfinite_length(magnitude)) {
     return take(lex::category_of(Category::Float), sign + nonfinite);
   } else if (bits::is_ascii_alpha(first) || first == '_') {
-    return take(TokenCategory::Ident, length_while(rest, is_ident_char));
+    return take_word(length_while(rest, is_ident_char));
   } else if (const std::size_t sigil = rest.starts_with("@\"") ? 1 : 0; sigil || first == '"') {
     return take_string(sigil);
   } else if (first == '%') {
