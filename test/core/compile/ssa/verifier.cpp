@@ -16,6 +16,7 @@
  */
 
 #include "core/compile/ssa/verifier.hpp"
+#include <array>
 #include <catch/catch.hpp>
 #include "core/compile/ssa/builder.hpp"
 
@@ -34,4 +35,25 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(errors[0].code == VerifierErrorCode::Block_Invalid);
   CHECK(errors[0].block == start);
   CHECK(errors[0].ins == 0);
+
+  // The reader requires a block and a jump and creates the start block's parameters from the signature, so only a
+  // Builder can break these rules.
+  const auto codes = [&](const Function &function) {
+    std::vector<VerifierErrorCode> ret;
+    for (const VerifierError &error : verify(function, module)) ret.push_back(error.code);
+    return ret;
+  };
+  using enum VerifierErrorCode;
+  Function malformed;
+  CHECK(codes(malformed) == std::vector{Block_Expected});
+
+  std::array params{AbiParam{{Encoding::Bits, 16}}};
+  malformed.signature.params = params;
+  Builder malformed_builder(malformed);
+  Block *entry = malformed_builder.new_block(module.names.intern("start"));
+  malformed_builder.append_block_param(entry, ValueClass::I32);
+  malformed_builder.place_jump(entry, {});
+  CHECK(codes(malformed) == std::vector{Parameter_Mismatch, Jump_Expected});
+  malformed.signature.params = {};
+  CHECK(codes(malformed) == std::vector{Parameter_Count, Jump_Expected});
 }

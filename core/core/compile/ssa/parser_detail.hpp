@@ -95,7 +95,7 @@ struct Body {
   std::unordered_set<u32> typed{};
   std::unordered_map<std::string_view, NameEntry<Block *>> blocks{};
   std::vector<LiteralArgument> literals{};
-  // The text locations of each block's instructions and then its jump, indexed by Block::id.
+  // Indexed by Block::id. Each entry locates the block's label, instructions and jump, in that order.
   std::vector<std::vector<support::SourceLocation>> locations{};
 };
 
@@ -177,7 +177,7 @@ private:
   // <caret-id> <block-arg-list>? : <instruction>* <terminator>
   void block(Body &body);
   // <instruction>* <terminator>
-  void block_body(Body &body, Block *block);
+  void block_body(Body &body, Block *block, const support::SourceLocation &label_location);
   // (<value-id> =)? <operation> <operand-list> <dictionary-attribute>? : <trailing-type>
   // (<value-id> =)? call <operand> '(' <operand-list>? ')' <dictionary-attribute>? : <function-type>
   void instruction(Body &body);

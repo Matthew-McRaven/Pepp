@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,16 +36,29 @@ enum class VerifierErrorCode : u8 {
   Argument_Count,
   // A ret has a value but its function has no result, or the reverse.
   Return_Mismatch,
+  // The function has no block.
+  Block_Expected,
+  // A block has no jump.
+  Jump_Expected,
+  // The start block has more or fewer parameters than the signature.
+  Parameter_Count,
+  // For the next two, the argument is the parameter's name without its sigil.
+  // A start block parameter's class differs from the promoted_class() of its signature type.
+  Parameter_Mismatch,
+  // A block lists one temporary twice in its parameters.
+  Parameter_Repeated,
 };
 
-// A rule broken by an instruction or jump.
+// A rule broken by a function, block, instruction or jump.
 struct VerifierError {
   VerifierErrorCode code;
-  const Block *block;
-  // An index into block->ins, or block->ins.size() for the jump.
-  u32 ins;
+  // The block is null if the whole function breaks the rule.
+  const Block *block = nullptr;
+  // An index into block->ins, or block->ins.size() for the jump. It is empty if a whole block or function breaks the
+  // rule.
+  std::optional<u32> ins = std::nullopt;
   // The name quoted by the message, or empty.
-  std::string argument;
+  std::string argument = {};
 };
 
 // Returns the function's errors in block order. The Module must hold the function's names.

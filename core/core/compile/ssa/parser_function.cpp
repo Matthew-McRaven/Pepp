@@ -65,9 +65,12 @@ std::unique_ptr<Function> Parser::function() {
   while (!match_punct(Punct::RBrace)) block(body);
   if (!finish(body)) return nullptr;
   const auto errors = verify(*ret, _module);
-  for (const VerifierError &error : errors)
-    _diag.add_message(body.locations[error.block->id][error.ins], to_string(error.code, error.argument),
+  for (const VerifierError &error : errors) {
+    // The grammar requires an entry block, so every error here has a block.
+    const auto &locations = body.locations[error.block->id];
+    _diag.add_message(locations[error.ins ? *error.ins + 1 : 0], to_string(error.code, error.argument),
                       Severity::Error);
+  }
   if (!errors.empty()) return nullptr;
   return ret;
 }
@@ -100,7 +103,7 @@ void Parser::entry_block(Body &body, std::span<const Parameter> params) {
   expect_punct(Punct::Colon);
   Block *start = define_block(body, label);
   for (const auto &[name, cls] : params) body.builder.append_block_param(start, define_value(body, name, cls));
-  block_body(body, start);
+  block_body(body, start, label.location);
 }
 
 void Parser::block(Body &body) {
@@ -115,12 +118,13 @@ void Parser::block(Body &body) {
     });
   }
   expect_punct(Punct::Colon);
-  block_body(body, block);
+  block_body(body, block, label.location);
 }
 
-void Parser::block_body(Body &body, Block *block) {
+void Parser::block_body(Body &body, Block *block, const support::SourceLocation &label_location) {
   // The reader places blocks in text order, so the new element's index is the block's id.
   auto &locations = body.locations.emplace_back();
+  locations.push_back(label_location);
   while (at_instruction()) {
     locations.push_back(_cursor.peek().location);
     instruction(body);

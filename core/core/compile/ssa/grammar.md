@@ -101,7 +101,7 @@ attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | type-alias | bare-id
                   | `[` attribute-value (`,` attribute-value)* `]`
 
-// Blocks
+// Blocks. No block repeats a parameter.
 entry-block     ::= caret-id `:` instruction* terminator
 block           ::= block-label instruction* terminator
 block-label     ::= caret-id block-arg-list? `:`
