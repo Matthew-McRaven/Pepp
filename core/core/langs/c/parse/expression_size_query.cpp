@@ -29,9 +29,7 @@ namespace {
 std::expected<Expression, ParseError> size_query(const Token &keyword, QualifiedType type, const Expression *operand,
                                                  CompileContext &ctx) {
   const auto object = object_layout(type.type, ctx.layout());
-  if (!object)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::InvalidSizeOperand, .site = keyword, .quoted_text = keyword.text});
+  if (!object) return std::unexpected(error_at(ParseErrorCode::InvalidSizeOperand, keyword));
   const bool is_sizeof = keyword_at(keyword, ctx) == Keyword::Sizeof;
   const SizeQueryExpression node{is_sizeof ? SizeQueryOp::Sizeof : SizeQueryOp::Alignof, type, operand,
                                  is_sizeof ? object->size : object->align};

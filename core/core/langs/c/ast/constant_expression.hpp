@@ -31,6 +31,9 @@ struct ConstantError {
   SourceSite site;
 };
 
+// Returns an error with the code, located at the expression.
+std::unexpected<ConstantError> constant_error(ConstantErrorCode code, const Expression &expression);
+
 // Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Skip the unselected operand of a
 // conditional, and the right operand of an '&&' or '||' if the left operand decides the result. A cast truncates an
 // immediate floating constant operand (C23 6.6p8). Return NotConstant for any other operand that is not an integer

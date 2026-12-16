@@ -49,9 +49,7 @@ std::expected<QualifiedType, ParseError> read_type_name(ParserTokens &tokens, Co
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, properties->storage_site});
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
-  else if (declarator->name)
-    return std::unexpected(ParseError{
-        .code = ParseErrorCode::NameInTypeName, .site = *declarator->name, .quoted_text = declarator->name->text});
+  else if (declarator->name) return std::unexpected(error_at(ParseErrorCode::NameInTypeName, *declarator->name));
   else return derive_type(properties->type, declarator->operations, ctx);
 }
 

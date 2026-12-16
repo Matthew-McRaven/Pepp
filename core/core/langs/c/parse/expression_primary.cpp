@@ -39,21 +39,15 @@ const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &
   return encoding == LiteralEncoding::None ? types.get(IntKind::Int) : types.code_unit_type(encoding);
 }
 
-// Returns the error for a number that is not a constant.
-ParseError invalid_number(const Token &token) {
-  return {.code = ParseErrorCode::InvalidNumber, .site = token, .quoted_text = token.text};
-}
-
 // Returns the error for a malformed floating constant, located at the invalid suffix if there is one.
 ParseError float_error(const Token &token, const FloatLiteralError &error) {
   switch (error.kind) {
-  case FloatLiteralErrorKind::InvalidDigits: return invalid_number(token);
+  case FloatLiteralErrorKind::InvalidDigits: return error_at(ParseErrorCode::InvalidNumber, token);
   case FloatLiteralErrorKind::InvalidSuffix:
     return {.code = ParseErrorCode::InvalidFloatSuffix,
             .site = site_from_offset(token, error.offset),
             .quoted_text = token.text.substr(error.offset)};
-  case FloatLiteralErrorKind::OutOfRange:
-    return {.code = ParseErrorCode::FloatOutOfRange, .site = token, .quoted_text = token.text};
+  case FloatLiteralErrorKind::OutOfRange: return error_at(ParseErrorCode::FloatOutOfRange, token);
   case FloatLiteralErrorKind::UnsupportedFormat: return {.code = ParseErrorCode::UnsupportedFloatFormat, .site = token};
   }
   PEPP_UNREACHABLE();
@@ -73,7 +67,7 @@ std::expected<Expression, ParseError> number_constant(const Token &token, Compil
   if (literal)
     return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
   else if (literal.error() == IntLiteralError::NotInteger) return float_constant(token, ctx);
-  else return std::unexpected(invalid_number(token));
+  else return std::unexpected(error_at(ParseErrorCode::InvalidNumber, token));
 }
 
 // Returns an expression that refers to the entity declared for the token's name.
@@ -118,16 +112,12 @@ std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, Compi
 // (C23 6.5.1 Constraints, p2).
 std::expected<Expression, ParseError> identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
   const auto *entity = symbols.lookup(token.ident_id());
-  if (!entity)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::UnknownIdentifier, .site = token, .quoted_text = token.text});
+  if (!entity) return std::unexpected(error_at(ParseErrorCode::UnknownIdentifier, token));
   else if (const auto *object = std::get_if<ObjectName>(entity))
     return reference_to(object->type, ValueCategory::LValue, token, *entity);
   else if (const auto *function = std::get_if<FunctionName>(entity))
     return reference_to(function->type, ValueCategory::FunctionDesignator, token, *entity);
-  else
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::TypedefAsExpression, .site = token, .quoted_text = token.text});
+  else return std::unexpected(error_at(ParseErrorCode::TypedefAsExpression, token));
 }
 
 // Returns the parenthesized expression (C23 6.5.1p5), or ExpectedRightParen if the ')' is missing. Any other error

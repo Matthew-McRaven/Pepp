@@ -32,9 +32,7 @@ std::expected<Expression, ParseError> apply_increment(IncrementOp op, const Toke
   // Type the update as 'E += 1' or 'E -= 1' with an int 1 (C23 6.5.3.1p2).
   const TypeRef one{ctx.builtin_types().get(IntKind::Int)};
   const auto types = compound_assignment_types(binary_op(op), operand.type.type, one, ctx.types(), ctx.builtin_types());
-  if (!types)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::InvalidOperand, .site = token, .quoted_text = token.text});
+  if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));
   const IncrementExpression node{op, ctx.long_arena().make<Expression>(operand), types->lhs, types->result};
   return Expression{{operand.type.type, {}}, ValueCategory::RValue, token, node};
 }

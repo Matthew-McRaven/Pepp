@@ -34,9 +34,7 @@ std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Tok
                                                      CompileContext &ctx) {
   const auto value = decay(operand, ctx);
   const auto types = unary_operand_types(op, value.type.type, ctx.builtin_types());
-  if (!types)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::InvalidOperand, .site = token, .quoted_text = expr::to_string(op)});
+  if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));
   const UnaryExpression node{op, ctx.long_arena().make<Expression>(convert_implicitly(value, types->operand, ctx))};
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }

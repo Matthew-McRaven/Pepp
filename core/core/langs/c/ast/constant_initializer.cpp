@@ -23,10 +23,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-std::unexpected<ConstantError> not_constant(const Expression &expression) {
-  return std::unexpected(ConstantError{.code = ConstantErrorCode::NotConstantInitializer, .site = expression.site});
-}
-
 // Returns the error as an unexpected value, replacing NotConstant (which reports a missing integer constant expression)
 // with NotConstantInitializer. Other codes pass through.
 std::unexpected<ConstantError> initializer_error(ConstantError error) {
@@ -74,13 +70,14 @@ std::expected<void, ConstantError> check_arithmetic_operands(const Expression &o
     else return check_arithmetic(*binary->rhs);
   } else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return check_selected_arithmetic(*conditional);
-  else return not_constant(expression);
+  else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
 }
 
 // Require an arithmetic constant expression (C23 6.6p10). Floating values (e.g., in '1.0 < 2.0') make the integer
 // evaluator report NotConstant, so check the operands after that code.
 std::expected<void, ConstantError> check_arithmetic(const Expression &expression) {
-  if (!is_arithmetic(expression.type.type)) return not_constant(expression);
+  if (!is_arithmetic(expression.type.type))
+    return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
   else if (!integer_traits(expression.type.type)) return check_arithmetic_operands(expression);
   const auto value = evaluate_integer_constant(expression);
   if (value) return {};
@@ -99,7 +96,7 @@ std::expected<void, ConstantError> check_designator(const Expression &outer) {
     return {};
   else if (const auto *indirection = std::get_if<IndirectionExpression>(&expression.node))
     return check_address_constant(*indirection->operand);
-  else return not_constant(expression);
+  else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
 }
 
 // Require an integer constant condition and an address constant in the operand it evaluates. Skip the other operand.
@@ -124,7 +121,8 @@ std::expected<void, ConstantError> check_offset_address(const BinaryExpression &
 // with an address constant in the evaluated operand.
 std::expected<void, ConstantError> check_address_constant(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
-  if (expression.category != ValueCategory::RValue) return not_constant(outer);
+  if (expression.category != ValueCategory::RValue)
+    return constant_error(ConstantErrorCode::NotConstantInitializer, outer);
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return {};
   else if (const auto *address = std::get_if<AddressOfExpression>(&expression.node))
     return check_designator(*address->operand);
@@ -136,7 +134,7 @@ std::expected<void, ConstantError> check_address_constant(const Expression &oute
     return check_offset_address(*additive);
   else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return check_selected_address(*conditional);
-  else return not_constant(expression);
+  else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
 }
 
 } // namespace

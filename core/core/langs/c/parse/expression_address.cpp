@@ -22,10 +22,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-std::unexpected<ParseError> invalid_operand(const Token &op) {
-  return std::unexpected(ParseError{.code = ParseErrorCode::InvalidOperand, .site = op, .quoted_text = op.text});
-}
-
 // Returns true if the expression is the result of '*', possibly in parentheses or a generic selection.
 bool is_indirection(const Expression &expression) {
   return std::holds_alternative<IndirectionExpression>(ignore_parens(expression).node);
@@ -34,7 +30,8 @@ bool is_indirection(const Expression &expression) {
 // Returns an rvalue pointer to the unconverted operand (C23 6.3.2.1p2 to p4), or InvalidOperand at the '&' unless the
 // operand is an lvalue, a function designator, or the result of '*' (C23 6.5.3.2p1).
 std::expected<Expression, ParseError> address_of(const Token &op, const Expression &operand, CompileContext &ctx) {
-  if (operand.category == ValueCategory::RValue && !is_indirection(operand)) return invalid_operand(op);
+  if (operand.category == ValueCategory::RValue && !is_indirection(operand))
+    return std::unexpected(error_at(ParseErrorCode::InvalidOperand, op));
   const AddressOfExpression node{ctx.long_arena().make<Expression>(operand)};
   return Expression{{ctx.types().pointer_to(operand.type), {}}, ValueCategory::RValue, op, node};
 }
@@ -53,7 +50,7 @@ std::expected<Expression, ParseError> apply_indirection(const Token &op, const E
                                                         CompileContext &ctx) {
   const auto value = convert_to_rvalue(operand, ctx);
   const auto *pointee = pointee_of(value.type.type);
-  if (!pointee) return invalid_operand(op);
+  if (!pointee) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, op));
   const IndirectionExpression node{ctx.long_arena().make<Expression>(value)};
   return Expression{*pointee, category_of_pointee(pointee->type), op, node};
 }

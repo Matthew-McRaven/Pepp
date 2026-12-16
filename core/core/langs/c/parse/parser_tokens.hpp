@@ -44,6 +44,11 @@ inline ParseError missing_syntax(ParseErrorCode code, const ParserTokens &tokens
   return {.code = code, .site = site_after_token(*tokens.matched().back()), .prefer_token_diagnostic = true};
 }
 
+// Returns an error located at the token and quoting its text.
+inline ParseError error_at(ParseErrorCode code, const Token &token) {
+  return {.code = code, .site = token, .quoted_text = token.text};
+}
+
 // Consume the punctuator and return its token. Return null if it is missing.
 inline const Token *match(ParserTokens &tokens, Punct punct) {
   return next_is(tokens, punct) ? &tokens.advance() : nullptr;

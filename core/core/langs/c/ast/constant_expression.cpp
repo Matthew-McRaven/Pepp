@@ -25,11 +25,6 @@ namespace {
 
 std::expected<IntegerValue, ConstantError> evaluate(const Expression &expression);
 
-// Returns an error with the code, located at the expression.
-std::unexpected<ConstantError> failure(ConstantErrorCode code, const Expression &expression) {
-  return std::unexpected(ConstantError{.code = code, .site = expression.site});
-}
-
 ConstantErrorCode code_of(IntegerError error) noexcept {
   switch (error) {
   case IntegerError::DivisionByZero: return ConstantErrorCode::DivisionByZero;
@@ -49,7 +44,7 @@ const FloatConstant *cast_floating_constant(const Conversion &conversion) noexce
 // Returns the value, or an error located at the expression if the operation failed.
 std::expected<IntegerValue, ConstantError> attach_site(std::expected<IntegerValue, IntegerError> value,
                                                        const Expression &expression) {
-  if (!value) return failure(code_of(value.error()), expression);
+  if (!value) return constant_error(code_of(value.error()), expression);
   else return *value;
 }
 
@@ -96,7 +91,7 @@ struct Evaluate {
   }
 
   std::expected<IntegerValue, ConstantError> operator()(const Conversion &conversion) const {
-    if (conversion.kind == ConversionKind::Decay) return failure(ConstantErrorCode::NotConstant, expression);
+    if (conversion.kind == ConversionKind::Decay) return constant_error(ConstantErrorCode::NotConstant, expression);
     else if (const auto *constant = cast_floating_constant(conversion))
       return attach_site(convert_floating(constant->value, expression.type.type), expression);
     const auto operand = evaluate(*conversion.operand);
@@ -106,12 +101,12 @@ struct Evaluate {
 
   // An identifier, assignment, comma, address-of, indirection or call is not an integer constant (C23 6.6p3, p8).
   template <typename Node> std::expected<IntegerValue, ConstantError> operator()(const Node &) const {
-    return failure(ConstantErrorCode::NotConstant, expression);
+    return constant_error(ConstantErrorCode::NotConstant, expression);
   }
 };
 
 std::expected<IntegerValue, ConstantError> evaluate(const Expression &expression) {
-  if (!integer_traits(expression.type.type)) return failure(ConstantErrorCode::NotConstant, expression);
+  if (!integer_traits(expression.type.type)) return constant_error(ConstantErrorCode::NotConstant, expression);
   else return std::visit(Evaluate{expression}, expression.node);
 }
 
@@ -128,6 +123,10 @@ bool is_unqualified_void_pointer(const QualifiedType &type) noexcept {
 }
 
 } // namespace
+
+std::unexpected<ConstantError> constant_error(ConstantErrorCode code, const Expression &expression) {
+  return std::unexpected(ConstantError{.code = code, .site = expression.site});
+}
 
 const Expression &evaluated_operand(const ConditionalExpression &conditional, const IntegerValue &condition) noexcept {
   return condition.bits != 0 ? *conditional.when_true : *conditional.when_false;

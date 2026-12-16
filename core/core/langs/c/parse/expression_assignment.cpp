@@ -45,9 +45,7 @@ std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<exp
   }
   const auto types =
       compound_assignment_types(*op, target.type.type, value.type.type, ctx.types(), ctx.builtin_types());
-  if (!types)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = to_string(token.punct())});
+  if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperands, token));
   // Convert the right operand to the right operand type of the binary operator (C23 6.5.16.2p4).
   return AssignmentOperands{convert_implicitly(value, types->rhs, ctx), types->lhs, types->result};
 }
