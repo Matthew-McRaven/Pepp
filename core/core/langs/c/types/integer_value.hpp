@@ -16,7 +16,9 @@
  */
 #pragma once
 #include <expected>
+#include <limits>
 #include "core/integers.h"
+#include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/type_info.hpp"
 #include "core/langs/expr/ir.hpp"
 
@@ -29,6 +31,7 @@ struct IntegerValue {
   TypeRef type;
   bool operator==(const IntegerValue &) const = default;
 };
+static_assert(max_bit_int_width <= std::numeric_limits<u64>::digits);
 
 // Why an operation has no value. Each error is undefined behavior (C23 6.5p5, 6.5.5p6 to p7, 6.5.7p3 to p4), and a
 // constant expression must evaluate to a value in range (C23 6.6p4).

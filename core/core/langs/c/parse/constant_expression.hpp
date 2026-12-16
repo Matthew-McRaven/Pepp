@@ -22,12 +22,11 @@
 
 namespace pepp::tc::c {
 
-// Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Evaluation skips the operand of a
-// conditional that its condition does not select, and the right operand of an '&&' or '||' that the left operand
-// decides. A cast truncates a floating constant that is its immediate operand (C23 6.6p8). Any other floating operand
-// is NotConstant, which reports an operand that is not an integer constant. ConstantTooWide reports an integer type
-// wider than 64 bits. ConstantOverflow, ConstantDivisionByZero and ConstantShiftOutOfRange report an operation with no
-// value.
+// Evaluate a typed expression as an integer constant expression (C23 6.6p3, p4, p8). Skip the conditional operand left
+// unselected by the condition, and the right operand of an '&&' or '||' already decided by the left operand. A cast
+// truncates an immediate floating constant operand (C23 6.6p8). Return NotConstant for any other operand that is not an
+// integer constant, including other floating operands. Return ConstantOverflow, ConstantDivisionByZero or
+// ConstantShiftOutOfRange for an operation with no value.
 std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression);
 
 // Returns the operand of a conditional that it evaluates, given the value of its condition (C23 6.5.15p5).

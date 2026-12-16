@@ -215,7 +215,7 @@ TEST_CASE("C parser reads bit-precise integer types", "[scope:core][scope:core.l
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "_BitInt(3) ba, *bb; unsigned _BitInt(sizeof(long) * 8) bc;\n"
                                         "const _BitInt(5) signed bd; _BitInt(2) unsigned be; typedef _BitInt(7) Word;\n"
-                                        "Word bf; _BitInt(7) bg; unsigned bh = sizeof(_BitInt(9));\n");
+                                        "Word bf; _BitInt(7) bg; unsigned bh = sizeof(_BitInt(9)); _BitInt(64) bi;\n");
     REQUIRE_FALSE(ctx.has_errors());
     const auto bit_int = [&](u16 width, bool is_unsigned) {
       return TypeRef{ctx.builtin_types().get(BitIntType{width, is_unsigned})};
@@ -226,6 +226,7 @@ TEST_CASE("C parser reads bit-precise integer types", "[scope:core][scope:core.l
     CHECK(type_of("bd") == bit_int(5, false));
     CHECK(find_declaration(ctx, unit, "bd").type.qualifiers.is_const);
     CHECK(type_of("be") == bit_int(2, true));
+    CHECK(type_of("bi") == bit_int(max_bit_int_width, false));
     // Equal widths and signedness give one type, whether written through a typedef or as a second _BitInt(7).
     CHECK(type_of("bf") == bit_int(7, false));
     CHECK(type_of("bf") == type_of("bg"));
@@ -241,15 +242,14 @@ TEST_CASE("C parser diagnoses invalid bit-precise integer types", "[scope:core][
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int one; _BitInt(-1) ec;\n"
-                                        "_BitInt(65536) ed; _BitInt 3 ee; _BitInt(3) int ef; _BitInt(one) eg;\n"
-                                        "char wide[(_BitInt(100))3]; _BitInt(3) unsigned tail;\n");
+                                        "_BitInt(65) ed; _BitInt 3 ee; _BitInt(3) int ef; _BitInt(one) eg;\n"
+                                        "_BitInt(3) unsigned tail;\n");
     CHECK(find_declaration(ctx, unit, "tail").type.type == TypeRef{ctx.builtin_types().get(BitIntType{3, true})});
-    // The width must be a constant in range, and only signed or unsigned combines with _BitInt. The evaluator rejects
-    // an array bound cast to _BitInt(100) as wider than 64 bits.
+    // Only signed or unsigned combines with _BitInt.
     using enum ParseErrorCode;
     const std::array messages{
         to_string(BitIntWidthTooSmall), to_string(BitIntWidthTooLarge), to_string(ExpectedLeftParen),
-        to_string(ConflictingTypes),    to_string(NotConstant),         to_string(ConstantTooWide),
+        to_string(ConflictingTypes),    to_string(NotConstant),
     };
     check_messages(ctx, messages);
   }

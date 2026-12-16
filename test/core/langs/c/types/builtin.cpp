@@ -119,7 +119,7 @@ TEST_CASE("C integer literals resolve to canonical types", "[scope:core][scope:c
     CHECK(bit_int_type("2wb") == signed_three_bit_type);
     CHECK(bit_int_type("7uwb") != signed_three_bit_type);
     CHECK(bit_int_type("7wb") != signed_three_bit_type);
-    CHECK(*bit_int_type("18446744073709551615wb") == BitIntType{65, false});
+    CHECK(*bit_int_type("9223372036854775807wb") == BitIntType{64, false});
 
     ctx.reset_short();
     CHECK(bit_int_type("3wb") == signed_three_bit_type);

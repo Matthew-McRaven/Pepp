@@ -30,8 +30,9 @@ struct BitIntType {
 
 enum class BitIntError : u8 { TooNarrow, TooWide };
 
-// Our value of BITINT_MAXWIDTH (C23 5.2.4.2.1). Must fit the u16 width of BitIntType.
-inline constexpr u16 max_bit_int_width = 65535;
+// Our value of BITINT_MAXWIDTH, the minimum allowed by C23 5.2.4.2.1p1. We have no multi-word lowering for a wider
+// _BitInt.
+inline constexpr u16 max_bit_int_width = 64;
 
 // Returns the bit-precise integer type of the width, or TooNarrow if an unsigned width is below 1 or a signed width
 // below 2, or TooWide above max_bit_int_width (C23 6.7.2p4).

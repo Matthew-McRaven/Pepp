@@ -90,7 +90,6 @@ enum class ParseErrorCode {
   BitIntWidthTooSmall,
   BitIntWidthTooLarge,
   BitIntRequiresC23,
-  ConstantTooWide,
   NotConstantInitializer,
   InvalidFloatSuffix,
   FloatOutOfRange,

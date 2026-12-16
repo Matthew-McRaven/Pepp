@@ -52,7 +52,7 @@ namespace pepp::tc::c {
 
 // An integer constant, typed by the target and the C standard.
 struct IntLiteral {
-  // Values above 2^64 - 1 are rejected, even with a wb suffix.
+  // At most 2^63 - 1 for a wb suffix without u.
   u64 value;
   // Preprocessing can inspect the type without interning it.
   std::variant<IntKind, BitIntType> type;

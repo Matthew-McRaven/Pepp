@@ -127,12 +127,16 @@ std::optional<IntSuffix> read_suffix(std::string_view text) noexcept {
   return suffix;
 }
 
-// Returns a bit-precise literal of the narrowest width able to hold the value, plus a sign bit if signed.
-// A signed _BitInt needs at least 2 bits.
-IntLiteral bit_precise_literal(u64 value, bool is_unsigned) noexcept {
+// Returns a bit-precise literal of the narrowest width for the value, including a sign bit if signed. A signed _BitInt
+// needs at least 2 bits. Returns TooLarge if the width exceeds max_bit_int_width (C23 5.2.4.2.1p1). No extended integer
+// type holds the value either, so the constant would have no type (C23 6.4.4.1p7), which C23 forbids (6.4.4p2).
+std::expected<IntLiteral, IntLiteralError> bit_precise_literal(u64 value, bool is_unsigned) noexcept {
   const auto magnitude = static_cast<u16>(std::bit_width(value));
   const u16 width = is_unsigned ? std::max<u16>(magnitude, 1) : std::max<u16>(magnitude + 1, 2);
-  return {value, BitIntType{width, is_unsigned}};
+  // The width meets the minimum for its signedness, so any error from make_bit_int is TooWide.
+  const auto type = make_bit_int(width, is_unsigned);
+  if (!type) return std::unexpected(IntLiteralError::TooLarge);
+  else return IntLiteral{value, *type};
 }
 
 // Candidate types in the order C23 6.4.4.1 tries them, with C89 also trying unsigned long for decimals.
