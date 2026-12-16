@@ -197,7 +197,7 @@ void Parser::operation_instruction(Body &body, const std::optional<Token> &resul
   std::array<Ref, 2> args;
   for (std::size_t i = 0; i < arity; ++i) {
     const Token &tok = operands[i].token;
-    if (tok.is_category(Category::ValueId)) args[i] = typed_value(body, tok, classes[i]);
+    if (tok.is_category(Category::ValueId)) args[i] = typed_entry(body, tok, classes[i]).target;
     else if (classes[i] != operand_class(constraints[i], cls, _module.layout, operation->unchecked_type()))
       throw ParserError(UnaryError::Constant_Class, tok.text, tok.location);
     else args[i] = operand_ref(body, operands[i], classes[i]);
@@ -369,29 +369,33 @@ bool Parser::finish(Body &body) {
 
 NameEntry<Ref> &Parser::value_entry(Body &body, const Token &name) {
   const auto [it, added] = body.values.try_emplace(name.text);
-  // I16 is a placeholder until typed_value() sets the class.
+  // I16 is a placeholder until typed_entry() sets the class.
   if (added)
-    it->second = {body.builder.new_tmp(ValueClass::I16, _module.names.intern(name.text)), false, name.location};
+    it->second = {.target = body.builder.new_tmp(ValueClass::I16, _module.names.intern(name.text)),
+                  .first_location = name.location};
   return it->second;
 }
 
 NameEntry<Block *> &Parser::block_entry(Body &body, const Token &label) {
   const auto [it, added] = body.blocks.try_emplace(label.text);
-  if (added) it->second = {body.builder.new_block(_module.names.intern(label.text)), false, label.location};
+  if (added)
+    it->second = {.target = body.builder.new_block(_module.names.intern(label.text)), .first_location = label.location};
   return it->second;
 }
 
-Ref Parser::typed_value(Body &body, const Token &name, ValueClass cls) {
-  const Ref ret = value_entry(body, name).target;
-  if (body.typed.insert(ret.index).second) body.builder.set_tmp_class(ret, cls);
-  else if (body.fn.tmps[ret.index].cls != cls) throw ParserError(UnaryError::Class_Mismatch, name.text, name.location);
-  return ret;
+NameEntry<Ref> &Parser::typed_entry(Body &body, const Token &name, ValueClass cls) {
+  NameEntry<Ref> &entry = value_entry(body, name);
+  if (entry.typed && body.fn.tmps[entry.target.index].cls != cls)
+    throw ParserError(UnaryError::Class_Mismatch, name.text, name.location);
+  body.builder.set_tmp_class(entry.target, cls);
+  entry.typed = true;
+  return entry;
 }
 
 Ref Parser::define_value(Body &body, const Token &name, ValueClass cls) {
-  const Ref ret = typed_value(body, name, cls);
-  value_entry(body, name).defined = true;
-  return ret;
+  NameEntry<Ref> &entry = typed_entry(body, name, cls);
+  entry.defined = true;
+  return entry.target;
 }
 
 Block *Parser::define_block(Body &body, const Token &label) {

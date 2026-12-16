@@ -75,6 +75,8 @@ std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept;
 template <typename T> struct NameEntry {
   T target{};
   bool defined = false;
+  // Set once a definition or trailing type gives the value its class. Block entries never set it.
+  bool typed = false;
   support::SourceLocation first_location;
 };
 
@@ -91,8 +93,6 @@ struct Body {
   Function &fn;
   Builder builder;
   std::unordered_map<std::string_view, NameEntry<Ref>> values{};
-  // Indices of the temporaries assigned a class by a definition or a trailing type.
-  std::unordered_set<u32> typed{};
   std::unordered_map<std::string_view, NameEntry<Block *>> blocks{};
   std::vector<LiteralArgument> literals{};
   // Indexed by Block::id. Each entry locates the block's label, instructions and jump, in that order.
@@ -217,9 +217,9 @@ private:
   // Returns the entry for the name, creating it on first sight.
   NameEntry<Ref> &value_entry(Body &body, const Token &name);
   NameEntry<Block *> &block_entry(Body &body, const Token &label);
-  // Gives the value a class and returns its Ref. Rejects a class that differs from an earlier one.
-  Ref typed_value(Body &body, const Token &name, ValueClass cls);
-  // Like typed_value(), but also marks the value as defined.
+  // Gives the value a class and returns its entry. Rejects a class that differs from an earlier one.
+  NameEntry<Ref> &typed_entry(Body &body, const Token &name, ValueClass cls);
+  // Gives the value a class, marks it as defined and returns its Ref.
   Ref define_value(Body &body, const Token &name, ValueClass cls);
   // Returns the block. Rejects a second definition.
   Block *define_block(Body &body, const Token &label);
