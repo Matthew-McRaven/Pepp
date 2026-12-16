@@ -15,12 +15,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/specifier_record.hpp"
+#include <unordered_map>
+#include <vector>
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/parse/declaration.hpp"
+#include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
+#include "core/langs/c/parse/type_derivation.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
+
+TagTypeKind tag_type_kind(Keyword keyword) {
+  return keyword == Keyword::Union ? TagTypeKind::Union : TagTypeKind::Struct;
+}
 
 // Returns the record of the earlier declaration. Without one, declares the tag in the innermost scope and returns a new
 // record. Rejects a keyword differing from the earlier declaration's.
@@ -28,7 +37,7 @@ std::expected<StructOrUnionSpecifier, ParseError> bind_tag(CompileContext &ctx, 
                                                            const TagDecl *previous, Keyword keyword,
                                                            SourceSite keyword_site, const Token &name) {
   const IdentID tag = name.ident_id();
-  const auto kind = keyword == Keyword::Union ? TagTypeKind::Union : TagTypeKind::Struct;
+  const auto kind = tag_type_kind(keyword);
   // Declarations of one type must use the same keyword (C23 6.7.2.3p1).
   if (previous && previous->type->kind() != kind)
     return std::unexpected(ParseError{.code = ParseErrorCode::RedeclaredKind,
@@ -41,17 +50,118 @@ std::expected<StructOrUnionSpecifier, ParseError> bind_tag(CompileContext &ctx, 
   return StructOrUnionSpecifier{type, tag};
 }
 
+// A partly read member list.
+struct MemberList {
+  std::vector<Member> members;
+  // Where each member is declared, for a duplicate's note.
+  std::unordered_map<IdentID, SourceSite, pepp::handle_hash<IdentID>> sites;
+};
+
+// <member-declarator> ::= <declarator> (C23 6.7.2.1)
+// Read one declarator and append its member to the list. Bit-fields are unsupported.
+std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, CompileContext &ctx,
+                                                       ScopedSymbolTable &symbols, const QualifiedType &base,
+                                                       MemberList &list) {
+  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
+  if (!declarator) return std::unexpected(declarator.error());
+  const Token &name = *declarator->name;
+  const auto type = derive_type(base, declarator->operations, ctx);
+  if (!type) return std::unexpected(type.error());
+  // A member has a complete object type (C23 6.7.2.1p3).
+  else if (is_function(type->type)) return std::unexpected(error_at(ParseErrorCode::FunctionMember, name));
+  else if (!is_complete_object(type->type)) return std::unexpected(error_at(ParseErrorCode::IncompleteMember, name));
+
+  // A record declares each member name once (C23 6.2.3p1, 6.7p3).
+  if (const auto [previous, added] = list.sites.try_emplace(name.ident_id(), name); !added)
+    return std::unexpected(ParseError{.code = ParseErrorCode::DuplicateMember,
+                                      .site = name,
+                                      .quoted_text = name.text,
+                                      .previous_site = previous->second});
+  list.members.push_back({name.ident_id(), *type});
+  return {};
+}
+
+// <member-declaration> ::= <specifier-qualifier-list> [<member-declarator-list>] ';' (C23 6.7.2.1)
+// Read one member declaration and append what it declares. Reject a missing declarator (C23 6.7.2.1p2), since anonymous
+// structures and unions are unsupported.
+std::expected<void, ParseError> read_member_declaration(ParserTokens &tokens, CompileContext &ctx,
+                                                        ScopedSymbolTable &symbols, MemberList &list) {
+  const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
+  if (!properties) return std::unexpected(properties.error());
+  return read_declarator_list(tokens,
+                              [&] { return read_member_declarator(tokens, ctx, symbols, properties->type, list); });
+}
+
+// <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)
+// Return the members, consuming through the '}'. Callers must consume the '{' first.
+std::expected<std::vector<Member>, ParseError> read_member_declaration_list(ParserTokens &tokens, CompileContext &ctx,
+                                                                            ScopedSymbolTable &symbols) {
+  MemberList list;
+  do {
+    if (const auto member = read_member_declaration(tokens, ctx, symbols, list); !member)
+      return std::unexpected(member.error());
+  } while (!match(tokens, Punct::RCurly));
+  return std::move(list.members);
+}
+
+// Complete the record, or return RecordTooLarge at the keyword.
+std::expected<void, ParseError> complete_record(CompileContext &ctx, RecordType &record,
+                                                std::span<const Member> members, SourceSite keyword_site) {
+  // Every member type is complete, so completion fails only if the record is too large.
+  if (!ctx.types().complete_record(record, members))
+    return std::unexpected(ParseError{ParseErrorCode::RecordTooLarge, keyword_site});
+  else return {};
+}
+
+// <struct-or-union> '{' <member-declaration-list> '}' (C23 6.7.2.1)
+// Return a new record of a distinct type, declaring no tag (C23 6.7.2.3p9). Callers must consume the '{' first.
+std::expected<StructOrUnionSpecifier, ParseError> read_untagged_definition(ParserTokens &tokens, CompileContext &ctx,
+                                                                           ScopedSymbolTable &symbols, Keyword keyword,
+                                                                           SourceSite keyword_site) {
+  RecordType *type = ctx.types().make_record(tag_type_kind(keyword), {});
+  const auto members = read_member_declaration_list(tokens, ctx, symbols);
+  if (!members) return std::unexpected(members.error());
+  else if (const auto completed = complete_record(ctx, *type, *members, keyword_site); !completed)
+    return std::unexpected(completed.error());
+  else return StructOrUnionSpecifier{type, {}};
+}
+
+// <struct-or-union> <identifier> '{' <member-declaration-list> '}' (C23 6.7.2.1)
+// Return the tag's record after completing it in the innermost scope (C23 6.7.2.3p10). Callers must consume the '{'
+// first.
+std::expected<StructOrUnionSpecifier, ParseError> read_tag_definition(ParserTokens &tokens, CompileContext &ctx,
+                                                                      ScopedSymbolTable &symbols, Keyword keyword,
+                                                                      SourceSite keyword_site, const Token &name) {
+  const IdentID tag = name.ident_id();
+  // A tag is in scope just after its name, so bind it before reading the members (C23 6.2.1p7).
+  if (const auto bound = bind_tag(ctx, symbols, symbols.lookup_innermost_tag(tag), keyword, keyword_site, name); !bound)
+    return std::unexpected(bound.error());
+  RecordType *type = symbols.lookup_innermost_tag(tag)->type;
+  const auto members = read_member_declaration_list(tokens, ctx, symbols);
+  if (!members) return std::unexpected(members.error());
+  // A complete record means this is a second definition. C23 6.7.2.3p1 forbids nesting one definition in the other,
+  // and repeating a compatible definition is unsupported.
+  else if (type->is_complete())
+    return std::unexpected(ParseError{.code = ParseErrorCode::Redefinition,
+                                      .site = name,
+                                      .quoted_text = name.text,
+                                      .previous_site = symbols.lookup_innermost_tag(tag)->site});
+  else if (const auto completed = complete_record(ctx, *type, *members, keyword_site); !completed)
+    return std::unexpected(completed.error());
+  // Point later notes at the definition.
+  symbols.define_tag(tag, {type, name});
+  return StructOrUnionSpecifier{type, tag};
+}
+
 } // namespace
 
 std::expected<StructOrUnionSpecifier, ParseError>
 read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols, Keyword keyword,
                                SourceSite keyword_site) {
-  const ParseError unsupported{ParseErrorCode::UnsupportedSpecifier, keyword_site};
-  // Member lists are unsupported.
-  if (next_is(tokens, Punct::LCurly)) return std::unexpected(unsupported);
+  if (match(tokens, Punct::LCurly)) return read_untagged_definition(tokens, ctx, symbols, keyword, keyword_site);
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
-  else if (next_is(tokens, Punct::LCurly)) return std::unexpected(unsupported);
+  else if (match(tokens, Punct::LCurly)) return read_tag_definition(tokens, ctx, symbols, keyword, keyword_site, *name);
 
   // Reuse the visible tag, or declare one if there is none (C23 6.7.2.3p12, p13).
   return bind_tag(ctx, symbols, symbols.lookup_tag(name->ident_id()), keyword, keyword_site, *name);

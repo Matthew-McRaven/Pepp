@@ -30,9 +30,10 @@ struct StructOrUnionSpecifier {
   IdentID declared_tag;
 };
 
-// <struct-or-union-specifier> ::= <struct-or-union> <identifier> (C23 6.7.2.1)
-// Read the tag and return its record, declaring the tag first if none is visible. Callers must consume the keyword
-// first.
+// <struct-or-union-specifier> ::= <struct-or-union> [<identifier>] '{' <member-declaration-list> '}'
+//                             | <struct-or-union> <identifier> (C23 6.7.2.1)
+// Return the specifier's record, declaring an unseen tag and completing the record from any member list. Callers must
+// consume the keyword first.
 std::expected<StructOrUnionSpecifier, ParseError>
 read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols, Keyword keyword,
                                SourceSite keyword_site);

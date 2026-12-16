@@ -48,6 +48,15 @@
 
 namespace pepp::tc::c {
 
+// <init-declarator-list> ';' and <member-declarator-list> ';' (C23 6.7, 6.7.2.1)
+// Run the reader for the first declarator and after each ',', then require ';'. Stops at the first failure.
+template <class Read> std::expected<void, ParseError> read_declarator_list(ParserTokens &tokens, Read read) {
+  std::expected<void, ParseError> result = read();
+  while (result && match(tokens, Punct::Comma)) result = read();
+  if (!result) return result;
+  else return read_punct(tokens, Punct::Semi, ParseErrorCode::ExpectedSemicolon);
+}
+
 // <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)
 // Add one declaration's names to the innermost scope and append its objects and functions.
 std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,

@@ -131,6 +131,11 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::NonObjectAssociationType: return "type in generic association is not an object type";
   case ParseErrorCode::NoMatchingAssociation:
     return "the type of the controlling expression is compatible with no generic association";
+  case ParseErrorCode::Redefinition: return fmt::format("redefinition of '{}'", quoted_text);
+  case ParseErrorCode::IncompleteMember: return fmt::format("member '{}' has an incomplete type", quoted_text);
+  case ParseErrorCode::FunctionMember: return fmt::format("member '{}' cannot be a function", quoted_text);
+  case ParseErrorCode::DuplicateMember: return fmt::format("duplicate member '{}'", quoted_text);
+  case ParseErrorCode::RecordTooLarge: return "structure or union is too large for the target";
   }
   PEPP_UNREACHABLE();
 }

@@ -104,6 +104,11 @@ enum class ParseErrorCode {
   IncompleteAssociationType,
   NonObjectAssociationType,
   NoMatchingAssociation,
+  Redefinition,
+  IncompleteMember,
+  FunctionMember,
+  DuplicateMember,
+  RecordTooLarge,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.
@@ -116,7 +121,8 @@ struct ParseError {
   bool prefer_token_diagnostic = false;
   // The text quoted by the message (e.g., a redeclared identifier), as written. Empty for other errors.
   std::string_view quoted_text = {};
-  // Where the name was last declared. Set only for a redeclaration or a duplicate parameter.
+  // The name's earlier declaration or definition. Set only for a redeclaration, a redefinition, or a duplicate
+  // parameter or member.
   std::optional<SourceSite> previous_site = {};
 };
 

@@ -54,6 +54,22 @@ TEST_CASE("C parser resumes after malformed declarators", "[scope:core][scope:co
   CHECK(std::get<IdentifierReference>(read.node).name == unit.declarations[3].name);
 }
 
+TEST_CASE("C parser resumes after a bad member", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  // Recovery skips from a bad member through the ';' after the closing '}'.
+  const auto unit = parse_source(ctx, "struct S { void v; int x; } const lost; int good;\n"
+                                      "struct T { int (y; } t; int kept;\n"
+                                      "typedef struct { int a int b; } U; int last;\n");
+  REQUIRE(unit.declarations.size() == 3);
+  CHECK(ctx.idents().text(unit.declarations[0].name) == "good");
+  CHECK(ctx.idents().text(unit.declarations[1].name) == "kept");
+  CHECK(ctx.idents().text(unit.declarations[2].name) == "last");
+  using enum ParseErrorCode;
+  const std::array messages{to_string(IncompleteMember, "v"), to_string(ExpectedRightParen),
+                            to_string(ExpectedSemicolon)};
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "#define DECL(n) int n\nDECL(value)\n");

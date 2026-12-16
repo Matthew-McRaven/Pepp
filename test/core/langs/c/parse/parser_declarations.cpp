@@ -177,10 +177,10 @@ TEST_CASE("C parser diagnoses invalid tags and empty declarations",
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(RedeclaredKind, "S"),  to_string(RedeclaredKind, "S"), to_string(ExpectedName),
-      to_string(ExpectedName),         to_string(ExpectedName),        to_string(ExpectedName),
-      to_string(ConflictingTypes),     to_string(ExpectedName),        to_string(UnsupportedSpecifier),
-      to_string(UnsupportedSpecifier),
+      to_string(RedeclaredKind, "S"), to_string(RedeclaredKind, "S"), to_string(ExpectedName),
+      to_string(ExpectedName),        to_string(ExpectedName),        to_string(ExpectedName),
+      to_string(ConflictingTypes),    to_string(ExpectedName),        to_string(ExpectedSpecifier),
+      to_string(ExpectedSpecifier),
   };
   check_messages(ctx, messages);
   // The diagnostic points at the mismatched keyword, and its note at the first declaration of the tag.
@@ -188,6 +188,62 @@ TEST_CASE("C parser diagnoses invalid tags and empty declarations",
   CHECK(where.span.lower() == support::Location(0, 10));
   REQUIRE(diagnostic.notes.size() == 1);
   CHECK(diagnostic.notes.front().where.span.lower() == support::Location(0, 7));
+}
+
+TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CAPTURE(layout.arch);
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "struct S { char c; int i; char d; } s; struct N { struct N *next; } n;\n"
+                                        "struct F; struct F *f; struct F { int a, *b; }; struct F g;\n"
+                                        "struct { char c; } u; union U { char c; int i; } w;\n"
+                                        "struct O { struct I { int x; } i; }; struct I ii;\n");
+    REQUIRE_FALSE(ctx.has_errors());
+    const auto record_of = [&](std::string_view name) {
+      return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type);
+    };
+
+    const u64 int_size = layout.int_t.size;
+    const auto members = record_of("s")->members();
+    REQUIRE(members.size() == 3);
+    CHECK(ctx.idents().text(members[1].name) == "i");
+    CHECK(members[1].offset == int_size);
+    CHECK(members[2].offset == 2 * int_size);
+    CHECK(record_of("s")->layout() == ObjectLayout{3 * int_size, layout.int_t.align});
+    CHECK(pointee_of(record_of("n")->members()[0].type.type)->type == TypeRef{record_of("n")});
+    // Defining a tag completes the record that earlier pointers point to.
+    CHECK(pointee_of(find_declaration(ctx, unit, "f").type.type)->type == TypeRef{record_of("g")});
+    CHECK(record_of("g")->members().size() == 2);
+    CHECK_FALSE(static_cast<bool>(record_of("u")->tag()));
+    CHECK(record_of("w")->layout().size == int_size);
+    // A member list opens no scope, so a tag defined inside one stays visible.
+    CHECK(record_of("ii")->is_complete());
+  }
+}
+
+TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "struct D { int a; }; struct D { int a; };\n"
+                                      "struct M { int a; char a; };\n"
+                                      "struct I { struct I self; }; struct V { void v; }; struct G { int g(void); };\n"
+                                      "struct N { struct N { int a; } b; };\n"
+                                      "struct Q { static int q; }; struct R { int; };\n"
+                                      "struct H { char a[0x7fffffff]; char b[0x7fffffff]; char c[2]; };\n");
+  CHECK(unit.declarations.empty());
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(Redefinition, "D"),     to_string(DuplicateMember, "a"), to_string(IncompleteMember, "self"),
+      to_string(IncompleteMember, "v"), to_string(FunctionMember, "g"),  to_string(Redefinition, "N"),
+      to_string(StorageInTypeName),     to_string(ExpectedName),         to_string(RecordTooLarge),
+  };
+  check_messages(ctx, messages);
+  // Each note points at the name in the earlier declaration.
+  auto diagnostic = ctx.diagnostics().begin();
+  REQUIRE(diagnostic->second.notes.size() == 1);
+  CHECK(diagnostic->second.notes.front().where.span.lower() == support::Location(0, 7));
+  ++diagnostic;
+  REQUIRE(diagnostic->second.notes.size() == 1);
+  CHECK(diagnostic->second.notes.front().where.span.lower() == support::Location(1, 15));
 }
 
 TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {

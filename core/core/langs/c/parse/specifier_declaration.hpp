@@ -75,4 +75,9 @@ std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSym
 std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
                                                                              ScopedSymbolTable &symbols);
 
+// <specifier-qualifier-list> ::= <type-specifier-qualifier>+ (C23 6.7.2.1)
+// Return the leading specifiers' properties as read_declaration_specifiers does, but reject a storage class.
+std::expected<DeclarationProperties, ParseError>
+read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
+
 } // namespace pepp::tc::c

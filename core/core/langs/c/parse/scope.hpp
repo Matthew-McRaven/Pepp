@@ -26,7 +26,7 @@ namespace pepp::tc::c {
 
 struct TagDecl {
   RecordType *type;
-  // Where the tag is first declared.
+  // Where the tag is defined, or first declared if it has no definition.
   SourceSite site;
 };
 
@@ -49,7 +49,7 @@ public:
   const TagDecl *lookup_tag(IdentID name) const;
   // Returns the tag's declaration in the innermost scope, or null.
   const TagDecl *lookup_innermost_tag(IdentID name) const;
-  // Declare a tag in the innermost scope. Requires a scope.
+  // Declare a tag in the innermost scope, replacing an earlier declaration there. Requires a scope.
   void define_tag(IdentID name, const TagDecl &tag);
 
 private:

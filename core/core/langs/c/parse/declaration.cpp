@@ -157,11 +157,8 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
                                                  const DeclarationProperties &properties,
                                                  std::vector<Declaration> &declarations) {
   // Stop at the first failed declarator, keeping the names and declarations of earlier ones.
-  auto result = read_init_declarator(tokens, ctx, symbols, properties, declarations);
-  while (result && match(tokens, Punct::Comma))
-    result = read_init_declarator(tokens, ctx, symbols, properties, declarations);
-  if (!result) return result;
-  else return read_punct(tokens, Punct::Semi, ParseErrorCode::ExpectedSemicolon);
+  return read_declarator_list(tokens,
+                              [&] { return read_init_declarator(tokens, ctx, symbols, properties, declarations); });
 }
 
 } // namespace

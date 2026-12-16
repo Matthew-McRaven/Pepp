@@ -316,4 +316,13 @@ std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(Par
   else return resolve_specifiers(*specifiers, ctx);
 }
 
+std::expected<DeclarationProperties, ParseError>
+read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
+  const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
+  // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
+  if (properties && properties->storage != StorageSpecifier::None)
+    return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, properties->storage_site});
+  else return properties;
+}
+
 } // namespace pepp::tc::c

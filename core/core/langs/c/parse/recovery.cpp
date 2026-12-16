@@ -70,24 +70,38 @@ bool closes_within_declaration(ParserTokens &tokens, Punct closer) {
 // A scan for the end of a failed declaration.
 struct RecoveryScan {
   std::vector<Punct> closers;
-  bool after_pointer = false;
+  // True after a '*' or a member list, and through any qualifiers that follow.
+  bool before_declarator = false;
   // True after a ';' outside all braces. A declaration cannot continue past it inside '(' or '['.
   bool after_semicolon = false;
+  // True while only identifiers follow a 'struct' or 'union' keyword. A '{' then opens a member list.
+  bool after_record_keyword = false;
+  // True inside an outermost '{' that starts a member list.
+  bool in_member_list = false;
 
-  // Returns true if the token starts the next declaration. After '*', a qualifier or typedef name does not.
+  // Returns true if the token starts the next declaration. Before a declarator, a qualifier or typedef name does not.
   // Inside '(' or '[', returns false unless the token follows a ';'.
   bool starts_next(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) const {
     const auto keyword = specifier_keyword_at(token, ctx);
     if (!closers.empty() && !after_semicolon) return false;
-    else if (keyword) return !after_pointer || !is_type_qualifier(*keyword);
-    else return !after_pointer && typedef_type_at(token, symbols);
+    else if (keyword) return !before_declarator || !is_type_qualifier(*keyword);
+    else return !before_declarator && typedef_type_at(token, symbols);
   }
 
   // Consume a token. Returns true at the end of the failed declaration.
   bool ends_after(const Token &token, const CompileContext &ctx) {
     const auto keyword = keyword_at(token, ctx);
-    after_pointer = token.is_punct(Punct::Star) || (after_pointer && keyword && is_type_qualifier(*keyword));
-    const bool ended = track_brackets(token, closers);
+    before_declarator = token.is_punct(Punct::Star) || (before_declarator && keyword && is_type_qualifier(*keyword));
+    if (token.is_punct(Punct::LCurly) && closers.empty()) in_member_list = after_record_keyword;
+    after_record_keyword = keyword == Keyword::Struct || keyword == Keyword::Union ||
+                           (after_record_keyword && !keyword && token.category == lex::TokenCategory::Ident);
+    bool ended = track_brackets(token, closers);
+    // A declarator, a qualifier or ';' may follow a member list, so its '}' does not end the declaration.
+    if (in_member_list && ended && token.is_punct(Punct::RCurly)) {
+      in_member_list = false;
+      ended = false;
+      before_declarator = true;
+    }
     after_semicolon = token.is_punct(Punct::Semi) && std::ranges::find(closers, Punct::RCurly) == closers.end();
     return ended;
   }
@@ -98,13 +112,17 @@ struct RecoveryScan {
 void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
                          ParseErrorCode code) {
   RecoveryScan scan;
-  // A missing closer leaves its bracket open, so skip to the closer if the declaration contains one.
+  // Restore the open brackets and trailing '*' from the consumed tokens, none of which ends the declaration.
+  for (const Token *token : tokens.matched()) scan.ends_after(*token, ctx);
   const auto closer = missing_closer(code);
+  // A missing closer leaves its bracket open, and a ';' next ends a declaration or a member. Either way, drop the
+  // brackets inside the innermost brace and any trailing '*'.
+  if (closer || next_is(tokens, Punct::Semi)) {
+    while (!scan.closers.empty() && scan.closers.back() != Punct::RCurly) scan.closers.pop_back();
+    scan.before_declarator = false;
+  }
+  // Also expect the missing closer if it appears later in the declaration, so the loop skips past it.
   if (closer && closes_within_declaration(tokens, *closer)) scan.closers.push_back(*closer);
-  // For any other error, restore the open brackets and trailing '*' from the consumed tokens, none of which ends the
-  // declaration. A following ';' ends the declaration, so restore nothing.
-  else if (!closer && !next_is(tokens, Punct::Semi))
-    for (const Token *token : tokens.matched()) scan.ends_after(*token, ctx);
   bool ended = false;
   // Peeking pulls the next token from the preprocessor, so test ended first.
   while (!ended && !tokens.peek().is_eof() && !scan.starts_next(tokens.peek(), ctx, symbols))
