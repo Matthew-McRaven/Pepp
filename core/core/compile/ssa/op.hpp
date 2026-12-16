@@ -83,13 +83,15 @@ enum class Op : u8 {
   // Reinterprets the bits of the operand as the instruction's class. The operand's class has the same width, in the
   // other of integer and floating-point.
   Bitcast,
-  // Allocates stack memory of the size in the operand, and yields its address.
+  // Allocates the number of bytes of stack memory given by the operand, at the Operation's alignment, and yields the
+  // address.
   Alloc,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,
   // Initializes the argument list pointed to by the operand. With no result, the instruction's class is I16.
   Vastart,
-  // Sets the source line and column, given by the operands, of the instructions that follow. With no result, the instruction's class is I16.
+  // Sets the source line and column of the following instructions, as given by the operands. With no result, the
+  // instruction's class is I16.
   Dbgloc,
 };
 

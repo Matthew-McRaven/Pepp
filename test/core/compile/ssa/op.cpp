@@ -127,6 +127,8 @@ TEST_CASE("IL allocation and variadic operations", "[scope:core][scope:core.comp
   CHECK(!accepts_class(Operation{Op::Alloc}, ValueClass::I32, pep));
   CHECK(accepts_class(Operation{Op::Alloc}, ValueClass::I32, rv));
   CHECK(!accepts_class(Operation{Op::Alloc}, ValueClass::F32, rv));
+  CHECK(Operation{Op::Alloc, DataType{}, 16}.alignment == 16);
+  CHECK(Operation{Op::Alloc, DataType{}, 4} != Operation{Op::Alloc, DataType{}, 16});
 
   CHECK(accepts_class(Operation{Op::Vaarg}, ValueClass::F64, pep));
   CHECK(accepts_class(Operation{Op::Vastart}, ValueClass::I16, pep));

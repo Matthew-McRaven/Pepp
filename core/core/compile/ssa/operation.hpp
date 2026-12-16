@@ -22,15 +22,17 @@
 
 namespace pepp::tc::ssa {
 
-// An Op specialized by a predicate and data type. Fields the Op does not use keep their defaults.
+// An Op specialized by a predicate, data type and alignment. Fields the Op does not use keep their defaults.
 struct Operation {
   Op op;
   Predicate predicate = Predicate::None;
   DataType type;
+  // In bytes. 0 if the Op does not use an alignment.
+  u8 alignment = 0;
 
   constexpr Operation(Op op, Predicate predicate = Predicate::None, DataType type = {}) noexcept
       : op(op), predicate(predicate), type(type) {}
-  constexpr Operation(Op op, DataType type) noexcept : op(op), type(type) {}
+  constexpr Operation(Op op, DataType type, u8 alignment = 0) noexcept : op(op), type(type), alignment(alignment) {}
   bool operator==(const Operation &) const = default;
 };
 
