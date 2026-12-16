@@ -321,6 +321,11 @@ std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSym
   return found ? std::optional(found->type) : std::nullopt;
 }
 
+bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {
+  return std::holds_alternative<const EnumType *>(properties.type.type) && properties.declared_tag &&
+         !properties.has_enumerator_list;
+}
+
 std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
                                                                              ScopedSymbolTable &symbols) {
   const auto specifiers = read_specifiers(tokens, ctx, symbols);
@@ -337,6 +342,9 @@ read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedS
   // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
   if (properties && properties->storage != StorageSpecifier::None)
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, properties->storage_site});
+  // Only a declaration may have an enum type specifier without an enumerator list (C23 6.7.2.2p6).
+  else if (properties && declares_enum_without_enumerator_list(*properties))
+    return std::unexpected(ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties->type_site});
   else return properties;
 }
 

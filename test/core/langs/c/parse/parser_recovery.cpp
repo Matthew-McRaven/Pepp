@@ -60,15 +60,18 @@ TEST_CASE("C parser resumes after a bad member", "[scope:core][scope:core.langs]
   const auto unit = parse_source(ctx, "struct S { void v; int x; } const lost; int good;\n"
                                       "struct T { int (y; } t; int kept;\n"
                                       "typedef struct { int a int b; } U; int last;\n"
-                                      "enum { bad = 1.5, rest } gone; int after;\n");
-  REQUIRE(unit.declarations.size() == 4);
+                                      "enum { bad = 1.5, rest } gone; int after;\n"
+                                      "enum F : short { wide = 70000 } wider; int fifth;\n");
+  REQUIRE(unit.declarations.size() == 5);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "good");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "kept");
   CHECK(ctx.idents().text(unit.declarations[2].name) == "last");
   CHECK(ctx.idents().text(unit.declarations[3].name) == "after");
+  CHECK(ctx.idents().text(unit.declarations[4].name) == "fifth");
   using enum ParseErrorCode;
   const std::array messages{to_string(IncompleteMember, "v"), to_string(ExpectedRightParen),
-                            to_string(ExpectedSemicolon), to_string(NotConstant)};
+                            to_string(ExpectedSemicolon), to_string(NotConstant),
+                            to_string(EnumeratorTooLarge, "wide")};
   check_messages(ctx, messages);
 }
 

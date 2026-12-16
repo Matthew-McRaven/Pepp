@@ -125,6 +125,14 @@ enum class ParseErrorCode {
   EnumValueNotInt,
   EnumeratorIncrementTooLarge,
   EnumTooLarge,
+  ExpectedLeftBrace,
+  EnumFixedUnderlyingTypeRequiresC23,
+  EnumInvalidUnderlying,
+  EnumeratorTooLarge,
+  EnumeratorWrapped,
+  EnumRedeclareTypeMismatch,
+  EnumRedeclareFixedMismatch,
+  EnumBaseInTypeSpecifier,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

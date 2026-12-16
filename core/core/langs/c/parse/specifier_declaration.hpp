@@ -64,6 +64,9 @@ struct DeclarationProperties {
   bool has_enumerator_list;
 };
 
+// Returns true for 'enum' <identifier> <enum-type-specifier> without an enumerator list (C23 6.7.2.2p6). The other ways
+// to give an enumerated type without a list (i.e., 'enum' <identifier>, a typedef name, typeof) declare no tag.
+bool declares_enum_without_enumerator_list(const DeclarationProperties &properties);
 // Returns true for const, volatile, restrict, and _Atomic.
 bool is_type_qualifier(Keyword keyword);
 // Set the keyword's qualifier, and return true. Returns false for non-qualifiers and for _Atomic, which is unsupported.
@@ -79,7 +82,8 @@ std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(Par
                                                                              ScopedSymbolTable &symbols);
 
 // <specifier-qualifier-list> ::= <type-specifier-qualifier>+ (C23 6.7.2.1)
-// Return the leading specifiers' properties as read_declaration_specifiers does, but reject a storage class.
+// Return the leading specifiers' properties as read_declaration_specifiers does, but reject a storage class and 'enum'
+// <identifier> <enum-type-specifier> without an enumerator list.
 std::expected<DeclarationProperties, ParseError>
 read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
 

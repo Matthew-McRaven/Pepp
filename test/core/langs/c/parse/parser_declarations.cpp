@@ -207,6 +207,70 @@ TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][sc
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser checks fixed underlying types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  // The declarations through 'enum E7' come from C23 6.7.2.2p18, with ULLONG_MAX written as its value. The later ones
+  // test other rules.
+  const auto unit =
+      parse_source(ctx, "enum E1: short;\n"
+                        "enum E2: short;\n"
+                        "enum E3;\n"
+                        "enum E4 : unsigned long long;\n"
+                        "enum E1 : short { m11, m12 };\n"
+                        "enum E1 x = m11;\n"
+                        "enum E2 : long { m21, m22 };\n"
+                        "enum E3 { m31, m32, m33 = sizeof(enum E3) };\n"
+                        "enum E3 : int;\n"
+                        "enum E4 : unsigned long long { m40 = sizeof(enum E4), m41 = 0xffffffffffffffffull, m42 };\n"
+                        "enum E5 y;\n"
+                        "enum E6 : long int z;\n"
+                        "enum E7 : long int = 0;\n"
+                        "enum B : bool { f, t }; static_assert(t == 1);\n"
+                        "enum C : const int { c }; static_assert(_Generic(c, int: 1, default: 0));\n"
+                        "enum L : short { l0, l1 = _Generic(l0, enum L: 1, default: 0) }; static_assert(l1);\n"
+                        "enum : char { u0 }; enum R : short { r0 = -1, r1 } rv;\n"
+                        "enum G : _BitInt(8) { g };\n"
+                        "enum F { h }; enum H : enum F;\n"
+                        "enum N : unsigned char { n = 256 };\n"
+                        "enum O : bool { o = true, p };\n"
+                        "enum L { l2 };\n"
+                        "enum L : short { l3 };\n"
+                        "struct S { enum T : int; int member; };\n"
+                        "static enum U : int;\n"
+                        "enum : int;\n");
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(ForwardReferenceToEnum, "E3"),
+      to_string(EnumRedeclareTypeMismatch, "E2"),
+      to_string(ForwardReferenceToEnum, "E3"),
+      to_string(EnumRedeclareFixedMismatch, "E3"),
+      to_string(EnumeratorWrapped, "m42"),
+      to_string(ForwardReferenceToEnum, "E5"),
+      to_string(EnumBaseInTypeSpecifier),
+      to_string(EnumBaseInTypeSpecifier),
+      to_string(EnumInvalidUnderlying),
+      to_string(EnumInvalidUnderlying),
+      to_string(EnumeratorTooLarge, "n"),
+      to_string(EnumeratorWrapped, "p"),
+      to_string(EnumRedeclareFixedMismatch, "L"),
+      to_string(Redefinition, "L"),
+      to_string(EnumBaseInTypeSpecifier),
+      to_string(EnumBaseInTypeSpecifier),
+      to_string(ExpectedLeftBrace),
+  };
+  check_messages(ctx, messages);
+  const auto *enumeration = std::get<const EnumType *>(find_declaration(ctx, unit, "rv").type.type);
+  REQUIRE(enumeration->enumerators().size() == 2);
+  CHECK(enumeration->enumerators()[0].value == u64{0xffff});
+  CHECK(ctx.idents().text(enumeration->enumerators()[1].name) == "r1");
+
+  CompileOptions options;
+  options.std = CStd::C17;
+  CompileContext c17(rv32(), options);
+  parse_source(c17, "enum : int { q };\n");
+  check_messages(c17, std::array{to_string(EnumFixedUnderlyingTypeRequiresC23)});
+}
+
 TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

@@ -74,8 +74,10 @@ struct RecoveryScan {
   bool before_declarator = false;
   // True after a ';' outside all braces. A declaration cannot continue past it inside '(' or '['.
   bool after_semicolon = false;
-  // True while only identifiers follow 'struct', 'union' or 'enum'. A '{' then opens a member or enumerator list.
+  // True while identifiers or an enum type specifier follow a tag keyword. A '{' then opens a member or enumerator list.
   bool after_tag_keyword = false;
+  // True after the ':' of an enum type specifier outside all brackets, until a '{' or ';' ends it.
+  bool in_enum_type_specifier = false;
   // True inside an outermost '{' that starts a member or enumerator list.
   bool in_member_list = false;
 
@@ -93,7 +95,11 @@ struct RecoveryScan {
     const auto keyword = keyword_at(token, ctx);
     before_declarator = token.is_punct(Punct::Star) || (before_declarator && keyword && is_type_qualifier(*keyword));
     if (token.is_punct(Punct::LCurly) && closers.empty()) in_member_list = after_tag_keyword;
-    after_tag_keyword = keyword == Keyword::Struct || keyword == Keyword::Union || keyword == Keyword::Enum ||
+    in_enum_type_specifier =
+        !token.is_punct(Punct::LCurly) && !token.is_punct(Punct::Semi) &&
+        (in_enum_type_specifier || (after_tag_keyword && closers.empty() && token.is_punct(Punct::Colon)));
+    after_tag_keyword = in_enum_type_specifier || keyword == Keyword::Struct || keyword == Keyword::Union ||
+                        keyword == Keyword::Enum ||
                         (after_tag_keyword && !keyword && token.category == lex::TokenCategory::Ident);
     bool ended = track_brackets(token, closers);
     // A declarator, a qualifier or ';' may follow a member or enumerator list, so its '}' does not end the declaration.

@@ -28,8 +28,10 @@ namespace pepp::tc::c {
 StructOrUnion struct_or_union_of(Keyword keyword);
 
 // Returns the caller's earlier declaration of the tag. If there is none, declares the tag in the innermost scope with a
-// new, incomplete type. Rejects a keyword differing from the earlier one (C23 6.7.2.3p1).
+// new type, complete only for an enumeration with a fixed underlying type. Rejects a keyword differing from the earlier
+// one (C23 6.7.2.3p1).
 std::expected<TagDecl, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTable &symbols, const TagDecl *previous,
-                                            Keyword keyword, SourceSite keyword_site, const Token &name);
+                                            Keyword keyword, SourceSite keyword_site, const Token &name,
+                                            const BuiltinType *fixed_underlying_type = nullptr);
 
 } // namespace pepp::tc::c

@@ -163,6 +163,19 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("incremented value of enumerator '{}' is not representable in the largest integer type",
                        quoted_text);
   case ParseErrorCode::EnumTooLarge: return "enumeration values exceed range of largest integer";
+  case ParseErrorCode::ExpectedLeftBrace: return "expected '{'";
+  case ParseErrorCode::EnumFixedUnderlyingTypeRequiresC23: return "a fixed underlying type requires C23";
+  case ParseErrorCode::EnumInvalidUnderlying: return "invalid underlying type of an enumeration";
+  case ParseErrorCode::EnumeratorTooLarge:
+    return fmt::format("value of enumerator '{}' is not representable in the underlying type", quoted_text);
+  case ParseErrorCode::EnumeratorWrapped:
+    return fmt::format("incremented value of enumerator '{}' is not representable in the underlying type", quoted_text);
+  case ParseErrorCode::EnumRedeclareTypeMismatch:
+    return fmt::format("'enum {}' is redeclared with a different underlying type", quoted_text);
+  case ParseErrorCode::EnumRedeclareFixedMismatch:
+    return fmt::format("'enum {}' is declared both with and without a fixed underlying type", quoted_text);
+  case ParseErrorCode::EnumBaseInTypeSpecifier:
+    return "an enum type specifier without an enumerator list is allowed only as a whole declaration";
   }
   PEPP_UNREACHABLE();
 }

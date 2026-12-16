@@ -28,9 +28,10 @@ Keyword tag_keyword(const TagType &type) {
   else return Keyword::Enum;
 }
 
-// Returns a new, incomplete enumeration for 'enum', otherwise a new, incomplete record.
-TagType make_tag_type(CompileContext &ctx, Keyword keyword, IdentID tag) {
-  if (keyword == Keyword::Enum) return ctx.types().make_enum(tag, nullptr);
+// Returns a new enumeration for 'enum' or a new record otherwise. Only an enumeration with a fixed underlying type
+// starts complete.
+TagType make_tag_type(CompileContext &ctx, Keyword keyword, IdentID tag, const BuiltinType *fixed_underlying_type) {
+  if (keyword == Keyword::Enum) return ctx.types().make_enum(tag, fixed_underlying_type);
   else return ctx.types().make_record(struct_or_union_of(keyword), tag);
 }
 
@@ -41,7 +42,8 @@ StructOrUnion struct_or_union_of(Keyword keyword) {
 }
 
 std::expected<TagDecl, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTable &symbols, const TagDecl *previous,
-                                            Keyword keyword, SourceSite keyword_site, const Token &name) {
+                                            Keyword keyword, SourceSite keyword_site, const Token &name,
+                                            const BuiltinType *fixed_underlying_type) {
   // Declarations of one type must use the same keyword (C23 6.7.2.3p1).
   if (previous && tag_keyword(previous->type) != keyword)
     return std::unexpected(ParseError{.code = ParseErrorCode::RedeclaredKind,
@@ -50,7 +52,7 @@ std::expected<TagDecl, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTab
                                       .previous_site = previous->site});
   else if (previous) return *previous;
   const IdentID tag = name.ident_id();
-  const TagDecl declared{make_tag_type(ctx, keyword, tag), name};
+  const TagDecl declared{make_tag_type(ctx, keyword, tag, fixed_underlying_type), name};
   symbols.define_tag(tag, declared);
   return declared;
 }

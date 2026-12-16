@@ -24,6 +24,10 @@
 
 namespace pepp::tc::c {
 
+// Returns true if the next tokens are the given punctuator and a specifier keyword or typedef name. Consumes nothing.
+bool starts_type_name_after(ParserTokens &tokens, Punct punct, const CompileContext &ctx,
+                            const ScopedSymbolTable &symbols);
+
 // Returns true if the next tokens are a '(' and a specifier keyword or typedef name. Consumes nothing.
 bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 

@@ -203,6 +203,11 @@ bool TypeInfo::complete_enum(EnumType &enumeration, u16 negative_bits, u16 posit
   return true;
 }
 
+void TypeInfo::define_enum(EnumType &enumeration, std::span<const Enumerator> enumerators) {
+  if (enumeration.is_defined()) throw std::logic_error("define_enum: the enumeration is already defined");
+  enumeration._enumerators = _arena.copy_array(enumerators);
+}
+
 std::optional<TypeRef> TypeInfo::decayed_type(TypeRef type) {
   if (const auto *array = std::get_if<const ArrayType *>(&type)) return TypeRef{pointer_to((*array)->element)};
   else if (const auto *function = std::get_if<const FunctionType *>(&type)) return TypeRef{pointer_to({*function, {}})};

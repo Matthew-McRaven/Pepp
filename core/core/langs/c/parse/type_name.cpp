@@ -21,14 +21,19 @@
 
 namespace pepp::tc::c {
 
-bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
-  if (!next_is(tokens, Punct::LParen)) return false;
+bool starts_type_name_after(ParserTokens &tokens, Punct punct, const CompileContext &ctx,
+                            const ScopedSymbolTable &symbols) {
+  if (!next_is(tokens, punct)) return false;
   ParserTokens::Savepoint lookahead(tokens);
   tokens.advance();
   const auto &token = tokens.peek();
   const bool starts = specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols);
   lookahead.rollback();
   return starts;
+}
+
+bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+  return starts_type_name_after(tokens, Punct::LParen, ctx, symbols);
 }
 
 std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserTokens &tokens, CompileContext &ctx,

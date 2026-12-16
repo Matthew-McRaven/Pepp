@@ -169,8 +169,17 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   // C23 6.9p2
   else if (properties->storage == StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::FileScopeRegister, properties->storage_site});
+  // Reject 'enum' <identifier> <enum-type-specifier> without an enumerator list unless it is a whole declaration (C23
+  // 6.7.2.2p6).
+  else if (declares_enum_without_enumerator_list(*properties)) {
+    if (properties->storage == StorageSpecifier::None && properties->type.qualifiers == TypeQualifiers{} &&
+        match(tokens, Punct::Semi))
+      return {};
+    else return std::unexpected(ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties->type_site});
+  }
   // A specifier that declares a tag or the members of an enumeration needs no declarator (C23 6.7p2).
-  else if ((properties->declared_tag || properties->has_enumerator_list) && match(tokens, Punct::Semi)) return {};
+  else if ((properties->declared_tag || properties->has_enumerator_list) && match(tokens, Punct::Semi))
+    return {};
   else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }
 

@@ -150,6 +150,12 @@ private:
   ObjectLayout _object_layout{};
 };
 
+struct Enumerator {
+  IdentID name;
+  // The value's bits in the underlying type. Bits above that type's width are zero.
+  u64 value;
+};
+
 // An enumerated type. Compare by address, since each new tag or untagged specifier creates a distinct type.
 class EnumType {
 public:
@@ -164,6 +170,10 @@ public:
   bool has_fixed_underlying_type() const noexcept { return _has_fixed_underlying_type; }
   // Null until the enumeration is complete.
   const BuiltinType *underlying_type() const noexcept { return _underlying_type; }
+  // False until define_enum adds the enumerators. A fixed underlying type completes the enumeration before then.
+  bool is_defined() const noexcept { return !_enumerators.empty(); }
+  // Returns the enumerators in declaration order.
+  std::span<const Enumerator> enumerators() const noexcept { return _enumerators; }
 
 private:
   // TypeInfo creates these.
@@ -176,6 +186,7 @@ private:
   IdentID _tag;
   const BuiltinType *_underlying_type;
   bool _has_fixed_underlying_type;
+  std::span<const Enumerator> _enumerators{};
 };
 
 enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction };
@@ -237,6 +248,9 @@ public:
   // nonnegative value. If no integer type is wide enough, return false and leave the enumeration incomplete. Callers
   // must pass an incomplete enumeration.
   bool complete_enum(EnumType &enumeration, u16 negative_bits, u16 positive_bits, const BuiltinTypes &builtins);
+  // Define the enumeration with a copy of the enumerators. Callers must pass a complete, undefined enumeration and at
+  // least one enumerator.
+  void define_enum(EnumType &enumeration, std::span<const Enumerator> enumerators);
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
