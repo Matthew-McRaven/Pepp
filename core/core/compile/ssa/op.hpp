@@ -125,6 +125,7 @@ struct OpFlags {
   bool idempotent = false;
   // Global code motion must leave the operation in its block.
   bool pinned = false;
+  bool zero_results = false;
 };
 
 // How the instruction's class compares with the pointer class of the layout or with the width of the operation's data

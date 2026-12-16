@@ -59,6 +59,15 @@ enum class VerifierErrorCode : u8 {
   // A data item holds a symbol's address but lacks the i type as wide as a pointer. The error quotes the symbol's name
   // without its sigil.
   DataType_Mismatch,
+  // For the next three, the argument is the operation's name.
+  // An operation rejects the class or data type of its instruction.
+  Operation_Invalid,
+  // An instruction lacks an operand or has an extra one.
+  Operand_Count,
+  // An operation with zero_results has a result, or another operation lacks one. A Call may discard its result.
+  Result_Count,
+  // An instruction's class differs from the class of its result. The error quotes the result's name without its sigil.
+  Class_Mismatch,
 };
 
 // Where a function or data definition breaks a rule.

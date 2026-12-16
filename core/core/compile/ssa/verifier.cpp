@@ -27,6 +27,28 @@ std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp) {
   return module.names.text(fn.tmps[tmp.value].name);
 }
 
+// Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message.
+template <typename Report> void verify_ins(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
+  const OpInfo &info = op_info(ins.op.op);
+  if (ins.op.op != Op::Call && info.flags.zero_results == static_cast<bool>(ins.to))
+    report(VerifierErrorCode::Result_Count, info.name);
+  else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
+    report(VerifierErrorCode::Class_Mismatch, tmp_name(fn, module, ins.to.tmp_id()));
+
+  // operand_class() relies on accepts_class() to check the instruction's class.
+  if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout))
+    return report(VerifierErrorCode::Operation_Invalid, info.name);
+  const auto constraints = info.operand_constraints();
+  // The second operand of a Call is its call site, which verify_call() checks.
+  const std::size_t checked_count = ins.op.op == Op::Call ? 1 : ins.args.size();
+  for (std::size_t i = 0; i < checked_count; ++i) {
+    if (static_cast<bool>(ins.args[i]) != (constraints[i] != OperandConstraint::None))
+      return report(VerifierErrorCode::Operand_Count, info.name);
+    else if (ins.args[i] && !operand_class(constraints[i], ins.cls, module.layout, ins.op.unchecked_type()))
+      return report(VerifierErrorCode::Operation_Invalid, info.name);
+  }
+}
+
 // Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class.
 template <typename Report> void verify_call(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
   const Ref target = ins.args[1];
@@ -67,10 +89,13 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
             report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, tmp_name(fn, module, block->params[i]));
     }
 
-    for (u32 i = 0; i < block->ins.size(); ++i)
-      if (block->ins[i].op.op == Op::Call)
-        verify_call(fn, module, block->ins[i],
-                    [&](VerifierErrorCode code, std::string_view argument = {}) { report(code, i, argument); });
+    for (u32 i = 0; i < block->ins.size(); ++i) {
+      const auto report_ins = [&](VerifierErrorCode code, std::string_view argument = {}) {
+        report(code, i, argument);
+      };
+      verify_ins(fn, module, block->ins[i], report_ins);
+      if (block->ins[i].op.op == Op::Call) verify_call(fn, module, block->ins[i], report_ins);
+    }
 
     const Jump &jump = block->jump;
     const auto jump_ins = static_cast<u32>(block->ins.size());
@@ -122,6 +147,10 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::CallResult_Mismatch: return "The class of a call's result does not match the signature";
   case VerifierErrorCode::DataType_Mismatch:
     return fmt::format("The address of @{} needs the i type as wide as a pointer", argument);
+  case VerifierErrorCode::Operation_Invalid: return fmt::format("Wrong class or data type for {}", argument);
+  case VerifierErrorCode::Operand_Count: return fmt::format("Wrong number of operands for {}", argument);
+  case VerifierErrorCode::Result_Count: return fmt::format("Wrong number of results for {}", argument);
+  case VerifierErrorCode::Class_Mismatch: return fmt::format("Value %{} is given two classes", argument);
   }
   return {};
 }

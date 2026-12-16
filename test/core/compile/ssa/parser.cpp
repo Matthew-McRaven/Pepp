@@ -311,6 +311,12 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:
       {"target rv32\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", unary(UnaryError::Symbol_Redefined, "f"), 1, 7},
       // The reader reports each error found by verify() at its label, instruction, jump or data item.
+      {"define @f() {\n^a:\n  %x = rem 1.0, 2.0 : (f64, f64) -> f64\n  ret\n}",
+       to_string(VerifierErrorCode::Operation_Invalid, "rem"), 2, 2},
+      {"define @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  %y = itof.s8 %x : (i16) -> f32\n  ret\n}",
+       to_string(VerifierErrorCode::Operation_Invalid, "itof"), 3, 2},
+      {"define @f() {\n^a:\n  %x = store undef, undef : (i16, i16) -> i16\n  ret\n}",
+       to_string(VerifierErrorCode::Result_Count, "store"), 2, 2},
       {"@a = global <{ f32 @a }>", to_string(VerifierErrorCode::DataType_Mismatch, "a"), 0, 15},
       {"@a = global <{ i8 0, i8 @a }>", to_string(VerifierErrorCode::DataType_Mismatch, "a"), 0, 21},
       {"define @f() {\n^a:\n  jump ^b(1, 2)\n^b(%x: i16, %x: i16):\n  trap\n}",

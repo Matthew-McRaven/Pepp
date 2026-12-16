@@ -57,15 +57,17 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   malformed.signature.params = {};
   CHECK(codes(malformed) == std::vector{Parameter_Count, Jump_Expected});
 
-  // The reader gives each Call a call site with one argument per parameter and a result in the signature's class, so
-  // only a Builder can break these rules.
+  // The reader gives each Call a call site with one argument per parameter and a result in the signature's class. It
+  // also rejects a wrong operand count and a temporary with two classes. Only a Builder can break these rules.
   Function caller;
   Builder caller_builder(caller);
   Block *body = caller_builder.new_block(module.names.intern("start"));
   const Ref result = caller_builder.new_tmp(ValueClass::I16);
   const Ref site = caller_builder.new_call_site({{}, {params, {}}});
-  caller_builder.place({Op::Call, ValueClass::I16});
-  caller_builder.place({Op::Call, ValueClass::I16, result, {Ref{}, site}});
+  caller_builder.place({Op::Call, ValueClass::I16, {}, {undef}});
+  caller_builder.place({Op::Call, ValueClass::I16, result, {undef, site}});
+  caller_builder.place({Op::Add, ValueClass::I32, result, {undef}});
   caller_builder.place_jump(body, {JumpOp::Trap});
-  CHECK(codes(caller) == std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch});
+  CHECK(codes(caller) ==
+        std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch, Operand_Count});
 }

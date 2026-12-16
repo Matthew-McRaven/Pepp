@@ -111,7 +111,9 @@ block-arg-list  ::= `(` value-id `:` value-class (`,` value-id `:` value-class)*
 instruction     ::= (value-id `=`)? operation operand-list dictionary-attribute? `:` trailing-type
                   | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
 // An operation lexes as one bare-id. An op-name is any OpInfo::name except `call`, and a predicate is any result of
-// predicate_name(). A temporary passed to a call has its parameter's class.
+// predicate_name(). A temporary passed to a call has its parameter's class. An operation must accept its instruction's
+// class and data type (accepts_type(), accepts_class(), operand_class()). `store` and `vastart` have no result. Only
+// `call` may discard one.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant

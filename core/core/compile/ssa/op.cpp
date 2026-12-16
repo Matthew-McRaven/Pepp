@@ -137,7 +137,7 @@ constexpr std::array table{
            i16_only,
            Promoted,
            Pointer,
-           {.pinned = true},
+           {.pinned = true, .zero_results = true},
            OperationFormat::Type,
            Encoding::Bits | Encoding::Float},
     OpInfo{Op::Ext,
@@ -193,7 +193,7 @@ constexpr std::array table{
            Encoding{},
            ResultConstraint::Pointer},
     OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None, {.pinned = true}},
-    OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, {.pinned = true}},
+    OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, {.pinned = true, .zero_results = true}},
     OpInfo{Op::Call, "call", all_classes, Pointer, None, {.pinned = true}},
 };
 
