@@ -16,22 +16,44 @@
  */
 #include "core/langs/c/parse/expression_binary.hpp"
 #include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/parse/constant_expression.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression_cast.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
+
+namespace {
+
+bool is_equality_operator(expr::BinaryOp op) noexcept {
+  return op == expr::BinaryOp::Equal || op == expr::BinaryOp::NotEqual;
+}
+
+// Returns the operand types chosen for the operator, or nullopt if it rejects the operands. '==' and '!=' keep both
+// types of a nullptr_t operand and a null pointer constant (C23 6.5.9p2), which only the constant's value identifies.
+std::optional<BinaryOperandTypes> chosen_operand_types(expr::BinaryOp op, const Expression &lhs, const Expression &rhs,
+                                                       CompileContext &ctx) {
+  const TypeRef lhs_type = lhs.type.type;
+  const TypeRef rhs_type = rhs.type.type;
+  if (is_equality_operator(op) && ((is_nullptr_t(lhs_type) && is_null_pointer_constant(rhs)) ||
+                                   (is_nullptr_t(rhs_type) && is_null_pointer_constant(lhs))))
+    return BinaryOperandTypes{lhs_type, rhs_type, TypeRef{ctx.builtin_types().get(IntKind::Int)}};
+  else return binary_operand_types(op, lhs_type, rhs_type, ctx.types(), ctx.builtin_types());
+}
+
+} // namespace
 
 std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, const Token &token,
                                                             const Expression &lhs, const Expression &rhs,
                                                             CompileContext &ctx) {
   const auto decayed_lhs = decay(lhs, ctx);
   const auto decayed_rhs = decay(rhs, ctx);
-  const bool is_equality = op == expr::BinaryOp::Equal || op == expr::BinaryOp::NotEqual;
+  const bool is_equality = is_equality_operator(op);
   const auto lhs_operand = is_equality ? convert_null_pointer(decayed_lhs, decayed_rhs.type.type, ctx) : decayed_lhs;
   const auto rhs_operand = is_equality ? convert_null_pointer(decayed_rhs, decayed_lhs.type.type, ctx) : decayed_rhs;
-  const auto types =
-      binary_operand_types(op, lhs_operand.type.type, rhs_operand.type.type, ctx.types(), ctx.builtin_types());
+  const auto types = chosen_operand_types(op, lhs_operand, rhs_operand, ctx);
   if (!types)
     return std::unexpected(
         ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = expr::to_string(op)});

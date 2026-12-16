@@ -130,16 +130,18 @@ bool points_to_void_and_object(TypeRef lhs, TypeRef rhs) noexcept {
   return (is_void_pointer(lhs) && is_object_pointer(rhs)) || (is_void_pointer(rhs) && is_object_pointer(lhs));
 }
 
-// Returns the converted operand types and the result type (int) of a relational or equality operator with two pointer
-// operands, or an empty result if the operator rejects them. The pointees must be compatible, and for a relational
-// operator also object types (C23 6.5.8p2, 6.5.9p2). An equality operator also takes a pointer to an object type with
-// a pointer to void, and converts the former to the type of the latter (C23 6.5.9p2, p6).
+// Returns the converted operand types and the result type (int) of a relational or equality operator with a pointer or
+// nullptr_t operand, or an empty result if the operator rejects the operands. The pointees must be compatible, and for
+// a relational operator also object types (C23 6.5.8p2, 6.5.9p2). An equality operator also takes two nullptr_t
+// operands (C23 6.5.9p2). If one pointer points to void and the other to an object type, it converts the object pointer
+// to the void pointer type (C23 6.5.9p2, p6).
 std::optional<BinaryOperandTypes> pointer_comparison_types(bool is_equality, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                            const BuiltinTypes &builtins) {
   const TypeRef result{builtins.get(IntKind::Int)};
   const auto *lhs_pointee = pointee_of(lhs);
   const auto *rhs_pointee = pointee_of(rhs);
-  if (!lhs_pointee || !rhs_pointee) return std::nullopt;
+  if (is_equality && is_nullptr_t(lhs) && is_nullptr_t(rhs)) return BinaryOperandTypes{lhs, rhs, result};
+  else if (!lhs_pointee || !rhs_pointee) return std::nullopt;
   else if (are_compatible(lhs_pointee->type, rhs_pointee->type, types, builtins) &&
            (is_equality || !is_function(lhs_pointee->type)))
     return BinaryOperandTypes{lhs, rhs, result};
@@ -161,18 +163,26 @@ std::optional<TypeRef> conditional_pointee(TypeRef when_true, TypeRef when_false
   else return std::nullopt;
 }
 
-// Returns a pointer to the composite type or to void, with the qualifiers of both pointees (C23 6.5.15p7), or nullopt
-// if an operand is not a pointer or the pointees are incompatible.
+// For a pointer opposite a nullptr_t operand, returns the pointer type. For two pointers, returns a pointer to the
+// composite of the pointee types, or to void, with the qualifiers of both pointees (C23 6.5.15p7). Returns nullopt for
+// other operands, and for incompatible pointees unless one is void and the other an object type.
 std::optional<TypeRef> conditional_pointer_type(TypeRef when_true, TypeRef when_false, TypeInfo &types,
                                                 const BuiltinTypes &builtins) {
   const auto *true_pointee = pointee_of(when_true);
   const auto *false_pointee = pointee_of(when_false);
-  if (!true_pointee || !false_pointee) return std::nullopt;
+  if (true_pointee && is_nullptr_t(when_false)) return when_true;
+  else if (false_pointee && is_nullptr_t(when_true)) return when_false;
+  else if (!true_pointee || !false_pointee) return std::nullopt;
   const auto pointee = conditional_pointee(when_true, when_false, types, builtins);
   if (!pointee) return std::nullopt;
   const auto qualified = types.qualify({*pointee, true_pointee->qualifiers}, false_pointee->qualifiers);
   if (!qualified) return std::nullopt;
   else return TypeRef{types.pointer_to(*qualified)};
+}
+
+// Returns true if nullptr_t converts to the target type by a cast or assignment (C23 6.3.2.4p2, 6.5.4p4, 6.5.16.1p1).
+bool can_convert_nullptr_t(TypeRef target) noexcept {
+  return is_nullptr_t(target) || is_pointer(target) || is_bool(target);
 }
 
 // Returns true if the target points to a type with every qualifier of the source's pointee, and both point to
@@ -187,7 +197,7 @@ bool can_assign_pointer(TypeRef target, TypeRef source, TypeInfo &types, const B
 
 // Returns the converted operand types and result type of a binary operator with a pointer or nullptr_t operand, or an
 // empty result if the operator rejects the operand types. Only '+', '-', the comparisons, '&&' and '||' accept a
-// pointer, and only '&&' and '||' accept nullptr_t.
+// pointer, and only '==', '!=', '&&' and '||' accept nullptr_t.
 std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
                                                         const BuiltinTypes &builtins) {
   using enum expr::BinaryOp;
@@ -321,12 +331,13 @@ std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, T
 bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins) {
   if (is_pointer(target) && is_pointer(source)) return can_assign_pointer(target, source, types, builtins);
   else if (is_pointer(source)) return is_bool(target);
-  else if (is_nullptr_t(source)) return is_nullptr_t(target) || is_pointer(target) || is_bool(target);
+  else if (is_nullptr_t(source)) return can_convert_nullptr_t(target);
   else return is_arithmetic(target) && is_arithmetic(source);
 }
 
 bool can_cast(TypeRef target, TypeRef operand) noexcept {
   if (is_void(target) || (is_arithmetic(target) && is_arithmetic(operand))) return true;
+  else if (is_nullptr_t(operand)) return can_convert_nullptr_t(target);
   else if (is_pointer(target)) return is_pointer(operand) || integer_traits(operand).has_value();
   else if (is_pointer(operand)) return integer_traits(target).has_value();
   else return false;
@@ -338,6 +349,7 @@ std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef conditi
   if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
   else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
   else if (is_void(when_true) && is_void(when_false)) return when_true;
+  else if (is_nullptr_t(when_true) && is_nullptr_t(when_false)) return when_true;
   else if (const auto pointer = conditional_pointer_type(when_true, when_false, types, builtins)) return *pointer;
   else return std::unexpected(ConditionalError::Operands);
 }

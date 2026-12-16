@@ -24,9 +24,10 @@
 
 namespace pepp::tc::c {
 
-// Return the rvalue of a binary operator applied to two operands, sited at the operator token. Decay each operand,
-// then convert each to the operand types chosen for the operator. Return InvalidOperands at the token if the
-// operator rejects the types.
+// Return the rvalue of a binary operator applied to two operands, sited at the operator token. Decay each operand, then
+// convert each to the operand types chosen for the operator. If '==' or '!=' compares a nullptr_t operand with a null
+// pointer constant (C23 6.5.9p2), keep each operand's type. Return InvalidOperands at the token if the operator rejects
+// the operands.
 std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, const Token &token,
                                                             const Expression &lhs, const Expression &rhs,
                                                             CompileContext &ctx);

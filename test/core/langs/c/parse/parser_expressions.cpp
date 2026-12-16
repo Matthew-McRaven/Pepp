@@ -446,3 +446,43 @@ TEST_CASE("C parser diagnoses invalid nullptr_t operands", "[scope:core][scope:c
   };
   check_messages(ctx, messages);
 }
+
+TEST_CASE("C parser types nullptr_t comparisons, conditionals and casts",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit =
+      parse_source(ctx, "typeof(nullptr) n; int *p; int c;\n"
+                        "unsigned z = sizeof(n == 0);\n"
+                        "unsigned e = sizeof(0 != n && n == n && n == (void *)0 && (c ? p : nullptr) == nullptr);\n"
+                        "unsigned cp = sizeof(c ? n : p), cn = sizeof(c ? nullptr : n);\n"
+                        "unsigned cv = sizeof(c ? (void *)0 : n);\n"
+                        "unsigned k = sizeof(((void)n, (_Bool)n, (typeof(n))nullptr)); int *q = (int *)nullptr;\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  const auto &builtins = ctx.builtin_types();
+  const auto operand = [&](std::string_view name) -> const Expression & {
+    return sizeof_operand_of(find_declaration(ctx, unit, name));
+  };
+  // Comparing n with 0 leaves the 0 an int.
+  CHECK(std::get<BinaryExpression>(operand("z").node).rhs->type.type == TypeRef{builtins.get(IntKind::Int)});
+  CHECK(operand("cp").type.type == find_declaration(ctx, unit, "p").type.type);
+  CHECK(operand("cn").type.type == TypeRef{builtins.get(BuiltinKind::NullPtr)});
+  CHECK(operand("cv").type.type == TypeRef{ctx.types().pointer_to({builtins.get(BuiltinKind::Void), {}})});
+}
+
+TEST_CASE("C parser rejects nullptr_t comparisons, conditionals and casts",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  parse_source(ctx, "typeof(nullptr) n; int *p; int c;\n"
+                    "unsigned a = sizeof(n == p); unsigned b = sizeof(n == 1); unsigned r = sizeof(n < n);\n"
+                    "unsigned x = sizeof(c ? nullptr : 0); unsigned y = sizeof(c ? n : 0);\n"
+                    "unsigned i = sizeof((int)n); unsigned z = sizeof((typeof(n))0);\n"
+                    "unsigned w = sizeof((typeof(n))p);\n");
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(InvalidOperands, "=="),       to_string(InvalidOperands, "=="),
+      to_string(InvalidOperands, "<"),        to_string(InvalidConditionalOperands),
+      to_string(InvalidConditionalOperands),  to_string(InvalidCast),
+      to_string(InvalidCast),                 to_string(InvalidCast),
+  };
+  check_messages(ctx, messages);
+}
