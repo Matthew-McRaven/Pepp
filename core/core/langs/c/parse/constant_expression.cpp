@@ -95,7 +95,7 @@ struct Evaluate {
   std::expected<IntegerValue, ParseError> operator()(const ConditionalExpression &conditional) const {
     const auto condition = evaluate(*conditional.condition);
     if (!condition) return condition;
-    else return evaluate(condition->bits != 0 ? *conditional.when_true : *conditional.when_false);
+    else return evaluate(evaluated_operand(conditional, *condition));
   }
 
   std::expected<IntegerValue, ParseError> operator()(const Conversion &conversion) const {
@@ -137,6 +137,10 @@ bool is_unqualified_void_pointer(const QualifiedType &type) noexcept {
 
 const FloatConstant *cast_floating_constant(const Conversion &conversion) noexcept {
   return conversion.kind == ConversionKind::Explicit ? floating_constant_of(*conversion.operand) : nullptr;
+}
+
+const Expression &evaluated_operand(const ConditionalExpression &conditional, const IntegerValue &condition) noexcept {
+  return condition.bits != 0 ? *conditional.when_true : *conditional.when_false;
 }
 
 std::expected<IntegerValue, ParseError> evaluate_integer_constant(const Expression &expression) {

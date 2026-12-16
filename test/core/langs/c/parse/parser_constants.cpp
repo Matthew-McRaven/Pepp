@@ -121,6 +121,32 @@ TEST_CASE("C parser checks address constants with an offset", "[scope:core][scop
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser checks conditional address constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit =
+      parse_source(ctx, "int a[4], b[4], n; int *ip; char *ca = (char *)&n; int *cb = (int *)0x10;\n"
+                        "int *cc = 1 ? a : ip; int *cd = 1 ? 0 : a; int *ce = n ? a : b; int *cf = 1 ? ip : a;\n");
+  // A conditional checks only the operand it evaluates, so 'cc' passes and 'cf' fails because it evaluates the object
+  // 'ip'. 'ce' fails because its condition reads the object 'n'. 'ca' and 'cb' pass because a pointer cast keeps an
+  // address constant or integer constant (C23 6.6p11, p12).
+  REQUIRE(unit.declarations.size() == 10);
+  using enum ParseErrorCode;
+  const std::array messages{to_string(NotConstantInitializer), to_string(NotConstantInitializer)};
+  check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser checks address constants converted to _Bool", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "int a[4], n; _Bool bp = &n; _Bool bq = a; _Bool bx = (_Bool)&n;\n");
+  // 'bp' and 'bq' initialize a _Bool from an address constant (C23 6.6p9), converted like simple assignment (C23
+  // 6.7.10p12). 'bx' fails because its cast converts a pointer, which an arithmetic constant expression forbids (C23
+  // 6.6p10).
+  REQUIRE(unit.declarations.size() == 5);
+  using enum ParseErrorCode;
+  const std::array messages{to_string(NotConstantInitializer)};
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
