@@ -99,8 +99,10 @@ enum class Op : u8 {
 
 // The constraint on the class of one operand.
 enum class OperandConstraint : u8 {
-  // The operand is absent or a call site, which has no class.
+  // The operand is absent.
   None,
+  // A call site has no class.
+  CallSite,
   // The pointer class of the layout.
   Pointer,
   // The class of the data type of the operation.
@@ -125,7 +127,6 @@ struct OpFlags {
   bool idempotent = false;
   // Global code motion must leave the operation in its block.
   bool pinned = false;
-  bool zero_results = false;
 };
 
 // How the instruction's class compares with the pointer class of the layout or with the width of the operation's data
@@ -143,6 +144,14 @@ enum class ResultConstraint : u8 {
   Narrower,
   // The class is the one the layout uses for pointers.
   Pointer,
+};
+
+// The constraint on the number of results of an instruction.
+enum class ResultCount : u8 {
+  ZeroResults,
+  OneResult,
+  // Zero or one, since a call may discard its result.
+  VariadicResults,
 };
 
 // The values held in Operation::properties.
@@ -170,6 +179,7 @@ struct OpInfo {
   // The encodings accepted by the operation. Empty if it takes no data type.
   Encoding encodings = Encoding{};
   ResultConstraint result_constraint = ResultConstraint::Any;
+  ResultCount result_count = ResultCount::OneResult;
   // The data type may be omitted.
   bool type_optional = false;
 
@@ -184,9 +194,9 @@ const OpInfo &op_info(Op op) noexcept;
 // Returns the operation with the given name, or nullopt if there is none.
 std::optional<Op> find_op(std::string_view name) noexcept;
 
-// Returns the operand class required by the constraint in an instruction of the given class. Returns nullopt for None,
-// or if the layout, data type or instruction class yields no operand class (e.g., SameSizeAsResult in I16). Call
-// accepts_class() to check the instruction class.
+// Returns the operand class required by the constraint in an instruction of the given class. Returns nullopt for None
+// and CallSite, or if the layout, data type or instruction class yields no operand class (e.g., SameSizeAsResult in
+// I16). Call accepts_class() to check the instruction class.
 std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
                                         DataType type) noexcept;
 

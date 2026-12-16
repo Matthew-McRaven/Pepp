@@ -121,6 +121,7 @@ constexpr std::array table{
            OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned,
            ResultConstraint::WiderOrEqual,
+           ResultCount::OneResult,
            true},
     OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None, {}},
     // Call flags(Operation), because the predicate and data type select the flags.
@@ -137,9 +138,11 @@ constexpr std::array table{
            i16_only,
            Promoted,
            Pointer,
-           {.pinned = true, .zero_results = true},
+           {.pinned = true},
            OperationFormat::Type,
-           Encoding::Bits | Encoding::Float},
+           Encoding::Bits | Encoding::Float,
+           ResultConstraint::Any,
+           ResultCount::ZeroResults},
     OpInfo{Op::Ext,
            "ext",
            all_but_f32,
@@ -193,8 +196,26 @@ constexpr std::array table{
            Encoding{},
            ResultConstraint::Pointer},
     OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None, {.pinned = true}},
-    OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, {.pinned = true, .zero_results = true}},
-    OpInfo{Op::Call, "call", all_classes, Pointer, None, {.pinned = true}},
+    OpInfo{Op::Vastart,
+           "vastart",
+           i16_only,
+           Pointer,
+           None,
+           {.pinned = true},
+           OperationFormat::None,
+           Encoding{},
+           ResultConstraint::Any,
+           ResultCount::ZeroResults},
+    OpInfo{Op::Call,
+           "call",
+           all_classes,
+           Pointer,
+           CallSite,
+           {.pinned = true},
+           OperationFormat::None,
+           Encoding{},
+           ResultConstraint::Any,
+           ResultCount::VariadicResults},
 };
 
 static_assert(bits::in_enum_order(table, &OpInfo::op));
@@ -215,7 +236,8 @@ std::optional<Op> find_op(std::string_view name) noexcept {
 std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
                                         DataType type) noexcept {
   switch (constraint) {
-  case OperandConstraint::None: return std::nullopt;
+  case OperandConstraint::None: [[fallthrough]];
+  case OperandConstraint::CallSite: return std::nullopt;
   case OperandConstraint::Pointer: return pointer_class(layout);
   case OperandConstraint::Typed: return value_class(type);
   case OperandConstraint::Promoted: return promoted_class(type);

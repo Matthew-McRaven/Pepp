@@ -211,14 +211,14 @@ std::vector<std::string> param_types(const Signature &signature, const Module &m
 // Returns " : (operand types) -> result type". For a call, uses the callee's signature, which keeps the data types
 // (e.g., s8) lost in value classes.
 std::string trailing_type(const Printer &printer, const Ins &ins) {
+  const auto &info = op_info(ins.op.op);
   std::vector<std::string> operands;
   std::string result = ins.to ? to_string(ins.cls) : "()";
-  if (ins.op.op == Op::Call) {
+  if (info.second_operand == OperandConstraint::CallSite) {
     const Signature &signature = printer.fn.calls[ins.args[1].index].signature;
     operands = param_types(signature, printer.module);
     result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
   } else {
-    const auto &info = op_info(ins.op.op);
     const auto constraints = info.operand_constraints();
     for (std::size_t i = 0; i < ins.args.size(); ++i)
       if (ins.args[i]) operands.push_back(operand_type(printer, ins, ins.args[i], constraints[i]));

@@ -42,7 +42,8 @@ bool is_integer_value(const Function &fn, Ref ref) {
 // Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message.
 template <typename Report> void verify_ins(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
-  if (ins.op.op != Op::Call && info.flags.zero_results == static_cast<bool>(ins.to))
+  if ((info.result_count == ResultCount::ZeroResults && ins.to) ||
+      (info.result_count == ResultCount::OneResult && !ins.to))
     report(VerifierErrorCode::Result_Count, info.name);
   else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
     report(VerifierErrorCode::Class_Mismatch, tmp_name(fn, module, ins.to.tmp_id()));
@@ -52,11 +53,11 @@ template <typename Report> void verify_ins(const Function &fn, const Module &mod
       (info.format == OperationFormat::Compare && !compare_flags(ins.op.predicate(), ins.op.type())))
     return report(VerifierErrorCode::Operation_Invalid, info.name);
   const auto constraints = info.operand_constraints();
-  // The second operand of a Call is its call site, which verify_call() checks.
-  const std::size_t checked_count = ins.op.op == Op::Call ? 1 : ins.args.size();
-  for (std::size_t i = 0; i < checked_count; ++i) {
+  for (std::size_t i = 0; i < ins.args.size(); ++i) {
     const Ref arg = ins.args[i];
-    if (static_cast<bool>(arg) != (constraints[i] != OperandConstraint::None))
+    // verify_call() checks a call site.
+    if (constraints[i] == OperandConstraint::CallSite) continue;
+    else if (static_cast<bool>(arg) != (constraints[i] != OperandConstraint::None))
       return report(VerifierErrorCode::Operand_Count, info.name);
     else if (arg) {
       const auto cls = operand_class(constraints[i], ins.cls, module.layout, ins.op.unchecked_type());

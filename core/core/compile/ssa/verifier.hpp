@@ -64,7 +64,7 @@ enum class VerifierErrorCode : u8 {
   Operation_Invalid,
   // An instruction lacks an operand or has an extra one.
   Operand_Count,
-  // An operation with zero_results has a result, or another operation lacks one. A Call may discard its result.
+  // An instruction lacks a required result or has an extra one.
   Result_Count,
   // An instruction's class differs from the class of its result. The error quotes the result's name without its sigil.
   Class_Mismatch,
