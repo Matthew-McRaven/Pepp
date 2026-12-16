@@ -18,6 +18,7 @@
 #include "core/compile/ssa/builder.hpp"
 #include <algorithm>
 #include <bit>
+#include <functional>
 #include <optional>
 
 namespace pepp::tc::ssa {
@@ -37,6 +38,14 @@ bool same_con(const Con &lhs, const Con &rhs) {
   else if (const auto bits = float_bits(lhs)) return bits == float_bits(rhs);
   return lhs.value == rhs.value;
 }
+
+// Returns the index of an entry equal to the value, appending the value if there is none.
+template <typename T, typename Equal = std::ranges::equal_to>
+u32 find_or_add(std::vector<T> &entries, const T &value, Equal equal = {}) {
+  auto it = std::ranges::find_if(entries, [&](const T &entry) { return equal(value, entry); });
+  if (it == entries.end()) it = entries.insert(it, value);
+  return static_cast<u32>(it - entries.begin());
+}
 } // namespace
 
 Block *Builder::new_block(bts::StringID name) {
@@ -51,9 +60,7 @@ Ref Builder::new_tmp(ValueClass cls, bts::StringID name) {
 }
 
 Ref Builder::get_con(const Con &con) {
-  auto it = std::ranges::find_if(_fn.cons, [&](const Con &other) { return same_con(con, other); });
-  if (it == _fn.cons.end()) it = _fn.cons.insert(it, con);
-  return Ref::con(ConID{static_cast<u32>(it - _fn.cons.begin())});
+  return Ref::con(ConID{find_or_add(_fn.cons, con, same_con)});
 }
 
 Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name) {
@@ -71,7 +78,14 @@ Ref Builder::new_call_site(const CallSite &site) {
   return Ref::call(CallID{static_cast<u32>(_fn.calls.size() - 1)});
 }
 
-void Builder::place(const Ins &ins) { _ins.push_back(ins); }
+void Builder::set_current_location(const support::SourceLocation &location) {
+  _current_location = SourceLocationID{find_or_add(_fn.locations, location)};
+}
+
+void Builder::place(const Ins &ins) {
+  Ins &placed = _ins.emplace_back(ins);
+  if (!placed.location()) placed.set_location(_current_location);
+}
 
 void Builder::place_jump(Block *block, const Jump &jump) {
   block->id = static_cast<u32>(_fn.blocks.size());

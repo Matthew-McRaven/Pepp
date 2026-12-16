@@ -140,7 +140,4 @@ TEST_CASE("IL allocation and variadic operations", "[scope:core][scope:core.comp
   CHECK(accepts_class(Operation{Op::Vaarg}, ValueClass::F64, pep));
   CHECK(accepts_class(Operation{Op::Vastart}, ValueClass::I16, pep));
   CHECK(!accepts_class(Operation{Op::Vastart}, ValueClass::I32, pep));
-
-  CHECK(!accepts_class(Operation{Op::Dbgloc}, ValueClass::I32, pep));
-  CHECK(operand_class(op_info(Op::Dbgloc).second_operand, ValueClass::I16, pep, {}) == ValueClass::I32);
 }

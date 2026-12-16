@@ -44,7 +44,9 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
   builder.place({Operation{Op::Store, word}, ValueClass::I16, {}, {Ref::integer(-3), address}});
   std::array call_args{x, Ref::integer(2)};
   std::array call_params{AbiParam{word}, AbiParam{word}};
+  builder.set_current_location({pepp::tc::support::SourceFileID{1}, pepp::tc::support::Location{2, 4}});
   builder.place({Op::Call, ValueClass::I16, x, {address, builder.new_call_site({call_args, {call_params, {word}}})}});
+  builder.set_current_location({});
   std::array x_args{x};
   builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, x_args}}});
 
@@ -58,11 +60,11 @@ TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]")
                                "\t%x =i16 alloc4 8\n"
                                "\t%x.2 =i16 load.s8 %x\n"
                                "\t%x.2 =i16 load %x\n"
-                               "\t%x =i16 cslt.i16 %x.2, UNDEF\n"
+                               "\t%x =i16 cmp.slt.i16 %x.2, UNDEF\n"
                                "\t%.3 =f64 copy d_0.1\n"
                                "\t%.3 =f32 copy s_1.5\n"
                                "\tstore.i16 -3, $a+2\n"
-                               "\t%x =i16 call $a+2, (%x, 2)\n"
+                               "\t%x =i16 call $a+2, (%x, 2) loc(1:3:5)\n"
                                "\tjump @loop(%x)\n"
                                "@loop(%i)\n"
                                "\tbrif %x, @loop(%i), @done\n"

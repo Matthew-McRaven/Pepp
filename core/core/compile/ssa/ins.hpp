@@ -17,20 +17,44 @@
 #pragma once
 
 #include <array>
+#include <cassert>
+#include <span>
 #include "core/compile/ssa/operation.hpp"
 #include "core/compile/ssa/ref.hpp"
 #include "core/compile/ssa/value_class.hpp"
+#include "core/ds/opaque_handle.hpp"
+#include "core/integers.h"
+#include "core/math/bitmanip/copy.hpp"
 
 namespace pepp::tc::ssa {
+
+// The index of a function's source location. Zero means no location.
+using SourceLocationID = pepp::OpaqueHandle<struct SourceLocationTag, u32>;
 
 // A three-address instruction.
 struct Ins {
   Operation op;
   // The class of the result.
   ValueClass cls;
+  // A 24-bit SourceLocationID, in padding before the result. Use location() and set_location().
+  std::array<u8, 3> location_bytes{};
   // Receives the result. The null Ref if the instruction has no result.
   Ref to;
   std::array<Ref, 2> args;
+
+  // Lets callers write {op, cls, to, args}, since the location bytes precede the result.
+  constexpr Ins(Operation op, ValueClass cls, Ref to = {}, std::array<Ref, 2> args = {}) noexcept
+      : op(op), cls(cls), to(to), args(args) {}
+
+  SourceLocationID location() const noexcept {
+    const std::span<const u8> bytes{location_bytes};
+    return SourceLocationID{bits::memcpy_endian<u32>(bytes, bits::Order::LittleEndian)};
+  }
+  // The index must fit in 24 bits.
+  void set_location(SourceLocationID id) noexcept {
+    assert(id.value < (1u << 24));
+    bits::memcpy_endian(std::span<u8>{location_bytes}, bits::Order::LittleEndian, id.value);
+  }
 };
 
 } // namespace pepp::tc::ssa

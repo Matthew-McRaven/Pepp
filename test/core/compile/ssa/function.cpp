@@ -25,11 +25,13 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
 
   Module unit;
   Ref x, y;
+  const pepp::tc::support::SourceLocation where{pepp::tc::support::SourceFileID{1}, pepp::tc::support::Location{2, 4}};
   const auto build = [&](Function &fn) {
     Builder builder(fn);
     auto *start = builder.new_block(unit.names.intern("start"));
     auto *done = builder.new_block(unit.names.intern("done"));
     x = builder.new_tmp(ValueClass::I16);
+    builder.set_current_location(where);
     builder.place({Op::Copy, ValueClass::I16, x, {builder.get_con({i64{5}})}});
     std::array args{x};
     builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{done, args}}});
@@ -50,6 +52,7 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
 
     CHECK(fn.tmps.size() == 3);
     CHECK(fn.start()->ins[0].to == x);
+    CHECK(fn.locations[fn.start()->ins[0].location().value] == where);
     CHECK(fn.blocks[1]->id == 1);
     CHECK(fn.start()->jump.targets[0].args[0] == x);
 

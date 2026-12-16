@@ -38,6 +38,10 @@ public:
   // and parameter types into the function's arena, so the caller may discard its arrays.
   Ref new_call_site(const CallSite &site);
 
+  // Sets the location for later place() calls, like IRBuilder::SetCurrentDebugLocation in LLVM. Appends the location to
+  // Function::locations only if no entry equals it. A default SourceLocation clears the current location.
+  void set_current_location(const support::SourceLocation &location);
+  // Gives the instruction the current location if it has none.
   void place(const Ins &ins);
   // Moves the placed instructions into the block, ends it with the jump, and appends it to Function::blocks. Copies
   // the arguments of the jump into the function's arena, so the caller may discard its arrays. Call place_jump() for
@@ -50,6 +54,7 @@ public:
 private:
   Function &_fn;
   std::vector<Ins> _ins;
+  SourceLocationID _current_location;
 };
 
 } // namespace pepp::tc::ssa

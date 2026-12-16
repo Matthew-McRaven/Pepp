@@ -124,7 +124,7 @@ constexpr std::array table{
     OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None, {}},
     // The text form appends a predicate and data type to the name. Call flags(Operation), since both select the flags.
     OpInfo{Op::Cmp,
-           "c",
+           "cmp",
            integer_classes,
            Typed,
            Typed,
@@ -193,7 +193,6 @@ constexpr std::array table{
            ResultConstraint::Pointer},
     OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None, {.pinned = true}},
     OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, {.pinned = true}},
-    OpInfo{Op::Dbgloc, "dbgloc", i16_only, I32, I32, {.pinned = true}},
     OpInfo{Op::Call, "call", all_classes, Pointer, None, {.pinned = true}},
 };
 
@@ -217,7 +216,6 @@ std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass
   case OperandConstraint::SameSizeAsResult:
     return value_class({is_integer(cls) ? Encoding::Float : Encoding::Bits, static_cast<u8>(8 * size_of(cls))});
   case OperandConstraint::I16: return ValueClass::I16;
-  case OperandConstraint::I32: return ValueClass::I32;
   }
   return std::nullopt;
 }

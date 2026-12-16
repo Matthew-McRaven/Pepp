@@ -103,12 +103,12 @@ std::string to_string(const Printer &printer, Ref ref) {
   return {};
 }
 
-// Returns the text form of the operation (e.g., cslt.i16, store.i8, alloc4).
+// Returns the text form of the operation (e.g., cmp.slt.i16, store.i8, alloc4).
 std::string to_string(const Operation &operation) {
   const auto &info = op_info(operation.op);
   switch (info.format) {
   case OperationFormat::Compare:
-    return fmt::format("{}{}.{}", info.name, predicate_name(operation.predicate()), to_string(operation.type()));
+    return fmt::format("{}.{}.{}", info.name, predicate_name(operation.predicate()), to_string(operation.type()));
   case OperationFormat::Alignment: return fmt::format("{}{}", info.name, operation.alignment());
   case OperationFormat::Type:
     if (operation.type().bits != 0) return fmt::format("{}.{}", info.name, to_string(operation.type()));
@@ -128,12 +128,20 @@ std::string operand_list(std::span<const std::string> operands) {
   return operands.empty() ? "" : fmt::format(" {}", fmt::join(operands, ", "));
 }
 
+// Returns " loc(file:line:column)", or an empty string if the instruction has no location.
+std::string location_suffix(const Printer &printer, SourceLocationID id) {
+  if (!id) return {};
+  const auto &at = printer.fn.locations[id.value];
+  return fmt::format(" loc({}:{}:{})", at.file.value, at.physical_line(), at.span.lower().column + 1);
+}
+
 std::string to_string(const Printer &printer, const Ins &ins) {
   const auto result = ins.to ? fmt::format("{} ={} ", to_string(printer, ins.to), to_string(ins.cls)) : "";
   std::vector<std::string> operands;
   for (const Ref arg : ins.args)
     if (arg) operands.push_back(to_string(printer, arg));
-  return fmt::format("\t{}{}{}\n", result, to_string(ins.op), operand_list(operands));
+  return fmt::format("\t{}{}{}{}\n", result, to_string(ins.op), operand_list(operands),
+                     location_suffix(printer, ins.location()));
 }
 
 std::string to_string(const Printer &printer, const Jump &jump) {

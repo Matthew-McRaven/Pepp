@@ -90,9 +90,6 @@ enum class Op : u8 {
   Vaarg,
   // Initializes the argument list pointed to by the operand. With no result, the instruction's class is I16.
   Vastart,
-  // Sets the source line and column of the following instructions, as given by the operands. With no result, the
-  // instruction's class is I16.
-  Dbgloc,
   // Calls the function pointed to by the first operand. The second operand is a call site, which lists the arguments
   // and the callee's signature. If the callee returns an aggregate, the result points to it.
   Call,
@@ -113,7 +110,6 @@ enum class OperandConstraint : u8 {
   // The class as wide as the instruction's, in the other of integer and floating-point.
   SameSizeAsResult,
   I16,
-  I32,
 };
 
 struct OpFlags {

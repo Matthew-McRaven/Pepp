@@ -17,6 +17,7 @@
 #pragma once
 
 #include <vector>
+#include "core/compile/source/source_table.hpp"
 #include "core/compile/ssa/block.hpp"
 #include "core/compile/ssa/call_site.hpp"
 #include "core/compile/ssa/constant.hpp"
@@ -45,6 +46,8 @@ struct Function {
   std::vector<Con> cons{Con{}, Con{i64{0}}};
   // Indexed by CallID. Index 0 is unused.
   std::vector<CallSite> calls{CallSite{}};
+  // Indexed by SourceLocationID. Entry 0 means no location.
+  std::vector<support::SourceLocation> locations{support::SourceLocation{}};
 
   Block *start() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
 };
