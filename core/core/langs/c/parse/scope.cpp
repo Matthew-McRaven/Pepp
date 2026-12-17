@@ -31,6 +31,17 @@ void ScopedSymbolTable::pop() {
 
 bool ScopedSymbolTable::at_file_scope() const { return _ordinary.depth() == 1; }
 
+ScopeDeclarations ScopedSymbolTable::copy_innermost_scope() const {
+  const auto &ordinary = _ordinary.innermost_entries();
+  const auto &tags = _tags.innermost_entries();
+  return {{ordinary.begin(), ordinary.end()}, {tags.begin(), tags.end()}};
+}
+
+void ScopedSymbolTable::define(const ScopeDeclarations &declarations) {
+  for (const auto &[name, identifier] : declarations.ordinary) define(name, identifier);
+  for (const auto &[name, tag] : declarations.tags) define_tag(name, tag);
+}
+
 const OrdinaryIdentifier *ScopedSymbolTable::lookup(IdentID name) const { return _ordinary.lookup(name); }
 
 const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) const {

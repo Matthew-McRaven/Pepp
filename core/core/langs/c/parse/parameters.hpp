@@ -52,6 +52,8 @@ struct ParameterList {
   std::vector<Parameter> parameters;
   // None for (). Under C23, derive_type reads it as Fixed.
   Prototype prototype = Prototype::None;
+  // Identifiers and tags declared in the parameter list, and visible in a definition's body (C23 6.2.1p4).
+  ScopeDeclarations prototype_scope;
 };
 
 // <parameter-type-list> ::= <parameter-list> [',' '...'] | '...' (C23 6.7.6)

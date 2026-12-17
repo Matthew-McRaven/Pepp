@@ -16,7 +16,9 @@
  */
 #pragma once
 
+#include <utility>
 #include <variant>
+#include <vector>
 #include "core/ds/scoped_map.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -36,6 +38,12 @@ struct TagDecl {
   bool being_defined = false;
 };
 
+// The declarations of one scope, detached from a ScopedSymbolTable.
+struct ScopeDeclarations {
+  std::vector<std::pair<IdentID, OrdinaryIdentifier>> ordinary;
+  std::vector<std::pair<IdentID, TagDecl>> tags;
+};
+
 // The ordinary identifiers and tags visible at one point of a translation unit, in separate name spaces (C23 6.2.3p1).
 class ScopedSymbolTable {
 public:
@@ -45,6 +53,10 @@ public:
   void pop();
   // Returns true if the file scope is the innermost scope (C23 6.2.1p4).
   bool at_file_scope() const;
+  // Returns the identifiers and tags of the innermost scope, in no particular order. Requires a scope.
+  ScopeDeclarations copy_innermost_scope() const;
+  // Declare the copied identifiers and tags in the innermost scope, replacing earlier ones there. Requires a scope.
+  void define(const ScopeDeclarations &declarations);
 
   // Search from the innermost scope outward. Returns null for an undeclared name.
   const OrdinaryIdentifier *lookup(IdentID name) const;

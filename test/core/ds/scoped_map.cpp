@@ -39,6 +39,7 @@ TEST_CASE("Scoped map restores shadowed entries when the inner scope is popped",
   CHECK(*map.lookup_innermost(shadowed) == 4);
   CHECK(*map.lookup(shadowed) == 4);
   CHECK(*map.lookup(outer_only) == 3);
+  CHECK(map.innermost_entries().size() == 1);
   CHECK(map.depth() == 2);
 
   map.pop();

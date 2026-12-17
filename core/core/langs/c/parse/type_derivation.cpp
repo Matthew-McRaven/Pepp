@@ -71,12 +71,12 @@ std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, con
 // Returns a function type. Rejects an array or function as its result (C23 6.7.6.3p1).
 std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, const FunctionOperation &function,
                                                          CompileContext &ctx) {
-  const auto &[parameters, list_prototype] = function.list;
+  const auto &list = function.list;
   // C23 6.7.6.3p13 reads () as (void). Before C23, () declares no prototype.
   const auto prototype =
-      list_prototype == Prototype::None && ctx.options().std >= CStd::C23 ? Prototype::Fixed : list_prototype;
+      list.prototype == Prototype::None && ctx.options().std >= CStd::C23 ? Prototype::Fixed : list.prototype;
   std::vector<TypeRef> types;
-  for (const auto &parameter : parameters) types.push_back(parameter.type.type);
+  for (const auto &parameter : list.parameters) types.push_back(parameter.type.type);
   if (const auto type = ctx.types().function_of(result, types, prototype); !type)
     return std::unexpected(ParseError{ParseErrorCode::InvalidReturnType, function.site});
   else return QualifiedType{*type, {}};

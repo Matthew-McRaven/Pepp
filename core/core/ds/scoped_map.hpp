@@ -43,6 +43,8 @@ public:
     const auto found = _scopes.back().find(key);
     return found != _scopes.back().end() ? &found->second : nullptr;
   }
+  // Returns the entries of the innermost scope. Requires a scope.
+  const std::unordered_map<Key, Value, Hash> &innermost_entries() const { return _scopes.back(); }
   // Replaces an earlier value for the key in the innermost scope. Requires a scope.
   void define(const Key &key, const Value &value) { _scopes.back().insert_or_assign(key, value); }
 

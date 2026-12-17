@@ -105,6 +105,7 @@ std::expected<ParameterList, ParseError> read_parameter_list(ParserTokens &token
   if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else if (is_sole_void(list)) list.parameters.clear();
   else if (void_site) return std::unexpected(ParseError{ParseErrorCode::VoidParameter, *void_site});
+  list.prototype_scope = symbols.copy_innermost_scope();
   return list;
 }
 

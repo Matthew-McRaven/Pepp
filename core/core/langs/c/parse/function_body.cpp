@@ -34,15 +34,13 @@ std::expected<void, ParseError> check_definition_types(const Declaration &functi
 } // namespace
 
 std::expected<void, ParseError> read_function_body(ParserTokens &tokens, CompileContext &ctx,
-                                                   ScopedSymbolTable &symbols, Declaration &function) {
+                                                   ScopedSymbolTable &symbols, Declaration &function,
+                                                   const ScopeDeclarations &prototype_scope) {
   const auto result = std::get<const FunctionType *>(function.type.type)->result;
   if (const auto checked = check_definition_types(function, result); !checked) return checked;
-  // The parameters and the outermost block share one scope (C23 6.8.2p2).
+  // The parameter list and the function body form one block (C23 6.8.2p2).
   const ParseScope scope(symbols);
-  for (const auto &parameter : function.parameters)
-    if (parameter.name)
-      symbols.define(parameter.name,
-                     ObjectName{parameter.type, parameter.site, Linkage::None, parameter.storage, parameter.entity});
+  symbols.define(prototype_scope);
   const auto body = read_compound_statement(tokens, ctx, symbols, FunctionScopeInfo{result});
   if (!body) return std::unexpected(body.error());
   function.body = *body;

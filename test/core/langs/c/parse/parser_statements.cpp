@@ -163,15 +163,17 @@ TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][
                         "void b(void) { static int s; } void c(void) { int g(void) {} }\n"
                         "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n"
                         "void e(void) { register int r; &r; register struct { int x; } s; &s.x; r = 1; }\n"
-                        "void h(register int p) { &(p); }\n");
+                        "void h(register int p) { &(p); }\n"
+                        "int f(struct S { int x; } s, enum E { A = 2 } n) { struct S *p = &s; return p->x + A; }\n"
+                        "int m = A;\n");
   using enum ParseErrorCode;
   const std::array messages{
       to_string(ReturnMissingExpression), to_string(UnknownIdentifier, "U"), to_string(UnsupportedSpecifier),
       to_string(UnsupportedSpecifier),    to_string(Redefinition, "x"),      to_string(AddressOfRegister),
-      to_string(AddressOfRegister),       to_string(AddressOfRegister),
+      to_string(AddressOfRegister),       to_string(AddressOfRegister),      to_string(UnknownIdentifier, "A"),
   };
   check_messages(ctx, messages);
-  REQUIRE(unit.declarations.size() == 8);
+  REQUIRE(unit.declarations.size() == 10);
   CHECK(find_declaration(ctx, unit, "last").body);
   // The body of 'e' keeps the two declarations and the assignment.
   const auto &e_body = find_declaration(ctx, unit, "e").body;

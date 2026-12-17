@@ -191,9 +191,9 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
   if (!declaration) return std::unexpected(declaration.error());
   // Only file scope takes a body (C23 6.9p1). The declarator must declare the function itself, not through a typedef
   // name (C23 6.9.1p2), and the storage class must not be 'typedef' (C23 6.9.1p4).
-  else if (*declaration && symbols.at_file_scope() && function_operation_of(*declarator) &&
-           next_is(tokens, Punct::LCurly))
-    return read_function_body(tokens, ctx, symbols, **declaration);
+  else if (const auto *function = function_operation_of(*declarator);
+           *declaration && symbols.at_file_scope() && function && next_is(tokens, Punct::LCurly))
+    return read_function_body(tokens, ctx, symbols, **declaration, function->list.prototype_scope);
   else if (const auto initialized = read_declarator_initializer(tokens, ctx, symbols, *declaration); !initialized)
     return initialized;
   else
