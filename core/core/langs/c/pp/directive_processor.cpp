@@ -161,6 +161,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_directive_line(const Tok
   case Directive::IncludeNext:
     run_include(hash, cursor, kind == Directive::IncludeNext);
     break;
+  case Directive::Embed: return run_embed(hash, cursor);
   case Directive::Define:
     run_define(cursor);
     break;

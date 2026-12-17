@@ -52,6 +52,7 @@ enum class PPIdent : u32 {
   Pack,
   Push,
   Pop,
+  Embed,
   Count,
 };
 
@@ -86,6 +87,7 @@ inline constexpr std::array<PPIdentEntry, static_cast<std::size_t>(PPIdent::Coun
     {PPIdent::Pack, "pack"},
     {PPIdent::Push, "push"},
     {PPIdent::Pop, "pop"},
+    {PPIdent::Embed, "embed"},
 }};
 
 constexpr IdentID id_of(PPIdent ident) noexcept { return IdentID{static_cast<u32>(ident)}; }

@@ -52,6 +52,7 @@ Directive directive_of(const Token &tok) {
   switch (static_cast<PPIdent>(id.value)) {
   case PPIdent::Include: return Directive::Include;
   case PPIdent::IncludeNext: return Directive::IncludeNext;
+  case PPIdent::Embed: return Directive::Embed;
   case PPIdent::Define: return Directive::Define;
   case PPIdent::Undef: return Directive::Undef;
   case PPIdent::If: return Directive::If;

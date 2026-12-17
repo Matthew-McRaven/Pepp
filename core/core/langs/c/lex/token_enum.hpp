@@ -54,6 +54,9 @@ enum class CCategory : u8 {
   Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
   Float,
   PPNum,
+  // decoded_str views the bytes of an #embed resource, which the context's SourceFileTable owns. The token stands for
+  // their comma-separated values (C23 6.10.3.1p7).
+  Embed,
 };
 
 enum class Punct : u16 {

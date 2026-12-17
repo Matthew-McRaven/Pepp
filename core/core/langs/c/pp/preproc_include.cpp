@@ -64,20 +64,50 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
   return register_file(sources, normalized, *contents);
 }
 
-void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool is_next) {
-  auto header = read_header_name(cursor);
-  if (!header) {
-    auto operands = _ctx.short_arena().copy_array(std::span<const Token>(cursor.rest()));
-    auto tokens = _expand(operands, ExpansionMode::Ordinary);
-    SpanCursor expanded(tokens, {});
-    header = read_header_name(expanded);
-  }
-  if (!header) return report_error(_ctx, {hash, PPNullaryError::ExpectedIncludeFilename});
+std::optional<HeaderName> DirectiveProcessor::read_header_operand(SpanCursor &cursor) {
+  if (auto header = read_header_name(cursor)) return header;
+  auto operands = _ctx.short_arena().copy_array(std::span<const Token>(cursor.rest()));
+  auto tokens = _expand(operands, ExpansionMode::Ordinary);
+  SpanCursor expanded(tokens, {});
+  return read_header_name(expanded);
+}
+
+std::optional<ResolvedHeader> DirectiveProcessor::resolve_directive_header(const Token &hash, const HeaderName &header,
+                                                                         bool is_next) {
   const bool is_main_file = _sources.include_depth() == 0;
-  const auto resolved =
-      resolve_header(_ctx, *header, is_next, hash.location.file, is_main_file, _sources.search_index());
+  return resolve_header(_ctx, header, is_next, hash.location.file, is_main_file, _sources.search_index());
+}
+
+void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool is_next) {
+  const auto header = read_header_operand(cursor);
+  if (!header) return report_error(_ctx, {hash, PPNullaryError::ExpectedIncludeFilename});
+  const auto resolved = resolve_directive_header(hash, *header, is_next);
   if (!resolved) return report_error(_ctx, {hash, PPUnaryError::HeaderNotFound, header->path});
   enter_include(hash, *resolved);
+}
+
+std::optional<std::span<Token>> DirectiveProcessor::run_embed(const Token &hash, SpanCursor &cursor) {
+  const Token &operand = cursor.at_end() ? hash : cursor.peek();
+  const auto header = read_header_operand(cursor);
+  if (!header) {
+    report_error(_ctx, {hash, PPNullaryError::ExpectedEmbedFilename});
+    return std::nullopt;
+  }
+  const bool is_next = false;
+  const auto resolved = resolve_directive_header(hash, *header, is_next);
+  if (!resolved) {
+    report_error(_ctx, {operand, PPUnaryError::ResourceNotFound, header->path});
+    return std::nullopt;
+  }
+  const auto id = register_file(_ctx.sources(), resolved->path, *resolved->contents);
+  const std::string_view bytes = _ctx.sources().contents(id);
+  // An empty resource expands to nothing (C23 6.10.3.1p7).
+  if (bytes.empty()) return std::nullopt;
+  Token token = hash;
+  token.category = lex::category_of(CCategory::Embed);
+  token.text = _ctx.sources().name(id);
+  token.decoded_str = bytes;
+  return _ctx.short_arena().copy_array(std::span<const Token>(&token, 1));
 }
 
 Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_next) {

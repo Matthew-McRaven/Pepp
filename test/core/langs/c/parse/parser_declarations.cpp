@@ -74,6 +74,12 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
     CHECK(ctx.idents().text(unit.declarations.front().name) == "a");
   }
 
+  SECTION("an #embed token in an initializer reports ExpectedExpression") {
+    ctx.vfs().add_file("/r.bin", "x");
+    parse_source(ctx, "int a[] = {\n#embed \"/r.bin\"\n};\n");
+    check_messages(ctx, std::vector<std::string>{to_string(ParseErrorCode::ExpectedExpression)});
+  }
+
   SECTION("a hash from a macro starts no pragma") {
     parse_source(ctx, "#define P # pragma pack(1)\nP int x;\n");
     check_messages(ctx, std::vector<std::string>{to_string(ParseErrorCode::ExpectedSpecifier)});

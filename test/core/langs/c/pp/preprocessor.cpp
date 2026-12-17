@@ -430,6 +430,37 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK_FALSE(ctx.has_errors());
   }
 
+  SECTION("#embed yields one token per non-empty resource that holds its bytes") {
+    CompileOptions opts;
+    opts.include_dirs.push_back({"/sys"});
+    CompileContext ctx(rv32(), opts);
+    const std::string bytes("A\0\xff", 3);
+    ctx.vfs().add_file("/sys/r.bin", bytes);
+    ctx.vfs().add_file("/proj/empty.bin", "");
+    ctx.vfs().add_file("/proj/main.c", "int a[] = {\n#embed <r.bin>\n};\n"
+                                       "#define R \"/sys/r.bin\"\n#embed R\n#embed \"empty.bin\"\n"
+                                       "#if 0\n#embed\n#embed 5 \"x\"\n#endif\n"
+                                       "#embed <missing.bin>\n#embed\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/proj/main.c");
+
+    std::vector<Token> embeds;
+    for (const auto &tok : list)
+      if (tok.is_category(CCategory::Embed)) embeds.push_back(tok);
+    // The empty resource adds no token, and the second #embed of /sys/r.bin reuses the registered bytes.
+    REQUIRE(embeds.size() == 2);
+    CHECK(embeds[0].decoded_str == bytes);
+    CHECK(embeds[0].text == "/sys/r.bin");
+    CHECK(embeds[1].decoded_str.data() == embeds[0].decoded_str.data());
+    PreprocessedWriter writer(ctx, false);
+    for (const auto &tok : list) writer.add(tok);
+    CHECK(writer.finish() == "int a[] = {\n65,0,255\n};\n65,0,255\n");
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 2);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::ResourceNotFound, "missing.bin"));
+    CHECK(diagnostics[1].message == to_string(PPNullaryError::ExpectedEmbedFilename));
+  }
+
   SECTION("an unterminated computed __has_include operand leaves the next line pending") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);

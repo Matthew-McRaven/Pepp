@@ -42,6 +42,7 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedLineNumber: return "expected line number in #line directive";
   case PPNullaryError::InvalidLineNumber: return "invalid line number in #line directive";
   case PPNullaryError::PragmaOperand: return "_Pragma takes a parenthesized string literal";
+  case PPNullaryError::ExpectedEmbedFilename: return "expected filename in #embed";
   }
   PEPP_UNREACHABLE();
 }
@@ -50,6 +51,7 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   switch (err) {
   case PPUnaryError::InvalidDirective: return fmt::format("invalid preprocessing directive '#{}'", arg);
   case PPUnaryError::HeaderNotFound: return fmt::format("header '{}' not found", arg);
+  case PPUnaryError::ResourceNotFound: return fmt::format("resource '{}' not found", arg);
   case PPUnaryError::CannotOpenSource: return fmt::format("cannot open source file '{}'", arg);
   case PPUnaryError::SourceAlreadyRead: return fmt::format("source '{}' was already read", arg);
   case PPUnaryError::DuplicateParameter: return fmt::format("duplicate macro parameter '{}'", arg);

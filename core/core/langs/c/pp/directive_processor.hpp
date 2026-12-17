@@ -54,6 +54,7 @@ namespace pepp::tc::c {
 class CompileContext;
 class MacroTable;
 class SourceStack;
+struct HeaderName;
 struct ResolvedHeader;
 
 enum class ExpansionMode {
@@ -76,13 +77,15 @@ public:
   std::optional<std::span<Token>> run_directive(const Token &hash);
   // Execute the supplied tokens after the hash.
   // The processor copies a macro's replacement tokens. Token text and decoded string bytes must outlive the definition.
-  // Any retained pragma lives in the short arena.
+  // The short arena holds any retained pragma and any #embed token.
   std::optional<std::span<Token>> run_directive_line(const Token &hash, std::span<Token> line);
 
 private:
   void run_define(SpanCursor &cursor);
   void run_undef(const Token &hash, SpanCursor &cursor);
   void run_include(const Token &hash, SpanCursor &cursor, bool is_next);
+  // Returns a span holding the Embed token, or no span when the resource is empty or the directive is invalid.
+  std::optional<std::span<Token>> run_embed(const Token &hash, SpanCursor &cursor);
   std::optional<std::span<Token>> run_pragma(const Token &hash, SpanCursor &cursor);
   void run_if(SpanCursor &cursor);
   void run_ifdef(const Token &hash, SpanCursor &cursor, bool negated);
@@ -92,6 +95,10 @@ private:
   void skip_untaken_groups();
   bool eval_const_expr(const SpanCursor &cursor);
   void enter_include(const Token &hash, const ResolvedHeader &header);
+  // Returns the header name starting the operands or their macro expansion. Returns no name when neither starts with
+  // one.
+  std::optional<HeaderName> read_header_operand(SpanCursor &cursor);
+  std::optional<ResolvedHeader> resolve_directive_header(const Token &hash, const HeaderName &header, bool is_next);
 
   CompileContext &_ctx;
   MacroTable &_macros;
