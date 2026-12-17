@@ -175,7 +175,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 3);
-    auto code = pepp::tc::parser::flatten_macros(results);
+    auto code = pepp::tc::parser::flatten_macros(ctx, results);
     auto split = pepp::tc::pepp_split_to_sections(diag, code);
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir); // Gives x its address and k its value.
     const auto line = std::dynamic_pointer_cast<DyadicInstruction>(results[2]);
@@ -644,8 +644,8 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
       return ret;
     };
 
-    CHECK(lines(parser::flatten_macros(results, true)) == "cbcb");
-    CHECK(lines(parser::flatten_macros(results, false)) == "bb");
+    CHECK(lines(parser::flatten_macros(ctx, results, true)) == "cbcb");
+    CHECK(lines(parser::flatten_macros(ctx, results, false)) == "bb");
   }
   SECTION("instructions and macros can share a name") {
     pepp::tc::DiagnosticTable diag;
@@ -732,7 +732,7 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
     REQUIRE(parsed.size() == 3);
-    auto flattened = parser::flatten_macros(parsed);
+    auto flattened = parser::flatten_macros(ctx, parsed);
     CHECK(flattened.size() == 3);
     for (int it = 0; it < 3; it++) {
       auto ptr = std::dynamic_pointer_cast<DotLiteral>(flattened[it]);
@@ -756,7 +756,7 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
     REQUIRE(parsed.size() == 3);
-    auto flattened = parser::flatten_macros(parsed);
+    auto flattened = parser::flatten_macros(ctx, parsed);
     CHECK(flattened.size() == 3);
     auto ptr0 = std::dynamic_pointer_cast<DotLiteral>(flattened[0]);
     REQUIRE(ptr0);
@@ -826,7 +826,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   symbol_line(14, "h");
 
   // Each label takes its target's location. Each section starts at 0, so A=[0..12) and B=[0..2).
-  auto flat = pepp::tc::parser::flatten_macros(lines);
+  auto flat = pepp::tc::parser::flatten_macros(ctx, lines);
   auto split = pepp_split_to_sections(diag, flat);
   CHECK(diag.count() == 0);
   auto &sections = split.grouped_ir;
@@ -836,7 +836,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
                                         {"c", 6, 3, Type::Code},   {"d", 6, 3, Type::Code},
                                         {"f", 9, 3, Type::Code},   {"g", 9, 3, Type::Code},
                                         {"e", 0, 2, Type::Object},  {"h", 2, 0, Type::Object}};
-  std::map<std::string, std::shared_ptr<pepp::core::symbol::Entry>> symbols;
+  std::map<std::string, pepp::core::symbol::Entry *> symbols;
   for (const auto &line : lines)
     if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) symbols[std::string(sym->entry->name)] = sym->entry;
   REQUIRE(symbols.size() == expected.size());

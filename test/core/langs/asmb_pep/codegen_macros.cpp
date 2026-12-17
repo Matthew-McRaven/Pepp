@@ -68,7 +68,7 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 14);
-    auto code = pepp::tc::parser::flatten_macros(results);
+    auto code = pepp::tc::parser::flatten_macros(ctx, results);
     auto result = pepp::tc::pepp_split_to_sections(diag, code);
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
@@ -115,7 +115,7 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
       auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results[0]);
       REQUIRE(macro);
       CHECK(macro->has_attribute<SymbolDeclaration>());
-      auto code = pepp::tc::parser::flatten_macros(results);
+      auto code = pepp::tc::parser::flatten_macros(local_ctx, results);
       REQUIRE(code.size() == 2);
       auto symbol = std::dynamic_pointer_cast<pepp::tc::SymbolLine>(code[0]);
       REQUIRE(symbol);

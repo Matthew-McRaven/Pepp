@@ -28,6 +28,7 @@
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbToken *const> tokens,
@@ -93,12 +94,16 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
   return {};
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, std::optional<MacroComments> comments) {
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, const IRProgram &program,
+                                                     std::optional<MacroComments> comments) {
   IRProgram ret;
   // Nested expansions are pushed to the front of the queue so they can be recursively flattened.
   std::deque<std::shared_ptr<tc::LinearIR>> work_queue(program.begin(), program.end());
   // The leader only reserves the comment's column, since the comment line adds its own.
   const std::string leader(1, comments ? comments->comment_leader : ' ');
+  const auto comment_line = [&ctx](std::string_view text) {
+    return std::make_shared<CommentLine>(Comment(ctx.arena().copy_text(text)));
+  };
   while (!work_queue.empty()) {
     auto line = work_queue.front();
     work_queue.pop_front();
@@ -110,7 +115,7 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
       for (const auto row : std::views::split(std::string_view(definition->source), '\n')) {
         std::string_view text(row.begin(), row.end());
         if (text.starts_with(' ')) text.remove_prefix(1);
-        auto comment = std::make_shared<CommentLine>(Comment{std::string(text)});
+        auto comment = comment_line(text);
         comment->location = definition->location;
         ret.emplace_back(std::move(comment));
       }
@@ -128,8 +133,9 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
       if (enable_comments) {
         const auto comment = macro->typed_attribute<Comment>();
         const auto args = fmt::format("{}", fmt::join(macro->arguments, comments->argument_separator));
-        auto start = comments->columns(leader, macro->macro->name, args, comment ? leader + comment->value : "");
-        expansion.emplace_back(std::make_shared<CommentLine>(Comment{start.substr(1)}));
+        auto start = comments->columns(leader, macro->macro->name, args,
+                                       comment ? fmt::format("{}{}", leader, comment->value) : "");
+        expansion.emplace_back(comment_line(start.substr(1)));
       }
       // Drop the body's final newline for nicer listing output.
       const auto &body = macro->lines;
@@ -137,7 +143,7 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
       expansion.insert(expansion.end(), body.begin(), body.end() - (trailing_newline ? 1 : 0));
       if (enable_comments) {
         auto end = comments->columns(leader, "End " + macro->macro->name, "", "");
-        expansion.emplace_back(std::make_shared<CommentLine>(Comment{end.substr(1)}));
+        expansion.emplace_back(comment_line(end.substr(1)));
       }
       // Rows in a macro body are not rows of the original source file. Map the inner lines back to the source.
       for (const auto &expanded : expansion) expanded->location = macro->location;

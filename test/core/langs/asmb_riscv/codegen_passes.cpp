@@ -182,11 +182,10 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
   using Parser = pepp::tc::parser::RISCVParser;
   using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
-  using Symbols = std::map<std::string, std::shared_ptr<pepp::core::symbol::Entry>>;
+  using Symbols = std::map<std::string, pepp::core::symbol::Entry *>;
   // Assemble, assign addresses, and convert to object code, returning all symbol declarations.
-  auto assemble = [](const char *source, u32 &total_size) {
+  auto assemble = [](pepp::tc::AsmbContext &ctx, const char *source, u32 &total_size) {
     pepp::tc::DiagnosticTable diag;
-    pepp::tc::AsmbContext ctx;
     auto p = Parser(ctx, data(source));
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
@@ -217,8 +216,10 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
 
   SECTION("symbols inherit their target's location") {
     u32 size = 0;
+    pepp::tc::AsmbContext ctx;
     // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
-    auto symbols = assemble(".SECTION \".text\", \"rwx\"\n"
+    auto symbols = assemble(ctx,
+                            ".SECTION \".text\", \"rwx\"\n"
                             "add x1, x2, x3\n"      // 0x0
                             "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
                             "sub x1, x2, x3\n"      // 0x4
@@ -266,7 +267,7 @@ TEST_CASE("RISCV ASM code generator relocations",
   const auto assemble = [](const char *source) {
     Assembled ret;
     auto p = Parser(*ret.context, data(source), nullptr);
-    ret.program = parser::flatten_macros(p.parse(ret.diag));
+    ret.program = parser::flatten_macros(*ret.context, p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = riscv_split_to_sections(ret.diag, ret.program);
     ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir);

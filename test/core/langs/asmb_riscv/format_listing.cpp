@@ -37,7 +37,7 @@ std::vector<std::string> listing_of(const std::string &source,
   pepp::tc::DiagnosticTable diag;
   pepp::tc::AsmbContext ctx;
   auto parser = pepp::tc::parser::RISCVParser(ctx, data(source), macros);
-  auto lines = pepp::tc::parser::flatten_macros(parser.parse(diag));
+  auto lines = pepp::tc::parser::flatten_macros(ctx, parser.parse(diag));
   CAPTURE(source);
   REQUIRE(diag.count() == 0);
   auto split = pepp::tc::riscv_split_to_sections(diag, lines);

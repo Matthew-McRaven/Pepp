@@ -612,7 +612,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       const auto instantiation = std::dynamic_pointer_cast<MacroInstantiation>(results[1]);
       REQUIRE(instantiation);
       CHECK(instantiation->arguments == std::vector<std::string>{"x5"});
-      const auto flattened = parser::flatten_macros(results);
+      const auto flattened = parser::flatten_macros(ctx, results);
       REQUIRE(flattened.size() == 2);
       const auto symbol = std::dynamic_pointer_cast<SymbolLine>(flattened[0]);
       REQUIRE(symbol);
@@ -840,7 +840,8 @@ TEST_CASE("RISCV ASM pseudo-instructions",
   }
   SECTION("Flattened expansions have updates source intervals") {
     DiagnosticTable diag;
-    const auto flattened = parser::flatten_macros(Parser(ctx, data("add x1, x2, x3\nli x5, 0x12345678")).parse(diag));
+    const auto flattened =
+        parser::flatten_macros(ctx, Parser(ctx, data("add x1, x2, x3\nli x5, 0x12345678")).parse(diag));
     REQUIRE(diag.count() == 0);
     // li needs to be lui+addi
     REQUIRE(flattened.size() >= 3);

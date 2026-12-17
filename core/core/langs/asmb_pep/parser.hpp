@@ -117,7 +117,7 @@ private:
 };
 
 // If macro_comments and definitions, list each .MACRO definition as comment lines.
-IRProgram flatten_macros(IRProgram const &program, bool macro_comments, bool definitions = false);
+IRProgram flatten_macros(AsmbContext &ctx, IRProgram const &program, bool macro_comments, bool definitions = false);
 } // namespace parser
 } // namespace tc
 } // namespace pepp

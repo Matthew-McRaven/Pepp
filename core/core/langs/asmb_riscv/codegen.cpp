@@ -72,7 +72,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
       // When the section already exists, ensure that the flags match before switching to that section,
       auto as_section = std::static_pointer_cast<pepp::tc::DotSection>(line);
       auto flags = as_section->flags;
-      auto name = as_section->name.value;
+      auto name = std::string(as_section->name.value);
       auto existing_sec =
           std::find_if(grouped_ir.begin(), grouped_ir.end(), [&name](auto &i) { return i.first.name == name; });
       if (existing_sec == grouped_ir.end()) {

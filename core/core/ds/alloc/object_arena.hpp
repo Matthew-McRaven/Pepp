@@ -22,6 +22,7 @@
 #include <memory>
 #include <new>
 #include <span>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -90,6 +91,11 @@ public:
     auto *copy = static_cast<T *>(allocate(items.size_bytes(), alignof(T)));
     std::uninitialized_copy(items.begin(), items.end(), copy);
     return {copy, items.size()};
+  }
+  // The view is valid until reset() or release() frees the copy.
+  std::string_view copy_text(std::string_view text) {
+    const auto copy = copy_array(std::span<const char>(text.data(), text.size()));
+    return {copy.data(), copy.size()};
   }
 
 private:

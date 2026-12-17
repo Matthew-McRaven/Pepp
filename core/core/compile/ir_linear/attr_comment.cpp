@@ -2,4 +2,4 @@
 
 int pepp::tc::Comment::type() const { return TYPE; }
 
-pepp::tc::Comment::Comment(std::string v) : Identifier(v) {}
+pepp::tc::Comment::Comment(std::string_view v) : Identifier(v) {}

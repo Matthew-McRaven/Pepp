@@ -50,7 +50,7 @@ TEST_CASE("Pepp ASM object code output",
   auto p = Parser(ctx, data(ex1), std::make_shared<MR>());
   auto full_ir = p.parse(diag);
   CHECK(diag.count() == 0);
-  auto code = pepp::tc::parser::flatten_macros(full_ir);
+  auto code = pepp::tc::parser::flatten_macros(ctx, full_ir);
   auto sectioned_ir = pepp::tc::pepp_split_to_sections(diag, code);
   CHECK(diag.count() == 0);
   auto &sections = sectioned_ir.grouped_ir;

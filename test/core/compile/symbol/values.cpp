@@ -65,7 +65,7 @@ TEST_CASE("pepp::core symbol values", "[scope:core][scope:core.compile][kind:uni
   SECTION("Alias") {
     using namespace pepp::core::symbol;
     auto target = std::make_shared<Entry>("target");
-    auto alias = AliasValue(4, target);
+    auto alias = AliasValue(4, target.get());
     // Unresolved target is still empty.
     CHECK(alias.type() == target->value->type());
     target->value = std::make_shared<LocationValue>(8, 2, 0x10, 0, Type::Code);

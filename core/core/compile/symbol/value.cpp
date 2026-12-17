@@ -142,7 +142,7 @@ u64 pepp::core::symbol::LocationValue::effective_address() const noexcept { retu
 
 pepp::core::symbol::AliasValue::AliasValue(u16 ptrSize) noexcept : _ptr_size(ptrSize) {}
 
-pepp::core::symbol::AliasValue::AliasValue(u16 ptr_size, std::shared_ptr<const Entry> ptr) noexcept
+pepp::core::symbol::AliasValue::AliasValue(u16 ptr_size, const Entry *ptr) noexcept
     : _ptr_size(ptr_size), symbol_pointer(ptr) {}
 
 pepp::core::symbol::AliasValue::AliasValue(const AliasValue &other) noexcept

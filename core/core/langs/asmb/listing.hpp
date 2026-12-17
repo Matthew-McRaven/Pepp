@@ -76,7 +76,7 @@ Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, c
     if (any(line->line_flags & LineFlag::HiddenFromListing)) continue;
     if (!source && line->type() == CommentLine::TYPE) continue;
     const auto *comment = line->template typed_attribute<Comment>();
-    ret.text.emplace_back(source ? format(*line) : comment ? comment->value : std::string());
+    ret.text.emplace_back(source ? format(*line) : comment ? std::string(comment->value) : std::string());
     const auto it = addresses.find(line.get());
     const u64 size =
         it == addresses.cend() || any(line->line_flags & LineFlag::ObjectCodeSuppressed) ? 0 : it->second.size;

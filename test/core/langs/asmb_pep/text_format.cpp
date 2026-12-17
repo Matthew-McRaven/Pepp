@@ -149,7 +149,7 @@ ADDA 15,d ;hi)");
       pepp::tc::AsmbContext ctx;
       auto p = Parser(ctx, data(txt), std::make_shared<MR>());
       auto r = p.parse(diag);
-      auto code = pepp::tc::parser::flatten_macros(r);
+      auto code = pepp::tc::parser::flatten_macros(ctx, r);
       auto result = pepp::tc::pepp_split_to_sections(diag, code);
       auto addresses = pepp::tc::pepp_assign_addresses(diag, result.grouped_ir);
       auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir);

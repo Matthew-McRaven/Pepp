@@ -26,6 +26,7 @@
 #include "core/langs/asmb/ir_program.hpp"
 
 namespace pepp::tc {
+class AsmbContext;
 class MacroRegistry;
 struct InlineMacroDefinition;
 namespace lex {
@@ -67,7 +68,8 @@ struct MacroComments {
 };
 // Replace each macro instantiation with its lines, and drop macro definitions unless listing them is requested. An
 // instantiation's symbol goes on its own line before its lines.
-IRProgram flatten_macros(const IRProgram &program, std::optional<MacroComments> comments = std::nullopt);
+IRProgram flatten_macros(AsmbContext &ctx, const IRProgram &program,
+                         std::optional<MacroComments> comments = std::nullopt);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
 // has the location of the outermost instantiation.
 std::vector<std::shared_ptr<const InlineMacroDefinition>> defined_macros(const IRProgram &program);

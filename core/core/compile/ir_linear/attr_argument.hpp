@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include "core/compile/ir_linear/attr_base.hpp"
 
 namespace pepp::ast {

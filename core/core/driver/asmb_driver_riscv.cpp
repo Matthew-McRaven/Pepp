@@ -44,7 +44,7 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   if (fmtcfg.listings.contains(ListingKind::Assembler))
     comments =
         parser::MacroComments{riscv_format_as_columns, '#', ", ", fmtcfg.listing_config.list_macro_definitions};
-  auto flattened = parser::flatten_macros(program, comments);
+  auto flattened = parser::flatten_macros(ctx, program, comments);
   auto split = riscv_split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 

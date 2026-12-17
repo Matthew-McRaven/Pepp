@@ -511,7 +511,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
     // Equates are assigned values as they are parsed. s:.EQUATE y creates an alias which may be a forward reference.
     // s: .EQUATE x+y requires that x and y be previously defined constants.
     if (auto symbolic = std::dynamic_pointer_cast<pepp::ast::Symbolic>(arg)) {
-      (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, symbolic->symbol());
+      (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, symbolic->symbol().get());
     } else if (const auto value = equate_value(*arg, matched_interval(cursor)); !value) {
       throw RVPE(RVPE::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
     } else if (!*value) {
@@ -520,7 +520,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
       (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(
           bits::MaskedBits{.byteCount = 4, .bitPattern = **value & bits::mask(4), .mask = bits::mask(4)});
     }
-    return std::make_shared<DotEquate>(SymbolDeclaration{*symbol}, Argument{arg});
+    return std::make_shared<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
   case (int)DC::IF: {
     auto arg = argument();
@@ -588,7 +588,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
       auto flags = bits::to_lower(maybeFlags->text);
       using bits::contains;
       bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
-      return std::make_shared<DotSection>(Identifier(std::string(maybeSecName->text)), SectionFlags(r, w, x, z));
+      return std::make_shared<DotSection>(Identifier(_arena.copy_text(maybeSecName->text)), SectionFlags(r, w, x, z));
     }
   }
   case (int)LDC::SECTION_TEXT: {
@@ -721,13 +721,13 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::line(Diagnost
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
-    ret->insert<Comment>(_arena, std::string(comment->text));
+    ret->insert<Comment>(_arena, _arena.copy_text(comment->text));
 
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in pseudo).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_arena, *symbol);
+  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_arena, symbol->get());
   if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
-    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(4, *symbol);
-    ret->insert<LocationCounterDeclaration>(_arena, _location_counter);
+    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(4, symbol->get());
+    ret->insert<LocationCounterDeclaration>(_arena, _location_counter.get());
   }
   return ret;
 }
@@ -748,7 +748,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
     }
 
     if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
-      auto line = std::make_shared<CommentLine>(Comment(std::string(comment->text)));
+      auto line = std::make_shared<CommentLine>(Comment(_arena.copy_text(comment->text)));
       line->location = comment->location;
       ret = line;
     } else {
@@ -758,8 +758,8 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
       // Symbol-only lines share a prefix with "normal" lines with symbols
       if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
           symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
-        ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl.value()});
-        if (maybe_comment) ret->insert<Comment>(_arena, std::string(maybe_comment->text));
+        ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
+        if (maybe_comment) ret->insert<Comment>(_arena, _arena.copy_text(maybe_comment->text));
       } else ret = line(diag, symbol_decl);
 
       if (!ret) {

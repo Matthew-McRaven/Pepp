@@ -415,7 +415,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       throw PepParserError(PepParserError::NullaryError::Argument_Exceeded2Bytes, matched_interval(cursor));
     (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(
         bits::MaskedBits{.byteCount = 2, .bitPattern = **value & bits::mask(2), .mask = bits::mask(2)});
-    return std::make_shared<DotEquate>(SymbolDeclaration{*symbol}, Argument{arg});
+    return std::make_shared<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
   case D::END: {
     if (symbol)
@@ -471,7 +471,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       auto flags = bits::to_lower(maybeFlags->text);
       using bits::contains;
       bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
-      return std::make_shared<DotSection>(Identifier(std::string(maybeSecName->text)), SectionFlags(r, w, x, z));
+      return std::make_shared<DotSection>(Identifier(_arena.copy_text(maybeSecName->text)), SectionFlags(r, w, x, z));
     }
   }
   case D::WORD: {
@@ -571,14 +571,14 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::line(Diagnostic
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
-    ret->insert<Comment>(_arena, std::string(comment->text));
+    ret->insert<Comment>(_arena, _arena.copy_text(comment->text));
 
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in pseudo).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_arena, *symbol);
+  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_arena, symbol->get());
 
   if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
-    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(2, *symbol);
-    ret->insert<LocationCounterDeclaration>(_arena, _location_counter);
+    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(2, symbol->get());
+    ret->insert<LocationCounterDeclaration>(_arena, _location_counter.get());
   }
   return ret;
 }
@@ -599,7 +599,7 @@ pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<supp
       return line;
     }
     if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
-      auto line = std::make_shared<CommentLine>(Comment(std::string(comment->text)));
+      auto line = std::make_shared<CommentLine>(Comment(_arena.copy_text(comment->text)));
       line->location = comment->location;
       ret = line;
     }
@@ -616,8 +616,8 @@ pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<supp
       // Symbol-only lines share a prefix with "normal" lines with symbols
       if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
           symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
-        ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl.value()});
-        if (maybe_comment) ret->insert<Comment>(_arena, std::string(maybe_comment->text));
+        ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
+        if (maybe_comment) ret->insert<Comment>(_arena, _arena.copy_text(maybe_comment->text));
       } else ret = line(diag, symbol_decl);
       if (!ret) {
         throw PepParserError(PepParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
@@ -665,9 +665,9 @@ void pepp::tc::parser::PepParser::synchronize() {
   }
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, bool macro_comments,
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, const IRProgram &program, bool macro_comments,
                                                      bool definitions) {
   const auto comments =
       macro_comments ? std::optional(MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
-  return flatten_macros(program, comments);
+  return flatten_macros(ctx, program, comments);
 }

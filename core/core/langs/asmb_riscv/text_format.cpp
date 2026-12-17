@@ -49,7 +49,7 @@ using namespace pepp::tc;
 
 // RISC-V comments run to end of line after '#', per the lexer's line_comment_leader.
 std::string comment_of(const LinearIR *line) {
-  if (auto maybe = line->typed_attribute<Comment>(); maybe) return "#" + maybe->value;
+  if (auto maybe = line->typed_attribute<Comment>(); maybe) return fmt::format("#{}", maybe->value);
   return "";
 }
 std::string symbol_of(const LinearIR *line) {
@@ -127,7 +127,7 @@ struct RISCVSourceVisitor : public RISCVIRVisitor {
 void pepp::tc::RISCVSourceVisitor::visit(const EmptyLine *) { text = ""; }
 
 void pepp::tc::RISCVSourceVisitor::visit(const CommentLine *line) {
-  text = riscv_format_as_columns("#" + line->comment.value, "", "", "");
+  text = riscv_format_as_columns(fmt::format("#{}", line->comment.value), "", "", "");
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const SymbolLine *line) {

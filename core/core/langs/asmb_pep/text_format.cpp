@@ -57,6 +57,15 @@ std::string pepp::tc::format_as_columns(const std::string &col0, const std::stri
   return bits::rtrimmed(formatted);
 }
 
+namespace {
+// Returns the line's comment prefixed by ';', or an empty string if it has none.
+std::string comment_of(const pepp::tc::LinearIR *line) {
+  if (const auto *comment = line->typed_attribute<pepp::tc::Comment>(); comment)
+    return fmt::format(";{}", comment->value);
+  return "";
+}
+} // namespace
+
 namespace pepp::tc {
 struct SourceVisitor : public PepIRVisitor {
   explicit SourceVisitor(const pep::Dialect &dialect) : dialect(dialect) {}
@@ -86,20 +95,19 @@ struct SourceVisitor : public PepIRVisitor {
 void pepp::tc::SourceVisitor::visit(const EmptyLine *) { text = ""; }
 
 void pepp::tc::SourceVisitor::visit(const CommentLine *line) {
-  auto comment = ";" + line->comment.value;
+  auto comment = fmt::format(";{}", line->comment.value);
   text = format_as_columns(comment, "", "", "");
 }
 
 void pepp::tc::SourceVisitor::visit(const SymbolLine *line) {
-  std::string comment = "";
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
+  std::string comment = comment_of(line);
   text = format_as_columns(std::string{line->symbol.entry->name} + ":", "", "", comment);
 }
 
 void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemonic &mnemonic,
                                           const pepp::ast::IRValue *value, pep::AddrMode mode) {
   using OT = pep::MnemonicDescriptor::OperandType;
-  std::string symbol = "", comment = "";
+  std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   std::vector<std::string> operands;
@@ -110,7 +118,6 @@ void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemoni
     case OT::None: break;
     }
   }
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
   text = format_as_columns(symbol, std::string{mnemonic.name}, fmt::format("{}", fmt::join(operands, ",")), comment);
 }
 
@@ -123,15 +130,14 @@ void pepp::tc::SourceVisitor::visit(const DyadicInstruction *line) {
 }
 
 void pepp::tc::SourceVisitor::visit(const DotAlign *line) {
-  std::string symbol = "", comment = "";
+  std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
   text = format_as_columns(symbol, ".ALIGN", line->argument.value->string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotLiteral *line) {
-  std::string symbol = "", dot = "", comment = "";
+  std::string symbol = "", dot = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   using Which = DotLiteral::Which;
@@ -143,21 +149,18 @@ void pepp::tc::SourceVisitor::visit(const DotLiteral *line) {
   default: throw std::invalid_argument("Invalid DotLiteral kind");
   }
 
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
   text = format_as_columns(symbol, dot, line->argument.value->string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotBlock *line) {
-  std::string symbol = "", comment = "";
+  std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
   text = format_as_columns(symbol, ".BLOCK", line->argument.value->string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotEquate *line) {
-  std::string comment = "";
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
+  std::string comment = comment_of(line);
   text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".EQUATE", line->argument.value->string(),
                            comment);
 }
@@ -166,14 +169,13 @@ void pepp::tc::SourceVisitor::visit(const DotSection *line) {
   std::array<std::string, 2> args;
   args[0] = fmt::format("\"{}\"", line->name.value);
   args[1] = fmt::format("\"{}\"", line->flags.to_string());
-  std::string comment = "";
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
+  std::string comment = comment_of(line);
   const auto joined_args = fmt::format("{}", fmt::join(args, ", "));
   text = format_as_columns("", ".SECTION", joined_args, comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotAnnotate *line) {
-  std::string dot = "", comment = "";
+  std::string dot = "", comment = comment_of(line);
   using Which = DotAnnotate::Which;
   switch (line->which) {
   case Which::END: dot = ".END"; break;
@@ -183,27 +185,24 @@ void pepp::tc::SourceVisitor::visit(const DotAnnotate *line) {
   case Which::SCALL: dot = ".SCALL"; break;
   }
 
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
   text = format_as_columns("", dot, line->argument.value ? line->argument.value->string() : "", comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotOrg *line) {
-  std::string dot = "", comment = "";
+  std::string dot = "", comment = comment_of(line);
   using Behavior = DotOrg::Behavior;
   switch (line->behavior) {
   case Behavior::BURN: dot = ".BURN"; break;
   case Behavior::ORG: dot = ".ORG"; break;
   }
 
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
   text = format_as_columns("", dot, line->argument.value->string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
-  std::string symbol = "", comment = "";
+  std::string symbol = "", comment = comment_of(line);
 
   const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
 
   text = fmt::format(
       "{}\n{}\n{}",                                                 // Each macho is composed of 3 parts
@@ -214,7 +213,7 @@ void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
 }
 
 void pepp::tc::SourceVisitor::visit(const DotConditional *line) {
-  std::string dot = "", comment = "";
+  std::string dot = "", comment = comment_of(line);
   using Behavior = DotConditional::Behavior;
   switch (line->behavior) {
   case Behavior::IF: dot = ".IF"; break;
@@ -222,13 +221,11 @@ void pepp::tc::SourceVisitor::visit(const DotConditional *line) {
   case Behavior::ELSE: dot = ".ELSE"; break;
   case Behavior::ENDIF: dot = ".ENDIF"; break;
   }
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
   text = format_as_columns("", dot, line->argument.value ? line->argument.value->string() : "", comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const MacroInstantiation *line) {
-  std::string symbol = "", comment = "";
-  if (auto maybe_comment = line->typed_attribute<Comment>(); maybe_comment) comment = ";" + maybe_comment->value;
+  std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   const auto joined_args = fmt::format("{}", fmt::join(line->arguments, ", "));

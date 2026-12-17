@@ -141,7 +141,7 @@ Assembled assemble(const char *source, Options options = {}) {
   DiagnosticTable diag;
   pepp::tc::AsmbContext ctx;
   auto p = parser::PepParser(ctx, support::SeekableData{source}, std::make_shared<MacroRegistry>());
-  Assembled ret{.symbols = ctx.symbol_table(), .code = parser::flatten_macros(p.parse(diag))};
+  Assembled ret{.symbols = ctx.symbol_table(), .code = parser::flatten_macros(ctx, p.parse(diag))};
   ret.split = pepp_split_to_sections(diag, ret.code);
   ret.addresses = pepp_assign_addresses(diag, ret.split.grouped_ir);
   ret.object_code = pepp_to_object_code(diag, ret.addresses, ret.split.grouped_ir);
@@ -426,7 +426,7 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
       auto p = Parser(ctx, data(source), std::make_shared<MR>());
       auto results = p.parse(diag);
       REQUIRE(diag.count() == 0);
-      auto code = pepp::tc::parser::flatten_macros(results);
+      auto code = pepp::tc::parser::flatten_macros(ctx, results);
       (void)pepp::tc::pepp_split_to_sections(diag, code);
       return diag.count();
     };
