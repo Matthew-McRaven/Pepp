@@ -99,6 +99,9 @@ std::optional<ParseError> thread_local_scope_error(const DeclarationProperties &
 // element or member (C23 6.7.1p5), or nullopt.
 std::optional<ParseError> constexpr_type_error(const DeclarationProperties &properties, QualifiedType type,
                                                SourceSite object_site);
+// Returns an error at the type specifier if a 'constexpr' declaration declares a tag, since an underspecified
+// declaration allows only ordinary identifiers (C23 6.7p5), otherwise nullopt.
+std::optional<ParseError> constexpr_tag_error(const DeclarationProperties &properties);
 // Returns the type plus 'const', the type of a 'constexpr' object (C23 6.7.1p12).
 QualifiedType constexpr_object_type_of(QualifiedType type, CompileContext &ctx);
 // Returns an error if the specified alignment is less strict than the type's (C23 6.7.5p5), or nullopt. Also returns

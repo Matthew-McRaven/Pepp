@@ -504,6 +504,12 @@ bool declares_or_defines_tag(const DeclarationProperties &properties) {
   return properties.tag_use && *properties.tag_use != TagUse::Reference;
 }
 
+std::optional<ParseError> constexpr_tag_error(const DeclarationProperties &properties) {
+  if (properties.constexpr_site && declares_or_defines_tag(properties))
+    return ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, properties.type_site};
+  else return std::nullopt;
+}
+
 bool defines_untagged_record(const DeclarationProperties &properties) {
   const auto *record = std::get_if<const RecordType *>(&properties.type.type);
   return record && !(*record)->tag() && properties.tag_use == TagUse::Definition;

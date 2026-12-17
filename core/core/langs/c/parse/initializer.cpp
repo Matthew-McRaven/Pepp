@@ -509,6 +509,16 @@ std::expected<ParsedInitializer, ParseError> read_initializer(ParserTokens &toke
   else return ParsedInitializer{.start = start, .value = std::move(*value)};
 }
 
+std::expected<ParsedInitializer, ParseError> read_initializer_without_tags(ParserTokens &tokens, CompileContext &ctx,
+                                                                           ScopedSymbolTable &symbols,
+                                                                           SourceSite site) {
+  const auto tag_type_count = ctx.types().tag_type_count();
+  auto parsed = read_initializer(tokens, ctx, symbols);
+  if (parsed && ctx.types().tag_type_count() != tag_type_count)
+    return std::unexpected(ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, site});
+  else return parsed;
+}
+
 std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
                                                                   StorageDuration duration, CompileContext &ctx) {
   if (const auto *value = std::get_if<Expression>(&parsed.value))

@@ -462,6 +462,17 @@ TEST_CASE("C parser diagnoses invalid compound literal storage classes",
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser rejects a tag in a constexpr compound literal",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  parse_source(ctx, "void g(void) {\n"
+                    "  int ct = (constexpr struct T { int a; }){1};\n"
+                    "  int cb = (constexpr int){sizeof(struct U { int b; })};\n"
+                    "}\n");
+  using enum ParseErrorCode;
+  check_messages(ctx, std::array{to_string(TagInUnderspecifiedDeclaration), to_string(TagInUnderspecifiedDeclaration)});
+}
+
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

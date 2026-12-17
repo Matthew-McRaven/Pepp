@@ -38,6 +38,7 @@ std::optional<ParseError> compound_literal_error(const TypeName &name, const Sou
   else if (const auto error = alignment_specifier_error(specifiers)) return error;
   // The alignment specifier must not be less strict than the type's (C23 6.7.5p5).
   else if (const auto error = underaligned_error(specifiers, name.type.type, ctx.layout())) return error;
+  else if (const auto error = constexpr_tag_error(specifiers)) return error;
   else if (specifiers.constexpr_site) return constexpr_type_error(specifiers, name.type, open);
   else return std::nullopt;
 }
@@ -59,7 +60,9 @@ std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens
   // A 'constexpr' literal has a const-qualified type (C23 6.7.1p12).
   const auto type = specifiers.constexpr_site ? constexpr_object_type_of(name.type, ctx) : name.type;
   const auto duration = duration_of(specifiers, symbols);
-  const auto parsed = read_initializer(tokens, ctx, symbols);
+  // A 'constexpr' literal is underspecified, so its initializer declares no tag (C23 6.7p5).
+  const auto parsed = specifiers.constexpr_site ? read_initializer_without_tags(tokens, ctx, symbols, open)
+                                                 : read_initializer(tokens, ctx, symbols);
   if (!parsed) return std::unexpected(parsed.error());
   const auto object = initialize_object(*parsed, type, duration, specifiers, ctx);
   if (!object) return std::unexpected(object.error());

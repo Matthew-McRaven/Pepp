@@ -693,7 +693,7 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
                         "constexpr struct Q { int m; } *cq = 0; constexpr struct U *cu = 0; restrict auto rr = 1;\n"
                         "void bx(void) { extern auto e = 1; }\n");
   // The parser keeps an object or function whose initializer is invalid, but not a typedef.
-  REQUIRE(unit.declarations.size() == 10);
+  REQUIRE(unit.declarations.size() == 9);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(NotInitializable),
@@ -716,6 +716,18 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
       to_string(BlockExternInitializer),
   };
   check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser reads an underspecified initializer before declaring its identifier",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "int c[2] = {sizeof c}; constexpr int sa[2] = {sizeof sa};\n"
+                                      "constexpr int tb[1] = {sizeof(struct T { int x; })};\n");
+  // Only 'c' is appended; 'sa' and 'tb' fail before their declarations. An ordinary 'c' is in scope in its own
+  // initializer.
+  CHECK(unit.declarations.size() == 1);
+  using enum ParseErrorCode;
+  check_messages(ctx, std::array{to_string(AppearsInOwnInitializer, "sa"), to_string(TagInUnderspecifiedDeclaration)});
 }
 
 TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {

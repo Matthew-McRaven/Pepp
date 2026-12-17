@@ -88,15 +88,15 @@ bool is_block_scope_extern(StorageClass storage, const ScopedSymbolTable &symbol
   return storage == StorageClass::Extern && !symbols.at_file_scope();
 }
 
-// Returns the definition made by a declaration of an object or function (C23 6.7p6, 6.9.2p1, p2). The next token must
-// follow the declarator, since an '=' or a function body makes a definition.
+// Returns the definition made by a declaration of an object or function (C23 6.7p6, 6.9.2p1, p2). An initializer or a
+// function body makes a definition. Callers must consume any '=' first.
 DefinitionKind definition_of(ParserTokens &tokens, StorageSpecifier storage, QualifiedType type,
-                             const Declarator &declarator, const ScopedSymbolTable &symbols) {
+                             const Declarator &declarator, const ScopedSymbolTable &symbols, bool has_initializer) {
   const bool at_file_scope = symbols.at_file_scope();
   if (is_function(type.type))
-    return function_body_follows(tokens, declarator, symbols) ? DefinitionKind::Definition
-                                                              : DefinitionKind::DeclarationOnly;
-  else if (at_file_scope && next_is(tokens, Punct::Eq)) return DefinitionKind::Definition;
+    return !has_initializer && function_body_follows(tokens, declarator, symbols) ? DefinitionKind::Definition
+                                                                                  : DefinitionKind::DeclarationOnly;
+  else if (at_file_scope && has_initializer) return DefinitionKind::Definition;
   else if (storage == StorageSpecifier::Extern) return DefinitionKind::DeclarationOnly;
   else if (at_file_scope) return DefinitionKind::TentativeDefinition;
   else return DefinitionKind::Definition;
@@ -140,19 +140,14 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
 // Returns the unconverted initializer of an underspecified declaration, which has no type specifier or is 'constexpr'
-// (C23 6.7p12). A temporary entry hides the declared identifier and any outer declaration
-// of the same name (C23 6.2.1p7).
+// (C23 6.7p12). A temporary entry hides the declared identifier and any outer declaration of the same name
+// (C23 6.2.1p7).
 std::expected<ParsedInitializer, ParseError> read_underspecified_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                              ScopedSymbolTable &symbols, IdentID name,
                                                                              SourceSite name_site) {
-  const auto tag_type_count = ctx.types().tag_type_count();
   const ParseScope scope(symbols);
   symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
-  auto parsed = read_initializer(tokens, ctx, symbols);
-  // An underspecified declaration allows only ordinary identifiers, so reject a new struct, union or enum (C23 6.7p5).
-  if (parsed && ctx.types().tag_type_count() != tag_type_count)
-    return std::unexpected(ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, name_site});
-  else return parsed;
+  return read_initializer_without_tags(tokens, ctx, symbols, name_site);
 }
 
 // Initialize the declared object with its scope entry's type, which has any bound from an earlier declaration
@@ -172,31 +167,17 @@ std::expected<Initializer, ParseError> initialize_declared_object(const ParsedIn
   return initialized->initializer;
 }
 
-// ['=' <initializer>] (C23 6.7)
-// Returns the declared object's initializer, or nullopt if no '=' follows. Rejects a function (C23 6.7.10p4) and an
-// incomplete structure or union.
-std::expected<std::optional<Initializer>, ParseError>
-read_optional_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                          Declaration &declaration, const DeclarationProperties &properties) {
-  if (!next_is(tokens, Punct::Eq)) return std::nullopt;
-  const Token &equal = tokens.advance();
-  const QualifiedType type = declaration.type;
-  const auto element_type = strip_array_types(type).type;
-  if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
+// Returns an error if the declared type is a function or an incomplete structure or union (C23 6.7.10p4), otherwise
+// nullopt.
+std::optional<ParseError> not_initializable_error(const Declaration &declaration, const Token &equal,
+                                                CompileContext &ctx) {
+  const auto element_type = strip_array_types(declaration.type).type;
+  if (is_function(declaration.type.type)) return ParseError{ParseErrorCode::NotInitializable, equal};
   else if (is_record(element_type) && !is_complete_object(element_type))
-    return std::unexpected(ParseError{.code = ParseErrorCode::UnknownStorageSize,
-                                      .site = declaration.name_site,
-                                      .quoted_text = ctx.idents().text(declaration.name)});
-  // An array or a braced structure or union reads an ordinary initializer. Other 'constexpr' objects read an
-  // underspecified one (C23 6.7p12).
-  const bool is_underspecified = properties.constexpr_site && !is_array(type.type) &&
-                                 !(is_record(type.type) && next_is(tokens, Punct::LCurly));
-  const auto parsed = is_underspecified
-                          ? read_underspecified_initializer(tokens, ctx, symbols, declaration.name,
-                                                            declaration.name_site)
-                          : read_initializer(tokens, ctx, symbols);
-  if (!parsed) return std::unexpected(parsed.error());
-  else return initialize_declared_object(*parsed, declaration, properties, symbols, ctx);
+    return ParseError{.code = ParseErrorCode::UnknownStorageSize,
+                      .site = declaration.name_site,
+                      .quoted_text = ctx.idents().text(declaration.name)};
+  else return std::nullopt;
 }
 
 // Declare an identifier, and return the innermost scope's entry for it.
@@ -211,28 +192,17 @@ std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable 
   else return symbols.lookup_innermost(name.ident_id());
 }
 
-// Returns the declared type plus 'const', the type of a 'constexpr' object (C23 6.7.1p12). Returns an error for a
-// function, a type with a volatile or restrict element or member, or a missing initializer (C23 6.7.1p5). For an
-// inferred type, callers must have read the initializer. Otherwise the next token must follow the declarator.
-std::expected<QualifiedType, ParseError> constexpr_object_type(ParserTokens &tokens, CompileContext &ctx,
-                                                               QualifiedType type, const Token &name,
-                                                               const DeclarationProperties &properties) {
-  if (const auto error = constexpr_type_error(properties, type, name)) return std::unexpected(*error);
-  else if (!properties.auto_site && !next_is(tokens, Punct::Eq))
-    return std::unexpected(error_at(ParseErrorCode::ConstexprRequiresInitializer, name));
-  else return constexpr_object_type_of(type, ctx);
-}
-
-// Declare the identifier of a non-abstract declarator. The next token must follow the declarator or, for an inferred
-// type, the initializer. Reject a void object, an invalid storage class on a function, a misplaced 'thread_local',
-// function specifier or alignment specifier, an alignment less strict than the type's, a tag declared with 'constexpr',
-// an invalid 'constexpr' object, and an incomplete tentative definition with internal linkage. Return the appended
-// declaration, or null for a typedef name.
+// Declare the identifier of a non-abstract declarator. The next token must follow the declarator and any '='. Reject a
+// void object, an invalid storage class on a function, a misplaced 'thread_local', function specifier or alignment
+// specifier, an alignment less strict than the type's, a tag declared with 'constexpr', an invalid 'constexpr' object
+// or one without an initializer (C23 6.7.1p5), and an incomplete tentative definition with internal linkage. Return the
+// appended declaration, or null for a typedef name.
 std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const DeclarationProperties &properties,
                                                             const Declarator &declarator,
-                                                            std::vector<Declaration> &declarations) {
+                                                            std::vector<Declaration> &declarations,
+                                                            bool has_initializer) {
   const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
   const Token &name = *declarator.name;
   auto type = derive_type(properties.type, declarator.operations, ctx);
@@ -251,9 +221,7 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   else if (properties.alignas_site && is_function(type->type))
     return std::unexpected(ParseError{ParseErrorCode::AlignasWrongDeclType, properties.alignas_site});
   else if (const auto error = underaligned_error(properties, type->type, ctx.layout())) return std::unexpected(*error);
-  // 'constexpr' allows only ordinary identifiers, not a new tag (C23 6.7p5).
-  else if (properties.constexpr_site && declares_or_defines_tag(properties))
-    return std::unexpected(ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, properties.type_site});
+  else if (const auto error = constexpr_tag_error(properties)) return std::unexpected(*error);
   // A block-scope function takes no storage class other than 'extern' (C23 6.7.1p9).
   else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope() &&
            properties.storage != StorageSpecifier::None && properties.storage != StorageSpecifier::Extern) {
@@ -262,13 +230,12 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
     return std::unexpected(ParseError{code, properties.storage_site});
   }
   if (properties.constexpr_site) {
-    type = constexpr_object_type(tokens, ctx, *type, name, properties);
-    if (!type) return std::unexpected(type.error());
+    if (const auto error = constexpr_type_error(properties, *type, name)) return std::unexpected(*error);
+    else if (!has_initializer) return std::unexpected(error_at(ParseErrorCode::ConstexprRequiresInitializer, name));
+    else type = constexpr_object_type_of(*type, ctx);
   }
 
-  // The caller has consumed the '=', so definition_of cannot see that this is a definition.
-  const auto definition = properties.auto_site ? DefinitionKind::Definition
-                                               : definition_of(tokens, properties.storage, *type, declarator, symbols);
+  const auto definition = definition_of(tokens, properties.storage, *type, declarator, symbols, has_initializer);
   if (const auto entry = declare(symbols, name, properties, *type, definition, ctx); !entry)
     return std::unexpected(entry.error());
   else if (is_typedef) return nullptr;
@@ -292,81 +259,106 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                   .alignment = properties.alignment});
 }
 
-// Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.
-std::expected<void, ParseError> read_declarator_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols,
-                                                            const DeclarationProperties &properties,
-                                                            Declaration *declaration) {
-  if (!declaration) {
-    if (const Token *equal = match(tokens, Punct::Eq))
-      return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
-  } else if (is_block_scope_extern(declaration->storage, symbols) && next_is(tokens, Punct::Eq))
-    return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, declaration->name_site});
-  else if (const auto initializer = read_optional_initializer(tokens, ctx, symbols, *declaration, properties);
-           !initializer)
-    return std::unexpected(initializer.error());
-  else if (*initializer) declaration->initializer = *initializer;
-  return {};
+// Returns an error if an 'auto' declarator is more than an identifier or has no '=' (C23 6.7.9p2), otherwise nullopt.
+std::optional<ParseError> auto_declarator_error(const DeclarationProperties &properties, const Declarator &declarator,
+                                                const Token *equal) {
+  if (!properties.auto_site) return std::nullopt;
+  else if (!declarator.operations.empty()) return error_at(ParseErrorCode::AutoRequiresIdentifier, *declarator.name);
+  else if (!equal) return error_at(ParseErrorCode::AutoRequiresInitializer, *declarator.name);
+  else return std::nullopt;
+}
+
+// The initializer and the properties of a declarator whose initializer is read before the identifier is declared.
+struct DeclaratorInitializer {
+  // An 'auto' initializer has no braces.
+  ParsedInitializer initializer;
+  // The declaration's properties, with the inferred type for 'auto'.
+  DeclarationProperties properties;
+};
+
+// Returns the initializer of an 'auto' declaration without its braces, and the properties with the type inferred from
+// it (C23 6.7.9p2): the initializer's type after lvalue, array-to-pointer or function-to-pointer conversion, plus the
+// declaration's qualifiers. Rejects a bit-field initializer, and a ',' after the initializer, since an underspecified
+// declaration declares one identifier (C23 6.7p12).
+std::expected<DeclaratorInitializer, ParseError> infer_type(ParserTokens &tokens, CompileContext &ctx,
+                                                            const ParsedInitializer &parsed, const Token &equal,
+                                                            const Token &name,
+                                                            const DeclarationProperties &properties) {
+  const auto value = scalar_initializer_expression(parsed);
+  if (!value) return std::unexpected(value.error());
+  // Follow Clang, which rejects inferring a type from a bit-field.
+  else if (source_bit_field(*value)) return std::unexpected(ParseError{ParseErrorCode::AutoBitField, equal});
+  else if (next_is(tokens, Punct::Comma))
+    return std::unexpected(error_at(ParseErrorCode::AutoMultipleDeclarators, tokens.peek()));
+  const QualifiedType converted = ctx.types().unqualified(decay(*value, ctx).type);
+  // qualify fails only for 'restrict' on a type other than an object pointer.
+  const auto type = ctx.types().qualify(converted, properties.type.qualifiers);
+  if (!type) return std::unexpected(error_at(ParseErrorCode::RestrictedObject, name));
+  DeclaratorInitializer inferred{.initializer = {.start = parsed.start, .value = *value}, .properties = properties};
+  inferred.properties.type = *type;
+  return inferred;
+}
+
+// Reads the '=' initializer of an underspecified declaration (C23 6.7p12), and infers an 'auto' declaration's type
+// from it.
+std::expected<DeclaratorInitializer, ParseError>
+read_underspecified_declarator_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
+                                           const DeclarationProperties &properties, const Token &name,
+                                           const Token &equal) {
+  const auto parsed = read_underspecified_initializer(tokens, ctx, symbols, name.ident_id(), name);
+  if (!parsed) return std::unexpected(parsed.error());
+  else if (properties.auto_site) return infer_type(tokens, ctx, *parsed, equal, name, properties);
+  else return DeclaratorInitializer{.initializer = *parsed, .properties = properties};
+}
+
+// ['=' <initializer>] (C23 6.7)
+// Declare the identifier in the innermost scope, append any object or function, and return the declaration, or null for
+// a typedef name. An underspecified declaration reads its initializer first, since its identifier's scope starts when
+// the definition is complete (C23 6.2.1p7, 6.7p12).
+std::expected<Declaration *, ParseError> declare_with_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                                  ScopedSymbolTable &symbols,
+                                                                  const DeclarationProperties &properties,
+                                                                  const Declarator &declarator,
+                                                                  std::vector<Declaration> &declarations) {
+  const Token &name = *declarator.name;
+  const Token *equal = match(tokens, Punct::Eq);
+  if (const auto error = auto_declarator_error(properties, declarator, equal)) return std::unexpected(*error);
+  else if (equal && is_block_scope_extern(storage_class_of(properties.storage), symbols))
+    return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, name});
+  std::optional<DeclaratorInitializer> pending;
+  if (equal && (properties.auto_site || properties.constexpr_site)) {
+    auto value = read_underspecified_declarator_initializer(tokens, ctx, symbols, properties, name, *equal);
+    if (!value) return std::unexpected(value.error());
+    else pending = std::move(*value);
+  }
+  const auto declaration = declare_declarator(tokens, ctx, symbols, pending ? pending->properties : properties,
+                                              declarator, declarations, equal != nullptr);
+  if (!declaration || !equal) return declaration;
+  else if (!*declaration) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
+  else if (const auto error = not_initializable_error(**declaration, *equal, ctx)) return std::unexpected(*error);
+  if (!pending) {
+    auto value = read_initializer(tokens, ctx, symbols);
+    if (!value) return std::unexpected(value.error());
+    else pending = DeclaratorInitializer{.initializer = std::move(*value), .properties = properties};
+  }
+  const auto initializer =
+      initialize_declared_object(pending->initializer, **declaration, pending->properties, symbols, ctx);
+  if (!initializer) return std::unexpected(initializer.error());
+  (*declaration)->initializer = *initializer;
+  return *declaration;
 }
 
 // <init-declarator> ::= <declarator> ['=' <initializer>] (C23 6.7)
-// Declare the identifier in the innermost scope, and append any object or function.
+// Appends the declared object or function to the declarations.
 std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols,
                                                      const DeclarationProperties &properties,
                                                      std::vector<Declaration> &declarations) {
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto declaration = declare_declarator(tokens, ctx, symbols, properties, *declarator, declarations);
+  const auto declaration = declare_with_initializer(tokens, ctx, symbols, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
-  // An identifier is in scope within its own initializer (C23 6.2.1p7), so declare first.
-  // read_underspecified_initializer hides the 'constexpr' identifier.
-  else return read_declarator_initializer(tokens, ctx, symbols, properties, *declaration);
-}
-
-// <direct-declarator> '=' (<assignment-expression> | '{' <assignment-expression> [','] '}') ';' (C23 6.7.9p2)
-// Declare the identifier with the initializer's type after lvalue, array-to-pointer or function-to-pointer conversion,
-// plus the declaration's qualifiers.
-std::expected<void, ParseError> read_inferred_declaration(ParserTokens &tokens, CompileContext &ctx,
-                                                          ScopedSymbolTable &symbols,
-                                                          const DeclarationProperties &properties,
-                                                          std::vector<Declaration> &declarations) {
-  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
-  if (!declarator) return std::unexpected(declarator.error());
-  const Token &name = *declarator->name;
-  // Only parentheses may surround the identifier (C23 6.7.9p2).
-  if (!declarator->operations.empty()) return std::unexpected(error_at(ParseErrorCode::AutoRequiresIdentifier, name));
-  const Token *equal = match(tokens, Punct::Eq);
-  if (!equal) return std::unexpected(error_at(ParseErrorCode::AutoRequiresInitializer, name));
-  else if (is_block_scope_extern(storage_class_of(properties.storage), symbols))
-    return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, name});
-  const auto parsed = read_underspecified_initializer(tokens, ctx, symbols, name.ident_id(), name);
-  if (!parsed) return std::unexpected(parsed.error());
-  const auto value = scalar_initializer_expression(*parsed);
-  if (!value) return std::unexpected(value.error());
-  // Follow Clang, which rejects inferring a type from a bit-field.
-  else if (source_bit_field(*value)) return std::unexpected(ParseError{ParseErrorCode::AutoBitField, *equal});
-  // Reject a second declarator, since an underspecified declaration declares one identifier (C23 6.7p12).
-  else if (next_is(tokens, Punct::Comma))
-    return std::unexpected(error_at(ParseErrorCode::AutoMultipleDeclarators, tokens.peek()));
-
-  auto inferred_properties = properties;
-  const QualifiedType converted = ctx.types().unqualified(decay(*value, ctx).type);
-  // qualify fails only for 'restrict' on a type other than an object pointer.
-  if (const auto type = ctx.types().qualify(converted, properties.type.qualifiers); !type)
-    return std::unexpected(error_at(ParseErrorCode::RestrictedObject, name));
-  else inferred_properties.type = *type;
-
-  const auto declaration = declare_declarator(tokens, ctx, symbols, inferred_properties, *declarator, declarations);
-  if (!declaration) return std::unexpected(declaration.error());
-  // Drop the braces of 'auto x = { e };', since they only enclose the expression (C23 6.7.9p2).
-  const ParsedInitializer unbraced{.start = parsed->start, .value = *value};
-  // declare_declarator returns null only for a typedef name, and select_storage rejects 'typedef' beside an inferring
-  // 'auto'.
-  const auto initializer = initialize_declared_object(unbraced, **declaration, inferred_properties, symbols, ctx);
-  if (!initializer) return std::unexpected(initializer.error());
-  (*declaration)->initializer = *initializer;
-  return read_punct(tokens, Punct::Semi);
+  else return {};
 }
 
 // <init-declarator-list> ';' | <declarator> <function-body> (C23 6.7, 6.9.1)
@@ -376,15 +368,12 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
                                                  std::vector<Declaration> &declarations) {
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto declaration = declare_declarator(tokens, ctx, symbols, properties, *declarator, declarations);
+  const auto declaration = declare_with_initializer(tokens, ctx, symbols, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
   // The storage class of a function definition must not be 'typedef' (C23 6.9.1p4).
   else if (*declaration && function_body_follows(tokens, *declarator, symbols))
     return read_function_body(tokens, ctx, symbols, **declaration,
                               function_operation_of(*declarator)->list.prototype_scope);
-  else if (const auto initialized = read_declarator_initializer(tokens, ctx, symbols, properties, *declaration);
-           !initialized)
-    return initialized;
   else
     return read_remaining_declarators(
         tokens, [&] { return read_init_declarator(tokens, ctx, symbols, properties, declarations); });
@@ -419,7 +408,6 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   // Reject a declaration that declares nothing (C23 6.7p2).
   else if (next_is(tokens, Punct::Semi))
     return std::unexpected(ParseError{ParseErrorCode::DeclaresNothing, properties->type_site});
-  else if (properties->auto_site) return read_inferred_declaration(tokens, ctx, symbols, *properties, declarations);
   else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }
 
