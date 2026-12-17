@@ -241,10 +241,13 @@ void DirectiveProcessor::run_endif(const Token &hash) {
 }
 
 bool DirectiveProcessor::eval_const_expr(const SpanCursor &cursor) {
-  const auto &last = cursor.line().back().location;
-  const support::SourceLocation line_end{last.file, support::LocationInterval(last.span.upper())};
-  const auto tokens = _expand(cursor.rest(), ExpansionMode::Conditional);
-  return evaluate_if(_ctx, tokens, line_end) != 0;
+  return evaluate_operands(cursor.rest(), cursor.line().back()) != 0;
+}
+
+i64 DirectiveProcessor::evaluate_operands(std::span<Token> operands, const Token &last) {
+  const support::SourceLocation line_end{last.location.file, support::LocationInterval(last.location.span.upper())};
+  const auto tokens = _expand(operands, ExpansionMode::Conditional);
+  return evaluate_if(_ctx, tokens, line_end);
 }
 
 void DirectiveProcessor::run_define(SpanCursor &cursor) {

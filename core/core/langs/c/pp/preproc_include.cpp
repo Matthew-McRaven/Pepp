@@ -38,6 +38,7 @@
  * SOFTWARE.
  */
 
+#include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/header_search.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/pp/token_util.hpp"
@@ -67,9 +68,11 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
 std::optional<HeaderName> DirectiveProcessor::read_header_operand(SpanCursor &cursor) {
   if (auto header = read_header_name(cursor)) return header;
   auto operands = _ctx.short_arena().copy_array(std::span<const Token>(cursor.rest()));
-  auto tokens = _expand(operands, ExpansionMode::Ordinary);
-  SpanCursor expanded(tokens, {});
-  return read_header_name(expanded);
+  const auto expanded = _expand(operands, ExpansionMode::Ordinary);
+  SpanCursor expanded_cursor(_ctx.short_arena().copy_array(std::span<const Token>(expanded)), cursor.location());
+  auto header = read_header_name(expanded_cursor);
+  if (header) cursor = expanded_cursor;
+  return header;
 }
 
 std::optional<ResolvedHeader> DirectiveProcessor::resolve_directive_header(const Token &hash, const HeaderName &header,
@@ -86,6 +89,17 @@ void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool
   enter_include(hash, *resolved);
 }
 
+std::optional<std::size_t> DirectiveProcessor::evaluate_embed_limit(std::span<Token> clause) {
+  const auto error_count = _ctx.error_count();
+  const i64 limit = evaluate_operands(clause.subspan(1, clause.size() - 2), clause.back());
+  if (_ctx.error_count() != error_count) return std::nullopt;
+  else if (limit < 0) {
+    report_error(_ctx, {clause[1], PPNullaryError::NegativeEmbedOperand});
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(limit);
+}
+
 std::optional<std::span<Token>> DirectiveProcessor::run_embed(const Token &hash, SpanCursor &cursor) {
   const Token &operand = cursor.at_end() ? hash : cursor.peek();
   const auto header = read_header_operand(cursor);
@@ -99,9 +113,19 @@ std::optional<std::span<Token>> DirectiveProcessor::run_embed(const Token &hash,
     report_error(_ctx, {operand, PPUnaryError::ResourceNotFound, header->path});
     return std::nullopt;
   }
+  const auto parameters = read_embed_parameters(cursor);
+  if (!parameters) {
+    report_error(_ctx, parameters.error());
+    return std::nullopt;
+  }
   const auto id = register_file(_ctx.sources(), resolved->path, *resolved->contents);
-  const std::string_view bytes = _ctx.sources().contents(id);
-  // An empty resource expands to nothing (C23 6.10.3.1p7).
+  std::string_view bytes = _ctx.sources().contents(id);
+  if (parameters->limit) {
+    const auto limit = evaluate_embed_limit(*parameters->limit);
+    if (!limit) return std::nullopt;
+    bytes = bytes.substr(0, *limit);
+  }
+  // An empty resource expands to nothing (C23 6.10.3.1p5, p7).
   if (bytes.empty()) return std::nullopt;
   Token token = hash;
   token.category = lex::category_of(CCategory::Embed);

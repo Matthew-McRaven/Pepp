@@ -461,6 +461,35 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(diagnostics[1].message == to_string(PPNullaryError::ExpectedEmbedFilename));
   }
 
+  SECTION("#embed limit truncates the resource and a bad parameter embeds nothing") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
+    ctx.vfs().add_file("/proj/limit.c", "#define N 2\n#define R \"abc.bin\"\n"
+                                        "#embed \"abc.bin\" limit(3)\n#embed \"abc.bin\" __limit__(N)\n"
+                                        "#embed \"abc.bin\" limit(100)\n#embed \"abc.bin\" limit(0)\n"
+                                        "#embed R limit(1)\n#embed \"abc.bin\" limit(1) limit(2)\n"
+                                        "#embed \"abc.bin\" frobnicate\n#embed \"abc.bin\" gnu::frob(1)\n"
+                                        "#embed \"abc.bin\" limit(defined N)\n#embed \"abc.bin\" limit(-1)\n"
+                                        "#embed \"abc.bin\" limit[1]\n#embed \"abc.bin\" limit(1\n"
+                                        "#embed \"abc.bin\" limit()\n");
+    Preprocessor pp(ctx);
+    std::vector<std::string_view> embedded;
+    for (const auto &tok : preprocess_file(pp, "/proj/limit.c"))
+      if (tok.is_category(CCategory::Embed)) embedded.push_back(tok.decoded_str);
+    CHECK(embedded == std::vector<std::string_view>{"ABC", "AB", "ABCDEF", "A"});
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 8);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::DuplicateEmbedParameter, "limit"));
+    CHECK(diagnostics[1].message == to_string(PPUnaryError::UnknownEmbedParameter, "frobnicate"));
+    CHECK(diagnostics[2].message == to_string(PPUnaryError::UnknownEmbedParameter, "gnu::frob"));
+    CHECK(diagnostics[3].message == to_string(PPNullaryError::DefinedInEmbedParameter));
+    CHECK(diagnostics[4].message == to_string(PPNullaryError::NegativeEmbedOperand));
+    CHECK(diagnostics[5].message == to_string(PPUnaryError::ExpectedLParenAfter, "limit"));
+    CHECK(diagnostics[6].message == to_string(PPUnaryError::ExpectedRParenAfterOperand, "limit"));
+    // limit() reaches the #if evaluator, which reports the missing expression.
+    CHECK(diagnostics[7].message == "expected expression in #if");
+  }
+
   SECTION("an unterminated computed __has_include operand leaves the next line pending") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);

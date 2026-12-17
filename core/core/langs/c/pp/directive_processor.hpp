@@ -46,6 +46,7 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "core/integers.h"
 #include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 
@@ -94,9 +95,13 @@ private:
   void run_endif(const Token &hash);
   void skip_untaken_groups();
   bool eval_const_expr(const SpanCursor &cursor);
+  // Expand the operands as in #if, then evaluate them. Diagnostics at the end point past the given token.
+  i64 evaluate_operands(std::span<Token> operands, const Token &last);
+  // Returns the expression value of a limit clause. Reports a negative value, and returns nothing after any error.
+  std::optional<std::size_t> evaluate_embed_limit(std::span<Token> clause);
   void enter_include(const Token &hash, const ResolvedHeader &header);
   // Returns the header name starting the operands or their macro expansion. Returns no name when neither starts with
-  // one.
+  // one. On success, advances the cursor past the name, into the expansion if the name came from it.
   std::optional<HeaderName> read_header_operand(SpanCursor &cursor);
   std::optional<ResolvedHeader> resolve_directive_header(const Token &hash, const HeaderName &header, bool is_next);
 

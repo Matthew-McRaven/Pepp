@@ -49,12 +49,16 @@ enum class PPNullaryError : u8 {
   InvalidLineNumber,
   PragmaOperand,
   ExpectedEmbedFilename,
+  DefinedInEmbedParameter,
+  NegativeEmbedOperand,
 };
 // The argument is the text causing the error (e.g., a macro name or header path).
 enum class PPUnaryError : u8 {
   InvalidDirective,
   HeaderNotFound,
   ResourceNotFound,
+  UnknownEmbedParameter,
+  DuplicateEmbedParameter,
   CannotOpenSource,
   SourceAlreadyRead,
   DuplicateParameter,

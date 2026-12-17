@@ -43,6 +43,8 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::InvalidLineNumber: return "invalid line number in #line directive";
   case PPNullaryError::PragmaOperand: return "_Pragma takes a parenthesized string literal";
   case PPNullaryError::ExpectedEmbedFilename: return "expected filename in #embed";
+  case PPNullaryError::DefinedInEmbedParameter: return "'defined' in '#embed' parameter";
+  case PPNullaryError::NegativeEmbedOperand: return "negative embed parameter operand";
   }
   PEPP_UNREACHABLE();
 }
@@ -52,6 +54,8 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   case PPUnaryError::InvalidDirective: return fmt::format("invalid preprocessing directive '#{}'", arg);
   case PPUnaryError::HeaderNotFound: return fmt::format("header '{}' not found", arg);
   case PPUnaryError::ResourceNotFound: return fmt::format("resource '{}' not found", arg);
+  case PPUnaryError::UnknownEmbedParameter: return fmt::format("unknown embed parameter '{}'", arg);
+  case PPUnaryError::DuplicateEmbedParameter: return fmt::format("duplicate embed parameter '{}'", arg);
   case PPUnaryError::CannotOpenSource: return fmt::format("cannot open source file '{}'", arg);
   case PPUnaryError::SourceAlreadyRead: return fmt::format("source '{}' was already read", arg);
   case PPUnaryError::DuplicateParameter: return fmt::format("duplicate macro parameter '{}'", arg);
