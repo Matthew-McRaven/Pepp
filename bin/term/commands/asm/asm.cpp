@@ -24,6 +24,7 @@
 #include "core/resources/figures/builtin_registry.hpp"
 #include "../../basic_lazy_sink.hpp"
 #include "../../shared.hpp"
+#include "../frontend.hpp"
 #include "../link_os.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 #include "spdlog/sinks/stdout_sinks.h"

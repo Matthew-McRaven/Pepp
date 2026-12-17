@@ -37,6 +37,7 @@
 #include "commands/dumptex.hpp"
 #include "commands/get-qrc.hpp"
 #include "commands/get.hpp"
+#include "commands/il.hpp"
 #include "commands/interactive.hpp"
 #include "commands/license.hpp"
 #include "commands/ls-imgfmt.hpp"
@@ -93,6 +94,7 @@ int main(int argc, char **argv) {
 
   registerAsm(app, task, shared_flags);
   registerCpp(app, task, shared_flags);
+  registerIl(app, task, shared_flags);
   registerMicroAsm(app, task, shared_flags);
   registerRun(app, task, shared_flags);
   registerMicroRun(app, task, shared_flags);

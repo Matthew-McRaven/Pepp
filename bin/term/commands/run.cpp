@@ -23,6 +23,7 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "frontend.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 #include "link_os.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"

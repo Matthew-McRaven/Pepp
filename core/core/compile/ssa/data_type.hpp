@@ -1,0 +1,61 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include "core/compile/ssa/value_class.hpp"
+#include "core/integers.h"
+#include "core/math/bitmanip/enums.hpp"
+
+namespace pepp::tc::ssa {
+
+// How an operation interprets the bits of a data type, as DW_AT_encoding does for a DWARF base type. Bits has no
+// signedness. Signed and Unsigned give the signedness.
+enum class Encoding : u8 { Bits = 1 << 0, Signed = 1 << 1, Unsigned = 1 << 2, Float = 1 << 3 };
+consteval void is_bitflags(Encoding);
+
+// The width and encoding of a value (e.g., i32, s16, f64).
+struct DataType {
+  // Keep every default zero, since Operation copies a default DataType into its unused bytes.
+  Encoding encoding{};
+  // 0 if there is no data type.
+  u8 bits = 0;
+  bool operator==(const DataType &) const = default;
+};
+
+// Returns the text form of the type (e.g., i32, s16), or an empty string for a type with no encoding or several.
+std::string to_string(DataType type);
+// Returns true for an integer type of 8, 16, 32 or 64 bits, and for f32 and f64.
+bool is_valid(DataType type) noexcept;
+// Returns the data type read from the text (e.g., s16), or nullopt for other text and types failing is_valid().
+std::optional<DataType> parse_data_type(std::string_view text) noexcept;
+
+// Returns the class whose width and integer or floating-point domain match the type, or nullopt if none does.
+std::optional<ValueClass> value_class(DataType type) noexcept;
+// Returns the Bits or Float type as wide as the class, the inverse of value_class().
+DataType data_type_of(ValueClass cls) noexcept;
+// Returns the i data type as wide as a pointer.
+DataType pointer_type(const c::DataLayout &layout);
+
+// Returns the class of a temporary that holds a value of the type, or nullopt if there is none. Integers of 16 bits or
+// fewer are promoted to I16, the narrowest class. Wider integers and floats must have the width of a class. A type with
+// 0 bits is no type and has no class.
+std::optional<ValueClass> promoted_class(DataType type) noexcept;
+
+} // namespace pepp::tc::ssa

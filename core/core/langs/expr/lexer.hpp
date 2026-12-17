@@ -63,6 +63,9 @@ static_assert(std::is_trivially_destructible_v<Token>);
 std::optional<UnaryOp> unary_op(Punct p) noexcept;
 std::optional<BinaryOp> binary_op(Punct p) noexcept;
 
+// Returns true if the character may follow the first one in a name of the identifier set.
+bool is_name_part(char c, Options::Identifiers identifiers) noexcept;
+
 // Returns tok as Name(text), the form the lexer tests compare.
 std::string token_repr(const Token &tok);
 

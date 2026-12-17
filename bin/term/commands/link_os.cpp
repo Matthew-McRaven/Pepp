@@ -17,17 +17,10 @@
 
 #include "link_os.hpp"
 #include <fmt/format.h>
-#include <fstream>
-#include <iterator>
 #include "core/link/diagnostics_describe.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/figure.hpp"
-
-std::optional<std::string> term::read_text(const std::string &path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return std::nullopt;
-  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
+#include "frontend.hpp"
 
 void term::log_diagnostics(spdlog::logger &log, const std::string &name, const pepp::tc::ExecutableResult &result) {
   using pepp::tc::Severity;

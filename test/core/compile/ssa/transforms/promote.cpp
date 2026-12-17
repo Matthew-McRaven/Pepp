@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/compile/ssa/transforms/promote.hpp"
+#include <catch/catch.hpp>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include "../parse_function.hpp"
+#include "core/compile/ssa/verifier.hpp"
+#include "core/langs/ssa/printer.hpp"
+
+TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::ssa;
+
+  // Parses one function, runs promote() on it, and returns the error messages and the printed text.
+  const auto rewrite = [](std::string_view text) {
+    Module module;
+    pepp::tc::support::SourceFileTable sources;
+    Function &fn = parse_function(text, module, sources);
+    std::vector<std::string> messages;
+    for (const VerifierError &error : promote(fn, module)) messages.push_back(to_string(error.code, error.argument));
+    CHECK(verify(fn, module).empty());
+    return std::pair{messages, to_string(fn, module, sources)};
+  };
+
+  // The call takes the address in %p, and the load and store of %m differ in size.
+  const auto [messages, text] = rewrite(R"(define @f(%v: f32) -> i32 {
+^start:
+  %x = alloc 4 {align = 4} : (i16) -> i16
+  %h = alloc 2 {align = 2} : (i16) -> i16
+  %f = alloc 4 {align = 4} : (i16) -> i16
+  %p = alloc 2 {align = 2} : (i16) -> i16
+  %m = alloc 4 {align = 4} : (i16) -> i16
+  store 1, %x : (i32, i16) -> ()
+  store 2, %h : (i16, i16) -> ()
+  store %v, %f : (f32, i16) -> ()
+  store 3, %p : (i16, i16) -> ()
+  store 4, %m : (i32, i16) -> ()
+  call @g(%p) : (i16) -> ()
+  %a = load %x : (i16) -> i32
+  %b = load.s16 %h : (i16) -> i32
+  %c = load %f : (i16) -> i32
+  %d = load.s16 %m : (i16) -> i32
+  ret %a
+}
+)");
+  CHECK(messages.empty());
+  CHECK(text == R"(define @f(%v: f32) -> i32 {
+^start:
+  %p = alloc 2 {align = 2} : (i16) -> i16
+  %m = alloc 4 {align = 4} : (i16) -> i16
+  %x = copy 1 : (i32) -> i32
+  %h = copy 2 : (i16) -> i16
+  %f = copy %v : (f32) -> f32
+  store 3, %p : (i16, i16) -> ()
+  store 4, %m : (i32, i16) -> ()
+  call @g(%p) : (i16) -> ()
+  %a = copy %x : (i32) -> i32
+  %b = ext.s16 %h : (i16) -> i32
+  %c = bitcast %f : (f32) -> i32
+  %d = load.s16 %m : (i16) -> i32
+  ret %a
+}
+)");
+
+  // Nothing stores to %s, so promote() returns an error without changing the function.
+  const std::string_view never_stored = R"(define @g() -> i32 {
+^start:
+  %s = alloc 4 {align = 4} : (i16) -> i16
+  %a = load %s : (i16) -> i32
+  ret %a
+}
+)";
+  const auto [errors, unchanged] = rewrite(never_stored);
+  CHECK(errors == std::vector{to_string(VerifierErrorCode::Slot_NeverStored, "s")});
+  CHECK(unchanged == never_stored);
+}

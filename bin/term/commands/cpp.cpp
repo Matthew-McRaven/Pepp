@@ -17,29 +17,21 @@
 
 #include "cpp.hpp"
 #include <expected>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <optional>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
+#include "frontend.hpp"
 
 namespace {
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;
-
-std::optional<DataLayout> parse_march(std::string_view march) {
-  if (march == "pep10") return pep10();
-  if (march.starts_with("rv32")) return rv32();
-  return std::nullopt;
-}
 
 std::optional<CStd> parse_std(std::string_view name) {
   if (name == "c89" || name == "c90") return CStd::C89;
@@ -50,56 +42,13 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-std::string_view severity_label(Severity sev) noexcept {
-  switch (sev) {
-  case Severity::Note: return "note";
-  case Severity::Warning: return "warning";
-  case Severity::Error: return "error";
-  case Severity::Fatal: return "fatal error";
-  }
-  return "error";
-}
-
-std::optional<std::string> read_host_file(std::string_view path) {
-  const std::filesystem::path host_path(path);
-  // Opening a directory succeeds and reads as an empty file, so reject it here.
-  std::error_code error;
-  if (!std::filesystem::is_regular_file(host_path, error)) return std::nullopt;
-  std::ifstream in(host_path, std::ios::binary);
-  if (!in.is_open()) return std::nullopt;
-  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-void print_message(const CompileContext &ctx, const support::SourceLocation &where, std::string_view label,
-                   std::string_view message) {
-  if (where.file) {
-    std::cerr << ctx.sources().name(where.file);
-    if (where.span.valid()) {
-      const auto pos = where.span.lower();
-      std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
-    }
-    std::cerr << ": ";
-  }
-  std::cerr << label << ": " << message << '\n';
-}
-
-void print_diagnostics(const CompileContext &ctx) {
-  for (const auto &[where, diag] : ctx.diagnostics()) {
-    print_message(ctx, where, severity_label(diag.severity), diag.message);
-    for (const auto &note : diag.notes) print_message(ctx, note.where, severity_label(Severity::Note), note.message);
-  }
-}
-
 } // namespace
 
 CppTask::CppTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}
 
 void CppTask::run() {
-  const auto layout = parse_march(_opts.march);
-  if (!layout) {
-    std::cerr << "error: unsupported target architecture '" << _opts.march << "' (expected rv32 or pep10)\n";
-    return emit finished(1);
-  }
+  const auto layout = term::parse_march(_opts.march);
+  if (!layout) return emit finished(1);
 
   const auto cstd = parse_std(_opts.std_name);
   if (!cstd) {
@@ -114,7 +63,7 @@ void CppTask::run() {
   for (const auto &dir : _opts.system_dirs) compile_opts.include_dirs.push_back({dir});
 
   CompileContext ctx(*layout, std::move(compile_opts));
-  ctx.vfs().set_fallback(read_host_file);
+  ctx.vfs().set_fallback(term::read_text);
 
   Preprocessor pp(ctx);
   for (const auto &def : _opts.defines) pp.define_cli(def);
@@ -136,22 +85,12 @@ void CppTask::run() {
       writer.add(*tok);
   }
 
-  print_diagnostics(ctx);
+  term::print_diagnostics(ctx.diagnostics(), ctx.sources());
   if (ctx.has_errors()) {
     return emit finished(1);
   }
 
-  const std::string output = writer.finish();
-  if (_opts.output_file == "-") {
-    std::cout << output;
-  } else {
-    std::ofstream out(_opts.output_file, std::ios::binary);
-    if (!out.is_open()) {
-      std::cerr << "error: cannot open output file '" << _opts.output_file << "'\n";
-      return emit finished(1);
-    }
-    out << output;
-  }
+  if (!term::write_output(_opts.output_file, writer.finish())) return emit finished(1);
 
   return emit finished(0);
 }
