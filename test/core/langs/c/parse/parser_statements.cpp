@@ -71,20 +71,27 @@ TEST_CASE("C parser rejects invalid function definitions and resumes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "void v(void) { return 1; } int m(void) { return; }\n"
-                                      "int *p(int q) { return 1; } int s(void) { if (1) ; } int t(void) { return 0 }\n"
-                                      "typedef int F(void) {} int k = sizeof q;\n"
-                                      "int last(void) { return 0; } int e(void) { return 0;");
+                                      "int *p(int q) { return 1; } int s(void) { if (1) ; ) ; }\n"
+                                      "int t(void) { { (y } return 0 } typedef int F(void) {} int k = sizeof q;\n"
+                                      "int last(void) { return 0; } int e(void) { { return 0;");
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(ReturnHasExpression),    to_string(ReturnMissingExpression), to_string(InvalidReturnValue),
-      to_string(UnsupportedStatement),   to_string(ExpectedSemicolon),       to_string(ExpectedSemicolon),
-      to_string(UnknownIdentifier, "q"), to_string(ExpectedRightBrace),
+      to_string(ReturnHasExpression),  to_string(ReturnMissingExpression), to_string(InvalidReturnValue),
+      to_string(UnsupportedStatement), to_string(ExpectedExpression),      to_string(UnknownIdentifier, "y"),
+      to_string(ExpectedSemicolon),    to_string(ExpectedSemicolon),       to_string(UnknownIdentifier, "q"),
+      to_string(ExpectedRightBrace),
   };
   check_messages(ctx, messages);
-  // The parser keeps the declaration of a rejected definition, without a body.
+  // A function keeps its body despite a failed item. The object 'k' has no body, and the unterminated 'e' has none.
   REQUIRE(unit.declarations.size() == 8);
-  for (const auto &declaration : unit.declarations)
-    CHECK(declaration.body.has_value() == (ctx.idents().text(declaration.name) == "last"));
+  for (const auto &declaration : unit.declarations) {
+    const auto name = ctx.idents().text(declaration.name);
+    CHECK(declaration.body.has_value() == (name != "k" && name != "e"));
+  }
+  // The body of 't' keeps only the nested block.
+  const auto &t_body = find_declaration(ctx, unit, "t").body;
+  REQUIRE(t_body);
+  CHECK(t_body->statements.size() == 1);
 }
 
 TEST_CASE("C parser rejects incomplete types in a function definition",
@@ -151,11 +158,12 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
 
 TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
-                                      "void b(void) { static int s; } void c(void) { int g(void) {} }\n"
-                                      "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n"
-                                      "void e(void) { register int r; &r; } void h(register int p) { &(p); }\n"
-                                      "void m(void) { register struct { int x; } s; &s.x; }\n");
+  const auto unit =
+      parse_source(ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
+                        "void b(void) { static int s; } void c(void) { int g(void) {} }\n"
+                        "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n"
+                        "void e(void) { register int r; &r; register struct { int x; } s; &s.x; r = 1; }\n"
+                        "void h(register int p) { &(p); }\n");
   using enum ParseErrorCode;
   const std::array messages{
       to_string(ReturnMissingExpression), to_string(UnknownIdentifier, "U"), to_string(UnsupportedSpecifier),
@@ -163,6 +171,10 @@ TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][
       to_string(AddressOfRegister),       to_string(AddressOfRegister),
   };
   check_messages(ctx, messages);
-  REQUIRE(unit.declarations.size() == 9);
+  REQUIRE(unit.declarations.size() == 8);
   CHECK(find_declaration(ctx, unit, "last").body);
+  // The body of 'e' keeps the two declarations and the assignment.
+  const auto &e_body = find_declaration(ctx, unit, "e").body;
+  REQUIRE(e_body);
+  CHECK(e_body->statements.size() == 3);
 }

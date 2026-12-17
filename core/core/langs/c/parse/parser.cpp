@@ -39,7 +39,7 @@ std::optional<Declaration> Parser::next_declaration() {
     const auto result = read_declaration(_tokens, _ctx, _symbols, _pending_declarations);
     if (!result) {
       report_parse_error(_ctx, result.error(), _tokens.peek());
-      recover_declaration(_tokens, _ctx, _symbols, result.error().code);
+      recover_declaration(_tokens, _tokens.matched(), _ctx, _symbols, result.error().code);
     }
     if (!_pending_declarations.empty()) return _pending_declarations[_next_pending_index++];
   }

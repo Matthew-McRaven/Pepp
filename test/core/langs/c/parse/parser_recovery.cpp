@@ -184,6 +184,15 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
     expected_message = to_string(ParseErrorCode::ReturnMissingExpression);
     expected_count = 2;
   }
+  SECTION("function body after ']' ends the declaration") {
+    input = "typedef int T; struct S; int (*lost(struct S s))[3] { return 0; } T good;";
+    expected_message = to_string(ParseErrorCode::IncompleteParameter);
+    expected_count = 2;
+  }
+  SECTION("';' ends a declaration with an unclosed '[' after ')'") {
+    input = "int (*lost(void))[nope + 1; int good;";
+    expected_message = to_string(ParseErrorCode::UnknownIdentifier, "nope");
+  }
   SECTION("failed token paste keeps its diagnostic through rescan") {
     input = "#define DECL(n) int n ## +;\n#define NAME 123\nDECL(NAME)\nint good;\n";
     expected_message = to_string(PPBinaryError::InvalidPaste, "NAME", "+");

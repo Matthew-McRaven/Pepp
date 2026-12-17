@@ -55,7 +55,7 @@ struct Declaration {
   EntityID entity{};
   // Set only for an object declared with '='.
   std::optional<Expression> initializer = std::nullopt;
-  // Empty without a function body, and for a body with an error.
+  // Set only for a function definition that is accepted and closed by its '}'. The body omits failed block items.
   std::optional<CompoundStatement> body = std::nullopt;
 };
 

@@ -17,6 +17,8 @@
 #include "core/langs/c/parse/statement_compound.hpp"
 #include <vector>
 #include "core/langs/c/parse/declaration.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/recovery.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/statement_expression.hpp"
 #include "core/langs/c/parse/statement_return.hpp"
@@ -77,9 +79,16 @@ std::expected<CompoundStatement, ParseError> read_compound_statement(ParserToken
   tokens.advance();
   std::vector<Statement> statements;
   while (!tokens.peek().is_eof() && !next_is(tokens, Punct::RCurly)) {
+    ParserTokens::Checkpoint checkpoint(tokens);
     const auto item = read_block_item(tokens, ctx, symbols, function);
-    if (!item) return std::unexpected(item.error());
-    statements.push_back(*item);
+    if (item) statements.push_back(*item);
+    // At EOF recovery has nothing to skip, so return the error for the top level to report once.
+    else if (tokens.peek().is_eof()) return std::unexpected(item.error());
+    else {
+      report_parse_error(ctx, item.error(), tokens.peek());
+      // The loop advances, since read_declaration reads a leading specifier and recovery skips any other token.
+      recover_declaration(tokens, tokens.matched_after(checkpoint.token_index()), ctx, symbols, item.error().code);
+    }
   }
   if (const auto closed = read_punct(tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
   return CompoundStatement{ctx.long_arena().copy_array(std::span<const Statement>(statements))};

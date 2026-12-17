@@ -16,16 +16,18 @@
  */
 #pragma once
 
+#include <span>
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
 
-// Skip a failed declaration through its final ';' or '}'. Stop early at a specifier keyword or typedef name outside all
-// brackets. Inside brackets, stop there only if a ';' outside all braces precedes it. The buffer must still hold the
-// declaration's consumed tokens.
-void recover_declaration(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
-                         ParseErrorCode code);
+// Skip a failed declaration or block item through its final ';' or '}'. Stop early at a specifier keyword or typedef
+// name outside all brackets. Inside brackets, stop there only if a ';' outside all braces precedes it. At block scope,
+// stop before the closing '}'. Callers must pass the tokens consumed since the failed item began, and the buffer must
+// still hold them.
+void recover_declaration(ParserTokens &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
+                         const ScopedSymbolTable &symbols, ParseErrorCode code);
 
 } // namespace pepp::tc::c
