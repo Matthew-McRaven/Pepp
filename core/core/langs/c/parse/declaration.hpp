@@ -48,17 +48,25 @@
 
 namespace pepp::tc::c {
 
-// <init-declarator-list> ';' and <member-declarator-list> ';' (C23 6.7, 6.7.2.1)
-// Run the reader for the first declarator and after each ',', then require ';'. Stops at the first failure.
-template <class Read> std::expected<void, ParseError> read_declarator_list(ParserTokens &tokens, Read read) {
-  std::expected<void, ParseError> result = read();
+// Run the reader after each ',', then require ';'. Stops at the first failure. The caller must have read the first
+// declarator.
+template <class Read> std::expected<void, ParseError> read_remaining_declarators(ParserTokens &tokens, Read read) {
+  std::expected<void, ParseError> result = {};
   while (result && match(tokens, Punct::Comma)) result = read();
   if (!result) return result;
   else return read_punct(tokens, Punct::Semi);
 }
 
+// <init-declarator-list> ';' and <member-declarator-list> ';' (C23 6.7, 6.7.2.1)
+// Run the reader for the first declarator and after each ',', then require ';'. Stops at the first failure.
+template <class Read> std::expected<void, ParseError> read_declarator_list(ParserTokens &tokens, Read read) {
+  if (const auto first = read(); !first) return first;
+  else return read_remaining_declarators(tokens, read);
+}
+
 // <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)
-// Add one declaration's names to the innermost scope and append its objects and functions.
+// <function-definition> ::= <declaration-specifiers> <declarator> <function-body> (C23 6.9.1)
+// Read either one, add its names to the innermost scope, and append any objects and functions.
 std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  std::vector<Declaration> &declarations);
 

@@ -45,6 +45,7 @@
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression_assignment.hpp"
+#include "core/langs/c/parse/function_body.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/specifier_record.hpp"
@@ -77,10 +78,15 @@ OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, S
   else return ObjectName{type, site, linkage};
 }
 
+// Returns the operation making the declarator a function, or null.
+const FunctionOperation *function_operation_of(const Declarator &declarator) {
+  if (declarator.operations.empty()) return nullptr;
+  else return std::get_if<FunctionOperation>(&declarator.operations.front());
+}
+
 // Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
 std::span<const Parameter> parameters_of(const Declarator &declarator, CompileContext &ctx) {
-  if (declarator.operations.empty()) return {};
-  else if (const auto *function = std::get_if<FunctionOperation>(&declarator.operations.front()))
+  if (const auto *function = function_operation_of(declarator))
     return ctx.long_arena().copy_array(std::span<const Parameter>(function->list.parameters));
   else return {};
 }
@@ -120,42 +126,70 @@ std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token 
   return declare_identifier(symbols, name, identifier_of(storage, type, name, linkage), ctx);
 }
 
-// Read one declarator and declare its identifier. Appends an object or function. For a typedef name, appends nothing
-// and rejects an initializer.
+// Declare the identifier of a declarator, which must have one. Rejects a void object. Returns the appended declaration,
+// or null for a typedef name.
+std::expected<Declaration *, ParseError> declare_declarator(CompileContext &ctx, ScopedSymbolTable &symbols,
+                                                            const DeclarationProperties &properties,
+                                                            const Declarator &declarator,
+                                                            std::vector<Declaration> &declarations) {
+  const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
+  const Token &name = *declarator.name;
+  const auto type = derive_type(properties.type, declarator.operations, ctx);
+  if (!type) return std::unexpected(type.error());
+  else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
+
+  if (const auto declared = declare(symbols, name, properties.storage, *type, ctx); !declared)
+    return std::unexpected(declared.error());
+  else if (is_typedef) return nullptr;
+  else
+    return &declarations.emplace_back(Declaration{name.ident_id(), *type, storage_class_of(properties.storage),
+                                                  properties.type_site, name, parameters_of(declarator, ctx)});
+}
+
+// Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.
+std::expected<void, ParseError> read_declarator_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                            ScopedSymbolTable &symbols, Declaration *declaration) {
+  if (!declaration) {
+    if (const Token *equal = match(tokens, Punct::Eq))
+      return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
+  } else if (const auto initializer = read_initializer(tokens, ctx, symbols, declaration->type); !initializer)
+    return std::unexpected(initializer.error());
+  else if (*initializer) declaration->initializer = *initializer;
+  return {};
+}
+
+// <init-declarator> ::= <declarator> ['=' <initializer>] (C23 6.7)
+// Declare the identifier in the innermost scope, and append any object or function.
 std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols,
                                                      const DeclarationProperties &properties,
                                                      std::vector<Declaration> &declarations) {
-  const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const Token &name = *declarator->name;
-  const auto type = derive_type(properties.type, declarator->operations, ctx);
-  if (!type) return std::unexpected(type.error());
-  else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
-
-  if (const auto declared = declare(symbols, name, properties.storage, *type, ctx); !declared) return declared;
-  else if (is_typedef) {
-    if (const Token *equal = match(tokens, Punct::Eq))
-      return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
-    else return {};
-  }
-  // The name is in scope in its own initializer (C23 6.2.1p7), so publish the declaration before reading it.
-  declarations.push_back({name.ident_id(), *type, storage_class_of(properties.storage), properties.type_site, name,
-                          parameters_of(*declarator, ctx)});
-  const auto initializer = read_initializer(tokens, ctx, symbols, *type);
-  if (!initializer) return std::unexpected(initializer.error());
-  else if (*initializer) declarations.back().initializer = *initializer;
-  return {};
+  const auto declaration = declare_declarator(ctx, symbols, properties, *declarator, declarations);
+  if (!declaration) return std::unexpected(declaration.error());
+  // An identifier is already in scope within its own initializer (C23 6.2.1p7), so declare first.
+  else return read_declarator_initializer(tokens, ctx, symbols, *declaration);
 }
 
-// Read comma-separated declarators, then require a semicolon.
+// <init-declarator-list> ';' | <declarator> <function-body> (C23 6.7, 6.9.1)
+// Stops at the first failed declarator, keeping the names and declarations of earlier ones.
 std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                  const DeclarationProperties &properties,
                                                  std::vector<Declaration> &declarations) {
-  // Stop at the first failed declarator, keeping the names and declarations of earlier ones.
-  return read_declarator_list(tokens,
-                              [&] { return read_init_declarator(tokens, ctx, symbols, properties, declarations); });
+  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
+  if (!declarator) return std::unexpected(declarator.error());
+  const auto declaration = declare_declarator(ctx, symbols, properties, *declarator, declarations);
+  if (!declaration) return std::unexpected(declaration.error());
+  // A body needs a declarator that declares the function itself, not through a typedef name (C23 6.9.1p2), and a
+  // storage class other than 'typedef' (C23 6.9.1p4).
+  else if (*declaration && function_operation_of(*declarator) && next_is(tokens, Punct::LCurly))
+    return read_function_body(tokens, ctx, symbols, **declaration);
+  else if (const auto initialized = read_declarator_initializer(tokens, ctx, symbols, *declaration); !initialized)
+    return initialized;
+  else
+    return read_remaining_declarators(
+        tokens, [&] { return read_init_declarator(tokens, ctx, symbols, properties, declarations); });
 }
 
 } // namespace

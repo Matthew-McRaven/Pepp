@@ -73,8 +73,8 @@ std::optional<Expression> convert_argument(const Expression &argument, std::opti
 
 // Returns the call with each argument converted, or InvalidArgument at the first argument with no valid conversion.
 std::expected<Expression, ParseError> apply_call(const Token &open, const Expression &callee,
-                                                 const FunctionType &function,
-                                                 std::span<const Expression> arguments, CompileContext &ctx) {
+                                                 const FunctionType &function, std::span<const Expression> arguments,
+                                                 CompileContext &ctx) {
   auto &arena = ctx.long_arena();
   std::vector<const Expression *> converted;
   for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -99,7 +99,7 @@ std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileCon
   // The callee must be a pointer to a function after decay (C23 6.5.2.2p1, 6.3.2.1p4).
   if (!function) return std::unexpected(ParseError{ParseErrorCode::NotCallable, open});
   // The called function must return void or a complete object type (C23 6.5.2.2p1).
-  else if (!is_void(function->result) && !is_complete_object(function->result))
+  else if (!is_void_or_complete_object(function->result))
     return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, open});
   const auto arguments = read_arguments(tokens, ctx, symbols);
   if (!arguments) return std::unexpected(arguments.error());

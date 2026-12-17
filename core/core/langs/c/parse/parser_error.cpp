@@ -56,8 +56,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ConflictingTypedef: return fmt::format("conflicting types for typedef '{}'", quoted_text);
   case ParseErrorCode::TypedefRedefinitionRequiresC11:
     return fmt::format("redefinition of typedef '{}' requires C11", quoted_text);
-  case ParseErrorCode::ExpectedName: return "expected identifier in declaration";
-  case ParseErrorCode::ExpectedSemicolon: return "expected ';' after declaration";
+  case ParseErrorCode::ExpectedName: return "expected identifier";
+  case ParseErrorCode::ExpectedSemicolon: return "expected ';'";
   case ParseErrorCode::ExpectedRightParen: return "expected ')'";
   case ParseErrorCode::ExpectedRightBracket: return "expected ']'";
   case ParseErrorCode::IncompleteElement: return "array element cannot have an incomplete type";
@@ -137,7 +137,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::DuplicateMember: return fmt::format("duplicate member '{}'", quoted_text);
   case ParseErrorCode::RecordTooLarge: return "structure or union is too large for the target";
   case ParseErrorCode::NoNamedMembers: return "structure or union has no named members";
-  case ParseErrorCode::IncompleteReturn: return "the called function has an incomplete return type";
+  case ParseErrorCode::IncompleteReturn: return "the function has an incomplete return type";
   case ParseErrorCode::IncompatibleRedefinition:
     return fmt::format("type '{}' has incompatible definitions", quoted_text);
   case ParseErrorCode::FlexibleArrayNotAtEnd:
@@ -181,6 +181,11 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::UnknownMember: return fmt::format("no member named '{}'", quoted_text);
   case ParseErrorCode::SizeofTypeofBitField:
     return fmt::format("invalid application of '{}' to bit-field", quoted_text);
+  case ParseErrorCode::IncompleteParameter: return "a parameter of a function definition has an incomplete type";
+  case ParseErrorCode::ReturnMissingExpression: return "a non-void function must return a value";
+  case ParseErrorCode::ReturnHasExpression: return "a void function cannot return a value";
+  case ParseErrorCode::InvalidReturnValue: return "incompatible types in return statement";
+  case ParseErrorCode::UnsupportedStatement: return "unsupported statement";
   }
   PEPP_UNREACHABLE();
 }

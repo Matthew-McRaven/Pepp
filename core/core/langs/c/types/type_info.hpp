@@ -217,6 +217,9 @@ bool is_object_pointer(TypeRef type) noexcept;
 // Returns true unless the type is void, a function, an array of unknown size, or an incomplete structure, union or
 // enumeration.
 bool is_complete_object(TypeRef type) noexcept;
+// Returns true for void or a complete object type, as required of a called or defined function's result (C23
+// 6.5.2.2p1, 6.9.1p3). An array passes, so function_of rejects an array result.
+bool is_void_or_complete_object(TypeRef type) noexcept;
 
 // Returns the narrowest of int, long and long long wide enough for a range of values. If no value is negative, the type
 // is unsigned (GCC's rule). The first width is in bits of the most negative value, sign bit included, or 0 if no value

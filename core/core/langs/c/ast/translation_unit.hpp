@@ -19,6 +19,7 @@
 #include <optional>
 #include <span>
 #include "core/langs/c/ast/expression.hpp"
+#include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
@@ -33,6 +34,8 @@ struct Parameter {
   IdentID name;
   // A pointer type replaces a declared array or function type (C23 6.7.6.3p6, p7).
   QualifiedType type;
+  // The name. For an unnamed parameter, the first token.
+  SourceSite site;
 };
 
 // A declared object or function.
@@ -46,6 +49,8 @@ struct Declaration {
   std::span<const Parameter> parameters;
   // Set only for an object declared with '='.
   std::optional<Expression> initializer = std::nullopt;
+  // Empty without a function body, and for a body with an error.
+  std::optional<CompoundStatement> body = std::nullopt;
 };
 
 struct TranslationUnit {

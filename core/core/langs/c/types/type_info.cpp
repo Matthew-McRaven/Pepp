@@ -128,6 +128,8 @@ bool is_complete_object(TypeRef type) noexcept {
   else return !is_void(type) && !is_function(type);
 }
 
+bool is_void_or_complete_object(TypeRef type) noexcept { return is_void(type) || is_complete_object(type); }
+
 TypeInfo::TypeInfo(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena)
     : _layout(layout), _options(options), _arena(arena) {}
 

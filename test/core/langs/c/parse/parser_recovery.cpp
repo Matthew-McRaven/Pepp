@@ -83,7 +83,7 @@ TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][
   REQUIRE(ctx.diagnostics().count() == 1);
   const auto &[site, diagnostic] = *ctx.diagnostics().begin();
   const auto file = ctx.sources().find("main.c");
-  CHECK(diagnostic.message == "expected ';' after declaration");
+  CHECK(diagnostic.message == "expected ';'");
   CHECK(site.file == file);
   CHECK(site.span.lower() == support::Location(1, 10));
   CHECK(site.span.upper() == site.span.lower());
@@ -104,11 +104,11 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
 
   SECTION("missing identifier before semicolon") {
     input = "int (*; int good;";
-    expected_message = "expected identifier in declaration";
+    expected_message = "expected identifier";
   }
   SECTION("keyword cannot name an object") {
     input = "int while; int good;";
-    expected_message = "expected identifier in declaration";
+    expected_message = "expected identifier";
   }
   SECTION("nested semicolon and int do not restart an external declaration") {
     input = "int (int hidden;); int good;";
@@ -125,7 +125,7 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   SECTION("missing semicolon before the next declaration") {
     input = "int lost int good;";
     expected_count = 2;
-    expected_message = "expected ';' after declaration";
+    expected_message = "expected ';'";
   }
   SECTION("missing semicolon before a typedef name") {
     input = "typedef int T; int lost T good;";
@@ -147,7 +147,7 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   }
   SECTION("number substituted for a name") {
     input = "#define DECL(n) int n;\nDECL(123)\nint good;\n";
-    expected_message = "expected identifier in declaration";
+    expected_message = "expected identifier";
     invocation_row = 1;
   }
   SECTION("invalid token substituted for a name") {
@@ -180,8 +180,8 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
     expected_count = 2;
   }
   SECTION("function body ends the declaration") {
-    input = "typedef int T; int lost(void) { int hidden; } T good;";
-    expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
+    input = "typedef int T; int lost(void) { return; int hidden; } T good;";
+    expected_message = to_string(ParseErrorCode::ReturnMissingExpression);
     expected_count = 2;
   }
   SECTION("failed token paste keeps its diagnostic through rescan") {

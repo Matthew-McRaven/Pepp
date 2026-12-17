@@ -49,19 +49,10 @@ namespace pepp::tc::c {
 
 namespace {
 
-// A function prototype scope (C23 6.2.1p4).
-struct PrototypeScope {
-  explicit PrototypeScope(ScopedSymbolTable &symbols) : symbols(symbols) { symbols.push_scope(); }
-  ~PrototypeScope() { symbols.pop(); }
-  PrototypeScope(const PrototypeScope &) = delete;
-  PrototypeScope &operator=(const PrototypeScope &) = delete;
-
-  ScopedSymbolTable &symbols;
-};
-
 // Consume one parameter declaration and declare any name in the innermost scope. Returns the adjusted parameter.
 std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, CompileContext &ctx,
                                                     ScopedSymbolTable &symbols) {
+  const SourceSite start = tokens.peek();
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   // C23 6.7.6.3p2
@@ -71,20 +62,20 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   if (!declarator) return std::unexpected(declarator.error());
   const auto type = derive_parameter_type(properties->type, declarator->operations, ctx);
   if (!type) return std::unexpected(type.error());
-  else if (!declarator->name) return Parameter{{}, *type};
+  else if (!declarator->name) return Parameter{{}, *type, start};
 
   const Token &name = *declarator->name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
   if (const auto *previous = symbols.lookup_innermost(name.ident_id()))
     return std::unexpected(error_at(ParseErrorCode::DuplicateParameter, name, site_of(*previous)));
   symbols.define(name.ident_id(), ObjectName{*type, name});
-  return Parameter{name.ident_id(), *type};
+  return Parameter{name.ident_id(), *type, name};
 }
 
 // Returns true for a list of one unnamed, unqualified void (C23 6.7.6.3p9, J.2).
 bool is_sole_void(const ParameterList &list) {
   if (list.parameters.size() != 1 || list.prototype != Prototype::Fixed) return false;
-  const auto &[name, type] = list.parameters.front();
+  const auto &[name, type, site] = list.parameters.front();
   return !name && is_void(type.type) && type.qualifiers == TypeQualifiers{};
 }
 
@@ -94,7 +85,7 @@ std::expected<ParameterList, ParseError> read_parameter_list(ParserTokens &token
                                                              ScopedSymbolTable &symbols) {
   ParameterList list;
   if (match(tokens, Punct::RParen)) return list;
-  const PrototypeScope scope(symbols);
+  const ParseScope scope(symbols);
   list.prototype = Prototype::Fixed;
   std::optional<SourceSite> void_site;
   do {

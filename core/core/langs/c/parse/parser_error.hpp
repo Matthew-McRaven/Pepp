@@ -136,6 +136,11 @@ enum class ParseErrorCode {
   InvalidMemberAccess,
   UnknownMember,
   SizeofTypeofBitField,
+  IncompleteParameter,
+  ReturnMissingExpression,
+  ReturnHasExpression,
+  InvalidReturnValue,
+  UnsupportedStatement,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

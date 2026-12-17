@@ -63,4 +63,20 @@ private:
   pepp::ScopedMap<IdentID, TagDecl> _tags;
 };
 
+// A scope open for the lifetime of this guard (e.g., a block or function prototype scope, C23 6.2.1p4).
+struct ParseScope {
+  explicit ParseScope(ScopedSymbolTable &symbols) : symbols(symbols) { symbols.push_scope(); }
+  ~ParseScope() { symbols.pop(); }
+  ParseScope(const ParseScope &) = delete;
+  ParseScope &operator=(const ParseScope &) = delete;
+
+  ScopedSymbolTable &symbols;
+};
+
+// The function enclosing the statements being read.
+struct FunctionScopeInfo {
+  // Unqualified, and void or a complete object type.
+  TypeRef result;
+};
+
 } // namespace pepp::tc::c
