@@ -26,6 +26,7 @@ namespace pepp {
 template <class Key, class Value, class Hash = handle_hash<Key>> class ScopedMap {
 public:
   void push_scope() { _scopes.emplace_back(); }
+  std::size_t depth() const { return _scopes.size(); }
   void pop() {
     if (!_scopes.empty()) _scopes.pop_back();
   }

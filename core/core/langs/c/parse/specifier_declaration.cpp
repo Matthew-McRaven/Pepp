@@ -114,8 +114,7 @@ std::expected<QualifiedType, ParseError> read_typeof_operand(ParserTokens &token
            !operand)
     return std::unexpected(operand.error());
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
-  else if (source_bit_field(*operand))
-    return std::unexpected(error_at(ParseErrorCode::SizeofTypeofBitField, keyword));
+  else if (source_bit_field(*operand)) return std::unexpected(error_at(ParseErrorCode::SizeofTypeofBitField, keyword));
   else return operand->type;
 }
 
@@ -301,6 +300,10 @@ std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSym
   if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed)) return std::nullopt;
   const auto *found = std::get_if<TypedefName>(symbols.lookup(token.ident_id()));
   return found ? std::optional(found->type) : std::nullopt;
+}
+
+bool starts_specifier(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+  return specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols);
 }
 
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {

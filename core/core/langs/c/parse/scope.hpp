@@ -43,6 +43,8 @@ public:
   void push_scope();
   // An empty stack ignores the call.
   void pop();
+  // Returns true if the file scope is the innermost scope (C23 6.2.1p4).
+  bool at_file_scope() const;
 
   // Search from the innermost scope outward. Returns null for an undeclared name.
   const OrdinaryIdentifier *lookup(IdentID name) const;

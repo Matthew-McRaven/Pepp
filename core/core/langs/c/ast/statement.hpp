@@ -24,23 +24,32 @@
 
 namespace pepp::tc::c {
 
+struct Declaration;
+struct Statement;
+
 struct ReturnStatement {
   // The value, converted to the function's result type (C23 6.8.6.4p3). Empty for 'return;'.
   std::optional<Expression> value;
-};
-
-using StatementNode = std::variant<ReturnStatement>;
-
-struct Statement {
-  // The first token.
-  SourceSite site;
-  StatementNode node;
 };
 
 // A compound statement (C23 6.8.2p1).
 struct CompoundStatement {
   // In source order. Owned by the long arena.
   std::span<const Statement> statements;
+};
+
+// A declaration in a compound statement (C23 6.8.2p1).
+struct DeclarationStatement {
+  // The objects in declarator order, owned by the long arena. Empty without an object (e.g., for a typedef).
+  std::span<const Declaration> declarations;
+};
+
+using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement>;
+
+struct Statement {
+  // The first token.
+  SourceSite site;
+  StatementNode node;
 };
 
 } // namespace pepp::tc::c

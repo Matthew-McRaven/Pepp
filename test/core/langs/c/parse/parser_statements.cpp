@@ -86,3 +86,57 @@ TEST_CASE("C parser rejects incomplete types in a function definition",
   REQUIRE(unit.declarations.size() == 3);
   for (const auto &declaration : unit.declarations) CHECK_FALSE(declaration.body);
 }
+
+TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "typedef char T;\n"
+                                      "int f(int x) {\n"
+                                      "  static_assert(sizeof(T) == 1);\n"
+                                      "  int y = x, *p = &y; register int r = y;\n"
+                                      "  { typedef long T; T z = *p; { int T = 1; return T; } }\n"
+                                      "  return sizeof(T);\n"
+                                      "}\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  REQUIRE(unit.declarations.size() == 1);
+  const auto &body = unit.declarations.front().body;
+  REQUIRE(body);
+  REQUIRE(body->statements.size() == 5);
+  const auto declarations_in = [](const Statement &statement) {
+    return std::get<DeclarationStatement>(statement.node).declarations;
+  };
+  CHECK(declarations_in(body->statements[0]).empty());
+  const auto locals = declarations_in(body->statements[1]);
+  REQUIRE(locals.size() == 2);
+  CHECK(ctx.idents().text(locals[0].name) == "y");
+  // Block scope accepts a non-constant initializer.
+  CHECK(locals[0].initializer);
+
+  const auto &inner = std::get<CompoundStatement>(body->statements[3].node);
+  REQUIRE(inner.statements.size() == 3);
+  const auto z_declarations = declarations_in(inner.statements[1]);
+  REQUIRE(z_declarations.size() == 1);
+  const auto &builtins = ctx.builtin_types();
+  CHECK(z_declarations[0].type.type == TypeRef{builtins.get(IntKind::Long)});
+
+  // The outer typedef is visible again after the blocks.
+  const auto &value = std::get<ReturnStatement>(body->statements[4].node).value;
+  REQUIRE(value);
+  CHECK(std::get<SizeQueryExpression>(unconverted(*value).node).operand_type.type ==
+        TypeRef{builtins.get(BuiltinKind::Char)});
+}
+
+TEST_CASE("C parser rejects invalid and unsupported block items",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
+                                      "void b(void) { static int s; } void c(void) { int g(void) {} }\n"
+                                      "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n");
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(ReturnMissingExpression), to_string(UnknownIdentifier, "U"), to_string(UnsupportedSpecifier),
+      to_string(UnsupportedSpecifier),    to_string(Redefinition, "x"),
+  };
+  check_messages(ctx, messages);
+  REQUIRE(unit.declarations.size() == 6);
+  CHECK(find_declaration(ctx, unit, "last").body);
+}

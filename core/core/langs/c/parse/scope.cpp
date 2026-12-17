@@ -29,6 +29,8 @@ void ScopedSymbolTable::pop() {
   _tags.pop();
 }
 
+bool ScopedSymbolTable::at_file_scope() const { return _ordinary.depth() == 1; }
+
 const OrdinaryIdentifier *ScopedSymbolTable::lookup(IdentID name) const { return _ordinary.lookup(name); }
 
 const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) const {

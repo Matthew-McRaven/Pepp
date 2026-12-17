@@ -27,7 +27,7 @@ bool starts_type_name_after(ParserTokens &tokens, Punct punct, const CompileCont
   ParserTokens::Savepoint lookahead(tokens);
   tokens.advance();
   const auto &token = tokens.peek();
-  const bool starts = specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols);
+  const bool starts = starts_specifier(token, ctx, symbols);
   lookahead.rollback();
   return starts;
 }

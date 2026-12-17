@@ -16,20 +16,53 @@
  */
 #include "core/langs/c/parse/statement_compound.hpp"
 #include <vector>
+#include "core/langs/c/parse/declaration.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/statement_return.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
 
+// Returns true if the token starts a <declaration>, including a static assertion (C23 6.7p1).
+bool starts_declaration(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+  return keyword_at(token, ctx) == Keyword::StaticAssert || starts_specifier(token, ctx, symbols);
+}
+
+// <declaration> (C23 6.7)
+// Returns a declaration statement, and adds its names to the innermost scope.
+std::expected<Statement, ParseError> read_declaration_statement(ParserTokens &tokens, CompileContext &ctx,
+                                                                ScopedSymbolTable &symbols) {
+  const SourceSite start = tokens.peek();
+  std::vector<Declaration> declarations;
+  if (const auto read = read_declaration(tokens, ctx, symbols, declarations); !read)
+    return std::unexpected(read.error());
+  const auto stored_declarations = ctx.long_arena().copy_array(std::span<const Declaration>(declarations));
+  return Statement{start, DeclarationStatement{stored_declarations}};
+}
+
+// <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
+// Reads a nested block in its own scope (C23 6.2.1p4) and returns it as a statement. The next token must be the '{'.
+std::expected<Statement, ParseError> read_nested_block(ParserTokens &tokens, CompileContext &ctx,
+                                                       ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
+  const SourceSite open = tokens.peek();
+  const ParseScope scope(symbols);
+  const auto block = read_compound_statement(tokens, ctx, symbols, function);
+  if (!block) return std::unexpected(block.error());
+  else return Statement{open, *block};
+}
+
 // <block-item> ::= <declaration> | <unlabeled-statement> | <label> (C23 6.8.2)
-// Returns the statement starting at 'return', and rejects every other item.
+// Returns a declaration, a nested block or a return statement, and rejects every other item.
 std::expected<Statement, ParseError> read_block_item(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  if (keyword_at(tokens.peek(), ctx) == Keyword::Return) return read_return_statement(tokens, ctx, symbols, function);
+  const Token &token = tokens.peek();
+  if (starts_declaration(token, ctx, symbols)) return read_declaration_statement(tokens, ctx, symbols);
+  else if (next_is(tokens, Punct::LCurly)) return read_nested_block(tokens, ctx, symbols, function);
+  else if (keyword_at(token, ctx) == Keyword::Return) return read_return_statement(tokens, ctx, symbols, function);
   else
-    return std::unexpected(ParseError{
-        .code = ParseErrorCode::UnsupportedStatement, .site = tokens.peek(), .prefer_token_diagnostic = true});
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::UnsupportedStatement, .site = token, .prefer_token_diagnostic = true});
 }
 
 } // namespace

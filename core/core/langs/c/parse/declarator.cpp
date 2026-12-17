@@ -73,8 +73,8 @@ std::expected<std::vector<PointerOperation>, ParseError> read_pointers(ParserTok
 // Returns true for a parameter list and false for a parenthesized declarator. Call just after the '('.
 bool starts_parameter_list(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   // A typedef name starts a parameter list, since C23 6.7.6.3p10 takes it as a type.
-  return next_is(tokens, Punct::RParen) || next_is(tokens, Punct::Dot3) || specifier_keyword_at(tokens.peek(), ctx) ||
-         typedef_type_at(tokens.peek(), symbols);
+  return next_is(tokens, Punct::RParen) || next_is(tokens, Punct::Dot3) ||
+         starts_specifier(tokens.peek(), ctx, symbols);
 }
 
 // Consume the parameter list after a '(' and return a function operation located at that '('.
