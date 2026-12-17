@@ -85,7 +85,7 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &re
   for (const auto &argument : definition->arguments)
     macro->arguments.emplace_back(MacroDefinition::Argument{.name = argument, .default_value = std::nullopt});
   if (first && last) definition->body = macro->body = lexer.view({*first, *last});
-  if (const auto header = definition->source_interval.lower(); header.valid() && end)
+  if (const auto header = definition->location.span.lower(); header.valid() && end)
     definition->source = lexer.view({support::Location(header.row, 0), *end});
   if (!registry.insert(macro))
     return std::unexpected(Error{Kind::Redefinition, {start, last.value_or(start)}, definition->name});
@@ -111,7 +111,7 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
         std::string_view text(row.begin(), row.end());
         if (text.starts_with(' ')) text.remove_prefix(1);
         auto comment = std::make_shared<CommentLine>(Comment{std::string(text)});
-        comment->source_interval = definition->source_interval;
+        comment->location = definition->location;
         ret.emplace_back(std::move(comment));
       }
       continue;
@@ -140,7 +140,7 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
         expansion.emplace_back(std::make_shared<CommentLine>(Comment{end.substr(1)}));
       }
       // Rows in a macro body are not rows of the original source file. Map the inner lines back to the source.
-      for (const auto &expanded : expansion) expanded->source_interval = macro->source_interval;
+      for (const auto &expanded : expansion) expanded->location = macro->location;
       work_queue.insert(work_queue.begin(), expansion.begin(), expansion.end());
       continue;
     }

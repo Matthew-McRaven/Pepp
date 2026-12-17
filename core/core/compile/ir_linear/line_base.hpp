@@ -3,7 +3,7 @@
 #include <optional>
 #include <span>
 #include "core/compile/ir_linear/attr_base.hpp"
-#include "core/compile/source/location.hpp"
+#include "core/compile/source/source_table.hpp"
 
 namespace pepp::tc {
 struct LinearIR {
@@ -50,7 +50,7 @@ struct LinearIR {
     static_assert(std::is_base_of_v<AAttribute, Attribute>, "Attribute must derive from attr::AAttribute");
     return attribute(Attribute::TYPE) != nullptr;
   }
-  support::LocationInterval source_interval;
+  support::SourceLocation location;
   // Head of linked list of additional attributes
   std::unique_ptr<AAttributeListNode> extended_attributes;
 };

@@ -159,7 +159,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
         if (target < base_address) {
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
-          diag.add_message(line->source_interval, message, Severity::Error);
+          diag.add_message(line->location, message, Severity::Error);
           continue;
         }
         // Pad to the target, so that offsets into the section's object code equal its addresses.

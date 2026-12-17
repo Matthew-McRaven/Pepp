@@ -152,11 +152,8 @@ std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &el
                       bits::span<const Listing> listings,
                       const DebugLineFiles &files = {},
                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {}) {
-  const auto name_or = [](const std::optional<std::string> &name, const char *fallback) -> std::string_view {
-    return name && !name->empty() ? std::string_view(*name) : std::string_view(fallback);
-  };
-  const auto source_name = name_or(files.source, debugLineSourceFile);
-  const auto directory = name_or(files.directory, ".");
+  const auto source_name = source_unit_name(files);
+  const auto directory = detail::name_or(files.directory, ".");
   auto rows = detail::source_line_rows(prog, addrs);
   auto f = [&](auto &file) {
     if (!file) return;

@@ -62,7 +62,7 @@ class DiagnosticTable;
 namespace parser {
 struct PepParser {
   PepParser(support::SeekableData &&data, std::shared_ptr<pepp::tc::MacroRegistry> reg,
-            const pep::Dialect &dialect = pep::pep10::dialect());
+            const pep::Dialect &dialect = pep::pep10::dialect(), support::SourceFileID file = {});
 
   IRProgram parse(DiagnosticTable &);
   std::shared_ptr<pepp::core::symbol::LeafTable> symbol_table() const;
@@ -87,11 +87,9 @@ private:
   std::shared_ptr<LinearIR> pseudo(OptionalSymbol symbol);
   std::shared_ptr<LinearIR> line(DiagnosticTable &, OptionalSymbol symbol);
   // Reports warnings at the root location if one is given, otherwise at the symbol.
-  std::shared_ptr<LinearIR> statement(DiagnosticTable &, std::optional<support::LocationInterval> root_loc);
-  // Body which actually does the parsing until the top lexer in _lexer_stack is exhausted.
-  // If root_loc is nullopt, the location from the PepParserError and underlying IR will be left untouched.
-  // Otherwise, all "source" locations will be updated to point to root_loc.
-  IRProgram do_parse(DiagnosticTable &diag, std::optional<support::LocationInterval> root_loc);
+  std::shared_ptr<LinearIR> statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
+  // Parse until the top lexer in _lexer_stack is exhausted. Report errors at the root location if one is given.
+  IRProgram do_parse(DiagnosticTable &diag, std::optional<support::SourceLocation> root_loc);
 
   void synchronize();
 

@@ -52,8 +52,8 @@ std::size_t macro_argument_length(std::string_view rest) noexcept {
 }
 } // namespace
 
-AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options)
-    : LexerWithArena(std::move(data)), _opts(std::move(options)) {}
+AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options, support::SourceFileID file)
+    : LexerWithArena(std::move(data), file), _opts(std::move(options)) {}
 
 AsmbToken AsmbLexer::make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept {
   AsmbToken tok;

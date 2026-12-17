@@ -83,7 +83,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
       } else {
         if (existing_sec->first.flags != flags) {
           const auto message = CodegenError::to_string(CodegenError::UnaryError::Section_FlagsChanged, name);
-          diag.add_message(line->source_interval, message, Severity::Fatal);
+          diag.add_message(line->location, message, Severity::Fatal);
         }
         // Always continue processing the current section to maximimize the number of errors that can be reported in one
         // pass.
@@ -105,7 +105,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
       if (!symbol_attr->entry->is_singly_defined()) {
         const auto symbol = std::string(symbol_attr->entry->name);
         const auto message = CodegenError::to_string(CodegenError::UnaryError::Symbol_MultiplyDefined, symbol);
-        diag.add_message(line->source_interval, message, Severity::Fatal);
+        diag.add_message(line->location, message, Severity::Fatal);
       }
       // Symbols need to know their defining section to enable relocations.
       symbol_attr->entry->section_index = active->first.section_index;
@@ -338,7 +338,7 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::operand_field(const LinearIR &
   // A `symbol [+ constant]` is left to validate_argument
   if (!symbol_offset(value) && value_needs_relocation(value)) {
     const auto message = CodegenError::to_string(CodegenError::NullaryError::Argument_NotRelocatable);
-    diag.add_message(line.source_interval, message, Severity::Error);
+    diag.add_message(line.location, message, Severity::Error);
     return std::nullopt;
   } else return checked_value(diag, line, value, constraint);
 }
@@ -362,7 +362,7 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::fixup_value(const LinearIR &li
     const auto hi = target.symbol->is_undefined() ? std::nullopt : pcrel_hi_value(auipc);
     if (!hi) {
       const auto message = CodegenError::to_string(CodegenError::NullaryError::Argument_UnpairedPcrelLo);
-      diag.add_message(line.source_interval, message, Severity::Error);
+      diag.add_message(line.location, message, Severity::Error);
       return std::nullopt;
     }
     return known(*hi) ? distance(*hi, auipc) & 0xFFF : 0;

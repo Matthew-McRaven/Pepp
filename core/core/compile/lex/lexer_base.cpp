@@ -23,6 +23,8 @@ namespace pepp::tc::lex {
 LexerBase::LexerBase(support::SeekableData &&data, support::SourceFileID file)
     : _cursor(std::move(data)), _file(file) {}
 
+support::SourceFileID LexerBase::file() const noexcept { return _file; }
+
 bool LexerBase::input_remains() const noexcept { return _cursor.input_remains(); }
 
 const support::SeekableData &LexerBase::cursor() const noexcept { return _cursor; }

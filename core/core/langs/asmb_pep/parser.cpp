@@ -46,8 +46,8 @@
 #include "core/math/bitmanip/strings.hpp"
 
 pepp::tc::parser::PepParser::PepParser(pepp::tc::support::SeekableData &&data, std::shared_ptr<MacroRegistry> reg,
-                                       const pep::Dialect &dialect)
-    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data))),
+                                       const pep::Dialect &dialect, support::SourceFileID file)
+    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)),
       _symtab(std::make_shared<pepp::core::symbol::LeafTable>(2)), _macros(reg), _dialect(&dialect) {
   _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
 }
@@ -147,13 +147,13 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
 
 static const u8 MAX_PARSE_DEPTH = 4;
 pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
-                                                          std::optional<support::LocationInterval> root_loc) {
+                                                          std::optional<support::SourceLocation> root_loc) {
   // Prevent infinite recursion of macro expansions by arbitrarily bounding parse depth.
   if (_lexer_stack.size() > MAX_PARSE_DEPTH) {
     // We've only entered the loop n-1 times, but we need to pop n lexers.
     // Pop an extra one here for that sake.
     _lexer_stack.pop();
-    throw PepRecursionError(root_loc.value_or(support::LocationInterval()));
+    throw PepRecursionError(root_loc ? root_loc->span : support::LocationInterval());
   }
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
@@ -161,14 +161,13 @@ pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
   while (input_remains(cursor, lexer)) {
     try {
       if (auto line = statement(diag, root_loc); line) {
-        // if(root_loc) line->source_interval = *root_loc;
         lines.emplace_back(line);
       }
     } catch (PepRecursionError &e) {
       if (_lexer_stack.size() == 2) {
         // About to re-enter the root context, convert to a normal parser error so we can use the normal logging
         _lexer_stack.pop();
-        throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, root_loc.value_or(e.loc));
+        throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, root_loc ? root_loc->span : e.loc);
       } else {
         // Bubble up error until we reach the root context.
         _lexer_stack.pop();
@@ -176,7 +175,7 @@ pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
       }
     } catch (PepParserError &e) {
       synchronize();
-      diag.add_message(root_loc.value_or(e.loc), e.what(), Severity::Fatal);
+      diag.add_message(root_loc.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(), Severity::Fatal);
     }
   }
   // Pop the lexer for this context before returning to caller.
@@ -189,6 +188,7 @@ std::shared_ptr<pepp::tc::LinearIR>
 pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, std::shared_ptr<const MacroDefinition> definition,
                                     std::vector<std::string> args) {
   auto &cursor = active_cursor();
+  const auto file = active_lexer().file();
   auto replacements = _counters.counters_for(definition->name);
   for (std::size_t it = 0; it < definition->arguments.size(); it++) {
     const auto &argument = definition->arguments[it];
@@ -197,6 +197,7 @@ pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, std::shared_ptr<const
 
   const auto &body =
       _expansion_text.emplace_back(bits::rtrimmed(replace_macro_arguments(definition->body, replacements)));
+  // Pass no file, since positions in the body do not index the source. flatten_macros() replaces each line's location.
   auto new_lexer = std::make_shared<lex::PepLexer>(support::SeekableData{body});
   _lexer_stack.emplace(new_lexer, std::make_shared<lex::AsmbCursor>(*new_lexer));
 
@@ -204,7 +205,7 @@ pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, std::shared_ptr<const
   ret->insert(std::make_unique<ExpansionComments>(definition->expansion_comments));
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   // do_parse pops the expansion's lexer.
-  ret->lines = do_parse(diag, matched_interval(cursor));
+  ret->lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});
   _conditional_floor = floor;
   return ret;
 }
@@ -583,7 +584,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::line(Diagnostic
 }
 
 std::shared_ptr<pepp::tc::LinearIR>
-pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<support::LocationInterval> root_loc) {
+pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<support::SourceLocation> root_loc) {
   const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
@@ -594,19 +595,19 @@ pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<supp
     lex::AsmbCursor::Checkpoint cp(cursor);
     if (const auto next = cursor.peek(); match_line_end(cursor)) {
       auto line = std::make_shared<EmptyLine>();
-      line->source_interval = next.location.span;
+      line->location = next.location;
       return line;
     }
     if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
       auto line = std::make_shared<CommentLine>(Comment(std::string(comment->text)));
-      line->source_interval = comment->location.span;
+      line->location = comment->location;
       ret = line;
     }
     // Avoid line() if no input remains (e.g., due to unterminated macro or conditional).
     else if (input_remains(cursor, lexer)) {
       auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
       if (symbol && symbol->text.size() > 8)
-        diag.add_message(root_loc.value_or(matched_interval(cursor)),
+        diag.add_message(root_loc.value_or(support::SourceLocation{lexer.file(), matched_interval(cursor)}),
                          PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong),
                          Severity::Warning);
 
@@ -622,7 +623,7 @@ pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<supp
         throw PepParserError(PepParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
                              matched_interval(cursor));
       } else {
-        ret->source_interval = matched_interval(cursor);
+        ret->location = {lexer.file(), matched_interval(cursor)};
       }
     }
 

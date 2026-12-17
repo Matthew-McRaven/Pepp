@@ -68,6 +68,8 @@ using DriverConfig = std::variant<RISCVDriverConfig, Pep10DriverConfig, Pep9Driv
 class DriverResult {
 public:
   DiagnosticTable diagnostics;
+  // Maps a file ID in a line or diagnostic to its name.
+  support::SourceFileTable sources;
   bool ok() const { return diagnostics.count(Severity::Error) == 0; }
   // An ELF file suitable for linking+loading that is null unless ok().
   ElfResult *elf() { return ok() ? unchecked_elf() : nullptr; }

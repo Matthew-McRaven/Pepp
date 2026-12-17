@@ -200,11 +200,15 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   SECTION("Dyadic instructions with symbolic argument") {
     pepp::tc::DiagnosticTable diag;
     // GNU as identifiers may contain '.', and '.L<name>:' declares a local label.
-    const auto source = "this:BR this,x\nmain.0: .BLOCK 2\nLDWA main.0,d\n.L3: .EQUATE 2\n.L4: BR .L4\n.WORD 1";
-    auto p = Parser(data(source), std::make_shared<MR>());
+    const auto source = "this:BR this,x\nmain.0: .BLOCK 2\nLDWA main.0,d\n.L3: .EQUATE 2\n.L4: BR .L4\n.WORD 1\n\n;c";
+    support::SourceFileTable sources;
+    const auto file = sources.find_or_add("symbolic.pep");
+    auto p = Parser(data(source), std::make_shared<MR>(), pep::pep10::dialect(), file);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 6);
+    REQUIRE(results.size() == 8);
+    // statement() sets the location of empty, comment, and other lines in separate branches.
+    for (const auto &line : results) CHECK(line->location.file == file);
     CHECK(std::dynamic_pointer_cast<DotLiteral>(results[5]));
     auto r0 = std::dynamic_pointer_cast<DyadicInstruction>(results[0]);
     REQUIRE(r0);

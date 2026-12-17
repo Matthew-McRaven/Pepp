@@ -35,7 +35,8 @@ struct AsmbOptions {
 
 class AsmbLexer : public LexerWithArena {
 public:
-  explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{});
+  explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{},
+                     support::SourceFileID file = {});
 
   // Returns the next token, valid until release_tokens() frees it.
   AsmbToken *next_token();

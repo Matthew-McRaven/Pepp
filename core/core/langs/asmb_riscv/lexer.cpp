@@ -17,7 +17,8 @@
 
 #include "core/langs/asmb_riscv/lexer.hpp"
 
-pepp::langs::RISCVLexer::RISCVLexer(tc::support::SeekableData &&data) : AsmbLexer(std::move(data), options()) {}
+pepp::langs::RISCVLexer::RISCVLexer(tc::support::SeekableData &&data, tc::support::SourceFileID file)
+    : AsmbLexer(std::move(data), options(), file) {}
 
 pepp::tc::lex::AsmbOptions pepp::langs::RISCVLexer::options() {
   return pepp::tc::lex::AsmbOptions{.allow_parens = true,

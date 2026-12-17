@@ -52,7 +52,7 @@ size_t write_macro_unit(DwarfOutput<B, E> &out, size_t source_unit,
   unit.start_file(0, 1);
   for (const auto &macro : macros) {
     if (!macro->macro) throw std::logic_error("write_macro_unit: .MACRO was never registered");
-    unit.define(detail::source_line(*macro), detail::define_string(*macro->macro));
+    unit.define(macro->location.physical_line(), detail::define_string(*macro->macro));
   }
   unit.end_file();
   out.macro.relocations.push_back(

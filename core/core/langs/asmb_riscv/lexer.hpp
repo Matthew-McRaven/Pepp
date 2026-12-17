@@ -22,7 +22,7 @@ namespace pepp::langs {
 
 class RISCVLexer : public pepp::tc::lex::AsmbLexer {
 public:
-  explicit RISCVLexer(tc::support::SeekableData &&data);
+  explicit RISCVLexer(tc::support::SeekableData &&data, tc::support::SourceFileID file = {});
 
   static pepp::tc::lex::AsmbOptions options();
 };

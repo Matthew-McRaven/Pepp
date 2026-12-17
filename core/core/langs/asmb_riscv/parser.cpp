@@ -166,8 +166,9 @@ pepp::tc::expr::NameLocationCounter resolve_location_counter(pepp::core::symbol:
 }
 } // namespace
 
-pepp::tc::parser::RISCVParser::RISCVParser(support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros)
-    : _root_lexer(std::make_shared<langs::RISCVLexer>(std::move(data))),
+pepp::tc::parser::RISCVParser::RISCVParser(support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros,
+                                           support::SourceFileID file)
+    : _root_lexer(std::make_shared<langs::RISCVLexer>(std::move(data), file)),
       _symtab(std::make_shared<pepp::core::symbol::LeafTable>(2)),
       _macros(macros ? std::move(macros) : std::make_shared<MacroRegistry>()) {
   riscv_insert_pseudo_instructions(*_macros);
@@ -179,7 +180,7 @@ std::shared_ptr<pepp::core::symbol::LeafTable> pepp::tc::parser::RISCVParser::sy
 pepp::tc::IRProgram pepp::tc::parser::RISCVParser::parse(DiagnosticTable &diag) { return do_parse(diag, std::nullopt); }
 
 pepp::tc::IRProgram pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &diag,
-                                                           std::optional<support::LocationInterval> root_loc) {
+                                                           std::optional<support::SourceLocation> root_loc) {
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
   IRProgram lines;
@@ -188,7 +189,7 @@ pepp::tc::IRProgram pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &dia
       if (auto line = statement(diag); line) lines.emplace_back(line);
     } catch (RISCVParserError &e) {
       synchronize();
-      diag.add_message(root_loc.value_or(e.loc), e.what(), Severity::Fatal);
+      diag.add_message(root_loc.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(), Severity::Fatal);
     }
   }
   return lines;
@@ -682,6 +683,7 @@ pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag, std::shared_ptr<con
                                       std::vector<std::string> args) {
   using RVPE = RISCVParserError;
   auto &cursor = active_cursor();
+  const auto file = active_lexer().file();
   if (_lexer_stack.size() > max_expansion_depth)
     throw RVPE(RVPE::NullaryError::Macro_ExcessiveRecursion, matched_interval(cursor));
 
@@ -693,13 +695,14 @@ pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag, std::shared_ptr<con
 
   const auto &body =
       _expansion_text.emplace_back(bits::rtrimmed(replace_macro_arguments(definition->body, replacements)));
+  // Pass no file, since positions in the body do not index the source. flatten_macros() replaces each line's location.
   auto new_lexer = std::make_shared<langs::RISCVLexer>(support::SeekableData{body});
   _lexer_stack.emplace(new_lexer, std::make_shared<lex::AsmbCursor>(*new_lexer));
 
   auto ret = std::make_shared<MacroInstantiation>(definition, std::move(args));
   ret->insert(std::make_unique<ExpansionComments>(definition->expansion_comments));
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
-  ret->lines = do_parse(diag, matched_interval(cursor));
+  ret->lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});
   _conditional_floor = floor;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
@@ -742,13 +745,13 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
 
     if (const auto next = cursor.peek(); match_line_end(cursor)) {
       auto line = std::make_shared<EmptyLine>();
-      line->source_interval = next.location.span;
+      line->location = next.location;
       return line;
     }
 
     if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
       auto line = std::make_shared<CommentLine>(Comment(std::string(comment->text)));
-      line->source_interval = comment->location.span;
+      line->location = comment->location;
       ret = line;
     } else {
       auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
@@ -765,7 +768,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
         throw RISCVParserError(RISCVParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
                                matched_interval(cursor));
       } else {
-        ret->source_interval = matched_interval(cursor);
+        ret->location = {lexer.file(), matched_interval(cursor)};
       }
     }
 

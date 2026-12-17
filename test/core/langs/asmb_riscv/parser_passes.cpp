@@ -826,9 +826,9 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     REQUIRE(diag.count() == 0);
     // li needs to be lui+addi
     REQUIRE(flattened.size() >= 3);
-    CHECK(flattened[0]->source_interval.lower().row == 0);
+    CHECK(flattened[0]->location.span.lower().row == 0);
     // Both lui+addi are treated as being on line 1.
-    for (size_t it = 1; it < flattened.size(); ++it) CHECK(flattened[it]->source_interval.lower().row == 1);
+    for (size_t it = 1; it < flattened.size(); ++it) CHECK(flattened[it]->location.span.lower().row == 1);
   }
   SECTION("Load address") {
     DiagnosticTable diag;

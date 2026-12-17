@@ -50,7 +50,8 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
                           const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
   if (!macros) macros = std::make_shared<MacroRegistry>();
-  auto pep_parser = parser::PepParser(support::SeekableData{source}, macros, dialect);
+  const auto file = result.sources.find_or_add(std::string{source_unit_name(debug_files)});
+  auto pep_parser = parser::PepParser(support::SeekableData{source}, macros, dialect, file);
   auto sy = pep_parser.symbol_table();
   inject_symdefs(symdefs, *sy, 2);
 

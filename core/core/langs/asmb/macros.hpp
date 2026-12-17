@@ -69,7 +69,7 @@ struct MacroComments {
 // instantiation's symbol goes on its own line before its lines.
 IRProgram flatten_macros(const IRProgram &program, std::optional<MacroComments> comments = std::nullopt);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
-// has the source_interval of the expansion's outermost instantiation.
+// has the location of the outermost instantiation.
 std::vector<std::shared_ptr<const InlineMacroDefinition>> defined_macros(const IRProgram &program);
 
 } // namespace pepp::tc::parser

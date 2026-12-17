@@ -98,14 +98,14 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
   // A symbol which can move must be used in a form which a fixup rule can relocate.
   const auto check_operand = [&diag](const LinearIR &line, pepp::ast::IRValue &arg) {
     if (value_needs_relocation(arg) && !find_fixup(line, simplify_operand(arg)))
-      diag.add_message(line.source_interval, "Operands referencing symbols must be of the form symbol [+ constant]",
+      diag.add_message(line.location, "Operands referencing symbols must be of the form symbol [+ constant]",
                        Severity::Error);
   };
   // Stack adjustments the debugger cannot follow statically.
   const auto check_sp_increment = [&diag](const DyadicInstruction &line) {
     const auto name = line.mnemonic.name;
     if ((name == "ADDSP" || name == "SUBSP") && line.addr_mode.addr_mode != pep::AddrMode::I)
-      diag.add_message(line.source_interval,
+      diag.add_message(line.location,
                        fmt::format("Stack trace not possible unless immediate addressing is specified", name),
                        Severity::Warning);
   };
@@ -145,7 +145,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       } else {
         if (existing_sec->first.flags != flags) {
           const auto message = CodegenError::to_string(CodegenError::UnaryError::Section_FlagsChanged, name);
-          diag.add_message(line->source_interval, message, Severity::Fatal);
+          diag.add_message(line->location, message, Severity::Fatal);
         }
         // Always continue processing the current section to maximimize the number of errors that can be reported in one
         // pass.
@@ -174,7 +174,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       // A .ORG's padding is never listed.
       if (as_org->behavior == DotOrg::Behavior::ORG) suppress_object_code(*line);
       else if (burn_count++ > 0) {
-        diag.add_message(line->source_interval, "Only one .BURN is allowed", Severity::Fatal);
+        diag.add_message(line->location, "Only one .BURN is allowed", Severity::Fatal);
       }
       break;
     }
@@ -195,7 +195,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       if (!symbol_attr->entry->is_singly_defined()) {
         const auto symbol = std::string(symbol_attr->entry->name);
         const auto message = CodegenError::to_string(CodegenError::UnaryError::Symbol_MultiplyDefined, symbol);
-        diag.add_message(line->source_interval, message, Severity::Fatal);
+        diag.add_message(line->location, message, Severity::Fatal);
       }
       // Symbols need to know their defining section to enable relocations.
       symbol_attr->entry->section_index = active->first.section_index;

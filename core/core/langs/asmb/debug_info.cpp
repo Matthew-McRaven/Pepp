@@ -96,7 +96,7 @@ pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor,
       const auto type = entry.value->type();
       const bool local_label = entry.binding == Binding::Local && entry.name.starts_with(".L");
       if (entry.is_undefined() || local_label || type == Type::Deleted || type == Type::Empty) continue;
-      declared.emplace_back(&entry, source_line(*line));
+      declared.emplace_back(&entry, line->location.physical_line());
     }
   }
   std::ranges::stable_sort(declared, {}, &std::pair<const pepp::core::symbol::Entry *, u32>::second);

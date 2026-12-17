@@ -31,7 +31,8 @@ namespace pepp::tc {
 
 DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
-  auto rv_parser = parser::RISCVParser(support::SeekableData{source}, cfg.macros);
+  const auto file = result.sources.find_or_add(std::string{source_unit_name(cfg.debug_files)});
+  auto rv_parser = parser::RISCVParser(support::SeekableData{source}, cfg.macros, file);
   auto sy = rv_parser.symbol_table();
   inject_symdefs(cfg.symdefs, *sy, 4);
 
