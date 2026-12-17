@@ -34,8 +34,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const auto errors = verify(fn, module);
   REQUIRE(errors.size() == 1);
   CHECK(errors[0].code == VerifierErrorCode::Block_Invalid);
-  CHECK(errors[0].block == start);
-  CHECK(errors[0].ins == 0);
+  const auto &jump_site = std::get<InsSite>(errors[0].subject);
+  CHECK(jump_site.block == start);
+  CHECK(jump_site.index == 0);
 
   const pepp::tc::support::SourceFileTable sources;
   CHECK(to_string(fn, module, sources).contains("jump <<UNLINKED BLOCK>>\n"));

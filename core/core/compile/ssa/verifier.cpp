@@ -17,6 +17,7 @@
 
 #include "core/compile/ssa/verifier.hpp"
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 #include "fmt/format.h"
 
@@ -135,11 +136,13 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
   verify_signature(fn.signature, [&](VerifierErrorCode code, std::string_view argument) {
-    ret.push_back({code, nullptr, std::nullopt, std::string(argument)});
+    ret.push_back({.code = code, .argument = std::string(argument)});
   });
   for (const Block *block : fn.blocks) {
     const auto report = [&](VerifierErrorCode code, std::optional<u32> ins, std::string_view argument = {}) {
-      ret.push_back({code, block, ins, std::string(argument)});
+      VerifierErrorSubject subject = block;
+      if (ins) subject = InsSite{block, *ins};
+      ret.push_back({.code = code, .subject = subject, .argument = std::string(argument)});
     };
     for (auto it = block->params.begin(); it != block->params.end(); ++it)
       if (!fn.is_valid(Ref::tmp(*it))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
@@ -202,10 +205,12 @@ std::vector<VerifierError> verify(const DataDefinition &data, const Module &modu
     const auto *item = std::get_if<DataValue>(&data.items[i]);
     const auto *address = item ? std::get_if<SymbolAddress>(&item->value.value) : nullptr;
     if (item && !is_valid(item->type))
-      ret.push_back({VerifierErrorCode::DataType_Invalid, nullptr, i, to_string(item->type)});
-    else if (address && item->type != pointer)
       ret.push_back(
-          {VerifierErrorCode::DataType_Mismatch, nullptr, i, std::string(module.names.text(address->symbol))});
+          {.code = VerifierErrorCode::DataType_Invalid, .subject = DataItemSite{i}, .argument = to_string(item->type)});
+    else if (address && item->type != pointer)
+      ret.push_back({.code = VerifierErrorCode::DataType_Mismatch,
+                     .subject = DataItemSite{i},
+                     .argument = std::string(module.names.text(address->symbol))});
   }
   return ret;
 }

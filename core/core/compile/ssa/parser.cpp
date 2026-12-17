@@ -194,7 +194,8 @@ void Parser::data_definition() {
   data.items = _module.arena.copy_array<DataItem>(items);
   const auto errors = verify(data, _module);
   for (const VerifierError &error : errors)
-    _diag.add_message(locations[error.ins.value()], to_string(error.code, error.argument), Severity::Error);
+    _diag.add_message(locations[std::get<DataItemSite>(error.subject).index], to_string(error.code, error.argument),
+                      Severity::Error);
   if (!errors.empty()) return;
   _module.data.push_back(data);
   _symbols.insert(data.name);

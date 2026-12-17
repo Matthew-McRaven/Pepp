@@ -16,9 +16,9 @@
  */
 #pragma once
 
-#include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 #include "core/compile/ssa/function.hpp"
 #include "core/compile/ssa/module.hpp"
@@ -83,14 +83,25 @@ enum class VerifierErrorCode : u8 {
   Condition_Mismatch,
 };
 
+// The position of an instruction or jump.
+struct InsSite {
+  const Block *block = nullptr;
+  // An index into block->ins. The jump has the index block->ins.size().
+  u32 index = 0;
+};
+
+struct DataItemSite {
+  // An index into DataDefinition::items.
+  u32 index = 0;
+};
+
+// What breaks a rule. A Block stands for its parameters, and std::monostate for the function or its signature.
+using VerifierErrorSubject = std::variant<std::monostate, const Block *, InsSite, DataItemSite>;
+
 // Where a function or data definition breaks a rule.
 struct VerifierError {
   VerifierErrorCode code;
-  // The block is null if the whole function or a data item breaks the rule.
-  const Block *block = nullptr;
-  // An index into block->ins or, for a data item, into DataDefinition::items. The jump has the index block->ins.size().
-  // The index is empty if a whole block or function breaks the rule.
-  std::optional<u32> ins = std::nullopt;
+  VerifierErrorSubject subject = {};
   // The name or type quoted by the message, or empty.
   std::string argument = {};
 };

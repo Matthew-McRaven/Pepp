@@ -63,10 +63,11 @@ std::unique_ptr<Function> Parser::function() {
   if (!finish(body)) return nullptr;
   const auto errors = verify(*ret, _module);
   for (const VerifierError &error : errors) {
-    // The grammar requires an entry block and data_type() rejects invalid types, so every error here has a block.
-    const auto &locations = body.locations[error.block->id];
-    _diag.add_message(locations[error.ins ? *error.ins + 1 : 0], to_string(error.code, error.argument),
-                      Severity::Error);
+    // The grammar requires an entry block and data_type() rejects invalid types, so each subject is a Block or InsSite.
+    const auto *site = std::get_if<InsSite>(&error.subject);
+    const Block *block = site ? site->block : std::get<const Block *>(error.subject);
+    const auto &locations = body.locations[block->id];
+    _diag.add_message(locations[site ? site->index + 1 : 0], to_string(error.code, error.argument), Severity::Error);
   }
   if (!errors.empty()) return nullptr;
   return ret;
