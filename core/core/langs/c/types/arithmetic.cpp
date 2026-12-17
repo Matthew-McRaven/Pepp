@@ -25,11 +25,12 @@ namespace pepp::tc::c {
 
 namespace {
 
-struct IntegerOperand : IntegerTraits {
+struct IntegerOperand {
+  IntegerTraits traits;
   TypeRef type;
   StandardIntRank rank;
 
-  u16 value_bits() const noexcept { return static_cast<u16>(width - is_signed); }
+  u16 value_bits() const noexcept { return static_cast<u16>(traits.width - traits.is_signed); }
 };
 
 // Get the width and rank of a standard integer without counting bool padding.
@@ -71,7 +72,7 @@ IntegerOperand promote(IntegerOperand operand, const BuiltinTypes &builtins) noe
 // Standard integers outrank bit-precise integers of the same width (C23 6.3.1.1).
 std::strong_ordering compare_rank(IntegerOperand lhs, IntegerOperand rhs) noexcept {
   if (lhs.rank == StandardIntRank::None || rhs.rank == StandardIntRank::None) {
-    if (const auto width_order = lhs.width <=> rhs.width; width_order != 0) return width_order;
+    if (const auto width_order = lhs.traits.width <=> rhs.traits.width; width_order != 0) return width_order;
   }
   return lhs.rank <=> rhs.rank;
 }
@@ -89,10 +90,10 @@ const BuiltinType *unsigned_counterpart(StandardIntRank rank, const BuiltinTypes
 
 // Apply the signedness and rank rules of C23 6.3.1.8 to promoted integers.
 TypeRef common_integer_type(IntegerOperand lhs, IntegerOperand rhs, const BuiltinTypes &builtins) noexcept {
-  const auto &signed_operand = lhs.is_signed ? lhs : rhs;
-  const auto &unsigned_operand = lhs.is_signed ? rhs : lhs;
+  const auto &signed_operand = lhs.traits.is_signed ? lhs : rhs;
+  const auto &unsigned_operand = lhs.traits.is_signed ? rhs : lhs;
 
-  if (lhs.is_signed == rhs.is_signed) return compare_rank(lhs, rhs) >= 0 ? lhs.type : rhs.type;
+  if (lhs.traits.is_signed == rhs.traits.is_signed) return compare_rank(lhs, rhs) >= 0 ? lhs.type : rhs.type;
   else if (compare_rank(unsigned_operand, signed_operand) >= 0) return unsigned_operand.type;
   else if (signed_operand.value_bits() >= unsigned_operand.value_bits()) return signed_operand.type;
   else return unsigned_counterpart(signed_operand.rank, builtins);
@@ -241,7 +242,7 @@ std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &built
 
 TypeRef bit_field_promotion(TypeRef type, u16 width, const BuiltinTypes &builtins) noexcept {
   if (const auto operand = integer_operand(type))
-    return promote({{width, operand->is_signed}, type, operand->rank}, builtins).type;
+    return promote({{width, operand->traits.is_signed}, type, operand->rank}, builtins).type;
   else return type;
 }
 
@@ -263,7 +264,7 @@ std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const Bui
 }
 
 std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
-  if (const auto operand = integer_operand(type)) return IntegerTraits(*operand);
+  if (const auto operand = integer_operand(type)) return operand->traits;
   else return std::nullopt;
 }
 

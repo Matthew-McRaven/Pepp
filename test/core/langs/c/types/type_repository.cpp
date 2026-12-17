@@ -68,15 +68,15 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
       auto *record = types.make_record(StructOrUnion::Struct, {});
       const Member members[]{{{}, member_type}};
       REQUIRE(types.complete_record(*record, members));
-      return TypeRef{record};
+      return QualifiedType{record, {}};
     };
     const auto const_array_record = record_of(*const_array);
-    CHECK(has_const_member(record_of(*const_int)));
-    CHECK(has_const_member(const_array_record));
-    CHECK(has_const_member(record_of({*types.array_of({const_array_record, {}}, 2), {}})));
+    CHECK(has_const_element_or_member(record_of(*const_int)));
+    CHECK(has_const_element_or_member(const_array_record));
+    CHECK(has_const_element_or_member(record_of({*types.array_of(const_array_record, 2), {}})));
     // A pointer to const is not itself const.
-    CHECK_FALSE(has_const_member(record_of({pointer_to_const, {}})));
-    CHECK_FALSE(has_const_member(const_int->type));
+    CHECK_FALSE(has_const_element_or_member(record_of({pointer_to_const, {}})));
+    CHECK_FALSE(has_const_element_or_member({const_int->type, {}}));
 
     const auto *outer_pointer = types.pointer_to(*const_pointer);
     CHECK(outer_pointer->pointee == *const_pointer);

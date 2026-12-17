@@ -93,8 +93,6 @@ bool is_const_qualified(const TypeQualifiers &qualifiers) noexcept { return qual
 
 } // namespace
 
-bool has_const_member(TypeRef type) noexcept { return has_qualified_member(type, is_const_qualified); }
-
 QualifiedType strip_array_types(QualifiedType type) noexcept {
   while (const auto *array = std::get_if<const ArrayType *>(&type.type)) type = (*array)->element;
   return type;
