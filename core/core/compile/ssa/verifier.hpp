@@ -72,6 +72,8 @@ enum class VerifierErrorCode : u8 {
   Definition_Repeated,
   Value_Undefined,
   Use_NotDominated,
+  // Only promote() reports this code. The argument is the slot's name without its sigil.
+  Slot_NeverStored,
 };
 
 struct DataItemSite {
@@ -92,6 +94,8 @@ struct VerifierError {
 
 // Returns the block of a Block or InsSite subject. Returns null for std::monostate and DataItemSite.
 const Block *block_of(const VerifierErrorSubject &subject);
+// Returns the temporary's name, or an empty view for an unnamed one.
+std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp);
 
 // Returns the function's errors in block order, after those of its signature. The Module must hold the function's
 // names.

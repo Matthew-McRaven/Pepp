@@ -18,8 +18,8 @@
 #include "core/compile/ssa/transforms/build_ssa.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
+#include "../parse_function.hpp"
 #include "core/compile/ssa/verifier.hpp"
-#include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -29,14 +29,11 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
   const auto rewrite = [](std::string_view text) {
     Module module;
     pepp::tc::support::SourceFileTable sources;
-    pepp::tc::DiagnosticTable diag;
-    parse(diag, module, sources, text);
-    REQUIRE(diag.count() == 0);
-    REQUIRE(module.functions.size() == 1);
-    build_ssa(*module.functions[0]);
-    CHECK(verify(*module.functions[0], module).empty());
-    CHECK(verify_ssa(*module.functions[0], module).empty());
-    return to_string(*module.functions[0], module, sources);
+    Function &fn = parse_function(text, module, sources);
+    build_ssa(fn);
+    CHECK(verify(fn, module).empty());
+    CHECK(verify_ssa(fn, module).empty());
+    return to_string(fn, module, sources);
   };
 
   // Both ^start and ^loop assign %x and %s, so ^loop takes each as a parameter.

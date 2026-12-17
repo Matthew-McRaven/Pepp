@@ -18,8 +18,8 @@
 #include "core/compile/ssa/verifier.hpp"
 #include <array>
 #include <catch/catch.hpp>
+#include "./parse_function.hpp"
 #include "core/compile/ssa/builder.hpp"
-#include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -118,8 +118,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   // verify_ssa() reports nothing for the %d in ^dead, since the block is unreachable.
   Module parsed;
   pepp::tc::support::SourceFileTable parsed_sources;
-  pepp::tc::DiagnosticTable diag;
-  parse(diag, parsed, parsed_sources, R"(define @f(%c: i32) -> i32 {
+  const Function &broken = parse_function(R"(define @f(%c: i32) -> i32 {
 ^start:
   %a = add %a, %b : (i32, i32) -> i32
   %b = copy 1 : (i32) -> i32
@@ -137,11 +136,10 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
 ^dead:
   ret %d
 }
-)");
-  REQUIRE(diag.count() == 0);
-  REQUIRE(parsed.functions.size() == 1);
+)",
+                                          parsed, parsed_sources);
   std::vector<std::string> messages;
-  for (const VerifierError &error : verify_ssa(*parsed.functions[0], parsed))
+  for (const VerifierError &error : verify_ssa(broken, parsed))
     messages.push_back(to_string(error.code, error.argument));
   CHECK(messages == std::vector{to_string(Use_NotDominated, "a"), to_string(Use_NotDominated, "b"),
                                 to_string(Definition_Repeated, "r"), to_string(Use_NotDominated, "d")});

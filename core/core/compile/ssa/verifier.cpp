@@ -49,11 +49,6 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns the temporary's name, or an empty view for an unnamed one.
-std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp) {
-  return module.names.text(fn.tmps[tmp.value].name);
-}
-
 // Returns true for a constant, which takes the class of its use, or a temporary of that class. Returns false for the
 // null Ref. Unlike QBE's usecheck(), rejects an i64 temporary used as i32.
 bool accepts_use(const Function &fn, Ref ref, std::optional<ValueClass> cls) {
@@ -167,6 +162,10 @@ const Block *block_of(const VerifierErrorSubject &subject) {
   if (const auto *site = std::get_if<InsSite>(&subject)) return site->block;
   else if (const auto *block = std::get_if<const Block *>(&subject)) return *block;
   else return nullptr;
+}
+
+std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp) {
+  return module.names.text(fn.tmps[tmp.value].name);
 }
 
 std::vector<VerifierError> verify(const Function &fn, const Module &module) {
@@ -313,6 +312,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
     return fmt::format("The definition of %{} does not dominate a use", argument);
+  case VerifierErrorCode::Slot_NeverStored: return fmt::format("Slot %{} is read but never stored to", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");
 }

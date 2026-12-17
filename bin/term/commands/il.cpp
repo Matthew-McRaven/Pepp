@@ -17,9 +17,11 @@
 #include "il.hpp"
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include "core/compile/ssa/transforms/build_ssa.hpp"
+#include "core/compile/ssa/transforms/promote.hpp"
 #include "core/compile/ssa/verifier.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
@@ -58,18 +60,25 @@ void IlTask::run() {
     return emit finished(1);
   }
 
-  if (_opts.build_ssa) {
+  if (_opts.promote || _opts.build_ssa) {
     // parse() discards the positions in the IL text, so prefix each message with the function and block.
     DiagnosticTable errors;
-    for (const auto &fn : module.functions) {
-      ssa::build_ssa(*fn);
-      for (const ssa::VerifierError &error : ssa::verify_ssa(*fn, module)) {
+    const auto report = [&](const ssa::Function &fn, std::span<const ssa::VerifierError> fn_errors) {
+      for (const ssa::VerifierError &error : fn_errors) {
         const ssa::Block *block = ssa::block_of(error.subject);
         if (!block) throw std::logic_error("IlTask::run: the error's subject has no block");
         errors.add_message(support::SourceLocation{file, {}},
-                           fmt::format("@{} ^{}: {}", module.names.text(fn->name), module.names.text(block->name),
+                           fmt::format("@{} ^{}: {}", module.names.text(fn.name), module.names.text(block->name),
                                        ssa::to_string(error.code, error.argument)),
                            Severity::Error);
+      }
+    };
+    for (const auto &fn : module.functions) {
+      // promote() can leave several definitions of one temporary, so run it before build_ssa().
+      if (_opts.promote) report(*fn, ssa::promote(*fn, module));
+      if (_opts.build_ssa) {
+        ssa::build_ssa(*fn);
+        report(*fn, ssa::verify_ssa(*fn, module));
       }
     }
     term::print_diagnostics(errors, sources);
@@ -91,6 +100,7 @@ void registerIl(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags)
       ->option_text("<file>");
   cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10) for a file that declares no target")
       ->option_text("<arch>");
+  cmd->add_flag("--promote", opts.promote, "Turn stack slots into temporaries before printing");
   cmd->add_flag("--build-ssa", opts.build_ssa, "Rewrite each function into SSA form and check it before printing");
 
   cmd->callback([&]() {
