@@ -71,14 +71,14 @@ TEST_CASE("C parser rejects invalid function definitions and resumes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "void v(void) { return 1; } int m(void) { return; }\n"
-                                      "int *p(int q) { return 1; } int s(void) { goto x; ) ; }\n"
+                                      "int *p(int q) { return 1; } int s(void) { goto 1; ) ; }\n"
                                       "int t(void) { { (y } return 0 } typedef int F(void) {} int k = sizeof q;\n"
                                       "int last(void) { return 0; } int e(void) { { return 0;");
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(ReturnHasExpression),  to_string(ReturnMissingExpression), to_string(InvalidReturnValue),
-      to_string(UnsupportedStatement), to_string(ExpectedExpression),      to_string(UnknownIdentifier, "y"),
-      to_string(ExpectedSemicolon),    to_string(ExpectedSemicolon),       to_string(UnknownIdentifier, "q"),
+      to_string(ReturnHasExpression), to_string(ReturnMissingExpression), to_string(InvalidReturnValue),
+      to_string(ExpectedName),        to_string(ExpectedExpression),      to_string(UnknownIdentifier, "y"),
+      to_string(ExpectedSemicolon),   to_string(ExpectedSemicolon),       to_string(UnknownIdentifier, "q"),
       to_string(ExpectedRightBrace),
   };
   check_messages(ctx, messages);
@@ -108,7 +108,7 @@ TEST_CASE("C parser rejects incomplete types in a function definition",
 
 TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "typedef char T;\n"
+  const auto unit = parse_source(ctx, "typedef char T, U;\n"
                                       "int f(int x) {\n"
                                       "  static_assert(sizeof(T) == 1);\n"
                                       "  int y = x, *p = &y; register int r = y;\n"
@@ -124,13 +124,15 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
                                       "  case 1: if (x) case 4: break;\n"
                                       "  default: switch (sizeof x) { case -1: case 1: default: break; }\n"
                                       "  case 2: int w;\n"
-                                      "  case 3: }\n"
+                                      "  case 3: U: }\n"
+                                      "  goto T; { inner: ; }\n"
+                                      "  T: goto inner;\n"
                                       "}\n");
   REQUIRE_FALSE(ctx.has_errors());
   REQUIRE(unit.declarations.size() == 1);
   const auto &body = unit.declarations.front().body;
   REQUIRE(body);
-  REQUIRE(body->statements.size() == 14);
+  REQUIRE(body->statements.size() == 17);
   const auto declarations_in = [](const Statement &statement) {
     return std::get<DeclarationStatement>(statement.node).declarations;
   };
@@ -216,7 +218,14 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   // A label before a declaration or '}' has no statement.
   CHECK_FALSE(std::get<CaseStatement>(items[2].node).substatement);
   CHECK(std::holds_alternative<DeclarationStatement>(items[3].node));
-  CHECK_FALSE(std::get<CaseStatement>(items[4].node).substatement);
+  const auto &last = std::get<CaseStatement>(items[4].node);
+  CHECK_FALSE(std::get<LabelStatement>(last.substatement->node).substatement);
+
+  // A typedef name may also be a label, since labels have their own name space (C23 6.2.3p1).
+  const auto &labeled = std::get<LabelStatement>(body->statements[16].node);
+  CHECK(ctx.idents().text(labeled.name) == "T");
+  CHECK(std::get<GotoStatement>(body->statements[14].node).label == labeled.name);
+  CHECK(std::holds_alternative<GotoStatement>(labeled.substatement->node));
 }
 
 TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -275,17 +284,21 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][sc
   };
   check_messages(ctx, messages);
 
-  CompileContext switches(rv32());
-  parse_source(switches, "void h(int x) {\n"
-                         "  switch (1.0) {}\n"
-                         "  case 1: ; default: ;\n"
-                         "  switch (x) { case 1: case 2 - 1: ; default: ; default: ; case x: ; case 3 ; }\n"
-                         "  switch (x) continue;\n"
-                         "}\n");
-  check_messages(switches,
+  CompileContext labels(rv32());
+  // Each function has its own label names (C23 6.2.1p3).
+  parse_source(labels, "void h(int x) {\n"
+                       "  switch (1.0) {}\n"
+                       "  case 1: ; default: ;\n"
+                       "  switch (x) { case 1: case 2 - 1: ; default: ; default: ; case x: ; case 3 ; }\n"
+                       "  switch (x) continue;\n"
+                       "  { L: ; } { L: ; } goto M; goto M;\n"
+                       "}\n"
+                       "void i(void) { L: goto L; }\n");
+  check_messages(labels,
                  std::array{to_string(StatementRequiresInteger), to_string(CaseNotInSwitch),
                             to_string(DefaultNotInSwitch), to_string(DuplicateCase), to_string(MultipleDefaultLabels),
-                            to_string(NotConstant), to_string(ExpectedColon), to_string(ContinueNotInLoop)});
+                            to_string(NotConstant), to_string(ExpectedColon), to_string(ContinueNotInLoop),
+                            to_string(LabelRedefinition, "L"), to_string(UndeclaredLabel, "M")});
 
   CompileOptions options;
   options.std = CStd::C89;

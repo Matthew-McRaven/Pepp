@@ -22,6 +22,7 @@
 #include <vector>
 #include "core/ds/scoped_map.hpp"
 #include "core/integers.h"
+#include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
@@ -98,6 +99,13 @@ struct SwitchInfo {
   bool has_default = false;
 };
 
+// The label names of one function body (C23 6.2.3p1).
+struct LabelNames {
+  std::unordered_set<IdentID, pepp::handle_hash<IdentID>> defined = {};
+  // The label token of each 'goto', in source order.
+  std::vector<Token> goto_labels = {};
+};
+
 // The function, loops and switches enclosing the statements being read.
 struct FunctionScopeInfo {
   // Unqualified, and void or a complete object type.
@@ -108,6 +116,8 @@ struct FunctionScopeInfo {
   bool continue_scope = false;
   // Null outside a 'switch' body.
   SwitchInfo *innermost_switch = nullptr;
+  // Shared by every copy of this struct. Never null.
+  LabelNames *label_names = nullptr;
 };
 
 } // namespace pepp::tc::c

@@ -186,7 +186,6 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ReturnMissingExpression: return "a non-void function must return a value";
   case ParseErrorCode::ReturnHasExpression: return "a void function cannot return a value";
   case ParseErrorCode::InvalidReturnValue: return "incompatible types in return statement";
-  case ParseErrorCode::UnsupportedStatement: return "unsupported statement";
   case ParseErrorCode::StatementRequiresScalar: return "statement requires expression of scalar type";
   case ParseErrorCode::StatementRequiresInteger: return "statement requires expression of integer type";
   case ParseErrorCode::ExpectedWhile: return "expected 'while' in do/while loop";
@@ -200,6 +199,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::LabelFollowedByDeclarationRequiresC23: return "a label followed by a declaration requires C23";
   case ParseErrorCode::LabelEndOfCompoundStatementRequiresC23:
     return "a label at the end of a compound statement requires C23";
+  case ParseErrorCode::LabelRedefinition: return fmt::format("redefinition of label '{}'", quoted_text);
+  case ParseErrorCode::UndeclaredLabel: return fmt::format("use of undeclared label '{}'", quoted_text);
   }
   PEPP_UNREACHABLE();
 }

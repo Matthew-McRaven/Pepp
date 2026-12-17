@@ -110,7 +110,6 @@ enum class Punct : u16 {
 };
 
 enum class Keyword : u16 {
-  // Keep Return through Default contiguous, since is_statement_keyword tests the range and excludes Else.
   Return,
   If,
   Else,
@@ -192,7 +191,6 @@ std::string_view to_string(Punct kind) noexcept;
 // Return the longest matching punctuator and its length. Consider digraphs only when requested.
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept;
 
-bool is_statement_keyword(Keyword kind) noexcept;
 bool is_type_keyword(Keyword kind) noexcept;
 
 } // namespace pepp::tc::c

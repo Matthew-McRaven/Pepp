@@ -20,6 +20,7 @@
 #include <span>
 #include <variant>
 #include "core/langs/c/ast/expression.hpp"
+#include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 
@@ -112,15 +113,29 @@ struct DefaultStatement {
   const Statement *substatement;
 };
 
+// An identifier label and its substatement (C23 6.8.1p1).
+struct LabelStatement {
+  IdentID name;
+  // Owned by the long arena. Null, meaning a null statement, where a declaration or '}' follows (C23 6.8.2p2).
+  const Statement *substatement;
+};
+
+// A goto statement (C23 6.8.6p1).
+struct GotoStatement {
+  // A label in the enclosing function (C23 6.8.6.1p1).
+  IdentID label;
+};
+
 // A break statement (C23 6.8.6p1).
 struct BreakStatement {};
 
 // A continue statement (C23 6.8.6p1).
 struct ContinueStatement {};
 
-using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement,
-                                   IfStatement, SwitchStatement, CaseStatement, DefaultStatement, WhileStatement,
-                                   DoStatement, ForStatement, BreakStatement, ContinueStatement>;
+using StatementNode =
+    std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement, IfStatement,
+                 SwitchStatement, CaseStatement, DefaultStatement, LabelStatement, WhileStatement, DoStatement,
+                 ForStatement, GotoStatement, BreakStatement, ContinueStatement>;
 
 struct Statement {
   // The first token.

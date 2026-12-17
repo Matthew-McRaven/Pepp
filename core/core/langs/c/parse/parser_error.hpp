@@ -141,7 +141,6 @@ enum class ParseErrorCode {
   ReturnMissingExpression,
   ReturnHasExpression,
   InvalidReturnValue,
-  UnsupportedStatement,
   StatementRequiresScalar,
   StatementRequiresInteger,
   ExpectedWhile,
@@ -154,6 +153,8 @@ enum class ParseErrorCode {
   MultipleDefaultLabels,
   LabelFollowedByDeclarationRequiresC23,
   LabelEndOfCompoundStatementRequiresC23,
+  LabelRedefinition,
+  UndeclaredLabel,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

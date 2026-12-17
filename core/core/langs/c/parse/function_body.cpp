@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/function_body.hpp"
+#include <unordered_set>
 #include "core/langs/c/parse/statement_compound.hpp"
 
 namespace pepp::tc::c {
@@ -31,6 +32,14 @@ std::expected<void, ParseError> check_definition_types(const Declaration &functi
   return {};
 }
 
+// Report each undeclared label once, at its first use in a 'goto' (C23 6.8.6.1p1).
+void report_undeclared_labels(CompileContext &ctx, const LabelNames &labels) {
+  std::unordered_set<IdentID, pepp::handle_hash<IdentID>> reported;
+  for (const Token &label : labels.goto_labels)
+    if (!labels.defined.contains(label.ident_id()) && reported.insert(label.ident_id()).second)
+      report_parse_error(ctx, error_at(ParseErrorCode::UndeclaredLabel, label), label);
+}
+
 } // namespace
 
 std::expected<void, ParseError> read_function_body(ParserTokens &tokens, CompileContext &ctx,
@@ -41,8 +50,10 @@ std::expected<void, ParseError> read_function_body(ParserTokens &tokens, Compile
   // The parameter list and the function body form one block (C23 6.8.2p2).
   const ParseScope scope(symbols);
   symbols.define(prototype_scope);
-  const auto body = read_compound_statement(tokens, ctx, symbols, FunctionScopeInfo{.result = result});
+  LabelNames labels;
+  const auto body = read_compound_statement(tokens, ctx, symbols, {.result = result, .label_names = &labels});
   if (!body) return std::unexpected(body.error());
+  report_undeclared_labels(ctx, labels);
   function.body = *body;
   return {};
 }

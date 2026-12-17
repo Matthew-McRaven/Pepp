@@ -129,11 +129,6 @@ std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, 
   return std::nullopt;
 }
 
-// 'else' starts no statement (C23 6.8.4p1).
-bool is_statement_keyword(Keyword kind) noexcept {
-  return kind >= Keyword::Return && kind <= Keyword::Default && kind != Keyword::Else;
-}
-
 bool is_type_keyword(Keyword kind) noexcept { return kind >= Keyword::Void && kind <= Keyword::AutoType; }
 
 } // namespace pepp::tc::c

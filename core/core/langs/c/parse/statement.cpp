@@ -47,21 +47,18 @@ std::expected<Statement, ParseError> read_nested_block(ParserTokens &tokens, Com
 
 std::expected<Statement, ParseError> read_statement(ParserTokens &tokens, CompileContext &ctx,
                                                     ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  const Token &token = tokens.peek();
   if (next_is(tokens, Punct::LCurly)) return read_nested_block(tokens, ctx, symbols, function);
-  else if (const auto keyword = keyword_at(token, ctx); keyword == Keyword::Return)
+  else if (const auto keyword = keyword_at(tokens.peek(), ctx); keyword == Keyword::Return)
     return read_return_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::If) return read_if_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::Switch) return read_switch_statement(tokens, ctx, symbols, function);
-  else if (starts_label(token, ctx)) return read_labeled_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::While) return read_while_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::Do) return read_do_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::For) return read_for_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::Break) return read_break_statement(tokens, function);
   else if (keyword == Keyword::Continue) return read_continue_statement(tokens, function);
-  else if (keyword && is_statement_keyword(*keyword))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::UnsupportedStatement, .site = token, .prefer_token_diagnostic = true});
+  else if (keyword == Keyword::Goto) return read_goto_statement(tokens, ctx, function);
+  else if (starts_label(tokens, ctx)) return read_labeled_statement(tokens, ctx, symbols, function);
   else return read_expression_statement(tokens, ctx, symbols);
 }
 

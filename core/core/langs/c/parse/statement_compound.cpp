@@ -45,8 +45,9 @@ namespace {
 // Returns the block item as a statement.
 std::expected<Statement, ParseError> read_block_item(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  if (starts_declaration(tokens.peek(), ctx, symbols)) return read_declaration_statement(tokens, ctx, symbols);
-  else if (starts_label(tokens.peek(), ctx)) return read_block_item_label(tokens, ctx, symbols, function);
+  // starts_declaration accepts a typedef name even before ':', so test for a label first.
+  if (starts_label(tokens, ctx)) return read_block_item_label(tokens, ctx, symbols, function);
+  else if (starts_declaration(tokens.peek(), ctx, symbols)) return read_declaration_statement(tokens, ctx, symbols);
   else return read_statement(tokens, ctx, symbols, function);
 }
 

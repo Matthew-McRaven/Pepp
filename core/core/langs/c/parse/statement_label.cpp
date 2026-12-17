@@ -55,33 +55,50 @@ std::expected<Statement, ParseError> read_default_label(ParserTokens &tokens, co
   else return Statement{keyword, DefaultStatement{nullptr}};
 }
 
-// <label> ::= 'case' <constant-expression> ':' | 'default' ':' (C23 6.8.1)
-// Returns the label with no statement. The next token must start a label.
+// <identifier> ':' (C23 6.8.1)
+// Returns the label with no statement, and records its name in the function.
+std::expected<Statement, ParseError> read_identifier_label(ParserTokens &tokens, const Token &name,
+                                                           LabelNames &labels) {
+  tokens.advance();
+  // A label name is unique in its function (C23 6.8.1p3).
+  if (!labels.defined.insert(name.ident_id()).second)
+    return std::unexpected(error_at(ParseErrorCode::LabelRedefinition, name));
+  else return Statement{name, LabelStatement{name.ident_id(), nullptr}};
+}
+
+// <label> ::= <identifier> ':' | 'case' <constant-expression> ':' | 'default' ':' (C23 6.8.1)
+// Returns the label with no statement. The next tokens must start a label.
 std::expected<Statement, ParseError> read_label(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                                                 const FunctionScopeInfo &function) {
-  const Token &keyword = tokens.advance();
-  const bool is_case = keyword_at(keyword, ctx) == Keyword::Case;
+  const Token &first = tokens.advance();
+  const auto keyword = keyword_at(first, ctx);
+  if (!keyword) return read_identifier_label(tokens, first, *function.label_names);
   // A case or default label may appear only in a switch statement (C23 6.8.1p2).
-  if (!function.innermost_switch) {
-    const auto code = is_case ? ParseErrorCode::CaseNotInSwitch : ParseErrorCode::DefaultNotInSwitch;
-    return std::unexpected(ParseError{code, keyword});
-  } else if (is_case) return read_case_label(tokens, ctx, symbols, keyword, *function.innermost_switch);
-  else return read_default_label(tokens, keyword, *function.innermost_switch);
+  else if (!function.innermost_switch) {
+    const auto code = keyword == Keyword::Case ? ParseErrorCode::CaseNotInSwitch : ParseErrorCode::DefaultNotInSwitch;
+    return std::unexpected(ParseError{code, first});
+  } else if (keyword == Keyword::Case) return read_case_label(tokens, ctx, symbols, first, *function.innermost_switch);
+  else return read_default_label(tokens, first, *function.innermost_switch);
 }
 
 // Returns the label with its substatement copied into the long arena.
 Statement attach_substatement(Statement label, const Statement &substatement, CompileContext &ctx) {
   const Statement *stored = ctx.long_arena().make<Statement>(substatement);
   if (auto *node = std::get_if<CaseStatement>(&label.node)) node->substatement = stored;
+  else if (auto *label_node = std::get_if<LabelStatement>(&label.node)) label_node->substatement = stored;
   else std::get<DefaultStatement>(label.node).substatement = stored;
   return label;
 }
 
 } // namespace
 
-bool starts_label(const Token &token, const CompileContext &ctx) {
-  const auto keyword = keyword_at(token, ctx);
-  return keyword == Keyword::Case || keyword == Keyword::Default;
+bool starts_label(ParserTokens &tokens, const CompileContext &ctx) {
+  const auto keyword = keyword_at(tokens.peek(), ctx);
+  if (keyword == Keyword::Case || keyword == Keyword::Default) return true;
+  ParserTokens::Savepoint lookahead(tokens);
+  const bool starts = read_name(tokens, ctx) && next_is(tokens, Punct::Colon);
+  lookahead.rollback();
+  return starts;
 }
 
 std::expected<Statement, ParseError> read_labeled_statement(ParserTokens &tokens, CompileContext &ctx,
@@ -99,9 +116,11 @@ std::expected<Statement, ParseError> read_block_item_label(ParserTokens &tokens,
                                                            const FunctionScopeInfo &function) {
   const auto label = read_label(tokens, ctx, symbols, function);
   if (!label) return label;
+  // starts_declaration accepts a typedef name even before ':', so test for a label first.
+  const bool precedes_label = starts_label(tokens, ctx);
   const Token &next = tokens.peek();
   const bool ends_block = next_is(tokens, Punct::RCurly);
-  if (ends_block || starts_declaration(next, ctx, symbols)) {
+  if (!precedes_label && (ends_block || starts_declaration(next, ctx, symbols))) {
     // Only C23 lets a label precede a declaration or a '}' (C23 6.8.2p1).
     if (ctx.options().std >= CStd::C23) return label;
     const auto code = ends_block ? ParseErrorCode::LabelEndOfCompoundStatementRequiresC23
@@ -109,8 +128,8 @@ std::expected<Statement, ParseError> read_block_item_label(ParserTokens &tokens,
     return std::unexpected(ParseError{code, next});
   }
   // Read a following label as a block item too, since a declaration or '}' may follow it (e.g., 'case 1: case 2: }').
-  const auto substatement = starts_label(next, ctx) ? read_block_item_label(tokens, ctx, symbols, function)
-                                                    : read_statement(tokens, ctx, symbols, function);
+  const auto substatement = precedes_label ? read_block_item_label(tokens, ctx, symbols, function)
+                                           : read_statement(tokens, ctx, symbols, function);
   if (!substatement) return substatement;
   else return attach_substatement(*label, *substatement, ctx);
 }

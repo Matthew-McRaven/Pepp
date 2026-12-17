@@ -25,18 +25,18 @@
 
 namespace pepp::tc::c {
 
-// Returns true if the token starts a case or default <label> (C23 6.8.1p1).
-bool starts_label(const Token &token, const CompileContext &ctx);
+// Returns true if the next tokens start a <label> (C23 6.8.1p1). Consumes nothing.
+bool starts_label(ParserTokens &tokens, const CompileContext &ctx);
 
 // <labeled-statement> ::= <label> <statement> (C23 6.8.1)
-// Returns the label with its statement. The next token must start a label.
+// Returns the label with its statement. The next tokens must start a label.
 std::expected<Statement, ParseError> read_labeled_statement(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const FunctionScopeInfo &function);
 
 // <block-item> ::= <label> (C23 6.8.2)
 // Returns the label with the statement after it, or with no statement when a declaration or '}' follows, which is an
-// error before C23. The next token must start a label.
+// error before C23. The next tokens must start a label.
 std::expected<Statement, ParseError> read_block_item_label(ParserTokens &tokens, CompileContext &ctx,
                                                            ScopedSymbolTable &symbols,
                                                            const FunctionScopeInfo &function);

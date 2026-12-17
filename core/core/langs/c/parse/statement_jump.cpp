@@ -30,6 +30,17 @@ std::expected<Statement, ParseError> read_jump_semicolon(ParserTokens &tokens, c
 
 } // namespace
 
+std::expected<Statement, ParseError> read_goto_statement(ParserTokens &tokens, const CompileContext &ctx,
+                                                         const FunctionScopeInfo &function) {
+  const Token &keyword = tokens.advance();
+  const auto name = read_name(tokens, ctx);
+  if (!name) return std::unexpected(name.error());
+  const auto jump = read_jump_semicolon(tokens, keyword, GotoStatement{name->ident_id()});
+  // A label may follow its 'goto', so read_function_body checks each target after the body.
+  if (jump) function.label_names->goto_labels.push_back(*name);
+  return jump;
+}
+
 std::expected<Statement, ParseError> read_break_statement(ParserTokens &tokens, const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   // A 'break' must be in a switch body or loop body (C23 6.8.6.3p1).

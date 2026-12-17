@@ -18,11 +18,17 @@
 
 #include <expected>
 #include "core/langs/c/ast/statement.hpp"
+#include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
+
+// 'goto' <identifier> ';' (C23 6.8.6)
+// Returns the statement, and records the target label in the function. The next token must be the 'goto'.
+std::expected<Statement, ParseError> read_goto_statement(ParserTokens &tokens, const CompileContext &ctx,
+                                                         const FunctionScopeInfo &function);
 
 // 'break' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'break'.
