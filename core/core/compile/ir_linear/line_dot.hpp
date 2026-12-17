@@ -32,7 +32,6 @@ struct DotAlign : public LinearIR {
   enum class Which { ByteCount, Pow2 } which;
   explicit DotAlign(Which kind, Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   std::optional<u64> object_size(u64 base_address) const override;
   int type() const override;
   Argument argument;
@@ -44,7 +43,6 @@ struct DotLiteral : public LinearIR { // ASCII, byte, word
   enum class Which { ASCII, Byte1, Byte2, Byte4, Address2 } which;
   DotLiteral(Which kind, Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   std::optional<u64> object_size(u64 base_address) const override;
   int type() const override;
   Argument argument;
@@ -54,7 +52,6 @@ struct DotBlock : public LinearIR { // Block
   static constexpr int TYPE = static_cast<int>(LinearIRType::DotBlock);
   explicit DotBlock(Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   std::optional<u64> object_size(u64 base_address) const override;
   int type() const override;
   Argument argument;
@@ -64,7 +61,6 @@ struct DotEquate : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::DotEquate);
   DotEquate(SymbolDeclaration symbol, Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   SymbolDeclaration symbol;
   Argument argument;
@@ -74,7 +70,6 @@ struct DotSection : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::DotSection);
   DotSection(Identifier name, SectionFlags flags);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   Identifier name;
   SectionFlags flags;
@@ -86,7 +81,6 @@ struct DotOrg : public LinearIR {
   // Arg must always be an number
   DotOrg(Behavior behavior, Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   Argument argument;
 };
@@ -99,7 +93,6 @@ struct DotConditional : public LinearIR {
   // Use this ctor for if/else.
   DotConditional(Behavior behavior, Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   Argument argument;
 };

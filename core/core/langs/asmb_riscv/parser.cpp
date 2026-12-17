@@ -169,7 +169,7 @@ pepp::tc::expr::NameLocationCounter resolve_location_counter(pepp::core::symbol:
 pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableData &&data,
                                            std::shared_ptr<MacroRegistry> macros, support::SourceFileID file)
     : _root_lexer(std::make_shared<langs::RISCVLexer>(std::move(data), file)), _symtab(ctx.symbol_table()),
-      _macros(macros ? std::move(macros) : std::make_shared<MacroRegistry>()) {
+      _arena(ctx.arena()), _macros(macros ? std::move(macros) : std::make_shared<MacroRegistry>()) {
   riscv_insert_pseudo_instructions(*_macros);
   _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
 }
@@ -721,13 +721,13 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::line(Diagnost
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
-    ret->insert(std::make_unique<Comment>(std::string(comment->text)));
+    ret->insert<Comment>(_arena, std::string(comment->text));
 
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in pseudo).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert(std::make_unique<SymbolDeclaration>(*symbol));
+  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_arena, *symbol);
   if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
     if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(4, *symbol);
-    ret->insert(std::make_unique<LocationCounterDeclaration>(_location_counter));
+    ret->insert<LocationCounterDeclaration>(_arena, _location_counter);
   }
   return ret;
 }
@@ -759,7 +759,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::statement(Dia
       if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
           symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
         ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl.value()});
-        if (maybe_comment) ret->insert(std::make_unique<Comment>(std::string(maybe_comment->text)));
+        if (maybe_comment) ret->insert<Comment>(_arena, std::string(maybe_comment->text));
       } else ret = line(diag, symbol_decl);
 
       if (!ret) {

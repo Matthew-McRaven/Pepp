@@ -10,7 +10,6 @@ struct MacroInstantiation : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::MacroInstantiation);
   explicit MacroInstantiation(std::shared_ptr<const MacroDefinition> d, std::vector<std::string> args);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   std::span<const std::shared_ptr<LinearIR>> children() const override;
   // Do not expose via attibutes because I do not expect to do any pattern matching against this node.
@@ -24,7 +23,6 @@ struct InlineMacroDefinition : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::MacroDefinition);
   explicit InlineMacroDefinition(std::string name, std::vector<std::string> args);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   std::string name;
   std::vector<std::string> arguments;

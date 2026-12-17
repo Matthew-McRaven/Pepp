@@ -29,6 +29,7 @@
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/conditionals.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
@@ -102,6 +103,7 @@ private:
   // The expressions read by the statements being parsed, one scope per nested statement.
   ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
+  bts::ObjectArena &_arena;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;
 

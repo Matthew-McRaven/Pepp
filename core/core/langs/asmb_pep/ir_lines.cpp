@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/asmb_pep/ir_lines.hpp"
-#include <utility>
 #include "core/compile/ir_linear/attr_symbol.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/ir_value/base.hpp"
@@ -28,11 +27,6 @@ const pepp::tc::AAttribute *pepp::tc::MonadicInstruction::attribute(int type) co
   else return LinearIR::attribute(type);
 }
 
-void pepp::tc::MonadicInstruction::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == PepMnemonic::TYPE) mnemonic = *static_cast<PepMnemonic *>(attr.get());
-  else LinearIR::insert(std::move(attr));
-}
-
 std::optional<u64> pepp::tc::MonadicInstruction::object_size(u64 base_address) const { return 1; }
 
 int pepp::tc::MonadicInstruction::type() const { return TYPE; }
@@ -42,13 +36,6 @@ const pepp::tc::AAttribute *pepp::tc::DyadicInstruction::attribute(int type) con
   else if (type == PepAddrMode::TYPE) return &addr_mode;
   else if (type == Argument::TYPE) return &argument;
   else return LinearIR::attribute(type);
-}
-
-void pepp::tc::DyadicInstruction::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == PepMnemonic::TYPE) mnemonic = *static_cast<PepMnemonic *>(attr.get());
-  else if (attr->type() == PepAddrMode::TYPE) addr_mode = *static_cast<PepAddrMode *>(attr.get());
-  else if (attr->type() == Argument::TYPE) argument = *static_cast<Argument *>(attr.get());
-  else LinearIR::insert(std::move(attr));
 }
 
 std::optional<u64> pepp::tc::DyadicInstruction::object_size(u64) const { return 3; }
@@ -67,11 +54,6 @@ pepp::tc::DotAnnotate::DotAnnotate(Which which, Argument arg) : which(which), ar
 const pepp::tc::AAttribute *pepp::tc::DotAnnotate::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
   else return LinearIR::attribute(type);
-}
-
-void pepp::tc::DotAnnotate::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
 }
 
 int pepp::tc::DotAnnotate::type() const { return TYPE; }

@@ -17,6 +17,7 @@
 #include <catch.hpp>
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <vector>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
@@ -254,8 +255,9 @@ TEST_CASE("RISCV ASM code generator relocations",
   using enum pepp::bts::RelocationsRISCV;
   struct Assembled {
     DiagnosticTable diag;
-    // Keep the symbol table alive after parsing to prevent dangling pointers in relocations
-    std::shared_ptr<pepp::core::symbol::LeafTable> symbols;
+    // Keep the context alive after parsing: its arena owns the lines' attributes, and relocations point into its symbol
+    // table. Heap-allocated because AsmbContext cannot move.
+    std::unique_ptr<AsmbContext> context = std::make_unique<AsmbContext>();
     IRProgram program;
     RISCVSectionAnalysisResults split;
     IRMemoryAddressTable<RISCVAddress> addresses;
@@ -263,9 +265,7 @@ TEST_CASE("RISCV ASM code generator relocations",
   };
   const auto assemble = [](const char *source) {
     Assembled ret;
-    pepp::tc::AsmbContext ctx;
-    auto p = Parser(ctx, data(source), nullptr);
-    ret.symbols = ctx.symbol_table();
+    auto p = Parser(*ret.context, data(source), nullptr);
     ret.program = parser::flatten_macros(p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = riscv_split_to_sections(ret.diag, ret.program);
@@ -325,7 +325,8 @@ data: .word 0)");
     CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 0)); // S-type imm[11:5], imm[4:0]
   }
   SECTION("Local labels are removed unless they are a target of a relocation") {
-    auto written = riscv_to_elf(result.split.grouped_ir, result.addresses, result.code, *result.symbols);
+    auto written =
+        riscv_to_elf(result.split.grouped_ir, result.addresses, result.code, *result.context->symbol_table());
     const auto bytes = elf_bytes(written);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     ELFIO::elfio elf;

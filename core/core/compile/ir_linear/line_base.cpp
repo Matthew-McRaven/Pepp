@@ -3,8 +3,8 @@
 #include "core/compile/ir_linear/attr_base.hpp"
 
 const pepp::tc::AAttribute *pepp::tc::LinearIR::attribute(int type) const {
-  for (AAttributeListNode *it = extended_attributes.get(); it != nullptr; it = it->next.get())
-    if (it->attr->type() == type) return it->attr.get();
+  for (AAttributeListNode *it = extended_attributes; it != nullptr; it = it->next)
+    if (it->attr->type() == type) return it->attr;
   return nullptr;
 }
 
@@ -12,14 +12,13 @@ pepp::tc::AAttribute *pepp::tc::LinearIR::attribute(int type) {
   return const_cast<AAttribute *>(std::as_const(*this).attribute(type));
 }
 
-void pepp::tc::LinearIR::insert(std::unique_ptr<AAttribute> attr) {
-  // Insert before that node, or when we reach the end of the list.
+void pepp::tc::LinearIR::insert_node(bts::ObjectArena &arena, AAttribute &attr) {
   auto *link = &extended_attributes;
-  for (; *link != nullptr && (*link)->attr->type() < attr->type(); link = &(*link)->next);
-  auto node = std::make_unique<AAttributeListNode>();
-  node->attr = std::move(attr);
-  node->next = std::move(*link);
-  *link = std::move(node);
+  for (; *link != nullptr && (*link)->attr->type() < attr.type(); link = &(*link)->next);
+  auto *node = arena.make<AAttributeListNode>();
+  node->attr = &attr;
+  node->next = *link;
+  *link = node;
 }
 
 std::optional<u64> pepp::tc::LinearIR::object_size(u64) const { return std::nullopt; }

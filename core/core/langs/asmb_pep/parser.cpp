@@ -48,8 +48,8 @@
 pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, pepp::tc::support::SeekableData &&data,
                                        std::shared_ptr<MacroRegistry> reg, const pep::Dialect &dialect,
                                        support::SourceFileID file)
-    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)), _symtab(ctx.symbol_table()), _macros(reg),
-      _dialect(&dialect) {
+    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)), _symtab(ctx.symbol_table()),
+      _arena(ctx.arena()), _macros(reg), _dialect(&dialect) {
   _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
 }
 
@@ -571,14 +571,14 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::line(Diagnostic
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
-    ret->insert(std::make_unique<Comment>(std::string(comment->text)));
+    ret->insert<Comment>(_arena, std::string(comment->text));
 
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in pseudo).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert(std::make_unique<SymbolDeclaration>(*symbol));
+  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_arena, *symbol);
 
   if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
     if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(2, *symbol);
-    ret->insert(std::make_unique<LocationCounterDeclaration>(_location_counter));
+    ret->insert<LocationCounterDeclaration>(_arena, _location_counter);
   }
   return ret;
 }
@@ -617,7 +617,7 @@ pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<supp
       if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
           symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
         ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl.value()});
-        if (maybe_comment) ret->insert(std::make_unique<Comment>(std::string(maybe_comment->text)));
+        if (maybe_comment) ret->insert<Comment>(_arena, std::string(maybe_comment->text));
       } else ret = line(diag, symbol_decl);
       if (!ret) {
         throw PepParserError(PepParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),

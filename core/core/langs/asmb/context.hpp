@@ -20,6 +20,7 @@
 #include <optional>
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
+#include "core/ds/alloc/object_arena.hpp"
 
 namespace pepp::tc {
 
@@ -38,12 +39,15 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   std::shared_ptr<core::symbol::LeafTable> symbol_table() noexcept;
   std::shared_ptr<const core::symbol::LeafTable> symbol_table() const noexcept;
+  // Returns the allocator for IR line attributes. Its memory is freed with the context.
+  bts::ObjectArena &arena() noexcept;
 
 private:
   // Must precede _sources, which may bind to this table.
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
   std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
+  bts::ObjectArena _arena;
 };
 
 } // namespace pepp::tc

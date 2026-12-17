@@ -9,7 +9,6 @@ struct SymbolLine : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::Symbol);
   SymbolLine(SymbolDeclaration symbol);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   SymbolDeclaration symbol;
   // When non-nullptr, this line's symbol declaration should mirror the address+type+size of the pointed-to line. When

@@ -14,13 +14,16 @@ enum class Type {
 };
 
 struct AAttribute {
-  virtual ~AAttribute() = default;
   virtual int type() const = 0;
+
+protected:
+  // The arena destroys each attribute through its concrete type, so the base needs no virtual destructor.
+  ~AAttribute() = default;
 };
 
 struct AAttributeListNode {
-  std::unique_ptr<AAttributeListNode> next = nullptr;
-  std::unique_ptr<AAttribute> attr = nullptr;
+  AAttributeListNode *next = nullptr;
+  AAttribute *attr = nullptr;
 };
 
 } // namespace pepp::tc

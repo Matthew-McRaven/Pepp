@@ -7,7 +7,6 @@ struct CommentLine : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::Comment);
   explicit CommentLine(Comment c) : comment(std::move(c)) {}
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   Comment comment;
 };

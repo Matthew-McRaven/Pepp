@@ -45,7 +45,6 @@ enum class RISCVIRType : int { R = static_cast<int>(LinearIRType::FirstUser), I,
 struct IntegerInstruction : public LinearIR {
   IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   std::optional<u64> object_size(u64 base_address) const override;
 
   RISCVMnemonicAttribute mnemonic;
@@ -116,7 +115,6 @@ struct DotSymbol : public LinearIR {
   // Arg must always be an identifier
   DotSymbol(Which which, Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   Argument argument;
 };

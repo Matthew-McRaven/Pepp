@@ -26,5 +26,6 @@ support::SourceFileTable &AsmbContext::sources() noexcept { return _sources; }
 const support::SourceFileTable &AsmbContext::sources() const noexcept { return _sources; }
 std::shared_ptr<core::symbol::LeafTable> AsmbContext::symbol_table() noexcept { return _symtab; }
 std::shared_ptr<const core::symbol::LeafTable> AsmbContext::symbol_table() const noexcept { return _symtab; }
+bts::ObjectArena &AsmbContext::arena() noexcept { return _arena; }
 
 } // namespace pepp::tc

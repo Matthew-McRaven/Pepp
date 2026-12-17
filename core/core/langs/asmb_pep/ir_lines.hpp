@@ -31,7 +31,6 @@ struct MonadicInstruction : public LinearIR {
   static constexpr int TYPE = static_cast<int>(PepIRType::Monadic);
   explicit MonadicInstruction(PepMnemonic m) : mnemonic(m) {}
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   std::optional<u64> object_size(u64 base_address) const override;
   int type() const override;
   PepMnemonic mnemonic;
@@ -41,7 +40,6 @@ struct DyadicInstruction : public LinearIR {
   static constexpr int TYPE = static_cast<int>(PepIRType::Dyadic);
   DyadicInstruction(PepMnemonic m, PepAddrMode am, Argument arg) : mnemonic(m), addr_mode(am), argument(arg) {}
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   std::optional<u64> object_size(u64 base_address) const override;
   int type() const override;
   PepMnemonic mnemonic;
@@ -65,7 +63,6 @@ struct DotAnnotate : public LinearIR {
   // Arg is an identifier, except for END, which has none
   DotAnnotate(Which dir, Argument arg);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   Argument argument;
 };

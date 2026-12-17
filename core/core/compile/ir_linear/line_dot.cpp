@@ -9,11 +9,6 @@ const pepp::tc::AAttribute *pepp::tc::DotAlign::attribute(int type) const {
   else return LinearIR::attribute(type);
 }
 
-void pepp::tc::DotAlign::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
-}
-
 std::optional<u64> pepp::tc::DotAlign::object_size(u64 base_address) const {
   u64 value = argument.value->value_as<u64>();
   u64 align;
@@ -38,11 +33,6 @@ const pepp::tc::AAttribute *pepp::tc::DotLiteral::attribute(int type) const {
 
 pepp::tc::DotLiteral::DotLiteral(Which kind, Argument arg) : which(kind), argument(arg) {}
 
-void pepp::tc::DotLiteral::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
-}
-
 std::optional<u64> pepp::tc::DotLiteral::object_size(u64) const {
   switch (which) {
   case Which::ASCII: return argument.value->serialized_size();
@@ -64,11 +54,6 @@ const pepp::tc::AAttribute *pepp::tc::DotBlock::attribute(int type) const {
 
 pepp::tc::DotBlock::DotBlock(Argument arg) : argument(arg) {}
 
-void pepp::tc::DotBlock::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
-}
-
 std::optional<u64> pepp::tc::DotBlock::object_size(u64) const { return argument.value->value_as<u64>(); }
 
 int pepp::tc::DotBlock::type() const { return TYPE; }
@@ -81,12 +66,6 @@ const pepp::tc::AAttribute *pepp::tc::DotEquate::attribute(int type) const {
   else return LinearIR::attribute(type);
 }
 
-void pepp::tc::DotEquate::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == SymbolDeclaration::TYPE) symbol = *(static_cast<SymbolDeclaration *>(attr.release()));
-  else if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
-}
-
 int pepp::tc::DotEquate::type() const { return TYPE; }
 
 pepp::tc::DotSection::DotSection(Identifier name, SectionFlags flags) : name(name), flags(flags) {}
@@ -95,12 +74,6 @@ const pepp::tc::AAttribute *pepp::tc::DotSection::attribute(int type) const {
   if (type == Identifier::TYPE) return &name;
   else if (type == SectionFlags::TYPE) return &flags;
   else return LinearIR::attribute(type);
-}
-
-void pepp::tc::DotSection::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Identifier::TYPE) name = *(static_cast<Identifier *>(attr.release()));
-  else if (attr->type() == SectionFlags::TYPE) flags = *(static_cast<SectionFlags *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
 }
 
 int pepp::tc::DotSection::type() const { return TYPE; }
@@ -112,21 +85,11 @@ const pepp::tc::AAttribute *pepp::tc::DotOrg::attribute(int type) const {
   else return LinearIR::attribute(type);
 }
 
-void pepp::tc::DotOrg::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
-}
-
 int pepp::tc::DotOrg::type() const { return TYPE; }
 
 pepp::tc::DotConditional::DotConditional(Behavior behavior) : behavior(behavior), argument({}) {}
 
 pepp::tc::DotConditional::DotConditional(Behavior behavior, Argument arg) : behavior(behavior), argument(arg) {}
-
-void pepp::tc::DotConditional::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
-}
 
 int pepp::tc::DotConditional::type() const { return TYPE; }
 

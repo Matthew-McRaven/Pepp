@@ -26,13 +26,6 @@ const pepp::tc::AAttribute *pepp::tc::IntegerInstruction::attribute(int type) co
   else return LinearIR::attribute(type);
 }
 
-void pepp::tc::IntegerInstruction::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == RISCVMnemonicAttribute::TYPE) {
-    auto as_mnemonic = static_cast<RISCVMnemonicAttribute *>(attr.get());
-    mnemonic = *as_mnemonic;
-  } else LinearIR::insert(std::move(attr));
-}
-
 std::optional<u64> pepp::tc::IntegerInstruction::object_size(u64 base_address) const { return 4; }
 
 pepp::tc::RTypeIR::RTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, u8 rs2)
@@ -95,11 +88,6 @@ pepp::tc::DotSymbol::DotSymbol(Which which, Argument arg) : which(which), argume
 const pepp::tc::AAttribute *pepp::tc::DotSymbol::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
   else return LinearIR::attribute(type);
-}
-
-void pepp::tc::DotSymbol::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Argument::TYPE) argument = *(static_cast<Argument *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
 }
 
 int pepp::tc::DotSymbol::type() const { return TYPE; }
