@@ -284,13 +284,19 @@ bool initializes_whole_object(const Expression &value, QualifiedType type, Compi
   else return true;
 }
 
-// Returns a string literal retyped to the array's type for an array, and the value converted as simple assignment does
-// otherwise.
+// Returns a string literal retyped to the array's type, or the value converted by simple assignment (C23 6.7.10p12,
+// p14). Reports an error at the caller's token if simple assignment forbids the conversion (C23 6.5.16.1p1) or a
+// non-constant value has static or thread storage duration (C23 6.7.10p5).
 std::expected<Expression, ParseError> convert_expression_initializer(const Expression &value, QualifiedType type,
                                                                      StorageDuration duration, const Token &token,
                                                                      CompileContext &ctx) {
   if (is_array(type.type)) return convert_string_initializer(value, type, token, ctx);
-  else return convert_scalar_initializer(value, type, duration, token, ctx);
+  else if (const auto converted = convert_for_assignment(value, type, ctx); !converted)
+    return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, token});
+  else if (duration == StorageDuration::Automatic) return *converted;
+  else if (const auto constant = check_constant_initializer(*converted); !constant)
+    return std::unexpected(to_parse_error(constant.error()));
+  else return *converted;
 }
 
 // Returns the single expression of a braced initializer for a scalar (C23 6.7.10p12) or a whole character or wide
@@ -423,17 +429,6 @@ std::expected<Initializer, ParseError> convert_braced_initializer(const ParsedIn
 
 } // namespace
 
-std::expected<Expression, ParseError> convert_scalar_initializer(const Expression &value, QualifiedType type,
-                                                                 StorageDuration duration, const Token &token,
-                                                                 CompileContext &ctx) {
-  const auto converted = convert_for_assignment(value, type, ctx);
-  if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, token});
-  else if (duration == StorageDuration::Automatic) return *converted;
-  else if (const auto constant = check_constant_initializer(*converted); !constant)
-    return std::unexpected(to_parse_error(constant.error()));
-  else return *converted;
-}
-
 std::expected<Expression, ParseError> convert_string_initializer(const Expression &value, QualifiedType type,
                                                                  const Token &token, CompileContext &ctx) {
   const auto &array = *std::get<const ArrayType *>(type.type);
@@ -519,6 +514,25 @@ std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedIn
   if (const auto *value = std::get_if<Expression>(&parsed.value))
     return convert_expression_initializer(*value, type, duration, parsed.start, ctx);
   else return convert_braced_initializer(parsed, type, duration, ctx);
+}
+
+std::expected<InitializedObject, ParseError> initialize_object(const ParsedInitializer &parsed, QualifiedType type,
+                                                               StorageDuration duration,
+                                                               const DeclarationProperties &properties,
+                                                               CompileContext &ctx) {
+  const auto initializer = convert_parsed_initializer(parsed, type, duration, ctx);
+  if (!initializer) return std::unexpected(initializer.error());
+  else if (is_incomplete_array(type.type)) {
+    const auto completed = complete_array_type(*initializer, type, parsed.start, ctx);
+    if (!completed) return std::unexpected(completed.error());
+    type = *completed;
+  }
+  InitializedObject object{.type = type, .initializer = *initializer};
+  if (!properties.constexpr_site) return object;
+  const auto constant = make_named_constant(*initializer, type, ctx);
+  if (!constant) return std::unexpected(constant.error());
+  object.named_constant = ctx.long_arena().make<Initializer>(*constant);
+  return object;
 }
 
 } // namespace pepp::tc::c

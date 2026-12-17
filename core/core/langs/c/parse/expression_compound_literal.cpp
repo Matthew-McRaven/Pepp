@@ -49,22 +49,6 @@ StorageDuration duration_of(const DeclarationProperties &specifiers, const Scope
   else return StorageDuration::Automatic;
 }
 
-// The result of checking a 'constexpr' compound literal (C23 6.6p6).
-struct ConstexprLiteral {
-  QualifiedType type;
-  const Initializer *constant;
-};
-
-// Returns the const-qualified type of a 'constexpr' literal (C23 6.7.1p12) and its named constant, after checking the
-// initializer (C23 6.7.1p5).
-std::expected<ConstexprLiteral, ParseError> make_constexpr_literal(const Initializer &initializer, QualifiedType type,
-                                                                   CompileContext &ctx) {
-  const auto object_type = constexpr_object_type_of(type, ctx);
-  const auto constant = make_named_constant(initializer, object_type, ctx);
-  if (!constant) return std::unexpected(constant.error());
-  else return ConstexprLiteral{object_type, ctx.long_arena().make<Initializer>(*constant)};
-}
-
 // '(' [<storage-class-specifiers>] <type-name> ')' <braced-initializer> (C23 6.5.2.5p1)
 // Returns the postfix expression starting with the compound literal, reading the braced initializer at the next '{'.
 std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens, CompileContext &ctx,
@@ -72,34 +56,20 @@ std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens
                                                             const TypeName &name) {
   const auto &specifiers = name.specifiers;
   if (const auto error = compound_literal_error(name, open, ctx, symbols)) return std::unexpected(*error);
-  QualifiedType type = name.type;
-  const Token &start = tokens.peek();
+  // A 'constexpr' literal has a const-qualified type (C23 6.7.1p12).
+  const auto type = specifiers.constexpr_site ? constexpr_object_type_of(name.type, ctx) : name.type;
   const auto duration = duration_of(specifiers, symbols);
-  // Give a 'constexpr' initializer static duration, since it must be constant (C23 6.7.1p5, 6.7.10p5).
-  const auto initializer_duration = specifiers.constexpr_site ? StorageDuration::Static : duration;
   const auto parsed = read_initializer(tokens, ctx, symbols);
   if (!parsed) return std::unexpected(parsed.error());
-  const auto initializer = convert_parsed_initializer(*parsed, type, initializer_duration, ctx);
-  if (!initializer) return std::unexpected(initializer.error());
-  else if (is_incomplete_array(type.type)) {
-    const auto completed = complete_array_type(*initializer, type, start, ctx);
-    if (!completed) return std::unexpected(completed.error());
-    type = *completed;
-  }
-  const Initializer *constant = nullptr;
-  if (specifiers.constexpr_site) {
-    const auto literal = make_constexpr_literal(*initializer, type, ctx);
-    if (!literal) return std::unexpected(literal.error());
-    type = literal->type;
-    constant = literal->constant;
-  }
-  const CompoundLiteral node{.initializer = ctx.long_arena().make<Initializer>(*initializer),
+  const auto object = initialize_object(*parsed, type, duration, specifiers, ctx);
+  if (!object) return std::unexpected(object.error());
+  const CompoundLiteral node{.initializer = ctx.long_arena().make<Initializer>(object->initializer),
                              .entity = ctx.next_entity_id(),
                              .duration = duration,
                              .storage = storage_class_of(specifiers.storage),
                              .alignment = specifiers.alignment,
-                             .named_constant = constant};
-  return read_postfix_suffixes(tokens, ctx, symbols, Expression{type, ValueCategory::LValue, open, node});
+                             .named_constant = object->named_constant};
+  return read_postfix_suffixes(tokens, ctx, symbols, Expression{object->type, ValueCategory::LValue, open, node});
 }
 
 } // namespace

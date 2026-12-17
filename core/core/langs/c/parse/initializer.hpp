@@ -24,15 +24,9 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 
 namespace pepp::tc::c {
-
-// Returns the value converted, as simple assignment does, to the type of a scalar (C23 6.7.10p12), structure or union
-// (C23 6.7.10p14). Returns an error at the token for a value forbidden by the conversion (C23 6.5.16.1p1), or for a
-// non-constant value with static or thread storage duration (C23 6.7.10p5).
-std::expected<Expression, ParseError> convert_scalar_initializer(const Expression &value, QualifiedType type,
-                                                                 StorageDuration duration, const Token &token,
-                                                                 CompileContext &ctx);
 
 // Returns a string literal with the type of the initialized array (C23 6.7.10p15, p16). If the size is unknown, the
 // literal sets the bound. Rejects any other expression, an incompatible code unit type or an overlong literal, and
@@ -91,6 +85,24 @@ std::expected<ParsedInitializer, ParseError> read_initializer(ParserTokens &toke
 // complete structure or union.
 std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
                                                                   StorageDuration duration, CompileContext &ctx);
+
+// An object after initialization (C23 6.7.10).
+struct InitializedObject {
+  // The object's type, completed by the initializer if the object is an array of unknown size (C23 6.7.10p23).
+  QualifiedType type;
+  Initializer initializer;
+  // The named constant (C23 6.6p7) of a 'constexpr' object. Null for any other object.
+  const Initializer *named_constant = nullptr;
+};
+
+// Convert the initializer to the object's type (C23 6.7.10), complete an array of unknown size (C23 6.7.10p23), and
+// for a 'constexpr' object make a named constant (C23 6.6p7) after checking every scalar subobject (C23 6.7.1p5).
+// Callers must pass a 'constexpr' object's const-qualified type (C23 6.7.1p12) and its own storage duration (e.g.,
+// Automatic for a block-scope 'constexpr' object).
+std::expected<InitializedObject, ParseError> initialize_object(const ParsedInitializer &parsed, QualifiedType type,
+                                                               StorageDuration duration,
+                                                               const DeclarationProperties &properties,
+                                                               CompileContext &ctx);
 
 // Returns the unconverted expression of a scalar's initializer, with or without braces (C23 6.7.9p2, 6.7.10p12).
 // Rejects '{}', a designator, a second '{' and an excess initializer.

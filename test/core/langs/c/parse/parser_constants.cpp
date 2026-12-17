@@ -255,6 +255,14 @@ TEST_CASE("C parser accepts a named constant as a structure initializer",
   CHECK_FALSE(ctx.has_errors());
 }
 
+TEST_CASE("C parser rejects an address in an automatic constexpr object",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  parse_source(ctx, "struct Q { int *p; };\n"
+                    "void g(void) { int l; constexpr struct Q cl = {&l}; }\n");
+  check_messages(ctx, std::array{to_string(ParseErrorCode::ConstexprPointerNotNull)});
+}
+
 TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
