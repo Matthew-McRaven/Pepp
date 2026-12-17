@@ -72,12 +72,14 @@ bool has_const_member(TypeRef type) noexcept {
   const auto *record = std::get_if<const RecordType *>(&type);
   if (!record) return false;
   else
-    return std::ranges::any_of((*record)->members(), [](const Member &member) {
-      QualifiedType inner = member.type;
-      // An array's qualifiers are on its element (C23 6.2.5p31).
-      while (const auto *array = std::get_if<const ArrayType *>(&inner.type)) inner = (*array)->element;
-      return inner.qualifiers.is_const || has_const_member(inner.type);
-    });
+    return std::ranges::any_of((*record)->members(),
+                               [](const Member &member) { return has_const_element_or_member(member.type); });
+}
+
+bool has_const_element_or_member(QualifiedType type) noexcept {
+  // An array's qualifiers are on its element (C23 6.2.5p31).
+  while (const auto *array = std::get_if<const ArrayType *>(&type.type)) type = (*array)->element;
+  return type.qualifiers.is_const || has_const_member(type.type);
 }
 
 bool has_flexible_array_member(TypeRef type) noexcept {

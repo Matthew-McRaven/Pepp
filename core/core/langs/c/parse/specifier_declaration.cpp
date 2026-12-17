@@ -62,8 +62,6 @@ namespace {
 struct Specifier {
   Keyword keyword;
   SourceSite site;
-  // The spelling, since only _Thread_local among Keyword::ThreadLocal's spellings requires C11.
-  std::string_view text;
 };
 
 struct BaseType {
@@ -149,8 +147,7 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
                                                       ScopedSymbolTable &symbols) {
   Specifiers result;
   while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, result.has_type)) {
-    const Token &token = tokens.advance();
-    result.last_site = token;
+    result.last_site = tokens.advance();
     const auto *keyword = std::get_if<Keyword>(&*specifier);
     if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
                     *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
@@ -160,7 +157,7 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
       result.type = *type;
       result.has_type = true;
     } else if (keyword) {
-      result.keywords.push_back({*keyword, result.last_site, token.text});
+      result.keywords.push_back({*keyword, result.last_site});
       result.has_type = result.has_type || is_builtin_type_specifier(*keyword);
       if (*keyword == Keyword::BitInt) {
         const auto width =
@@ -184,17 +181,15 @@ struct Storage {
   std::optional<SourceSite> constexpr_site = {};
 };
 
-// Returns the storage-class specifier, or None, and any 'thread_local' or 'constexpr'. Rejects '_Thread_local' before
-// C11, a repeated 'thread_local' or 'constexpr', and a second storage class. Beside 'thread_local', only 'static' or
-// 'extern' may appear, and beside 'constexpr', only 'register' or 'static' (C23 6.7.1p2). C23 6.7.1p4 allows 'auto'
-// beside 'constexpr' only to infer a type, and resolve_specifiers rejects inference first.
-std::expected<Storage, ParseError> select_storage(std::span<const Specifier> specifiers, CStd standard) {
+// Returns the storage-class specifier, or None, and any 'thread_local' or 'constexpr'. Rejects a repeated
+// 'thread_local' or 'constexpr', and a second storage class. Beside 'thread_local', only 'static' or 'extern' may
+// appear, and beside 'constexpr', only 'register' or 'static' (C23 6.7.1p2). C23 6.7.1p4 allows 'auto' beside
+// 'constexpr' only to infer a type, and resolve_specifiers rejects inference first.
+std::expected<Storage, ParseError> select_storage(std::span<const Specifier> specifiers) {
   Storage storage;
-  for (const auto &[keyword, site, text] : specifiers) {
+  for (const auto &[keyword, site] : specifiers) {
     const auto selected = storage_specifier_of(keyword);
-    if (keyword == Keyword::ThreadLocal && text == "_Thread_local" && standard < CStd::C11)
-      return std::unexpected(ParseError{ParseErrorCode::ThreadLocalRequiresC11, site});
-    else if (keyword == Keyword::ThreadLocal || keyword == Keyword::Constexpr) {
+    if (keyword == Keyword::ThreadLocal || keyword == Keyword::Constexpr) {
       auto &stored_site = keyword == Keyword::ThreadLocal ? storage.thread_local_site : storage.constexpr_site;
       if (stored_site) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
       else stored_site = site;
@@ -214,6 +209,21 @@ std::expected<Storage, ParseError> select_storage(std::span<const Specifier> spe
       return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
   }
   return storage;
+}
+
+struct FunctionSpecifiers {
+  std::optional<SourceSite> inline_site = {};
+  std::optional<SourceSite> noreturn_site = {};
+};
+
+// Returns the sites of the first 'inline' and '_Noreturn', since a repeat changes nothing (C23 6.7.4p5).
+FunctionSpecifiers select_function_specifiers(std::span<const Specifier> specifiers) {
+  FunctionSpecifiers result;
+  for (const auto &[keyword, site] : specifiers) {
+    if (keyword == Keyword::Noreturn && !result.noreturn_site) result.noreturn_site = site;
+    else if (keyword == Keyword::Inline && !result.inline_site) result.inline_site = site;
+  }
+  return result;
 }
 
 // Evaluate the width and return the bit-precise integer type of that width, rejecting a width outside the range of
@@ -240,9 +250,10 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
     if (!is_builtin_type_specifier(specifier.keyword)) {
       const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None ||
                               specifier.keyword == Keyword::ThreadLocal || specifier.keyword == Keyword::Constexpr;
+      const bool is_function_specifier = specifier.keyword == Keyword::Inline || specifier.keyword == Keyword::Noreturn;
       // _Atomic is a qualifier but is unsupported, so reject it.
       const bool atomic = specifier.keyword == Keyword::Atomic;
-      if (!is_storage && (!is_type_qualifier(specifier.keyword) || atomic))
+      if (!is_storage && !is_function_specifier && (!is_type_qualifier(specifier.keyword) || atomic))
         return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
     }
     // A typedef name, typeof, or struct, union or enum specifier also gives the type, so report the conflict here.
@@ -275,7 +286,7 @@ struct Qualifiers {
 // Returns the specifiers' qualifiers and error sites.
 Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
   Qualifiers result;
-  for (const auto &[keyword, site, text] : specifiers) {
+  for (const auto &[keyword, site] : specifiers) {
     if (add_qualifier(result.qualifiers, keyword) && !result.first_site) result.first_site = site;
     if (keyword == Keyword::Restrict && !result.restrict_site) result.restrict_site = site;
   }
@@ -296,8 +307,9 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   // an inferred type (C23 6.7.1p2, p4).
   if (const auto *inferring = find_inferring_auto(specifiers, ctx.options().std))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, inferring->site});
-  const auto storage = select_storage(specifiers.keywords, ctx.options().std);
+  const auto storage = select_storage(specifiers.keywords);
   if (!storage) return std::unexpected(storage.error());
+  const auto function_specifiers = select_function_specifiers(specifiers.keywords);
   const auto base = select_base_type(specifiers, ctx);
   if (!base) return std::unexpected(base.error());
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
@@ -309,6 +321,8 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
                                  .storage_site = storage->site,
                                  .thread_local_site = storage->thread_local_site,
                                  .constexpr_site = storage->constexpr_site,
+                                 .inline_site = function_specifiers.inline_site,
+                                 .noreturn_site = function_specifiers.noreturn_site,
                                  .tag_use = base->tag_use};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
@@ -365,6 +379,12 @@ std::optional<SourceSite> storage_site_of(const DeclarationProperties &propertie
   else return properties.constexpr_site;
 }
 
+std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties) {
+  if (properties.inline_site) return ParseError{ParseErrorCode::InlineNonFunction, *properties.inline_site};
+  else if (properties.noreturn_site) return ParseError{ParseErrorCode::NoreturnNonFunction, *properties.noreturn_site};
+  else return std::nullopt;
+}
+
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {
   return std::holds_alternative<const EnumType *>(properties.type.type) && properties.tag_use == TagUse::Declaration;
 }
@@ -390,6 +410,9 @@ read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedS
   // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
   if (const auto site = properties ? storage_site_of(*properties) : std::nullopt)
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, *site});
+  // A specifier-qualifier-list declares no function, so it takes no function specifier (C23 6.7.4p2).
+  else if (const auto error = properties ? function_specifier_error(*properties) : std::nullopt)
+    return std::unexpected(*error);
   // Only a declaration may have an enum type specifier without an enumerator list (C23 6.7.2.2p6).
   else if (properties && declares_enum_without_enumerator_list(*properties))
     return std::unexpected(ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties->type_site});

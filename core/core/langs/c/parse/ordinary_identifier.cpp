@@ -72,11 +72,17 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .named_constant = earlier.named_constant};
   } else {
     const auto &function = std::get<FunctionName>(next);
-    const bool was_defined = std::get<FunctionName>(previous).is_defined;
-    if (was_defined && function.is_defined) return std::unexpected(ParseErrorCode::Redefinition);
+    const auto &earlier = std::get<FunctionName>(previous);
+    if (earlier.is_defined && function.is_defined) return std::unexpected(ParseErrorCode::Redefinition);
     else
-      return FunctionName{*type, function.site, function.linkage, entity_of(previous),
-                          was_defined || function.is_defined};
+      return FunctionName{.type = *type,
+                          .site = function.site,
+                          .linkage = function.linkage,
+                          .entity = entity_of(previous),
+                          .is_defined = earlier.is_defined || function.is_defined,
+                          .is_inline = earlier.is_inline || function.is_inline,
+                          .allows_inline_definition =
+                              earlier.allows_inline_definition && function.allows_inline_definition};
   }
 }
 

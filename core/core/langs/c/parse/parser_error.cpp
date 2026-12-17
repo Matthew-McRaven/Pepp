@@ -50,7 +50,6 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedType: return "expected type specifier in declaration";
   case ParseErrorCode::ConflictingTypes: return "conflicting type specifiers";
   case ParseErrorCode::ConflictingStorage: return "multiple storage class specifiers";
-  case ParseErrorCode::ThreadLocalRequiresC11: return "'_Thread_local' requires C11";
   case ParseErrorCode::LongLongRequiresC99: return "'long long' requires C99";
   case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer to an object type";
   case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
@@ -88,6 +87,11 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ConstexprNotRepresentable:
     return "'constexpr' initializer is not exactly representable in the variable's type";
   case ParseErrorCode::ConstexprPointerNotNull: return "'constexpr' pointer initializer is not a null pointer constant";
+  case ParseErrorCode::InlineNonFunction: return "'inline' can only appear on functions";
+  case ParseErrorCode::NoreturnNonFunction: return "'_Noreturn' can only appear on functions";
+  case ParseErrorCode::UndefinedInline: return fmt::format("inline function '{}' is not defined", quoted_text);
+  case ParseErrorCode::StaticLocalInExternInline:
+    return "an inline definition cannot contain a modifiable static or thread-local variable";
   case ParseErrorCode::StaticWithoutBound: return "'static' in array brackets requires an array bound";
   case ParseErrorCode::MisplacedBracketKeyword:
     return "'static' and qualifiers in array brackets apply only to a parameter's outermost array";

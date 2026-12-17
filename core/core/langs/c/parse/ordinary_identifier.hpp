@@ -60,6 +60,10 @@ struct FunctionName {
   EntityID entity{};
   // True once a declaration has a function body.
   bool is_defined = false;
+  // True once a declaration has 'inline'.
+  bool is_inline = false;
+  // True while every file-scope declaration has 'inline' without 'extern' (C23 6.7.4p7).
+  bool allows_inline_definition = false;
 };
 
 struct EnumerationConstantName {

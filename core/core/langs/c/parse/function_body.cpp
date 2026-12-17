@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/parse/function_body.hpp"
 #include <unordered_set>
+#include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/statement_compound.hpp"
 
 namespace pepp::tc::c {
@@ -47,11 +48,15 @@ std::expected<void, ParseError> read_function_body(ParserTokens &tokens, Compile
                                                    const ScopeDeclarations &prototype_scope) {
   const auto result = std::get<const FunctionType *>(function.type.type)->result;
   if (const auto checked = check_definition_types(function, result); !checked) return checked;
+  const auto &entry = std::get<FunctionName>(*symbols.lookup(function.name));
+  const bool is_external_inline = entry.linkage == Linkage::External && entry.is_inline;
   // The parameter list and the function body form one block (C23 6.8.2p2).
   const ParseScope scope(symbols);
   symbols.define(prototype_scope);
   LabelNames labels;
-  const auto body = read_compound_statement(tokens, ctx, symbols, {.result = result, .label_names = &labels});
+  const FunctionScopeInfo info{
+      .result = result, .label_names = &labels, .inline_function = is_external_inline ? function.name : IdentID{}};
+  const auto body = read_compound_statement(tokens, ctx, symbols, info);
   if (!body) return std::unexpected(body.error());
   report_undeclared_labels(ctx, labels);
   function.body = *body;

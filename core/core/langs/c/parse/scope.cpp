@@ -58,6 +58,14 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_external_scope(IdentID name)
   return found != _external_scope.end() ? &found->second : nullptr;
 }
 
+std::vector<std::pair<IdentID, OrdinaryIdentifier>> ScopedSymbolTable::copy_external_scope() const {
+  return {_external_scope.begin(), _external_scope.end()};
+}
+
+void ScopedSymbolTable::record_inline_static(const InlineStatic &candidate) { _inline_statics.push_back(candidate); }
+
+std::span<const InlineStatic> ScopedSymbolTable::inline_statics() const { return _inline_statics; }
+
 const TagDecl *ScopedSymbolTable::lookup_tag(IdentID name) const { return _tags.lookup(name); }
 
 const TagDecl *ScopedSymbolTable::lookup_innermost_tag(IdentID name) const { return _tags.lookup_innermost(name); }

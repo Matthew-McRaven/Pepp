@@ -205,6 +205,8 @@ bool is_incomplete_array(TypeRef type) noexcept;
 bool is_record(TypeRef type) noexcept;
 // Returns true if the type is a structure or union with a const member or element at any depth (C23 6.3.2.1p1).
 bool has_const_member(TypeRef type) noexcept;
+// Returns true if the type, or the innermost element type of an array, is const or has a const member (C23 6.3.2.1p1).
+bool has_const_element_or_member(QualifiedType type) noexcept;
 // Returns true for a structure ending in a flexible array member, and for a union containing such a structure,
 // directly or through nested unions (C23 6.7.2.1p3).
 bool has_flexible_array_member(TypeRef type) noexcept;

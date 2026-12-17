@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -48,6 +49,14 @@ struct ScopeDeclarations {
   std::vector<std::pair<IdentID, TagDecl>> tags;
 };
 
+// A modifiable static object defined in an inline function with external linkage. The object violates C23 6.7.4p3 if
+// the function's definition is still an inline definition at the end of the unit (C23 6.7.4p7).
+struct InlineStatic {
+  IdentID function;
+  // Where the object's name is written.
+  SourceSite site;
+};
+
 // The ordinary identifiers and tags visible at one point of a translation unit, in separate name spaces (C23 6.2.3p1).
 class ScopedSymbolTable {
 public:
@@ -71,6 +80,12 @@ public:
   void define(IdentID name, const OrdinaryIdentifier &identifier);
   // Returns the name's latest declaration with linkage, even from a closed scope, or null.
   const OrdinaryIdentifier *lookup_external_scope(IdentID name) const;
+  // Returns each name's latest declaration with linkage, in no particular order.
+  std::vector<std::pair<IdentID, OrdinaryIdentifier>> copy_external_scope() const;
+  // Keep the candidate for report_inline_statics, past the scope of the function's body.
+  void record_inline_static(const InlineStatic &candidate);
+  // Returns the candidates in the order recorded.
+  std::span<const InlineStatic> inline_statics() const;
 
   // Search from the innermost scope outward. Returns null for an undeclared tag.
   const TagDecl *lookup_tag(IdentID name) const;
@@ -84,6 +99,7 @@ private:
   pepp::ScopedMap<IdentID, TagDecl> _tags;
   // Each name's latest declaration with linkage, kept after the scope closes.
   std::unordered_map<IdentID, OrdinaryIdentifier, pepp::handle_hash<IdentID>> _external_scope;
+  std::vector<InlineStatic> _inline_statics;
 };
 
 // A scope open for the lifetime of this guard (e.g., a block or function prototype scope, C23 6.2.1p4).
@@ -124,6 +140,8 @@ struct FunctionScopeInfo {
   SwitchInfo *innermost_switch = nullptr;
   // Shared by every copy of this struct. Never null.
   LabelNames *label_names = nullptr;
+  // The name of the enclosing 'inline' function with external linkage, else the default ID.
+  IdentID inline_function = {};
 };
 
 } // namespace pepp::tc::c

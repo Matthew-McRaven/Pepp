@@ -251,9 +251,8 @@ inline const Member *source_bit_field(const Expression &expression) noexcept {
 
 // Returns true if the expression is a modifiable lvalue (C23 6.3.2.1p1).
 inline bool is_modifiable_lvalue(const Expression &expression) noexcept {
-  return expression.category == ValueCategory::LValue && !expression.type.qualifiers.is_const &&
-         !is_array(expression.type.type) && is_complete_object(expression.type.type) &&
-         !has_const_member(expression.type.type);
+  return expression.category == ValueCategory::LValue && !is_array(expression.type.type) &&
+         is_complete_object(expression.type.type) && !has_const_element_or_member(expression.type);
 }
 
 } // namespace pepp::tc::c

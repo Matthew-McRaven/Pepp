@@ -99,11 +99,23 @@ DefinitionKind definition_of(ParserTokens &tokens, StorageSpecifier storage, Qua
 
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
 OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, QualifiedType type, SourceSite site,
-                                 Linkage linkage, EntityID entity, DefinitionKind definition) {
+                                 Linkage linkage, EntityID entity, DefinitionKind definition,
+                                 const ScopedSymbolTable &symbols) {
   if (properties.storage == StorageSpecifier::Typedef) return TypedefName{type, site};
-  else if (is_function(type.type))
-    return FunctionName{type, site, linkage, entity, definition == DefinitionKind::Definition};
-  else
+  else if (is_function(type.type)) {
+    const bool is_inline = properties.inline_site.has_value();
+    // A block-scope declaration never rules out an inline definition. A file-scope one must be 'inline' without
+    // 'extern' (C23 6.7.4p7).
+    const bool allows_inline_definition =
+        !symbols.at_file_scope() || (is_inline && properties.storage != StorageSpecifier::Extern);
+    return FunctionName{.type = type,
+                        .site = site,
+                        .linkage = linkage,
+                        .entity = entity,
+                        .is_defined = definition == DefinitionKind::Definition,
+                        .is_inline = is_inline,
+                        .allows_inline_definition = allows_inline_definition};
+  } else
     return ObjectName{.type = type,
                       .site = site,
                       .linkage = linkage,
@@ -177,7 +189,7 @@ std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable 
                                                               QualifiedType type, DefinitionKind definition,
                                                               CompileContext &ctx) {
   const auto linkage = declaration_linkage(properties, type, name, symbols);
-  const auto identifier = identifier_of(properties, type, name, linkage, ctx.next_entity_id(), definition);
+  const auto identifier = identifier_of(properties, type, name, linkage, ctx.next_entity_id(), definition, symbols);
   if (const auto declared = declare_identifier(symbols, name, identifier, ctx); !declared)
     return std::unexpected(declared.error());
   else return symbols.lookup_innermost(name.ident_id());
@@ -199,8 +211,9 @@ std::expected<QualifiedType, ParseError> constexpr_object_type(ParserTokens &tok
 }
 
 // Declare the identifier of a non-abstract declarator. The next token must follow the declarator. Reject a void
-// object, an invalid storage class on a function, a misplaced 'thread_local', an invalid 'constexpr' object, and an
-// incomplete tentative definition with internal linkage. Return the appended declaration, or null for a typedef name.
+// object, an invalid storage class on a function, a misplaced 'thread_local' or function specifier, an invalid
+// 'constexpr' object, and an incomplete tentative definition with internal linkage. Return the appended declaration, or
+// null for a typedef name.
 std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const DeclarationProperties &properties,
@@ -217,6 +230,10 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   // A block-scope object takes 'thread_local' only beside 'static' or 'extern' (C23 6.7.1p3).
   else if (properties.thread_local_site && !symbols.at_file_scope() && properties.storage == StorageSpecifier::None)
     return std::unexpected(ParseError{ParseErrorCode::ThreadLocalNonGlobal, *properties.thread_local_site});
+  // Only a function's identifier takes 'inline' or '_Noreturn', so objects and typedef names, even of function type,
+  // take neither (C23 6.7.4p2).
+  else if (const auto error = function_specifier_error(properties); error && (is_typedef || !is_function(type->type)))
+    return std::unexpected(*error);
   // A block-scope function takes no storage class other than 'extern' (C23 6.7.1p9).
   else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope() &&
            properties.storage != StorageSpecifier::None && properties.storage != StorageSpecifier::Extern) {
@@ -247,7 +264,9 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                   .parameters = parameters_of(declarator, ctx),
                                                   .entity = entity_of(**entry),
                                                   .definition = definition,
-                                                  .is_thread_local = properties.thread_local_site.has_value()});
+                                                  .is_thread_local = properties.thread_local_site.has_value(),
+                                                  .is_inline = properties.inline_site.has_value(),
+                                                  .is_noreturn = properties.noreturn_site.has_value()});
 }
 
 // Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.
@@ -318,6 +337,9 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   // C23 6.9p2
   else if (properties->storage == StorageSpecifier::Auto && symbols.at_file_scope())
     return std::unexpected(ParseError{ParseErrorCode::FileScopeAuto, properties->storage_site});
+  // Without a declarator, 'inline' and '_Noreturn' have no function to apply to (C23 6.7.4p2).
+  else if (const auto error = function_specifier_error(*properties); error && next_is(tokens, Punct::Semi))
+    return std::unexpected(*error);
   // Reject 'enum' <identifier> <enum-type-specifier> without an enumerator list unless it is a whole declaration (C23
   // 6.7.2.2p6).
   else if (declares_enum_without_enumerator_list(*properties)) {

@@ -37,6 +37,12 @@ public:
   // report each externally linked object whose type stays incomplete. Call once, after next_declaration returns
   // nullopt.
   std::vector<Declaration> tentative_definitions();
+  // Report each inline function with external linkage that has no definition (C23 6.7.4p7). Call once, after
+  // next_declaration returns nullopt.
+  void report_undefined_inline_functions();
+  // Report each modifiable static object in a definition that is still an inline definition at the end of the unit (C23
+  // 6.7.4p3), since a later declaration can make it external. Call once, after next_declaration returns nullopt.
+  void report_inline_statics();
   // Collect the remaining declarations and the tentative_definitions.
   TranslationUnit parse_translation_unit();
 

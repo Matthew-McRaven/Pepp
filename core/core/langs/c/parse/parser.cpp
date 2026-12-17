@@ -36,6 +36,12 @@ QualifiedType completed_array(QualifiedType type, CompileContext &ctx) {
   else return {*ctx.types().array_of(std::get<const ArrayType *>(type.type)->element, 1), type.qualifiers};
 }
 
+// Order names by first declaration, since entity IDs increase with it. Needed because a scope lists them in no
+// particular order.
+void sort_by_entity(std::vector<std::pair<IdentID, OrdinaryIdentifier>> &names) {
+  std::ranges::sort(names, {}, [](const auto &entry) { return entity_of(entry.second); });
+}
+
 } // namespace
 
 Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
@@ -63,8 +69,7 @@ std::optional<Declaration> Parser::next_declaration() {
 std::vector<Declaration> Parser::tentative_definitions() {
   std::vector<Declaration> definitions;
   auto file_scope = _symbols.copy_innermost_scope().ordinary;
-  // The scope lists names in no particular order, and entity IDs increase with first declaration.
-  std::ranges::sort(file_scope, {}, [](const auto &entry) { return entity_of(entry.second); });
+  sort_by_entity(file_scope);
   for (const auto &[name, identifier] : file_scope) {
     const auto *object = std::get_if<ObjectName>(&identifier);
     if (!object || object->definition != DefinitionKind::TentativeDefinition) continue;
@@ -89,10 +94,33 @@ std::vector<Declaration> Parser::tentative_definitions() {
   return definitions;
 }
 
+void Parser::report_undefined_inline_functions() {
+  auto names = _symbols.copy_external_scope();
+  sort_by_entity(names);
+  for (const auto &[name, identifier] : names) {
+    const auto *function = std::get_if<FunctionName>(&identifier);
+    if (function && function->linkage == Linkage::External && function->is_inline && !function->is_defined)
+      report_parse_error(
+          _ctx,
+          {.code = ParseErrorCode::UndefinedInline, .site = function->site, .quoted_text = _ctx.idents().text(name)},
+          _tokens.peek());
+  }
+}
+
+void Parser::report_inline_statics() {
+  for (const auto &[name, site] : _symbols.inline_statics()) {
+    const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
+    if (function && function->allows_inline_definition)
+      report_parse_error(_ctx, {ParseErrorCode::StaticLocalInExternInline, site}, _tokens.peek());
+  }
+}
+
 TranslationUnit Parser::parse_translation_unit() {
   std::vector<Declaration> declarations;
   while (const auto declaration = next_declaration()) declarations.push_back(*declaration);
   const auto implied = tentative_definitions();
+  report_undefined_inline_functions();
+  report_inline_statics();
   return {_ctx.long_arena().copy_array(std::span<const Declaration>(declarations)),
           _ctx.long_arena().copy_array(std::span<const Declaration>(implied))};
 }
