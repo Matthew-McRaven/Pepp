@@ -20,6 +20,7 @@
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -27,19 +28,15 @@ namespace pepp::tc::c {
 
 // 'while' '(' <expression> ')' <secondary-block> (C23 6.8.5)
 // Returns the statement. The next token must be the 'while'.
-std::expected<Statement, ParseError> read_while_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                          ScopedSymbolTable &symbols,
-                                                          const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> read_while_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // 'do' <secondary-block> 'while' '(' <expression> ')' ';' (C23 6.8.5)
 // Returns the statement. The next token must be the 'do'.
-std::expected<Statement, ParseError> read_do_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                       ScopedSymbolTable &symbols, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> read_do_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // 'for' '(' [<expression>] ';' [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
 // 'for' '(' <declaration> [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
 // Returns the statement. The next token must be the 'for'.
-std::expected<Statement, ParseError> read_for_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                        ScopedSymbolTable &symbols, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> read_for_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

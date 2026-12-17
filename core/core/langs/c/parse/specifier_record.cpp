@@ -97,13 +97,11 @@ struct MemberDeclarator {
 // [<declarator>] (C23 6.7.2.1)
 // Read a declarator and return its name and derived type. If the next token is ':', consume nothing and return the base
 // type.
-std::expected<MemberDeclarator, ParseError> read_optional_declarator(ParserTokens &tokens, CompileContext &ctx,
-                                                                     ScopedSymbolTable &symbols,
-                                                                     const QualifiedType &base) {
-  if (next_is(tokens, Punct::Colon)) return MemberDeclarator{.type = base};
-  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
+std::expected<MemberDeclarator, ParseError> read_optional_declarator(ParserState &parser, const QualifiedType &base) {
+  if (next_is(parser.tokens, Punct::Colon)) return MemberDeclarator{.type = base};
+  const auto declarator = read_declarator(parser, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto type = derive_type(base, declarator->operations, ctx);
+  const auto type = derive_type(base, declarator->operations, parser.ctx);
   if (!type) return std::unexpected(type.error());
   else return MemberDeclarator{declarator->name, *type};
 }
@@ -118,10 +116,9 @@ bool is_bit_field_type(TypeRef type) noexcept {
 // <constant-expression> (C23 6.7.2.1)
 // Return a bit-field's width. Reject a bit-field type or width disallowed by C23 6.7.2.1p4 and p5. Callers must consume
 // the ':' first.
-std::expected<u16, ParseError> read_bit_field_width(ParserTokens &tokens, CompileContext &ctx,
-                                                    ScopedSymbolTable &symbols, const MemberDeclarator &declarator,
+std::expected<u16, ParseError> read_bit_field_width(ParserState &parser, const MemberDeclarator &declarator,
                                                     const Token &name_or_colon) {
-  const auto width = read_conditional_expression(tokens, ctx, symbols);
+  const auto width = read_conditional_expression(parser);
   if (!width) return std::unexpected(width.error());
   else if (!is_bit_field_type(declarator.type.type))
     return std::unexpected(error_at(ParseErrorCode::NotIntegralTypeBitField, name_or_colon));
@@ -140,13 +137,12 @@ std::expected<u16, ParseError> read_bit_field_width(ParserTokens &tokens, Compil
 
 // <member-declarator> ::= <declarator> | [<declarator>] ':' <constant-expression> (C23 6.7.2.1)
 // Read one declarator or bit-field and append its member to the list.
-std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, CompileContext &ctx,
-                                                       ScopedSymbolTable &symbols,
-                                                       const DeclarationProperties &properties, MemberList &list) {
-  const auto declarator = read_optional_declarator(tokens, ctx, symbols, properties.type);
+std::expected<void, ParseError> read_member_declarator(ParserState &parser, const DeclarationProperties &properties,
+                                                       MemberList &list) {
+  const auto declarator = read_optional_declarator(parser, properties.type);
   if (!declarator) return std::unexpected(declarator.error());
   const auto &[name, type] = *declarator;
-  const Token *colon = match(tokens, Punct::Colon);
+  const Token *colon = match(parser.tokens, Punct::Colon);
   // Only a bit-field may lack a name, so an unnamed member has a ':'.
   const Token &name_or_colon = name ? *name : *colon;
   std::optional<u16> width;
@@ -154,7 +150,7 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
   if (colon && properties.alignas_site)
     return std::unexpected(ParseError{ParseErrorCode::AlignasBitField, properties.alignas_site});
   else if (colon) {
-    const auto bit_width = read_bit_field_width(tokens, ctx, symbols, *declarator, name_or_colon);
+    const auto bit_width = read_bit_field_width(parser, *declarator, name_or_colon);
     if (!bit_width) return std::unexpected(bit_width.error());
     width = *bit_width;
   }
@@ -167,8 +163,9 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
   // A flexible array member must follow a named member (C23 6.7.2.1p3).
   else if (is_flexible && !has_named_member(list.members))
     return std::unexpected(error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name_or_colon));
-  else if (const auto error = underaligned_error(properties, type.type, ctx.layout())) return std::unexpected(*error);
-  else if (const auto added = add_member(ctx, list,
+  else if (const auto error = underaligned_error(properties, type.type, parser.ctx.layout()))
+    return std::unexpected(*error);
+  else if (const auto added = add_member(parser.ctx, list,
                                          {.name = name ? name->ident_id() : IdentID{},
                                           .type = type,
                                           .width = width,
@@ -184,34 +181,28 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
 //                          (C23 6.7.2.1)
 // Read one member declaration and append its members, if any. Only an anonymous structure or union may omit the
 // declarator list (C23 6.7.2.1p2).
-std::expected<void, ParseError> read_member_declaration(ParserTokens &tokens, CompileContext &ctx,
-                                                        ScopedSymbolTable &symbols, MemberList &list) {
-  if (keyword_at(tokens.peek(), ctx) == Keyword::StaticAssert)
-    return read_declaration_static_assert(tokens, ctx, symbols);
-  const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
+std::expected<void, ParseError> read_member_declaration(ParserState &parser, MemberList &list) {
+  if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
+    return read_declaration_static_assert(parser);
+  const auto properties = read_specifier_qualifier_list(parser);
   if (!properties) return std::unexpected(properties.error());
   // An untagged struct or union specifier without a declarator declares an anonymous member (C23 6.7.2.1p15).
-  else if (defines_untagged_record(*properties) && match(tokens, Punct::Semi)) {
-    if (const auto error = underaligned_error(*properties, properties->type.type, ctx.layout()))
+  else if (defines_untagged_record(*properties) && match(parser.tokens, Punct::Semi)) {
+    if (const auto error = underaligned_error(*properties, properties->type.type, parser.ctx.layout()))
       return std::unexpected(*error);
     else
-      return add_member(ctx, list, {.type = properties->type, .alignment = properties->alignment},
+      return add_member(parser.ctx, list, {.type = properties->type, .alignment = properties->alignment},
                         properties->type_site);
-  } else
-    return read_declarator_list(tokens,
-                                [&] { return read_member_declarator(tokens, ctx, symbols, *properties, list); });
+  } else return read_declarator_list(parser.tokens, [&] { return read_member_declarator(parser, *properties, list); });
 }
 
 // <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)
 // Return the members, consuming through the '}'. Callers must consume the '{' first.
-std::expected<std::vector<Member>, ParseError> read_member_declaration_list(ParserTokens &tokens, CompileContext &ctx,
-                                                                            ScopedSymbolTable &symbols,
-                                                                            StructOrUnion kind) {
+std::expected<std::vector<Member>, ParseError> read_member_declaration_list(ParserState &parser, StructOrUnion kind) {
   MemberList list{.kind = kind};
   do {
-    if (const auto member = read_member_declaration(tokens, ctx, symbols, list); !member)
-      return std::unexpected(member.error());
-  } while (!match(tokens, Punct::RCurly));
+    if (const auto member = read_member_declaration(parser, list); !member) return std::unexpected(member.error());
+  } while (!match(parser.tokens, Punct::RCurly));
   return std::move(list.members);
 }
 
@@ -228,13 +219,12 @@ std::expected<void, ParseError> complete_record(CompileContext &ctx, RecordType 
 
 // <struct-or-union> '{' <member-declaration-list> '}' (C23 6.7.2.1)
 // Return a new record of a distinct type, declaring no tag (C23 6.7.2.3p9). Callers must consume the '{' first.
-std::expected<TagSpecifier, ParseError> read_untagged_definition(ParserTokens &tokens, CompileContext &ctx,
-                                                                 ScopedSymbolTable &symbols, Keyword keyword,
+std::expected<TagSpecifier, ParseError> read_untagged_definition(ParserState &parser, Keyword keyword,
                                                                  SourceSite keyword_site) {
-  RecordType *type = ctx.types().make_record(struct_or_union_of(keyword), {});
-  const auto members = read_member_declaration_list(tokens, ctx, symbols, type->kind());
+  RecordType *type = parser.ctx.types().make_record(struct_or_union_of(keyword), {});
+  const auto members = read_member_declaration_list(parser, type->kind());
   if (!members) return std::unexpected(members.error());
-  else if (const auto completed = complete_record(ctx, *type, *members, keyword_site); !completed)
+  else if (const auto completed = complete_record(parser.ctx, *type, *members, keyword_site); !completed)
     return std::unexpected(completed.error());
   else return TagSpecifier{type, TagUse::Definition};
 }
@@ -257,28 +247,27 @@ std::expected<TagDecl, ParseError> bind_record_tag(CompileContext &ctx, ScopedSy
 
 } // namespace
 
-std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx,
-                                                                       ScopedSymbolTable &symbols, Keyword keyword,
+std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserState &parser, Keyword keyword,
                                                                        SourceSite keyword_site) {
-  if (match(tokens, Punct::LCurly)) return read_untagged_definition(tokens, ctx, symbols, keyword, keyword_site);
-  const auto name = read_name(tokens, ctx);
+  if (match(parser.tokens, Punct::LCurly)) return read_untagged_definition(parser, keyword, keyword_site);
+  const auto name = read_name(parser.tokens, parser.ctx);
   if (!name) return std::unexpected(name.error());
   // A specifier without a member list declares a tag only if none is visible (C23 6.7.2.3p12, p13).
-  const bool has_member_list = match(tokens, Punct::LCurly);
-  const auto use = has_member_list                        ? TagUse::Definition
-                   : symbols.lookup_tag(name->ident_id()) ? TagUse::Reference
-                                                          : TagUse::Declaration;
-  const auto declared = bind_record_tag(ctx, symbols, use, keyword, keyword_site, *name);
+  const bool has_member_list = match(parser.tokens, Punct::LCurly);
+  const auto use = has_member_list                               ? TagUse::Definition
+                   : parser.symbols.lookup_tag(name->ident_id()) ? TagUse::Reference
+                                                                 : TagUse::Declaration;
+  const auto declared = bind_record_tag(parser.ctx, parser.symbols, use, keyword, keyword_site, *name);
   if (!declared) return std::unexpected(declared.error());
   RecordType *const record = std::get<RecordType *>(declared->type);
   if (!has_member_list) return TagSpecifier{record, use};
   else
     return read_tag_definition(
-        ctx, symbols, *declared, *name,
-        [&] { return read_member_declaration_list(tokens, ctx, symbols, record->kind()); },
+        parser.ctx, parser.symbols, *declared, *name,
+        [&] { return read_member_declaration_list(parser, record->kind()); },
         [&](std::span<const Member> members) {
           return record->is_complete() ? check_redefinition(*record, members, *name, declared->site)
-                                       : complete_record(ctx, *record, members, keyword_site);
+                                       : complete_record(parser.ctx, *record, members, keyword_site);
         });
 }
 
@@ -292,16 +281,15 @@ bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx)
   return starts;
 }
 
-std::expected<void, ParseError> read_forward_declaration(ParserTokens &tokens, CompileContext &ctx,
-                                                         ScopedSymbolTable &symbols) {
-  const Token &keyword_token = tokens.advance();
-  const Token &name = tokens.advance();
+std::expected<void, ParseError> read_forward_declaration(ParserState &parser) {
+  const Token &keyword_token = parser.tokens.advance();
+  const Token &name = parser.tokens.advance();
   // A forward declaration hides a tag of an outer scope (C23 6.7.2.3p11).
-  const auto declared =
-      bind_record_tag(ctx, symbols, TagUse::Declaration, *keyword_at(keyword_token, ctx), keyword_token, name);
+  const auto declared = bind_record_tag(parser.ctx, parser.symbols, TagUse::Declaration,
+                                        *keyword_at(keyword_token, parser.ctx), keyword_token, name);
   // On error, leave the ';' for recovery.
   if (!declared) return std::unexpected(declared.error());
-  tokens.advance();
+  parser.tokens.advance();
   return {};
 }
 

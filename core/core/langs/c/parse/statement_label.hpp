@@ -20,6 +20,7 @@
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -30,15 +31,11 @@ bool starts_label(ParserTokens &tokens, const CompileContext &ctx);
 
 // <labeled-statement> ::= <label> <statement> (C23 6.8.1)
 // Returns the label with its statement. The next tokens must start a label.
-std::expected<Statement, ParseError> read_labeled_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols,
-                                                            const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> read_labeled_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // <block-item> ::= <label> (C23 6.8.2)
 // Returns the label with the statement after it, or with no statement when a declaration or '}' follows, which is an
 // error before C23. The next tokens must start a label.
-std::expected<Statement, ParseError> read_block_item_label(ParserTokens &tokens, CompileContext &ctx,
-                                                           ScopedSymbolTable &symbols,
-                                                           const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> read_block_item_label(ParserState &parser, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

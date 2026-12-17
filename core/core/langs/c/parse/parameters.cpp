@@ -49,10 +49,9 @@ namespace pepp::tc::c {
 namespace {
 
 // Consume one parameter declaration and declare any name in the innermost scope. Returns the adjusted parameter.
-std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, CompileContext &ctx,
-                                                    ScopedSymbolTable &symbols) {
-  const SourceSite start = tokens.peek();
-  const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
+std::expected<Parameter, ParseError> read_parameter(ParserState &parser) {
+  const SourceSite start = parser.tokens.peek();
+  const auto properties = read_declaration_specifiers(parser);
   if (!properties) return std::unexpected(properties.error());
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(*properties)) return std::unexpected(*error);
@@ -67,18 +66,19 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
            site && properties->storage.specifier != StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});
   const auto storage = storage_class_of(properties->storage.specifier);
-  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
+  const auto declarator = read_declarator(parser, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto type = derive_parameter_type(properties->type, declarator->operations, ctx);
+  const auto type = derive_parameter_type(properties->type, declarator->operations, parser.ctx);
   if (!type) return std::unexpected(type.error());
   else if (!declarator->name) return Parameter{{}, *type, start};
 
   const Token &name = *declarator->name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
-  if (const auto *previous = symbols.lookup_innermost(name.ident_id()))
+  if (const auto *previous = parser.symbols.lookup_innermost(name.ident_id()))
     return std::unexpected(error_at(ParseErrorCode::DuplicateParameter, name, site_of(*previous)));
-  const auto entity = ctx.next_entity_id();
-  symbols.define(name.ident_id(), ObjectName{*type, name, Linkage::None, storage, entity, StorageDuration::Automatic});
+  const auto entity = parser.ctx.next_entity_id();
+  parser.symbols.define(name.ident_id(),
+                        ObjectName{*type, name, Linkage::None, storage, entity, StorageDuration::Automatic});
   return Parameter{name.ident_id(), *type, name, entity};
 }
 
@@ -91,29 +91,28 @@ bool is_sole_void(const ParameterList &list) {
 
 } // namespace
 
-std::expected<ParameterList, ParseError> read_parameter_list(ParserTokens &tokens, CompileContext &ctx,
-                                                             ScopedSymbolTable &symbols) {
+std::expected<ParameterList, ParseError> read_parameter_list(ParserState &parser) {
   ParameterList list;
-  if (match(tokens, Punct::RParen)) return list;
-  const ParseScope scope(symbols);
+  if (match(parser.tokens, Punct::RParen)) return list;
+  const ParseScope scope(parser.symbols);
   list.prototype = Prototype::Fixed;
   SourceSite void_site;
   do {
     // Before C23, a parameter must precede the ellipsis.
-    if ((!list.parameters.empty() || ctx.options().std >= CStd::C23) && match(tokens, Punct::Dot3))
+    if ((!list.parameters.empty() || parser.ctx.options().std >= CStd::C23) && match(parser.tokens, Punct::Dot3))
       list.prototype = Prototype::Variadic;
     else {
-      const SourceSite start = tokens.peek();
-      const auto parameter = read_parameter(tokens, ctx, symbols);
+      const SourceSite start = parser.tokens.peek();
+      const auto parameter = read_parameter(parser);
       if (!parameter) return std::unexpected(parameter.error());
       if (!void_site && is_void(parameter->type.type)) void_site = start;
       list.parameters.push_back(*parameter);
     }
-  } while (list.prototype == Prototype::Fixed && match(tokens, Punct::Comma));
-  if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
+  } while (list.prototype == Prototype::Fixed && match(parser.tokens, Punct::Comma));
+  if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else if (is_sole_void(list)) list.parameters.clear();
   else if (void_site) return std::unexpected(ParseError{ParseErrorCode::VoidParameter, void_site});
-  list.prototype_scope = symbols.copy_innermost_scope();
+  list.prototype_scope = parser.symbols.copy_innermost_scope();
   return list;
 }
 

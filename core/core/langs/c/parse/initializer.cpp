@@ -138,9 +138,8 @@ std::expected<void, ParseError> check_string_units(const Expression &string, Com
 
 // '[' <constant-expression> ']' (C23 6.7.10p1)
 // Returns the designator of a nonnegative subscript. Callers must consume the '[' first.
-std::expected<Designator, ParseError> read_array_designator(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, const Token &bracket) {
-  const auto expression = read_conditional_expression(tokens, ctx, symbols);
+std::expected<Designator, ParseError> read_array_designator(ParserState &parser, const Token &bracket) {
+  const auto expression = read_conditional_expression(parser);
   if (!expression) return std::unexpected(expression.error());
   // A subscript must be an integer constant expression (C23 6.7.10p7).
   const auto value = evaluate_integer_constant(*expression);
@@ -149,9 +148,10 @@ std::expected<Designator, ParseError> read_array_designator(ParserTokens &tokens
     return std::unexpected(ParseError{ParseErrorCode::ArrayDesignatorNegative, expression->site});
   // Reject a GNU array range designator ('[' <constant-expression> '...' <constant-expression> ']'), which is
   // unsupported.
-  else if (next_is(tokens, Punct::Dot3))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, tokens.peek()});
-  else if (const auto closed = read_punct(tokens, Punct::RBrack); !closed) return std::unexpected(closed.error());
+  else if (next_is(parser.tokens, Punct::Dot3))
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, parser.tokens.peek()});
+  else if (const auto closed = read_punct(parser.tokens, Punct::RBrack); !closed)
+    return std::unexpected(closed.error());
   else return Designator{bracket, ArraySubscript{value->bits, expression->site}};
 }
 
@@ -176,28 +176,26 @@ std::expected<Designator, ParseError> read_member_designator(ParserTokens &token
 
 // <designation> ::= <designator-list> '=' (C23 6.7.10p1)
 // Returns the designators and consumes the '=' after them. Returns an empty list if no designator is next.
-std::expected<std::vector<Designator>, ParseError> read_designation(ParserTokens &tokens, CompileContext &ctx,
-                                                                    ScopedSymbolTable &symbols) {
+std::expected<std::vector<Designator>, ParseError> read_designation(ParserState &parser) {
   std::vector<Designator> designators;
-  while (next_is_designator(tokens)) {
-    const Token &opener = tokens.advance();
-    const auto designator = opener.is_punct(Punct::Dot) ? read_member_designator(tokens, ctx, opener)
-                                                        : read_array_designator(tokens, ctx, symbols, opener);
+  while (next_is_designator(parser.tokens)) {
+    const Token &opener = parser.tokens.advance();
+    const auto designator = opener.is_punct(Punct::Dot) ? read_member_designator(parser.tokens, parser.ctx, opener)
+                                                        : read_array_designator(parser, opener);
     if (!designator) return std::unexpected(designator.error());
     else designators.push_back(*designator);
   }
-  if (!designators.empty() && !match(tokens, Punct::Eq))
-    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedEqualOrDesignator, tokens));
+  if (!designators.empty() && !match(parser.tokens, Punct::Eq))
+    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedEqualOrDesignator, parser.tokens));
   else return designators;
 }
 
 // [<designation>] <initializer> (C23 6.7.10p1)
 // Returns the initializer with the designators written before it.
-std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                         ScopedSymbolTable &symbols) {
-  auto designators = read_designation(tokens, ctx, symbols);
+std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserState &parser) {
+  auto designators = read_designation(parser);
   if (!designators) return std::unexpected(designators.error());
-  auto initializer = read_initializer(tokens, ctx, symbols);
+  auto initializer = read_initializer(parser);
   if (!initializer) return initializer;
   initializer->designators = std::move(*designators);
   return initializer;
@@ -206,20 +204,19 @@ std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserT
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
 // <initializer-list> ::= [<designation>] <initializer> (',' [<designation>] <initializer>)*
 // Returns the items of the list, which are none for '{}'. The next token must be the '{'.
-std::expected<std::vector<ParsedInitializer>, ParseError>
-read_braced_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
-  const Token &brace = tokens.advance();
+std::expected<std::vector<ParsedInitializer>, ParseError> read_braced_initializer(ParserState &parser) {
+  const Token &brace = parser.tokens.advance();
   std::vector<ParsedInitializer> items;
-  if (match(tokens, Punct::RCurly)) {
-    if (ctx.options().std >= CStd::C23) return items;
+  if (match(parser.tokens, Punct::RCurly)) {
+    if (parser.ctx.options().std >= CStd::C23) return items;
     else return std::unexpected(ParseError{ParseErrorCode::EmptyInitializerRequiresC23, brace});
   }
   do {
-    auto item = read_designated_initializer(tokens, ctx, symbols);
+    auto item = read_designated_initializer(parser);
     if (!item) return std::unexpected(item.error());
     else items.push_back(std::move(*item));
-  } while (match_separator(tokens));
-  if (const auto closed = read_punct(tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
+  } while (match_separator(parser.tokens));
+  if (const auto closed = read_punct(parser.tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
   else return items;
 }
 
@@ -497,24 +494,20 @@ std::expected<Expression, ParseError> scalar_initializer_expression(const Parsed
   else return braced_expression(parsed, "scalar");
 }
 
-std::expected<ParsedInitializer, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                              ScopedSymbolTable &symbols) {
-  const Token &start = tokens.peek();
-  if (next_is(tokens, Punct::LCurly)) {
-    auto items = read_braced_initializer(tokens, ctx, symbols);
+std::expected<ParsedInitializer, ParseError> read_initializer(ParserState &parser) {
+  const Token &start = parser.tokens.peek();
+  if (next_is(parser.tokens, Punct::LCurly)) {
+    auto items = read_braced_initializer(parser);
     if (!items) return std::unexpected(items.error());
     else return ParsedInitializer{.start = start, .value = std::move(*items)};
-  } else if (auto value = read_assignment_expression(tokens, ctx, symbols); !value)
-    return std::unexpected(value.error());
+  } else if (auto value = read_assignment_expression(parser); !value) return std::unexpected(value.error());
   else return ParsedInitializer{.start = start, .value = std::move(*value)};
 }
 
-std::expected<ParsedInitializer, ParseError> read_initializer_without_tags(ParserTokens &tokens, CompileContext &ctx,
-                                                                           ScopedSymbolTable &symbols,
-                                                                           SourceSite site) {
-  const auto tag_type_count = ctx.types().tag_type_count();
-  auto parsed = read_initializer(tokens, ctx, symbols);
-  if (parsed && ctx.types().tag_type_count() != tag_type_count)
+std::expected<ParsedInitializer, ParseError> read_initializer_without_tags(ParserState &parser, SourceSite site) {
+  const auto tag_type_count = parser.ctx.types().tag_type_count();
+  auto parsed = read_initializer(parser);
+  if (parsed && parser.ctx.types().tag_type_count() != tag_type_count)
     return std::unexpected(ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, site});
   else return parsed;
 }

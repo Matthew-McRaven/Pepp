@@ -19,13 +19,11 @@
 
 namespace pepp::tc::c {
 
-std::expected<Statement, ParseError> read_expression_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                               ScopedSymbolTable &symbols) {
-  const SourceSite start = tokens.peek();
-  if (match(tokens, Punct::Semi)) return Statement{start, ExpressionStatement{}};
-  else if (const auto value = read_comma_expression(tokens, ctx, symbols); !value)
-    return std::unexpected(value.error());
-  else if (const auto closed = read_punct(tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
+std::expected<Statement, ParseError> read_expression_statement(ParserState &parser) {
+  const SourceSite start = parser.tokens.peek();
+  if (match(parser.tokens, Punct::Semi)) return Statement{start, ExpressionStatement{}};
+  else if (const auto value = read_comma_expression(parser); !value) return std::unexpected(value.error());
+  else if (const auto closed = read_punct(parser.tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
   else return Statement{start, ExpressionStatement{*value}};
 }
 

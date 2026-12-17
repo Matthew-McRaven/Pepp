@@ -122,11 +122,11 @@ std::optional<SpecifierValue> specifier_at(const Token &token, const CompileCont
 
 // Consume the parenthesized type name or expression after a typeof operator and return its type (C23 6.7.2.5p4). An
 // expression operand keeps its qualifiers and array type. Callers must consume the keyword first.
-std::expected<QualifiedType, ParseError> read_typeof_operand(ParserTokens &tokens, CompileContext &ctx,
-                                                             ScopedSymbolTable &symbols) {
-  const Token &keyword = *tokens.matched().back();
-  if (starts_parenthesized_type_name(tokens, ctx, symbols)) return read_parenthesized_type_name(tokens, ctx, symbols);
-  else if (const auto operand = read_parenthesized(tokens, [&] { return read_comma_expression(tokens, ctx, symbols); });
+std::expected<QualifiedType, ParseError> read_typeof_operand(ParserState &parser) {
+  const Token &keyword = *parser.tokens.matched().back();
+  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols))
+    return read_parenthesized_type_name(parser);
+  else if (const auto operand = read_parenthesized(parser.tokens, [&] { return read_comma_expression(parser); });
            !operand)
     return std::unexpected(operand.error());
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
@@ -136,31 +136,28 @@ std::expected<QualifiedType, ParseError> read_typeof_operand(ParserTokens &token
 
 // <typeof-specifier> | <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2)
 // Return the specifier's type and its tag use, if any. Callers must consume the keyword first.
-std::expected<BaseType, ParseError> read_typeof_or_tag_specifier(ParserTokens &tokens, CompileContext &ctx,
-                                                                 ScopedSymbolTable &symbols, Keyword keyword,
+std::expected<BaseType, ParseError> read_typeof_or_tag_specifier(ParserState &parser, Keyword keyword,
                                                                  SourceSite site) {
   if (keyword == Keyword::Typeof || keyword == Keyword::TypeofUnqual) {
-    const auto operand = read_typeof_operand(tokens, ctx, symbols);
+    const auto operand = read_typeof_operand(parser);
     if (!operand) return std::unexpected(operand.error());
     else if (keyword == Keyword::Typeof) return BaseType{*operand, site};
     // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
-    else return BaseType{ctx.types().unqualified(*operand), site};
+    else return BaseType{parser.ctx.types().unqualified(*operand), site};
   } else {
-    const auto specifier = keyword == Keyword::Enum
-                               ? read_enum_specifier(tokens, ctx, symbols, site)
-                               : read_struct_or_union_specifier(tokens, ctx, symbols, keyword, site);
+    const auto specifier = keyword == Keyword::Enum ? read_enum_specifier(parser, site)
+                                                    : read_struct_or_union_specifier(parser, keyword, site);
     if (!specifier) return std::unexpected(specifier.error());
     else return BaseType{{specifier->type, {}}, site, specifier->use};
   }
 }
 
 // Consume and return the leading specifiers.
-std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, CompileContext &ctx,
-                                                      ScopedSymbolTable &symbols) {
+std::expected<Specifiers, ParseError> read_specifiers(ParserState &parser) {
   Specifiers result;
   bool seen_non_storage = false;
-  while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, result.has_type)) {
-    const Token &token = tokens.advance();
+  while (const auto specifier = specifier_at(parser.tokens.peek(), parser.ctx, parser.symbols, result.has_type)) {
+    const Token &token = parser.tokens.advance();
     result.last_site = token;
     const auto *keyword = std::get_if<Keyword>(&*specifier);
     const bool is_storage = keyword && is_storage_keyword(*keyword);
@@ -168,7 +165,7 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
     seen_non_storage = seen_non_storage || !is_storage;
     if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
                     *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
-      const auto type = read_typeof_or_tag_specifier(tokens, ctx, symbols, *keyword, result.last_site);
+      const auto type = read_typeof_or_tag_specifier(parser, *keyword, result.last_site);
       if (!type) return std::unexpected(type.error());
       else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
       result.type = *type;
@@ -177,12 +174,11 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
       result.keywords.push_back({*keyword, result.last_site});
       result.has_type = result.has_type || is_builtin_type_specifier(*keyword);
       if (*keyword == Keyword::BitInt) {
-        const auto width =
-            read_parenthesized(tokens, [&] { return read_conditional_expression(tokens, ctx, symbols); });
+        const auto width = read_parenthesized(parser.tokens, [&] { return read_conditional_expression(parser); });
         if (!width) return std::unexpected(width.error());
         else if (!result.bit_int_width) result.bit_int_width = *width;
       } else if (*keyword == Keyword::Alignas) {
-        const auto alignment_specifier = read_alignment_specifier(tokens, ctx, symbols, token);
+        const auto alignment_specifier = read_alignment_specifier(parser, token);
         if (!alignment_specifier) return std::unexpected(alignment_specifier.error());
         else result.alignments.push_back(*alignment_specifier);
       }
@@ -367,13 +363,12 @@ std::optional<ParseError> specifier_list_error(const DeclarationProperties &prop
 }
 
 // Consume and return the leading specifiers, rejecting an empty list.
-std::expected<Specifiers, ParseError> read_nonempty_specifiers(ParserTokens &tokens, CompileContext &ctx,
-                                                               ScopedSymbolTable &symbols) {
-  auto specifiers = read_specifiers(tokens, ctx, symbols);
+std::expected<Specifiers, ParseError> read_nonempty_specifiers(ParserState &parser) {
+  auto specifiers = read_specifiers(parser);
   if (!specifiers) return specifiers;
   else if (specifiers->keywords.empty() && !specifiers->type)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::ExpectedSpecifier, .site = tokens.peek(), .prefer_token_diagnostic = true});
+    return std::unexpected(ParseError{
+        .code = ParseErrorCode::ExpectedSpecifier, .site = parser.tokens.peek(), .prefer_token_diagnostic = true});
   else return specifiers;
 }
 
@@ -516,16 +511,14 @@ bool defines_untagged_record(const DeclarationProperties &properties) {
   return record && !(*record)->tag() && properties.tag_use == TagUse::Definition;
 }
 
-std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
-                                                                             ScopedSymbolTable &symbols) {
-  const auto specifiers = read_nonempty_specifiers(tokens, ctx, symbols);
+std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserState &parser) {
+  const auto specifiers = read_nonempty_specifiers(parser);
   if (!specifiers) return std::unexpected(specifiers.error());
-  else return resolve_specifiers(*specifiers, ctx);
+  else return resolve_specifiers(*specifiers, parser.ctx);
 }
 
-std::expected<DeclarationProperties, ParseError>
-read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
-  const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
+std::expected<DeclarationProperties, ParseError> read_specifier_qualifier_list(ParserState &parser) {
+  const auto properties = read_declaration_specifiers(parser);
   // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
   if (const auto site = properties ? storage_site_of(*properties) : SourceSite{})
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, site});
@@ -534,9 +527,8 @@ read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedS
   else return properties;
 }
 
-std::expected<DeclarationProperties, ParseError>
-read_compound_literal_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
-  const auto specifiers = read_nonempty_specifiers(tokens, ctx, symbols);
+std::expected<DeclarationProperties, ParseError> read_compound_literal_specifiers(ParserState &parser) {
+  const auto specifiers = read_nonempty_specifiers(parser);
   if (!specifiers) return std::unexpected(specifiers.error());
   // Reject a storage-class specifier after another kind of specifier (C23 6.5.2.5p1), and 'extern', 'typedef' and
   // 'auto' anywhere (C23 6.5.2.5p5).
@@ -546,7 +538,7 @@ read_compound_literal_specifiers(ParserTokens &tokens, CompileContext &ctx, Scop
   });
   if (misplaced != specifiers->keywords.end())
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, misplaced->site});
-  const auto properties = resolve_specifiers(*specifiers, ctx);
+  const auto properties = resolve_specifiers(*specifiers, parser.ctx);
   if (!properties) return properties;
   else if (const auto error = specifier_list_error(*properties)) return std::unexpected(*error);
   else return properties;

@@ -19,6 +19,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -26,7 +27,6 @@ namespace pepp::tc::c {
 
 // <postfix-expression> ::= <postfix-expression> '(' [<argument-expression-list>] ')' (C23 6.5.2)
 // Returns a call, sited at the '('. The next token must be the '('.
-std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                const Expression &callee);
+std::expected<Expression, ParseError> read_call(ParserState &parser, const Expression &callee);
 
 } // namespace pepp::tc::c

@@ -33,15 +33,14 @@ Expression apply_comma(const Token &comma, const Expression &lhs, const Expressi
 
 } // namespace
 
-std::expected<Expression, ParseError> read_comma_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols) {
+std::expected<Expression, ParseError> read_comma_expression(ParserState &parser) {
   // Make the result so far the left operand of each comma, so that commas group to the left (C23 6.5p3, 6.5.17p1).
-  auto result = read_assignment_expression(tokens, ctx, symbols);
-  while (result && next_is(tokens, Punct::Comma)) {
-    const Token &comma = tokens.advance();
-    const auto rhs = read_assignment_expression(tokens, ctx, symbols);
+  auto result = read_assignment_expression(parser);
+  while (result && next_is(parser.tokens, Punct::Comma)) {
+    const Token &comma = parser.tokens.advance();
+    const auto rhs = read_assignment_expression(parser);
     if (!rhs) return rhs;
-    else result = apply_comma(comma, *result, *rhs, ctx);
+    else result = apply_comma(comma, *result, *rhs, parser.ctx);
   }
   return result;
 }

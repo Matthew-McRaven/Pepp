@@ -37,16 +37,15 @@ std::expected<Expression, ParseError> apply_cast(const SourceSite &open, Qualifi
 
 } // namespace
 
-std::expected<Expression, ParseError> read_cast_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                           ScopedSymbolTable &symbols) {
-  if (!starts_parenthesized_type_name(tokens, ctx, symbols)) return read_unary_expression(tokens, ctx, symbols);
-  const SourceSite open = tokens.peek();
-  const auto type_or_literal = read_type_name_or_compound_literal(tokens, ctx, symbols);
+std::expected<Expression, ParseError> read_cast_expression(ParserState &parser) {
+  if (!starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) return read_unary_expression(parser);
+  const SourceSite open = parser.tokens.peek();
+  const auto type_or_literal = read_type_name_or_compound_literal(parser);
   if (!type_or_literal) return std::unexpected(type_or_literal.error());
   else if (const auto *literal = std::get_if<Expression>(&*type_or_literal)) return *literal;
-  const auto operand = read_cast_expression(tokens, ctx, symbols);
+  const auto operand = read_cast_expression(parser);
   if (!operand) return operand;
-  else return apply_cast(open, std::get<QualifiedType>(*type_or_literal), *operand, ctx);
+  else return apply_cast(open, std::get<QualifiedType>(*type_or_literal), *operand, parser.ctx);
 }
 
 } // namespace pepp::tc::c

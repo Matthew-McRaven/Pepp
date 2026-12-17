@@ -55,61 +55,58 @@ std::expected<void, ParseError> check_association_type(const Token &first, Quali
 }
 
 // Read the type name that starts an association and check it, or consume 'default' and return nullopt.
-std::expected<std::optional<QualifiedType>, ParseError>
-read_association_type(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                      const Selection &selection) {
-  const Token &first = tokens.peek();
-  if (keyword_at(first, ctx) == Keyword::Default) {
+std::expected<std::optional<QualifiedType>, ParseError> read_association_type(ParserState &parser,
+                                                                              const Selection &selection) {
+  const Token &first = parser.tokens.peek();
+  if (keyword_at(first, parser.ctx) == Keyword::Default) {
     // A generic selection has at most one 'default' association (C23 6.5.1.1p2).
     if (selection.fallback) return std::unexpected(ParseError{ParseErrorCode::DuplicateDefaultAssociation, first});
-    tokens.advance();
+    parser.tokens.advance();
     return std::nullopt;
   }
-  const auto type = read_type_name(tokens, ctx, symbols);
+  const auto type = read_type_name(parser);
   if (!type) return std::unexpected(type.error());
-  else if (const auto checked = check_association_type(first, *type, selection, ctx); !checked)
+  else if (const auto checked = check_association_type(first, *type, selection, parser.ctx); !checked)
     return std::unexpected(checked.error());
   else return std::optional(*type);
 }
 
 // Read one association, and keep its expression if it is the default or matches the controlling type. Every other
 // expression is dropped, since it is never evaluated (C23 6.5.1.1p3).
-std::expected<void, ParseError> read_association(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 Selection &selection) {
-  const auto type = read_association_type(tokens, ctx, symbols, selection);
+std::expected<void, ParseError> read_association(ParserState &parser, Selection &selection) {
+  const auto type = read_association_type(parser, selection);
   if (!type) return std::unexpected(type.error());
-  else if (const auto colon = read_punct(tokens, Punct::Colon); !colon) return colon;
-  const auto result = read_assignment_expression(tokens, ctx, symbols);
+  else if (const auto colon = read_punct(parser.tokens, Punct::Colon); !colon) return colon;
+  const auto result = read_assignment_expression(parser);
   if (!result) return std::unexpected(result.error());
   else if (!*type) selection.fallback = *result;
   else {
     selection.types.push_back(**type);
-    if (are_compatible(selection.controlling, **type, ctx.types(), ctx.builtin_types())) selection.matching = *result;
+    if (are_compatible(selection.controlling, **type, parser.ctx.types(), parser.ctx.builtin_types()))
+      selection.matching = *result;
   }
   return {};
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> read_generic_selection(ParserTokens &tokens, CompileContext &ctx,
-                                                             ScopedSymbolTable &symbols) {
-  const Token &keyword = tokens.advance();
-  if (const auto open = read_punct(tokens, Punct::LParen); !open) return std::unexpected(open.error());
-  const auto controlling = read_assignment_expression(tokens, ctx, symbols);
+std::expected<Expression, ParseError> read_generic_selection(ParserState &parser) {
+  const Token &keyword = parser.tokens.advance();
+  if (const auto open = read_punct(parser.tokens, Punct::LParen); !open) return std::unexpected(open.error());
+  const auto controlling = read_assignment_expression(parser);
   if (!controlling) return controlling;
-  else if (const auto comma = read_punct(tokens, Punct::Comma); !comma) return std::unexpected(comma.error());
-  Selection selection{.controlling = convert_to_rvalue(*controlling, ctx).type};
+  else if (const auto comma = read_punct(parser.tokens, Punct::Comma); !comma) return std::unexpected(comma.error());
+  Selection selection{.controlling = convert_to_rvalue(*controlling, parser.ctx).type};
   do {
-    if (const auto read = read_association(tokens, ctx, symbols, selection); !read)
-      return std::unexpected(read.error());
-  } while (match(tokens, Punct::Comma));
-  if (const auto close = read_punct(tokens, Punct::RParen); !close) return std::unexpected(close.error());
+    if (const auto read = read_association(parser, selection); !read) return std::unexpected(read.error());
+  } while (match(parser.tokens, Punct::Comma));
+  if (const auto close = read_punct(parser.tokens, Punct::RParen); !close) return std::unexpected(close.error());
   // Use the 'default' association only if no association type is compatible with the controlling type (C23 6.5.1.1p3).
   const auto &chosen = selection.matching ? selection.matching : selection.fallback;
   // Without a 'default', the controlling type must be compatible with one association type (C23 6.5.1.1p2).
   if (!chosen) return std::unexpected(ParseError{ParseErrorCode::NoMatchingAssociation, controlling->site});
   // The selection takes the type, value and category of the chosen expression (C23 6.5.1.1p4).
-  const GenericSelectionExpression node{ctx.long_arena().make<Expression>(*chosen)};
+  const GenericSelectionExpression node{parser.ctx.long_arena().make<Expression>(*chosen)};
   return Expression{chosen->type, chosen->category, keyword, node};
 }
 

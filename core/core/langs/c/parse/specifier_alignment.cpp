@@ -50,14 +50,13 @@ std::expected<u8, ParseError> operand_alignment(const Expression &expression, co
 
 } // namespace
 
-std::expected<AlignmentSpecifier, ParseError>
-read_alignment_specifier(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols, const Token &keyword) {
-  if (starts_parenthesized_type_name(tokens, ctx, symbols)) {
-    const auto type = read_parenthesized_type_name(tokens, ctx, symbols);
+std::expected<AlignmentSpecifier, ParseError> read_alignment_specifier(ParserState &parser, const Token &keyword) {
+  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
+    const auto type = read_parenthesized_type_name(parser);
     if (!type) return std::unexpected(type.error());
     else return AlignmentSpecifier{keyword, *type};
   } else if (const auto expression =
-                 read_parenthesized(tokens, [&] { return read_conditional_expression(tokens, ctx, symbols); });
+                 read_parenthesized(parser.tokens, [&] { return read_conditional_expression(parser); });
              !expression)
     return std::unexpected(expression.error());
   else return AlignmentSpecifier{keyword, *expression};

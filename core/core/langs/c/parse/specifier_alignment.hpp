@@ -22,6 +22,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -35,8 +36,7 @@ struct AlignmentSpecifier {
 
 // <alignment-specifier> ::= 'alignas' '(' <type-name> ')' | 'alignas' '(' <constant-expression> ')' (C23 6.7.5p1)
 // Return the specifier. Callers must consume the 'alignas' or '_Alignas' first and pass its token.
-std::expected<AlignmentSpecifier, ParseError>
-read_alignment_specifier(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols, const Token &keyword);
+std::expected<AlignmentSpecifier, ParseError> read_alignment_specifier(ParserState &parser, const Token &keyword);
 
 // Returns the strictest alignment in bytes, or 0 if no operand is nonzero (C23 6.7.5p7). Rejects an operand that is
 // not a valid alignment.

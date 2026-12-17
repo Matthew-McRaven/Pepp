@@ -19,6 +19,7 @@
 #include <expected>
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 #include "core/langs/c/parse/tag.hpp"
@@ -29,8 +30,7 @@ namespace pepp::tc::c {
 //                             | <struct-or-union> <identifier> (C23 6.7.2.1)
 // Return the specifier's record, declaring an unseen tag and completing the record from any member list. Callers must
 // consume the keyword first.
-std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx,
-                                                                       ScopedSymbolTable &symbols, Keyword keyword,
+std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserState &parser, Keyword keyword,
                                                                        SourceSite keyword_site);
 
 // Returns true if the next tokens are 'struct' or 'union', a tag and ';'. Consumes nothing.
@@ -39,7 +39,6 @@ bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx)
 // <struct-or-union> <identifier> ';' (C23 6.7.2.3)
 // Read a forward declaration, declaring the tag unless the innermost scope already has it. Callers must test
 // starts_forward_declaration first.
-std::expected<void, ParseError> read_forward_declaration(ParserTokens &tokens, CompileContext &ctx,
-                                                         ScopedSymbolTable &symbols);
+std::expected<void, ParseError> read_forward_declaration(ParserState &parser);
 
 } // namespace pepp::tc::c

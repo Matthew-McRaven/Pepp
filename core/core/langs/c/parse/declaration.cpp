@@ -142,12 +142,11 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 // Returns the unconverted initializer of an underspecified declaration, which has no type specifier or is 'constexpr'
 // (C23 6.7p12). A temporary entry hides the declared identifier and any outer declaration of the same name
 // (C23 6.2.1p7).
-std::expected<ParsedInitializer, ParseError> read_underspecified_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                             ScopedSymbolTable &symbols, IdentID name,
+std::expected<ParsedInitializer, ParseError> read_underspecified_initializer(ParserState &parser, IdentID name,
                                                                              SourceSite name_site) {
-  const ParseScope scope(symbols);
-  symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
-  return read_initializer_without_tags(tokens, ctx, symbols, name_site);
+  const ParseScope scope(parser.symbols);
+  parser.symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
+  return read_initializer_without_tags(parser, name_site);
 }
 
 // Initialize the declared object with its scope entry's type, which has any bound from an earlier declaration
@@ -197,23 +196,20 @@ std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable 
 // specifier, an alignment less strict than the type's, a tag declared with 'constexpr', an invalid 'constexpr' object
 // or one without an initializer (C23 6.7.1p5), and an incomplete tentative definition with internal linkage. Return the
 // appended declaration, or null for a typedef name.
-std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols,
-                                                            const DeclarationProperties &properties,
-                                                            const Declarator &declarator,
-                                                            std::vector<Declaration> &declarations,
-                                                            bool has_initializer) {
+std::expected<Declaration *, ParseError>
+declare_declarator(ParserState &parser, const DeclarationProperties &properties, const Declarator &declarator,
+                   std::vector<Declaration> &declarations, bool has_initializer) {
   const auto &storage = properties.storage;
   const auto &function_specifiers = properties.function_specifiers;
   const bool is_typedef = storage.specifier == StorageSpecifier::Typedef;
   const Token &name = *declarator.name;
-  auto type = derive_type(properties.type, declarator.operations, ctx);
+  auto type = derive_type(properties.type, declarator.operations, parser.ctx);
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
   // A function declaration takes no 'thread_local' (C23 6.7.1p4).
   else if (storage.thread_local_site && is_function(type->type))
     return std::unexpected(ParseError{ParseErrorCode::ThreadLocalFunction, storage.thread_local_site});
-  else if (const auto error = thread_local_scope_error(properties, symbols)) return std::unexpected(*error);
+  else if (const auto error = thread_local_scope_error(properties, parser.symbols)) return std::unexpected(*error);
   // Only a function's identifier takes 'inline' or '_Noreturn', so objects and typedef names, even of function type,
   // take neither (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(properties); error && (is_typedef || !is_function(type->type)))
@@ -222,10 +218,11 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   // A function declaration takes no alignment specifier either (C23 6.7.5p2).
   else if (properties.alignas_site && is_function(type->type))
     return std::unexpected(ParseError{ParseErrorCode::AlignasWrongDeclType, properties.alignas_site});
-  else if (const auto error = underaligned_error(properties, type->type, ctx.layout())) return std::unexpected(*error);
+  else if (const auto error = underaligned_error(properties, type->type, parser.ctx.layout()))
+    return std::unexpected(*error);
   else if (const auto error = constexpr_tag_error(properties)) return std::unexpected(*error);
   // A block-scope function takes no storage class other than 'extern' (C23 6.7.1p9).
-  else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope() &&
+  else if (!is_typedef && is_function(type->type) && !parser.symbols.at_file_scope() &&
            storage.specifier != StorageSpecifier::None && storage.specifier != StorageSpecifier::Extern) {
     const auto code = storage.specifier == StorageSpecifier::Static ? ParseErrorCode::StaticBlockFunction
                                                                     : ParseErrorCode::IllegalFunctionStorage;
@@ -234,11 +231,12 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   if (storage.constexpr_site) {
     if (const auto error = constexpr_type_error(properties, *type, name)) return std::unexpected(*error);
     else if (!has_initializer) return std::unexpected(error_at(ParseErrorCode::ConstexprRequiresInitializer, name));
-    else type = constexpr_object_type_of(*type, ctx);
+    else type = constexpr_object_type_of(*type, parser.ctx);
   }
 
-  const auto definition = definition_of(tokens, storage.specifier, *type, declarator, symbols, has_initializer);
-  if (const auto entry = declare(symbols, name, properties, *type, definition, ctx); !entry)
+  const auto definition =
+      definition_of(parser.tokens, storage.specifier, *type, declarator, parser.symbols, has_initializer);
+  if (const auto entry = declare(parser.symbols, name, properties, *type, definition, parser.ctx); !entry)
     return std::unexpected(entry.error());
   else if (is_typedef) return nullptr;
   // With internal linkage, a tentative definition needs a complete composite type (C23 6.9.2p3).
@@ -247,20 +245,19 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                                  !is_complete_object(object->type.type))
     return std::unexpected(error_at(ParseErrorCode::UnknownStorageSize, name));
   else
-    return &declarations.emplace_back(Declaration{.name = name.ident_id(),
-                                                  .type = *type,
-                                                  .storage = storage_class_of(storage.specifier),
-                                                  .type_site = properties.type_site,
-                                                  .name_site = name,
-                                                  .parameters = parameters_of(declarator, ctx),
-                                                  .entity = entity_of(**entry),
-                                                  .definition = definition,
-                                                  .duration = is_function(type->type)
-                                                                  ? StorageDuration::Static
-                                                                  : storage_duration_of(properties, symbols),
-                                                  .is_inline = static_cast<bool>(function_specifiers.inline_site),
-                                                  .is_noreturn = static_cast<bool>(function_specifiers.noreturn_site),
-                                                  .alignment = properties.alignment});
+    return &declarations.emplace_back(Declaration{
+        .name = name.ident_id(),
+        .type = *type,
+        .storage = storage_class_of(storage.specifier),
+        .type_site = properties.type_site,
+        .name_site = name,
+        .parameters = parameters_of(declarator, parser.ctx),
+        .entity = entity_of(**entry),
+        .definition = definition,
+        .duration = is_function(type->type) ? StorageDuration::Static : storage_duration_of(properties, parser.symbols),
+        .is_inline = static_cast<bool>(function_specifiers.inline_site),
+        .is_noreturn = static_cast<bool>(function_specifiers.noreturn_site),
+        .alignment = properties.alignment});
 }
 
 // Returns an error if an 'auto' declarator is more than an identifier or has no '=' (C23 6.7.9p2), otherwise nullopt.
@@ -306,12 +303,11 @@ std::expected<DeclaratorInitializer, ParseError> infer_type(ParserTokens &tokens
 // Reads the '=' initializer of an underspecified declaration (C23 6.7p12), and infers an 'auto' declaration's type
 // from it.
 std::expected<DeclaratorInitializer, ParseError>
-read_underspecified_declarator_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                           const DeclarationProperties &properties, const Token &name,
-                                           const Token &equal) {
-  const auto parsed = read_underspecified_initializer(tokens, ctx, symbols, name.ident_id(), name);
+read_underspecified_declarator_initializer(ParserState &parser, const DeclarationProperties &properties,
+                                           const Token &name, const Token &equal) {
+  const auto parsed = read_underspecified_initializer(parser, name.ident_id(), name);
   if (!parsed) return std::unexpected(parsed.error());
-  else if (properties.storage.auto_site) return infer_type(tokens, ctx, *parsed, equal, name, properties);
+  else if (properties.storage.auto_site) return infer_type(parser.tokens, parser.ctx, *parsed, equal, name, properties);
   else return DeclaratorInitializer{.initializer = *parsed, .properties = properties};
 }
 
@@ -319,34 +315,34 @@ read_underspecified_declarator_initializer(ParserTokens &tokens, CompileContext 
 // Declare the identifier in the innermost scope, append any object or function, and return the declaration, or null for
 // a typedef name. An underspecified declaration reads its initializer first, since its identifier's scope starts when
 // the definition is complete (C23 6.2.1p7, 6.7p12).
-std::expected<Declaration *, ParseError> declare_with_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                  ScopedSymbolTable &symbols,
+std::expected<Declaration *, ParseError> declare_with_initializer(ParserState &parser,
                                                                   const DeclarationProperties &properties,
                                                                   const Declarator &declarator,
                                                                   std::vector<Declaration> &declarations) {
   const Token &name = *declarator.name;
-  const Token *equal = match(tokens, Punct::Eq);
+  const Token *equal = match(parser.tokens, Punct::Eq);
   if (const auto error = auto_declarator_error(properties, declarator, equal)) return std::unexpected(*error);
-  else if (equal && is_block_scope_extern(storage_class_of(properties.storage.specifier), symbols))
+  else if (equal && is_block_scope_extern(storage_class_of(properties.storage.specifier), parser.symbols))
     return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, name});
   std::optional<DeclaratorInitializer> pending;
   if (equal && (properties.storage.auto_site || properties.storage.constexpr_site)) {
-    auto value = read_underspecified_declarator_initializer(tokens, ctx, symbols, properties, name, *equal);
+    auto value = read_underspecified_declarator_initializer(parser, properties, name, *equal);
     if (!value) return std::unexpected(value.error());
     else pending = std::move(*value);
   }
-  const auto declaration = declare_declarator(tokens, ctx, symbols, pending ? pending->properties : properties,
-                                              declarator, declarations, equal != nullptr);
+  const auto declaration = declare_declarator(parser, pending ? pending->properties : properties, declarator,
+                                              declarations, equal != nullptr);
   if (!declaration || !equal) return declaration;
   else if (!*declaration) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
-  else if (const auto error = not_initializable_error(**declaration, *equal, ctx)) return std::unexpected(*error);
+  else if (const auto error = not_initializable_error(**declaration, *equal, parser.ctx))
+    return std::unexpected(*error);
   if (!pending) {
-    auto value = read_initializer(tokens, ctx, symbols);
+    auto value = read_initializer(parser);
     if (!value) return std::unexpected(value.error());
     else pending = DeclaratorInitializer{.initializer = std::move(*value), .properties = properties};
   }
   const auto initializer =
-      initialize_declared_object(pending->initializer, **declaration, pending->properties, symbols, ctx);
+      initialize_declared_object(pending->initializer, **declaration, pending->properties, parser.symbols, parser.ctx);
   if (!initializer) return std::unexpected(initializer.error());
   (*declaration)->initializer = *initializer;
   return *declaration;
@@ -354,65 +350,62 @@ std::expected<Declaration *, ParseError> declare_with_initializer(ParserTokens &
 
 // <init-declarator> ::= <declarator> ['=' <initializer>] (C23 6.7)
 // Appends the declared object or function to the declarations.
-std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, CompileContext &ctx,
-                                                     ScopedSymbolTable &symbols,
-                                                     const DeclarationProperties &properties,
+std::expected<void, ParseError> read_init_declarator(ParserState &parser, const DeclarationProperties &properties,
                                                      std::vector<Declaration> &declarations) {
-  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
+  const auto declarator = read_declarator(parser, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto declaration = declare_with_initializer(tokens, ctx, symbols, properties, *declarator, declarations);
+  const auto declaration = declare_with_initializer(parser, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
   else return {};
 }
 
 // <init-declarator-list> ';' | <declarator> <function-body> (C23 6.7, 6.9.1)
 // Stops at the first failed declarator, keeping the names and declarations of earlier ones.
-std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 const DeclarationProperties &properties,
+std::expected<void, ParseError> read_declarators(ParserState &parser, const DeclarationProperties &properties,
                                                  std::vector<Declaration> &declarations) {
-  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
+  const auto declarator = read_declarator(parser, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto declaration = declare_with_initializer(tokens, ctx, symbols, properties, *declarator, declarations);
+  const auto declaration = declare_with_initializer(parser, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
   // The storage class of a function definition must not be 'typedef' (C23 6.9.1p4).
-  else if (*declaration && function_body_follows(tokens, *declarator, symbols))
-    return read_function_body(tokens, ctx, symbols, **declaration,
-                              function_operation_of(*declarator)->list.prototype_scope);
+  else if (*declaration && function_body_follows(parser.tokens, *declarator, parser.symbols))
+    return read_function_body(parser, **declaration, function_operation_of(*declarator)->list.prototype_scope);
   else
-    return read_remaining_declarators(
-        tokens, [&] { return read_init_declarator(tokens, ctx, symbols, properties, declarations); });
+    return read_remaining_declarators(parser.tokens,
+                                      [&] { return read_init_declarator(parser, properties, declarations); });
 }
 
 } // namespace
 
-std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 std::vector<Declaration> &declarations) {
-  if (keyword_at(tokens.peek(), ctx) == Keyword::StaticAssert)
-    return read_declaration_static_assert(tokens, ctx, symbols);
-  else if (starts_forward_declaration(tokens, ctx)) return read_forward_declaration(tokens, ctx, symbols);
-  const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
+std::expected<void, ParseError> read_declaration(ParserState &parser, std::vector<Declaration> &declarations) {
+  if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
+    return read_declaration_static_assert(parser);
+  else if (starts_forward_declaration(parser.tokens, parser.ctx)) return read_forward_declaration(parser);
+  const auto properties = read_declaration_specifiers(parser);
   if (!properties) return std::unexpected(properties.error());
-  else if (const auto error = file_scope_storage_error(*properties, symbols)) return std::unexpected(*error);
+  else if (const auto error = file_scope_storage_error(*properties, parser.symbols)) return std::unexpected(*error);
   // Without a declarator, 'inline' and '_Noreturn' have no function to apply to (C23 6.7.4p2).
-  else if (const auto error = function_specifier_error(*properties); error && next_is(tokens, Punct::Semi))
+  else if (const auto error = function_specifier_error(*properties); error && next_is(parser.tokens, Punct::Semi))
     return std::unexpected(*error);
   // C23 6.7.5p2 forbids an alignment specifier beside 'typedef' or 'register', even without a declarator.
-  else if (const auto error = alignment_specifier_error(*properties); error && next_is(tokens, Punct::Semi))
+  else if (const auto error = alignment_specifier_error(*properties); error && next_is(parser.tokens, Punct::Semi))
     return std::unexpected(*error);
   // Reject 'enum' <identifier> <enum-type-specifier> without an enumerator list unless it is a whole declaration (C23
   // 6.7.2.2p6).
   else if (declares_enum_without_enumerator_list(*properties)) {
-    if (!storage_site_of(*properties) && properties->type.qualifiers == TypeQualifiers{} && match(tokens, Punct::Semi))
+    if (!storage_site_of(*properties) && properties->type.qualifiers == TypeQualifiers{} &&
+        match(parser.tokens, Punct::Semi))
       return {};
     else return std::unexpected(ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties->type_site});
   }
   // A specifier that declares a tag or the members of an enumeration needs no declarator (C23 6.7p2).
-  else if (declares_or_defines_tag(*properties) && !defines_untagged_record(*properties) && match(tokens, Punct::Semi))
+  else if (declares_or_defines_tag(*properties) && !defines_untagged_record(*properties) &&
+           match(parser.tokens, Punct::Semi))
     return {};
   // Reject a declaration that declares nothing (C23 6.7p2).
-  else if (next_is(tokens, Punct::Semi))
+  else if (next_is(parser.tokens, Punct::Semi))
     return std::unexpected(ParseError{ParseErrorCode::DeclaresNothing, properties->type_site});
-  else return read_declarators(tokens, ctx, symbols, *properties, declarations);
+  else return read_declarators(parser, *properties, declarations);
 }
 
 } // namespace pepp::tc::c

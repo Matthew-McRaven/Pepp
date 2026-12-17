@@ -42,13 +42,12 @@ std::expected<Expression, ParseError> subscript(const Token &open, const Express
 }
 
 // Read '[' <expression> ']' and return the operand subscripted by the expression.
-std::expected<Expression, ParseError> read_subscript(ParserTokens &tokens, CompileContext &ctx,
-                                                     ScopedSymbolTable &symbols, const Expression &operand) {
-  const Token &open = tokens.advance();
-  const auto index = read_comma_expression(tokens, ctx, symbols);
+std::expected<Expression, ParseError> read_subscript(ParserState &parser, const Expression &operand) {
+  const Token &open = parser.tokens.advance();
+  const auto index = read_comma_expression(parser);
   if (!index) return index;
-  else if (const auto close = read_punct(tokens, Punct::RBrack); !close) return std::unexpected(close.error());
-  else return subscript(open, operand, *index, ctx);
+  else if (const auto close = read_punct(parser.tokens, Punct::RBrack); !close) return std::unexpected(close.error());
+  else return subscript(open, operand, *index, parser.ctx);
 }
 
 // Returns true if the next token is a '.' or '->'.
@@ -64,34 +63,31 @@ bool starts_postfix_suffix(ParserTokens &tokens) {
 
 // Read the subscript, call, member access or increment at the next token, which must satisfy starts_postfix_suffix, and
 // return the extended operand.
-std::expected<Expression, ParseError> read_postfix_suffix(ParserTokens &tokens, CompileContext &ctx,
-                                                          ScopedSymbolTable &symbols, const Expression &operand) {
-  if (next_is(tokens, Punct::LBrack)) return read_subscript(tokens, ctx, symbols, operand);
-  else if (next_is(tokens, Punct::LParen)) return read_call(tokens, ctx, symbols, operand);
-  else if (starts_member_access(tokens)) return read_member_access(tokens, ctx, operand);
-  else return read_postfix_increment(tokens, ctx, operand);
+std::expected<Expression, ParseError> read_postfix_suffix(ParserState &parser, const Expression &operand) {
+  if (next_is(parser.tokens, Punct::LBrack)) return read_subscript(parser, operand);
+  else if (next_is(parser.tokens, Punct::LParen)) return read_call(parser, operand);
+  else if (starts_member_access(parser.tokens)) return read_member_access(parser.tokens, parser.ctx, operand);
+  else return read_postfix_increment(parser.tokens, parser.ctx, operand);
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> read_postfix_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                              ScopedSymbolTable &symbols) {
-  if (starts_parenthesized_type_name(tokens, ctx, symbols)) {
+std::expected<Expression, ParseError> read_postfix_expression(ParserState &parser) {
+  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
     // A cast is no postfix expression, so a type name here must start a compound literal (C23 6.5.2.5p1).
-    const auto type_or_literal = read_type_name_or_compound_literal(tokens, ctx, symbols);
+    const auto type_or_literal = read_type_name_or_compound_literal(parser);
     if (!type_or_literal) return std::unexpected(type_or_literal.error());
     else if (const auto *literal = std::get_if<Expression>(&*type_or_literal)) return *literal;
-    else return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
+    else return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, parser.tokens));
   }
-  const auto operand = read_primary_expression(tokens, ctx, symbols);
+  const auto operand = read_primary_expression(parser);
   if (!operand) return operand;
-  else return read_postfix_suffixes(tokens, ctx, symbols, *operand);
+  else return read_postfix_suffixes(parser, *operand);
 }
 
-std::expected<Expression, ParseError> read_postfix_suffixes(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, Expression operand) {
+std::expected<Expression, ParseError> read_postfix_suffixes(ParserState &parser, Expression operand) {
   std::expected<Expression, ParseError> extended = operand;
-  while (extended && starts_postfix_suffix(tokens)) extended = read_postfix_suffix(tokens, ctx, symbols, *extended);
+  while (extended && starts_postfix_suffix(parser.tokens)) extended = read_postfix_suffix(parser, *extended);
   return extended;
 }
 

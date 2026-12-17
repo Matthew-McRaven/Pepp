@@ -34,47 +34,43 @@ namespace {
 // <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
 // Returns the nested block as a statement. The scope of its declarations ends with the block (C23 6.2.1p4). The next
 // token must be the '{'.
-std::expected<Statement, ParseError> read_nested_block(ParserTokens &tokens, CompileContext &ctx,
-                                                       ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  const SourceSite open = tokens.peek();
-  const ParseScope scope(symbols);
-  const auto block = read_compound_statement(tokens, ctx, symbols, function);
+std::expected<Statement, ParseError> read_nested_block(ParserState &parser, const FunctionScopeInfo &function) {
+  const SourceSite open = parser.tokens.peek();
+  const ParseScope scope(parser.symbols);
+  const auto block = read_compound_statement(parser, function);
   if (!block) return std::unexpected(block.error());
   else return Statement{open, *block};
 }
 
 } // namespace
 
-std::expected<Statement, ParseError> read_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                    ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  if (next_is(tokens, Punct::LCurly)) return read_nested_block(tokens, ctx, symbols, function);
-  else if (const auto keyword = keyword_at(tokens.peek(), ctx); keyword == Keyword::Return)
-    return read_return_statement(tokens, ctx, symbols, function);
-  else if (keyword == Keyword::If) return read_if_statement(tokens, ctx, symbols, function);
-  else if (keyword == Keyword::Switch) return read_switch_statement(tokens, ctx, symbols, function);
-  else if (keyword == Keyword::While) return read_while_statement(tokens, ctx, symbols, function);
-  else if (keyword == Keyword::Do) return read_do_statement(tokens, ctx, symbols, function);
-  else if (keyword == Keyword::For) return read_for_statement(tokens, ctx, symbols, function);
-  else if (keyword == Keyword::Break) return read_break_statement(tokens, function);
-  else if (keyword == Keyword::Continue) return read_continue_statement(tokens, function);
-  else if (keyword == Keyword::Goto) return read_goto_statement(tokens, ctx, function);
-  else if (starts_label(tokens, ctx)) return read_labeled_statement(tokens, ctx, symbols, function);
-  else return read_expression_statement(tokens, ctx, symbols);
+std::expected<Statement, ParseError> read_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  if (next_is(parser.tokens, Punct::LCurly)) return read_nested_block(parser, function);
+  else if (const auto keyword = keyword_at(parser.tokens.peek(), parser.ctx); keyword == Keyword::Return)
+    return read_return_statement(parser, function);
+  else if (keyword == Keyword::If) return read_if_statement(parser, function);
+  else if (keyword == Keyword::Switch) return read_switch_statement(parser, function);
+  else if (keyword == Keyword::While) return read_while_statement(parser, function);
+  else if (keyword == Keyword::Do) return read_do_statement(parser, function);
+  else if (keyword == Keyword::For) return read_for_statement(parser, function);
+  else if (keyword == Keyword::Break) return read_break_statement(parser.tokens, function);
+  else if (keyword == Keyword::Continue) return read_continue_statement(parser.tokens, function);
+  else if (keyword == Keyword::Goto) return read_goto_statement(parser.tokens, parser.ctx, function);
+  else if (starts_label(parser.tokens, parser.ctx)) return read_labeled_statement(parser, function);
+  else return read_expression_statement(parser);
 }
 
-std::expected<const Statement *, ParseError> read_secondary_block(ParserTokens &tokens, CompileContext &ctx,
-                                                                  ScopedSymbolTable &symbols,
+std::expected<const Statement *, ParseError> read_secondary_block(ParserState &parser,
                                                                   const FunctionScopeInfo &function) {
-  const ParseScope scope(symbols);
-  const auto statement = read_statement(tokens, ctx, symbols, function);
+  const ParseScope scope(parser.symbols);
+  const auto statement = read_statement(parser, function);
   if (!statement) return std::unexpected(statement.error());
-  else return ctx.long_arena().make<Statement>(*statement);
+  else return parser.ctx.long_arena().make<Statement>(*statement);
 }
 
-std::expected<Expression, ParseError> read_controlling_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                  ScopedSymbolTable &symbols) {
-  if (const auto expression = read_comma_expression(tokens, ctx, symbols); !expression) return expression;
-  else if (const auto value = convert_to_rvalue(*expression, ctx); !is_scalar(value.type.type))
+std::expected<Expression, ParseError> read_controlling_expression(ParserState &parser) {
+  if (const auto expression = read_comma_expression(parser); !expression) return expression;
+  else if (const auto value = convert_to_rvalue(*expression, parser.ctx); !is_scalar(value.type.type))
     return std::unexpected(ParseError{ParseErrorCode::StatementRequiresScalar, expression->site});
   else return value;
 }

@@ -24,30 +24,26 @@ namespace {
 
 // Returns the expression converted to the result type, or nullopt for 'return;'. A void function accepts only
 // 'return;', and any other function requires an expression (C23 6.8.6.4p1).
-std::expected<std::optional<Expression>, ParseError> read_return_value(ParserTokens &tokens, CompileContext &ctx,
-                                                                       ScopedSymbolTable &symbols, const Token &keyword,
+std::expected<std::optional<Expression>, ParseError> read_return_value(ParserState &parser, const Token &keyword,
                                                                        TypeRef result) {
-  if (next_is(tokens, Punct::Semi)) {
+  if (next_is(parser.tokens, Punct::Semi)) {
     if (is_void(result)) return std::nullopt;
     else return std::unexpected(ParseError{ParseErrorCode::ReturnMissingExpression, keyword});
-  } else if (const auto value = read_comma_expression(tokens, ctx, symbols); !value)
-    return std::unexpected(value.error());
+  } else if (const auto value = read_comma_expression(parser); !value) return std::unexpected(value.error());
   else if (is_void(result)) return std::unexpected(ParseError{ParseErrorCode::ReturnHasExpression, keyword});
   // Convert as if by assignment (C23 6.8.6.4p3).
-  else if (const auto converted = convert_for_assignment(*value, {result, {}}, ctx); !converted)
+  else if (const auto converted = convert_for_assignment(*value, {result, {}}, parser.ctx); !converted)
     return std::unexpected(ParseError{ParseErrorCode::InvalidReturnValue, value->site});
   else return *converted;
 }
 
 } // namespace
 
-std::expected<Statement, ParseError> read_return_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                           ScopedSymbolTable &symbols,
-                                                           const FunctionScopeInfo &function) {
-  const Token &keyword = tokens.advance();
-  const auto value = read_return_value(tokens, ctx, symbols, keyword, function.result);
+std::expected<Statement, ParseError> read_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  const Token &keyword = parser.tokens.advance();
+  const auto value = read_return_value(parser, keyword, function.result);
   if (!value) return std::unexpected(value.error());
-  else if (const auto closed = read_punct(tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
+  else if (const auto closed = read_punct(parser.tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
   else return Statement{keyword, ReturnStatement{*value}};
 }
 

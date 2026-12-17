@@ -19,6 +19,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -27,8 +28,7 @@ namespace pepp::tc::c {
 // <unary-expression> ::= ('++' | '--') <unary-expression> (C23 6.5.3.1)
 // Returns an rvalue prefix increment or decrement of the operand's unqualified type, sited at the operator. The next
 // token must be the '++' or '--'.
-std::expected<Expression, ParseError> read_prefix_increment(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols);
+std::expected<Expression, ParseError> read_prefix_increment(ParserState &parser);
 
 // <postfix-expression> ::= <postfix-expression> ('++' | '--') (C23 6.5.2.4)
 // Returns an rvalue postfix increment or decrement of the operand's unqualified type, sited at the operator. The next

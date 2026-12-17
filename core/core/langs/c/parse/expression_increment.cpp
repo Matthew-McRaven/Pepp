@@ -43,13 +43,12 @@ std::expected<Expression, ParseError> apply_increment(IncrementOp op, const Toke
 
 } // namespace
 
-std::expected<Expression, ParseError> read_prefix_increment(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols) {
-  const Token &token = tokens.advance();
-  const auto operand = read_unary_expression(tokens, ctx, symbols);
+std::expected<Expression, ParseError> read_prefix_increment(ParserState &parser) {
+  const Token &token = parser.tokens.advance();
+  const auto operand = read_unary_expression(parser);
   if (!operand) return operand;
   const auto op = token.is_punct(Punct::Plus2) ? IncrementOp::PrefixIncrement : IncrementOp::PrefixDecrement;
-  return apply_increment(op, token, *operand, ctx);
+  return apply_increment(op, token, *operand, parser.ctx);
 }
 
 std::expected<Expression, ParseError> read_postfix_increment(ParserTokens &tokens, CompileContext &ctx,

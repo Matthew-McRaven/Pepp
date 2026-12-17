@@ -41,18 +41,17 @@ std::expected<std::span<Token *const>, ParseError> read_message(ParserTokens &to
 
 } // namespace
 
-std::expected<void, ParseError> read_declaration_static_assert(ParserTokens &tokens, CompileContext &ctx,
-                                                               ScopedSymbolTable &symbols) {
-  const Token keyword = tokens.advance();
-  if (const auto open = read_punct(tokens, Punct::LParen); !open) return open;
-  const auto condition = read_conditional_expression(tokens, ctx, symbols);
+std::expected<void, ParseError> read_declaration_static_assert(ParserState &parser) {
+  const Token keyword = parser.tokens.advance();
+  if (const auto open = read_punct(parser.tokens, Punct::LParen); !open) return open;
+  const auto condition = read_conditional_expression(parser);
   if (!condition) return std::unexpected(condition.error());
-  const auto message = read_message(tokens, ctx);
+  const auto message = read_message(parser.tokens, parser.ctx);
   if (!message) return std::unexpected(message.error());
   // C23 makes the message of a static assertion optional (C23 6.7.11p1).
-  else if (message->empty() && ctx.options().std < CStd::C23)
+  else if (message->empty() && parser.ctx.options().std < CStd::C23)
     return std::unexpected(ParseError{ParseErrorCode::StaticAssertMessageRequiresC23, keyword});
-  if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return closed;
+  if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed) return closed;
   const auto value = evaluate_integer_constant(*condition);
   if (!value) return std::unexpected(to_parse_error(value.error()));
   // C23 6.7.11p3 rejects a zero condition.
@@ -60,8 +59,8 @@ std::expected<void, ParseError> read_declaration_static_assert(ParserTokens &tok
     return std::unexpected(
         ParseError{.code = ParseErrorCode::StaticAssertFailed,
                    .site = condition->site,
-                   .quoted_text = message->empty() ? std::string_view{} : joined_source_text(*message, ctx)});
-  else return read_punct(tokens, Punct::Semi);
+                   .quoted_text = message->empty() ? std::string_view{} : joined_source_text(*message, parser.ctx)});
+  else return read_punct(parser.tokens, Punct::Semi);
 }
 
 } // namespace pepp::tc::c

@@ -41,18 +41,17 @@ std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Tok
 
 } // namespace
 
-std::expected<Expression, ParseError> read_unary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols) {
-  if (is_size_query(tokens.peek(), ctx)) return read_size_query_expression(tokens, ctx, symbols);
-  else if (next_is(tokens, Punct::Amp) || next_is(tokens, Punct::Star))
-    return read_address_expression(tokens, ctx, symbols);
-  else if (is_increment_op(tokens.peek())) return read_prefix_increment(tokens, ctx, symbols);
-  const auto op = unary_op_of(tokens.peek());
-  if (!op) return read_postfix_expression(tokens, ctx, symbols);
-  const Token &token = tokens.advance();
-  const auto operand = read_cast_expression(tokens, ctx, symbols);
+std::expected<Expression, ParseError> read_unary_expression(ParserState &parser) {
+  if (is_size_query(parser.tokens.peek(), parser.ctx)) return read_size_query_expression(parser);
+  else if (next_is(parser.tokens, Punct::Amp) || next_is(parser.tokens, Punct::Star))
+    return read_address_expression(parser);
+  else if (is_increment_op(parser.tokens.peek())) return read_prefix_increment(parser);
+  const auto op = unary_op_of(parser.tokens.peek());
+  if (!op) return read_postfix_expression(parser);
+  const Token &token = parser.tokens.advance();
+  const auto operand = read_cast_expression(parser);
   if (!operand) return operand;
-  else return apply_operator(*op, token, *operand, ctx);
+  else return apply_operator(*op, token, *operand, parser.ctx);
 }
 
 } // namespace pepp::tc::c

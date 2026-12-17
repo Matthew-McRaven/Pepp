@@ -45,38 +45,37 @@ std::optional<ParseError> compound_literal_error(const TypeName &name, const Sou
 
 // '(' [<storage-class-specifiers>] <type-name> ')' <braced-initializer> (C23 6.5.2.5p1)
 // Returns the postfix expression starting with the compound literal, reading the braced initializer at the next '{'.
-std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, const SourceSite &open,
+std::expected<Expression, ParseError> read_compound_literal(ParserState &parser, const SourceSite &open,
                                                             const TypeName &name) {
   const auto &specifiers = name.specifiers;
-  if (const auto error = compound_literal_error(name, open, ctx, symbols)) return std::unexpected(*error);
+  if (const auto error = compound_literal_error(name, open, parser.ctx, parser.symbols)) return std::unexpected(*error);
   // A 'constexpr' literal has a const-qualified type (C23 6.7.1p12).
-  const auto type = specifiers.storage.constexpr_site ? constexpr_object_type_of(name.type, ctx) : name.type;
-  const auto duration = storage_duration_of(specifiers, symbols);
+  const auto type = specifiers.storage.constexpr_site ? constexpr_object_type_of(name.type, parser.ctx) : name.type;
+  const auto duration = storage_duration_of(specifiers, parser.symbols);
   // A 'constexpr' literal is underspecified, so its initializer declares no tag (C23 6.7p5).
-  const auto parsed = specifiers.storage.constexpr_site ? read_initializer_without_tags(tokens, ctx, symbols, open)
-                                                        : read_initializer(tokens, ctx, symbols);
+  const auto parsed =
+      specifiers.storage.constexpr_site ? read_initializer_without_tags(parser, open) : read_initializer(parser);
   if (!parsed) return std::unexpected(parsed.error());
-  const auto object = initialize_object(*parsed, type, duration, specifiers, ctx);
+  const auto object = initialize_object(*parsed, type, duration, specifiers, parser.ctx);
   if (!object) return std::unexpected(object.error());
-  const CompoundLiteral node{.initializer = ctx.long_arena().make<Initializer>(object->initializer),
-                             .entity = ctx.next_entity_id(),
+  const CompoundLiteral node{.initializer = parser.ctx.long_arena().make<Initializer>(object->initializer),
+                             .entity = parser.ctx.next_entity_id(),
                              .duration = duration,
                              .storage = storage_class_of(specifiers.storage.specifier),
                              .alignment = specifiers.alignment,
                              .named_constant = object->named_constant};
-  return read_postfix_suffixes(tokens, ctx, symbols, Expression{object->type, ValueCategory::LValue, open, node});
+  return read_postfix_suffixes(parser, Expression{object->type, ValueCategory::LValue, open, node});
 }
 
 } // namespace
 
 std::expected<std::variant<QualifiedType, Expression>, ParseError>
-read_type_name_or_compound_literal(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
-  const SourceSite open = tokens.peek();
-  const auto name = read_parenthesized_type_name_with_specifiers(tokens, ctx, symbols);
+read_type_name_or_compound_literal(ParserState &parser) {
+  const SourceSite open = parser.tokens.peek();
+  const auto name = read_parenthesized_type_name_with_specifiers(parser);
   if (!name) return std::unexpected(name.error());
-  else if (next_is(tokens, Punct::LCurly)) {
-    const auto literal = read_compound_literal(tokens, ctx, symbols, open, *name);
+  else if (next_is(parser.tokens, Punct::LCurly)) {
+    const auto literal = read_compound_literal(parser, open, *name);
     if (!literal) return std::unexpected(literal.error());
     else return *literal;
   } else if (const auto error = type_name_specifier_error(*name)) return std::unexpected(*error);

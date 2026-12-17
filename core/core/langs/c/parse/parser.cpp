@@ -23,6 +23,7 @@
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/recovery.hpp"
 
 namespace pepp::tc::c {
@@ -53,10 +54,11 @@ std::optional<Declaration> Parser::next_declaration() {
   if (_next_pending_index < _pending_declarations.size()) return _pending_declarations[_next_pending_index++];
   _pending_declarations.clear();
   _next_pending_index = 0;
+  ParserState parser{_tokens, _ctx, _symbols};
   // Keep reading while a declaration yields nothing (e.g., a typedef, or an error before any declarator is declared).
   while (!_tokens.peek().is_eof()) {
     ParserTokens::Checkpoint checkpoint(_tokens);
-    const auto result = read_declaration(_tokens, _ctx, _symbols, _pending_declarations);
+    const auto result = read_declaration(parser, _pending_declarations);
     if (!result) {
       report_parse_error(_ctx, result.error(), _tokens.peek());
       recover_declaration(_tokens, _tokens.matched(), _ctx, _symbols, result.error().code);

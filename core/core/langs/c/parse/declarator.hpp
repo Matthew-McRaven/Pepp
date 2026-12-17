@@ -46,6 +46,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 #include "core/langs/c/types/type_info.hpp"
@@ -95,7 +96,6 @@ enum class DeclaratorName : u8 { Required, Optional };
 //     '[' ('static' | <type-qualifier>)* [<conditional-expression>] ']' | '(' [<parameter-type-list>] ')'
 // Returns the declarator's operations and any identifier. Consume a token before calling, since errors for missing
 // syntax point just past it.
-std::expected<Declarator, ParseError> read_declarator(ParserTokens &tokens, CompileContext &ctx,
-                                                      ScopedSymbolTable &symbols, DeclaratorName name_rule);
+std::expected<Declarator, ParseError> read_declarator(ParserState &parser, DeclaratorName name_rule);
 
 } // namespace pepp::tc::c

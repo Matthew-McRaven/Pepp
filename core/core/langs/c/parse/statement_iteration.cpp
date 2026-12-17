@@ -28,22 +28,20 @@ namespace {
 
 // <secondary-block> (C23 6.8.5)
 // Returns the loop body, in which 'break' and 'continue' may appear (C23 6.8.6.2p1, 6.8.6.3p1).
-std::expected<const Statement *, ParseError> read_loop_body(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, FunctionScopeInfo function) {
+std::expected<const Statement *, ParseError> read_loop_body(ParserState &parser, FunctionScopeInfo function) {
   function.break_scope = function.continue_scope = true;
-  return read_secondary_block(tokens, ctx, symbols, function);
+  return read_secondary_block(parser, function);
 }
 
 // 'while' '(' <expression> ')' ';' (C23 6.8.5)
 // Returns the controlling expression of a 'do' statement.
-std::expected<Expression, ParseError> read_do_condition(ParserTokens &tokens, CompileContext &ctx,
-                                                        ScopedSymbolTable &symbols) {
-  if (keyword_at(tokens.peek(), ctx) != Keyword::While)
-    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedWhile, tokens));
-  tokens.advance();
-  const auto condition = read_parenthesized(tokens, [&] { return read_controlling_expression(tokens, ctx, symbols); });
+std::expected<Expression, ParseError> read_do_condition(ParserState &parser) {
+  if (keyword_at(parser.tokens.peek(), parser.ctx) != Keyword::While)
+    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedWhile, parser.tokens));
+  parser.tokens.advance();
+  const auto condition = read_parenthesized(parser.tokens, [&] { return read_controlling_expression(parser); });
   if (!condition) return condition;
-  else if (const auto closed = read_punct(tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
+  else if (const auto closed = read_punct(parser.tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
   else return condition;
 }
 
@@ -65,90 +63,80 @@ void check_for_loop_declarations(const Token &first, CompileContext &ctx, const 
 // [<expression>] ';' (C23 6.8.5)
 // <declaration> (C23 6.7)
 // Returns clause-1 of a 'for' statement, stored in the long arena, or null if it is omitted.
-std::expected<const Statement *, ParseError> read_for_init(ParserTokens &tokens, CompileContext &ctx,
-                                                           ScopedSymbolTable &symbols) {
-  if (match(tokens, Punct::Semi)) return nullptr;
-  const Token &first = tokens.peek();
-  const bool is_declaration = starts_declaration(first, ctx, symbols);
-  if (is_declaration && ctx.options().std < CStd::C99)
+std::expected<const Statement *, ParseError> read_for_init(ParserState &parser) {
+  if (match(parser.tokens, Punct::Semi)) return nullptr;
+  const Token &first = parser.tokens.peek();
+  const bool is_declaration = starts_declaration(first, parser.ctx, parser.symbols);
+  if (is_declaration && parser.ctx.options().std < CStd::C99)
     return std::unexpected(ParseError{ParseErrorCode::ForDeclarationRequiresC99, first});
-  const auto init = is_declaration ? read_declaration_statement(tokens, ctx, symbols)
-                                   : read_expression_statement(tokens, ctx, symbols);
+  const auto init = is_declaration ? read_declaration_statement(parser) : read_expression_statement(parser);
   if (!init) return std::unexpected(init.error());
-  else if (is_declaration) check_for_loop_declarations(first, ctx, symbols);
-  return ctx.long_arena().make<Statement>(*init);
+  else if (is_declaration) check_for_loop_declarations(first, parser.ctx, parser.symbols);
+  return parser.ctx.long_arena().make<Statement>(*init);
 }
 
 // [<expression>] ';' (C23 6.8.5)
 // Returns the controlling expression of a 'for' statement, or nullopt if it is omitted.
-std::expected<std::optional<Expression>, ParseError> read_for_condition(ParserTokens &tokens, CompileContext &ctx,
-                                                                        ScopedSymbolTable &symbols) {
-  if (match(tokens, Punct::Semi)) return std::nullopt;
-  else if (const auto condition = read_controlling_expression(tokens, ctx, symbols); !condition)
+std::expected<std::optional<Expression>, ParseError> read_for_condition(ParserState &parser) {
+  if (match(parser.tokens, Punct::Semi)) return std::nullopt;
+  else if (const auto condition = read_controlling_expression(parser); !condition)
     return std::unexpected(condition.error());
-  else if (const auto closed = read_punct(tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
+  else if (const auto closed = read_punct(parser.tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
   else return *condition;
 }
 
 // [<expression>] (C23 6.8.5)
 // Returns expression-3 of a 'for' statement, or nullopt if it is omitted. Leaves the ')' unconsumed.
-std::expected<std::optional<Expression>, ParseError> read_for_increment(ParserTokens &tokens, CompileContext &ctx,
-                                                                        ScopedSymbolTable &symbols) {
-  if (next_is(tokens, Punct::RParen)) return std::nullopt;
-  else if (const auto increment = read_comma_expression(tokens, ctx, symbols); !increment)
-    return std::unexpected(increment.error());
+std::expected<std::optional<Expression>, ParseError> read_for_increment(ParserState &parser) {
+  if (next_is(parser.tokens, Punct::RParen)) return std::nullopt;
+  else if (const auto increment = read_comma_expression(parser); !increment) return std::unexpected(increment.error());
   else return *increment;
 }
 
 // [<expression>] ';' [<expression>] ';' [<expression>] (C23 6.8.5)
 // <declaration> [<expression>] ';' [<expression>] (C23 6.8.5)
 // Returns the clauses between the parentheses as a ForStatement with a null body.
-std::expected<ForStatement, ParseError> read_for_clauses(ParserTokens &tokens, CompileContext &ctx,
-                                                         ScopedSymbolTable &symbols) {
-  const auto init = read_for_init(tokens, ctx, symbols);
+std::expected<ForStatement, ParseError> read_for_clauses(ParserState &parser) {
+  const auto init = read_for_init(parser);
   if (!init) return std::unexpected(init.error());
-  const auto condition = read_for_condition(tokens, ctx, symbols);
+  const auto condition = read_for_condition(parser);
   if (!condition) return std::unexpected(condition.error());
-  const auto increment = read_for_increment(tokens, ctx, symbols);
+  const auto increment = read_for_increment(parser);
   if (!increment) return std::unexpected(increment.error());
   return ForStatement{*init, *condition, *increment, nullptr};
 }
 
 } // namespace
 
-std::expected<Statement, ParseError> read_while_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                          ScopedSymbolTable &symbols,
-                                                          const FunctionScopeInfo &function) {
-  const Token &keyword = tokens.advance();
+std::expected<Statement, ParseError> read_while_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the loop, a block (C23 6.8p1, p3).
-  const ParseScope scope(symbols);
-  const auto condition = read_parenthesized(tokens, [&] { return read_controlling_expression(tokens, ctx, symbols); });
+  const ParseScope scope(parser.symbols);
+  const auto condition = read_parenthesized(parser.tokens, [&] { return read_controlling_expression(parser); });
   if (!condition) return std::unexpected(condition.error());
-  const auto body = read_loop_body(tokens, ctx, symbols, function);
+  const auto body = read_loop_body(parser, function);
   if (!body) return std::unexpected(body.error());
   return Statement{keyword, WhileStatement{*condition, *body}};
 }
 
-std::expected<Statement, ParseError> read_do_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                       ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  const Token &keyword = tokens.advance();
+std::expected<Statement, ParseError> read_do_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the loop, a block (C23 6.8p1, p3).
-  const ParseScope scope(symbols);
-  const auto body = read_loop_body(tokens, ctx, symbols, function);
+  const ParseScope scope(parser.symbols);
+  const auto body = read_loop_body(parser, function);
   if (!body) return std::unexpected(body.error());
-  const auto condition = read_do_condition(tokens, ctx, symbols);
+  const auto condition = read_do_condition(parser);
   if (!condition) return std::unexpected(condition.error());
   return Statement{keyword, DoStatement{*body, *condition}};
 }
 
-std::expected<Statement, ParseError> read_for_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                        ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  const Token &keyword = tokens.advance();
+std::expected<Statement, ParseError> read_for_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  const Token &keyword = parser.tokens.advance();
   // The scope of a clause-1 declaration ends with the 'for' statement, a block (C23 6.8p1, p3, 6.8.5.3p1).
-  const ParseScope scope(symbols);
-  auto node = read_parenthesized(tokens, [&] { return read_for_clauses(tokens, ctx, symbols); });
+  const ParseScope scope(parser.symbols);
+  auto node = read_parenthesized(parser.tokens, [&] { return read_for_clauses(parser); });
   if (!node) return std::unexpected(node.error());
-  const auto body = read_loop_body(tokens, ctx, symbols, function);
+  const auto body = read_loop_body(parser, function);
   if (!body) return std::unexpected(body.error());
   node->body = *body;
   return Statement{keyword, *node};

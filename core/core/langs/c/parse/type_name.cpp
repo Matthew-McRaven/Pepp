@@ -25,15 +25,14 @@ namespace {
 
 // <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
 // Returns the derived type with the specifiers it was read with.
-std::expected<TypeName, ParseError> read_type_name_with_specifiers(ParserTokens &tokens, CompileContext &ctx,
-                                                                   ScopedSymbolTable &symbols) {
-  const auto properties = read_compound_literal_specifiers(tokens, ctx, symbols);
+std::expected<TypeName, ParseError> read_type_name_with_specifiers(ParserState &parser) {
+  const auto properties = read_compound_literal_specifiers(parser);
   if (!properties) return std::unexpected(properties.error());
-  const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
+  const auto declarator = read_declarator(parser, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
   // A type name's declarator is abstract (C23 6.7.7p1).
   else if (declarator->name) return std::unexpected(error_at(ParseErrorCode::NameInTypeName, *declarator->name));
-  const auto type = derive_type(properties->type, declarator->operations, ctx);
+  const auto type = derive_type(properties->type, declarator->operations, parser.ctx);
   if (!type) return std::unexpected(type.error());
   else return TypeName{*type, *properties};
 }
@@ -55,14 +54,12 @@ bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &
   return starts_type_name_after(tokens, Punct::LParen, ctx, symbols);
 }
 
-std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserTokens &tokens, CompileContext &ctx,
-                                                                      ScopedSymbolTable &symbols) {
-  return read_parenthesized(tokens, [&] { return read_type_name(tokens, ctx, symbols); });
+std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserState &parser) {
+  return read_parenthesized(parser.tokens, [&] { return read_type_name(parser); });
 }
 
-std::expected<TypeName, ParseError>
-read_parenthesized_type_name_with_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
-  return read_parenthesized(tokens, [&] { return read_type_name_with_specifiers(tokens, ctx, symbols); });
+std::expected<TypeName, ParseError> read_parenthesized_type_name_with_specifiers(ParserState &parser) {
+  return read_parenthesized(parser.tokens, [&] { return read_type_name_with_specifiers(parser); });
 }
 
 std::optional<ParseError> type_name_specifier_error(const TypeName &name) {
@@ -72,9 +69,8 @@ std::optional<ParseError> type_name_specifier_error(const TypeName &name) {
   else return std::nullopt;
 }
 
-std::expected<QualifiedType, ParseError> read_type_name(ParserTokens &tokens, CompileContext &ctx,
-                                                        ScopedSymbolTable &symbols) {
-  const auto name = read_type_name_with_specifiers(tokens, ctx, symbols);
+std::expected<QualifiedType, ParseError> read_type_name(ParserState &parser) {
+  const auto name = read_type_name_with_specifiers(parser);
   if (!name) return std::unexpected(name.error());
   else if (const auto error = type_name_specifier_error(*name)) return std::unexpected(*error);
   else return name->type;

@@ -131,35 +131,34 @@ std::expected<Expression, ParseError> identifier_reference(const Token &token, c
 
 // Returns the parenthesized expression (C23 6.5.1p5), or ExpectedRightParen if the ')' is missing. Any other error
 // comes from the inner expression.
-std::expected<Expression, ParseError> parenthesized_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                               ScopedSymbolTable &symbols) {
-  const SourceSite open = tokens.peek();
-  const auto inner = read_parenthesized(tokens, [&] { return read_comma_expression(tokens, ctx, symbols); });
+std::expected<Expression, ParseError> parenthesized_expression(ParserState &parser) {
+  const SourceSite open = parser.tokens.peek();
+  const auto inner = read_parenthesized(parser.tokens, [&] { return read_comma_expression(parser); });
   if (!inner) return inner;
-  const ParenthesizedExpression node{ctx.long_arena().make<Expression>(*inner)};
+  const ParenthesizedExpression node{parser.ctx.long_arena().make<Expression>(*inner)};
   return Expression{inner->type, inner->category, open, node};
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> read_primary_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                              ScopedSymbolTable &symbols) {
-  const auto &token = tokens.peek();
+std::expected<Expression, ParseError> read_primary_expression(ParserState &parser) {
+  const auto &token = parser.tokens.peek();
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
-  const auto keyword = keyword_at(token, ctx);
-  if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
-  else if (!is_diagnosed && token.is_punct(Punct::LParen)) return parenthesized_expression(tokens, ctx, symbols);
-  else if (!is_diagnosed && token.is_category(CCategory::PPNum)) return number_constant(tokens.advance(), ctx);
+  const auto keyword = keyword_at(token, parser.ctx);
+  if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, parser.tokens));
+  else if (!is_diagnosed && token.is_punct(Punct::LParen)) return parenthesized_expression(parser);
+  else if (!is_diagnosed && token.is_category(CCategory::PPNum))
+    return number_constant(parser.tokens.advance(), parser.ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
-    return character_constant(tokens.advance(), ctx);
-  else if (next_is_string(tokens)) return string_literal(tokens, ctx);
-  else if (!is_diagnosed && keyword == Keyword::Generic) return read_generic_selection(tokens, ctx, symbols);
+    return character_constant(parser.tokens.advance(), parser.ctx);
+  else if (next_is_string(parser.tokens)) return string_literal(parser.tokens, parser.ctx);
+  else if (!is_diagnosed && keyword == Keyword::Generic) return read_generic_selection(parser);
   else if (!is_diagnosed && is_predefined_constant(keyword))
-    return predefined_constant(tokens.advance(), *keyword, ctx);
+    return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);
   // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an
   // unconsumed typedef name.
   else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword)
-    return identifier_reference(tokens.advance(), symbols);
+    return identifier_reference(parser.tokens.advance(), parser.symbols);
   // Leave any other token unconsumed for recovery.
   else
     return std::unexpected(

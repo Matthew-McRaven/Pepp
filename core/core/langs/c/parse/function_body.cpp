@@ -43,22 +43,21 @@ void report_undeclared_labels(CompileContext &ctx, const LabelNames &labels) {
 
 } // namespace
 
-std::expected<void, ParseError> read_function_body(ParserTokens &tokens, CompileContext &ctx,
-                                                   ScopedSymbolTable &symbols, Declaration &function,
+std::expected<void, ParseError> read_function_body(ParserState &parser, Declaration &function,
                                                    const ScopeDeclarations &prototype_scope) {
   const auto result = std::get<const FunctionType *>(function.type.type)->result;
   if (const auto checked = check_definition_types(function, result); !checked) return checked;
-  const auto &entry = std::get<FunctionName>(*symbols.lookup(function.name));
+  const auto &entry = std::get<FunctionName>(*parser.symbols.lookup(function.name));
   const bool is_external_inline = entry.linkage == Linkage::External && entry.is_inline;
   // The parameter list and the function body form one block (C23 6.8.2p2).
-  const ParseScope scope(symbols);
-  symbols.define(prototype_scope);
+  const ParseScope scope(parser.symbols);
+  parser.symbols.define(prototype_scope);
   LabelNames labels;
   const FunctionScopeInfo info{
       .result = result, .label_names = &labels, .inline_function = is_external_inline ? function.name : IdentID{}};
-  const auto body = read_compound_statement(tokens, ctx, symbols, info);
+  const auto body = read_compound_statement(parser, info);
   if (!body) return std::unexpected(body.error());
-  report_undeclared_labels(ctx, labels);
+  report_undeclared_labels(parser.ctx, labels);
   function.body = *body;
   return {};
 }

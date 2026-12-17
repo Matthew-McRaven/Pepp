@@ -68,17 +68,16 @@ std::expected<Expression, ParseError> apply_assignment(const Token &token, const
 
 } // namespace
 
-std::expected<Expression, ParseError> read_assignment_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                 ScopedSymbolTable &symbols) {
+std::expected<Expression, ParseError> read_assignment_expression(ParserState &parser) {
   // Only a following operator distinguishes an assignment from a conditional expression, so read a conditional
   // expression first. apply_assignment rejects a non-lvalue.
-  const auto target = read_conditional_expression(tokens, ctx, symbols);
-  if (!target || !is_assignment_op(tokens.peek())) return target;
-  const Token &token = tokens.advance();
+  const auto target = read_conditional_expression(parser);
+  if (!target || !is_assignment_op(parser.tokens.peek())) return target;
+  const Token &token = parser.tokens.advance();
   // Recurse, so that assignment groups to the right (C23 6.5p3, 6.5.16p1).
-  const auto value = read_assignment_expression(tokens, ctx, symbols);
+  const auto value = read_assignment_expression(parser);
   if (!value) return value;
-  else return apply_assignment(token, *target, *value, ctx);
+  else return apply_assignment(token, *target, *value, parser.ctx);
 }
 
 } // namespace pepp::tc::c

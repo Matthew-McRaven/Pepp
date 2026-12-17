@@ -75,13 +75,12 @@ std::expected<Expression, ParseError> apply_indirection(const Token &op, const E
   return Expression{*pointee, category_of_pointee(pointee->type), op, node};
 }
 
-std::expected<Expression, ParseError> read_address_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                              ScopedSymbolTable &symbols) {
-  const Token &op = tokens.advance();
-  const auto operand = read_cast_expression(tokens, ctx, symbols);
+std::expected<Expression, ParseError> read_address_expression(ParserState &parser) {
+  const Token &op = parser.tokens.advance();
+  const auto operand = read_cast_expression(parser);
   if (!operand) return operand;
-  else if (op.is_punct(Punct::Amp)) return address_of(op, *operand, ctx, symbols);
-  else return apply_indirection(op, *operand, ctx);
+  else if (op.is_punct(Punct::Amp)) return address_of(op, *operand, parser.ctx, parser.symbols);
+  else return apply_indirection(op, *operand, parser.ctx);
 }
 
 } // namespace pepp::tc::c

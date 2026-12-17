@@ -43,6 +43,7 @@
 #include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -67,7 +68,6 @@ template <class Read> std::expected<void, ParseError> read_declarator_list(Parse
 // <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)
 // <function-definition> ::= <declaration-specifiers> <declarator> <function-body> (C23 6.9.1)
 // Read either one, add its names to the innermost scope, and append any objects and functions.
-std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                 std::vector<Declaration> &declarations);
+std::expected<void, ParseError> read_declaration(ParserState &parser, std::vector<Declaration> &declarations);
 
 } // namespace pepp::tc::c

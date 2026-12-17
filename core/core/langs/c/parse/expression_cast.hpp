@@ -19,6 +19,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -29,7 +30,6 @@ namespace pepp::tc::c {
 // after the type name starts a compound literal instead (C23 6.5.2.5p1). A cast groups to the right. Return InvalidCast
 // at the '(' if the cast rules reject the conversion. Any other error comes from reading the type name or an operand.
 // The buffer must hold a consumed token, as for read_primary_expression.
-std::expected<Expression, ParseError> read_cast_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                           ScopedSymbolTable &symbols);
+std::expected<Expression, ParseError> read_cast_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

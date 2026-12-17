@@ -19,6 +19,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -29,7 +30,6 @@ bool is_size_query(const Token &token, const CompileContext &ctx);
 
 // <unary-expression> ::= 'sizeof' <unary-expression> | ('sizeof' | 'alignof') '(' <type-name> ')' (C23 6.5.3.4)
 // Returns an rvalue size query of type size_t, sited at the keyword. The next token must be the keyword.
-std::expected<Expression, ParseError> read_size_query_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                 ScopedSymbolTable &symbols);
+std::expected<Expression, ParseError> read_size_query_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

@@ -19,6 +19,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -28,7 +29,6 @@ namespace pepp::tc::c {
 //     '_Generic' '(' <assignment-expression> ',' <generic-association> (',' <generic-association>)* ')' (C23 6.5.1.1)
 // <generic-association> ::= (<type-name> | 'default') ':' <assignment-expression> (C23 6.5.1.1)
 // Returns a generic selection, sited at the keyword. The next token must be the keyword.
-std::expected<Expression, ParseError> read_generic_selection(ParserTokens &tokens, CompileContext &ctx,
-                                                             ScopedSymbolTable &symbols);
+std::expected<Expression, ParseError> read_generic_selection(ParserState &parser);
 
 } // namespace pepp::tc::c

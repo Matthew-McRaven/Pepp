@@ -32,15 +32,14 @@ const FunctionType *called_function(const Expression &callee) {
 }
 
 // Read the comma-separated arguments, stopping at the ')'.
-std::expected<std::vector<Expression>, ParseError> read_arguments(ParserTokens &tokens, CompileContext &ctx,
-                                                                  ScopedSymbolTable &symbols) {
+std::expected<std::vector<Expression>, ParseError> read_arguments(ParserState &parser) {
   std::vector<Expression> arguments;
-  if (next_is(tokens, Punct::RParen)) return arguments;
+  if (next_is(parser.tokens, Punct::RParen)) return arguments;
   do {
-    const auto argument = read_assignment_expression(tokens, ctx, symbols);
+    const auto argument = read_assignment_expression(parser);
     if (!argument) return std::unexpected(argument.error());
     arguments.push_back(*argument);
-  } while (match(tokens, Punct::Comma));
+  } while (match(parser.tokens, Punct::Comma));
   return arguments;
 }
 
@@ -91,22 +90,22 @@ std::expected<Expression, ParseError> apply_call(const Token &open, const Expres
 
 } // namespace
 
-std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                const Expression &callee) {
-  const Token &open = tokens.advance();
-  const auto function_pointer = convert_to_rvalue(callee, ctx);
+std::expected<Expression, ParseError> read_call(ParserState &parser, const Expression &callee) {
+  const Token &open = parser.tokens.advance();
+  const auto function_pointer = convert_to_rvalue(callee, parser.ctx);
   const auto *function = called_function(function_pointer);
   // The callee must be a pointer to a function after decay (C23 6.5.2.2p1, 6.3.2.1p4).
   if (!function) return std::unexpected(ParseError{ParseErrorCode::NotCallable, open});
   // The called function must return void or a complete object type (C23 6.5.2.2p1).
   else if (!is_void_or_complete_object(function->result))
     return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, open});
-  const auto arguments = read_arguments(tokens, ctx, symbols);
+  const auto arguments = read_arguments(parser);
   if (!arguments) return std::unexpected(arguments.error());
-  else if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
-  else if (const auto checked = check_count(*function, *arguments, *tokens.matched().back()); !checked)
+  else if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed)
+    return std::unexpected(closed.error());
+  else if (const auto checked = check_count(*function, *arguments, *parser.tokens.matched().back()); !checked)
     return std::unexpected(checked.error());
-  else return apply_call(open, function_pointer, *function, *arguments, ctx);
+  else return apply_call(open, function_pointer, *function, *arguments, parser.ctx);
 }
 
 } // namespace pepp::tc::c

@@ -20,6 +20,7 @@
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -28,8 +29,7 @@ namespace pepp::tc::c {
 // <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
 // Returns the statements between the braces, reporting and omitting each failed item, or an error raised at EOF. The
 // next token must be the '{', and callers open the block's scope.
-std::expected<CompoundStatement, ParseError> read_compound_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                                     ScopedSymbolTable &symbols,
+std::expected<CompoundStatement, ParseError> read_compound_statement(ParserState &parser,
                                                                      const FunctionScopeInfo &function);
 
 // Returns true if the token starts a <declaration>, including a static assertion (C23 6.7p1).
@@ -37,7 +37,6 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
 
 // <declaration> (C23 6.7)
 // Returns a declaration statement, and adds its names to the innermost scope.
-std::expected<Statement, ParseError> read_declaration_statement(ParserTokens &tokens, CompileContext &ctx,
-                                                                ScopedSymbolTable &symbols);
+std::expected<Statement, ParseError> read_declaration_statement(ParserState &parser);
 
 } // namespace pepp::tc::c

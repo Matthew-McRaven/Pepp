@@ -19,6 +19,7 @@
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
@@ -31,7 +32,6 @@ std::expected<Expression, ParseError> apply_indirection(const Token &op, const E
 
 // <unary-expression> ::= ('&' | '*') <cast-expression> (C23 6.5.3.2)
 // Returns an address-of or indirection expression, sited at the operator. The next token must be the '&' or '*'.
-std::expected<Expression, ParseError> read_address_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                              ScopedSymbolTable &symbols);
+std::expected<Expression, ParseError> read_address_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

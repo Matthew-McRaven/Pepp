@@ -18,6 +18,7 @@
 
 #include <expected>
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 #include "core/langs/c/parse/tag.hpp"
@@ -28,7 +29,6 @@ namespace pepp::tc::c {
 //                    | 'enum' <identifier> [<enum-type-specifier>] (C23 6.7.2.2)
 // Return the enumeration. An enumerator list declares any tag, and its enumeration constants unless it redefines an
 // enumeration. Without that list, an enum type specifier declares the tag. Callers must consume the 'enum' first.
-std::expected<TagSpecifier, ParseError> read_enum_specifier(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, SourceSite keyword_site);
+std::expected<TagSpecifier, ParseError> read_enum_specifier(ParserState &parser, SourceSite keyword_site);
 
 } // namespace pepp::tc::c
