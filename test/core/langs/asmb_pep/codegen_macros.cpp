@@ -60,10 +60,11 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
   SECTION("No ORG") {
     pepp::tc::DiagnosticTable diag;
     auto mr = std::make_shared<MR>();
-    auto p = Parser(data(ex1), mr);
+    auto p = Parser(ctx, data(ex1), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 14);
@@ -106,7 +107,8 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
       md->name = "test";
       md->body = body;
       CHECK(mr->insert(md));
-      auto p = Parser(data("hi:test"), mr);
+      pepp::tc::AsmbContext local_ctx;
+      auto p = Parser(local_ctx, data("hi:test"), mr);
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);

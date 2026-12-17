@@ -44,9 +44,10 @@ TEST_CASE("Pepp ASM object code output",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(ex1), std::make_shared<MR>());
+  auto p = Parser(ctx, data(ex1), std::make_shared<MR>());
   auto full_ir = p.parse(diag);
   CHECK(diag.count() == 0);
   auto code = pepp::tc::parser::flatten_macros(full_ir);

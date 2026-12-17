@@ -50,10 +50,10 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
                           const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
   if (!macros) macros = std::make_shared<MacroRegistry>();
-  const auto file = result.sources.find_or_add(std::string{source_unit_name(debug_files)});
-  auto pep_parser = parser::PepParser(support::SeekableData{source}, macros, dialect, file);
-  auto sy = pep_parser.symbol_table();
-  inject_symdefs(symdefs, *sy, 2);
+  auto &ctx = *result.context;
+  const auto file = ctx.sources().find_or_add(std::string{source_unit_name(debug_files)});
+  auto pep_parser = parser::PepParser(ctx, support::SeekableData{source}, macros, dialect, file);
+  inject_symdefs(symdefs, *ctx.symbol_table(), 2);
 
   auto program = pep_parser.parse(result.diagnostics);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
@@ -74,8 +74,8 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
     listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, kind, extension(kind)), flattened,
                                       addresses, format));
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *pep_parser.symbol_table(), split.mmios,
-                             debug_files, parser::defined_macros(program), machine, listings));
+  result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), split.mmios, debug_files,
+                             parser::defined_macros(program), machine, listings));
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }

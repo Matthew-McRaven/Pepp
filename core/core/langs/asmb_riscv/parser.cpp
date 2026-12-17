@@ -166,16 +166,13 @@ pepp::tc::expr::NameLocationCounter resolve_location_counter(pepp::core::symbol:
 }
 } // namespace
 
-pepp::tc::parser::RISCVParser::RISCVParser(support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros,
-                                           support::SourceFileID file)
-    : _root_lexer(std::make_shared<langs::RISCVLexer>(std::move(data), file)),
-      _symtab(std::make_shared<pepp::core::symbol::LeafTable>(2)),
+pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableData &&data,
+                                           std::shared_ptr<MacroRegistry> macros, support::SourceFileID file)
+    : _root_lexer(std::make_shared<langs::RISCVLexer>(std::move(data), file)), _symtab(ctx.symbol_table()),
       _macros(macros ? std::move(macros) : std::make_shared<MacroRegistry>()) {
   riscv_insert_pseudo_instructions(*_macros);
   _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
 }
-
-std::shared_ptr<pepp::core::symbol::LeafTable> pepp::tc::parser::RISCVParser::symbol_table() const { return _symtab; }
 
 pepp::tc::IRProgram pepp::tc::parser::RISCVParser::parse(DiagnosticTable &diag) { return do_parse(diag, std::nullopt); }
 

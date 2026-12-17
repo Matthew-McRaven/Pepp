@@ -48,6 +48,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
   using pepp::tc::format_source;
+  pepp::tc::AsmbContext ctx;
   SECTION("a line formats to its canonical spelling") {
     // Source on the left, the text it must format to on the right.
     using T = std::tuple<std::string, std::string>;
@@ -72,7 +73,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
         std::make_tuple(".ORG     0xfeed  ", "         .ORG    0xFEED"));
     CAPTURE(input);
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(input), std::make_shared<MR>());
+    auto p = Parser(ctx, data(input), std::make_shared<MR>());
     auto r = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(r.size() == 1);
@@ -86,7 +87,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
 .ENDM
 )";
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(txt), std::make_shared<MR>());
+    auto p = Parser(ctx, data(txt), std::make_shared<MR>());
     auto r = p.parse(diag);
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN(" {}", d.second.message);
@@ -106,7 +107,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
     md->name = "my_macro";
     md->body = "";
     CHECK(mr->insert(md));
-    auto p = Parser(data(txt), mr);
+    auto p = Parser(ctx, data(txt), mr);
     auto r = p.parse(diag);
     CHECK(diag.count() == 0);
     CHECK(r.size() == 1);
@@ -145,7 +146,8 @@ ADDA 15,d ;hi)");
   SECTION(".END") {
     const auto assemble = [](std::string txt) {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(txt), std::make_shared<MR>());
+      pepp::tc::AsmbContext ctx;
+      auto p = Parser(ctx, data(txt), std::make_shared<MR>());
       auto r = p.parse(diag);
       auto code = pepp::tc::parser::flatten_macros(r);
       auto result = pepp::tc::pepp_split_to_sections(diag, code);
@@ -172,10 +174,11 @@ TEST_CASE("Pepp ASM symbol-only line formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   // Symbol-only lines (with and without a comment) before code with a trailing label.
   static const auto txt = "a: ;hi\nb:\nLDWA 10,d\nend:";
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(txt), std::make_shared<MR>());
+  auto p = Parser(ctx, data(txt), std::make_shared<MR>());
   auto r = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(r.size() == 4);

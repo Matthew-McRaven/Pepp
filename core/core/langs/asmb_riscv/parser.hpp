@@ -29,6 +29,7 @@
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/langs/asmb/conditionals.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
@@ -76,11 +77,10 @@ struct RISCVOperand {
 };
 
 struct RISCVParser {
-  explicit RISCVParser(support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros = nullptr,
-                       support::SourceFileID file = {});
+  RISCVParser(AsmbContext &ctx, support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros = nullptr,
+              support::SourceFileID file = {});
 
   IRProgram parse(DiagnosticTable &);
-  std::shared_ptr<pepp::core::symbol::LeafTable> symbol_table() const;
 
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;

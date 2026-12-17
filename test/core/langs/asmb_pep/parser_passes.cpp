@@ -44,9 +44,10 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   SECTION("No input") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(" "), std::make_shared<MR>());
+    auto p = Parser(ctx, data(" "), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -54,7 +55,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Empty lines") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("   \n   "), std::make_shared<MR>());
+    auto p = Parser(ctx, data("   \n   "), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
@@ -63,7 +64,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Monadic instructions") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("NOTA"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("NOTA"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -73,7 +74,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Monadic instructions declaring symbols") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("symb: NOTA"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("symb: NOTA"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -89,7 +90,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   SECTION("Symbol too long") {
     const auto message = PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong);
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n abcdefghij: .EQUATE 10"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n abcdefghij: .EQUATE 10"), std::make_shared<MR>());
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 1);
     CHECK(diag.count(Severity::Fatal) == 0);
@@ -101,7 +102,9 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto mr = std::make_shared<MR>();
     mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, "abcdefghij: .byte \\x\n"}));
     pepp::tc::DiagnosticTable expanded;
-    auto shared = Parser(data("NOTA 5"), mr).parse(expanded);
+    // `ctx` already defines `abcdefghij`, which the expansion declares.
+    pepp::tc::AsmbContext expansion_ctx;
+    auto shared = Parser(expansion_ctx, data("NOTA 5"), mr).parse(expanded);
     REQUIRE(expanded.count() == 1);
     CHECK(expanded.begin()->second.message == message);
     REQUIRE(shared.size() == 1);
@@ -109,7 +112,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Dyadic instructions") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("ADDA 10,i"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("ADDA 10,i"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -121,7 +124,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Dyadic instructions with optional addressing modes") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("BR 10"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("BR 10"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -134,8 +137,9 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Expression operands") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("LDWA 5 - 3,i\nLDWA -3,i\nLDWA 0x10,i\nLDWA (7),i\nLDWA sym + 1,d\nLDWA -0x10,i\nLDWA - 3,i"),
-                    std::make_shared<MR>());
+    auto p =
+        Parser(ctx, data("LDWA 5 - 3,i\nLDWA -3,i\nLDWA 0x10,i\nLDWA (7),i\nLDWA sym + 1,d\nLDWA -0x10,i\nLDWA - 3,i"),
+               std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 7);
@@ -159,7 +163,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(expression(3)->string() == "(7)");
     // Symbols are referenced in the symbol table as they are parsed.
     CHECK(expression(4)->contains_symbols());
-    CHECK(p.symbol_table()->exists("sym"));
+    CHECK(ctx.symbol_table()->exists("sym"));
     // Only a sign over a decimal lowers to a SignedDecimal, whether or not it is spaced.
     CHECK(expression(5)->value_as<u16>() == 0xFFF0);
     CHECK(std::dynamic_pointer_cast<pepp::ast::SignedDecimal>(arg(6)));
@@ -167,7 +171,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Expressions evaluate symbols but onlt fold constants") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("k: .EQUATE 2\nx: LDWA 10,i\nBR x + k * 3"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("k: .EQUATE 2\nx: LDWA 10,i\nBR x + k * 3"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 3);
@@ -187,7 +191,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Dyadic instructions with large argument") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("BR 0xffff"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("BR 0xffff"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -201,9 +205,14 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     pepp::tc::DiagnosticTable diag;
     // GNU as identifiers may contain '.', and '.L<name>:' declares a local label.
     const auto source = "this:BR this,x\nmain.0: .BLOCK 2\nLDWA main.0,d\n.L3: .EQUATE 2\n.L4: BR .L4\n.WORD 1\n\n;c";
+    // The assembler's file ID must not reuse the compiler's.
     support::SourceFileTable sources;
-    const auto file = sources.find_or_add("symbolic.pep");
-    auto p = Parser(data(source), std::make_shared<MR>(), pep::pep10::dialect(), file);
+    const auto first = sources.find_or_add("main.c");
+    pepp::tc::AsmbContext symbolic_ctx(sources);
+    const auto file = symbolic_ctx.sources().find_or_add("symbolic.pep");
+    CHECK(file != first);
+    CHECK(sources.size() == 2);
+    auto p = Parser(symbolic_ctx, data(source), std::make_shared<MR>(), pep::pep10::dialect(), file);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 8);
@@ -225,11 +234,12 @@ TEST_CASE("Pepp ASM parser dot commands",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
 
   SECTION(".ALIGN") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(".ALIGN 1"), std::make_shared<MR>());
+      auto p = Parser(ctx, data(".ALIGN 1"), std::make_shared<MR>());
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
@@ -239,7 +249,7 @@ TEST_CASE("Pepp ASM parser dot commands",
     }
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("s: .ALIGN 4"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("s: .ALIGN 4"), std::make_shared<MR>());
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
@@ -252,7 +262,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   SECTION(".ASCII") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(".ASCII \"hi\""), std::make_shared<MR>());
+      auto p = Parser(ctx, data(".ASCII \"hi\""), std::make_shared<MR>());
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
@@ -260,7 +270,7 @@ TEST_CASE("Pepp ASM parser dot commands",
     }
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(".ASCII \"\""), std::make_shared<MR>());
+      auto p = Parser(ctx, data(".ASCII \"\""), std::make_shared<MR>());
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
@@ -270,7 +280,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".BLOCK") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".BLOCK 7"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".BLOCK 7"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -279,7 +289,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".BYTE") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".BYTE 255"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".BYTE 255"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -288,7 +298,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".BYTE0") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".BYTE 0"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".BYTE 0"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -297,7 +307,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".EQUATE") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("s: .EQUATE 10"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("s: .EQUATE 10"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -305,11 +315,11 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION(".EQUATE may be used in a later .EQUATE's expression") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b"), std::make_shared<MR>());
     (void)p.parse(diag);
     CHECK(diag.count() == 0);
     const auto value = [&](const char *name) {
-      auto masked = p.symbol_table()->get(name).value()->value->value();
+      auto masked = ctx.symbol_table()->get(name).value()->value->value();
       return masked();
     };
     CHECK(value("b") == 7);
@@ -318,7 +328,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".EXPORT") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".EXPORT charIn"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".EXPORT charIn"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -327,7 +337,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".END") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".END ;done"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".END ;done"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -338,7 +348,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".INPUT") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".INPUT charIn"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".INPUT charIn"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -347,7 +357,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".ORG") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".ORG 0xfeed"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".ORG 0xfeed"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -356,7 +366,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".OUTPUT") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".OUTPUT charOut"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".OUTPUT charOut"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -366,7 +376,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   SECTION(".SECTION") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(".SECTION \".text\", \"rw\""), std::make_shared<MR>());
+      auto p = Parser(ctx, data(".SECTION \".text\", \"rw\""), std::make_shared<MR>());
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
@@ -379,7 +389,7 @@ TEST_CASE("Pepp ASM parser dot commands",
     }
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(".SECTION \".\", \"x\""), std::make_shared<MR>());
+      auto p = Parser(ctx, data(".SECTION \".\", \"x\""), std::make_shared<MR>());
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
@@ -393,7 +403,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION(".SCALL") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".SCALL feed"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".SCALL feed"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -402,7 +412,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".WORD") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".WORD 0xFFFF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".WORD 0xFFFF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -411,7 +421,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION("Trivial true .IF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 1\n.BYTE 5\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 3);
@@ -420,7 +430,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION(".IF using earlier .EQUATE") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("k: .EQUATE 2\n.IF k * 3 == 6\n.BYTE 5\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("k: .EQUATE 2\n.IF k * 3 == 6\n.BYTE 5\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
@@ -428,7 +438,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION(".ELSEIF argument only evaluated if no previous branches taken") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 1\n.BYTE 5\n.ELSEIF undefined\n.BYTE 6\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF undefined\n.BYTE 6\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
@@ -436,7 +446,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("Trivial false .IF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 0\n.BYTE 5\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 0\n.BYTE 5\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
@@ -446,7 +456,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION("Trivial nested true-true .IF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 1\n.IF 1\n.BYTE 5\n.endif\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 1\n.IF 1\n.BYTE 5\n.endif\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 5);
@@ -457,7 +467,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("Trivial nested true-false .IF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 1\n .IF 0\n .BYTE 5\n .endif\n .ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 1\n .IF 0\n .BYTE 5\n .endif\n .ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
@@ -468,7 +478,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("Trivial nested false-false .IF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 0\n .IF 0\n .BYTE 5\n .ENDIF\n .ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 0\n .IF 0\n .BYTE 5\n .ENDIF\n .ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
@@ -477,7 +487,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("Trivial nested false-true .IF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 0\n.IF 1\n.BYTE 5\n.ENDIF\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 0\n.IF 1\n.BYTE 5\n.ENDIF\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
@@ -487,7 +497,7 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION("Trivial false .IF + true elseif") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 0\n.BYTE 5\n.byte 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 0\n.BYTE 5\n.byte 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
@@ -498,7 +508,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("Trivial true .IF + true elseif") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
@@ -509,7 +519,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("Ignore not-taken .ELSEIF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
@@ -520,7 +530,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("Ignore not-taken .ELSE") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ELSE\n.WORD 5\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ELSE\n.WORD 5\n.ENDIF"), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
@@ -531,7 +541,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("nested ELSEIF") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(R"(.IF 0
+    auto p = Parser(ctx, data(R"(.IF 0
     	.align
 		.ELSEIF 1	
 			.IF 0
@@ -554,7 +564,7 @@ TEST_CASE("Pepp ASM parser dot commands",
   }
   SECTION("nested ELSE") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(R"(.IF 0
+    auto p = Parser(ctx, data(R"(.IF 0
     	.align
 		.ELSEIF 0
     .ELSE	
@@ -588,12 +598,13 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   SECTION("nullary macro") {
     pepp::tc::DiagnosticTable diag;
     auto mr = std::make_shared<MR>();
     auto macro = std::make_shared<MacroDefinition>(MacroDefinition{"@TEST", {}, ".byte 15\n"});
     mr->insert(macro);
-    auto p = Parser(data("@TEST"), mr);
+    auto p = Parser(ctx, data("@TEST"), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -604,7 +615,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     auto mr = std::make_shared<MR>();
     auto macro = std::make_shared<MacroDefinition>(MacroDefinition{"@TEST", {{.name = "feed"}}, ".byte \\feed\n"});
     mr->insert(macro);
-    auto p = Parser(data("@TEST 15"), mr);
+    auto p = Parser(ctx, data("@TEST 15"), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
@@ -621,7 +632,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     auto mr = std::make_shared<MR>();
     mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@ON", {}, ".byte 1\n"}));
     mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@OFF", {}, ".byte 2\n", false}));
-    auto p = Parser(data("@ON\n@OFF"), mr);
+    auto p = Parser(ctx, data("@ON\n@OFF"), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     // c for a comment line, b for a .BYTE.
@@ -640,7 +651,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     pepp::tc::DiagnosticTable diag;
     auto mr = std::make_shared<MR>();
     mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, ".byte \\x\n"}));
-    auto p = Parser(data("NOTA\nNOTA 5"), mr);
+    auto p = Parser(ctx, data("NOTA\nNOTA 5"), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
@@ -658,7 +669,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
                                        std::make_tuple("ADDA 10,j,k", NE::AddressingMode_Invalid));
     CAPTURE(source);
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(source), mr);
+    auto p = Parser(ctx, data(source), mr);
     p.parse(diag);
     std::vector<std::string> messages;
     for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
@@ -668,7 +679,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     pepp::tc::DiagnosticTable diag;
     auto mr = std::make_shared<MR>();
     mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@TEST", {}, ".IF 1\n.BYTE 1\n.ENDIF\n"}));
-    auto p = Parser(data(".IF 1\n@TEST\n.ENDIF"), mr);
+    auto p = Parser(ctx, data(".IF 1\n@TEST\n.ENDIF"), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 3);
@@ -683,10 +694,11 @@ TEST_CASE("Pepp ASM parser with macros definitions",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   SECTION("nullary macro") {
     pepp::tc::DiagnosticTable diag;
     auto mr = std::make_shared<MR>();
-    auto p = Parser(data(".macro @TEST\n.byte 0xfe\n.endm"), mr);
+    auto p = Parser(ctx, data(".macro @TEST\n.byte 0xfe\n.endm"), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -698,7 +710,7 @@ TEST_CASE("Pepp ASM parser with macros definitions",
   SECTION("unary macro") {
     pepp::tc::DiagnosticTable diag;
     auto mr = std::make_shared<MR>();
-    auto p = Parser(data(".macro @TEST feed\n.byte \\feed\n.endm"), mr);
+    auto p = Parser(ctx, data(".macro @TEST feed\n.byte \\feed\n.endm"), mr);
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
@@ -715,7 +727,7 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     md->name = "@TEST";
     md->body = ".byte \\@";
     CHECK(mr->insert(md));
-    auto p = Parser(data("@TEST\n@TEST\n@TEST"), mr);
+    auto p = Parser(ctx, data("@TEST\n@TEST\n@TEST"), mr);
     auto parsed = p.parse(diag);
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
@@ -739,7 +751,7 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     md2->name = "@TEST2";
     md2->body = ".byte \\+";
     CHECK(mr->insert(md2));
-    auto p = Parser(data("@TEST1\n@TEST2\n@TEST1"), mr);
+    auto p = Parser(ctx, data("@TEST1\n@TEST2\n@TEST1"), mr);
     auto parsed = p.parse(diag);
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
@@ -770,6 +782,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   using Type = pepp::core::symbol::Type;
   using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
   const auto source = ".SECTION \".text\", \"rwx\"\n"
                       "LDWA 10,d\n" // 0x0
                       "a: ;first\n" // a, b: target the SUBA, across a comment and a blank
@@ -788,7 +801,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
                       ".SECTION \".text\", \"rwx\"\n"
                       "SUBA 10,d"; // 0x9, after g/f labels
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(source), std::make_shared<MR>());
+  auto p = Parser(ctx, data(source), std::make_shared<MR>());
   auto lines = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(lines.size() == 17);

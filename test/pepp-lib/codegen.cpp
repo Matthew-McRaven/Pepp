@@ -48,8 +48,9 @@ TEST_CASE("Pepp ASM codegen sectioning",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(ex1), std::make_shared<MR>());
+  auto p = Parser(ctx, data(ex1), std::make_shared<MR>());
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 11);
@@ -78,9 +79,10 @@ TEST_CASE("Pepp ASM codegen address assignment",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
   SECTION("No ORG") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(ex1), std::make_shared<MR>());
+    auto p = Parser(ctx, data(ex1), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 11);
@@ -125,9 +127,10 @@ TEST_CASE("Pepp ASM codegen .SCALL", "[scope:core][scope:core.langs][level:asmb3
   using SymbolTable = pepp::core::symbol::LeafTable;
   using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(R"(
+  auto p = Parser(ctx, data(R"(
     .SCALL DECI
     .scall deco)"),
                   std::make_shared<MR>());
@@ -156,9 +159,10 @@ TEST_CASE("Pepp ASM codegen .INPUT and .OUTPUT",
   using SymbolTable = pepp::core::symbol::LeafTable;
   using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(R"(
+  auto p = Parser(ctx, data(R"(
     .INPUT DECI
     .OUTPUT deco)"),
                   std::make_shared<MR>());
@@ -181,9 +185,10 @@ TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(R"(
+  auto p = Parser(ctx, data(R"(
     .INPUT charIn
     .OUTPUT charOut
     charIn: .BLOCK 1
@@ -197,7 +202,7 @@ TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
   auto &sections = result.grouped_ir;
   auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
   auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, sections);
-  auto elf_result = pepp::tc::pepp_to_elf(sections, addresses, object_code, *p.symbol_table(), result.mmios);
+  auto elf_result = pepp::tc::pepp_to_elf(sections, addresses, object_code, *ctx.symbol_table(), result.mmios);
 
   const auto input = to_input_elf(elf_result);
   const auto ours = std::visit([](const auto &file) { return MMIONoteReader(*file).declarations(); }, input);

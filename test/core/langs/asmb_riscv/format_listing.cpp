@@ -35,7 +35,8 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 std::vector<std::string> listing_of(const std::string &source,
                                     std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr) {
   pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source), macros);
+  pepp::tc::AsmbContext ctx;
+  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source), macros);
   auto lines = pepp::tc::parser::flatten_macros(parser.parse(diag));
   CAPTURE(source);
   REQUIRE(diag.count() == 0);
@@ -50,7 +51,7 @@ std::vector<std::string> listing_of(const std::string &source,
   const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
                                                "listing", lines, addresses, format);
   const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
-  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, listings);
+  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *ctx.symbol_table(), {}, {}, listings);
   auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), layout);
   REQUIRE(listing.has_value());
   return *listing;

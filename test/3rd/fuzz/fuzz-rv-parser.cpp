@@ -24,10 +24,10 @@ namespace {
 // The parser must turn any text into IR plus diagnostics, without throwing or crashing.
 void ParsesAnyText(const std::string &text) {
   fuzz_asm::print_input(text);
-  pepp::tc::parser::RISCVParser parser(pepp::tc::support::SeekableData{text});
+  pepp::tc::AsmbContext ctx;
+  pepp::tc::parser::RISCVParser parser(ctx, pepp::tc::support::SeekableData{text});
   pepp::tc::DiagnosticTable diag;
   parser.parse(diag);
-  parser.symbol_table();
 }
 
 void ParsesFragments(const std::vector<std::string> &fragments) { ParsesAnyText(fuzz_asm::join(fragments)); }

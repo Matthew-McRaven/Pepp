@@ -28,11 +28,12 @@
 #include "core/compile/ir_value/symbolic.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
-#include "core/langs/asmb/conditionals.hpp"
-#include "core/langs/asmb/expression_operand.hpp"
-#include "core/langs/asmb/macros.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/langs/asmb/conditionals.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/macros.hpp"
 
 /*
  * N= { <argument>, <expr_arg>, <expression>, <instruction>, <line>, <pseudo>, <statement> }
@@ -61,11 +62,10 @@ class PepLexer;
 class DiagnosticTable;
 namespace parser {
 struct PepParser {
-  PepParser(support::SeekableData &&data, std::shared_ptr<pepp::tc::MacroRegistry> reg,
+  PepParser(AsmbContext &ctx, support::SeekableData &&data, std::shared_ptr<pepp::tc::MacroRegistry> reg,
             const pep::Dialect &dialect = pep::pep10::dialect(), support::SourceFileID file = {});
 
   IRProgram parse(DiagnosticTable &);
-  std::shared_ptr<pepp::core::symbol::LeafTable> symbol_table() const;
 
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;

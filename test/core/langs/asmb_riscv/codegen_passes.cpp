@@ -46,14 +46,15 @@ TEST_CASE("RISCV ASM code generator",
   using Parser = pepp::tc::parser::RISCVParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
   SECTION("R Type: add x1, x2, x3") { // matches sources of samples add.S
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("add x1, x2, x3"));
+    auto p = Parser(ctx, data("add x1, x2, x3"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     auto result = pepp::tc::riscv_split_to_sections(diag, results);
     CHECK(diag.count() == 0);
-    auto symbol_tab = p.symbol_table();
+    auto symbol_tab = ctx.symbol_table();
     auto &sections = result.grouped_ir;
     auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
     CHECK(addresses.container.size() == 1);
@@ -82,7 +83,7 @@ TEST_CASE("RISCV ASM code generator",
   }
   SECTION("DWARF 5 .debug_line output") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("add x1, x2, x3\nsub x1, x2, x3"));
+    auto p = Parser(ctx, data("add x1, x2, x3\nsub x1, x2, x3"));
     auto results = p.parse(diag);
     auto result = pepp::tc::riscv_split_to_sections(diag, results);
     auto &sections = result.grouped_ir;
@@ -93,7 +94,8 @@ TEST_CASE("RISCV ASM code generator",
     const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
                                                  "listing", results, addresses, no_text);
     const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
-    auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, listings);
+    auto elf_result =
+        pepp::tc::riscv_to_elf(sections, addresses, object_code, *ctx.symbol_table(), files, {}, listings);
     REQUIRE(diag.count() == 0);
     const auto bytes = pepp::tc::elf_bytes(elf_result);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
@@ -183,7 +185,8 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
   // Assemble, assign addresses, and convert to object code, returning all symbol declarations.
   auto assemble = [](const char *source, u32 &total_size) {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(source));
+    pepp::tc::AsmbContext ctx;
+    auto p = Parser(ctx, data(source));
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto split = pepp::tc::riscv_split_to_sections(diag, results);
@@ -260,8 +263,9 @@ TEST_CASE("RISCV ASM code generator relocations",
   };
   const auto assemble = [](const char *source) {
     Assembled ret;
-    auto p = Parser(data(source), nullptr);
-    ret.symbols = p.symbol_table();
+    pepp::tc::AsmbContext ctx;
+    auto p = Parser(ctx, data(source), nullptr);
+    ret.symbols = ctx.symbol_table();
     ret.program = parser::flatten_macros(p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = riscv_split_to_sections(ret.diag, ret.program);

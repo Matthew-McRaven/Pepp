@@ -40,6 +40,7 @@ TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9]
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
   using PE = pepp::tc::PepParserError;
+  pepp::tc::AsmbContext ctx;
   const auto &dialect = pep::pep9::dialect();
   SECTION("opcodes specific to Pep/9 assemble") {
     static const auto src = R"(STOP
@@ -51,7 +52,7 @@ NOP 5,i
 NOTA
 )";
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(src), std::make_shared<MR>(), dialect);
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto code = pepp::tc::parser::flatten_macros(results);
@@ -74,7 +75,7 @@ NOTA
                  std::make_tuple("SCALL 1,i", PE::to_string(UE::Mnemonic_Invalid, "SCALL")));
     CAPTURE(source);
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(source), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(source), std::make_shared<MR>(), dialect);
     p.parse(diag);
     std::vector<std::string> messages;
     for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
@@ -83,7 +84,7 @@ NOTA
   SECTION(".ADDRSS assembles like .WORD") {
     static const auto src = "x: .ADDRSS y\ny: .BYTE 7\n";
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(src), std::make_shared<MR>(), dialect);
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     CHECK(pepp::tc::format_source(dialect, results[0].get()) == pepp::tc::format_as_columns("x:", ".ADDRSS", "y", ""));
@@ -98,7 +99,7 @@ NOTA
   }
   SECTION(".ADDRSS requires a symbol") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".ADDRSS 5\n"), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(".ADDRSS 5\n"), std::make_shared<MR>(), dialect);
     p.parse(diag);
     std::vector<std::string> messages;
     for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
@@ -110,11 +111,12 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
   using PE = pepp::tc::PepParserError;
+  pepp::tc::AsmbContext ctx;
   const auto &dialect = pep::pep9::dialect();
   SECTION(".BURN defines a symbol for the linker") {
     static const auto src = "a: .BLOCK 2\n.BURN 0xFFFF\nb: .BYTE 1\nc: .WORD 2\n";
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(src), std::make_shared<MR>(), dialect);
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     CHECK(pepp::tc::format_source(dialect, results[1].get()) == pepp::tc::format_as_columns("", ".BURN", "0xFFFF", ""));
@@ -123,17 +125,17 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     REQUIRE(diag.count() == 0);
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
     CHECK(diag.count() == 0);
-    const auto address = [&](const char *name) { return p.symbol_table()->get(name).value()->value->value()(); };
+    const auto address = [&](const char *name) { return ctx.symbol_table()->get(name).value()->value->value()(); };
     CHECK(address("a") == 0);
     CHECK(address("b") == 2);
     CHECK(address("c") == 3);
     CHECK(address(".BURN") == 0xFFFF);
-    CHECK(p.symbol_table()->get(".BURN").value()->binding == pepp::core::symbol::Binding::Global);
+    CHECK(ctx.symbol_table()->get(".BURN").value()->binding == pepp::core::symbol::Binding::Global);
   }
   SECTION("Lines before .BURN show no object code") {
     static const auto src = "a: .BLOCK 2\n.BURN 0xFFFF\nb: .BYTE 1\n";
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(src), std::make_shared<MR>(), dialect);
     auto code = pepp::tc::parser::flatten_macros(p.parse(diag));
     (void)pepp::tc::pepp_split_to_sections(diag, code);
     REQUIRE(diag.count() == 0);
@@ -151,7 +153,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
   }
   SECTION("At most one .BURN") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".BURN 0xFFFF\n.BURN 0xFFFF\n"), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(".BURN 0xFFFF\n.BURN 0xFFFF\n"), std::make_shared<MR>(), dialect);
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto code = pepp::tc::parser::flatten_macros(results);
@@ -160,7 +162,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
   }
   SECTION(".BURN requires a hex argument") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".BURN 65535\n"), std::make_shared<MR>(), dialect);
+    auto p = Parser(ctx, data(".BURN 65535\n"), std::make_shared<MR>(), dialect);
     p.parse(diag);
     std::vector<std::string> messages;
     for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);

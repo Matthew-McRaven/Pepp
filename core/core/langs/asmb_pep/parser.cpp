@@ -45,16 +45,15 @@
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-pepp::tc::parser::PepParser::PepParser(pepp::tc::support::SeekableData &&data, std::shared_ptr<MacroRegistry> reg,
-                                       const pep::Dialect &dialect, support::SourceFileID file)
-    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)),
-      _symtab(std::make_shared<pepp::core::symbol::LeafTable>(2)), _macros(reg), _dialect(&dialect) {
+pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, pepp::tc::support::SeekableData &&data,
+                                       std::shared_ptr<MacroRegistry> reg, const pep::Dialect &dialect,
+                                       support::SourceFileID file)
+    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)), _symtab(ctx.symbol_table()), _macros(reg),
+      _dialect(&dialect) {
   _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
 }
 
 pepp::tc::IRProgram pepp::tc::parser::PepParser::parse(DiagnosticTable &diag) { return do_parse(diag, std::nullopt); }
-
-std::shared_ptr<pepp::core::symbol::LeafTable> pepp::tc::parser::PepParser::symbol_table() const { return _symtab; }
 
 namespace {
 using pepp::tc::expr::Options;

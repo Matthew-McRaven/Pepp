@@ -31,9 +31,11 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 TEST_CASE("Pepp ASM codegen .ORG pads to an offset", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   // A section may have several .ORGs, and each section counts from 0.
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(".WORD 10\n.ORG 0x0008\na: .WORD 20\n.ORG 0x000C\n"
+  auto p = Parser(ctx,
+                  data(".WORD 10\n.ORG 0x0008\na: .WORD 20\n.ORG 0x000C\n"
                        ".SECTION \"b\", \"rw\"\n.ORG 0x0004\nb: .BYTE 1\n"),
                   std::make_shared<MR>());
   auto code = pepp::tc::parser::flatten_macros(p.parse(diag));
@@ -41,7 +43,7 @@ TEST_CASE("Pepp ASM codegen .ORG pads to an offset", "[scope:core][scope:core.la
   auto addresses = pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
   const auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir);
   REQUIRE(diag.count() == 0);
-  const auto address = [&](const char *name) { return p.symbol_table()->get(name).value()->value->value()(); };
+  const auto address = [&](const char *name) { return ctx.symbol_table()->get(name).value()->value->value()(); };
   CHECK(address("a") == 8);
   CHECK(address("b") == 4);
   // The padding is zeros, so offsets into the object code equal addresses.
@@ -56,15 +58,16 @@ TEST_CASE("Pepp ASM codegen .ORG pads to an offset", "[scope:core][scope:core.la
 TEST_CASE("Pepp ASM codegen, .ORG always increases", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(".ORG 0x10\na: .BYTE 1\n.SECTION \"data\", \"rw\"\n.BLOCK 4\n.ORG 0x0002\nb: .BYTE 2\n"),
+  auto p = Parser(ctx, data(".ORG 0x10\na: .BYTE 1\n.SECTION \"data\", \"rw\"\n.BLOCK 4\n.ORG 0x0002\nb: .BYTE 2\n"),
                   std::make_shared<MR>());
   auto code = pepp::tc::parser::flatten_macros(p.parse(diag));
   auto split = pepp::tc::pepp_split_to_sections(diag, code);
   REQUIRE(diag.count() == 0);
   (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
   // Each section has its own location counter from 0. .ORG may not decrease counter.
-  const auto address = [&](const char *name) { return p.symbol_table()->get(name).value()->value->value()(); };
+  const auto address = [&](const char *name) { return ctx.symbol_table()->get(name).value()->value->value()(); };
   CHECK(address("a") == 0x10);
   CHECK(address("b") == 0x4);
   REQUIRE(diag.count() == 1);
@@ -76,12 +79,13 @@ TEST_CASE("Pepp ASM codegen character operands",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   // A character in a field wider than a byte is a small integer, so it is right-aligned: 'A' as an operand is 0x0041.
   static const auto src = R"(LDBA 'A',i
 CPBA '+',i
 )";
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(src), std::make_shared<MR>());
+  auto p = Parser(ctx, data(src), std::make_shared<MR>());
   auto results = p.parse(diag);
   REQUIRE(diag.count() == 0);
   auto code = pepp::tc::parser::flatten_macros(results);
@@ -104,8 +108,9 @@ CPBA '+',i
 TEST_CASE("Pepp ASM codegen character literals", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(".BYTE 'U'\n.WORD 'A'\n"), std::make_shared<MR>());
+  auto p = Parser(ctx, data(".BYTE 'U'\n.WORD 'A'\n"), std::make_shared<MR>());
   auto code = pepp::tc::parser::flatten_macros(p.parse(diag));
   auto result = pepp::tc::pepp_split_to_sections(diag, code);
   auto addresses = pepp::tc::pepp_assign_addresses(diag, result.grouped_ir);
@@ -120,7 +125,8 @@ TEST_CASE("Pepp ASM codegen object code size", "[scope:core][scope:core.langs][k
   using Parser = pepp::tc::parser::PepParser;
   using MR = pepp::tc::MacroRegistry;
   const auto assemble = [](const char *txt, pepp::tc::DiagnosticTable &diag) {
-    auto p = Parser(data(txt), std::make_shared<MR>());
+    pepp::tc::AsmbContext ctx;
+    auto p = Parser(ctx, data(txt), std::make_shared<MR>());
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto code = pepp::tc::parser::flatten_macros(results);

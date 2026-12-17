@@ -26,6 +26,7 @@
 #include "core/architectures.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/listing.hpp"
 
@@ -68,8 +69,8 @@ using DriverConfig = std::variant<RISCVDriverConfig, Pep10DriverConfig, Pep9Driv
 class DriverResult {
 public:
   DiagnosticTable diagnostics;
-  // Maps a file ID in a line or diagnostic to its name.
-  support::SourceFileTable sources;
+  // The symbols and file names of the assembly. Held by pointer because a context cannot move.
+  std::unique_ptr<AsmbContext> context = std::make_unique<AsmbContext>();
   bool ok() const { return diagnostics.count(Severity::Error) == 0; }
   // An ELF file suitable for linking+loading that is null unless ok().
   ElfResult *elf() { return ok() ? unchecked_elf() : nullptr; }

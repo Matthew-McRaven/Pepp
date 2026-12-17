@@ -28,7 +28,8 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 // Parse one line and format it. Failure to parse terminates test.
 std::string parse_format(const std::string &source) {
   pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source));
+  pepp::tc::AsmbContext ctx;
+  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
   auto lines = parser.parse(diag);
   CAPTURE(source);
   REQUIRE(diag.count() == 0);
@@ -39,7 +40,8 @@ std::string parse_format(const std::string &source) {
 // Parse a multi-line program and format every line, joined by '\n'.
 std::string parse_format_all(const std::string &source) {
   pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source));
+  pepp::tc::AsmbContext ctx;
+  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
   auto lines = parser.parse(diag);
   CAPTURE(source);
   REQUIRE(diag.count() == 0);
