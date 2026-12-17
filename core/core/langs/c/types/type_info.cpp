@@ -18,7 +18,6 @@
 #include "core/langs/c/types/type_info.hpp"
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <functional>
 #include <new>
 #include <stdexcept>
@@ -179,8 +178,12 @@ RecordType *TypeInfo::make_record(StructOrUnion kind, IdentID tag) {
 }
 
 std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, std::span<const Member> members) {
-  assert(!record.is_complete());
-  assert(!members.empty());
+  if (record.is_complete()) throw std::logic_error("complete_record: the record is already complete");
+  else if (members.empty()) throw std::logic_error("complete_record: the member list is empty");
+  // C23 6.7.2.1p3
+  else if (const auto leading = record.kind() == StructOrUnion::Struct ? members.first(members.size() - 1) : members;
+           std::ranges::any_of(leading, [](const Member &member) { return is_incomplete_array(member.type.type); }))
+    throw std::logic_error("complete_record: an array of unknown size is not the last member of a structure");
   const auto owned_members = _arena.copy_array(members);
   const auto computed = record_layout(record._kind, owned_members, _layout);
   if (!computed) return std::unexpected(computed.error());
