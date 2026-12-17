@@ -19,7 +19,7 @@
 #include <array>
 #include <catch/catch.hpp>
 #include "core/compile/ssa/builder.hpp"
-#include "core/compile/ssa/printer.hpp"
+#include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

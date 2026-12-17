@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/printer.hpp"
+#include "core/langs/ssa/printer.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -25,7 +25,7 @@
 #include <span>
 #include <unordered_set>
 #include <vector>
-#include "core/compile/ssa/lexer.hpp"
+#include "core/langs/ssa/lexer.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 

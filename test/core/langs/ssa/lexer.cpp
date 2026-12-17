@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ssa/lexer.hpp"
+#include "core/langs/ssa/lexer.hpp"
 #include <catch/catch.hpp>
 #include <limits>
 #include <string>
@@ -37,7 +37,7 @@ std::vector<std::string> reprs(std::string text) {
 }
 } // namespace
 
-TEST_CASE("IL lexer", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CHECK(reprs("{}()[]:,=+ - -> ... ; c\r\n define cmp.slt sNaN") ==
         std::vector<std::string>{"Literal({)", "Literal(})", "Literal(()", "Literal())", "Literal([)", "Literal(])",
                                  "Literal(:)", "Literal(,)", "Literal(=)", "Literal(+)", "Literal(-)", "Literal(->)",

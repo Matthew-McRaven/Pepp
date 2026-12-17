@@ -18,8 +18,8 @@
 #include <iostream>
 #include <optional>
 #include <utility>
-#include "core/compile/ssa/parser.hpp"
-#include "core/compile/ssa/printer.hpp"
+#include "core/langs/ssa/parser.hpp"
+#include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
 
 IlTask::IlTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}

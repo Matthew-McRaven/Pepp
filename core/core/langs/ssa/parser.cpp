@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ssa/parser.hpp"
+#include "core/langs/ssa/parser.hpp"
 #include <limits>
 #include <memory>
 #include <optional>
@@ -23,9 +23,9 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/ssa/parser_detail.hpp"
 #include "core/compile/ssa/verifier.hpp"
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/ssa/parser_detail.hpp"
 
 namespace pepp::tc::ssa {
 

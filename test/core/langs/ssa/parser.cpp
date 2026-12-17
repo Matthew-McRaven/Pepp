@@ -14,15 +14,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ssa/parser.hpp"
+#include "core/langs/ssa/parser.hpp"
 #include <bit>
 #include <catch/catch.hpp>
 #include <string>
 #include <variant>
 #include <vector>
-#include "core/compile/ssa/parser_error.hpp"
-#include "core/compile/ssa/printer.hpp"
 #include "core/compile/ssa/verifier.hpp"
+#include "core/langs/ssa/parser_error.hpp"
+#include "core/langs/ssa/printer.hpp"
 
 namespace {
 using namespace pepp::tc::ssa;
@@ -46,7 +46,7 @@ void check_round_trip(std::string_view text) {
 }
 } // namespace
 
-TEST_CASE("IL reader", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   // A printed function reads back as itself. The text uses %later before defining it.
   check_round_trip(
       R"(define internal @f(%c: s8, %n: i16, ...) -> f64 attributes {section = ".text.f", section_flags = "ax"} {
@@ -245,7 +245,7 @@ define @give(%q: i16 {byval = !pair}) -> !pair {
   CHECK(passed.module.functions.at(0)->signature.result.type == DataType{Encoding::Bits, 16});
 }
 
-TEST_CASE("IL reader errors", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   struct Case {
     std::string_view text;
     std::string message;

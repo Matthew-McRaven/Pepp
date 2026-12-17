@@ -30,9 +30,9 @@
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/function.hpp"
-#include "core/compile/ssa/lexer.hpp"
 #include "core/compile/ssa/module.hpp"
-#include "core/compile/ssa/parser_error.hpp"
+#include "core/langs/ssa/lexer.hpp"
+#include "core/langs/ssa/parser_error.hpp"
 
 // Only the parser*.cpp files include this header. Other code includes parser.hpp and calls parse().
 namespace pepp::tc::ssa::detail {

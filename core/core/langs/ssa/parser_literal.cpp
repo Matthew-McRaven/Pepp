@@ -24,7 +24,7 @@
 #include <string>
 #include <string_view>
 #include "core/compile/ssa/constant.hpp"
-#include "core/compile/ssa/parser_detail.hpp"
+#include "core/langs/ssa/parser_detail.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::ssa::detail {

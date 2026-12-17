@@ -18,9 +18,9 @@
 #include <array>
 #include <bit>
 #include "core/compile/ssa/builder.hpp"
-#include "core/compile/ssa/printer.hpp"
+#include "core/langs/ssa/printer.hpp"
 
-TEST_CASE("IL text form", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL text form", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
   Module unit;
   pepp::tc::support::SourceFileTable sources;

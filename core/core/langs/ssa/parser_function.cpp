@@ -24,8 +24,8 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/ssa/parser_detail.hpp"
 #include "core/compile/ssa/verifier.hpp"
+#include "core/langs/ssa/parser_detail.hpp"
 
 namespace pepp::tc::ssa::detail {
 
