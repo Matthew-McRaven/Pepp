@@ -49,41 +49,30 @@ bool casts_immediate_constant(const Conversion &conversion) noexcept {
   if (const auto *implicit = std::get_if<Conversion>(&operand->node);
       implicit && implicit->kind == ConversionKind::Implicit)
     operand = &ignore_parens(*implicit->operand);
-  return std::holds_alternative<FloatConstant>(operand->node) || is_named_constant(*operand);
+  return std::holds_alternative<FloatConstant>(operand->node) || named_constant_initializer(*operand).has_value();
 }
 
-// Returns the named constant of an identifier reference or compound literal, or null for any other expression (C23
-// 6.6p6, p7).
-const NamedConstant *named_constant_of(const Expression &expression) noexcept {
-  if (const auto *reference = std::get_if<IdentifierReference>(&expression.node)) return reference->named_constant;
-  else if (const auto *literal = std::get_if<CompoundLiteral>(&expression.node)) return literal->named_constant;
-  else return nullptr;
-}
-
-// Returns the initializer of the subobject reached by member accesses of a named constant, or none if that subobject
-// holds zero (C23 6.6p7, 6.7.10p11).
-std::expected<std::optional<Initializer>, ConstantError> member_initializer(const Expression &outer) {
-  const auto &expression = ignore_parens(outer);
-  if (const auto *constant = named_constant_of(expression); constant && constant->initializer)
-    return Initializer{*constant->initializer};
-  const auto *access = std::get_if<MemberAccessExpression>(&expression.node);
-  if (!access) return constant_error(ConstantErrorCode::NotConstant, expression);
-  const auto container = member_initializer(*access->operand);
+// Returns the initializer of a member access on a named constant of structure or union type (C23 6.6p7). A member
+// omitted from the initializer list is the empty list, which holds zero (C23 6.7.10p11).
+std::expected<const Initializer *, ConstantError> member_initializer(const Expression &expression) {
+  const auto &access = std::get<MemberAccessExpression>(expression.node);
+  auto container = named_constant_initializer(*access.operand);
+  // Follow a structure or union initialized by an expression to that expression's named constant.
+  while (container && std::holds_alternative<Expression>(**container))
+    container = named_constant_initializer(std::get<Expression>(**container));
   if (!container) return container;
-  // Treat an aggregate or union without an initializer as an empty list (C23 6.7.10p11).
-  static const InitializerList empty;
-  const auto *list = *container ? std::get_if<InitializerList>(&**container) : &empty;
-  if (!list) return constant_error(ConstantErrorCode::NotConstant, expression);
-  const auto &record = *std::get<const RecordType *>(access->operand->type.type);
-  const auto index = member_index(record, *access->member);
-  const auto at = std::ranges::find(list->elements, index, &InitializerElement::index);
+  static const Initializer zero{InitializerList{}};
+  const auto &list = std::get<InitializerList>(**container);
+  const auto &record = *std::get<const RecordType *>(access.operand->type.type);
+  const auto index = member_index(record, *access.member);
+  const auto at = std::ranges::find(list.elements, index, &InitializerElement::index);
   // A union constant's accessed member must be the initialized one (C23 6.6p16). An empty list initializes the first
   // named member (C23 6.7.10p11).
-  if (at != list->elements.end()) return at->value;
-  else if (is_union(access->operand->type.type) &&
-           !(list->elements.empty() && index == first_subobject(access->operand->type.type)))
+  if (at != list.elements.end()) return &at->value;
+  else if (is_union(access.operand->type.type) &&
+           !(list.elements.empty() && index == first_subobject(access.operand->type.type)))
     return constant_error(ConstantErrorCode::NotConstant, expression);
-  else return std::nullopt;
+  else return &zero;
 }
 
 // Returns the value, or an error located at the expression if the operation failed.
@@ -164,35 +153,16 @@ struct Evaluate {
     else return attach_site(convert_arithmetic(*operand, expression.type.type), expression);
   }
 
-  // Returns the value of a named constant of arithmetic type (C23 6.6p6, p7, p8, p10), or an error if it has none.
-  std::expected<ArithmeticValue, ConstantError> constant_value_of(const NamedConstant *constant) const {
-    if (constant && constant->value) return *constant->value;
-    else return constant_error(ConstantErrorCode::NotConstant, expression);
-  }
-
-  std::expected<ArithmeticValue, ConstantError> operator()(const IdentifierReference &reference) const {
-    return constant_value_of(reference.named_constant);
-  }
-
-  std::expected<ArithmeticValue, ConstantError> operator()(const CompoundLiteral &literal) const {
-    return constant_value_of(literal.named_constant);
-  }
-
-  std::expected<ArithmeticValue, ConstantError> operator()(const MemberAccessExpression &) const {
-    const auto initializer = member_initializer(expression);
-    if (!initializer) return std::unexpected(initializer.error());
-    // A member with no initializer holds zero (C23 6.7.10p11). The caller's type test already limited it to arithmetic.
-    else if (!*initializer) {
-      const TypeRef type = expression.type.type;
-      if (is_integer(type)) return IntegerValue{0, type};
-      else return FloatValue{0.0, type};
-    } else if (const auto *value = std::get_if<Expression>(&**initializer)) return evaluate(*value, allows);
-    else return constant_error(ConstantErrorCode::NotConstant, expression);
-  }
-
-  // Neither integer nor arithmetic constant expressions allow any other node (C23 6.6p3, p8, p10).
+  // Evaluate a named constant (C23 6.6p6, p7, p8, p10). Other nodes fail the lookup, since neither integer nor
+  // arithmetic constant expressions allow one (C23 6.6p3, p8, p10).
   template <typename Node> std::expected<ArithmeticValue, ConstantError> operator()(const Node &) const {
-    return constant_error(ConstantErrorCode::NotConstant, expression);
+    const auto initializer = named_constant_initializer(expression);
+    if (!initializer) return std::unexpected(initializer.error());
+    else if (const auto *value = std::get_if<Expression>(*initializer)) return evaluate(*value, allows);
+    // An empty list holds zero (C23 6.7.10p11). Only arithmetic types reach this overload, because the caller's type
+    // test excludes the others.
+    else if (const TypeRef type = expression.type.type; is_integer(type)) return IntegerValue{0, type};
+    else return FloatValue{0.0, type};
   }
 };
 
@@ -235,12 +205,19 @@ std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const
   return evaluate(expression, is_arithmetic);
 }
 
-bool is_named_constant(const Expression &expression) {
-  const auto &inner = ignore_parens(expression);
-  if (named_constant_of(inner)) return true;
-  else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node))
-    return is_named_constant(*access->operand);
-  else return false;
+std::expected<const Initializer *, ConstantError> named_constant_initializer(const Expression &outer) {
+  const auto &expression = ignore_parens(outer);
+  const Initializer *constant = nullptr;
+  if (const auto *reference = std::get_if<IdentifierReference>(&expression.node)) constant = reference->named_constant;
+  else if (const auto *literal = std::get_if<CompoundLiteral>(&expression.node)) constant = literal->named_constant;
+  else if (const auto *access = std::get_if<MemberAccessExpression>(&expression.node))
+    return member_initializer(expression);
+  // Reading a structure or union lvalue applies an implicit conversion, so look through it.
+  else if (const auto *conversion = std::get_if<Conversion>(&expression.node);
+           conversion && conversion->kind == ConversionKind::Implicit && is_record(expression.type.type))
+    return named_constant_initializer(*conversion->operand);
+  if (constant) return constant;
+  else return constant_error(ConstantErrorCode::NotConstant, expression);
 }
 
 bool is_null_pointer_constant(const Expression &expression) {

@@ -73,24 +73,16 @@ struct InitializerList;
 // compatible with the initialized type (C23 6.7.10p14).
 using Initializer = std::variant<Expression, InitializerList>;
 
-// The value of a named constant declared with 'constexpr' (C23 6.6p7).
-struct NamedConstant {
-  // Unset for an array, structure or union. Also unset for a pointer or nullptr_t object, since both are always null
-  // (C23 6.7.1p5).
-  std::optional<ArithmeticValue> value;
-  // The converted initializer of a structure or union, which a member access reads (C23 6.6p7). Null for any other
-  // object, since only a member access forms a named constant of a subobject. Owned by the long arena.
-  const InitializerList *initializer = nullptr;
-};
-
 // An identifier primary expression that designates an object or function (C23 6.5.1).
 struct IdentifierReference {
   IdentID name;
   EntityID entity;
   // Static for a function.
   StorageDuration duration;
-  // Null unless the object had an accepted 'constexpr' initializer at this use. Owned by the long arena.
-  const NamedConstant *named_constant;
+  // Null unless the object is 'constexpr' with an accepted initializer. Otherwise a constant expression of the object's
+  // type for an arithmetic object, or the checked initializer for an array, structure, union, pointer or nullptr_t
+  // object (C23 6.6p7). An empty list holds zero (C23 6.7.10p11). Owned by the long arena.
+  const Initializer *named_constant;
 };
 
 // A compound literal, an lvalue for the unnamed object it provides (C23 6.5.2.5p5, p6). An array of unknown size takes
@@ -105,8 +97,10 @@ struct CompoundLiteral {
   StorageClass storage;
   // The strictest alignment in bytes, or 0 if no alignment specifier applies (C23 6.7.5p7).
   u8 alignment;
-  // The named constant of a 'constexpr' literal (C23 6.6p6), or null otherwise. Owned by the long arena.
-  const NamedConstant *named_constant;
+  // Null unless the literal is 'constexpr'. Otherwise a constant expression of the literal's type for an arithmetic
+  // literal, or the checked initializer for an array, structure, union, pointer or nullptr_t literal (C23 6.6p6). Owned
+  // by the long arena.
+  const Initializer *named_constant;
 };
 
 // A binary operation (C23 6.5.5 to 6.5.14).

@@ -51,11 +51,11 @@ std::expected<void, ParseError> check_constexpr_initializer(const Initializer &i
 std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &initializer, QualifiedType type,
                                                              const Token &start, CompileContext &ctx);
 
-// Returns the named constant (C23 6.6p7) of a 'constexpr' object or compound literal. Checks each scalar subobject of
-// an array, structure or union (C23 6.7.1p5), keeps the list of a structure or union, and evaluates a scalar's value,
-// with an empty list as zero (C23 6.7.10p11). Reports an error in that zero at the site.
-std::expected<NamedConstant, ParseError> make_named_constant(const Initializer &initializer, QualifiedType type,
-                                                             SourceSite site, CompileContext &ctx);
+// Returns the named constant (C23 6.6p7) of a 'constexpr' object or compound literal. For an array, structure or
+// union, checks each scalar subobject (C23 6.7.1p5) and returns the initializer. For a scalar, returns a constant
+// expression of its value, or the empty list for '{}' (C23 6.7.10p11).
+std::expected<Initializer, ParseError> make_named_constant(const Initializer &initializer, QualifiedType type,
+                                                           CompileContext &ctx);
 
 // The subscript of a '[' designator.
 struct ArraySubscript {

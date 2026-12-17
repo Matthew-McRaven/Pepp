@@ -52,17 +52,17 @@ StorageDuration duration_of(const DeclarationProperties &specifiers, const Scope
 // The result of checking a 'constexpr' compound literal (C23 6.6p6).
 struct ConstexprLiteral {
   QualifiedType type;
-  const NamedConstant *constant;
+  const Initializer *constant;
 };
 
 // Returns the const-qualified type of a 'constexpr' literal (C23 6.7.1p12) and its named constant, after checking the
 // initializer (C23 6.7.1p5).
 std::expected<ConstexprLiteral, ParseError> make_constexpr_literal(const Initializer &initializer, QualifiedType type,
-                                                                   const SourceSite &open, CompileContext &ctx) {
+                                                                   CompileContext &ctx) {
   const auto object_type = constexpr_object_type_of(type, ctx);
-  const auto constant = make_named_constant(initializer, object_type, open, ctx);
+  const auto constant = make_named_constant(initializer, object_type, ctx);
   if (!constant) return std::unexpected(constant.error());
-  else return ConstexprLiteral{object_type, ctx.long_arena().make<NamedConstant>(*constant)};
+  else return ConstexprLiteral{object_type, ctx.long_arena().make<Initializer>(*constant)};
 }
 
 // '(' [<storage-class-specifiers>] <type-name> ')' <braced-initializer> (C23 6.5.2.5p1)
@@ -86,9 +86,9 @@ std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens
     if (!completed) return std::unexpected(completed.error());
     type = *completed;
   }
-  const NamedConstant *constant = nullptr;
+  const Initializer *constant = nullptr;
   if (specifiers.constexpr_site) {
-    const auto literal = make_constexpr_literal(*initializer, type, open, ctx);
+    const auto literal = make_constexpr_literal(*initializer, type, ctx);
     if (!literal) return std::unexpected(literal.error());
     type = literal->type;
     constant = literal->constant;

@@ -482,29 +482,18 @@ std::expected<void, ParseError> check_constexpr_initializer(const Initializer &i
   else return {};
 }
 
-namespace {
-
-// Returns zero, which converts to every scalar's default initialization (i.e., 0, 0.0, false or a null pointer).
-Expression zero_of(SourceSite site, CompileContext &ctx) {
-  return {{ctx.builtin_types().get(IntKind::Int), {}}, ValueCategory::RValue, site, IntegerConstant{0}};
-}
-
-} // namespace
-
-std::expected<NamedConstant, ParseError> make_named_constant(const Initializer &initializer, QualifiedType type,
-                                                             SourceSite site, CompileContext &ctx) {
+std::expected<Initializer, ParseError> make_named_constant(const Initializer &initializer, QualifiedType type,
+                                                           CompileContext &ctx) {
   if (is_array(type.type) || is_record(type.type)) {
     if (const auto checked = check_constexpr_initializer(initializer, type, ctx); !checked)
       return std::unexpected(checked.error());
-    NamedConstant constant;
-    if (is_record(type.type))
-      constant.initializer = ctx.long_arena().make<InitializerList>(std::get<InitializerList>(initializer));
-    return constant;
+    else return initializer;
   }
-  const auto constant = std::holds_alternative<InitializerList>(initializer)
-                            ? evaluate_named_constant(zero_of(site, ctx), type.type)
-                            : evaluate_named_constant_initializer(std::get<Expression>(initializer), type.type);
-  if (!constant) return std::unexpected(to_parse_error(constant.error()));
+  // A scalar's list can only be '{}', which holds zero (C23 6.7.10p11).
+  else if (std::holds_alternative<InitializerList>(initializer)) return initializer;
+  else if (const auto constant = evaluate_named_constant_initializer(std::get<Expression>(initializer), type.type);
+           !constant)
+    return std::unexpected(to_parse_error(constant.error()));
   else return *constant;
 }
 

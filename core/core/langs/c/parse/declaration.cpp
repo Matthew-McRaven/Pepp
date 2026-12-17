@@ -141,10 +141,10 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 }
 
 // Store a 'constexpr' object's value in the innermost scope's entry, making the object a named constant (C23 6.6p7).
-void store_named_constant(const NamedConstant &constant, const Declaration &declaration, ScopedSymbolTable &symbols,
+void store_named_constant(const Initializer &constant, const Declaration &declaration, ScopedSymbolTable &symbols,
                           CompileContext &ctx) {
   auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
-  object.named_constant = ctx.long_arena().make<NamedConstant>(constant);
+  object.named_constant = ctx.long_arena().make<Initializer>(constant);
   symbols.define(declaration.name, object);
 }
 
@@ -162,7 +162,7 @@ std::expected<void, ParseError> define_named_constant(const Expression &value, c
 // its converted initializer (C23 6.7.1p5).
 std::expected<void, ParseError> define_named_subobjects(const Initializer &initializer, const Declaration &declaration,
                                                         ScopedSymbolTable &symbols, CompileContext &ctx) {
-  const auto constant = make_named_constant(initializer, declaration.type, declaration.name_site, ctx);
+  const auto constant = make_named_constant(initializer, declaration.type, ctx);
   if (!constant) return std::unexpected(constant.error());
   store_named_constant(*constant, declaration, symbols, ctx);
   return {};
@@ -201,16 +201,6 @@ std::expected<ParsedInitializer, ParseError> read_underspecified_initializer(Par
   else return parsed;
 }
 
-// Make a 'constexpr' scalar a named constant holding its default initialization (C23 6.7.10p11). Returns an empty list
-// as the initializer.
-std::expected<Initializer, ParseError> define_empty_constant(const Declaration &declaration, const Token &equal,
-                                                             ScopedSymbolTable &symbols, CompileContext &ctx) {
-  const auto constant = make_named_constant(InitializerList{}, declaration.type, equal, ctx);
-  if (!constant) return std::unexpected(constant.error());
-  store_named_constant(*constant, declaration, symbols, ctx);
-  return InitializerList{};
-}
-
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
 // Returns the declared object's initializer, completes an array of unknown size, and makes a 'constexpr' array,
 // structure or union a named constant. The next token must be a '{', or the object must be an array.
@@ -247,18 +237,20 @@ std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tok
 }
 
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
-// Returns the converted initializer of a 'constexpr' scalar and makes the scalar a named constant (C23 6.6p7). For
-// '{}' (C23 6.7.10p11), the constant holds the scalar's default initialization.
-std::expected<Initializer, ParseError> read_constexpr_scalar_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                         ScopedSymbolTable &symbols,
-                                                                         const Declaration &declaration,
-                                                                         const DeclarationProperties &properties,
-                                                                         const Token &equal) {
+// Returns the converted initializer of a 'constexpr' scalar, or of a structure or union initialized by an expression,
+// and makes the object a named constant (C23 6.6p7). For '{}' (C23 6.7.10p11), the constant is zero.
+std::expected<Initializer, ParseError> read_constexpr_assignment_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                                             ScopedSymbolTable &symbols,
+                                                                             const Declaration &declaration,
+                                                                             const DeclarationProperties &properties,
+                                                                             const Token &equal) {
   const auto parsed = read_underspecified_initializer(tokens, ctx, symbols, declaration.name, declaration.name_site);
   if (!parsed) return std::unexpected(parsed.error());
   const auto *list = std::get_if<std::vector<ParsedInitializer>>(&parsed->value);
-  if (list && list->empty()) return define_empty_constant(declaration, equal, symbols, ctx);
-  else if (const auto value = scalar_initializer_expression(*parsed); !value) return std::unexpected(value.error());
+  if (list && list->empty()) {
+    store_named_constant(InitializerList{}, declaration, symbols, ctx);
+    return InitializerList{};
+  } else if (const auto value = scalar_initializer_expression(*parsed); !value) return std::unexpected(value.error());
   else return convert_initializer(*value, declaration, properties, equal, symbols, ctx);
 }
 
@@ -267,7 +259,7 @@ std::expected<Initializer, ParseError> read_constexpr_scalar_initializer(ParserT
 // a string literal for an array (C23 6.7.10p15, p16) and, for an automatic structure or union, an expression of
 // compatible type (C23 6.7.10p14). For a 'constexpr' scalar, accept '{}' (C23 6.7.10p11) or a braced expression
 // (C23 6.7.10p12). For a 'constexpr' array, accept a braced list or a string literal. For a 'constexpr' structure or
-// union, accept a braced list. Check every scalar subobject (C23 6.7.1p5).
+// union, accept a braced list or an expression of compatible type. Check every scalar subobject (C23 6.7.1p5).
 std::expected<std::optional<Initializer>, ParseError>
 read_optional_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
                           Declaration &declaration, const DeclarationProperties &properties) {
@@ -278,10 +270,8 @@ read_optional_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbo
   else if (is_array(type.type) ||
            (next_is(tokens, Punct::LCurly) && (!properties.constexpr_site || is_record(type.type))))
     return read_object_initializer(tokens, ctx, symbols, declaration, properties);
-  else if (properties.constexpr_site && is_record(type.type))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   else if (properties.constexpr_site)
-    return read_constexpr_scalar_initializer(tokens, ctx, symbols, declaration, properties, equal);
+    return read_constexpr_assignment_initializer(tokens, ctx, symbols, declaration, properties, equal);
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
@@ -435,8 +425,6 @@ std::expected<void, ParseError> read_inferred_declaration(ParserTokens &tokens, 
   if (!value) return std::unexpected(value.error());
   // Follow Clang, which rejects inferring a type from a bit-field.
   else if (source_bit_field(*value)) return std::unexpected(ParseError{ParseErrorCode::AutoBitField, *equal});
-  else if (properties.constexpr_site && is_record(value->type.type))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, *equal});
   // Reject a second declarator, since an underspecified declaration declares one identifier (C23 6.7p12).
   else if (next_is(tokens, Punct::Comma))
     return std::unexpected(error_at(ParseErrorCode::AutoMultipleDeclarators, tokens.peek()));

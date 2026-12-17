@@ -45,7 +45,7 @@ struct ObjectName {
   // The greatest DefinitionKind among the entity's declarations so far.
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
   // Null unless the object is 'constexpr' and the parser has accepted its initializer. Owned by the long arena.
-  const NamedConstant *named_constant = nullptr;
+  const Initializer *named_constant = nullptr;
   // True for the temporary entry hiding an underspecified identifier from its initializer (C23 6.2.1p7). Its type is
   // unset.
   bool in_own_initializer = false;

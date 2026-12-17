@@ -18,6 +18,7 @@
 #include <cmath>
 #include <variant>
 #include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/ast/initializer.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -45,6 +46,13 @@ const Expression *converted_pointer_or_nullptr(const Expression &expression) noe
       (is_pointer(conversion->operand->type.type) || is_nullptr_t(conversion->operand->type.type)))
     return conversion->operand;
   else return nullptr;
+}
+
+// Require a named constant (C23 6.6p7, p9), since it is the only constant expression of structure or union type.
+std::expected<void, ConstantError> check_record_constant(const Expression &expression) {
+  const auto constant = named_constant_initializer(expression);
+  if (constant) return {};
+  else return initializer_error(constant.error());
 }
 
 // Require an arithmetic constant expression (C23 6.6p10).
@@ -96,7 +104,7 @@ std::expected<void, ConstantError> check_offset_address(const BinaryExpression &
 // Reject any other lvalue, since using it as a pointer reads an object (C23 6.6p12).
 std::expected<void, ConstantError> check_address_constant(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
-  if (is_named_constant(expression)) return {};
+  if (named_constant_initializer(expression)) return {};
   else if (expression.category != ValueCategory::RValue)
     return constant_error(ConstantErrorCode::NotConstantInitializer, outer);
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return {};
@@ -111,6 +119,13 @@ std::expected<void, ConstantError> check_address_constant(const Expression &oute
   else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return check_selected_address(*conditional);
   else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
+}
+
+// Returns an rvalue of the given type, holding the value as an IntegerConstant or FloatConstant.
+Expression constant_of(const ArithmeticValue &value, TypeRef type, SourceSite site) {
+  if (const auto *integer = std::get_if<IntegerValue>(&value))
+    return {{type, {}}, ValueCategory::RValue, site, IntegerConstant{integer->bits}};
+  else return {{type, {}}, ValueCategory::RValue, site, FloatConstant{std::get<FloatValue>(value).value}};
 }
 
 // Returns true if converting an arithmetic value to another type preserves the value (C23 6.7.1p5).
@@ -128,13 +143,13 @@ bool keeps_value(const ArithmeticValue &value, const ArithmeticValue &converted)
 
 } // namespace
 
-std::expected<NamedConstant, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type) {
+std::expected<Initializer, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type) {
   if (is_pointer(type)) {
-    if (is_null_pointer_constant(initializer)) return NamedConstant{};
+    if (is_null_pointer_constant(initializer)) return initializer;
     else return constant_error(ConstantErrorCode::NotNullPointerConstant, initializer);
-  } else if (is_nullptr_t(type)) {
+  } else if (is_nullptr_t(type) || is_record(type)) {
     if (const auto checked = check_constant_initializer(initializer); !checked) return std::unexpected(checked.error());
-    else return NamedConstant{};
+    else return initializer;
   }
   const auto value = evaluate_arithmetic_constant(initializer);
   if (!value) return initializer_error(value.error());
@@ -145,11 +160,11 @@ std::expected<NamedConstant, ConstantError> evaluate_named_constant(const Expres
   else if (is_integer(type)) {
     if (const auto integer = evaluate_integer_constant(initializer); !integer) return std::unexpected(integer.error());
   }
-  return NamedConstant{*converted};
+  return constant_of(*converted, type, initializer.site);
 }
 
-std::expected<NamedConstant, ConstantError> evaluate_named_constant_initializer(const Expression &converted,
-                                                                                TypeRef type) {
+std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &converted,
+                                                                              TypeRef type) {
   // evaluate_named_constant tests the value before conversion, so look through the implicit conversion that
   // convert_for_assignment adds.
   const auto *conversion = std::get_if<Conversion>(&converted.node);
@@ -164,6 +179,7 @@ std::expected<void, ConstantError> check_constant_initializer(const Expression &
   // A _Bool initialized from a pointer or nullptr_t requires an address constant, since initialization converts as
   // assignment does (C23 6.5.16.1p1, 6.6p9, 6.7.10p12).
   else if (const auto *operand = converted_pointer_or_nullptr(initializer)) return check_address_constant(*operand);
+  else if (is_record(initializer.type.type)) return check_record_constant(initializer);
   else return check_arithmetic(initializer);
 }
 

@@ -240,9 +240,19 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
       to_string(NotConstant),
       to_string(NotConstant),
       to_string(NotConstant),
-      to_string(UnsupportedInitializer),
+      to_string(NotConstantInitializer),
   };
   check_messages(bad_ctx, messages);
+}
+
+TEST_CASE("C parser accepts a named constant as a structure initializer",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  parse_source(ctx, "struct P { int x, y; }; struct K { struct P p; int z; }; constexpr struct P cp = {1, 2};\n"
+                    "constexpr struct P cq = cp; constexpr auto ct = cp; static struct P ss = cp;\n"
+                    "constexpr typeof(nullptr) np = {}; static_assert(cq.y == 2 && ct.y == 2);\n"
+                    "void g(void) { constexpr struct K gk = {cp, 3}; static_assert(gk.p.y == 2 && gk.z == 3); }\n");
+  CHECK_FALSE(ctx.has_errors());
 }
 
 TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
