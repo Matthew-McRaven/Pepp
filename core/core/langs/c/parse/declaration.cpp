@@ -57,14 +57,16 @@ namespace {
 
 // Returns the linkage of the identifier being declared (C23 6.2.2p3-6). An 'extern' declaration, or a function without
 // a storage class, copies any linkage from a visible declaration.
-Linkage declaration_linkage(StorageSpecifier storage, QualifiedType type, const Token &name,
+Linkage declaration_linkage(const DeclarationProperties &properties, QualifiedType type, const Token &name,
                             const ScopedSymbolTable &symbols) {
+  const auto storage = properties.storage;
   const auto *visible = lookup_with_linkage(symbols, name.ident_id());
   const auto earlier = visible ? linkage_of(*visible) : Linkage::None;
   const bool declares_function = is_function(type.type);
   // A block-scope object without 'extern' has no linkage (C23 6.2.2p6).
   if (!symbols.at_file_scope() && storage != StorageSpecifier::Extern && !declares_function) return Linkage::None;
-  else if (storage == StorageSpecifier::Static) return Linkage::Internal;
+  // At file scope, 'constexpr' gives internal linkage (C23 6.2.2p3).
+  else if (storage == StorageSpecifier::Static || properties.constexpr_site) return Linkage::Internal;
   else if ((storage == StorageSpecifier::Extern || declares_function) && earlier != Linkage::None) return earlier;
   else return Linkage::External;
 }
@@ -118,15 +120,32 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
   else return {};
 }
 
+// Make a 'constexpr' object a named constant (C23 6.6p7) by storing its value in the innermost scope's entry. Reject an
+// initializer disallowed by C23 6.7.1p5.
+std::expected<void, ParseError> define_named_constant(const Expression &value, const Declaration &declaration,
+                                                      ScopedSymbolTable &symbols, CompileContext &ctx) {
+  const auto constant = evaluate_named_constant(value, declaration.type.type);
+  if (!constant) return std::unexpected(to_parse_error(constant.error()));
+  auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
+  object.named_constant = ctx.long_arena().make<NamedConstant>(*constant);
+  symbols.define(declaration.name, object);
+  return {};
+}
+
 // Convert the initializer to the object's type (C23 6.7.10p12). Return InvalidAssignment at the '=' if simple
-// assignment rejects the value (C23 6.5.16.1p1). Reject a non-constant initializer of an object with static storage
-// duration (C23 6.7.10p5).
+// assignment rejects the value (C23 6.5.16.1p1). Record the value of a 'constexpr' object as a named constant (C23
+// 6.6p7). Reject a non-constant initializer of an object declared 'constexpr' or with static storage duration (C23
+// 6.7.10p5).
 std::expected<Expression, ParseError> convert_initializer(const Expression &value, const Declaration &declaration,
-                                                          const Token &equal, const ScopedSymbolTable &symbols,
-                                                          CompileContext &ctx) {
+                                                          const DeclarationProperties &properties, const Token &equal,
+                                                          ScopedSymbolTable &symbols, CompileContext &ctx) {
   const auto converted = convert_for_assignment(value, declaration.type, ctx);
   if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, equal});
-  else if (storage_duration_of(*symbols.lookup_innermost(declaration.name)) == StorageDuration::Automatic)
+  else if (properties.constexpr_site) {
+    if (const auto defined = define_named_constant(value, declaration, symbols, ctx); !defined)
+      return std::unexpected(defined.error());
+    else return *converted;
+  } else if (storage_duration_of(*symbols.lookup_innermost(declaration.name)) == StorageDuration::Automatic)
     return *converted;
   else if (const auto constant = check_constant_initializer(*converted); !constant)
     return std::unexpected(to_parse_error(constant.error()));
@@ -138,7 +157,8 @@ std::expected<Expression, ParseError> convert_initializer(const Expression &valu
 // initializer as simple assignment does.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols,
-                                                                      const Declaration &declaration) {
+                                                                      const Declaration &declaration,
+                                                                      const DeclarationProperties &properties) {
   if (!next_is(tokens, Punct::Eq)) return std::nullopt;
   const Token &equal = tokens.advance();
   const QualifiedType type = declaration.type;
@@ -148,7 +168,7 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
-  else return convert_initializer(*value, declaration, equal, symbols, ctx);
+  else return convert_initializer(*value, declaration, properties, equal, symbols, ctx);
 }
 
 // Declare an identifier, and return the innermost scope's entry for it.
@@ -156,16 +176,31 @@ std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable 
                                                               const DeclarationProperties &properties,
                                                               QualifiedType type, DefinitionKind definition,
                                                               CompileContext &ctx) {
-  const auto linkage = declaration_linkage(properties.storage, type, name, symbols);
+  const auto linkage = declaration_linkage(properties, type, name, symbols);
   const auto identifier = identifier_of(properties, type, name, linkage, ctx.next_entity_id(), definition);
   if (const auto declared = declare_identifier(symbols, name, identifier, ctx); !declared)
     return std::unexpected(declared.error());
   else return symbols.lookup_innermost(name.ident_id());
 }
 
+// Returns the declared type plus 'const', the type of a 'constexpr' object (C23 6.7.1p12). Returns an error for a
+// function, a volatile or restrict type, or a missing initializer (C23 6.7.1p5). The next token must follow the
+// declarator.
+std::expected<QualifiedType, ParseError> constexpr_object_type(ParserTokens &tokens, CompileContext &ctx,
+                                                               QualifiedType type, const Token &name,
+                                                               SourceSite constexpr_site) {
+  if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::ConstexprNotVariable, constexpr_site});
+  else if (type.qualifiers.is_volatile || type.qualifiers.is_restrict)
+    return std::unexpected(error_at(ParseErrorCode::ConstexprInvalidType, name));
+  else if (!next_is(tokens, Punct::Eq))
+    return std::unexpected(error_at(ParseErrorCode::ConstexprRequiresInitializer, name));
+  // Adding 'const' to an object type cannot fail.
+  else return *ctx.types().qualify(type, {.is_const = true});
+}
+
 // Declare the identifier of a non-abstract declarator. The next token must follow the declarator. Reject a void
-// object, an invalid storage class on a function, a misplaced 'thread_local', and an incomplete tentative definition
-// with internal linkage. Return the appended declaration, or null for a typedef name.
+// object, an invalid storage class on a function, a misplaced 'thread_local', an invalid 'constexpr' object, and an
+// incomplete tentative definition with internal linkage. Return the appended declaration, or null for a typedef name.
 std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const DeclarationProperties &properties,
@@ -173,7 +208,7 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                             std::vector<Declaration> &declarations) {
   const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
   const Token &name = *declarator.name;
-  const auto type = derive_type(properties.type, declarator.operations, ctx);
+  auto type = derive_type(properties.type, declarator.operations, ctx);
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
   // A function declaration takes no 'thread_local' (C23 6.7.1p4).
@@ -188,6 +223,10 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
     const auto code = properties.storage == StorageSpecifier::Static ? ParseErrorCode::StaticBlockFunction
                                                                      : ParseErrorCode::IllegalFunctionStorage;
     return std::unexpected(ParseError{code, properties.storage_site});
+  }
+  if (properties.constexpr_site) {
+    type = constexpr_object_type(tokens, ctx, *type, name, *properties.constexpr_site);
+    if (!type) return std::unexpected(type.error());
   }
 
   const auto definition = definition_of(tokens, properties.storage, *type, declarator, symbols);
@@ -213,7 +252,9 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
 
 // Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.
 std::expected<void, ParseError> read_declarator_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, Declaration *declaration) {
+                                                            ScopedSymbolTable &symbols,
+                                                            const DeclarationProperties &properties,
+                                                            Declaration *declaration) {
   if (!declaration) {
     if (const Token *equal = match(tokens, Punct::Eq))
       return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
@@ -221,7 +262,7 @@ std::expected<void, ParseError> read_declarator_initializer(ParserTokens &tokens
   // A block-scope declaration with linkage takes no initializer (C23 6.7.10p6).
   else if (declaration->storage == StorageClass::Extern && !symbols.at_file_scope() && next_is(tokens, Punct::Eq))
     return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, declaration->name_site});
-  else if (const auto initializer = read_initializer(tokens, ctx, symbols, *declaration); !initializer)
+  else if (const auto initializer = read_initializer(tokens, ctx, symbols, *declaration, properties); !initializer)
     return std::unexpected(initializer.error());
   else if (*initializer) declaration->initializer = *initializer;
   return {};
@@ -238,7 +279,7 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   const auto declaration = declare_declarator(tokens, ctx, symbols, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
   // An identifier is already in scope within its own initializer (C23 6.2.1p7), so declare first.
-  else return read_declarator_initializer(tokens, ctx, symbols, *declaration);
+  else return read_declarator_initializer(tokens, ctx, symbols, properties, *declaration);
 }
 
 // <init-declarator-list> ';' | <declarator> <function-body> (C23 6.7, 6.9.1)
@@ -254,7 +295,8 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
   else if (*declaration && function_body_follows(tokens, *declarator, symbols))
     return read_function_body(tokens, ctx, symbols, **declaration,
                               function_operation_of(*declarator)->list.prototype_scope);
-  else if (const auto initialized = read_declarator_initializer(tokens, ctx, symbols, *declaration); !initialized)
+  else if (const auto initialized = read_declarator_initializer(tokens, ctx, symbols, properties, *declaration);
+           !initialized)
     return initialized;
   else
     return read_remaining_declarators(

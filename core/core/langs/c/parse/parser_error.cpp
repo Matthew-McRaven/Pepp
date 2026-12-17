@@ -31,6 +31,8 @@ ParseErrorCode code_of(ConstantErrorCode code) noexcept {
   switch (code) {
   case ConstantErrorCode::NotConstant: return ParseErrorCode::NotConstant;
   case ConstantErrorCode::NotConstantInitializer: return ParseErrorCode::NotConstantInitializer;
+  case ConstantErrorCode::NotRepresentable: return ParseErrorCode::ConstexprNotRepresentable;
+  case ConstantErrorCode::NotNullPointerConstant: return ParseErrorCode::ConstexprPointerNotNull;
   case ConstantErrorCode::DivisionByZero: return ParseErrorCode::ConstantDivisionByZero;
   case ConstantErrorCode::Overflow: return ParseErrorCode::ConstantOverflow;
   case ConstantErrorCode::ShiftOutOfRange: return ParseErrorCode::ConstantShiftOutOfRange;
@@ -80,6 +82,12 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ThreadLocalFunction: return "'thread_local' is only allowed on variable declarations";
   case ParseErrorCode::ThreadLocalNonGlobal: return "'thread_local' variables must have global storage";
   case ParseErrorCode::ParameterStorage: return "'register' is the only storage class allowed on a parameter";
+  case ParseErrorCode::ConstexprNotVariable: return "'constexpr' can only be used in variable declarations";
+  case ParseErrorCode::ConstexprInvalidType: return "'constexpr' variables cannot be volatile or restrict qualified";
+  case ParseErrorCode::ConstexprRequiresInitializer: return "'constexpr' variables require an initializer";
+  case ParseErrorCode::ConstexprNotRepresentable:
+    return "'constexpr' initializer is not exactly representable in the variable's type";
+  case ParseErrorCode::ConstexprPointerNotNull: return "'constexpr' pointer initializer is not a null pointer constant";
   case ParseErrorCode::StaticWithoutBound: return "'static' in array brackets requires an array bound";
   case ParseErrorCode::MisplacedBracketKeyword:
     return "'static' and qualifiers in array brackets apply only to a parameter's outermost array";

@@ -21,7 +21,12 @@
 
 namespace pepp::tc::c {
 
-// Check that the initializer of a static object is a constant expression (C23 6.7.10p5).
+// Returns the named constant for a 'constexpr' object of scalar type, with no value for a pointer or nullptr_t. Returns
+// an error for an initializer rejected by C23 6.7.1p5 (e.g., a value not exactly representable in the type). Callers
+// must pass the unconverted initializer.
+std::expected<NamedConstant, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type);
+
+// Check that the initializer of a static or 'constexpr' object is a constant expression (C23 6.7.10p5).
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer);
 
 } // namespace pepp::tc::c

@@ -176,6 +176,45 @@ TEST_CASE("C parser checks address constants converted to _Bool", "[scope:core][
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "constexpr int n = 3; constexpr int *null = nullptr; static int *copy = null;\n"
+                                      "constexpr unsigned char top = 255; constexpr float nan = 0.0 / 0.0;\n"
+                                      "int a[n]; extern const int n; enum { E = n + 1 }; static_assert(E == 4);\n"
+                                      "void f(int v) { constexpr double half = 0.5; static_assert((int)half == 0);\n"
+                                      "  static int s = n; int *zero = n - n; switch (v) { case n:; }\n"
+                                      "  for (constexpr int i = 0;;) {} }\n");
+  CHECK_FALSE(ctx.has_errors());
+  CHECK(std::get<const ArrayType *>(find_declaration(ctx, unit, "a").type.type)->count == 3u);
+  // The implicit 'const' qualifies the pointer, not the pointed-to type (C23 6.7.1p12).
+  const auto &null = find_declaration(ctx, unit, "null").type;
+  CHECK(null.qualifiers.is_const);
+  CHECK_FALSE(pointee_of(null.type)->qualifiers.is_const);
+
+  CompileContext bad_ctx(rv32());
+  parse_source(bad_ctx, "constexpr int x; constexpr volatile int v = 1; constexpr unsigned char c = 256;\n"
+                        "constexpr unsigned u = -1; constexpr float tenth = 0.1; constexpr int i = 1.5;\n"
+                        "constexpr int two = 2.0; int m; constexpr int *p = &m; constexpr int k = m;\n"
+                        "constexpr int self = self; constexpr int g(void);\n"
+                        "void h(void) { register constexpr int r = 2; int *pr = &r; }\n");
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(ConstexprRequiresInitializer),
+      to_string(ConstexprInvalidType),
+      to_string(ConstexprNotRepresentable),
+      to_string(ConstexprNotRepresentable),
+      to_string(ConstexprNotRepresentable),
+      to_string(ConstexprNotRepresentable),
+      to_string(NotConstant),
+      to_string(ConstexprPointerNotNull),
+      to_string(NotConstantInitializer),
+      to_string(NotConstantInitializer),
+      to_string(ConstexprNotVariable),
+      to_string(AddressOfRegister),
+  };
+  check_messages(bad_ctx, messages);
+}
+
 TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

@@ -73,7 +73,9 @@ std::expected<Expression, ParseError> number_constant(const Token &token, Compil
 // Returns an expression that refers to the entity declared for the token's name.
 Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
                         const OrdinaryIdentifier &identifier) {
-  const IdentifierReference node{token.ident_id(), entity_of(identifier), storage_duration_of(identifier)};
+  const auto *object = std::get_if<ObjectName>(&identifier);
+  const IdentifierReference node{token.ident_id(), entity_of(identifier), storage_duration_of(identifier),
+                                 object ? object->named_constant : nullptr};
   return {type, category, token, node};
 }
 

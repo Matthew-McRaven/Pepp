@@ -42,6 +42,8 @@ struct ObjectName {
   bool is_thread_local = false;
   // The greatest DefinitionKind among the entity's declarations so far.
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
+  // Null unless the object is 'constexpr' and the parser has accepted its initializer. Owned by the long arena.
+  const NamedConstant *named_constant = nullptr;
 };
 
 struct TypedefName {

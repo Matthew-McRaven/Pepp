@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/ast/constant_initializer.hpp"
+#include <cmath>
 #include <variant>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -87,12 +88,14 @@ std::expected<void, ConstantError> check_offset_address(const BinaryExpression &
   else return check_integer(offset);
 }
 
-// Reject an lvalue, since using it as a pointer reads an object (C23 6.6p12). Accept 'nullptr' (C23 6.6p11), '&', a
-// decay, a converted integer constant expression or address constant, a pointer sum or difference, or a conditional
-// with an address constant in the evaluated operand.
+// Accept a named constant (C23 6.6p9), 'nullptr' (C23 6.6p11), '&', a decay, a converted integer constant expression or
+// address constant, a pointer sum or difference, or a conditional with an address constant in the evaluated operand.
+// Reject any other lvalue, since using it as a pointer reads an object (C23 6.6p12).
 std::expected<void, ConstantError> check_address_constant(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
-  if (expression.category != ValueCategory::RValue)
+  const auto *reference = std::get_if<IdentifierReference>(&expression.node);
+  if (reference && reference->named_constant) return {};
+  else if (expression.category != ValueCategory::RValue)
     return constant_error(ConstantErrorCode::NotConstantInitializer, outer);
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return {};
   else if (const auto *address = std::get_if<AddressOfExpression>(&expression.node))
@@ -108,7 +111,40 @@ std::expected<void, ConstantError> check_address_constant(const Expression &oute
   else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
 }
 
+// Returns true if converting an arithmetic value to another type preserves the value (C23 6.7.1p5).
+bool keeps_value(const ArithmeticValue &value, const ArithmeticValue &converted) {
+  const auto *integer = std::get_if<IntegerValue>(&value);
+  const auto *floating = std::get_if<FloatValue>(&value);
+  // A round trip restores the sign lost in an unsigned type, so test the range of an integer.
+  if (const auto *target = std::get_if<IntegerValue>(&converted); integer && target)
+    return fits(*integer, target->type);
+  // A NaN is unequal to itself, so the comparison below fails. Every floating type represents a NaN.
+  else if (floating && std::isnan(floating->value)) return std::holds_alternative<FloatValue>(converted);
+  const auto restored = convert_arithmetic(converted, integer ? integer->type : floating->type);
+  return restored && *restored == value;
+}
+
 } // namespace
+
+std::expected<NamedConstant, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type) {
+  if (is_pointer(type)) {
+    if (is_null_pointer_constant(initializer)) return NamedConstant{};
+    else return constant_error(ConstantErrorCode::NotNullPointerConstant, initializer);
+  } else if (is_nullptr_t(type)) {
+    if (const auto checked = check_constant_initializer(initializer); !checked) return std::unexpected(checked.error());
+    else return NamedConstant{};
+  }
+  const auto value = evaluate_arithmetic_constant(initializer);
+  if (!value) return initializer_error(value.error());
+  const auto converted = convert_arithmetic(*value, type);
+  if (!converted || !keeps_value(*value, *converted))
+    return constant_error(ConstantErrorCode::NotRepresentable, initializer);
+  // An integer object needs an integer constant expression (C23 6.7.1p5).
+  else if (is_integer(type)) {
+    if (const auto integer = evaluate_integer_constant(initializer); !integer) return std::unexpected(integer.error());
+  }
+  return NamedConstant{*converted};
+}
 
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer) {
   if (is_pointer(initializer.type.type) || is_nullptr_t(initializer.type.type))

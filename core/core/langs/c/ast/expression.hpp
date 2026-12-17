@@ -23,6 +23,7 @@
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
+#include "core/langs/c/types/floating_value.hpp"
 #include "core/langs/c/types/type_info.hpp"
 #include "core/langs/expr/ir.hpp"
 
@@ -59,12 +60,20 @@ struct StringLiteral {
 // An object's storage duration (C23 6.2.4p1).
 enum class StorageDuration : u8 { Automatic, Static, Thread };
 
+// The value of a named constant declared with 'constexpr' (C23 6.6p7).
+struct NamedConstant {
+  // Unset for a pointer or nullptr_t object, since both are always null (C23 6.7.1p5).
+  std::optional<ArithmeticValue> value;
+};
+
 // An identifier primary expression that designates an object or function (C23 6.5.1).
 struct IdentifierReference {
   IdentID name;
   EntityID entity;
   // Static for a function.
   StorageDuration duration;
+  // Null unless the object had an accepted 'constexpr' initializer at this use. Owned by the long arena.
+  const NamedConstant *named_constant;
 };
 
 struct Expression;

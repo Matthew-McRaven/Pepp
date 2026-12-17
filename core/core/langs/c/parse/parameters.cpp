@@ -56,6 +56,8 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   // C23 6.7.6.3p2
+  else if (properties->constexpr_site)
+    return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, *properties->constexpr_site});
   else if (const auto site = storage_site_of(*properties); site && properties->storage != StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, *site});
   const auto storage = storage_class_of(properties->storage);

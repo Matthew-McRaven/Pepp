@@ -468,7 +468,10 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
                                       "typedef int \\u00e9t; int \\u00e9t;\n"
                                       "register int n;\n"
                                       "typedef thread_local int U; thread_local void g(void); auto int fa;\n"
-                                      "auto ax = 1; void p(thread_local int q); int ns[sizeof(thread_local int)];\n");
+                                      "auto ax = 1; void p(thread_local int q); int ns[sizeof(thread_local int)];\n"
+                                      "extern constexpr int ec = 1; auto constexpr int ac = 1;\n"
+                                      "constexpr constexpr int cc = 1; static thread_local constexpr int ct = 1;\n"
+                                      "void cp(register constexpr int q); int cs[sizeof(constexpr int)];\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   // A message quotes an identifier as written.
@@ -477,6 +480,8 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
       to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"),
       to_string(FileScopeRegister),       to_string(ConflictingStorage),   to_string(ThreadLocalFunction),
       to_string(FileScopeAuto),           to_string(UnsupportedSpecifier), to_string(ParameterStorage),
+      to_string(StorageInTypeName),       to_string(ConflictingStorage),   to_string(ConflictingStorage),
+      to_string(ConflictingStorage),      to_string(ConflictingStorage),   to_string(ParameterStorage),
       to_string(StorageInTypeName),
   };
   check_messages(ctx, messages);
@@ -545,13 +550,15 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   CHECK(implied[3].is_thread_local);
 
   // An identifier has at most one external definition (C23 6.9p3, p5), and mixed linkage is undefined (C23 6.2.2p7). A
-  // tentative definition with internal linkage needs a complete type (C23 6.9.2p3).
+  // tentative definition with internal linkage needs a complete type (C23 6.9.2p3). A file-scope 'constexpr' object has
+  // internal linkage (C23 6.2.2p3).
   CompileContext definition_ctx(rv32());
   parse_source(definition_ctx, "int u = 1; int u = 2; void v(void) {} void v(void) {}\n"
-                               "static int c[]; void g(void) { extern int y; } static int y; struct U s;\n");
+                               "static int c[]; void g(void) { extern int y; } static int y; struct U s;\n"
+                               "constexpr int ce = 1; const int ce;\n");
   check_messages(definition_ctx, std::array{to_string(Redefinition, "u"), to_string(Redefinition, "v"),
                                             to_string(UnknownStorageSize, "c"), to_string(ConflictingLinkage, "y"),
-                                            to_string(UnknownStorageSize, "s")});
+                                            to_string(UnknownStorageSize, "s"), to_string(ConflictingLinkage, "ce")});
 
   // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3). An address constant points only to an object
   // of static storage duration (C23 6.6p11).
@@ -571,8 +578,9 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
     options.std = standard;
     CompileContext standard_ctx(rv32(), options);
     parse_source(standard_ctx, "void f(struct T { int x; } *p); struct T { int x; }; void f(struct T *p);\n"
-                               "_Thread_local int tl;\n");
-    if (standard == CStd::C11) check_messages(standard_ctx, std::array{redeclared("f")});
+                               "_Thread_local int tl; constexpr int ce = 1;\n");
+    // Before C23, 'constexpr' is an identifier.
+    if (standard == CStd::C11) check_messages(standard_ctx, std::array{redeclared("f"), to_string(ExpectedSpecifier)});
     else CHECK_FALSE(standard_ctx.has_errors());
   }
 }

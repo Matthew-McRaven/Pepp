@@ -181,20 +181,23 @@ struct Storage {
   // Unset for None.
   SourceSite site = {};
   std::optional<SourceSite> thread_local_site = {};
+  std::optional<SourceSite> constexpr_site = {};
 };
 
-// Returns the storage-class specifier, or None, and any 'thread_local'. Rejects a repeated 'thread_local', a second
-// storage class, and '_Thread_local' before C11. Beside 'thread_local', only 'static' or 'extern' may appear (C23
-// 6.7.1p2).
+// Returns the storage-class specifier, or None, and any 'thread_local' or 'constexpr'. Rejects '_Thread_local' before
+// C11, a repeated 'thread_local' or 'constexpr', and a second storage class. Beside 'thread_local', only 'static' or
+// 'extern' may appear, and beside 'constexpr', only 'register' or 'static' (C23 6.7.1p2). C23 6.7.1p4 allows 'auto'
+// beside 'constexpr' only to infer a type, and resolve_specifiers rejects inference first.
 std::expected<Storage, ParseError> select_storage(std::span<const Specifier> specifiers, CStd standard) {
   Storage storage;
   for (const auto &[keyword, site, text] : specifiers) {
     const auto selected = storage_specifier_of(keyword);
-    if (keyword == Keyword::ThreadLocal) {
-      if (text == "_Thread_local" && standard < CStd::C11)
-        return std::unexpected(ParseError{ParseErrorCode::ThreadLocalRequiresC11, site});
-      else if (storage.thread_local_site) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
-      else storage.thread_local_site = site;
+    if (keyword == Keyword::ThreadLocal && text == "_Thread_local" && standard < CStd::C11)
+      return std::unexpected(ParseError{ParseErrorCode::ThreadLocalRequiresC11, site});
+    else if (keyword == Keyword::ThreadLocal || keyword == Keyword::Constexpr) {
+      auto &stored_site = keyword == Keyword::ThreadLocal ? storage.thread_local_site : storage.constexpr_site;
+      if (stored_site) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
+      else stored_site = site;
     } else if (selected == StorageSpecifier::None) continue;
     else if (storage.specifier != StorageSpecifier::None)
       return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
@@ -204,6 +207,10 @@ std::expected<Storage, ParseError> select_storage(std::span<const Specifier> spe
     }
     if (storage.thread_local_site && storage.specifier != StorageSpecifier::None &&
         storage.specifier != StorageSpecifier::Static && storage.specifier != StorageSpecifier::Extern)
+      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
+    else if (storage.constexpr_site && (storage.thread_local_site || (storage.specifier != StorageSpecifier::None &&
+                                                                      storage.specifier != StorageSpecifier::Static &&
+                                                                      storage.specifier != StorageSpecifier::Register)))
       return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
   }
   return storage;
@@ -232,7 +239,7 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
   for (const auto &specifier : specifiers.keywords) {
     if (!is_builtin_type_specifier(specifier.keyword)) {
       const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None ||
-                              specifier.keyword == Keyword::ThreadLocal;
+                              specifier.keyword == Keyword::ThreadLocal || specifier.keyword == Keyword::Constexpr;
       // _Atomic is a qualifier but is unsupported, so reject it.
       const bool atomic = specifier.keyword == Keyword::Atomic;
       if (!is_storage && (!is_type_qualifier(specifier.keyword) || atomic))
@@ -296,8 +303,13 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
   // The base type is valid, so an error here comes from this declaration's qualifiers.
   if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
-    return DeclarationProperties{*type,         storage->specifier,         base->site,
-                                 storage->site, storage->thread_local_site, base->tag_use};
+    return DeclarationProperties{.type = *type,
+                                 .storage = storage->specifier,
+                                 .type_site = base->site,
+                                 .storage_site = storage->site,
+                                 .thread_local_site = storage->thread_local_site,
+                                 .constexpr_site = storage->constexpr_site,
+                                 .tag_use = base->tag_use};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
   else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
@@ -349,7 +361,8 @@ StorageClass storage_class_of(StorageSpecifier storage) {
 
 std::optional<SourceSite> storage_site_of(const DeclarationProperties &properties) {
   if (properties.storage != StorageSpecifier::None) return properties.storage_site;
-  else return properties.thread_local_site;
+  else if (properties.thread_local_site) return properties.thread_local_site;
+  else return properties.constexpr_site;
 }
 
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {

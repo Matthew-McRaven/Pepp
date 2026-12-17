@@ -68,7 +68,8 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .storage = object->storage,
                         .entity = entity_of(previous),
                         .is_thread_local = object->is_thread_local,
-                        .definition = std::max(earlier.definition, object->definition)};
+                        .definition = std::max(earlier.definition, object->definition),
+                        .named_constant = earlier.named_constant};
   } else {
     const auto &function = std::get<FunctionName>(next);
     const bool was_defined = std::get<FunctionName>(previous).is_defined;

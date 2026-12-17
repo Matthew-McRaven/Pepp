@@ -37,11 +37,17 @@ ConstantErrorCode code_of(IntegerError error) noexcept {
   std::unreachable();
 }
 
-// Returns true for an explicit cast of a floating constant. Looks through parentheses and generic selections
-// (C23 6.6p8, 6.5.1p5, 6.5.1.1p4).
-bool casts_floating_constant(const Conversion &conversion) noexcept {
-  return conversion.kind == ConversionKind::Explicit &&
-         std::holds_alternative<FloatConstant>(ignore_parens(*conversion.operand).node);
+// Returns true for an explicit cast of a floating or named constant (C23 6.6p8). Looks through parentheses and generic
+// selections (C23 6.5.1p5, 6.5.1.1p4).
+bool casts_immediate_constant(const Conversion &conversion) noexcept {
+  if (conversion.kind != ConversionKind::Explicit) return false;
+  const Expression *operand = &ignore_parens(*conversion.operand);
+  // The parser wraps a cast's lvalue operand in an implicit conversion.
+  if (const auto *implicit = std::get_if<Conversion>(&operand->node);
+      implicit && implicit->kind == ConversionKind::Implicit)
+    operand = &ignore_parens(*implicit->operand);
+  const auto *reference = std::get_if<IdentifierReference>(&operand->node);
+  return std::holds_alternative<FloatConstant>(operand->node) || (reference && reference->named_constant);
 }
 
 // Returns the value, or an error located at the expression if the operation failed.
@@ -114,15 +120,21 @@ struct Evaluate {
 
   std::expected<ArithmeticValue, ConstantError> operator()(const Conversion &conversion) const {
     if (conversion.kind == ConversionKind::Decay) return constant_error(ConstantErrorCode::NotConstant, expression);
-    // C23 6.6p8 lets even an integer constant expression cast an immediate floating constant.
-    const TypeTest operand_test = casts_floating_constant(conversion) ? is_arithmetic : allows;
+    // C23 6.6p8 allows a floating or named constant of any arithmetic type as the immediate operand of a cast, even in
+    // an integer constant expression.
+    const TypeTest operand_test = casts_immediate_constant(conversion) ? is_arithmetic : allows;
     const auto operand = evaluate(*conversion.operand, operand_test);
     if (!operand) return operand;
     else return attach_site(convert_arithmetic(*operand, expression.type.type), expression);
   }
 
-  // Neither kind of constant expression allows the name of an object or function, an assignment, comma, address-of,
-  // indirection or call (C23 6.6p3, p8, p10).
+  std::expected<ArithmeticValue, ConstantError> operator()(const IdentifierReference &reference) const {
+    // Only a named constant of arithmetic type has a value (C23 6.6p7, p8, p10).
+    if (reference.named_constant && reference.named_constant->value) return *reference.named_constant->value;
+    else return constant_error(ConstantErrorCode::NotConstant, expression);
+  }
+
+  // Neither integer nor arithmetic constant expressions allow any other node (C23 6.6p3, p8, p10).
   template <typename Node> std::expected<ArithmeticValue, ConstantError> operator()(const Node &) const {
     return constant_error(ConstantErrorCode::NotConstant, expression);
   }
