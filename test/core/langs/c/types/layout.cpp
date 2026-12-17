@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/types/layout.hpp"
 #include <algorithm>
+#include <array>
 #include <catch/catch.hpp>
 #include <vector>
 #include "core/langs/c/context.hpp"
@@ -63,12 +64,13 @@ TEST_CASE("C object layout derives size and alignment from the target",
     for (const auto &[negative_bits, positive_bits, kind] : enumerations) {
       auto *enumeration = types.make_enum({}, nullptr);
       CHECK(layout_of(enumeration) == std::unexpected(LayoutError::Unsized));
-      REQUIRE(types.complete_enum(*enumeration, negative_bits, positive_bits, builtins));
+      const auto *underlying = builtins.get(*best_enum_type(negative_bits, positive_bits, layout));
+      types.define_enum(*enumeration, underlying, std::array{Enumerator{{}, 0}});
       CHECK(enumeration->underlying_type() == builtins.get(kind));
       CHECK(layout_of(enumeration) == layout_of(builtins.get(kind)));
     }
     // No integer type holds both a negative value and 64 positive bits.
-    CHECK_FALSE(types.complete_enum(*types.make_enum({}, nullptr), 1, 64, builtins));
+    CHECK_FALSE(best_enum_type(1, 64, layout));
     CHECK(layout_of(types.make_enum({}, builtins.get(IntKind::Long))) ==
           ObjectLayout{layout.long_t.size, layout.long_t.align});
 

@@ -196,15 +196,18 @@ TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][sc
   // 'enum { A };' and 'enum F { B };' need no declarator.
   const auto unit = parse_source(ctx, "enum { A }; enum F { B }; enum { C = C }; enum G; struct S; enum S { D };\n"
                                       "enum { H, H }; int ob; enum { ob }; enum J { K = sizeof(enum J) };\n"
-                                      "enum L { M }; enum L { N }; enum L;\n");
+                                      "enum L { M }; enum L { N }; enum L; enum { P Q };\n");
   REQUIRE(unit.declarations.size() == 1);
   using enum ParseErrorCode;
-  const std::array messages{
-      to_string(UnknownIdentifier, "C"),        to_string(ForwardReferenceToEnum, "G"),
-      to_string(RedeclaredKind, "S"),           to_string(Redefinition, "H"),
-      to_string(RedeclaredKind, "ob"),          to_string(ForwardReferenceToEnum, "J"),
-      to_string(IncompatibleRedefinition, "L"), to_string(ExpectedName),
-  };
+  const std::array messages{to_string(UnknownIdentifier, "C"),
+                            to_string(ForwardReferenceToEnum, "G"),
+                            to_string(RedeclaredKind, "S"),
+                            to_string(Redefinition, "H"),
+                            to_string(RedeclaredKind, "ob"),
+                            to_string(ForwardReferenceToEnum, "J"),
+                            to_string(IncompatibleRedefinition, "L"),
+                            to_string(ExpectedName),
+                            to_string(ExpectedRightBrace)};
   check_messages(ctx, messages);
 }
 

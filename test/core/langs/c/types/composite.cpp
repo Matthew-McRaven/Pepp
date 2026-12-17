@@ -72,7 +72,7 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
   // An enumeration is compatible with its underlying type, here unsigned int, and their composite is the enumeration.
   const auto enumeration = [&] {
     auto *type = types.make_enum({}, nullptr);
-    REQUIRE(types.complete_enum(*type, 0, 1, builtins));
+    types.define_enum(*type, builtins.get(IntKind::UInt), std::array{Enumerator{{}, 1}});
     return QualifiedType{type, {}};
   };
   const QualifiedType color = enumeration(), shape = enumeration();
@@ -120,8 +120,7 @@ TEST_CASE("C record and enum compatibility follows the tag, the members and the 
     // Returns a new defined enumeration. Every call uses the tag T and the same enumerator.
     const auto enumeration = [&] {
       auto *type = types.make_enum(tag, nullptr);
-      REQUIRE(types.complete_enum(*type, 0, 1, builtins));
-      types.define_enum(*type, std::array{Enumerator{value, 1}});
+      types.define_enum(*type, builtins.get(IntKind::UInt), std::array{Enumerator{value, 1}});
       return TypeRef{type};
     };
     CHECK(compatible(enumeration(), enumeration()) == is_c23);

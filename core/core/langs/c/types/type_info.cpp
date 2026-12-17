@@ -194,17 +194,12 @@ EnumType *TypeInfo::make_enum(IdentID tag, const BuiltinType *fixed_underlying_t
   return ::new (_arena.allocate(sizeof(EnumType), alignof(EnumType))) EnumType(tag, fixed_underlying_type);
 }
 
-bool TypeInfo::complete_enum(EnumType &enumeration, u16 negative_bits, u16 positive_bits,
-                             const BuiltinTypes &builtins) {
-  if (enumeration.is_complete()) throw std::logic_error("complete_enum: the enumeration is already complete");
-  const auto kind = best_enum_type(negative_bits, positive_bits, _layout);
-  if (!kind) return false;
-  enumeration._underlying_type = builtins.get(*kind);
-  return true;
-}
-
-void TypeInfo::define_enum(EnumType &enumeration, std::span<const Enumerator> enumerators) {
+void TypeInfo::define_enum(EnumType &enumeration, const BuiltinType *underlying,
+                           std::span<const Enumerator> enumerators) {
   if (enumeration.is_defined()) throw std::logic_error("define_enum: the enumeration is already defined");
+  else if (enumeration.has_fixed_underlying_type() && underlying != enumeration._underlying_type)
+    throw std::logic_error("define_enum: the enumeration fixes a different underlying type");
+  enumeration._underlying_type = underlying;
   enumeration._enumerators = _arena.copy_array(enumerators);
 }
 

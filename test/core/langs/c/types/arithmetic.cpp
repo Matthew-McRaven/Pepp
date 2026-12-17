@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <array>
 #include <catch/catch.hpp>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -44,7 +45,7 @@ TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:c
     // A complete enumeration promotes like its underlying type. An incomplete enumeration is not an integer.
     auto *enumeration = ctx.types().make_enum({}, nullptr);
     CHECK_FALSE(integer_promotion(enumeration, builtins));
-    REQUIRE(ctx.types().complete_enum(*enumeration, 0, 1, builtins));
+    ctx.types().define_enum(*enumeration, builtins.get(IntKind::UInt), std::array{Enumerator{{}, 1}});
     CHECK(integer_promotion(enumeration, builtins) == TypeRef{builtins.get(IntKind::UInt)});
     // A pointer converts to an enumeration with the fixed underlying type _Bool.
     auto *flag = ctx.types().make_enum({}, builtins.get(BuiltinKind::Bool));
@@ -79,7 +80,7 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     check_common_type(int_type, long_type, long_type);
     check_common_type(int_type, uint_type, uint_type);
     auto *enumeration = ctx.types().make_enum({}, nullptr);
-    REQUIRE(ctx.types().complete_enum(*enumeration, 0, 1, builtins));
+    ctx.types().define_enum(*enumeration, builtins.get(IntKind::UInt), std::array{Enumerator{{}, 1}});
     check_common_type(enumeration, int_type, uint_type);
     check_common_type(uint_type, long_type, layout.arch == pepp::Architecture::PEP10 ? long_type : ulong_type);
 

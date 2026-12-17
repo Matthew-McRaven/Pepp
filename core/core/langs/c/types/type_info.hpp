@@ -36,7 +36,6 @@ struct ArrayType;
 struct BitIntType;
 struct BuiltinType;
 enum class BuiltinKind : u8;
-class BuiltinTypes;
 class EnumType;
 struct FunctionType;
 enum class LayoutError : u8;
@@ -219,8 +218,9 @@ bool is_object_pointer(TypeRef type) noexcept;
 // enumeration.
 bool is_complete_object(TypeRef type) noexcept;
 
-// Returns the narrowest of int, long and long long wide enough for values of these bit counts, which complete_enum
-// describes. If no value is negative, the type is unsigned (GCC's rule). Returns nullopt if no type is wide enough.
+// Returns the narrowest of int, long and long long wide enough for a range of values. If no value is negative, the type
+// is unsigned (GCC's rule). The first width is in bits of the most negative value, sign bit included, or 0 if no value
+// is negative. The second is in bits of the largest nonnegative value. Returns nullopt if no type is wide enough.
 std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept;
 
 class TypeInfo {
@@ -244,14 +244,9 @@ public:
   std::expected<void, LayoutError> complete_record(RecordType &record, std::span<const Member> members);
   // Make an enumeration, which lives until arena reset. A null fixed underlying type leaves it incomplete.
   EnumType *make_enum(IdentID tag, const BuiltinType *fixed_underlying_type);
-  // Complete the enumeration with an underlying type wide enough for its values. The first count is the bits of the
-  // most negative value, sign bit included, or 0 if no value is negative. The second is the bits of the largest
-  // nonnegative value. If no integer type is wide enough, return false and leave the enumeration incomplete. Callers
-  // must pass an incomplete enumeration.
-  bool complete_enum(EnumType &enumeration, u16 negative_bits, u16 positive_bits, const BuiltinTypes &builtins);
-  // Define the enumeration with a copy of the enumerators. Callers must pass a complete, undefined enumeration and at
-  // least one enumerator.
-  void define_enum(EnumType &enumeration, std::span<const Enumerator> enumerators);
+  // Complete and define the enumeration with an underlying type and a copy of the enumerators. For a fixed underlying
+  // type, callers must pass that type. Callers must pass an undefined enumeration and at least one enumerator.
+  void define_enum(EnumType &enumeration, const BuiltinType *underlying, std::span<const Enumerator> enumerators);
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
