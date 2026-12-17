@@ -72,11 +72,18 @@ SourceSite site_of(const OrdinaryIdentifier &identifier);
 // Returns the identifier's linkage, or None for a typedef name or enumeration constant.
 Linkage linkage_of(const OrdinaryIdentifier &identifier);
 
+// Returns the name's visible declaration if it has linkage, otherwise null.
+const OrdinaryIdentifier *lookup_with_linkage(const ScopedSymbolTable &symbols, IdentID name);
+
+// Returns the storage duration of an object, or Static for a function. Callers must pass an object or function.
+StorageDuration storage_duration_of(const OrdinaryIdentifier &identifier);
+
 // Returns the entity of an object or function, or zero for a typedef name or enumeration constant.
 EntityID entity_of(const OrdinaryIdentifier &identifier);
 
-// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration in that
-// scope. Callers must open a scope first.
+// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration. For a
+// name with linkage that is new to the scope, compare with a visible declaration with linkage. Callers must open a
+// scope first.
 std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
                                                    const OrdinaryIdentifier &identifier, CompileContext &ctx);
 

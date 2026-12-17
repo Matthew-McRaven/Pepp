@@ -15,7 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/statement_iteration.hpp"
+#include <algorithm>
 #include "core/langs/c/parse/expression_comma.hpp"
+#include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/statement.hpp"
 #include "core/langs/c/parse/statement_compound.hpp"
 #include "core/langs/c/parse/statement_expression.hpp"
@@ -45,6 +47,21 @@ std::expected<Expression, ParseError> read_do_condition(ParserTokens &tokens, Co
   else return condition;
 }
 
+// Report clause-1 unless it declares only objects with storage class 'auto' or 'register' (C23 6.8.5p3). The innermost
+// scope must hold only the names from clause-1.
+void check_for_loop_declarations(const Token &first, CompileContext &ctx, const ScopedSymbolTable &symbols) {
+  const auto declared = symbols.copy_innermost_scope();
+  const auto is_object = [](const auto &entry) { return std::holds_alternative<ObjectName>(entry.second); };
+  const auto is_non_local = [&](const auto &entry) {
+    return is_object(entry) && storage_duration_of(entry.second) == StorageDuration::Static;
+  };
+  // The declaration already consumed its ';', so report the error and keep the statement.
+  if (std::ranges::any_of(declared.ordinary, is_non_local))
+    report_parse_error(ctx, {ParseErrorCode::NonLocalVariableInFor, first}, first);
+  else if (!declared.tags.empty() || !std::ranges::all_of(declared.ordinary, is_object))
+    report_parse_error(ctx, {ParseErrorCode::NonVariableDeclarationInFor, first}, first);
+}
+
 // [<expression>] ';' (C23 6.8.5)
 // <declaration> (C23 6.7)
 // Returns clause-1 of a 'for' statement, stored in the long arena, or null if it is omitted.
@@ -58,7 +75,8 @@ std::expected<const Statement *, ParseError> read_for_init(ParserTokens &tokens,
   const auto init = is_declaration ? read_declaration_statement(tokens, ctx, symbols)
                                    : read_expression_statement(tokens, ctx, symbols);
   if (!init) return std::unexpected(init.error());
-  else return ctx.long_arena().make<Statement>(*init);
+  else if (is_declaration) check_for_loop_declarations(first, ctx, symbols);
+  return ctx.long_arena().make<Statement>(*init);
 }
 
 // [<expression>] ';' (C23 6.8.5)

@@ -44,6 +44,11 @@ inline const Declaration &find_declaration(CompileContext &ctx, const Translatio
   return *found;
 }
 
+// The statement must be a DeclarationStatement.
+inline std::span<const Declaration> declarations_in(const Statement &statement) {
+  return std::get<DeclarationStatement>(statement.node).declarations;
+}
+
 // Returns the declaration's initializer. The test fails if it has none.
 inline const Expression &initializer_of(const Declaration &declaration) {
   REQUIRE(declaration.initializer);

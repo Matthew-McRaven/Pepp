@@ -56,10 +56,15 @@ struct StringLiteral {
   std::string_view bytes;
 };
 
+// An object's storage duration (C23 6.2.4p1).
+enum class StorageDuration : u8 { Automatic, Static };
+
 // An identifier primary expression that designates an object or function (C23 6.5.1).
 struct IdentifierReference {
   IdentID name;
   EntityID entity;
+  // Static for a function.
+  StorageDuration duration;
 };
 
 struct Expression;

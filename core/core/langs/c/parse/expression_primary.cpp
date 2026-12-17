@@ -73,7 +73,8 @@ std::expected<Expression, ParseError> number_constant(const Token &token, Compil
 // Returns an expression that refers to the entity declared for the token's name.
 Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
                         const OrdinaryIdentifier &identifier) {
-  return {type, category, token, IdentifierReference{token.ident_id(), entity_of(identifier)}};
+  const IdentifierReference node{token.ident_id(), entity_of(identifier), storage_duration_of(identifier)};
+  return {type, category, token, node};
 }
 
 bool is_predefined_constant(std::optional<Keyword> keyword) noexcept {
@@ -86,8 +87,8 @@ Expression predefined_constant(const Token &token, Keyword keyword, CompileConte
   if (keyword == Keyword::Nullptr)
     return {{builtins.get(BuiltinKind::NullPtr), {}}, ValueCategory::RValue, token, NullptrConstant{}};
   else
-    return {{builtins.get(BuiltinKind::Bool), {}}, ValueCategory::RValue, token,
-            IntegerConstant{keyword == Keyword::True}};
+    return {
+        {builtins.get(BuiltinKind::Bool), {}}, ValueCategory::RValue, token, IntegerConstant{keyword == Keyword::True}};
 }
 
 // Types a character constant by its prefix. The lexer already decoded the value for the target.

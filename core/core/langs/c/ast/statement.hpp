@@ -42,7 +42,8 @@ struct CompoundStatement {
 
 // A declaration in a compound statement or in clause-1 of a 'for' statement (C23 6.8.2p1, 6.8.5p1).
 struct DeclarationStatement {
-  // The objects in declarator order, owned by the long arena. Empty without an object (e.g., for a typedef).
+  // The objects and functions in declarator order, owned by the long arena. Empty for a declaration of neither (e.g., a
+  // typedef).
   std::span<const Declaration> declarations;
 };
 

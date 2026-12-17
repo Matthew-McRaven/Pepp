@@ -55,12 +55,17 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the linkage of a file-scope declaration (C23 6.2.2p3-5). An 'extern' declaration, or a function without a
-// storage class, copies the earlier declaration's linkage.
-Linkage file_scope_linkage(StorageSpecifier storage, QualifiedType type, const OrdinaryIdentifier *previous) {
-  const auto earlier = previous ? linkage_of(*previous) : Linkage::None;
-  if (storage == StorageSpecifier::Static) return Linkage::Internal;
-  else if ((storage == StorageSpecifier::Extern || is_function(type.type)) && earlier != Linkage::None) return earlier;
+// Returns the linkage of the identifier being declared (C23 6.2.2p3-6). An 'extern' declaration, or a function without
+// a storage class, copies any linkage from a visible declaration.
+Linkage declaration_linkage(StorageSpecifier storage, QualifiedType type, const Token &name,
+                            const ScopedSymbolTable &symbols) {
+  const auto *visible = lookup_with_linkage(symbols, name.ident_id());
+  const auto earlier = visible ? linkage_of(*visible) : Linkage::None;
+  const bool declares_function = is_function(type.type);
+  // A block-scope object without 'extern' has no linkage (C23 6.2.2p6).
+  if (!symbols.at_file_scope() && storage != StorageSpecifier::Extern && !declares_function) return Linkage::None;
+  else if (storage == StorageSpecifier::Static) return Linkage::Internal;
+  else if ((storage == StorageSpecifier::Extern || declares_function) && earlier != Linkage::None) return earlier;
   else return Linkage::External;
 }
 
@@ -88,14 +93,13 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 // Convert the initializer to the object's type (C23 6.7.10p12). Return InvalidAssignment at the '=' if simple
 // assignment rejects the value (C23 6.5.16.1p1). Reject a non-constant initializer of an object with static storage
 // duration (C23 6.7.10p5).
-std::expected<Expression, ParseError> convert_initializer(const Expression &value, QualifiedType object,
+std::expected<Expression, ParseError> convert_initializer(const Expression &value, const Declaration &declaration,
                                                           const Token &equal, const ScopedSymbolTable &symbols,
                                                           CompileContext &ctx) {
-  const auto converted = convert_for_assignment(value, object, ctx);
+  const auto converted = convert_for_assignment(value, declaration.type, ctx);
   if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, equal});
-  // read_declaration rejects 'static' and 'extern' in a block, so only a file-scope object has static storage duration
-  // (C23 6.2.4p3, p5).
-  else if (!symbols.at_file_scope()) return *converted;
+  else if (storage_duration_of(*symbols.lookup_innermost(declaration.name)) == StorageDuration::Automatic)
+    return *converted;
   else if (const auto constant = check_constant_initializer(*converted); !constant)
     return std::unexpected(to_parse_error(constant.error()));
   else return *converted;
@@ -105,34 +109,32 @@ std::expected<Expression, ParseError> convert_initializer(const Expression &valu
 // Reject an array, structure or union, since braced lists, and strings for arrays, are unsupported. Convert the
 // initializer as simple assignment does.
 std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                      ScopedSymbolTable &symbols, QualifiedType type) {
+                                                                      ScopedSymbolTable &symbols,
+                                                                      const Declaration &declaration) {
   if (!next_is(tokens, Punct::Eq)) return std::nullopt;
   const Token &equal = tokens.advance();
+  const QualifiedType type = declaration.type;
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
   else if (is_array(type.type) || is_record(type.type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
   else if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
-  else return convert_initializer(*value, type, equal, symbols, ctx);
+  else return convert_initializer(*value, declaration, equal, symbols, ctx);
 }
 
-// Declare an identifier in the innermost scope, and return its entity, or zero for a typedef name. A block-scope object
-// has no linkage (C23 6.2.2p6). A file-scope name takes its linkage from the storage class, type and any earlier
-// declaration.
+// Declare an identifier in the innermost scope, and return its entity, or zero for a typedef name.
 std::expected<EntityID, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, StorageSpecifier storage,
                                             QualifiedType type, CompileContext &ctx) {
-  const auto linkage = symbols.at_file_scope()
-                           ? file_scope_linkage(storage, type, symbols.lookup_innermost(name.ident_id()))
-                           : Linkage::None;
+  const auto linkage = declaration_linkage(storage, type, name, symbols);
   const auto identifier = identifier_of(storage, type, name, linkage, ctx.next_entity_id());
   if (const auto declared = declare_identifier(symbols, name, identifier, ctx); !declared)
     return std::unexpected(declared.error());
   else return entity_of(*symbols.lookup_innermost(name.ident_id()));
 }
 
-// Declare the identifier of a declarator, which must have one. Reject a void object, and a function declaration in a
-// block. Return the appended declaration, or null for a typedef name.
+// Declare the identifier of a declarator, which must have one. Reject a void object and an invalid storage class on a
+// function. Return the appended declaration, or null for a typedef name.
 std::expected<Declaration *, ParseError> declare_declarator(CompileContext &ctx, ScopedSymbolTable &symbols,
                                                             const DeclarationProperties &properties,
                                                             const Declarator &declarator,
@@ -142,9 +144,13 @@ std::expected<Declaration *, ParseError> declare_declarator(CompileContext &ctx,
   const auto type = derive_type(properties.type, declarator.operations, ctx);
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
-  // TODO: support function declarations in a block.
-  else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope())
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, name});
+  // A block-scope function takes no storage class other than 'extern' (C23 6.7.1p9).
+  else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope() &&
+           properties.storage != StorageSpecifier::None && properties.storage != StorageSpecifier::Extern) {
+    const auto code = properties.storage == StorageSpecifier::Static ? ParseErrorCode::StaticBlockFunction
+                                                                     : ParseErrorCode::IllegalFunctionStorage;
+    return std::unexpected(ParseError{code, properties.storage_site});
+  }
 
   if (const auto entity = declare(symbols, name, properties.storage, *type, ctx); !entity)
     return std::unexpected(entity.error());
@@ -160,7 +166,11 @@ std::expected<void, ParseError> read_declarator_initializer(ParserTokens &tokens
   if (!declaration) {
     if (const Token *equal = match(tokens, Punct::Eq))
       return std::unexpected(ParseError{ParseErrorCode::NotInitializable, *equal});
-  } else if (const auto initializer = read_initializer(tokens, ctx, symbols, declaration->type); !initializer)
+  }
+  // A block-scope declaration with linkage takes no initializer (C23 6.7.10p6).
+  else if (declaration->storage == StorageClass::Extern && !symbols.at_file_scope() && next_is(tokens, Punct::Eq))
+    return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, declaration->name_site});
+  else if (const auto initializer = read_initializer(tokens, ctx, symbols, *declaration); !initializer)
     return std::unexpected(initializer.error());
   else if (*initializer) declaration->initializer = *initializer;
   return {};
@@ -213,10 +223,6 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   // C23 6.9p2
   else if (properties->storage == StorageSpecifier::Register && symbols.at_file_scope())
     return std::unexpected(ParseError{ParseErrorCode::FileScopeRegister, properties->storage_site});
-  // TODO: support 'static' and 'extern' in a block.
-  else if ((properties->storage == StorageSpecifier::Static || properties->storage == StorageSpecifier::Extern) &&
-           !symbols.at_file_scope())
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, properties->storage_site});
   // Reject 'enum' <identifier> <enum-type-specifier> without an enumerator list unless it is a whole declaration (C23
   // 6.7.2.2p6).
   else if (declares_enum_without_enumerator_list(*properties)) {

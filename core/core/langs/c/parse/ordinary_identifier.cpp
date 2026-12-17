@@ -15,8 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
+#include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 #include "core/langs/c/types/composite.hpp"
@@ -38,7 +38,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
   else return next;
 }
 
-// Returns the entry replacing an earlier declaration in the same scope, or the error rejecting the new one.
+// Returns the entry for a redeclaration, or the error rejecting it.
 // An object or function with linkage takes the composite of the two types (C23 6.2.7p4) and keeps the earlier entity.
 // Reject declarations with different linkage (C23 6.2.2p7).
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
@@ -68,6 +68,19 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier) {
   else return Linkage::None;
 }
 
+StorageDuration storage_duration_of(const OrdinaryIdentifier &identifier) {
+  const auto *object = std::get_if<ObjectName>(&identifier);
+  // An object with linkage or 'static' has static storage duration (C23 6.2.4p3).
+  if (object && object->linkage == Linkage::None && object->storage != StorageClass::Static)
+    return StorageDuration::Automatic;
+  else return StorageDuration::Static;
+}
+
+const OrdinaryIdentifier *lookup_with_linkage(const ScopedSymbolTable &symbols, IdentID name) {
+  const auto *visible = symbols.lookup(name);
+  return visible && linkage_of(*visible) != Linkage::None ? visible : nullptr;
+}
+
 EntityID entity_of(const OrdinaryIdentifier &identifier) {
   if (const auto *object = std::get_if<ObjectName>(&identifier)) return object->entity;
   else if (const auto *function = std::get_if<FunctionName>(&identifier)) return function->entity;
@@ -77,6 +90,8 @@ EntityID entity_of(const OrdinaryIdentifier &identifier) {
 std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
                                                    const OrdinaryIdentifier &identifier, CompileContext &ctx) {
   const auto *previous = symbols.lookup_innermost(name.ident_id());
+  // Declarations of one name with linkage denote one entity, even in different scopes (C23 6.2.2p2).
+  if (!previous && linkage_of(identifier) != Linkage::None) previous = lookup_with_linkage(symbols, name.ident_id());
   const auto declared = previous ? redeclare(*previous, identifier, ctx) : identifier;
   if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
   symbols.define(name.ident_id(), *declared);

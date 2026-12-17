@@ -66,6 +66,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidReturnType: return "function cannot return an array or a function";
   case ParseErrorCode::QualifiedFunction: return "function type cannot be qualified";
   case ParseErrorCode::FileScopeRegister: return "'register' is not allowed at file scope";
+  case ParseErrorCode::StaticBlockFunction:
+    return "function declared in block scope cannot have 'static' storage class";
+  case ParseErrorCode::IllegalFunctionStorage: return "illegal storage class on function";
   case ParseErrorCode::ParameterStorage: return "'register' is the only storage class allowed on a parameter";
   case ParseErrorCode::StaticWithoutBound: return "'static' in array brackets requires an array bound";
   case ParseErrorCode::MisplacedBracketKeyword:
@@ -105,6 +108,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ConstantDivisionByZero: return "division by zero in a constant expression";
   case ParseErrorCode::ConstantShiftOutOfRange: return "shift count is out of range in a constant expression";
   case ParseErrorCode::NotInitializable: return "only an object can have an initializer";
+  case ParseErrorCode::BlockExternInitializer:
+    return "declaration of block scope identifier with linkage cannot have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   case ParseErrorCode::ExpectedLeftParen: return "expected '('";
   case ParseErrorCode::ExpectedStringLiteral: return "expected a string literal";
@@ -192,6 +197,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::BreakNotInLoopOrSwitch: return "'break' statement not in loop or switch statement";
   case ParseErrorCode::ContinueNotInLoop: return "'continue' statement not in loop statement";
   case ParseErrorCode::ForDeclarationRequiresC99: return "a declaration in a 'for' statement requires C99";
+  case ParseErrorCode::NonLocalVariableInFor: return "declaration of non-local variable in 'for' loop";
+  case ParseErrorCode::NonVariableDeclarationInFor: return "non-variable declaration in 'for' loop";
   case ParseErrorCode::CaseNotInSwitch: return "'case' statement not in switch statement";
   case ParseErrorCode::DefaultNotInSwitch: return "'default' statement not in switch statement";
   case ParseErrorCode::DuplicateCase: return "duplicate case value";

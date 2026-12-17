@@ -505,6 +505,25 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   CHECK(conflict->second.notes.front().message == "previous declaration of 'ra' is here");
   CHECK(conflict->second.notes.front().where.span.lower() == support::Location(0, 21));
 
+  // A block-scope 'extern' denotes the same object as a visible declaration with linkage (C23 6.2.2p2, p4).
+  CompileContext block_ctx(rv32());
+  const auto block_unit =
+      parse_source(block_ctx, "static int w; int *a = &w;\n"
+                              "void f(void) { extern int w; static int s = 1, *p = &w; int g(void); }\n"
+                              "void h(void) { static int s; }\n");
+  REQUIRE_FALSE(block_ctx.has_errors());
+  const auto block_item_of = [&](std::string_view function, std::size_t index) -> const Statement & {
+    const auto &body = find_declaration(block_ctx, block_unit, function).body;
+    REQUIRE(body);
+    REQUIRE(index < body->statements.size());
+    return body->statements[index];
+  };
+  const auto &w = find_declaration(block_ctx, block_unit, "w");
+  CHECK(declarations_in(block_item_of("f", 0)).front().entity == w.entity);
+  CHECK(is_function(declarations_in(block_item_of("f", 2)).front().type.type));
+  // A static local has no linkage, so each 's' is its own entity (C23 6.2.2p6).
+  CHECK(declarations_in(block_item_of("f", 1)).front().entity != declarations_in(block_item_of("h", 0)).front().entity);
+
   // The first 'struct T' has prototype scope, so the prototypes use distinct records, which C23 makes compatible.
   for (const auto standard : {CStd::C17, CStd::C23}) {
     CAPTURE(standard);

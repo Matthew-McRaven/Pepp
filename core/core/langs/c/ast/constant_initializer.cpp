@@ -55,12 +55,12 @@ std::expected<void, ConstantError> check_arithmetic(const Expression &expression
 
 std::expected<void, ConstantError> check_address_constant(const Expression &expression);
 
-// Every named object has static storage duration at file scope, so any identifier has a constant address (C23 6.6p11).
-// A string literal also has a constant address, since its array has static storage duration (C23 6.4.5p6). A member
-// has a constant address if its structure or union has one (C23 6.6p11).
+// A pointer to a function, or to an object with static storage duration, is an address constant (C23 6.6p11). A string
+// literal's array has static storage duration (C23 6.4.5p6), and member access may form the pointer (C23 6.6p12).
 std::expected<void, ConstantError> check_designator(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
-  if (std::holds_alternative<IdentifierReference>(expression.node) ||
+  const auto *reference = std::get_if<IdentifierReference>(&expression.node);
+  if ((reference && reference->duration == StorageDuration::Static) ||
       std::holds_alternative<StringLiteral>(expression.node))
     return {};
   else if (const auto *indirection = std::get_if<IndirectionExpression>(&expression.node))

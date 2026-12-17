@@ -133,9 +133,6 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   const auto &body = unit.declarations.front().body;
   REQUIRE(body);
   REQUIRE(body->statements.size() == 17);
-  const auto declarations_in = [](const Statement &statement) {
-    return std::get<DeclarationStatement>(statement.node).declarations;
-  };
   CHECK(declarations_in(body->statements[0]).empty());
   const auto locals = declarations_in(body->statements[1]);
   REQUIRE(locals.size() == 2);
@@ -230,19 +227,28 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
 
 TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit =
-      parse_source(ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
-                        "void b(void) { static int s; } void c(void) { int g(void) {} }\n"
-                        "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n"
-                        "void e(void) { register int r; &r; register struct { int x; } s; &s.x; r = 1; }\n"
-                        "void h(register int p) { &(p); }\n"
-                        "int f(struct S { int x; } s, enum E { A = 2 } n) { struct S *p = &s; return p->x + A; }\n"
-                        "int m = A;\n");
+  const auto unit = parse_source(
+      ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
+           "void b(int x) { static int *p = &x; extern int y = 1; static void g(void); extern long k;\n"
+           "  register void h(void); for (static int i;;) ; for (extern int j;;) ; for (typedef int V;;) ;\n"
+           "  for (int v(void);;) ; for (struct S { int i; } s;;) ; for (static_assert(1);;) ; }\n"
+           "void c(void) { int g(void) {} }\n"
+           "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n"
+           "void e(void) { register int r; &r; register struct { int x; } s; &s.x; r = 1; }\n"
+           "void h(register int p) { &(p); }\n"
+           "int f(struct S { int x; } s, enum E { A = 2 } n) { struct S *p = &s; return p->x + A; }\n"
+           "int m = A;\n");
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(ReturnMissingExpression), to_string(UnknownIdentifier, "U"), to_string(UnsupportedSpecifier),
-      to_string(UnsupportedSpecifier),    to_string(Redefinition, "x"),      to_string(AddressOfRegister),
-      to_string(AddressOfRegister),       to_string(AddressOfRegister),      to_string(UnknownIdentifier, "A"),
+      to_string(ReturnMissingExpression),     to_string(UnknownIdentifier, "U"),
+      to_string(NotConstantInitializer),      to_string(BlockExternInitializer),
+      to_string(StaticBlockFunction),         to_string(IncompatibleRedeclaration, "k"),
+      to_string(IllegalFunctionStorage),      to_string(NonLocalVariableInFor),
+      to_string(NonLocalVariableInFor),       to_string(NonVariableDeclarationInFor),
+      to_string(NonVariableDeclarationInFor), to_string(NonVariableDeclarationInFor),
+      to_string(ExpectedSemicolon),           to_string(Redefinition, "x"),
+      to_string(AddressOfRegister),           to_string(AddressOfRegister),
+      to_string(AddressOfRegister),           to_string(UnknownIdentifier, "A"),
   };
   check_messages(ctx, messages);
   REQUIRE(unit.declarations.size() == 10);
