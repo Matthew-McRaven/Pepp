@@ -45,6 +45,9 @@ std::expected<QualifiedType, ParseError> read_type_name(ParserTokens &tokens, Co
                                                         ScopedSymbolTable &symbols) {
   const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
+  // C23 6.7.5p2 allows an alignment specifier in a type name only for a compound literal, which we do not parse yet.
+  else if (properties->alignas_site)
+    return std::unexpected(ParseError{ParseErrorCode::AlignasInTypeName, properties->alignas_site});
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
   // A type name's declarator is abstract (C23 6.7.7p1).

@@ -59,6 +59,17 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
       return std::unexpected(ParseErrorCode::ThreadLocalFollowsNonThreadLocal);
     else if (!object->is_thread_local && earlier.is_thread_local)
       return std::unexpected(ParseErrorCode::NonThreadLocalFollowsThreadLocal);
+    // Declarations with alignment specifiers must specify equivalent alignments (C23 6.7.5p8).
+    else if (object->alignment && earlier.alignment && object->alignment != earlier.alignment)
+      return std::unexpected(ParseErrorCode::AlignasMismatch);
+    // A definition must specify any alignment that another declaration specifies (C23 6.7.5p8). Tentative definitions
+    // together define one object (C23 6.9.2p2), so a specifier on any of them counts.
+    else if ((!object->alignment && earlier.alignment &&
+              (object->definition == DefinitionKind::Definition ||
+               (object->definition == DefinitionKind::TentativeDefinition &&
+                earlier.definition == DefinitionKind::DeclarationOnly))) ||
+             (object->alignment && !earlier.alignment && earlier.definition == DefinitionKind::Definition))
+      return std::unexpected(ParseErrorCode::AlignasMissingOnDefinition);
     else if (earlier.definition == DefinitionKind::Definition && object->definition == DefinitionKind::Definition)
       return std::unexpected(ParseErrorCode::Redefinition);
     else
@@ -68,6 +79,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .storage = object->storage,
                         .entity = entity_of(previous),
                         .is_thread_local = object->is_thread_local,
+                        .alignment = std::max(earlier.alignment, object->alignment),
                         .definition = std::max(earlier.definition, object->definition),
                         .named_constant = earlier.named_constant};
   } else {

@@ -83,7 +83,8 @@ std::vector<Declaration> Parser::tentative_definitions() {
                              .name_site = object->site,
                              .entity = object->entity,
                              .definition = DefinitionKind::Definition,
-                             .is_thread_local = object->is_thread_local});
+                             .is_thread_local = object->is_thread_local,
+                             .alignment = object->alignment});
     // declare_declarator already reported an incomplete type with internal linkage.
     else if (!is_internal)
       report_parse_error(

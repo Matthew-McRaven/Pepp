@@ -48,12 +48,14 @@
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/specifier_alignment.hpp"
 #include "core/langs/c/parse/specifier_builtin.hpp"
 #include "core/langs/c/parse/specifier_enum.hpp"
 #include "core/langs/c/parse/specifier_record.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {
 
@@ -82,6 +84,8 @@ struct Specifiers {
   std::optional<Expression> bit_int_width;
   // Unset if there are no specifiers.
   SourceSite last_site;
+  // In source order.
+  std::vector<AlignmentSpecifier> alignments;
 };
 
 // Returns the storage-class specifier, or None.
@@ -147,7 +151,8 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
                                                       ScopedSymbolTable &symbols) {
   Specifiers result;
   while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, result.has_type)) {
-    result.last_site = tokens.advance();
+    const Token &token = tokens.advance();
+    result.last_site = token;
     const auto *keyword = std::get_if<Keyword>(&*specifier);
     if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
                     *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
@@ -164,6 +169,10 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
             read_parenthesized(tokens, [&] { return read_conditional_expression(tokens, ctx, symbols); });
         if (!width) return std::unexpected(width.error());
         else if (!result.bit_int_width) result.bit_int_width = *width;
+      } else if (*keyword == Keyword::Alignas) {
+        const auto alignment_specifier = read_alignment_specifier(tokens, ctx, symbols, token);
+        if (!alignment_specifier) return std::unexpected(alignment_specifier.error());
+        else result.alignments.push_back(*alignment_specifier);
       }
     } else {
       result.type = BaseType{std::get<QualifiedType>(*specifier), result.last_site};
@@ -251,9 +260,11 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
       const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None ||
                               specifier.keyword == Keyword::ThreadLocal || specifier.keyword == Keyword::Constexpr;
       const bool is_function_specifier = specifier.keyword == Keyword::Inline || specifier.keyword == Keyword::Noreturn;
+      const bool is_alignment_specifier = specifier.keyword == Keyword::Alignas;
       // _Atomic is a qualifier but is unsupported, so reject it.
       const bool atomic = specifier.keyword == Keyword::Atomic;
-      if (!is_storage && !is_function_specifier && (!is_type_qualifier(specifier.keyword) || atomic))
+      if (!is_storage && !is_function_specifier && !is_alignment_specifier &&
+          (!is_type_qualifier(specifier.keyword) || atomic))
         return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
     }
     // A typedef name, typeof, or struct, union or enum specifier also gives the type, so report the conflict here.
@@ -310,6 +321,8 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto storage = select_storage(specifiers.keywords);
   if (!storage) return std::unexpected(storage.error());
   const auto function_specifiers = select_function_specifiers(specifiers.keywords);
+  const auto alignment = select_alignment(specifiers.alignments, ctx.layout());
+  if (!alignment) return std::unexpected(alignment.error());
   const auto base = select_base_type(specifiers, ctx);
   if (!base) return std::unexpected(base.error());
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
@@ -323,6 +336,9 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
                                  .constexpr_site = storage->constexpr_site,
                                  .inline_site = function_specifiers.inline_site,
                                  .noreturn_site = function_specifiers.noreturn_site,
+                                 .alignas_site = specifiers.alignments.empty() ? SourceSite{}
+                                                                               : specifiers.alignments.front().keyword,
+                                 .alignment = *alignment,
                                  .tag_use = base->tag_use};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, first_site});
@@ -382,6 +398,22 @@ SourceSite storage_site_of(const DeclarationProperties &properties) {
 std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties) {
   if (properties.inline_site) return ParseError{ParseErrorCode::InlineNonFunction, properties.inline_site};
   else if (properties.noreturn_site) return ParseError{ParseErrorCode::NoreturnNonFunction, properties.noreturn_site};
+  else return std::nullopt;
+}
+
+std::optional<ParseError> alignment_specifier_error(const DeclarationProperties &properties) {
+  const auto site = properties.alignas_site;
+  if (!site) return std::nullopt;
+  else if (properties.storage == StorageSpecifier::Register) return ParseError{ParseErrorCode::AlignasRegister, site};
+  else if (properties.storage == StorageSpecifier::Typedef)
+    return ParseError{ParseErrorCode::AlignasWrongDeclType, site};
+  else return std::nullopt;
+}
+
+std::optional<ParseError> underaligned_error(const DeclarationProperties &properties, TypeRef type,
+                                             const DataLayout &layout) {
+  if (properties.alignment && properties.alignment < type_alignment(type, layout))
+    return ParseError{ParseErrorCode::AlignasUnderaligned, properties.alignas_site};
   else return std::nullopt;
 }
 

@@ -56,6 +56,9 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   if (!properties) return std::unexpected(properties.error());
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(*properties)) return std::unexpected(*error);
+  // Clang rejects an alignment specifier on a parameter, which C23 6.7.5p2 does not list.
+  else if (properties->alignas_site)
+    return std::unexpected(ParseError{ParseErrorCode::AlignasParameter, properties->alignas_site});
   // C23 6.7.6.3p2
   else if (properties->constexpr_site)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, properties->constexpr_site});

@@ -204,6 +204,9 @@ std::expected<const BuiltinType *, ParseError> read_enum_type_specifier(ParserTo
   const Token &colon = tokens.advance();
   const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
+  // C23 6.7.5p2 excludes 'alignas' from an enum type specifier.
+  else if (properties->alignas_site)
+    return std::unexpected(ParseError{ParseErrorCode::AlignasInTypeName, properties->alignas_site});
   // Read the type before checking the standard, since recovery treats a type keyword as the start of the next
   // declaration.
   else if (ctx.options().std < CStd::C23)

@@ -111,6 +111,8 @@ struct Member {
   QualifiedType type;
   // The width in bits of a bit-field, absent for any other member.
   std::optional<u16> width = std::nullopt;
+  // The strictest alignment specified by the member's declaration, in bytes, or 0 (C23 6.7.5p7).
+  u8 alignment = 0;
   // In bytes from the start of the record. For a bit-field, the offset of its storage unit, which is aligned for the
   // declared type. TypeInfo::complete_record sets it.
   u64 offset = 0;

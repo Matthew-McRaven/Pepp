@@ -32,10 +32,14 @@ enum class LayoutError : u8 { Unsized, TooLarge };
 // multiple of that alignment.
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept;
 
+// Returns the alignment required by objects of the type. An array of unknown size has its element's alignment. Returns
+// 0 for any other incomplete type.
+u8 type_alignment(TypeRef type, const DataLayout &layout) noexcept;
+
 // Set each member's offset and each bit-field's bit position, and return the record's layout or why it has none. Every
 // target places bit-fields by the RISC-V psABI's rules, and a big-endian one allocates from the most significant bit.
-// Callers must pass no bit-field wider than its type. Callers must pass an array of unknown size only as the last
-// member of a structure (C23 6.7.2.1p3).
+// An alignment specifier can raise a member's alignment above its type's. Callers must pass no bit-field wider than its
+// type. Callers must pass an array of unknown size only as the last member of a structure (C23 6.7.2.1p3).
 std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
                                                        const DataLayout &layout);
 

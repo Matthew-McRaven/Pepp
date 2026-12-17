@@ -40,6 +40,8 @@ struct ObjectName {
   StorageClass storage = StorageClass::None;
   EntityID entity{};
   bool is_thread_local = false;
+  // The alignment specified by the entity's declarations so far, in bytes, or 0 (C23 6.7.5p8).
+  u8 alignment = 0;
   // The greatest DefinitionKind among the entity's declarations so far.
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
   // Null unless the object is 'constexpr' and the parser has accepted its initializer. Owned by the long arena.

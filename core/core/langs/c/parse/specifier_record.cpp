@@ -141,16 +141,19 @@ std::expected<u16, ParseError> read_bit_field_width(ParserTokens &tokens, Compil
 // <member-declarator> ::= <declarator> | [<declarator>] ':' <constant-expression> (C23 6.7.2.1)
 // Read one declarator or bit-field and append its member to the list.
 std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, CompileContext &ctx,
-                                                       ScopedSymbolTable &symbols, const QualifiedType &base,
-                                                       MemberList &list) {
-  const auto declarator = read_optional_declarator(tokens, ctx, symbols, base);
+                                                       ScopedSymbolTable &symbols,
+                                                       const DeclarationProperties &properties, MemberList &list) {
+  const auto declarator = read_optional_declarator(tokens, ctx, symbols, properties.type);
   if (!declarator) return std::unexpected(declarator.error());
   const auto &[name, type] = *declarator;
   const Token *colon = match(tokens, Punct::Colon);
   // Only a bit-field may lack a name, so an unnamed member has a ':'.
   const Token &name_or_colon = name ? *name : *colon;
   std::optional<u16> width;
-  if (colon) {
+  // C23 6.7.5p2 forbids an alignment specifier on a bit-field.
+  if (colon && properties.alignas_site)
+    return std::unexpected(ParseError{ParseErrorCode::AlignasBitField, properties.alignas_site});
+  else if (colon) {
     const auto bit_width = read_bit_field_width(tokens, ctx, symbols, *declarator, name_or_colon);
     if (!bit_width) return std::unexpected(bit_width.error());
     width = *bit_width;
@@ -164,8 +167,13 @@ std::expected<void, ParseError> read_member_declarator(ParserTokens &tokens, Com
   // A flexible array member must follow a named member (C23 6.7.2.1p3).
   else if (is_flexible && !has_named_member(list.members))
     return std::unexpected(error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name_or_colon));
-  else if (const auto added = add_member(ctx, list, {name ? name->ident_id() : IdentID{}, type, width}, name_or_colon,
-                                         name_or_colon.text);
+  else if (const auto error = underaligned_error(properties, type.type, ctx.layout())) return std::unexpected(*error);
+  else if (const auto added = add_member(ctx, list,
+                                         {.name = name ? name->ident_id() : IdentID{},
+                                          .type = type,
+                                          .width = width,
+                                          .alignment = properties.alignment},
+                                         name_or_colon, name_or_colon.text);
            !added)
     return added;
   if (is_flexible) list.flexible_name = *name;
@@ -183,11 +191,15 @@ std::expected<void, ParseError> read_member_declaration(ParserTokens &tokens, Co
   const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   // An untagged struct or union specifier without a declarator declares an anonymous member (C23 6.7.2.1p15).
-  else if (defines_untagged_record(*properties) && match(tokens, Punct::Semi))
-    return add_member(ctx, list, {{}, properties->type}, properties->type_site);
-  else
+  else if (defines_untagged_record(*properties) && match(tokens, Punct::Semi)) {
+    if (const auto error = underaligned_error(*properties, properties->type.type, ctx.layout()))
+      return std::unexpected(*error);
+    else
+      return add_member(ctx, list, {.type = properties->type, .alignment = properties->alignment},
+                        properties->type_site);
+  } else
     return read_declarator_list(tokens,
-                                [&] { return read_member_declarator(tokens, ctx, symbols, properties->type, list); });
+                                [&] { return read_member_declarator(tokens, ctx, symbols, *properties, list); });
 }
 
 // <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)

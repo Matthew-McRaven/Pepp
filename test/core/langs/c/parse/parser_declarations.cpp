@@ -473,7 +473,12 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
                                       "constexpr constexpr int cc = 1; static thread_local constexpr int ct = 1;\n"
                                       "void cp(register constexpr int q); int cs[sizeof(constexpr int)];\n"
                                       "typedef _Noreturn void TN(void); void np(_Noreturn int q);\n"
-                                      "int ni[sizeof(inline int)]; inline struct IS { int m; };\n");
+                                      "int ni[sizeof(inline int)]; inline struct IS { int m; };\n"
+                                      "_Alignas(3) int a3; _Alignas(16) int a16; _Alignas(1) int a1;\n"
+                                      "_Alignas(void) int av; typedef _Alignas(8) int T8; _Alignas(8) void fv(void);\n"
+                                      "struct AB { _Alignas(8) int b : 1; }; struct AU { _Alignas(1) int m; };\n"
+                                      "void ap(_Alignas(8) int q); int as[sizeof(_Alignas(8) int)];\n"
+                                      "enum AE : _Alignas(8) int { ae };\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   // A message quotes an identifier as written.
@@ -485,7 +490,11 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
       to_string(StorageInTypeName),       to_string(ConflictingStorage),   to_string(ConflictingStorage),
       to_string(ConflictingStorage),      to_string(ConflictingStorage),   to_string(ParameterStorage),
       to_string(StorageInTypeName),       to_string(NoreturnNonFunction),  to_string(NoreturnNonFunction),
-      to_string(InlineNonFunction),       to_string(InlineNonFunction),
+      to_string(InlineNonFunction),       to_string(InlineNonFunction),    to_string(AlignmentNotPowerOfTwo),
+      to_string(AlignmentTooBig),         to_string(AlignasUnderaligned),  to_string(InvalidSizeOperand, "_Alignas"),
+      to_string(AlignasWrongDeclType),    to_string(AlignasWrongDeclType), to_string(AlignasBitField),
+      to_string(AlignasUnderaligned),     to_string(AlignasParameter),     to_string(AlignasInTypeName),
+      to_string(AlignasInTypeName),
   };
   check_messages(ctx, messages);
   CHECK(ctx.diagnostics().begin()->first.span.lower() == support::Location(0, 6));
@@ -521,15 +530,20 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   // A block-scope 'extern' denotes the same object as a visible declaration with linkage (C23 6.2.2p2, p4).
   CompileContext block_ctx(rv32());
   const auto block_unit = parse_source(
-      block_ctx, "static int w; int *a = &w;\n"
-                 "void f(void) { extern int w; static int s = 1, *p = &w; int g(void); }\n"
-                 "void h(void) { static int s; }\n"
-                 "int t; int t; int t = 1; int e[]; int b[]; int b[3];\n"
-                 "void i(void) { extern int x; } int x = 1;\n"
-                 "thread_local int th = 1; thread_local int tt;\n"
-                 "void j(void) { static thread_local int st = 1; auto int au; extern thread_local int th; }\n"
-                 "inline void twice(void) {} inline inline void again(void) {} static inline void si(void);\n"
-                 "_Noreturn void quit(void); void k(void) { inline void local(void); } void local(void) {}\n");
+      block_ctx,
+      "static _Alignas(8) int w; int *a = &w;\n"
+      "void f(void) { extern int w; static int s = 1, *p = &w; int g(void); }\n"
+      "void h(void) { static int s; }\n"
+      "int t; int t; int t = 1; int e[]; int b[]; int b[3];\n"
+      "void i(void) { extern int x; } int x = 1;\n"
+      "thread_local int th = 1; thread_local int tt;\n"
+      "void j(void) { static thread_local int st = 1; auto int au; extern thread_local int th; }\n"
+      "inline void twice(void) {} inline inline void again(void) {} static inline void si(void);\n"
+      "_Noreturn void quit(void); void k(void) { inline void local(void); } void local(void) {}\n"
+      "alignas(double) char ad = 0; _Alignas(2) _Alignas(8) _Alignas(0) char am = 0; _Alignas(0) int az = 0;\n"
+      "_Alignas(8) extern int al; _Alignas(8) int al = 1; int al;\n"
+      "struct M { char c; _Alignas(8) char d; }; static_assert(sizeof(struct M) == 16);\n"
+      "static_assert(alignof(struct M) == 8);\n");
   REQUIRE_FALSE(block_ctx.has_errors());
   const auto block_item_of = [&](std::string_view function, std::size_t index) -> const Statement & {
     const auto &body = find_declaration(block_ctx, block_unit, function).body;
@@ -552,6 +566,10 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   REQUIRE(implied.size() == 4);
   CHECK(implied[0].entity == w.entity);
   CHECK(implied[0].storage == StorageClass::Static);
+  CHECK(implied[0].alignment == 8);
+  CHECK(find_declaration(block_ctx, block_unit, "ad").alignment == block_ctx.layout().double_t.align);
+  CHECK(find_declaration(block_ctx, block_unit, "am").alignment == 8);
+  CHECK(find_declaration(block_ctx, block_unit, "az").alignment == 0);
   CHECK(std::get<const ArrayType *>(implied[1].type.type)->count == 1u);
   CHECK(std::get<const ArrayType *>(implied[2].type.type)->count == 3u);
   CHECK(implied[3].is_thread_local);
@@ -567,11 +585,18 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
                                "inline void never(void); void never(void);\n"
                                "inline void count(void) { static int n; static const int one = 1; }\n"
                                "inline void late(void) { static int n; } extern void late(void);\n"
-                               "static inline void own(void) { static int n; }\n");
-  check_messages(definition_ctx, std::array{to_string(Redefinition, "u"), to_string(Redefinition, "v"),
-                                            to_string(UnknownStorageSize, "c"), to_string(ConflictingLinkage, "y"),
-                                            to_string(UnknownStorageSize, "s"), to_string(ConflictingLinkage, "ce"),
-                                            to_string(UndefinedInline, "never"), to_string(StaticLocalInExternInline)});
+                               "static inline void own(void) { static int n; }\n"
+                               "_Alignas(8) int am; _Alignas(4) int am; _Alignas(8) extern int ao; int ao;\n"
+                               "int av = 1; _Alignas(8) extern int av; void r(void) { register _Alignas(8) int q; }\n"
+                               "_Alignas(8) int ax; int ax; _Alignas(8) int ay; int ay = 1;\n");
+  check_messages(definition_ctx,
+                 std::array{to_string(Redefinition, "u"), to_string(Redefinition, "v"),
+                            to_string(UnknownStorageSize, "c"), to_string(ConflictingLinkage, "y"),
+                            to_string(UnknownStorageSize, "s"), to_string(ConflictingLinkage, "ce"),
+                            to_string(UndefinedInline, "never"), to_string(StaticLocalInExternInline),
+                            to_string(AlignasMismatch, "am"), to_string(AlignasMissingOnDefinition, "ao"),
+                            to_string(AlignasMissingOnDefinition, "av"), to_string(AlignasRegister),
+                            to_string(AlignasMissingOnDefinition, "ay")});
 
   // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3). An address constant points only to an object
   // of static storage duration (C23 6.6p11).

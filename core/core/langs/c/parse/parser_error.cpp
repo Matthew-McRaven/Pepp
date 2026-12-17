@@ -92,6 +92,20 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::UndefinedInline: return fmt::format("inline function '{}' is not defined", quoted_text);
   case ParseErrorCode::StaticLocalInExternInline:
     return "an inline definition cannot contain a modifiable static or thread-local variable";
+  case ParseErrorCode::AlignasInTypeName: return "a type name cannot have an alignment specifier";
+  case ParseErrorCode::AlignmentNotPowerOfTwo: return "requested alignment is not a power of 2";
+  case ParseErrorCode::AlignmentTooBig: return "requested alignment is larger than the target's maximum";
+  case ParseErrorCode::AlignasUnderaligned: return "requested alignment is less than the type's alignment";
+  case ParseErrorCode::AlignasWrongDeclType: return "'alignas' only applies to variables and members";
+  case ParseErrorCode::AlignasRegister:
+    return "'alignas' cannot be applied to a variable with 'register' storage class";
+  case ParseErrorCode::AlignasParameter: return "'alignas' cannot be applied to a function parameter";
+  case ParseErrorCode::AlignasBitField: return "'alignas' cannot be applied to a bit-field";
+  case ParseErrorCode::AlignasMismatch:
+    return fmt::format("redeclaration of '{}' has a different alignment requirement", quoted_text);
+  case ParseErrorCode::AlignasMissingOnDefinition:
+    return fmt::format("'alignas' must be specified on the definition of '{}' if it is specified on any declaration",
+                       quoted_text);
   case ParseErrorCode::StaticWithoutBound: return "'static' in array brackets requires an array bound";
   case ParseErrorCode::MisplacedBracketKeyword:
     return "'static' and qualifiers in array brackets apply only to a parameter's outermost array";

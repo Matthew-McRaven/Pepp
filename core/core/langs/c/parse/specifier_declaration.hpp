@@ -66,6 +66,10 @@ struct DeclarationProperties {
   SourceSite inline_site;
   // Site of the first '_Noreturn'. Unset without '_Noreturn'.
   SourceSite noreturn_site;
+  // Site of the first 'alignas'. Unset without 'alignas'.
+  SourceSite alignas_site;
+  // The strictest alignment specified, in bytes. 0 if no alignment specifier has a nonzero operand.
+  u8 alignment = 0;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use;
 };
@@ -79,6 +83,12 @@ SourceSite storage_site_of(const DeclarationProperties &properties);
 // Returns the error for 'inline', else for '_Noreturn', or nullopt if neither is written. Callers must report it only
 // where no function is declared (C23 6.7.4p2).
 std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties);
+// Returns an error for an alignment specifier beside 'register' or 'typedef' (C23 6.7.5p2), or nullopt.
+std::optional<ParseError> alignment_specifier_error(const DeclarationProperties &properties);
+// Returns an error if the specified alignment is less strict than the type's (C23 6.7.5p5), or nullopt. Also returns
+// nullopt for an incomplete type other than an array of unknown size.
+std::optional<ParseError> underaligned_error(const DeclarationProperties &properties, TypeRef type,
+                                             const DataLayout &layout);
 // Returns true for 'enum' <identifier> <enum-type-specifier> without an enumerator list (C23 6.7.2.2p6). The other ways
 // to give an enumerated type without a list (i.e., 'enum' <identifier>, a typedef name, typeof) declare no tag.
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties);

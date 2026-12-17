@@ -62,6 +62,8 @@ struct Declaration {
   // The function specifiers written in this declaration (C23 6.7.4p1).
   bool is_inline = false;
   bool is_noreturn = false;
+  // The strictest alignment specified by this declaration, in bytes, or 0 (C23 6.7.5p7).
+  u8 alignment = 0;
   // Set only for an object declared with '='.
   std::optional<Expression> initializer = std::nullopt;
   // Set only for a function definition that is accepted and closed by its '}'. The body omits failed block items.

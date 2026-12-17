@@ -122,6 +122,7 @@ OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, Qualif
                       .storage = storage_class_of(properties.storage),
                       .entity = entity,
                       .is_thread_local = static_cast<bool>(properties.thread_local_site),
+                      .alignment = properties.alignment,
                       .definition = definition};
 }
 
@@ -211,9 +212,9 @@ std::expected<QualifiedType, ParseError> constexpr_object_type(ParserTokens &tok
 }
 
 // Declare the identifier of a non-abstract declarator. The next token must follow the declarator. Reject a void
-// object, an invalid storage class on a function, a misplaced 'thread_local' or function specifier, an invalid
-// 'constexpr' object, and an incomplete tentative definition with internal linkage. Return the appended declaration, or
-// null for a typedef name.
+// object, an invalid storage class on a function, a misplaced 'thread_local', function specifier or alignment
+// specifier, an alignment less strict than the type's, an invalid 'constexpr' object, and an incomplete tentative
+// definition with internal linkage. Return the appended declaration, or null for a typedef name.
 std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const DeclarationProperties &properties,
@@ -234,6 +235,11 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   // take neither (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(properties); error && (is_typedef || !is_function(type->type)))
     return std::unexpected(*error);
+  else if (const auto error = alignment_specifier_error(properties)) return std::unexpected(*error);
+  // A function declaration takes no alignment specifier either (C23 6.7.5p2).
+  else if (properties.alignas_site && is_function(type->type))
+    return std::unexpected(ParseError{ParseErrorCode::AlignasWrongDeclType, properties.alignas_site});
+  else if (const auto error = underaligned_error(properties, type->type, ctx.layout())) return std::unexpected(*error);
   // A block-scope function takes no storage class other than 'extern' (C23 6.7.1p9).
   else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope() &&
            properties.storage != StorageSpecifier::None && properties.storage != StorageSpecifier::Extern) {
@@ -266,7 +272,8 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                   .definition = definition,
                                                   .is_thread_local = static_cast<bool>(properties.thread_local_site),
                                                   .is_inline = static_cast<bool>(properties.inline_site),
-                                                  .is_noreturn = static_cast<bool>(properties.noreturn_site)});
+                                                  .is_noreturn = static_cast<bool>(properties.noreturn_site),
+                                                  .alignment = properties.alignment});
 }
 
 // Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.
@@ -339,6 +346,9 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
     return std::unexpected(ParseError{ParseErrorCode::FileScopeAuto, properties->storage_site});
   // Without a declarator, 'inline' and '_Noreturn' have no function to apply to (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(*properties); error && next_is(tokens, Punct::Semi))
+    return std::unexpected(*error);
+  // C23 6.7.5p2 forbids an alignment specifier beside 'typedef' or 'register', even without a declarator.
+  else if (const auto error = alignment_specifier_error(*properties); error && next_is(tokens, Punct::Semi))
     return std::unexpected(*error);
   // Reject 'enum' <identifier> <enum-type-specifier> without an enumerator list unless it is a whole declaration (C23
   // 6.7.2.2p6).

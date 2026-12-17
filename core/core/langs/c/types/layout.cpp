@@ -80,11 +80,11 @@ std::expected<ObjectLayout, LayoutError> layout_of(const EnumType &type, const D
   else return layout_of(*type.underlying_type(), layout);
 }
 
-// Returns the size and alignment of a flexible array member, which has size 0 and its element's alignment (C23
-// 6.7.2.1p20).
-std::expected<ObjectLayout, LayoutError> flexible_member_layout(const ArrayType &array,
-                                                                const DataLayout &layout) noexcept {
-  const auto element = object_layout(array.element.type, layout);
+// Returns the size and alignment of an object type or an array of unknown size. The array has size 0 and its element's
+// alignment, as a flexible array member does (C23 6.7.2.1p20).
+std::expected<ObjectLayout, LayoutError> member_layout(TypeRef type, const DataLayout &layout) noexcept {
+  if (!is_incomplete_array(type)) return object_layout(type, layout);
+  const auto element = object_layout(std::get<const ArrayType *>(type)->element.type, layout);
   if (!element) return element;
   else return ObjectLayout{0, element->align};
 }
@@ -93,6 +93,11 @@ std::expected<ObjectLayout, LayoutError> flexible_member_layout(const ArrayType 
 
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept {
   return std::visit([&](const auto *alternative) { return layout_of(*alternative, layout); }, type);
+}
+
+u8 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
+  const auto object = member_layout(type, layout);
+  return object ? object->align : 0;
 }
 
 std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
@@ -104,16 +109,15 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
   u64 end = 0;
   u8 record_align = 1;
   for (auto &member : members) {
-    const auto object = is_incomplete_array(member.type.type)
-                            ? flexible_member_layout(*std::get<const ArrayType *>(member.type.type), layout)
-                            : object_layout(member.type.type, layout);
+    const auto object = member_layout(member.type.type, layout);
     if (!object) return object;
     else if (object->size > bit_limit / 8) return std::unexpected(LayoutError::TooLarge);
-    const u64 unit_bits = 8 * object->size, align_bits = 8 * object->align;
+    const u8 align = std::max(object->align, member.alignment);
+    const u64 unit_bits = 8 * object->size, align_bits = 8 * align;
     const u64 width = member.width ? *member.width : unit_bits;
     if (width > unit_bits) throw std::logic_error("record_layout: a bit-field is wider than its type");
     // An unnamed bit-field adds no alignment to its record (RISC-V psABI, "Bit-Fields").
-    if (!member.width || member.name) record_align = std::max(record_align, object->align);
+    if (!member.width || member.name) record_align = std::max(record_align, align);
 
     // The members of a union overlap, each at bit 0 (C23 6.7.2.1p18). The members of a structure follow in declaration
     // order (C23 6.7.2.1p17).
