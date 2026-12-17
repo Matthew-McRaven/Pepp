@@ -58,6 +58,7 @@ struct Declaration {
   EntityID entity{};
   // A Definition without an initializer default-initializes an object with static storage duration (C23 6.7.10p11).
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
+  bool is_thread_local = false;
   // Set only for an object declared with '='.
   std::optional<Expression> initializer = std::nullopt;
   // Set only for a function definition that is accepted and closed by its '}'. The body omits failed block items.

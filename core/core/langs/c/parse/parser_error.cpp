@@ -43,10 +43,12 @@ ParseErrorCode code_of(ConstantErrorCode code) noexcept {
 std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   switch (code) {
   case ParseErrorCode::ExpectedSpecifier: return "expected declaration specifier";
+  case ParseErrorCode::DeclaresNothing: return "declaration does not declare anything";
   case ParseErrorCode::UnsupportedSpecifier: return "unsupported declaration specifier";
   case ParseErrorCode::ExpectedType: return "expected type specifier in declaration";
   case ParseErrorCode::ConflictingTypes: return "conflicting type specifiers";
   case ParseErrorCode::ConflictingStorage: return "multiple storage class specifiers";
+  case ParseErrorCode::ThreadLocalRequiresC11: return "'_Thread_local' requires C11";
   case ParseErrorCode::LongLongRequiresC99: return "'long long' requires C99";
   case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer to an object type";
   case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
@@ -54,6 +56,10 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::RedeclaredKind: return fmt::format("'{}' redeclared as a different kind of symbol", quoted_text);
   case ParseErrorCode::IncompatibleRedeclaration: return fmt::format("conflicting types for '{}'", quoted_text);
   case ParseErrorCode::ConflictingLinkage: return fmt::format("'{}' redeclared with a different linkage", quoted_text);
+  case ParseErrorCode::ThreadLocalFollowsNonThreadLocal:
+    return fmt::format("thread-local declaration of '{}' follows non-thread-local declaration", quoted_text);
+  case ParseErrorCode::NonThreadLocalFollowsThreadLocal:
+    return fmt::format("non-thread-local declaration of '{}' follows thread-local declaration", quoted_text);
   case ParseErrorCode::ConflictingTypedef: return fmt::format("conflicting types for typedef '{}'", quoted_text);
   case ParseErrorCode::TypedefRedefinitionRequiresC11:
     return fmt::format("redefinition of typedef '{}' requires C11", quoted_text);
@@ -67,9 +73,12 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidReturnType: return "function cannot return an array or a function";
   case ParseErrorCode::QualifiedFunction: return "function type cannot be qualified";
   case ParseErrorCode::FileScopeRegister: return "'register' is not allowed at file scope";
+  case ParseErrorCode::FileScopeAuto: return "'auto' is not allowed at file scope";
   case ParseErrorCode::StaticBlockFunction:
     return "function declared in block scope cannot have 'static' storage class";
   case ParseErrorCode::IllegalFunctionStorage: return "illegal storage class on function";
+  case ParseErrorCode::ThreadLocalFunction: return "'thread_local' is only allowed on variable declarations";
+  case ParseErrorCode::ThreadLocalNonGlobal: return "'thread_local' variables must have global storage";
   case ParseErrorCode::ParameterStorage: return "'register' is the only storage class allowed on a parameter";
   case ParseErrorCode::StaticWithoutBound: return "'static' in array brackets requires an array bound";
   case ParseErrorCode::MisplacedBracketKeyword:

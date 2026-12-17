@@ -39,6 +39,7 @@ struct ObjectName {
   Linkage linkage = Linkage::None;
   StorageClass storage = StorageClass::None;
   EntityID entity{};
+  bool is_thread_local = false;
   // The greatest DefinitionKind among the entity's declarations so far.
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
 };

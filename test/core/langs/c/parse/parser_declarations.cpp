@@ -174,14 +174,15 @@ TEST_CASE("C parser diagnoses invalid tags and empty declarations",
   const auto unit =
       parse_source(ctx, "struct S; union S; void f(union S *);\n"
                         "const struct S; typedef struct S; typedef struct S T; T; int; struct { int m; };\n"
+                        "static struct S; static struct New;\n"
                         "struct S int x; struct; struct V {} struct {}\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(RedeclaredKind, "S"), to_string(RedeclaredKind, "S"), to_string(ExpectedName),
-      to_string(ExpectedName),        to_string(ExpectedName),        to_string(ExpectedName),
-      to_string(ExpectedName),        to_string(ConflictingTypes),    to_string(ExpectedName),
-      to_string(ExpectedSpecifier),   to_string(ExpectedSpecifier),
+      to_string(RedeclaredKind, "S"), to_string(RedeclaredKind, "S"), to_string(DeclaresNothing),
+      to_string(DeclaresNothing),     to_string(DeclaresNothing),     to_string(DeclaresNothing),
+      to_string(DeclaresNothing),     to_string(DeclaresNothing),     to_string(ConflictingTypes),
+      to_string(ExpectedName),        to_string(ExpectedSpecifier),   to_string(ExpectedSpecifier),
   };
   check_messages(ctx, messages);
   // The diagnostic points at the mismatched keyword, and its note at the first declaration of the tag.
@@ -206,7 +207,7 @@ TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][sc
                             to_string(RedeclaredKind, "ob"),
                             to_string(ForwardReferenceToEnum, "J"),
                             to_string(IncompatibleRedefinition, "L"),
-                            to_string(ExpectedName),
+                            to_string(DeclaresNothing),
                             to_string(ExpectedRightBrace)};
   check_messages(ctx, messages);
 }
@@ -465,14 +466,18 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
   const auto unit = parse_source(ctx, "short float bad; static extern int lost; inline int alias;\n"
                                       "typedef void V; typedef int T; typedef long T; T int y;\n"
                                       "typedef int \\u00e9t; int \\u00e9t;\n"
-                                      "register int n;\n");
+                                      "register int n;\n"
+                                      "typedef thread_local int U; thread_local void g(void); auto int fa;\n"
+                                      "auto ax = 1; void p(thread_local int q); int ns[sizeof(thread_local int)];\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   // A message quotes an identifier as written.
   const std::array messages{
-      to_string(ConflictingTypes),        to_string(ConflictingStorage), to_string(UnsupportedSpecifier),
-      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),   to_string(RedeclaredKind, "\\u00e9t"),
-      to_string(FileScopeRegister),
+      to_string(ConflictingTypes),        to_string(ConflictingStorage),   to_string(UnsupportedSpecifier),
+      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"),
+      to_string(FileScopeRegister),       to_string(ConflictingStorage),   to_string(ThreadLocalFunction),
+      to_string(FileScopeAuto),           to_string(UnsupportedSpecifier), to_string(ParameterStorage),
+      to_string(StorageInTypeName),
   };
   check_messages(ctx, messages);
   CHECK(ctx.diagnostics().begin()->first.span.lower() == support::Location(0, 6));
@@ -507,12 +512,14 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
 
   // A block-scope 'extern' denotes the same object as a visible declaration with linkage (C23 6.2.2p2, p4).
   CompileContext block_ctx(rv32());
-  const auto block_unit =
-      parse_source(block_ctx, "static int w; int *a = &w;\n"
-                              "void f(void) { extern int w; static int s = 1, *p = &w; int g(void); }\n"
-                              "void h(void) { static int s; }\n"
-                              "int t; int t; int t = 1; int e[]; int b[]; int b[3];\n"
-                              "void i(void) { extern int x; } int x = 1;\n");
+  const auto block_unit = parse_source(
+      block_ctx, "static int w; int *a = &w;\n"
+                 "void f(void) { extern int w; static int s = 1, *p = &w; int g(void); }\n"
+                 "void h(void) { static int s; }\n"
+                 "int t; int t; int t = 1; int e[]; int b[]; int b[3];\n"
+                 "void i(void) { extern int x; } int x = 1;\n"
+                 "thread_local int th = 1; thread_local int tt;\n"
+                 "void j(void) { static thread_local int st = 1; auto int au; extern thread_local int th; }\n");
   REQUIRE_FALSE(block_ctx.has_errors());
   const auto block_item_of = [&](std::string_view function, std::size_t index) -> const Statement & {
     const auto &body = find_declaration(block_ctx, block_unit, function).body;
@@ -526,13 +533,16 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   // A static local has no linkage, so each 's' is its own entity (C23 6.2.2p6).
   CHECK(declarations_in(block_item_of("f", 1)).front().entity != declarations_in(block_item_of("h", 0)).front().entity);
   CHECK(declarations_in(block_item_of("i", 0)).front().entity == find_declaration(block_ctx, block_unit, "x").entity);
-  // Only 'w', 'e' and 'b' remain tentative at the end of the unit.
+  CHECK(find_declaration(block_ctx, block_unit, "th").is_thread_local);
+  CHECK(declarations_in(block_item_of("j", 1)).front().storage == StorageClass::None);
+  // Only 'w', 'e', 'b' and 'tt' remain tentative at the end of the unit.
   const auto implied = block_unit.tentative_definitions;
-  REQUIRE(implied.size() == 3);
+  REQUIRE(implied.size() == 4);
   CHECK(implied[0].entity == w.entity);
   CHECK(implied[0].storage == StorageClass::Static);
   CHECK(std::get<const ArrayType *>(implied[1].type.type)->count == 1u);
   CHECK(std::get<const ArrayType *>(implied[2].type.type)->count == 3u);
+  CHECK(implied[3].is_thread_local);
 
   // An identifier has at most one external definition (C23 6.9p3, p5), and mixed linkage is undefined (C23 6.2.2p7). A
   // tentative definition with internal linkage needs a complete type (C23 6.9.2p3).
@@ -543,14 +553,26 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
                                             to_string(UnknownStorageSize, "c"), to_string(ConflictingLinkage, "y"),
                                             to_string(UnknownStorageSize, "s")});
 
+  // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3). An address constant points only to an object
+  // of static storage duration (C23 6.6p11).
+  CompileContext thread_ctx(rv32());
+  parse_source(thread_ctx, "thread_local int m; int m; int k; thread_local int k; static int *pm = &m;\n"
+                           "void w(void) { thread_local int a; auto static int b; }\n"
+                           "void y(void) { for (static thread_local int i = 0;;) {} }\n");
+  check_messages(thread_ctx, std::array{to_string(NonThreadLocalFollowsThreadLocal, "m"),
+                                        to_string(ThreadLocalFollowsNonThreadLocal, "k"),
+                                        to_string(NotConstantInitializer), to_string(ThreadLocalNonGlobal),
+                                        to_string(ConflictingStorage), to_string(NonLocalVariableInFor)});
+
   // The first 'struct T' has prototype scope, so the prototypes use distinct records, which C23 makes compatible.
-  for (const auto standard : {CStd::C17, CStd::C23}) {
+  for (const auto standard : {CStd::C11, CStd::C23}) {
     CAPTURE(standard);
     CompileOptions options;
     options.std = standard;
     CompileContext standard_ctx(rv32(), options);
-    parse_source(standard_ctx, "void f(struct T { int x; } *p); struct T { int x; }; void f(struct T *p);\n");
-    if (standard == CStd::C17) check_messages(standard_ctx, std::array{redeclared("f")});
+    parse_source(standard_ctx, "void f(struct T { int x; } *p); struct T { int x; }; void f(struct T *p);\n"
+                               "_Thread_local int tl;\n");
+    if (standard == CStd::C11) check_messages(standard_ctx, std::array{redeclared("f")});
     else CHECK_FALSE(standard_ctx.has_errors());
   }
 }
@@ -576,9 +598,11 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CompileOptions options;
     options.std = CStd::C89;
     CompileContext ctx(pep10(), options);
-    const auto unit =
-        parse_source(ctx, "static legacy; long long later; long double long conflict; int bad[static 2];");
-    REQUIRE(unit.declarations.size() == 1);
+    const auto unit = parse_source(ctx, "static legacy; long long later; long double long conflict; int bad[static 2];"
+                                        "void f(void) { auto omitted; }");
+    REQUIRE(unit.declarations.size() == 2);
+    const auto &local = declarations_in(unit.declarations.back().body->statements.front()).front();
+    CHECK(local.type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
     CHECK(unit.declarations.front().storage == StorageClass::Static);
     REQUIRE(ctx.diagnostics().count() == 3);
@@ -592,15 +616,16 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     options.std = CStd::C99;
     CompileContext ctx(rv32(), options);
     const auto unit = parse_source(
-        ctx,
-        "static legacy; int restrict bad; void nothing; long signed long int good;"
-        "typedef int T; typedef int T; int old(), none(void); void dots(...);"
-        "extern const int arr[]; const int arr[2]; int part(); int part(int); _Static_assert(1); _BitInt(3) wide;");
-    REQUIRE(unit.declarations.size() == 7);
+        ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
+             "typedef int T; typedef int T; int old(), none(void); void dots(...);"
+             "extern const int arr[]; const int arr[2]; int part(); int part(int); _Static_assert(1); _BitInt(3) wide;"
+             "_Thread_local int late; __thread int gnu;");
+    REQUIRE(unit.declarations.size() == 8);
+    CHECK(unit.declarations.back().is_thread_local);
     CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
     CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
-    REQUIRE(ctx.diagnostics().count() == 7);
+    REQUIRE(ctx.diagnostics().count() == 8);
     auto diagnostic = ctx.diagnostics().begin();
     CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
@@ -610,6 +635,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ExpectedSpecifier));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::StaticAssertMessageRequiresC23));
     CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::BitIntRequiresC23));
+    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ThreadLocalRequiresC11));
   }
 }
 

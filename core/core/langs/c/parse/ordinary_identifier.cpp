@@ -53,12 +53,22 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
     return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
   else if (linkage_of(previous) != linkage_of(next)) return std::unexpected(ParseErrorCode::ConflictingLinkage);
   else if (const auto *object = std::get_if<ObjectName>(&next)) {
-    const auto earlier = std::get<ObjectName>(previous).definition;
-    if (earlier == DefinitionKind::Definition && object->definition == DefinitionKind::Definition)
+    const auto &earlier = std::get<ObjectName>(previous);
+    // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3).
+    if (object->is_thread_local && !earlier.is_thread_local)
+      return std::unexpected(ParseErrorCode::ThreadLocalFollowsNonThreadLocal);
+    else if (!object->is_thread_local && earlier.is_thread_local)
+      return std::unexpected(ParseErrorCode::NonThreadLocalFollowsThreadLocal);
+    else if (earlier.definition == DefinitionKind::Definition && object->definition == DefinitionKind::Definition)
       return std::unexpected(ParseErrorCode::Redefinition);
     else
-      return ObjectName{*type,           object->site,        object->linkage,
-                        object->storage, entity_of(previous), std::max(earlier, object->definition)};
+      return ObjectName{.type = *type,
+                        .site = object->site,
+                        .linkage = object->linkage,
+                        .storage = object->storage,
+                        .entity = entity_of(previous),
+                        .is_thread_local = object->is_thread_local,
+                        .definition = std::max(earlier.definition, object->definition)};
   } else {
     const auto &function = std::get<FunctionName>(next);
     const bool was_defined = std::get<FunctionName>(previous).is_defined;
@@ -83,8 +93,10 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier) {
 
 StorageDuration storage_duration_of(const OrdinaryIdentifier &identifier) {
   const auto *object = std::get_if<ObjectName>(&identifier);
+  // C23 6.2.4p4
+  if (object && object->is_thread_local) return StorageDuration::Thread;
   // An object with linkage or 'static' has static storage duration (C23 6.2.4p3).
-  if (object && object->linkage == Linkage::None && object->storage != StorageClass::Static)
+  else if (object && object->linkage == Linkage::None && object->storage != StorageClass::Static)
     return StorageDuration::Automatic;
   else return StorageDuration::Static;
 }

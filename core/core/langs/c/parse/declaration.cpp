@@ -96,12 +96,19 @@ DefinitionKind definition_of(ParserTokens &tokens, StorageSpecifier storage, Qua
 }
 
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
-OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site, Linkage linkage,
-                                 EntityID entity, DefinitionKind definition) {
-  if (storage == StorageSpecifier::Typedef) return TypedefName{type, site};
+OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, QualifiedType type, SourceSite site,
+                                 Linkage linkage, EntityID entity, DefinitionKind definition) {
+  if (properties.storage == StorageSpecifier::Typedef) return TypedefName{type, site};
   else if (is_function(type.type))
     return FunctionName{type, site, linkage, entity, definition == DefinitionKind::Definition};
-  else return ObjectName{type, site, linkage, storage_class_of(storage), entity, definition};
+  else
+    return ObjectName{.type = type,
+                      .site = site,
+                      .linkage = linkage,
+                      .storage = storage_class_of(properties.storage),
+                      .entity = entity,
+                      .is_thread_local = properties.thread_local_site.has_value(),
+                      .definition = definition};
 }
 
 // Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
@@ -146,18 +153,19 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
 
 // Declare an identifier, and return the innermost scope's entry for it.
 std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable &symbols, const Token &name,
-                                                              StorageSpecifier storage, QualifiedType type,
-                                                              DefinitionKind definition, CompileContext &ctx) {
-  const auto linkage = declaration_linkage(storage, type, name, symbols);
-  const auto identifier = identifier_of(storage, type, name, linkage, ctx.next_entity_id(), definition);
+                                                              const DeclarationProperties &properties,
+                                                              QualifiedType type, DefinitionKind definition,
+                                                              CompileContext &ctx) {
+  const auto linkage = declaration_linkage(properties.storage, type, name, symbols);
+  const auto identifier = identifier_of(properties, type, name, linkage, ctx.next_entity_id(), definition);
   if (const auto declared = declare_identifier(symbols, name, identifier, ctx); !declared)
     return std::unexpected(declared.error());
   else return symbols.lookup_innermost(name.ident_id());
 }
 
-// Declare the identifier of a declarator, which must have one. The next token must follow the declarator. Reject a void
-// object, an invalid storage class on a function, and an incomplete tentative definition with internal linkage. Return
-// the appended declaration, or null for a typedef name.
+// Declare the identifier of a non-abstract declarator. The next token must follow the declarator. Reject a void
+// object, an invalid storage class on a function, a misplaced 'thread_local', and an incomplete tentative definition
+// with internal linkage. Return the appended declaration, or null for a typedef name.
 std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const DeclarationProperties &properties,
@@ -168,6 +176,12 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   const auto type = derive_type(properties.type, declarator.operations, ctx);
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
+  // A function declaration takes no 'thread_local' (C23 6.7.1p4).
+  else if (properties.thread_local_site && is_function(type->type))
+    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalFunction, *properties.thread_local_site});
+  // A block-scope object takes 'thread_local' only beside 'static' or 'extern' (C23 6.7.1p3).
+  else if (properties.thread_local_site && !symbols.at_file_scope() && properties.storage == StorageSpecifier::None)
+    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalNonGlobal, *properties.thread_local_site});
   // A block-scope function takes no storage class other than 'extern' (C23 6.7.1p9).
   else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope() &&
            properties.storage != StorageSpecifier::None && properties.storage != StorageSpecifier::Extern) {
@@ -177,7 +191,7 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   }
 
   const auto definition = definition_of(tokens, properties.storage, *type, declarator, symbols);
-  if (const auto entry = declare(symbols, name, properties.storage, *type, definition, ctx); !entry)
+  if (const auto entry = declare(symbols, name, properties, *type, definition, ctx); !entry)
     return std::unexpected(entry.error());
   else if (is_typedef) return nullptr;
   // With internal linkage, a tentative definition needs a complete composite type (C23 6.9.2p3).
@@ -186,9 +200,15 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                                  !is_complete_object(object->type.type))
     return std::unexpected(error_at(ParseErrorCode::UnknownStorageSize, name));
   else
-    return &declarations.emplace_back(Declaration{name.ident_id(), *type, storage_class_of(properties.storage),
-                                                  properties.type_site, name, parameters_of(declarator, ctx),
-                                                  entity_of(**entry), definition});
+    return &declarations.emplace_back(Declaration{.name = name.ident_id(),
+                                                  .type = *type,
+                                                  .storage = storage_class_of(properties.storage),
+                                                  .type_site = properties.type_site,
+                                                  .name_site = name,
+                                                  .parameters = parameters_of(declarator, ctx),
+                                                  .entity = entity_of(**entry),
+                                                  .definition = definition,
+                                                  .is_thread_local = properties.thread_local_site.has_value()});
 }
 
 // Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.
@@ -253,11 +273,13 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   // C23 6.9p2
   else if (properties->storage == StorageSpecifier::Register && symbols.at_file_scope())
     return std::unexpected(ParseError{ParseErrorCode::FileScopeRegister, properties->storage_site});
+  // C23 6.9p2
+  else if (properties->storage == StorageSpecifier::Auto && symbols.at_file_scope())
+    return std::unexpected(ParseError{ParseErrorCode::FileScopeAuto, properties->storage_site});
   // Reject 'enum' <identifier> <enum-type-specifier> without an enumerator list unless it is a whole declaration (C23
   // 6.7.2.2p6).
   else if (declares_enum_without_enumerator_list(*properties)) {
-    if (properties->storage == StorageSpecifier::None && properties->type.qualifiers == TypeQualifiers{} &&
-        match(tokens, Punct::Semi))
+    if (!storage_site_of(*properties) && properties->type.qualifiers == TypeQualifiers{} && match(tokens, Punct::Semi))
       return {};
     else return std::unexpected(ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties->type_site});
   }
@@ -265,6 +287,9 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   else if (properties->tag_use && *properties->tag_use != TagUse::Reference && !defines_untagged_record(*properties) &&
            match(tokens, Punct::Semi))
     return {};
+  // Reject a declaration that declares nothing (C23 6.7p2).
+  else if (next_is(tokens, Punct::Semi))
+    return std::unexpected(ParseError{ParseErrorCode::DeclaresNothing, properties->type_site});
   else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }
 

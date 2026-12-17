@@ -38,10 +38,10 @@
  * SOFTWARE.
  */
 
+#include "core/langs/c/parse/parameters.hpp"
 #include <optional>
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declarator.hpp"
-#include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
@@ -56,8 +56,8 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   // C23 6.7.6.3p2
-  else if (properties->storage != StorageSpecifier::None && properties->storage != StorageSpecifier::Register)
-    return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, properties->storage_site});
+  else if (const auto site = storage_site_of(*properties); site && properties->storage != StorageSpecifier::Register)
+    return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, *site});
   const auto storage = storage_class_of(properties->storage);
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());

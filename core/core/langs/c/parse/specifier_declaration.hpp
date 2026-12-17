@@ -49,8 +49,8 @@
 
 namespace pepp::tc::c {
 
-// A declaration's storage-class specifier (C23 6.7.1). Unlike StorageClass, it includes Typedef.
-enum class StorageSpecifier : u8 { None, Extern, Static, Typedef, Register };
+// A declaration's storage-class specifier (C23 6.7.1). Unlike StorageClass, it includes Typedef and Auto.
+enum class StorageSpecifier : u8 { None, Extern, Static, Typedef, Register, Auto };
 
 struct DeclarationProperties {
   QualifiedType type;
@@ -58,12 +58,17 @@ struct DeclarationProperties {
   SourceSite type_site;
   // Unset for StorageSpecifier::None.
   SourceSite storage_site;
+  // Unset without 'thread_local'.
+  std::optional<SourceSite> thread_local_site;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use;
 };
 
-// Returns the specifier's storage class, or None for Typedef.
+// Returns the specifier's storage class, or None for Typedef and Auto. A block-scope object with None has automatic
+// storage duration.
 StorageClass storage_class_of(StorageSpecifier storage);
+// Returns the site of the storage-class specifier, or else of 'thread_local', or nullopt if neither is written.
+std::optional<SourceSite> storage_site_of(const DeclarationProperties &properties);
 // Returns true for 'enum' <identifier> <enum-type-specifier> without an enumerator list (C23 6.7.2.2p6). The other ways
 // to give an enumerated type without a list (i.e., 'enum' <identifier>, a typedef name, typeof) declare no tag.
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties);
