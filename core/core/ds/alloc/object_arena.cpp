@@ -16,8 +16,9 @@
  */
 
 #include "core/ds/alloc/object_arena.hpp"
+#include <algorithm>
 
-// Poison unused arena memory so ASan reports use-after-reset and overruns into padding.
+// Poison unused arena memory so ASan reports use of freed memory and overruns into padding.
 #if defined(__SANITIZE_ADDRESS__)
 #define PEPP_ARENA_ASAN 1
 #elif defined(__has_feature)
@@ -53,23 +54,36 @@ void *pepp::bts::ObjectArena::allocate(std::size_t size, std::size_t align) {
   return bump(size, align);
 }
 
-void pepp::bts::ObjectArena::reset() noexcept {
-  // No need to free finalizers since they are allocated inside arena.
-  for (Finalizer *f = _finalizers; f; f = f->next) f->destroy(f->object);
-  _finalizers = nullptr;
+void pepp::bts::ObjectArena::reset() noexcept { release({.chunk_count = std::min<std::size_t>(_chunks.size(), 1)}); }
+
+void pepp::bts::ObjectArena::release(const Mark &mark) noexcept {
+  // make() allocates each finalizer node before its object, so those allocated after a mark head the list.
+  Finalizer *f = _finalizers;
+  for (; f && mark_of(f) >= mark; f = f->next) f->destroy(f->object);
+  _finalizers = f;
   // Unpoison before erasing, since the allocator reuses this memory.
 #ifdef PEPP_ARENA_ASAN
-  for (const auto &c : _chunks) PEPP_ARENA_UNPOISON(c.data.get(), c.size);
+  for (auto i = mark.chunk_count; i < _chunks.size(); i++) PEPP_ARENA_UNPOISON(_chunks[i].data.get(), _chunks[i].size);
 #endif
-  if (_chunks.size() > 1) _chunks.erase(_chunks.begin() + 1, _chunks.end());
-  if (!_chunks.empty()) {
-    _cursor = _chunks.front().data.get();
-    _end = _cursor + _chunks.front().size;
+  _chunks.erase(_chunks.begin() + mark.chunk_count, _chunks.end());
+  std::byte *const base = _chunks.empty() ? nullptr : _chunks.back().data.get();
+  _cursor = base + mark.offset;
+  _end = base ? base + _chunks.back().size : nullptr;
 #ifdef PEPP_ARENA_ASAN
-    PEPP_ARENA_POISON(_cursor, _chunks.front().size);
+  PEPP_ARENA_POISON(_cursor, static_cast<std::size_t>(_end - _cursor));
 #endif
-  }
   ++_generation.value;
+}
+
+pepp::bts::ObjectArena::Mark pepp::bts::ObjectArena::mark_of(const void *p) const noexcept {
+  const auto address = reinterpret_cast<std::uintptr_t>(p);
+  const auto base = [this](std::size_t count) {
+    return reinterpret_cast<std::uintptr_t>(_chunks[count - 1].data.get());
+  };
+  auto count = _chunks.size();
+  // Subtraction wraps an address below the chunk to a large offset, so one comparison tests both bounds.
+  while (address - base(count) >= _chunks[count - 1].size) --count;
+  return {count, address - base(count)};
 }
 
 std::size_t pepp::bts::ObjectArena::capacity() const {

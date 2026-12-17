@@ -52,7 +52,8 @@ void HashedStringPool::reset() {
 }
 
 void HashedStringPool::check_generation() const {
-  if (_arena_generation != _arena.generation()) throw std::logic_error("Reset the string pool after its arena resets");
+  if (_arena_generation != _arena.generation())
+    throw std::logic_error("Reset the string pool after resetting or releasing its arena");
 }
 
 } // namespace pepp::bts
