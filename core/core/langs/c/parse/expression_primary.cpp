@@ -74,7 +74,8 @@ std::expected<Expression, ParseError> number_constant(const Token &token, Compil
 Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
                         const OrdinaryIdentifier &identifier) {
   const auto *object = std::get_if<ObjectName>(&identifier);
-  const IdentifierReference node{token.ident_id(), entity_of(identifier), storage_duration_of(identifier),
+  const IdentifierReference node{token.ident_id(), entity_of(identifier),
+                                 object ? object->duration : StorageDuration::Static,
                                  object ? object->named_constant : nullptr};
   return {type, category, token, node};
 }

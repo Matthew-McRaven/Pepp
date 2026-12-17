@@ -615,7 +615,7 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   // A static local has no linkage, so each 's' is its own entity (C23 6.2.2p6).
   CHECK(declarations_in(block_item_of("f", 1)).front().entity != declarations_in(block_item_of("h", 0)).front().entity);
   CHECK(declarations_in(block_item_of("i", 0)).front().entity == find_declaration(block_ctx, block_unit, "x").entity);
-  CHECK(find_declaration(block_ctx, block_unit, "th").is_thread_local);
+  CHECK(find_declaration(block_ctx, block_unit, "th").duration == StorageDuration::Thread);
   CHECK(find_declaration(block_ctx, block_unit, "again").is_inline);
   CHECK(find_declaration(block_ctx, block_unit, "quit").is_noreturn);
   CHECK(declarations_in(block_item_of("j", 1)).front().storage == StorageClass::None);
@@ -630,7 +630,7 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   CHECK(find_declaration(block_ctx, block_unit, "az").alignment == 0);
   CHECK(std::get<const ArrayType *>(implied[1].type.type)->count == 1u);
   CHECK(std::get<const ArrayType *>(implied[2].type.type)->count == 3u);
-  CHECK(implied[3].is_thread_local);
+  CHECK(implied[3].duration == StorageDuration::Thread);
 
   // An identifier has at most one external definition (C23 6.9p3, p5), and mixed linkage is undefined (C23 6.2.2p7). A
   // tentative definition with internal linkage needs a complete type (C23 6.9.2p3). A file-scope 'constexpr' object has
@@ -899,7 +899,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
              "extern const int arr[]; const int arr[2]; int part(); int part(int); _Static_assert(1); _BitInt(3) wide;"
              "_Thread_local int late; __thread int gnu; _Noreturn void stop(void);");
     REQUIRE(unit.declarations.size() == 10);
-    CHECK(find_declaration(ctx, unit, "gnu").is_thread_local);
+    CHECK(find_declaration(ctx, unit, "gnu").duration == StorageDuration::Thread);
     CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
     CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});

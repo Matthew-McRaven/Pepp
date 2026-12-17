@@ -36,7 +36,6 @@ struct Parameter {
   QualifiedType type;
   // The name. For an unnamed parameter, the first token.
   SourceSite site;
-  StorageClass storage = StorageClass::None;
   // Zero for an unnamed parameter.
   EntityID entity{};
 };
@@ -57,7 +56,8 @@ struct Declaration {
   EntityID entity{};
   // A Definition without an initializer default-initializes an object with static storage duration (C23 6.7.10p11).
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
-  bool is_thread_local = false;
+  // A function has Static duration.
+  StorageDuration duration;
   // The function specifiers written in this declaration (C23 6.7.4p1).
   bool is_inline = false;
   bool is_noreturn = false;

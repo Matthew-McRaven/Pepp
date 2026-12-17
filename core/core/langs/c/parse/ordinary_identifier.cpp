@@ -55,9 +55,9 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
   else if (const auto *object = std::get_if<ObjectName>(&next)) {
     const auto &earlier = std::get<ObjectName>(previous);
     // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3).
-    if (object->is_thread_local && !earlier.is_thread_local)
+    if (object->duration == StorageDuration::Thread && earlier.duration != StorageDuration::Thread)
       return std::unexpected(ParseErrorCode::ThreadLocalFollowsNonThreadLocal);
-    else if (!object->is_thread_local && earlier.is_thread_local)
+    else if (object->duration != StorageDuration::Thread && earlier.duration == StorageDuration::Thread)
       return std::unexpected(ParseErrorCode::NonThreadLocalFollowsThreadLocal);
     // Declarations with alignment specifiers must specify equivalent alignments (C23 6.7.5p8).
     else if (object->alignment && earlier.alignment && object->alignment != earlier.alignment)
@@ -78,7 +78,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .linkage = object->linkage,
                         .storage = object->storage,
                         .entity = entity_of(previous),
-                        .is_thread_local = object->is_thread_local,
+                        .duration = object->duration,
                         .alignment = std::max(earlier.alignment, object->alignment),
                         .definition = std::max(earlier.definition, object->definition),
                         .named_constant = earlier.named_constant};
@@ -108,16 +108,6 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier) {
   if (const auto *object = std::get_if<ObjectName>(&identifier)) return object->linkage;
   else if (const auto *function = std::get_if<FunctionName>(&identifier)) return function->linkage;
   else return Linkage::None;
-}
-
-StorageDuration storage_duration_of(const OrdinaryIdentifier &identifier) {
-  const auto *object = std::get_if<ObjectName>(&identifier);
-  // C23 6.2.4p4
-  if (object && object->is_thread_local) return StorageDuration::Thread;
-  // An object with linkage or 'static' has static storage duration (C23 6.2.4p3).
-  else if (object && object->linkage == Linkage::None && object->storage != StorageClass::Static)
-    return StorageDuration::Automatic;
-  else return StorageDuration::Static;
 }
 
 const OrdinaryIdentifier *lookup_with_linkage(const ScopedSymbolTable &symbols, IdentID name) {

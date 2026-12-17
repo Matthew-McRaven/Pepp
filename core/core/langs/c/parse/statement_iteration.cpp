@@ -53,7 +53,7 @@ void check_for_loop_declarations(const Token &first, CompileContext &ctx, const 
   const auto declared = symbols.copy_innermost_scope();
   const auto is_object = [](const auto &entry) { return std::holds_alternative<ObjectName>(entry.second); };
   const auto is_non_local = [&](const auto &entry) {
-    return is_object(entry) && storage_duration_of(entry.second) != StorageDuration::Automatic;
+    return is_object(entry) && std::get<ObjectName>(entry.second).duration != StorageDuration::Automatic;
   };
   // The declaration already consumed its ';', so report the error and keep the statement.
   if (std::ranges::any_of(declared.ordinary, is_non_local))

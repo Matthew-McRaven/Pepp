@@ -39,7 +39,7 @@ struct ObjectName {
   Linkage linkage = Linkage::None;
   StorageClass storage = StorageClass::None;
   EntityID entity{};
-  bool is_thread_local = false;
+  StorageDuration duration;
   // The alignment specified by the entity's declarations so far, in bytes, or 0 (C23 6.7.5p8).
   u8 alignment = 0;
   // The greatest DefinitionKind among the entity's declarations so far.
@@ -90,9 +90,6 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier);
 
 // Returns the name's visible declaration if it has linkage, otherwise null.
 const OrdinaryIdentifier *lookup_with_linkage(const ScopedSymbolTable &symbols, IdentID name);
-
-// Returns the storage duration of an object, or Static for a function. Callers must pass an object or function.
-StorageDuration storage_duration_of(const OrdinaryIdentifier &identifier);
 
 // Returns the entity of an object or function, or zero for a typedef name or enumeration constant.
 EntityID entity_of(const OrdinaryIdentifier &identifier);

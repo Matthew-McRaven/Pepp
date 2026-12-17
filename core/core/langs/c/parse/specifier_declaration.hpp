@@ -91,6 +91,9 @@ struct DeclarationProperties {
 // Returns the specifier's storage class, or None for Typedef and Auto. A block-scope object with None has automatic
 // storage duration.
 StorageClass storage_class_of(StorageSpecifier storage);
+// Returns the storage duration of an object or compound literal with these specifiers in the innermost scope (C23
+// 6.2.4p3 to p5, 6.5.2.5p4).
+StorageDuration storage_duration_of(const DeclarationProperties &properties, const ScopedSymbolTable &symbols);
 // Returns the site of the storage-class specifier, else of 'thread_local', else of 'constexpr', else of an inferring
 // 'auto'. Returns the default site if none is written.
 SourceSite storage_site_of(const DeclarationProperties &properties);

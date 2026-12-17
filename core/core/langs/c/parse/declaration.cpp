@@ -126,7 +126,7 @@ OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, Qualif
                       .linkage = linkage,
                       .storage = storage_class_of(properties.storage.specifier),
                       .entity = entity,
-                      .is_thread_local = static_cast<bool>(properties.storage.thread_local_site),
+                      .duration = storage_duration_of(properties, symbols),
                       .alignment = properties.alignment,
                       .definition = definition};
 }
@@ -158,7 +158,7 @@ std::expected<Initializer, ParseError> initialize_declared_object(const ParsedIn
                                                                   const DeclarationProperties &properties,
                                                                   ScopedSymbolTable &symbols, CompileContext &ctx) {
   auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
-  const auto initialized = initialize_object(parsed, object.type, storage_duration_of(object), properties, ctx);
+  const auto initialized = initialize_object(parsed, object.type, object.duration, properties, ctx);
   if (!initialized) return std::unexpected(initialized.error());
   object.type = initialized->type;
   object.named_constant = initialized->named_constant;
@@ -255,7 +255,9 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                   .parameters = parameters_of(declarator, ctx),
                                                   .entity = entity_of(**entry),
                                                   .definition = definition,
-                                                  .is_thread_local = static_cast<bool>(storage.thread_local_site),
+                                                  .duration = is_function(type->type)
+                                                                  ? StorageDuration::Static
+                                                                  : storage_duration_of(properties, symbols),
                                                   .is_inline = static_cast<bool>(function_specifiers.inline_site),
                                                   .is_noreturn = static_cast<bool>(function_specifiers.noreturn_site),
                                                   .alignment = properties.alignment});

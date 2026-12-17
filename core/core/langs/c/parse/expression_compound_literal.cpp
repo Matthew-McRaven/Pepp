@@ -43,14 +43,6 @@ std::optional<ParseError> compound_literal_error(const TypeName &name, const Sou
   else return std::nullopt;
 }
 
-// Returns the storage duration of a declaration with the same specifiers (C23 6.5.2.5p4, 6.2.4p3, p4).
-StorageDuration duration_of(const DeclarationProperties &specifiers, const ScopedSymbolTable &symbols) {
-  const auto &storage = specifiers.storage;
-  if (storage.thread_local_site) return StorageDuration::Thread;
-  else if (symbols.at_file_scope() || storage.specifier == StorageSpecifier::Static) return StorageDuration::Static;
-  else return StorageDuration::Automatic;
-}
-
 // '(' [<storage-class-specifiers>] <type-name> ')' <braced-initializer> (C23 6.5.2.5p1)
 // Returns the postfix expression starting with the compound literal, reading the braced initializer at the next '{'.
 std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens, CompileContext &ctx,
@@ -60,7 +52,7 @@ std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens
   if (const auto error = compound_literal_error(name, open, ctx, symbols)) return std::unexpected(*error);
   // A 'constexpr' literal has a const-qualified type (C23 6.7.1p12).
   const auto type = specifiers.storage.constexpr_site ? constexpr_object_type_of(name.type, ctx) : name.type;
-  const auto duration = duration_of(specifiers, symbols);
+  const auto duration = storage_duration_of(specifiers, symbols);
   // A 'constexpr' literal is underspecified, so its initializer declares no tag (C23 6.7p5).
   const auto parsed = specifiers.storage.constexpr_site ? read_initializer_without_tags(tokens, ctx, symbols, open)
                                                         : read_initializer(tokens, ctx, symbols);

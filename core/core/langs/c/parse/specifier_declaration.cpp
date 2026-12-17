@@ -421,6 +421,18 @@ StorageClass storage_class_of(StorageSpecifier storage) {
   else return StorageClass::None;
 }
 
+StorageDuration storage_duration_of(const DeclarationProperties &properties, const ScopedSymbolTable &symbols) {
+  const auto &storage = properties.storage;
+  // Thread storage duration (C23 6.2.4p4).
+  if (storage.thread_local_site) return StorageDuration::Thread;
+  // An object with linkage or 'static' has static duration (C23 6.2.4p3). File scope and 'extern' imply linkage.
+  else if (symbols.at_file_scope() || storage.specifier == StorageSpecifier::Static ||
+           storage.specifier == StorageSpecifier::Extern)
+    return StorageDuration::Static;
+  // An object with neither linkage nor 'static' has automatic storage duration (C23 6.2.4p5).
+  else return StorageDuration::Automatic;
+}
+
 SourceSite storage_site_of(const DeclarationProperties &properties) {
   const auto &storage = properties.storage;
   if (storage.specifier != StorageSpecifier::None) return storage.site;
