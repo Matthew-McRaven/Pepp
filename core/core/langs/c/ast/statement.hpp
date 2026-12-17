@@ -50,7 +50,18 @@ struct ExpressionStatement {
   std::optional<Expression> expression;
 };
 
-using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement>;
+// An if statement (C23 6.8.4p1).
+struct IfStatement {
+  // An rvalue of scalar type.
+  Expression condition;
+  // The first substatement, owned by the long arena. Never null.
+  const Statement *when_true;
+  // The second substatement, owned by the long arena. Null without an 'else'.
+  const Statement *when_false;
+};
+
+using StatementNode =
+    std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement, IfStatement>;
 
 struct Statement {
   // The first token.

@@ -25,8 +25,8 @@ namespace pepp::tc::c {
 
 // Skip a failed declaration or block item through its final ';' or '}'. Stop early at a specifier keyword or typedef
 // name outside all brackets. Inside brackets, stop there only if a ';' outside all braces precedes it. At block scope,
-// stop before the closing '}'. Callers must pass the tokens consumed since the failed item began, and the buffer must
-// still hold them.
+// also skip each 'else' clause that follows, and stop before the closing '}'. Callers must pass the tokens consumed
+// since the failed item began, and the buffer must still hold them.
 void recover_declaration(ParserTokens &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
                          const ScopedSymbolTable &symbols, ParseErrorCode code);
 

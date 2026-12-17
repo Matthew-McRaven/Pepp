@@ -20,8 +20,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/recovery.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
-#include "core/langs/c/parse/statement_expression.hpp"
-#include "core/langs/c/parse/statement_return.hpp"
+#include "core/langs/c/parse/statement.hpp"
 
 namespace pepp::tc::c {
 
@@ -44,31 +43,12 @@ std::expected<Statement, ParseError> read_declaration_statement(ParserTokens &to
   return Statement{start, DeclarationStatement{stored_declarations}};
 }
 
-// <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
-// Reads a nested block in its own scope (C23 6.2.1p4) and returns it as a statement. The next token must be the '{'.
-std::expected<Statement, ParseError> read_nested_block(ParserTokens &tokens, CompileContext &ctx,
-                                                       ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  const SourceSite open = tokens.peek();
-  const ParseScope scope(symbols);
-  const auto block = read_compound_statement(tokens, ctx, symbols, function);
-  if (!block) return std::unexpected(block.error());
-  else return Statement{open, *block};
-}
-
 // <block-item> ::= <declaration> | <unlabeled-statement> | <label> (C23 6.8.2)
-// Returns the block item as a statement. Rejects selection and iteration statements, the labels 'case' and 'default',
-// and the jumps 'goto', 'break' and 'continue'.
+// Returns the block item as a statement.
 std::expected<Statement, ParseError> read_block_item(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
-  const Token &token = tokens.peek();
-  if (starts_declaration(token, ctx, symbols)) return read_declaration_statement(tokens, ctx, symbols);
-  else if (next_is(tokens, Punct::LCurly)) return read_nested_block(tokens, ctx, symbols, function);
-  else if (const auto keyword = keyword_at(token, ctx); keyword == Keyword::Return)
-    return read_return_statement(tokens, ctx, symbols, function);
-  else if (keyword && is_statement_keyword(*keyword))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::UnsupportedStatement, .site = token, .prefer_token_diagnostic = true});
-  else return read_expression_statement(tokens, ctx, symbols);
+  if (starts_declaration(tokens.peek(), ctx, symbols)) return read_declaration_statement(tokens, ctx, symbols);
+  else return read_statement(tokens, ctx, symbols, function);
 }
 
 } // namespace

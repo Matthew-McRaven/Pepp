@@ -187,6 +187,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ReturnHasExpression: return "a void function cannot return a value";
   case ParseErrorCode::InvalidReturnValue: return "incompatible types in return statement";
   case ParseErrorCode::UnsupportedStatement: return "unsupported statement";
+  case ParseErrorCode::StatementRequiresScalar: return "statement requires expression of scalar type";
   }
   PEPP_UNREACHABLE();
 }

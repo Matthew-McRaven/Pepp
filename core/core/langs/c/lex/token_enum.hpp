@@ -110,7 +110,7 @@ enum class Punct : u16 {
 };
 
 enum class Keyword : u16 {
-  // Keep Return through Default contiguous, since is_statement_keyword tests the range.
+  // Keep Return through Default contiguous, since is_statement_keyword tests the range and excludes Else.
   Return,
   If,
   Else,

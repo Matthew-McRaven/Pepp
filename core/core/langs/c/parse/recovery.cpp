@@ -69,8 +69,8 @@ bool closes_within_declaration(ParserTokens &tokens, Punct closer) {
 // Other follows any token not listed below.
 // BeforeDeclarator follows a '*' or an outermost '}' closing a list or initializer, and lasts through qualifiers.
 // AfterSemicolon follows a ';' with no '{' open.
-// BeforeFunctionBody follows a ')' outside all brackets, or the ']' closing the outermost '[' after such a ')' (e.g.,
-// '[3]' or '[[x]]').
+// BeforeFunctionBody follows a ')' or 'else' outside all brackets, or the ']' closing the outermost '[' after such a
+// token (e.g., '[3]' or '[[x]]').
 // InSquareBrackets starts at a '[' in BeforeFunctionBody and ends at the ']' closing it, or at a ';'.
 // InEnumTypeSpecifier follows a ':' outside all brackets, and lasts through keywords and parentheses.
 // InFunctionBody starts at a '{' in BeforeFunctionBody and lasts until the body's '}', which ends the declaration.
@@ -128,7 +128,8 @@ struct RecoveryScan {
       return InEnumTypeSpecifier;
     else if (token.is_punct(Punct::Star) || (token.is_punct(Punct::RCurly) && closers.empty())) return BeforeDeclarator;
     else if (state == BeforeDeclarator && is_qualifier) return BeforeDeclarator;
-    else if (token.is_punct(Punct::RParen) && closers.empty()) return BeforeFunctionBody;
+    // Treat 'else' like ')', since the '}' of a block after it ends the failed statement.
+    else if ((token.is_punct(Punct::RParen) || keyword == Keyword::Else) && closers.empty()) return BeforeFunctionBody;
     else if (token.is_punct(Punct::Semi) && !in_braces()) return AfterSemicolon;
     else return Other;
   }
@@ -148,7 +149,7 @@ struct RecoveryScan {
 void recover_declaration(ParserTokens &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
                          const ScopedSymbolTable &symbols, ParseErrorCode code) {
   RecoveryScan scan;
-  // Replay the consumed tokens, none of which ends the declaration, to rebuild the scan's state.
+  // Replay the consumed tokens to rebuild the scan's state. Continue past a ';' or '}' that precedes an 'else'.
   for (const Token *token : consumed) scan.ends_after(*token, ctx);
   const auto closer = missing_closer(code);
   // A missing closer leaves its bracket open, and a ';' next ends a declaration or a member. Either way, drop the
@@ -160,8 +161,10 @@ void recover_declaration(ParserTokens &tokens, std::span<Token *const> consumed,
   // Also expect the missing closer if it appears later in the declaration, so the loop skips past it.
   if (closer && closes_within_declaration(tokens, *closer)) scan.closers.push_back(*closer);
   bool ended = false;
-  // Peeking pulls the next token from the preprocessor, so test ended first.
-  while (!ended && !tokens.peek().is_eof() && !scan.closes_block(tokens.peek(), symbols) &&
+  // An 'else' after the end belongs to the failed 'if' statement (C23 6.8.4p1). Peeking pulls the next token from the
+  // preprocessor, so peek past the end only at block scope, where an 'else' can follow.
+  while ((!ended || (!symbols.at_file_scope() && keyword_at(tokens.peek(), ctx) == Keyword::Else)) &&
+         !tokens.peek().is_eof() && !scan.closes_block(tokens.peek(), symbols) &&
          !scan.starts_next(tokens.peek(), ctx, symbols))
     ended = scan.ends_after(tokens.advance(), ctx);
 }

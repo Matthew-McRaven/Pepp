@@ -71,7 +71,7 @@ TEST_CASE("C parser rejects invalid function definitions and resumes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "void v(void) { return 1; } int m(void) { return; }\n"
-                                      "int *p(int q) { return 1; } int s(void) { if (1) ; ) ; }\n"
+                                      "int *p(int q) { return 1; } int s(void) { while (1) ; ) ; }\n"
                                       "int t(void) { { (y } return 0 } typedef int F(void) {} int k = sizeof q;\n"
                                       "int last(void) { return 0; } int e(void) { { return 0;");
   using enum ParseErrorCode;
@@ -115,12 +115,13 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
                                       "  { typedef long T; T z = *p; { int T = 1; return T; } }\n"
                                       "  return sizeof(T);\n"
                                       "  x = r; f(x); ;\n"
+                                      "  if (x) if (r) ; else x = 0;\n"
                                       "}\n");
   REQUIRE_FALSE(ctx.has_errors());
   REQUIRE(unit.declarations.size() == 1);
   const auto &body = unit.declarations.front().body;
   REQUIRE(body);
-  REQUIRE(body->statements.size() == 8);
+  REQUIRE(body->statements.size() == 9);
   const auto declarations_in = [](const Statement &statement) {
     return std::get<DeclarationStatement>(statement.node).declarations;
   };
@@ -154,6 +155,12 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   REQUIRE(call);
   CHECK(std::holds_alternative<CallExpression>(call->node));
   CHECK_FALSE(expression_of(7));
+
+  // Each 'else' binds to the nearest 'if' (C23 6.8.4.1p3).
+  const auto &outer = std::get<IfStatement>(body->statements[8].node);
+  CHECK(outer.condition.category == ValueCategory::RValue);
+  CHECK_FALSE(outer.when_false);
+  CHECK(std::get<IfStatement>(outer.when_true->node).when_false);
 }
 
 TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -179,4 +186,29 @@ TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][
   const auto &e_body = find_declaration(ctx, unit, "e").body;
   REQUIRE(e_body);
   CHECK(e_body->statements.size() == 3);
+}
+
+TEST_CASE("C parser rejects invalid if statements", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  parse_source(ctx, "struct S { int i; } s;\n"
+                    "void f(int x) {\n"
+                    "  else ;\n"
+                    "  if (s) ;\n"
+                    "  if (x) int y;\n"
+                    "  if (sizeof(enum { A })) x = sizeof(enum { B }); else x = B;\n"
+                    "  x = A;\n"
+                    "  if (x) { typedef int T; }\n"
+                    "  T t;\n"
+                    "  if (s) x = 1; else x = 2;\n"
+                    "  if (s) {} else {} x = C;\n"
+                    "}\n");
+  using enum ParseErrorCode;
+  // The scope of 'A' ends with the 'if' statement, of 'B' with the first substatement, and of 'T' at the '}'.
+  // Recovery skips each failed 'if' with its 'else', then resumes at 'x = C'.
+  const std::array messages{
+      to_string(ExpectedExpression),      to_string(StatementRequiresScalar), to_string(ExpectedExpression),
+      to_string(UnknownIdentifier, "B"),  to_string(UnknownIdentifier, "A"),  to_string(UnknownIdentifier, "T"),
+      to_string(StatementRequiresScalar), to_string(StatementRequiresScalar), to_string(UnknownIdentifier, "C"),
+  };
+  check_messages(ctx, messages);
 }
