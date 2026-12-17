@@ -230,7 +230,8 @@ RecordType *TypeInfo::make_record(StructOrUnion kind, IdentID tag) {
   return ::new (_arena.allocate(sizeof(RecordType), alignof(RecordType))) RecordType(kind, tag);
 }
 
-std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, std::span<const Member> members) {
+std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, std::span<const Member> members,
+                                                           u8 maximum_field_alignment) {
   if (record.is_complete()) throw std::logic_error("complete_record: the record is already complete");
   else if (members.empty()) throw std::logic_error("complete_record: the member list is empty");
   // C23 6.7.2.1p3
@@ -238,7 +239,7 @@ std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, s
            std::ranges::any_of(leading, [](const Member &member) { return is_incomplete_array(member.type.type); }))
     throw std::logic_error("complete_record: an array of unknown size is not the last member of a structure");
   const auto owned_members = _arena.copy_array(members);
-  const auto computed = record_layout(record._kind, owned_members, _layout);
+  const auto computed = record_layout(record._kind, owned_members, _layout, maximum_field_alignment);
   if (!computed) return std::unexpected(computed.error());
   record._members = owned_members;
   record._object_layout = *computed;

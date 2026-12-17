@@ -46,7 +46,7 @@ void sort_by_entity(std::vector<std::pair<IdentID, OrdinaryIdentifier>> &names) 
 } // namespace
 
 Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
-    : _ctx(ctx), _pragma_filter(preprocessor), _tokens(_pragma_filter) {
+    : _ctx(ctx), _pragma_filter(preprocessor, ctx, _pack), _tokens(_pragma_filter) {
   _symbols.push_scope(); // File scope.
 }
 
@@ -54,7 +54,7 @@ std::optional<Declaration> Parser::next_declaration() {
   if (_next_pending_index < _pending_declarations.size()) return _pending_declarations[_next_pending_index++];
   _pending_declarations.clear();
   _next_pending_index = 0;
-  ParserState parser{_tokens, _ctx, _symbols};
+  ParserState parser{_tokens, _ctx, _symbols, _pack};
   // Keep reading while a declaration yields nothing (e.g., a typedef, or an error before any declarator is declared).
   while (!_tokens.peek().is_eof()) {
     ParserTokens::Checkpoint checkpoint(_tokens);

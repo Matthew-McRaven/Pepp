@@ -206,13 +206,13 @@ std::expected<std::vector<Member>, ParseError> read_member_declaration_list(Pars
   return std::move(list.members);
 }
 
-// Complete the record, or return NoNamedMembers or RecordTooLarge at the keyword.
-std::expected<void, ParseError> complete_record(CompileContext &ctx, RecordType &record,
+// Complete the record with the pack in effect at its '}', or return NoNamedMembers or RecordTooLarge at the keyword.
+std::expected<void, ParseError> complete_record(ParserState &parser, RecordType &record,
                                                 std::span<const Member> members, SourceSite keyword_site) {
   // A member list with no named member is undefined (C23 6.7.2.1p10).
   if (!has_named_member(members)) return std::unexpected(ParseError{ParseErrorCode::NoNamedMembers, keyword_site});
   // Every member type is complete, so completion fails only if the record is too large.
-  else if (!ctx.types().complete_record(record, members))
+  else if (!parser.ctx.types().complete_record(record, members, parser.pack.maximum_field_alignment))
     return std::unexpected(ParseError{ParseErrorCode::RecordTooLarge, keyword_site});
   else return {};
 }
@@ -224,7 +224,7 @@ std::expected<TagSpecifier, ParseError> read_untagged_definition(ParserState &pa
   RecordType *type = parser.ctx.types().make_record(struct_or_union_of(keyword), {});
   const auto members = read_member_declaration_list(parser, type->kind());
   if (!members) return std::unexpected(members.error());
-  else if (const auto completed = complete_record(parser.ctx, *type, *members, keyword_site); !completed)
+  else if (const auto completed = complete_record(parser, *type, *members, keyword_site); !completed)
     return std::unexpected(completed.error());
   else return TagSpecifier{type, TagUse::Definition};
 }
@@ -267,7 +267,7 @@ std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserSta
         [&] { return read_member_declaration_list(parser, record->kind()); },
         [&](std::span<const Member> members) {
           return record->is_complete() ? check_redefinition(*record, members, *name, declared->site)
-                                       : complete_record(parser.ctx, *record, members, keyword_site);
+                                       : complete_record(parser, *record, members, keyword_site);
         });
 }
 

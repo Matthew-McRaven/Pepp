@@ -48,6 +48,7 @@ public:
 
 private:
   CompileContext &_ctx;
+  PackState _pack;
   PragmaFilter _pragma_filter;
   ParserTokens _tokens;
   ScopedSymbolTable _symbols;

@@ -21,6 +21,7 @@
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 TEST_CASE("C object layout derives size and alignment from the target",
@@ -205,6 +206,17 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
         CHECK(record->members()[it].bit_position == placements[it].bit_position);
       }
     }
+
+    // A cap of 1 lowers a member raised by an alignment specifier, but not a zero-width bit-field.
+    auto *capped = types.make_record(StructOrUnion::Struct, {});
+    const Member capped_members[]{{c, char_type}, {a, int_type}, {d, char_type, std::nullopt, 4}, {{}, int_type, 0},
+                                  {b, char_type}};
+    REQUIRE(types.complete_record(*capped, capped_members, 1));
+    const u64 after_zero_width = bits::align_up(2 + int_size, layout.int_t.align);
+    CHECK(capped->members()[1].offset == 1);
+    CHECK(capped->members()[2].offset == 1 + int_size);
+    CHECK(capped->members()[4].offset == after_zero_width);
+    CHECK(capped->layout() == ObjectLayout{after_zero_width + 1, 1});
 
     const Member incomplete_members[]{{{}, {types.make_record(StructOrUnion::Struct, {}), {}}}};
     CHECK(types.complete_record(*types.make_record(StructOrUnion::Struct, {}), incomplete_members) ==

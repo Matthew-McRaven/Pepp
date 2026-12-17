@@ -100,7 +100,7 @@ u8 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
 }
 
 std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
-                                                       const DataLayout &layout) {
+                                                       const DataLayout &layout, u8 maximum_field_alignment) {
   const u64 limit = size_max(layout);
   // The loop measures offsets in bits, so cap the byte limit at the largest size whose bit count fits in u64.
   const u64 bit_limit = 8 * std::min(limit, std::numeric_limits<u64>::max() / 8);
@@ -111,10 +111,14 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     const auto object = member_layout(member.type.type, layout);
     if (!object) return object;
     else if (object->size > bit_limit / 8) return std::unexpected(LayoutError::TooLarge);
-    const u8 align = std::max(object->align, member.alignment);
-    const u64 unit_bits = 8 * object->size, align_bits = 8 * align;
+    const u64 unit_bits = 8 * object->size;
     const u64 width = member.width ? *member.width : unit_bits;
     if (width > unit_bits) throw std::logic_error("record_layout: a bit-field is wider than its type");
+    const u8 uncapped_align = std::max(object->align, member.alignment);
+    // GCC exempts a zero-width bit-field from #pragma pack, so it aligns the next member to its declared alignment.
+    const u8 align = maximum_field_alignment && member.width != 0 ? std::min(uncapped_align, maximum_field_alignment)
+                                                                  : uncapped_align;
+    const u64 align_bits = 8 * align;
     // An unnamed bit-field adds no alignment to its record (RISC-V psABI, "Bit-Fields").
     if (!member.width || member.name) record_align = std::max(record_align, align);
 

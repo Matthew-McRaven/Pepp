@@ -23,6 +23,7 @@
 #include <variant>
 #include "./parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/pragma_pack.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 using namespace c_parser_test;
@@ -347,6 +348,62 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
     CHECK(fields[3].offset == int_size);
     CHECK(fields[3].bit_position == (is_big ? 0u : 1u));
   }
+}
+
+TEST_CASE("C parser caps member alignment with #pragma pack", "[scope:core][scope:core.langs][kind:int][arch:rv]") {
+  CompileContext ctx(rv32());
+  // Sizes and alignments match GCC 15.2. A pack inside the braces applies to the record, as GCC reads the cap at the
+  // '}'.
+  const auto unit = parse_source(ctx, "#pragma pack(1)\n"
+                                      "struct A { char c; int i; _Alignas(4) char d; } a;\n"
+                                      "#pragma pack(push, 2)\n"
+                                      "struct B { char c; int i; } b;\n"
+                                      "#pragma pack(pop)\n"
+                                      "struct C { char c; int i; } c;\n"
+                                      "#pragma pack()\n"
+                                      "struct D { char c; int i; } d;\n"
+                                      "_Pragma(\"pack(2)\") struct E { char c; int i; } e;\n"
+                                      "#pragma pack(1)\n"
+                                      "struct F { char c; int i : 3; int j : 30; } f;\n"
+                                      "#pragma pack(0)\n"
+                                      "struct G { char c;\n#pragma pack(1)\n int i; } g;\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  const auto layout_of = [&](std::string_view name) {
+    return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type)->layout();
+  };
+  CHECK(layout_of("a") == ObjectLayout{6, 1});
+  CHECK(layout_of("b") == ObjectLayout{6, 2});
+  CHECK(layout_of("c") == ObjectLayout{5, 1});
+  CHECK(layout_of("d") == ObjectLayout{8, 4});
+  CHECK(layout_of("e") == ObjectLayout{6, 2});
+  CHECK(layout_of("f") == ObjectLayout{6, 1});
+  CHECK(layout_of("g") == ObjectLayout{5, 1});
+}
+
+TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "#pragma pack(2)\n"
+                                      "#pragma pack(3)\n#pragma pack(pop)\n#pragma pack(foo)\n#pragma pack(1\n"
+                                      "#pragma pack(push, 2, 4)\n#pragma pack(pop, 2)\n#pragma pack\n"
+                                      "#pragma other(1)\n"
+                                      "struct A { char c; int i; } a;\n"
+                                      "#pragma pack(1) junk\n"
+                                      "struct B { char c; int i; } b;\n");
+  CHECK_FALSE(ctx.has_errors());
+  check_messages(ctx, std::array{to_string(PragmaPackWarning::AlignmentNotSmallPowerOfTwo, "3"),
+                                 to_string(PragmaPackWarning::PopWithoutMatchingPush),
+                                 to_string(PragmaPackWarning::UnknownPackAction, "foo"),
+                                 to_string(PragmaPackWarning::MalformedPack),
+                                 to_string(PragmaPackWarning::MalformedPackPush),
+                                 to_string(PragmaPackWarning::MalformedPackPop),
+                                 to_string(PragmaPackWarning::MissingLeftParenAfterPack),
+                                 to_string(PragmaPackWarning::JunkAtEndOfPack)});
+  const auto layout_of = [&](std::string_view name) {
+    return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type)->layout();
+  };
+  CHECK(layout_of("a") == ObjectLayout{6, 2});
+  CHECK(layout_of("b") == ObjectLayout{5, 1});
 }
 
 TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.langs][kind:int][arch:*]") {

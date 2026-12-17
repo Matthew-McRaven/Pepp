@@ -20,21 +20,33 @@
 #include <optional>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/pragma_pack.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 
 namespace pepp::tc::c {
 
-// A token source that drops retained pragmas. The parser recognizes none, so it ignores all of them (C23 6.10.7p1).
+// A token source that applies #pragma pack when the parser fetches it and drops every retained pragma.
+// The parser recognizes no other pragma (C23 6.10.7p1).
 class PragmaFilter {
 public:
-  explicit PragmaFilter(Preprocessor &preprocessor) : _preprocessor(preprocessor) {}
+  PragmaFilter(Preprocessor &preprocessor, CompileContext &ctx, PackState &pack)
+      : _preprocessor(preprocessor), _ctx(ctx), _pack(pack) {}
 
   Token *next_token() {
     Token *token = _preprocessor.next_token();
-    while (token->has_flag(CTokenFlag::Pragma)) token = _preprocessor.next_token();
+    while (token->has_flag(CTokenFlag::Pragma)) {
+      // A pragma runs from its '#' to the next token that lacks the Pragma flag or begins a line with '#'.
+      _line.clear();
+      do {
+        _line.push_back(*token);
+        token = _preprocessor.next_token();
+      } while (token->has_flag(CTokenFlag::Pragma) && !token->is_hash_at_bol());
+      apply_pragma(_pack, _ctx, _line);
+    }
     return token;
   }
   bts::ObjectArena &token_arena() noexcept { return _preprocessor.token_arena(); }
@@ -42,6 +54,9 @@ public:
 
 private:
   Preprocessor &_preprocessor;
+  CompileContext &_ctx;
+  PackState &_pack;
+  std::vector<Token> _line;
 };
 
 using ParserTokens = lex::TokenBuffer<Token, PragmaFilter>;

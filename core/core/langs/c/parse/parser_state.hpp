@@ -17,6 +17,7 @@
 #pragma once
 
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/pragma_pack.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
@@ -28,6 +29,7 @@ struct ParserState {
   ParserTokens &tokens;
   CompileContext &ctx;
   ScopedSymbolTable &symbols;
+  const PackState &pack;
 };
 
 } // namespace pepp::tc::c
