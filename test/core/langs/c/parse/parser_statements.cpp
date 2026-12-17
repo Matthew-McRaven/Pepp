@@ -120,12 +120,17 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
                                       "  for (int i = 0; i < x; i++) continue;\n"
                                       "  for (;;) break;\n"
                                       "  for (x = 0; x;) ;\n"
+                                      "  switch ((T)x) {\n"
+                                      "  case 1: if (x) case 4: break;\n"
+                                      "  default: switch (sizeof x) { case -1: case 1: default: break; }\n"
+                                      "  case 2: int w;\n"
+                                      "  case 3: }\n"
                                       "}\n");
   REQUIRE_FALSE(ctx.has_errors());
   REQUIRE(unit.declarations.size() == 1);
   const auto &body = unit.declarations.front().body;
   REQUIRE(body);
-  REQUIRE(body->statements.size() == 13);
+  REQUIRE(body->statements.size() == 14);
   const auto declarations_in = [](const Statement &statement) {
     return std::get<DeclarationStatement>(statement.node).declarations;
   };
@@ -189,6 +194,29 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   const auto with_expression = for_at(12);
   REQUIRE(with_expression.init);
   CHECK(std::holds_alternative<ExpressionStatement>(with_expression.init->node));
+
+  // The 'char' controlling expression and each case value take the promoted type.
+  const auto &selection = std::get<SwitchStatement>(body->statements[13].node);
+  const TypeRef int_type = builtins.get(IntKind::Int);
+  CHECK(selection.condition.type.type == int_type);
+  const auto &items = std::get<CompoundStatement>(selection.body->node).statements;
+  REQUIRE(items.size() == 5);
+  const auto &first = std::get<CaseStatement>(items[0].node);
+  CHECK(first.value == IntegerValue{1, int_type});
+  // A label in a substatement belongs to the enclosing switch.
+  const auto &branch = std::get<IfStatement>(first.substatement->node);
+  CHECK(std::holds_alternative<BreakStatement>(std::get<CaseStatement>(branch.when_true->node).substatement->node));
+  // The inner switch may repeat the outer 'case 1'. The 'case -1' label holds the next label as its substatement.
+  const auto &nested_switch = std::get<SwitchStatement>(std::get<DefaultStatement>(items[1].node).substatement->node);
+  const auto &nested_cases = std::get<CompoundStatement>(nested_switch.body->node).statements;
+  REQUIRE(nested_cases.size() == 1);
+  const auto &minus_one = std::get<CaseStatement>(nested_cases.front().node);
+  CHECK(minus_one.value.bits == 0xffff'ffff);
+  CHECK(std::holds_alternative<CaseStatement>(minus_one.substatement->node));
+  // A label before a declaration or '}' has no statement.
+  CHECK_FALSE(std::get<CaseStatement>(items[2].node).substatement);
+  CHECK(std::holds_alternative<DeclarationStatement>(items[3].node));
+  CHECK_FALSE(std::get<CaseStatement>(items[4].node).substatement);
 }
 
 TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -247,9 +275,27 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][sc
   };
   check_messages(ctx, messages);
 
+  CompileContext switches(rv32());
+  parse_source(switches, "void h(int x) {\n"
+                         "  switch (1.0) {}\n"
+                         "  case 1: ; default: ;\n"
+                         "  switch (x) { case 1: case 2 - 1: ; default: ; default: ; case x: ; case 3 ; }\n"
+                         "  switch (x) continue;\n"
+                         "}\n");
+  check_messages(switches,
+                 std::array{to_string(StatementRequiresInteger), to_string(CaseNotInSwitch),
+                            to_string(DefaultNotInSwitch), to_string(DuplicateCase), to_string(MultipleDefaultLabels),
+                            to_string(NotConstant), to_string(ExpectedColon), to_string(ContinueNotInLoop)});
+
   CompileOptions options;
   options.std = CStd::C89;
   CompileContext c89(rv32(), options);
   parse_source(c89, "void g(void) { for (int i = 0;;) ; }\n");
   check_messages(c89, std::array{to_string(ForDeclarationRequiresC99)});
+
+  options.std = CStd::C17;
+  CompileContext c17(rv32(), options);
+  parse_source(c17, "void h(void) { switch (0) { case 0: int y; case 1: } }\n");
+  check_messages(c17, std::array{to_string(LabelFollowedByDeclarationRequiresC23),
+                                 to_string(LabelEndOfCompoundStatementRequiresC23)});
 }

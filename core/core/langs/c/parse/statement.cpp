@@ -22,7 +22,9 @@
 #include "core/langs/c/parse/statement_if.hpp"
 #include "core/langs/c/parse/statement_iteration.hpp"
 #include "core/langs/c/parse/statement_jump.hpp"
+#include "core/langs/c/parse/statement_label.hpp"
 #include "core/langs/c/parse/statement_return.hpp"
+#include "core/langs/c/parse/statement_switch.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -50,6 +52,8 @@ std::expected<Statement, ParseError> read_statement(ParserTokens &tokens, Compil
   else if (const auto keyword = keyword_at(token, ctx); keyword == Keyword::Return)
     return read_return_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::If) return read_if_statement(tokens, ctx, symbols, function);
+  else if (keyword == Keyword::Switch) return read_switch_statement(tokens, ctx, symbols, function);
+  else if (starts_label(token, ctx)) return read_labeled_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::While) return read_while_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::Do) return read_do_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::For) return read_for_statement(tokens, ctx, symbols, function);

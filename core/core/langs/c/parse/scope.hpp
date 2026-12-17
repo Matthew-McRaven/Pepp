@@ -16,10 +16,12 @@
  */
 #pragma once
 
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
 #include "core/ds/scoped_map.hpp"
+#include "core/integers.h"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
@@ -87,7 +89,16 @@ struct ParseScope {
   ScopedSymbolTable &symbols;
 };
 
-// The function and loops enclosing the statements being read.
+// A 'switch' statement whose body is being read.
+struct SwitchInfo {
+  // The promoted type of the controlling expression (C23 6.8.4.2p5).
+  TypeRef type;
+  // The bits of each case value, converted to `type`.
+  std::unordered_set<u64> case_values = {};
+  bool has_default = false;
+};
+
+// The function, loops and switches enclosing the statements being read.
 struct FunctionScopeInfo {
   // Unqualified, and void or a complete object type.
   TypeRef result;
@@ -95,6 +106,8 @@ struct FunctionScopeInfo {
   bool break_scope = false;
   // True where a 'continue' may appear (C23 6.8.6.2p1).
   bool continue_scope = false;
+  // Null outside a 'switch' body.
+  SwitchInfo *innermost_switch = nullptr;
 };
 
 } // namespace pepp::tc::c

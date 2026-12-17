@@ -143,10 +143,17 @@ enum class ParseErrorCode {
   InvalidReturnValue,
   UnsupportedStatement,
   StatementRequiresScalar,
+  StatementRequiresInteger,
   ExpectedWhile,
   BreakNotInLoopOrSwitch,
   ContinueNotInLoop,
   ForDeclarationRequiresC99,
+  CaseNotInSwitch,
+  DefaultNotInSwitch,
+  DuplicateCase,
+  MultipleDefaultLabels,
+  LabelFollowedByDeclarationRequiresC23,
+  LabelEndOfCompoundStatementRequiresC23,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

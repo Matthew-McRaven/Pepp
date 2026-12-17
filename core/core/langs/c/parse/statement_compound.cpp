@@ -21,6 +21,7 @@
 #include "core/langs/c/parse/recovery.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/statement.hpp"
+#include "core/langs/c/parse/statement_label.hpp"
 
 namespace pepp::tc::c {
 
@@ -45,6 +46,7 @@ namespace {
 std::expected<Statement, ParseError> read_block_item(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
   if (starts_declaration(tokens.peek(), ctx, symbols)) return read_declaration_statement(tokens, ctx, symbols);
+  else if (starts_label(tokens.peek(), ctx)) return read_block_item_label(tokens, ctx, symbols, function);
   else return read_statement(tokens, ctx, symbols, function);
 }
 

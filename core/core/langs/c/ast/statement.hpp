@@ -21,6 +21,7 @@
 #include <variant>
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/source_site.hpp"
+#include "core/langs/c/types/integer_value.hpp"
 
 namespace pepp::tc::c {
 
@@ -88,15 +89,38 @@ struct ForStatement {
   const Statement *body;
 };
 
+// A switch statement (C23 6.8.4p1).
+struct SwitchStatement {
+  // An rvalue of promoted integer type (C23 6.8.4.2p5).
+  Expression condition;
+  // Owned by the long arena. Never null. To find the case and default labels, lowering must walk the body and skip
+  // nested 'switch' statements.
+  const Statement *body;
+};
+
+// A case label and its substatement (C23 6.8.1p1).
+struct CaseStatement {
+  // Converted to the promoted type of the switch's controlling expression (C23 6.8.4.2p5).
+  IntegerValue value;
+  // Owned by the long arena. Null, meaning a null statement, where a declaration or '}' follows (C23 6.8.2p2).
+  const Statement *substatement;
+};
+
+// A default label and its substatement (C23 6.8.1p1).
+struct DefaultStatement {
+  // Owned by the long arena. Null, meaning a null statement, where a declaration or '}' follows (C23 6.8.2p2).
+  const Statement *substatement;
+};
+
 // A break statement (C23 6.8.6p1).
 struct BreakStatement {};
 
 // A continue statement (C23 6.8.6p1).
 struct ContinueStatement {};
 
-using StatementNode =
-    std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement, IfStatement,
-                 WhileStatement, DoStatement, ForStatement, BreakStatement, ContinueStatement>;
+using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement,
+                                   IfStatement, SwitchStatement, CaseStatement, DefaultStatement, WhileStatement,
+                                   DoStatement, ForStatement, BreakStatement, ContinueStatement>;
 
 struct Statement {
   // The first token.

@@ -25,10 +25,10 @@
 
 namespace pepp::tc::c {
 
-// <statement> ::= <unlabeled-statement> (C23 6.8p1)
+// <statement> ::= <labeled-statement> | <unlabeled-statement> (C23 6.8p1)
 // Returns the statement, or an error for a declaration or an unsupported statement. The buffer must hold a consumed
 // token.
-// TODO: read labels and the 'switch' and 'goto' statements.
+// TODO: read named labels and the 'goto' statement.
 std::expected<Statement, ParseError> read_statement(ParserTokens &tokens, CompileContext &ctx,
                                                     ScopedSymbolTable &symbols, const FunctionScopeInfo &function);
 
