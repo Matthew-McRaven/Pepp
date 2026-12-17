@@ -133,6 +133,14 @@ TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
     CHECK(std::vector<int>(copy.begin(), copy.end()) == std::vector<int>{1, 2, 3});
     CHECK(arena.copy_array(std::span<const int>{}).empty());
   }
+  SECTION("copy_texts copies the texts and the array of views") {
+    ObjectArena arena;
+    std::vector<std::string> source{"ab", "", "c"};
+    const auto copy = arena.copy_texts(source);
+    source.assign(3, "x");
+    CHECK(std::vector<std::string_view>(copy.begin(), copy.end()) == std::vector<std::string_view>{"ab", "", "c"});
+    CHECK(arena.copy_texts({}).empty());
+  }
 #ifdef TEST_ARENA_ASAN
   SECTION("ASan poisons memory freed by reset and release") {
     ObjectArena arena;

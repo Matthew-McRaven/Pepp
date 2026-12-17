@@ -86,12 +86,12 @@ const pepp::tc::AAttribute *pepp::tc::DotSymbol::attribute(int type) const {
 
 int pepp::tc::DotSymbol::type() const { return TYPE; }
 
-std::shared_ptr<pepp::tc::IntegerInstruction> pepp::tc::make_instruction(std::string_view name,
-                                                                        const riscv::MnemonicDescriptor &desc,
-                                                                        const ParsedOperands &operands) {
+pepp::tc::IntegerInstruction *pepp::tc::make_instruction(AsmbContext &ctx, std::string_view name,
+                                                         const riscv::MnemonicDescriptor &desc,
+                                                         const ParsedOperands &operands) {
   using Type = riscv::MnemonicDescriptor::Type;
   switch (desc.type()) {
-  case Type::R: return std::make_shared<RTypeIR>(name, desc, operands.rd, operands.rs1, operands.rs2);
+  case Type::R: return ctx.make_line<RTypeIR>(name, desc, operands.rd, operands.rs1, operands.rs2);
   case Type::I: {
     // Fence stores orderings inside immediate. Create necessary imm value here.
     using Dest = riscv::Operand::Destination;
@@ -100,14 +100,14 @@ std::shared_ptr<pepp::tc::IntegerInstruction> pepp::tc::make_instruction(std::st
       // fmt bits are pre-set in high-order bits on MnemonicDescriptor
       const u32 fmt = desc.get_raw_imm().value_or(0) & 0xFF;
       const Immediate imm{.value = fmt | order, .size = 2, .radix = Radix::UnsignedDecimal};
-      return std::make_shared<ITypeIR>(name, desc, operands.rd, operands.rs1, imm);
+      return ctx.make_line<ITypeIR>(name, desc, operands.rd, operands.rs1, imm);
     }
-    return std::make_shared<ITypeIR>(name, desc, operands.rd, operands.rs1, operands.imm);
+    return ctx.make_line<ITypeIR>(name, desc, operands.rd, operands.rs1, operands.imm);
   }
-  case Type::S: return std::make_shared<STypeIR>(name, desc, operands.rs1, operands.rs2, operands.imm);
-  case Type::B: return std::make_shared<BTypeIR>(name, desc, operands.rs1, operands.rs2, operands.imm);
-  case Type::U: return std::make_shared<UTypeIR>(name, desc, operands.rd, operands.imm);
-  case Type::J: return std::make_shared<JTypeIR>(name, desc, operands.rd, operands.imm);
+  case Type::S: return ctx.make_line<STypeIR>(name, desc, operands.rs1, operands.rs2, operands.imm);
+  case Type::B: return ctx.make_line<BTypeIR>(name, desc, operands.rs1, operands.rs2, operands.imm);
+  case Type::U: return ctx.make_line<UTypeIR>(name, desc, operands.rd, operands.imm);
+  case Type::J: return ctx.make_line<JTypeIR>(name, desc, operands.rd, operands.imm);
   case Type::INVALID: return nullptr;
   }
   return nullptr;

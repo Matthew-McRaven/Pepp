@@ -49,14 +49,14 @@ public:
     std::string macro;
   };
   // A .MACRO line was parsed, and its body follows.
-  void begin(std::shared_ptr<InlineMacroDefinition> definition);
+  void begin(InlineMacroDefinition *definition);
   bool capturing() const { return _definition != nullptr; }
   // Read up to the .ENDM matching the .MACRO (a nested definition is part of the body) and the newline after it. Then
-  // set the definition's body and insert the macro into the macro registry.
-  std::expected<void, Error> capture(lex::AsmbLexer &lexer, MacroRegistry &registry);
+  // copy the definition's body and source into the context's arena, and insert the macro into the registry.
+  std::expected<void, Error> capture(lex::AsmbLexer &lexer, AsmbContext &ctx);
 
 private:
-  std::shared_ptr<InlineMacroDefinition> _definition;
+  InlineMacroDefinition *_definition = nullptr;
 };
 
 // Formats a listing's four columns, for comments around each expanded macro.
@@ -72,6 +72,6 @@ IRProgram flatten_macros(AsmbContext &ctx, const IRProgram &program,
                          std::optional<MacroComments> comments = std::nullopt);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
 // has the location of the outermost instantiation.
-std::vector<std::shared_ptr<const InlineMacroDefinition>> defined_macros(const IRProgram &program);
+std::vector<const InlineMacroDefinition *> defined_macros(const IRProgram &program);
 
 } // namespace pepp::tc::parser

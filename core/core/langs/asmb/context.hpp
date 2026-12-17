@@ -18,6 +18,10 @@
 
 #include <memory>
 #include <optional>
+#include <type_traits>
+#include <utility>
+#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
@@ -28,6 +32,8 @@ namespace pepp::tc {
 class AsmbContext {
 public:
   AsmbContext();
+  // Null means an empty registry.
+  explicit AsmbContext(std::shared_ptr<MacroRegistry> macros);
   // Borrow a compiler's file table to share its file IDs. The table must outlive the context.
   explicit AsmbContext(support::SourceFileTable &sources);
   AsmbContext(const AsmbContext &) = delete;
@@ -39,8 +45,14 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   std::shared_ptr<core::symbol::LeafTable> symbol_table() noexcept;
   std::shared_ptr<const core::symbol::LeafTable> symbol_table() const noexcept;
-  // Returns the allocator for IR line attributes. Its memory is freed with the context.
+  std::shared_ptr<MacroRegistry> macros() noexcept;
+  // Returns the allocator for IR lines and attributes. The context frees its memory when destroyed.
   bts::ObjectArena &arena() noexcept;
+  // Returns a line that the context destroys with its arena. Callers must not delete it.
+  template <typename Line, typename... Args> Line *make_line(Args &&...args) {
+    static_assert(std::is_base_of_v<LinearIR, Line>, "Line must derive from LinearIR");
+    return _arena.make<Line>(std::forward<Args>(args)...);
+  }
   // Defines and returns the first free `.L<N>` at or after the next local number.
   core::symbol::Entry *local_symbol();
 
@@ -49,6 +61,9 @@ private:
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
   std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
+  // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
+  // line still points to.
+  std::shared_ptr<MacroRegistry> _macros = std::make_shared<MacroRegistry>();
   bts::ObjectArena _arena;
   u32 _next_local_number = 0;
 };

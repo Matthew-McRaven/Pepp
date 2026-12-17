@@ -198,7 +198,8 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotConditional *line) {
 
 void pepp::tc::RISCVSourceVisitor::visit(const InlineMacroDefinition *line) {
   const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
-  text = fmt::format("{}\n{}\n{}", riscv_format_as_columns("", ".macro " + line->name, args, ::comment_of(line)),
+  text = fmt::format("{}\n{}\n{}",
+                     riscv_format_as_columns("", ".macro " + std::string(line->name), args, ::comment_of(line)),
                      bits::rtrimmed_view(line->body), riscv_format_as_columns("", ".endm", "", ""));
 }
 

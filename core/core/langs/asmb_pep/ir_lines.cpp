@@ -41,11 +41,10 @@ std::optional<u64> pepp::tc::DyadicInstruction::object_size(u64) const { return 
 
 int pepp::tc::DyadicInstruction::type() const { return TYPE; }
 
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::make_instruction(std::string_view name, const pep::MnemonicDescriptor &mn,
-                                                               const PepParsedOperands &operands) {
-  if (mn.operands().empty()) return std::make_shared<MonadicInstruction>(PepMnemonic(name, mn));
-  return std::make_shared<DyadicInstruction>(PepMnemonic(name, mn), PepAddrMode(operands.mode),
-                                             Argument(operands.value));
+pepp::tc::LinearIR *pepp::tc::make_instruction(AsmbContext &ctx, std::string_view name,
+                                               const pep::MnemonicDescriptor &mn, const PepParsedOperands &operands) {
+  if (mn.operands().empty()) return ctx.make_line<MonadicInstruction>(PepMnemonic(name, mn));
+  return ctx.make_line<DyadicInstruction>(PepMnemonic(name, mn), PepAddrMode(operands.mode), Argument(operands.value));
 }
 
 pepp::tc::DotAnnotate::DotAnnotate(Which which, Argument arg) : which(which), argument(arg) {}

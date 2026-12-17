@@ -204,10 +204,10 @@ inline std::string_view until_nul(span<const char> str) {
 }
 
 // Right-strip whitespace
-inline std::string_view rtrimmed_view(const std::string &str) {
+inline std::string_view rtrimmed_view(std::string_view str) {
   std::size_t size = str.size();
   while (size > 0 && std::isspace((u8)str[size - 1])) size--;
-  return std::string_view(str).substr(0, size);
+  return str.substr(0, size);
 }
 
 inline std::string rtrimmed(const std::string &str) { return std::string{rtrimmed_view(str)}; }

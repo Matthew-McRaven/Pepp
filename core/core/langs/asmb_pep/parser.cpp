@@ -42,10 +42,9 @@
 #include "core/math/bitmanip/strings.hpp"
 
 pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, pepp::tc::support::SeekableData &&data,
-                                       std::shared_ptr<MacroRegistry> reg, const pep::Dialect &dialect,
-                                       support::SourceFileID file)
-    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)), _symtab(ctx.symbol_table()),
-      _arena(ctx.arena()), _macros(reg), _dialect(&dialect) {
+                                       const pep::Dialect &dialect, support::SourceFileID file)
+    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)), _symtab(ctx.symbol_table()), _ctx(ctx),
+      _macros(ctx.macros()), _dialect(&dialect) {
   _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
 }
 
@@ -75,10 +74,11 @@ pepp::tc::Operand pepp::tc::parser::PepParser::argument() {
   if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, expression_options, counter); !expr)
     throw expression_error(expr.error());
   else if (*expr) {
-    if (const auto value = lower(_arena, **expr, *_symtab, expression_options.default_type, 2); !value)
+    if (const auto value = lower(_ctx.arena(), **expr, *_symtab, expression_options.default_type, 2); !value)
       throw expression_error(value.error());
     else return *value;
-  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String)) return string_operand(_arena, maybeStr->text);
+  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String))
+    return string_operand(_ctx.arena(), maybeStr->text);
   else return {};
 }
 
@@ -178,9 +178,8 @@ pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
   return lines;
 }
 
-std::shared_ptr<pepp::tc::LinearIR>
-pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, std::shared_ptr<const MacroDefinition> definition,
-                                    std::vector<std::string> args) {
+pepp::tc::LinearIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
+                                                        std::span<const std::string> args) {
   auto &cursor = active_cursor();
   const auto file = active_lexer().file();
   auto replacements = _counters.counters_for(definition->name);
@@ -195,12 +194,13 @@ pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, std::shared_ptr<const
   auto new_lexer = std::make_shared<lex::PepLexer>(support::SeekableData{body});
   _lexer_stack.emplace(new_lexer, std::make_shared<lex::AsmbCursor>(*new_lexer));
 
-  auto ret = std::make_shared<MacroInstantiation>(definition, std::move(args));
+  auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
   using namespace bits;
   if (!definition->expansion_comments) ret->line_flags |= LineFlag::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   // do_parse pops the expansion's lexer.
-  ret->lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});
+  const auto lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});
+  ret->lines = _ctx.arena().copy_array<LinearIR *>(lines);
   _conditional_floor = floor;
   return ret;
 }
@@ -278,9 +278,8 @@ std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::mne
   return ret;
 }
 
-std::shared_ptr<pepp::tc::LinearIR>
-pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_type &entry,
-                                               std::span<const ExpressionResult> ops) {
+pepp::tc::LinearIR *pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_type &entry,
+                                                                   std::span<const ExpressionResult> ops) {
   const auto &[name, mn] = entry;
   PepParsedOperands values{.mode = mn.default_addr};
   std::size_t next = 0;
@@ -288,7 +287,7 @@ pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_typ
     const auto &op = ops[next++];
     switch (operand) {
     case OT::Value:
-      if (auto value = lower(_arena, *op, *_symtab, expression_options.default_type, 2); !value)
+      if (auto value = lower(_ctx.arena(), *op, *_symtab, expression_options.default_type, 2); !value)
         throw expression_error(value.error());
       else values.value = *value;
       break;
@@ -296,10 +295,10 @@ pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_typ
     case OT::None: break;
     }
   }
-  return make_instruction(name, mn, values);
+  return make_instruction(_ctx, name, mn, values);
 }
 
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag) {
+pepp::tc::LinearIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   lex::AsmbCursor::Checkpoint cp(cursor);
@@ -347,7 +346,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(Diagno
   // Since we prefer instruction errors to macro errors, keep the expansion's errors out of the main table while the
   // instruction's error might still be taken.
   DiagnosticTable expansion;
-  auto ret = expand(mismatch_error ? expansion : diag, definition, std::move(args));
+  auto ret = expand(mismatch_error ? expansion : diag, definition.get(), args);
   // True when macro expansion failed AND instruction parsing failed, in which case we should prefer instruction error.
   if (expansion.count(Severity::Error) > 0) throw *mismatch_error;
   for (const auto &[where, diagnostic] : expansion)
@@ -355,7 +354,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(Diagno
   return ret;
 }
 
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) {
+pepp::tc::LinearIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   auto dot = match(cursor, lex::AsmbCategory::Directive);
@@ -373,26 +372,26 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     const auto value = value_as<u16>(arg, *_symtab);
     if (!(value == 1 || value == 2 || value == 4 || value == 8))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedPowerOfTwo, matched_interval(cursor));
-    return std::make_shared<DotAlign>(DotAlign::Which::ByteCount, Argument{arg});
+    return _ctx.make_line<DotAlign>(DotAlign::Which::ByteCount, Argument{arg});
   }
   case D::ASCII: {
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedString, matched_interval(cursor));
     else {
-      const Argument arg{string_operand(_arena, maybeStr->text)};
-      return std::make_shared<DotLiteral>(DotLiteral::Which::ASCII, arg);
+      const Argument arg{string_operand(_ctx.arena(), maybeStr->text)};
+      return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
     }
   }
   case D::BLOCK: {
     auto arg = numeric_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    return std::make_shared<DotBlock>(Argument{arg});
+    return _ctx.make_line<DotBlock>(Argument{arg});
   }
   case D::BYTE: {
     if (auto arg = literal_argument(); is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
+    else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
   }
   case D::EQUATE: {
     auto arg = argument();
@@ -409,12 +408,12 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     else if (minimum_size(arg, *_symtab) > 2)
       throw PepParserError(PepParserError::NullaryError::Argument_Exceeded2Bytes, matched_interval(cursor));
     (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(**value, 2);
-    return std::make_shared<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
+    return _ctx.make_line<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
   case D::END: {
     if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::END, Argument{});
+    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::END, Argument{});
   }
   case D::EXPORT: {
     auto arg = identifier_argument();
@@ -424,7 +423,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     entry->binding = pepp::core::symbol::Binding::Global;
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
+    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
   }
   case D::INPUT: {
     auto arg = identifier_argument();
@@ -432,7 +431,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::INPUT, Argument{arg});
+    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::INPUT, Argument{arg});
   }
   case D::ORG: {
     auto arg = hex_argument();
@@ -440,7 +439,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    return std::make_shared<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
+    return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }
   case D::OUTPUT: {
     auto arg = identifier_argument();
@@ -448,7 +447,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::OUTPUT, Argument{arg});
+    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::OUTPUT, Argument{arg});
   }
   case D::SCALL: {
     auto arg = identifier_argument();
@@ -456,7 +455,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::SCALL, Argument{arg});
+    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::SCALL, Argument{arg});
   }
   case D::SECTION: {
     if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
@@ -471,13 +470,14 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       auto flags = bits::to_lower(maybeFlags->text);
       using bits::contains;
       bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
-      return std::make_shared<DotSection>(Identifier(_arena.copy_text(maybeSecName->text)), SectionFlags(r, w, x, z));
+      return _ctx.make_line<DotSection>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
+                                        SectionFlags(r, w, x, z));
     }
   }
   case D::WORD: {
     if (auto arg = literal_argument(); is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
+    else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
   }
   case D::IF: {
     auto arg = argument();
@@ -485,7 +485,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     _conditionals.on_if(condition_holds(arg, *_symtab, matched_interval(cursor)));
-    return std::make_shared<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
+    return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
   case D::ELSEIF: {
     auto arg = argument();
@@ -495,21 +495,21 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     const auto holds = [&] { return condition_holds(arg, *_symtab, matched_interval(cursor)); };
     if (const auto ok = _conditionals.on_elseif(holds); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
-    return std::make_shared<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
+    return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
   }
   case D::ELSE: {
     if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     else if (const auto ok = _conditionals.on_else(); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
-    return std::make_shared<DotConditional>(DotConditional::Behavior::ELSE);
+    return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSE);
   }
   case D::ENDIF: {
     if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     else if (const auto ok = _conditionals.on_endif(); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
-    return std::make_shared<DotConditional>(DotConditional::Behavior::ENDIF);
+    return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
   }
   case D::MACRO: {
     // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
@@ -520,8 +520,9 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     lex::AsmbCursor::Checkpoint arguments(cursor);
     // Consume tokens until the EoL is reached, then attempt to split into arguments.
     skip_to_line_end(cursor, false);
-    auto definition = std::make_shared<InlineMacroDefinition>(
-        std::string(name->text), split_arguments(cursor.matched_after(arguments.token_index()), lexer));
+    auto *definition = _ctx.make_line<InlineMacroDefinition>(
+        _ctx.arena().copy_text(name->text),
+        _ctx.arena().copy_texts(split_arguments(cursor.matched_after(arguments.token_index()), lexer)));
     // The body follows, and is read once this line is parsed.
     _macro_capture.begin(definition);
     return definition;
@@ -533,7 +534,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     auto ident = identifier_argument();
     if (is_empty(ident))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    return std::make_shared<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
+    return _ctx.make_line<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
   }
   case D::BURN: {
     auto arg = hex_argument();
@@ -546,7 +547,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     auto burn = _symtab->define(".BURN");
     burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(value_as<u16>(arg, *_symtab), 2);
     burn->binding = pepp::core::symbol::Binding::Global;
-    return std::make_shared<DotOrg>(DotOrg::Behavior::BURN, Argument{arg});
+    return _ctx.make_line<DotOrg>(DotOrg::Behavior::BURN, Argument{arg});
   }
   }
   PEPP_UNREACHABLE();
@@ -560,46 +561,46 @@ struct Restore {
 };
 } // namespace
 
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
+pepp::tc::LinearIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
   auto &cursor = active_cursor();
-  std::shared_ptr<pepp::tc::LinearIR> ret = nullptr;
+  pepp::tc::LinearIR *ret = nullptr;
   if (auto dot = pseudo(symbol); dot) ret = dot;
   else if (auto instruction = mnemonic(diag); instruction) ret = instruction;
 
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
-    ret->insert<Comment>(_arena, _arena.copy_text(comment->text));
+    ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(comment->text));
 
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in pseudo).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_arena, symbol->get());
+  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol->get());
 
   if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
     if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(2, symbol->get());
-    ret->insert<LocationCounterDeclaration>(_arena, _location_counter.get());
+    ret->insert<LocationCounterDeclaration>(_ctx.arena(), _location_counter.get());
   }
   return ret;
 }
 
-std::shared_ptr<pepp::tc::LinearIR>
-pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<support::SourceLocation> root_loc) {
+pepp::tc::LinearIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &diag,
+                                                           std::optional<support::SourceLocation> root_loc) {
   const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
-  std::shared_ptr<pepp::tc::LinearIR> ret = nullptr;
+  pepp::tc::LinearIR *ret = nullptr;
 
   {
     // Close the checkpoint before the skip loop so the buffer can release tokens.
     lex::AsmbCursor::Checkpoint cp(cursor);
     if (const auto next = cursor.peek(); match_line_end(cursor)) {
-      auto line = std::make_shared<EmptyLine>();
+      auto line = _ctx.make_line<EmptyLine>();
       line->location = next.location;
       return line;
     }
     if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
-      auto line = std::make_shared<CommentLine>(Comment(_arena.copy_text(comment->text)));
+      auto line = _ctx.make_line<CommentLine>(Comment(_ctx.arena().copy_text(comment->text)));
       line->location = comment->location;
       ret = line;
     }
@@ -616,8 +617,8 @@ pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<supp
       // Symbol-only lines share a prefix with "normal" lines with symbols
       if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
           symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
-        ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
-        if (maybe_comment) ret->insert<Comment>(_arena, _arena.copy_text(maybe_comment->text));
+        ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
+        if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
       } else ret = line(diag, symbol_decl);
       if (!ret) {
         throw PepParserError(PepParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
@@ -635,7 +636,7 @@ pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<supp
   // This is particularly helpful for macros definitions where we need to associate the macro IR object with its inline
   // body.
   if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(lexer, *_macros); !ok) throw macro_error(ok.error());
+    if (const auto ok = _macro_capture.capture(lexer, _ctx); !ok) throw macro_error(ok.error());
   }
 
   const auto start_depth = _conditionals.depth();

@@ -20,6 +20,7 @@
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb_riscv/ir_attributes.hpp"
 
@@ -100,8 +101,8 @@ struct ParsedOperands {
 };
 
 // Select the correct subclass based on MnemonicDescriptor.
-std::shared_ptr<IntegerInstruction> make_instruction(std::string_view name, const riscv::MnemonicDescriptor &desc,
-                                                     const ParsedOperands &operands);
+IntegerInstruction *make_instruction(AsmbContext &ctx, std::string_view name, const riscv::MnemonicDescriptor &desc,
+                                     const ParsedOperands &operands);
 
 struct DotSymbol : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::DotSymbol);

@@ -23,4 +23,4 @@ void pepp::tc::LinearIR::insert_node(bts::ObjectArena &arena, AAttribute &attr) 
 
 std::optional<u64> pepp::tc::LinearIR::object_size(u64) const { return std::nullopt; }
 
-std::span<const std::shared_ptr<pepp::tc::LinearIR>> pepp::tc::LinearIR::children() const { return {}; }
+std::span<pepp::tc::LinearIR *const> pepp::tc::LinearIR::children() const { return {}; }

@@ -70,7 +70,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
     case DotSection::TYPE: {
       // If no existing section has the same name, create a new section with the provided flags.
       // When the section already exists, ensure that the flags match before switching to that section,
-      auto as_section = std::static_pointer_cast<pepp::tc::DotSection>(line);
+      auto *as_section = static_cast<pepp::tc::DotSection *>(line);
       auto flags = as_section->flags;
       auto name = std::string(as_section->name.value);
       auto existing_sec =
@@ -92,7 +92,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
       break;
     }
     case DotAlign::TYPE: {
-      auto as_align = std::static_pointer_cast<pepp::tc::DotAlign>(line);
+      auto *as_align = static_cast<pepp::tc::DotAlign *>(line);
       active->first.alignment =
           std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
       break;
@@ -536,7 +536,7 @@ pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescript
                                            const IRMemoryAddressTable<RISCVAddress> &addrs,
                                            const ProgramObjectCodeResult &object_code,
                                            const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files,
-                                           const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
+                                           const std::vector<const InlineMacroDefinition *> &macros,
                                            bits::span<const Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating RISC-V ELF");

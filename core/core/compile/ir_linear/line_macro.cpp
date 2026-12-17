@@ -1,15 +1,15 @@
 #include "line_macro.hpp"
 
-pepp::tc::MacroInstantiation::MacroInstantiation(std::shared_ptr<const MacroDefinition> d, std::vector<std::string> args)
-    : macro(std::move(d)), arguments(args) {}
+pepp::tc::MacroInstantiation::MacroInstantiation(const MacroDefinition *d, std::span<const std::string_view> args)
+    : macro(d), arguments(args) {}
 
 int pepp::tc::MacroInstantiation::type() const { return TYPE; }
 
-std::span<const std::shared_ptr<pepp::tc::LinearIR>> pepp::tc::MacroInstantiation::children() const { return lines; }
+std::span<pepp::tc::LinearIR *const> pepp::tc::MacroInstantiation::children() const { return lines; }
 
 const pepp::tc::AAttribute *pepp::tc::MacroInstantiation::attribute(int type) const { return LinearIR::attribute(type); }
 
-pepp::tc::InlineMacroDefinition::InlineMacroDefinition(std::string name, std::vector<std::string> args)
+pepp::tc::InlineMacroDefinition::InlineMacroDefinition(std::string_view name, std::span<const std::string_view> args)
     : name(name), arguments(args) {}
 
 int pepp::tc::InlineMacroDefinition::type() const { return TYPE; }

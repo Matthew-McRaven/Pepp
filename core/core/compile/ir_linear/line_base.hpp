@@ -52,7 +52,7 @@ struct LinearIR {
   virtual std::optional<u64> object_size(u64 base_address) const;
 
   // Lines nested within this one, such as a macro's expansion. Override if a line contains other lines.
-  virtual std::span<const std::shared_ptr<LinearIR>> children() const;
+  virtual std::span<LinearIR *const> children() const;
 
   // We had a pattern of casting base pointers to derived pointers in IR.
   // Derived types have wildly different behaviors even if they have the same API.
@@ -82,8 +82,8 @@ private:
   void insert_node(bts::ObjectArena &arena, AAttribute &attr);
 };
 // Calls f on each line, then on that line's children, depth-first in program order.
-template <typename F> void for_each_line(std::span<const std::shared_ptr<LinearIR>> lines, F &&f) {
-  for (const auto &line : lines) {
+template <typename F> void for_each_line(std::span<LinearIR *const> lines, F &&f) {
+  for (auto *line : lines) {
     f(line);
     for_each_line(line->children(), f);
   }

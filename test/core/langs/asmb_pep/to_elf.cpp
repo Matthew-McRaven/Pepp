@@ -126,6 +126,8 @@ std::vector<Rela> relocations_of(ELFIO::elfio &elf, const std::string &name, con
 
 // Every stage of assembling a Pep/10 `source`, for tests which inspect more than the ELF.
 struct Assembled {
+  // Owns the context that the lines and tables point into, so it must outlive them. Null unless assemble() sets it.
+  std::unique_ptr<pepp::tc::AsmbContext> context;
   std::shared_ptr<pepp::core::symbol::LeafTable> symbols;
   pepp::tc::IRProgram code; // Flattened, in source order.
   pepp::tc::PeppSectionAnalysisResults split;
@@ -163,9 +165,12 @@ Assembled assemble_lines(pepp::tc::AsmbContext &ctx, pepp::tc::DiagnosticTable &
 Assembled assemble(const char *source, Options options = {}) {
   using namespace pepp::tc;
   DiagnosticTable diag;
-  pepp::tc::AsmbContext ctx;
-  auto p = parser::PepParser(ctx, support::SeekableData{source}, std::make_shared<MacroRegistry>());
-  return assemble_lines(ctx, diag, parser::flatten_macros(ctx, p.parse(diag)), options);
+  auto context = std::make_unique<AsmbContext>();
+  auto &ctx = *context;
+  auto p = parser::PepParser(ctx, support::SeekableData{source});
+  auto ret = assemble_lines(ctx, diag, parser::flatten_macros(ctx, p.parse(diag)), options);
+  ret.context = std::move(context);
+  return ret;
 }
 } // namespace
 
@@ -173,16 +178,15 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
   using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
-  using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
   SECTION("No ORG") {
     auto a = assemble(ex1, {.listing = true});
     REQUIRE(a.code.size() == 11);
-    CHECK(std::dynamic_pointer_cast<EmptyLine>(a.code[0]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[1]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[3]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[6]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[8]));
+    CHECK(dynamic_cast<EmptyLine *>(a.code[0]));
+    CHECK(dynamic_cast<DotSection *>(a.code[1]));
+    CHECK(dynamic_cast<DotSection *>(a.code[3]));
+    CHECK(dynamic_cast<DotSection *>(a.code[6]));
+    CHECK(dynamic_cast<DotSection *>(a.code[8]));
     const auto &sections = a.split.grouped_ir;
     REQUIRE(sections.size() == 3);
     auto elf = read_back(a.elf);
@@ -433,7 +437,7 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     const auto diagnostics = [&](const char *source) {
       pepp::tc::DiagnosticTable diag;
       pepp::tc::AsmbContext ctx;
-      auto p = Parser(ctx, data(source), std::make_shared<MR>());
+      auto p = Parser(ctx, data(source));
       auto results = p.parse(diag);
       REQUIRE(diag.count() == 0);
       auto code = pepp::tc::parser::flatten_macros(ctx, results);
@@ -455,14 +459,14 @@ TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][
   using namespace pepp::tc;
   DiagnosticTable diag;
   AsmbContext ctx;
-  auto source_parser = parser::PepParser(ctx, data("BR 0\nBR 0\nLDWA 0,s\nBR 0"), std::make_shared<MacroRegistry>());
+  auto source_parser = parser::PepParser(ctx, data("BR 0\nBR 0\nLDWA 0,s\nBR 0"));
   auto code = pepp::tc::parser::flatten_macros(ctx, source_parser.parse(diag));
   REQUIRE(code.size() == 4);
   const auto reference = [](pepp::core::symbol::Entry *label, i64 addend = 0) {
     return SymbolReference{.target = {.symbol = label, .addend = addend}, .size = 2};
   };
-  const auto declare = [](pepp::core::symbol::Entry *label) {
-    return std::make_shared<SymbolLine>(SymbolDeclaration{label});
+  const auto declare = [&ctx](pepp::core::symbol::Entry *label) {
+    return ctx.make_line<SymbolLine>(SymbolDeclaration{label});
   };
   auto *backward = ctx.local_symbol();
   auto *forward = ctx.local_symbol();
@@ -483,7 +487,7 @@ TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][
   // A label declared and referenced only on erased lines leaves no .symtab entry.
   code.push_back(declare(dropped));
   code.erase(code.end() - 2, code.end());
-  code.push_back(std::make_shared<DotEquate>(SymbolDeclaration{equate}, Argument{Immediate{.value = 8, .size = 2}}));
+  code.push_back(ctx.make_line<DotEquate>(SymbolDeclaration{equate}, Argument{Immediate{.value = 8, .size = 2}}));
   std::string text;
   for (const auto &line : format_source(pep::pep10::dialect(), code)) text += line + "\n";
 

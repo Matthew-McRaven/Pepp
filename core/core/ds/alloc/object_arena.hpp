@@ -22,6 +22,7 @@
 #include <memory>
 #include <new>
 #include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -96,6 +97,13 @@ public:
   std::string_view copy_text(std::string_view text) {
     const auto copy = copy_array(std::span<const char>(text.data(), text.size()));
     return {copy.data(), copy.size()};
+  }
+  // Copy the texts, and return views of the copies. Both remain valid until reset() or release() frees them.
+  std::span<const std::string_view> copy_texts(std::span<const std::string> texts) {
+    std::vector<std::string_view> views;
+    views.reserve(texts.size());
+    for (const auto &text : texts) views.emplace_back(copy_text(text));
+    return copy_array<std::string_view>(views);
   }
 
 private:

@@ -74,10 +74,10 @@ inline void link_symbol_lines(IRProgram &section) {
   };
   for (const auto &line : section) {
     using enum LinearIRType;
-    if (line->type() == static_cast<int>(Symbol)) waiting.push_back(static_cast<SymbolLine *>(line.get()));
+    if (line->type() == static_cast<int>(Symbol)) waiting.push_back(static_cast<SymbolLine *>(line));
     // Do not target across .ORGs
     else if (is_org(*line)) resolve(nullptr);
-    else if (line->object_size(0).has_value()) resolve(line.get());
+    else if (line->object_size(0).has_value()) resolve(line);
   }
   resolve(nullptr);
 }
@@ -155,7 +155,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       switch (line->type()) {
       case (int)Type::DotOrg: {
         if (!is_org(*line)) break;
-        const addr_t target = static_cast<addr_t>(std::static_pointer_cast<DotOrg>(line)->argument.immediate_value());
+        const addr_t target = static_cast<addr_t>(static_cast<DotOrg *>(line)->argument.immediate_value());
         if (target < base_address) {
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
@@ -164,7 +164,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
         }
         // Pad to the target, so that offsets into the section's object code equal its addresses.
         const addr_t padding = target - base_address;
-        if (padding > 0) ret.container.emplace_back(line.get(), Address(base_address, padding, sec_desc.section_index));
+        if (padding > 0) ret.container.emplace_back(line, Address(base_address, padding, sec_desc.section_index));
         sec_desc.byte_count += padding;
         base_address = target;
         continue;
@@ -175,7 +175,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       }
 
       if (!maybe_size.has_value()) continue;
-      ret.container.emplace_back(line.get(), Address(base_address, size, sec_desc.section_index));
+      ret.container.emplace_back(line, Address(base_address, size, sec_desc.section_index));
       // Must explicitly handle address wrap-around, because math inside set address widens implicitly.
       base_address = (base_address + size) % MODULUS;
       sec_desc.byte_count += size;
@@ -188,7 +188,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       if (auto line_symbol = line->template typed_attribute<SymbolDeclaration>(); line_symbol) {
         // Do not update the value of a symbol which aliases another.
         if (dynamic_cast<const pepp::core::symbol::AliasValue *>(line_symbol->entry->value.get())) continue;
-        const pepp::core::symbol::Type type = line_to_symbol(line.get());
+        const pepp::core::symbol::Type type = line_to_symbol(line);
         line_symbol->entry->value =
             std::make_shared<pepp::core::symbol::LocationValue>(size, sizeof(addr_t), symbol_base, 0, type);
       }
@@ -206,10 +206,10 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
     addr_t end = 0;
     for (const auto &line : ir) {
       if (line->type() == static_cast<int>(LinearIRType::Symbol)) {
-        auto *as_symbol = static_cast<SymbolLine *>(line.get());
+        auto *as_symbol = static_cast<SymbolLine *>(line);
         const bool targeted = as_symbol->target && ret.count(as_symbol->target) != 0;
         const addr_t address = targeted ? ret.at(as_symbol->target).address : end;
-        symbol_lines.emplace_back(line.get(), Address(address, 0, desc.section_index));
+        symbol_lines.emplace_back(line, Address(address, 0, desc.section_index));
         auto &value = as_symbol->symbol.entry->value;
         // If this symbol aliases another, do not overwrite its value.
         if (dynamic_cast<const pepp::core::symbol::AliasValue *>(value.get())) continue;
@@ -223,8 +223,8 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
           value = std::make_shared<VL>(0, sizeof(addr_t), end, 0, line_to_symbol(as_symbol));
       }
       // Not a symbol line; update the end address
-      else if (ret.count(line.get()) != 0) {
-        const auto &placed = ret.at(line.get());
+      else if (ret.count(line) != 0) {
+        const auto &placed = ret.at(line);
         end = placed.address + placed.size;
       }
     }
@@ -352,13 +352,13 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
     if (sec.flags.z) continue;
     LinesByAddress lines_by_address;
     for (const auto &line : ir)
-      if (const auto found = addresses.find(line.get()); found != addresses.end() && found->second.size > 0)
-        lines_by_address.container.emplace_back(found->second.address, line.get());
+      if (const auto found = addresses.find(line); found != addresses.end() && found->second.size > 0)
+        lines_by_address.container.emplace_back(found->second.address, line);
     // Establish flat-map invariant
     std::sort(lines_by_address.container.begin(), lines_by_address.container.end());
     Visitor visitor(diag, addresses, lines_by_address, sec.section_index, slice.get(0, slice.size()),
                     ret.relocations[it], ret.ir_to_object_code, extra...);
-    for (const auto &line : ir) visitor.accept(line.get());
+    for (const auto &line : ir) visitor.accept(line);
   }
 
   //  Establish flat-map invariant

@@ -67,7 +67,7 @@ ProgramObjectCodeResult riscv_to_object_code(DiagnosticTable &diag, const IRMemo
 ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                        const IRMemoryAddressTable<RISCVAddress> &addrs, const ProgramObjectCodeResult &object_code,
                        const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files = {},
-                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {},
+                       const std::vector<const InlineMacroDefinition *> &macros = {},
                        bits::span<const Listing> listings = {});
 
 } // namespace pepp::tc

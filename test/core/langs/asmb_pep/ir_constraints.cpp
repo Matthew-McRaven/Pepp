@@ -33,8 +33,7 @@ auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{st
 TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   pepp::tc::DiagnosticTable diag;
   pepp::tc::AsmbContext ctx;
-  auto p = pepp::tc::parser::PepParser(ctx, data(".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\""),
-                                       std::make_shared<pepp::tc::MacroRegistry>());
+  auto p = pepp::tc::parser::PepParser(ctx, data(".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\""));
   const auto lines = p.parse(diag);
   REQUIRE(diag.count() == 0);
   REQUIRE(lines.size() == 5);

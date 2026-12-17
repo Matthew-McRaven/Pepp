@@ -77,11 +77,11 @@ Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, c
     if (!source && line->type() == CommentLine::TYPE) continue;
     const auto *comment = line->template typed_attribute<Comment>();
     ret.text.emplace_back(source ? format(*line) : comment ? std::string(comment->value) : std::string());
-    const auto it = addresses.find(line.get());
+    const auto it = addresses.find(line);
     const u64 size =
         it == addresses.cend() || any(line->line_flags & LineFlag::ObjectCodeSuppressed) ? 0 : it->second.size;
     // A symbol-only line lists the symbol's value as its address.
-    const auto *symbol = dynamic_cast<const SymbolLine *>(line.get());
+    const auto *symbol = dynamic_cast<const SymbolLine *>(line);
     if (it != addresses.cend()) {
       const u64 start = symbol && symbol->symbol.entry->value ? symbol->symbol.entry->value->value().bitPattern
                                                                : it->second.address;

@@ -35,8 +35,8 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 std::vector<std::string> listing_of(const std::string &source,
                                     std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr) {
   pepp::tc::DiagnosticTable diag;
-  pepp::tc::AsmbContext ctx;
-  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source), macros);
+  pepp::tc::AsmbContext ctx(std::move(macros));
+  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
   auto lines = pepp::tc::parser::flatten_macros(ctx, parser.parse(diag));
   CAPTURE(source);
   REQUIRE(diag.count() == 0);

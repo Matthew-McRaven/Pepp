@@ -21,13 +21,16 @@
 
 namespace pepp::tc {
 
-AsmbContext::AsmbContext() : _sources(_owned_sources.emplace()) {}
+AsmbContext::AsmbContext() : AsmbContext(nullptr) {}
+AsmbContext::AsmbContext(std::shared_ptr<MacroRegistry> macros)
+    : _sources(_owned_sources.emplace()), _macros(macros ? std::move(macros) : std::make_shared<MacroRegistry>()) {}
 AsmbContext::AsmbContext(support::SourceFileTable &sources) : _sources(sources) {}
 
 support::SourceFileTable &AsmbContext::sources() noexcept { return _sources; }
 const support::SourceFileTable &AsmbContext::sources() const noexcept { return _sources; }
 std::shared_ptr<core::symbol::LeafTable> AsmbContext::symbol_table() noexcept { return _symtab; }
 std::shared_ptr<const core::symbol::LeafTable> AsmbContext::symbol_table() const noexcept { return _symtab; }
+std::shared_ptr<MacroRegistry> AsmbContext::macros() noexcept { return _macros; }
 bts::ObjectArena &AsmbContext::arena() noexcept { return _arena; }
 
 core::symbol::Entry *AsmbContext::local_symbol() {

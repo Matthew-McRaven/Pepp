@@ -46,7 +46,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    CHECK(std::dynamic_pointer_cast<EmptyLine>(results[0]));
+    CHECK(dynamic_cast<EmptyLine *>(results[0]));
   }
   SECTION("R Type: add x1, x2, x3") {
     pepp::tc::DiagnosticTable diag;
@@ -54,7 +54,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_r = std::dynamic_pointer_cast<RTypeIR>(results[0]);
+    auto as_r = dynamic_cast<RTypeIR *>(results[0]);
     CHECK(as_r);
     CHECK(as_r->mnemonic.mn == riscv::ADD);
     CHECK(as_r->rd == 1);
@@ -67,7 +67,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_i = std::dynamic_pointer_cast<ITypeIR>(results[0]);
+    auto as_i = dynamic_cast<ITypeIR *>(results[0]);
     CHECK(as_i);
     CHECK(as_i->mnemonic.mn == riscv::LW);
     CHECK(as_i->rd == 1);
@@ -81,7 +81,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_i = std::dynamic_pointer_cast<ITypeIR>(results[0]);
+    auto as_i = dynamic_cast<ITypeIR *>(results[0]);
     CHECK(as_i);
     CHECK(as_i->mnemonic.mn == riscv::ADDI);
     CHECK(as_i->rd == 1);
@@ -95,7 +95,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_s = std::dynamic_pointer_cast<STypeIR>(results[0]);
+    auto as_s = dynamic_cast<STypeIR *>(results[0]);
     CHECK(as_s);
     CHECK(as_s->mnemonic.mn == riscv::SW);
     CHECK(as_s->rs2 == 1);
@@ -109,7 +109,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_b = std::dynamic_pointer_cast<BTypeIR>(results[0]);
+    auto as_b = dynamic_cast<BTypeIR *>(results[0]);
     CHECK(as_b);
     CHECK(as_b->mnemonic.mn == riscv::BEQ);
     CHECK(as_b->rs1 == 5);
@@ -126,7 +126,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     const auto declared = results[0]->typed_attribute<SymbolDeclaration>();
     REQUIRE(declared);
     CHECK(declared->entry->name == ".Lloop");
-    const auto branch = std::dynamic_pointer_cast<BTypeIR>(results[1]);
+    const auto branch = dynamic_cast<BTypeIR *>(results[1]);
     REQUIRE(branch);
     CHECK(to_string(branch->imm) == ".Lloop");
   }
@@ -136,7 +136,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_j = std::dynamic_pointer_cast<JTypeIR>(results[0]);
+    auto as_j = dynamic_cast<JTypeIR *>(results[0]);
     CHECK(as_j);
     CHECK(as_j->mnemonic.mn == riscv::JAL);
     CHECK(as_j->rd == 31);
@@ -149,7 +149,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_u = std::dynamic_pointer_cast<UTypeIR>(results[0]);
+    auto as_u = dynamic_cast<UTypeIR *>(results[0]);
     CHECK(as_u);
     CHECK(as_u->mnemonic.mn == riscv::AUIPC);
     CHECK(as_u->rd == 31);
@@ -163,13 +163,13 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 5);
-    const auto imm = [&](size_t index) { return std::dynamic_pointer_cast<IntegerInstruction>(results[index])->imm; };
+    const auto imm = [&](size_t index) { return dynamic_cast<IntegerInstruction *>(results[index])->imm; };
     CHECK(std::holds_alternative<Expression>(imm(0)));
     CHECK(value_as<i32>(imm(0), *ctx.symbol_table()) == 13);
     CHECK(to_string(imm(0)) == "4 * 3 + 1");
     // An expression ends at the parenthesized register.
     CHECK(value_as<i32>(imm(1), *ctx.symbol_table()) == 12);
-    CHECK(std::dynamic_pointer_cast<ITypeIR>(results[1])->rs1 == 3);
+    CHECK(dynamic_cast<ITypeIR *>(results[1])->rs1 == 3);
     // A signed decimal is still parsed as before.
     CHECK(std::get<Immediate>(imm(2)).radix == Radix::SignedDecimal);
     // Both forms of jal reach the expression, though one is tried and rolled back first.
@@ -188,9 +188,8 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
     // %hi rounds up, since %lo's lower 12 bits are sign-extended: 0x12346000 - 1 == 0x12345FFF.
-    CHECK(value_as<u32>(std::dynamic_pointer_cast<IntegerInstruction>(results[0])->imm, *ctx.symbol_table()) ==
-          0x12346);
-    CHECK(value_as<i32>(std::dynamic_pointer_cast<IntegerInstruction>(results[1])->imm, *ctx.symbol_table()) == -1);
+    CHECK(value_as<u32>(dynamic_cast<IntegerInstruction *>(results[0])->imm, *ctx.symbol_table()) == 0x12346);
+    CHECK(value_as<i32>(dynamic_cast<IntegerInstruction *>(results[1])->imm, *ctx.symbol_table()) == -1);
     // Only the known modifiers may be named with a %.
     pepp::tc::DiagnosticTable unknown;
     (void)Parser(ctx, data("addi x1, x1, %nope(1)")).parse(unknown);
@@ -219,7 +218,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      auto casted = std::dynamic_pointer_cast<DotAlign>(results[0]);
+      auto casted = dynamic_cast<DotAlign *>(results[0]);
       CHECK(casted);
       CHECK(casted->which == DotAlign::Which::Pow2);
     }
@@ -229,7 +228,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotAlign>(results[0]));
+      CHECK(dynamic_cast<DotAlign *>(results[0]));
     }
   }
 
@@ -240,7 +239,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotAlign>(results[0]));
+      CHECK(dynamic_cast<DotAlign *>(results[0]));
     }
     {
       pepp::tc::DiagnosticTable diag;
@@ -248,7 +247,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotAlign>(results[0]));
+      CHECK(dynamic_cast<DotAlign *>(results[0]));
     }
   }
 
@@ -259,7 +258,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotAlign>(results[0]));
+      CHECK(dynamic_cast<DotAlign *>(results[0]));
     }
     {
       pepp::tc::DiagnosticTable diag;
@@ -267,7 +266,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotAlign>(results[0]));
+      CHECK(dynamic_cast<DotAlign *>(results[0]));
     }
   }
 
@@ -278,7 +277,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+      CHECK(dynamic_cast<DotLiteral *>(results[0]));
     }
     {
       pepp::tc::DiagnosticTable diag;
@@ -286,7 +285,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+      CHECK(dynamic_cast<DotLiteral *>(results[0]));
     }
   }
 
@@ -297,7 +296,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+      CHECK(dynamic_cast<DotLiteral *>(results[0]));
     }
     {
       pepp::tc::DiagnosticTable diag;
@@ -305,7 +304,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+      CHECK(dynamic_cast<DotLiteral *>(results[0]));
     }
   }
 
@@ -316,7 +315,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotBlock>(results[0]));
+      CHECK(dynamic_cast<DotBlock *>(results[0]));
     }
     {
       pepp::tc::DiagnosticTable diag;
@@ -324,7 +323,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotBlock>(results[0]));
+      CHECK(dynamic_cast<DotBlock *>(results[0]));
     }
     {
       pepp::tc::DiagnosticTable diag;
@@ -332,7 +331,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<DotBlock>(results[0]));
+      CHECK(dynamic_cast<DotBlock *>(results[0]));
     }
   }
 
@@ -342,7 +341,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+    CHECK(dynamic_cast<DotLiteral *>(results[0]));
   }
 
   SECTION(".BYTE 0") {
@@ -351,7 +350,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+    CHECK(dynamic_cast<DotLiteral *>(results[0]));
   }
 
   SECTION(".EQUATE") {
@@ -362,7 +361,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
-    CHECK(std::dynamic_pointer_cast<DotEquate>(results[0]));
+    CHECK(dynamic_cast<DotEquate *>(results[0]));
     auto masked = ctx.symbol_table()->get("s").value()->value->value();
     CHECK(masked() == 10);
     CHECK(ctx.symbol_table()->get("w").value()->value->value()() == 0x12345678);
@@ -374,7 +373,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+    CHECK(dynamic_cast<DotLiteral *>(results[0]));
   }
 
   SECTION(".ORG") {
@@ -383,7 +382,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    CHECK(std::dynamic_pointer_cast<DotOrg>(results[0]));
+    CHECK(dynamic_cast<DotOrg *>(results[0]));
   }
 
   SECTION(".SECTION") {
@@ -393,7 +392,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      auto r0 = std::dynamic_pointer_cast<DotSection>(results[0]);
+      auto r0 = dynamic_cast<DotSection *>(results[0]);
       REQUIRE(r0);
       CHECK(r0->name.value == ".text");
       CHECK(r0->flags.r == true);
@@ -406,7 +405,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      auto r0 = std::dynamic_pointer_cast<DotSection>(results[0]);
+      auto r0 = dynamic_cast<DotSection *>(results[0]);
       REQUIRE(r0);
       CHECK(r0->name.value == ".");
       CHECK(r0->flags.r == false);
@@ -419,7 +418,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      auto r0 = std::dynamic_pointer_cast<DotSection>(results[0]);
+      auto r0 = dynamic_cast<DotSection *>(results[0]);
       REQUIRE(r0);
       CHECK(r0->name.value == ".text");
       CHECK(r0->flags.r == true);
@@ -433,7 +432,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      auto r0 = std::dynamic_pointer_cast<DotSection>(results[0]);
+      auto r0 = dynamic_cast<DotSection *>(results[0]);
       REQUIRE(r0);
       CHECK(r0->name.value == ".bss");
       CHECK(r0->flags.r == true);
@@ -447,7 +446,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      auto r0 = std::dynamic_pointer_cast<DotSection>(results[0]);
+      auto r0 = dynamic_cast<DotSection *>(results[0]);
       REQUIRE(r0);
       CHECK(r0->name.value == ".data");
       CHECK(r0->flags.r == true);
@@ -461,7 +460,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      auto r0 = std::dynamic_pointer_cast<DotSection>(results[0]);
+      auto r0 = dynamic_cast<DotSection *>(results[0]);
       REQUIRE(r0);
       CHECK(r0->name.value == ".rodata");
       CHECK(r0->flags.r == true);
@@ -477,7 +476,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    CHECK(std::dynamic_pointer_cast<DotLiteral>(results[0]));
+    CHECK(dynamic_cast<DotLiteral *>(results[0]));
   }
   SECTION("Data and .EQUATE  allow expressions") {
     pepp::tc::DiagnosticTable diag;
@@ -485,9 +484,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 5);
-    const auto literal = [&](size_t index) {
-      return std::dynamic_pointer_cast<DotLiteral>(results[index])->argument.operand;
-    };
+    const auto literal = [&](size_t index) { return dynamic_cast<DotLiteral *>(results[index])->argument.operand; };
     CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
     CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
     CHECK(value_as<u8>(literal(2), *ctx.symbol_table()) == 'b');
@@ -507,8 +504,7 @@ TEST_CASE("RISCV ASM parser dot commands",
   }
   // Conditionals are shared with Pep/10, whose tests cover them in more depth.
   SECTION("Conditionals") {
-    const auto parse = [](const char *source, DiagnosticTable &diag) {
-      pepp::tc::AsmbContext local_ctx;
+    const auto parse = [](AsmbContext &local_ctx, const char *source, DiagnosticTable &diag) {
       return Parser(local_ctx, data(source)).parse(diag);
     };
     {
@@ -520,19 +516,21 @@ TEST_CASE("RISCV ASM parser dot commands",
               .parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 4);
-      CHECK(std::dynamic_pointer_cast<DotConditional>(results[0]));
-      const auto &taken = std::dynamic_pointer_cast<DotLiteral>(results[1])->argument.operand;
+      CHECK(dynamic_cast<DotConditional *>(results[0]));
+      const auto &taken = dynamic_cast<DotLiteral *>(results[1])->argument.operand;
       CHECK(value_as<u8>(taken, *local_ctx.symbol_table()) == 1);
-      CHECK(std::dynamic_pointer_cast<DotConditional>(results[2]));
-      CHECK(std::dynamic_pointer_cast<DotConditional>(results[3]));
+      CHECK(dynamic_cast<DotConditional *>(results[2]));
+      CHECK(dynamic_cast<DotConditional *>(results[3]));
     }
     {
       // A conditional nested in an untaken branch is skipped.
       DiagnosticTable diag;
-      const auto results = parse("k: .equ 0\n.if k\n.if 1\n.byte 1\n.endif\n.else\nadd x1, x2, x3\n.endif", diag);
+      pepp::tc::AsmbContext local_ctx;
+      const auto results =
+          parse(local_ctx, "k: .equ 0\n.if k\n.if 1\n.byte 1\n.endif\n.else\nadd x1, x2, x3\n.endif", diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 5);
-      CHECK(std::dynamic_pointer_cast<RTypeIR>(results[3]));
+      CHECK(dynamic_cast<RTypeIR *>(results[3]));
     }
     // %defined takes identifiers, %constant takes arbitrary expressions. k is a constant, l is a defined label without
     // a value, and m is defined after its use.
@@ -586,22 +584,23 @@ TEST_CASE("RISCV ASM parser dot commands",
          }) {
       CAPTURE(source);
       DiagnosticTable diag;
-      (void)parse(source, diag);
+      pepp::tc::AsmbContext local_ctx;
+      (void)parse(local_ctx, source, diag);
       REQUIRE(diag.count() == 1);
       CHECK(diag.cbegin()->second.message == RVPE::to_string(error));
     }
     {
       // .error only triggers on taken branches
       DiagnosticTable diag;
-      (void)parse(".if 0\n.error \"skipped\"\n.endif\n.error \"user text\"", diag);
+      pepp::tc::AsmbContext local_ctx;
+      (void)parse(local_ctx, ".if 0\n.error \"skipped\"\n.endif\n.error \"user text\"", diag);
       REQUIRE(diag.count() == 1);
       CHECK(diag.cbegin()->second.message == "user text");
     }
   }
   // Macros are shared with Pep/10, whose tests cover them in depth.
   SECTION("Macros") {
-    const auto parse = [](const char *source, DiagnosticTable &diag) {
-      pepp::tc::AsmbContext local_ctx;
+    const auto parse = [](AsmbContext &local_ctx, const char *source, DiagnosticTable &diag) {
       return Parser(local_ctx, data(source)).parse(diag);
     };
     {
@@ -611,16 +610,17 @@ TEST_CASE("RISCV ASM parser dot commands",
       const auto results = p.parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 2);
-      CHECK(std::dynamic_pointer_cast<InlineMacroDefinition>(results[0]));
-      const auto instantiation = std::dynamic_pointer_cast<MacroInstantiation>(results[1]);
+      CHECK(dynamic_cast<InlineMacroDefinition *>(results[0]));
+      const auto instantiation = dynamic_cast<MacroInstantiation *>(results[1]);
       REQUIRE(instantiation);
-      CHECK(instantiation->arguments == std::vector<std::string>{"x5"});
+      REQUIRE(instantiation->arguments.size() == 1);
+      CHECK(instantiation->arguments[0] == "x5");
       const auto flattened = parser::flatten_macros(ctx, results);
       REQUIRE(flattened.size() == 2);
-      const auto symbol = std::dynamic_pointer_cast<SymbolLine>(flattened[0]);
+      const auto symbol = dynamic_cast<SymbolLine *>(flattened[0]);
       REQUIRE(symbol);
       CHECK(symbol->symbol.entry->name == "top");
-      const auto addi = std::dynamic_pointer_cast<ITypeIR>(flattened[1]);
+      const auto addi = dynamic_cast<ITypeIR *>(flattened[1]);
       REQUIRE(addi);
       CHECK(addi->rd == 5);
       CHECK(addi->rs1 == 5);
@@ -628,20 +628,21 @@ TEST_CASE("RISCV ASM parser dot commands",
     {
       // A conditional in a macro body may be nested in the caller's conditional.
       DiagnosticTable diag;
-      const auto results = parse(".macro m\n.if 1\n.byte 1\n.endif\n.endm\n.if 1\nm\n.endif", diag);
+      pepp::tc::AsmbContext local_ctx;
+      const auto results = parse(local_ctx, ".macro m\n.if 1\n.byte 1\n.endif\n.endm\n.if 1\nm\n.endif", diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 4);
-      CHECK(std::dynamic_pointer_cast<MacroInstantiation>(results[2]));
+      CHECK(dynamic_cast<MacroInstantiation *>(results[2]));
     }
     {
       // A definition may hide its conditionals from listings, but not from source.
-      auto macros = std::make_shared<MacroRegistry>();
+      const auto macros = ctx.macros();
       REQUIRE(macros->insert(
           std::make_shared<MacroDefinition>(MacroDefinition{"m", {}, ".if 1\n.byte 1\n.endif", true, false})));
       DiagnosticTable diag;
-      const auto results = Parser(ctx, data("m"), macros).parse(diag);
+      const auto results = Parser(ctx, data("m")).parse(diag);
       REQUIRE(diag.count() == 0);
-      const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results[0]);
+      const auto macro = dynamic_cast<MacroInstantiation *>(results[0]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 3);
       using namespace bits;
@@ -655,18 +656,21 @@ TEST_CASE("RISCV ASM parser dot commands",
     {
       // A name may have one definition per number of arguments.
       DiagnosticTable diag;
-      const auto results = parse(".macro m a\n.byte \\a\n.endm\n.macro m a, b\n.half \\b\n.endm\nm 1\nm 2, 3", diag);
+      pepp::tc::AsmbContext local_ctx;
+      const auto results =
+          parse(local_ctx, ".macro m a\n.byte \\a\n.endm\n.macro m a, b\n.half \\b\n.endm\nm 1\nm 2, 3", diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 4);
-      const auto one = std::dynamic_pointer_cast<MacroInstantiation>(results[2]);
-      const auto two = std::dynamic_pointer_cast<MacroInstantiation>(results[3]);
+      const auto one = dynamic_cast<MacroInstantiation *>(results[2]);
+      const auto two = dynamic_cast<MacroInstantiation *>(results[3]);
       REQUIRE(one);
       REQUIRE(two);
       CHECK(one->macro->arguments.size() == 1);
       CHECK(two->macro->arguments.size() == 2);
       // No definition has three arguments.
       DiagnosticTable wrong;
-      (void)parse(".macro m a\n.byte \\a\n.endm\nm 1, 2, 3", wrong);
+      pepp::tc::AsmbContext wrong_ctx;
+      (void)parse(wrong_ctx, ".macro m a\n.byte \\a\n.endm\nm 1, 2, 3", wrong);
       REQUIRE(wrong.count() == 1);
       std::string name = "m";
       CHECK(wrong.cbegin()->second.message ==
@@ -680,7 +684,8 @@ TEST_CASE("RISCV ASM parser dot commands",
          }) {
       CAPTURE(source);
       DiagnosticTable diag;
-      (void)parse(source, diag);
+      pepp::tc::AsmbContext local_ctx;
+      (void)parse(local_ctx, source, diag);
       REQUIRE(diag.count() == 1);
       CHECK(diag.cbegin()->second.message == RVPE::to_string(error));
     }
@@ -706,19 +711,19 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 8);
   const auto symbol_line = [&](size_t index, const char *name) {
-    auto line = std::dynamic_pointer_cast<SymbolLine>(results[index]);
+    auto line = dynamic_cast<SymbolLine *>(results[index]);
     REQUIRE(line);
     CHECK(line->symbol.entry->name == name);
     return line;
   };
   CHECK(symbol_line(0, "a")->typed_attribute<Comment>());
   CHECK(!symbol_line(1, "b")->typed_attribute<Comment>());
-  CHECK(std::dynamic_pointer_cast<CommentLine>(results[2]));
-  CHECK(std::dynamic_pointer_cast<EmptyLine>(results[3]));
-  REQUIRE(std::dynamic_pointer_cast<RTypeIR>(results[4]));
+  CHECK(dynamic_cast<CommentLine *>(results[2]));
+  CHECK(dynamic_cast<EmptyLine *>(results[3]));
+  REQUIRE(dynamic_cast<RTypeIR *>(results[4]));
   CHECK(results[4]->typed_attribute<SymbolDeclaration>()->entry->name == "c");
   symbol_line(5, "d");
-  REQUIRE(std::dynamic_pointer_cast<DotLiteral>(results[6]));
+  REQUIRE(dynamic_cast<DotLiteral *>(results[6]));
   // A symbol-only line's symbol does not belong to the following line.
   CHECK(!results[6]->typed_attribute<SymbolDeclaration>());
   symbol_line(7, "e");
@@ -735,11 +740,11 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     const auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results[0]);
+    const auto macro = dynamic_cast<MacroInstantiation *>(results[0]);
     REQUIRE(macro);
     REQUIRE(macro->lines.size() >= 2);
-    const auto slli = std::dynamic_pointer_cast<ITypeIR>(macro->lines[0]);
-    const auto srai = std::dynamic_pointer_cast<ITypeIR>(macro->lines[1]);
+    const auto slli = dynamic_cast<ITypeIR *>(macro->lines[0]);
+    const auto srai = dynamic_cast<ITypeIR *>(macro->lines[1]);
     REQUIRE(slli);
     REQUIRE(srai);
     CHECK(slli->mnemonic.mn == riscv::SLLI);
@@ -754,26 +759,26 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 4);
     const auto lines = [&](int index) {
-      const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results[index]);
+      const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = std::dynamic_pointer_cast<UTypeIR>(macro->lines[0]);
+      const auto auipc = dynamic_cast<UTypeIR *>(macro->lines[0]);
       REQUIRE(auipc);
       CHECK(to_string(auipc->imm) == "%pcrel_hi(msg)");
       return std::pair{auipc, macro->lines[1]};
     };
     // A load's auipc writes its rd, while a store's writes the scratch rt.
     const auto [load_auipc, load_line] = lines(0);
-    const auto lw = std::dynamic_pointer_cast<ITypeIR>(load_line);
+    const auto lw = dynamic_cast<ITypeIR *>(load_line);
     REQUIRE(lw);
     CHECK((load_auipc->rd == 5 && lw->rd == 5 && lw->rs1 == 5 && to_string(lw->imm) == "%pcrel_lo(.Lpcrel_hi0)"));
     const auto [store_auipc, store_line] = lines(1);
-    const auto sw = std::dynamic_pointer_cast<STypeIR>(store_line);
+    const auto sw = dynamic_cast<STypeIR *>(store_line);
     REQUIRE(sw);
     CHECK((store_auipc->rd == 6 && sw->rs2 == 5 && sw->rs1 == 6 && to_string(sw->imm) == "%pcrel_lo(.Lpcrel_hi1)"));
     // Prefers matching the instruction alternative when possible.
-    CHECK(std::dynamic_pointer_cast<ITypeIR>(results[2]));
-    CHECK(std::dynamic_pointer_cast<STypeIR>(results[3]));
+    CHECK(dynamic_cast<ITypeIR *>(results[2]));
+    CHECK(dynamic_cast<STypeIR *>(results[3]));
     // Only when we have a limited number of arguments do we choose the macro expansion.
     using RVPE = RISCVParserError;
     DiagnosticTable wrong;
@@ -789,7 +794,7 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto results = Parser(local_ctx, data(source)).parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 1);
-      CHECK(std::dynamic_pointer_cast<MacroInstantiation>(results[0]));
+      CHECK(dynamic_cast<MacroInstantiation *>(results[0]));
     }
   }
   SECTION("Load immediate") {
@@ -799,11 +804,11 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       DiagnosticTable diag;
       const auto results = Parser(local_ctx, data(source)).parse(diag);
       REQUIRE(diag.count() == 0);
-      const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results.back());
+      const auto macro = dynamic_cast<MacroInstantiation *>(results.back());
       REQUIRE(macro);
-      std::vector<std::shared_ptr<IntegerInstruction>> ret;
+      std::vector<IntegerInstruction *> ret;
       for (const auto &line : macro->lines)
-        if (auto instruction = std::dynamic_pointer_cast<IntegerInstruction>(line)) ret.push_back(instruction);
+        if (auto instruction = dynamic_cast<IntegerInstruction *>(line)) ret.push_back(instruction);
       return ret;
     };
 
@@ -862,11 +867,11 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     // Without .option pic, la is equivalent to lla.
     for (const auto &[index, rd] : {std::pair{0, 5}, std::pair{1, 6}}) {
       CAPTURE(index);
-      const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results[index]);
+      const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = std::dynamic_pointer_cast<UTypeIR>(macro->lines[0]);
-      const auto addi = std::dynamic_pointer_cast<ITypeIR>(macro->lines[1]);
+      const auto auipc = dynamic_cast<UTypeIR *>(macro->lines[0]);
+      const auto addi = dynamic_cast<ITypeIR *>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(addi);
       CHECK((auipc->rd == rd && to_string(auipc->imm) == "%pcrel_hi(msg)"));
@@ -889,11 +894,11 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     };
     for (const auto &[index, rt, rd] : {Expected{0, 1, 1}, Expected{1, 5, 5}, Expected{2, 6, 0}, Expected{3, 7, 0}}) {
       CAPTURE(index);
-      const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results[index]);
+      const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = std::dynamic_pointer_cast<UTypeIR>(macro->lines[0]);
-      const auto jalr = std::dynamic_pointer_cast<ITypeIR>(macro->lines[1]);
+      const auto auipc = dynamic_cast<UTypeIR *>(macro->lines[0]);
+      const auto jalr = dynamic_cast<ITypeIR *>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(jalr);
       // The auipc's R_RISCV_CALL_PLT relocates both instructions, so the jalr holds 0 and needs no label.

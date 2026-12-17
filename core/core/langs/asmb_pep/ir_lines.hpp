@@ -22,6 +22,7 @@
 #include "core/compile/ir_linear/attr_argument.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb_pep/ir_attributes.hpp"
 
 namespace pepp::tc {
@@ -54,8 +55,8 @@ struct PepParsedOperands {
 };
 
 // Select the subclass based on the descriptor.
-std::shared_ptr<LinearIR> make_instruction(std::string_view name, const pep::MnemonicDescriptor &mn,
-                                           const PepParsedOperands &operands);
+LinearIR *make_instruction(AsmbContext &ctx, std::string_view name, const pep::MnemonicDescriptor &mn,
+                           const PepParsedOperands &operands);
 
 struct DotAnnotate : public LinearIR {
   static constexpr int TYPE = static_cast<int>(PepIRType::DotAnnotate);

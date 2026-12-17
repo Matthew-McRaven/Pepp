@@ -47,18 +47,17 @@ TEST_CASE("Pepp ASM codegen sectioning",
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
-  using MR = pepp::tc::MacroRegistry;
   pepp::tc::AsmbContext ctx;
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(ctx, data(ex1), std::make_shared<MR>());
+  auto p = Parser(ctx, data(ex1));
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 11);
-  CHECK(std::dynamic_pointer_cast<EmptyLine>(results[0]));
-  CHECK(std::dynamic_pointer_cast<DotSection>(results[1]));
-  CHECK(std::dynamic_pointer_cast<DotSection>(results[3]));
-  CHECK(std::dynamic_pointer_cast<DotSection>(results[6]));
-  CHECK(std::dynamic_pointer_cast<DotSection>(results[8]));
+  CHECK(dynamic_cast<EmptyLine *>(results[0]));
+  CHECK(dynamic_cast<DotSection *>(results[1]));
+  CHECK(dynamic_cast<DotSection *>(results[3]));
+  CHECK(dynamic_cast<DotSection *>(results[6]));
+  CHECK(dynamic_cast<DotSection *>(results[8]));
   auto code = pepp::tc::parser::flatten_macros(ctx, results);
   auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
@@ -77,20 +76,19 @@ TEST_CASE("Pepp ASM codegen address assignment",
   using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
-  using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
   SECTION("No ORG") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(ex1), std::make_shared<MR>());
+    auto p = Parser(ctx, data(ex1));
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 11);
-    CHECK(std::dynamic_pointer_cast<EmptyLine>(results[0]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(results[1]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(results[3]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(results[6]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(results[8]));
+    CHECK(dynamic_cast<EmptyLine *>(results[0]));
+    CHECK(dynamic_cast<DotSection *>(results[1]));
+    CHECK(dynamic_cast<DotSection *>(results[3]));
+    CHECK(dynamic_cast<DotSection *>(results[6]));
+    CHECK(dynamic_cast<DotSection *>(results[8]));
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
     auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     CHECK(diag.count() == 0);
@@ -125,15 +123,13 @@ TEST_CASE("Pepp ASM codegen .SCALL", "[scope:core][scope:core.langs][level:asmb3
   using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
-  using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
   auto p = Parser(ctx, data(R"(
     .SCALL DECI
-    .scall deco)"),
-                  std::make_shared<MR>());
+    .scall deco)"));
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 3);
@@ -157,15 +153,13 @@ TEST_CASE("Pepp ASM codegen .INPUT and .OUTPUT",
   using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
-  using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
   auto p = Parser(ctx, data(R"(
     .INPUT DECI
-    .OUTPUT deco)"),
-                  std::make_shared<MR>());
+    .OUTPUT deco)"));
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 3);
@@ -183,7 +177,6 @@ TEST_CASE("Pepp ASM codegen .INPUT and .OUTPUT",
 TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:pep10]") {
   using Parser = pepp::tc::parser::PepParser;
-  using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
 
@@ -192,8 +185,7 @@ TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
     .INPUT charIn
     .OUTPUT charOut
     charIn: .BLOCK 1
-    charOut: .BLOCK 1)"),
-                  std::make_shared<MR>());
+    charOut: .BLOCK 1)"));
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
   auto code = pepp::tc::parser::flatten_macros(ctx, results);

@@ -27,7 +27,6 @@
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
-#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/conditionals.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
@@ -77,8 +76,7 @@ struct RISCVOperand {
 };
 
 struct RISCVParser {
-  RISCVParser(AsmbContext &ctx, support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros = nullptr,
-              support::SourceFileID file = {});
+  RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file = {});
 
   IRProgram parse(DiagnosticTable &);
 
@@ -93,19 +91,17 @@ private:
   // Every operand written after a mnemonic, each parsed as an expression.
   std::vector<RISCVOperand> mnemonic_operands();
   // Match the parsed operands to one of the valid instruction patterns for that mnemonic.
-  std::shared_ptr<pepp::tc::IntegerInstruction> match_alternative(const riscv::Mnemonic &entry,
-                                                                  std::span<const RISCVOperand> ops);
+  pepp::tc::IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const RISCVOperand> ops);
   // The name at the start of a line may be an instruction, a macro, or both (e.g., `lw rd, offset(rs)` is an
   // instruction, while `lw rd, symbol` is a macro). First try to match a valid operand pattern. Failing that, match a
   // macro. If at least one instruction uses the mnemonic, report the instruction's errors. Returns nullptr if the name
   // is neither.
-  std::shared_ptr<pepp::tc::LinearIR> mnemonic(DiagnosticTable &);
+  pepp::tc::LinearIR *mnemonic(DiagnosticTable &);
   // Recursively parse the body of a macro after replacing arguments.
-  std::shared_ptr<pepp::tc::LinearIR> expand(DiagnosticTable &, std::shared_ptr<const MacroDefinition> definition,
-                                             std::vector<std::string> args);
-  std::shared_ptr<pepp::tc::LinearIR> pseudo(OptionalSymbol symbol);
-  std::shared_ptr<pepp::tc::LinearIR> line(DiagnosticTable &, OptionalSymbol symbol);
-  std::shared_ptr<pepp::tc::LinearIR> statement(DiagnosticTable &);
+  pepp::tc::LinearIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
+  pepp::tc::LinearIR *pseudo(OptionalSymbol symbol);
+  pepp::tc::LinearIR *line(DiagnosticTable &, OptionalSymbol symbol);
+  pepp::tc::LinearIR *statement(DiagnosticTable &);
   // Parse until the top lexer in _lexer_stack is exhausted. Report errors at the root location if one is given.
   IRProgram do_parse(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
 
@@ -121,7 +117,7 @@ private:
   // The expressions read by the statements being parsed, one scope per nested statement.
   ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
-  bts::ObjectArena &_arena;
+  AsmbContext &_ctx;
   std::shared_ptr<MacroRegistry> _macros;
   MacroCounters _counters;
   MacroCapture _macro_capture;

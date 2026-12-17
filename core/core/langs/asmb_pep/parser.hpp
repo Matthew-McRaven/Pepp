@@ -28,7 +28,6 @@
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
-#include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/conditionals.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
@@ -62,8 +61,8 @@ class PepLexer;
 class DiagnosticTable;
 namespace parser {
 struct PepParser {
-  PepParser(AsmbContext &ctx, support::SeekableData &&data, std::shared_ptr<pepp::tc::MacroRegistry> reg,
-            const pep::Dialect &dialect = pep::pep10::dialect(), support::SourceFileID file = {});
+  PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
+            support::SourceFileID file = {});
 
   IRProgram parse(DiagnosticTable &);
 
@@ -76,18 +75,16 @@ private:
   Operand hex_argument();
   Operand identifier_argument();
   std::vector<ExpressionResult> mnemonic_operands();
-  std::shared_ptr<LinearIR> match_alternative(const pep::MnemonicMap::value_type &entry,
-                                              std::span<const ExpressionResult> ops);
+  LinearIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
   // An instruction or a macro instantiation. Names containing @ are always treated as macros.
-  std::shared_ptr<LinearIR> mnemonic(DiagnosticTable &);
+  LinearIR *mnemonic(DiagnosticTable &);
   // The name of this line's location counter, created on first use.
   std::string location_counter();
-  std::shared_ptr<LinearIR> expand(DiagnosticTable &, std::shared_ptr<const MacroDefinition> definition,
-                                   std::vector<std::string> args);
-  std::shared_ptr<LinearIR> pseudo(OptionalSymbol symbol);
-  std::shared_ptr<LinearIR> line(DiagnosticTable &, OptionalSymbol symbol);
+  LinearIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
+  LinearIR *pseudo(OptionalSymbol symbol);
+  LinearIR *line(DiagnosticTable &, OptionalSymbol symbol);
   // Reports warnings at the root location if one is given, otherwise at the symbol.
-  std::shared_ptr<LinearIR> statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
+  LinearIR *statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
   // Parse until the top lexer in _lexer_stack is exhausted. Report errors at the root location if one is given.
   IRProgram do_parse(DiagnosticTable &diag, std::optional<support::SourceLocation> root_loc);
 
@@ -102,7 +99,7 @@ private:
   // The expressions read by the statements being parsed, one scope per nested statement.
   ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
-  bts::ObjectArena &_arena;
+  AsmbContext &_ctx;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;
 

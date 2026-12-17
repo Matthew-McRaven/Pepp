@@ -201,12 +201,9 @@ void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
 
   const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
 
-  text = fmt::format(
-      "{}\n{}\n{}",                                                 // Each macho is composed of 3 parts
-      format_as_columns("", ".MACRO " + line->name, args, comment), // The declaration, which includes the arg list.
-      bits::rtrimmed_view(line->body),                              // The body text, which we cannot format nicely
-      format_as_columns("", ".ENDM", "", "")                        // And the trailing .endm
-  );
+  // The body is printed without trailing whitespace, since we cannot format it.
+  text = fmt::format("{}\n{}\n{}", format_as_columns("", ".MACRO " + std::string(line->name), args, comment),
+                     bits::rtrimmed_view(line->body), format_as_columns("", ".ENDM", "", ""));
 }
 
 void pepp::tc::SourceVisitor::visit(const DotConditional *line) {
@@ -242,7 +239,7 @@ std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, co
   for (const auto &line : program) {
     if (any(line->line_flags & LineFlag::HiddenFromSource)) continue;
     SourceVisitor r(dialect);
-    accept(r, line.get());
+    accept(r, line);
     ret.emplace_back(r.text);
   }
   return ret;

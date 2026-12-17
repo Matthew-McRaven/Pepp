@@ -34,11 +34,10 @@ TEST_CASE("Pepp ASM parser errors",
   using NullaryError = pepp::tc::PepParserError::NullaryError;
   using UnaryError = pepp::tc::PepParserError::UnaryError;
   using PE = pepp::tc::PepParserError;
-  using MR = pepp::tc::MacroRegistry;
   pepp::tc::AsmbContext ctx;
   SECTION("Dyadic missing argument") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n\nadda"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n\nadda"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(2, 0), Location(2, Location::MAX)));
@@ -50,7 +49,7 @@ TEST_CASE("Pepp ASM parser errors",
     // TODO: would like to recognize invalid integers in lexer but reject them in parser.
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\nadda 0b10000,i"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\nadda 0b10000,i"));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -59,7 +58,7 @@ TEST_CASE("Pepp ASM parser errors",
     }
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\nadda 0bo10000,i"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\nadda 0bo10000,i"));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -69,7 +68,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".ALIGN expected power-of-two") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n .ALIGN 3"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n .ALIGN 3"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -78,7 +77,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".ASCII expected string") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n .ASCII 3"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n .ASCII 3"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -87,7 +86,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".EXPORT expected identifier") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n .EXPORT 3"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n .EXPORT 3"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -96,7 +95,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".END forbids a symbol") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("done: .END"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("done: .END"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(0, Location::MAX)));
@@ -105,7 +104,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".ORG expected hex") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n .ORG 3"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n .ORG 3"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -114,7 +113,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION("Addressing mode required") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n adda 10"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n adda 10"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -123,7 +122,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION("Addressing mode invalid") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n adda 10,j"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n adda 10,j"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -132,7 +131,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION("Addressing mode missing") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n adda 10,"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n adda 10,"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -154,7 +153,7 @@ TEST_CASE("Pepp ASM parser errors",
       CAPTURE(c.source);
       pepp::tc::DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
-      auto p = Parser(local_ctx, data(c.source), std::make_shared<MR>());
+      auto p = Parser(local_ctx, data(c.source));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -169,7 +168,7 @@ TEST_CASE("Pepp ASM parser errors",
       CAPTURE(source);
       pepp::tc::DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
-      auto p = Parser(local_ctx, data(source), std::make_shared<MR>());
+      auto p = Parser(local_ctx, data(source));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -179,7 +178,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".EQUATE expectes symbol declaration") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n .EQUATE 10,"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n .EQUATE 10,"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -188,7 +187,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".ORG rejects symbols") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n abc:.ORG 0xfeed"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n abc:.ORG 0xfeed"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -197,7 +196,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION(".SECTION expects string name") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n .SECTION 10"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n .SECTION 10"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -207,7 +206,7 @@ TEST_CASE("Pepp ASM parser errors",
   SECTION(".SECTION expects two args") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n .SECTION \"a\""), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\n .SECTION \"a\""));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -218,7 +217,7 @@ TEST_CASE("Pepp ASM parser errors",
   SECTION(".SECTION expects string flags") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n .SECTION \"a\",10"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\n .SECTION \"a\",10"));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -227,7 +226,7 @@ TEST_CASE("Pepp ASM parser errors",
     }
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n .SECTION \"a\","), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\n .SECTION \"a\","));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -242,7 +241,7 @@ TEST_CASE("Pepp ASM parser errors",
       CAPTURE(source);
       pepp::tc::DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
-      auto p = Parser(local_ctx, data(source), std::make_shared<MR>());
+      auto p = Parser(local_ctx, data(source));
       auto results = p.parse(diag);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
       REQUIRE(start != end);
@@ -252,7 +251,7 @@ TEST_CASE("Pepp ASM parser errors",
   SECTION("Unterminated .IF") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.IF 0"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\n.IF 0"));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -263,7 +262,7 @@ TEST_CASE("Pepp ASM parser errors",
   SECTION("Unmatched .ELSEIF") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.elseif 0"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\n.elseif 0"));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -274,7 +273,7 @@ TEST_CASE("Pepp ASM parser errors",
   SECTION("Unmatched .ENDIF") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.endif"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\n.endif"));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -284,7 +283,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION("Unmatched .ELSE") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n.ELSE"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n.ELSE"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -294,7 +293,7 @@ TEST_CASE("Pepp ASM parser errors",
   // TODO: this test case is not producing the expected error message
   /*SECTION("Multiple .ELSE") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF\n.ELSE\n.ELSE\n.ENDIF"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".IF\n.ELSE\n.ELSE\n.ENDIF"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -304,7 +303,7 @@ TEST_CASE("Pepp ASM parser errors",
   }*/
   SECTION("Unterminated .macro") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n.macro @TEST"), std::make_shared<MR>());
+    auto p = Parser(ctx, data("\n.macro @TEST"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -314,7 +313,7 @@ TEST_CASE("Pepp ASM parser errors",
   SECTION("Unmatched .endm") {
     {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.endm"), std::make_shared<MR>());
+      auto p = Parser(ctx, data("\n.endm"));
       auto results = p.parse(diag);
       CHECK(diag.count() == 1);
       auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
@@ -324,7 +323,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION("Redefining a macro") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".macro @TEST\n.endm\n.macro @TEST\n.endm"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".macro @TEST\n.endm\n.macro @TEST\n.endm"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     // TODO: IDK why this is sent to the wrong line.
@@ -334,7 +333,7 @@ TEST_CASE("Pepp ASM parser errors",
   }
   SECTION("Recursive macro") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".macro @RE\n@RE\n.endm\n@RE\n"), std::make_shared<MR>());
+    auto p = Parser(ctx, data(".macro @RE\n@RE\n.endm\n@RE\n"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 1);
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(1, Location::MAX)));

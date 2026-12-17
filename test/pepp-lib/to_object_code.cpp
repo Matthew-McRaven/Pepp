@@ -43,11 +43,10 @@ TEST_CASE("Pepp ASM object code output",
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
-  using MR = pepp::tc::MacroRegistry;
   pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(ctx, data(ex1), std::make_shared<MR>());
+  auto p = Parser(ctx, data(ex1));
   auto full_ir = p.parse(diag);
   CHECK(diag.count() == 0);
   auto code = pepp::tc::parser::flatten_macros(ctx, full_ir);
@@ -66,8 +65,8 @@ TEST_CASE("Pepp ASM object code output",
   CHECK(s0.size() == 6);
   CHECK(std::vector<u8>(s0.begin(), s0.end()) ==
         std::vector<u8>{0xC1, 0x00, 0x0A, 0x24, 0x00, 0x00});
-  auto s02 = sections[0].second[2].get();
-  auto s03 = sections[0].second[3].get();
+  auto s02 = sections[0].second[2];
+  auto s03 = sections[0].second[3];
   CHECK(object_code.ir_to_object_code.find(s02) != object_code.ir_to_object_code.end());
   CHECK(object_code.ir_to_object_code.find(s03) != object_code.ir_to_object_code.end());
   CHECK(object_code.ir_to_object_code.at(s02).size() == 3);
@@ -75,7 +74,7 @@ TEST_CASE("Pepp ASM object code output",
   auto s1 = bytes_of(1);
   CHECK(s1.size() == 30);
   CHECK(s1[0] == 0);
-  CHECK(object_code.ir_to_object_code.at(sections[1].second[1].get()).size() == 30);
+  CHECK(object_code.ir_to_object_code.at(sections[1].second[1]).size() == 30);
   CHECK(std::equal(s1.begin() + 1, s1.end(), s1.begin()));
   auto s2 = bytes_of(2);
   CHECK(s2.size() == 4);

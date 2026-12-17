@@ -131,7 +131,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     case DotSection::TYPE: {
       // If no existing section has the same name, create a new section with the provided flags.
       // When the section already exists, ensure that the flags match before switching to that section,
-      auto as_section = std::static_pointer_cast<pepp::tc::DotSection>(line);
+      auto *as_section = static_cast<pepp::tc::DotSection *>(line);
       auto flags = as_section->flags;
       auto name = std::string(as_section->name.value);
       auto existing_sec =
@@ -153,13 +153,13 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       break;
     }
     case DotAlign::TYPE: {
-      auto as_align = std::static_pointer_cast<pepp::tc::DotAlign>(line);
+      auto *as_align = static_cast<pepp::tc::DotAlign *>(line);
       active->first.alignment =
           std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
       break;
     }
     case DotAnnotate::TYPE: {
-      auto as_annotate = std::static_pointer_cast<pepp::tc::DotAnnotate>(line);
+      auto *as_annotate = static_cast<pepp::tc::DotAnnotate *>(line);
       if (as_annotate->which == DotAnnotate::Which::END) break;
       auto arg_str = as_annotate->argument.string();
       if (as_annotate->which == DotAnnotate::Which::SCALL) ret.system_calls.emplace_back(arg_str);
@@ -170,7 +170,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       break;
     }
     case DotOrg::TYPE: {
-      auto as_org = std::static_pointer_cast<pepp::tc::DotOrg>(line);
+      auto *as_org = static_cast<pepp::tc::DotOrg *>(line);
       // A .ORG's padding is never listed.
       if (as_org->behavior == DotOrg::Behavior::ORG) suppress_object_code(*line);
       else if (burn_count++ > 0) {
@@ -179,12 +179,12 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       break;
     }
     case DyadicInstruction::TYPE: {
-      const auto &instr = *static_cast<DyadicInstruction *>(line.get());
+      const auto &instr = *static_cast<DyadicInstruction *>(line);
       check_operand(*line, instr.argument.operand);
       check_sp_increment(instr);
       break;
     }
-    case DotLiteral::TYPE: check_operand(*line, static_cast<DotLiteral *>(line.get())->argument.operand); break;
+    case DotLiteral::TYPE: check_operand(*line, static_cast<DotLiteral *>(line)->argument.operand); break;
     case InlineMacroDefinition::TYPE: [[fallthrough]];
     case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
 
@@ -412,7 +412,7 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
                                           const ProgramObjectCodeResult &object_code,
                                           const pepp::core::symbol::LeafTable &symbols,
                                           const std::vector<IO> &mmios, const DebugLineFiles &files,
-                                          const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
+                                          const std::vector<const InlineMacroDefinition *> &macros,
                                           pepp::bts::ElfMachineType machine,
                                           bits::span<const Listing> listings) {
   using namespace pepp::bts;

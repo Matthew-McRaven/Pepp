@@ -49,10 +49,10 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
                           std::shared_ptr<MacroRegistry> macros, const DebugLineFiles &debug_files,
                           const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
-  if (!macros) macros = std::make_shared<MacroRegistry>();
+  result.context = std::make_unique<AsmbContext>(std::move(macros));
   auto &ctx = *result.context;
   const auto file = ctx.sources().find_or_add(std::string{source_unit_name(debug_files)});
-  auto pep_parser = parser::PepParser(ctx, support::SeekableData{source}, macros, dialect, file);
+  auto pep_parser = parser::PepParser(ctx, support::SeekableData{source}, dialect, file);
   inject_symdefs(symdefs, *ctx.symbol_table(), 2);
 
   auto program = pep_parser.parse(result.diagnostics);

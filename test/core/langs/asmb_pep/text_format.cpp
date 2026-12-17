@@ -46,7 +46,6 @@ std::vector<std::string> listing_of(std::string source) {
 
 TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
-  using MR = pepp::tc::MacroRegistry;
   using pepp::tc::format_source;
   pepp::tc::AsmbContext ctx;
   SECTION("a line formats to its canonical spelling") {
@@ -73,11 +72,11 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
         std::make_tuple(".ORG     0xfeed  ", "         .ORG    0xFEED"));
     CAPTURE(input);
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(input), std::make_shared<MR>());
+    auto p = Parser(ctx, data(input));
     auto r = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(r.size() == 1);
-    CHECK(format_source(pep::pep10::dialect(), r[0].get()) == expected);
+    CHECK(format_source(pep::pep10::dialect(), r[0]) == expected);
   }
   SECTION("Macro Definition") {
     // Bodies are not formatted; they are reproduced as written.
@@ -87,12 +86,12 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
 .ENDM
 )";
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(txt), std::make_shared<MR>());
+    auto p = Parser(ctx, data(txt));
     auto r = p.parse(diag);
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN(" {}", d.second.message);
     CHECK(r.size() == 1);
-    auto source = format_source(pep::pep10::dialect(), r[0].get());
+    auto source = format_source(pep::pep10::dialect(), r[0]);
 
     CHECK(source ==
           R"(         .MACRO my_macro arg1, arg2
@@ -102,16 +101,16 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
   SECTION("Macro Instance") {
     static const auto txt = R"(execErr:   my_macro  ;comment)";
     pepp::tc::DiagnosticTable diag;
-    auto mr = std::make_shared<MR>();
+    const auto mr = ctx.macros();
     auto md = std::make_shared<pepp::tc::MacroDefinition>();
     md->name = "my_macro";
     md->body = "";
     CHECK(mr->insert(md));
-    auto p = Parser(ctx, data(txt), mr);
+    auto p = Parser(ctx, data(txt));
     auto r = p.parse(diag);
     CHECK(diag.count() == 0);
     CHECK(r.size() == 1);
-    auto source = format_source(pep::pep10::dialect(), r[0].get());
+    auto source = format_source(pep::pep10::dialect(), r[0]);
     CHECK(source == R"(execErr: my_macro             ;comment)");
   }
 }
@@ -120,7 +119,6 @@ TEST_CASE("Pepp ASM listing formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
-  using MR = pepp::tc::MacroRegistry;
   using namespace pepp::tc::lex;
   using pepp::tc::format_source;
   SECTION("Comment-only") {
@@ -146,18 +144,20 @@ ADDA 15,d ;hi)");
   SECTION(".END") {
     const auto assemble = [](std::string txt) {
       pepp::tc::DiagnosticTable diag;
-      pepp::tc::AsmbContext ctx;
-      auto p = Parser(ctx, data(txt), std::make_shared<MR>());
+      // The lines and tables point into the context, so the caller keeps it.
+      auto context = std::make_unique<pepp::tc::AsmbContext>();
+      auto &ctx = *context;
+      auto p = Parser(ctx, data(txt));
       auto r = p.parse(diag);
       auto code = pepp::tc::parser::flatten_macros(ctx, r);
       auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
       auto addresses = pepp::tc::pepp_assign_addresses(diag, result.grouped_ir);
       auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir, *ctx.symbol_table());
       CHECK(diag.count() == 0);
-      return std::make_tuple(std::move(r), std::move(addresses), std::move(object_code));
+      return std::make_tuple(std::move(context), std::move(r), std::move(addresses), std::move(object_code));
     };
-    auto [with_r, with_addresses, with_oc] = assemble("LDWA 5,i\nRET\n.END ;done");
-    auto [without_r, without_addresses, without_oc] = assemble("LDWA 5,i\nRET");
+    auto [with_ctx, with_r, with_addresses, with_oc] = assemble("LDWA 5,i\nRET\n.END ;done");
+    auto [without_ctx, without_r, without_addresses, without_oc] = assemble("LDWA 5,i\nRET");
     const auto bytes = [](const auto &oc) {
       auto span = oc.object_code->get(0, oc.object_code->size());
       return std::vector<u8>(span.begin(), span.end());
@@ -173,12 +173,11 @@ ADDA 15,d ;hi)");
 TEST_CASE("Pepp ASM symbol-only line formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
-  using MR = pepp::tc::MacroRegistry;
   pepp::tc::AsmbContext ctx;
   // Symbol-only lines (with and without a comment) before code with a trailing label.
   static const auto txt = "a: ;hi\nb:\nLDWA 10,d\nend:";
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(ctx, data(txt), std::make_shared<MR>());
+  auto p = Parser(ctx, data(txt));
   auto r = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(r.size() == 4);
