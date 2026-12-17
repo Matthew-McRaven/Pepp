@@ -34,7 +34,7 @@ namespace pepp::ast {
 tc::expr::ValueOf constants_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
 // Same as above, except returns values for all defined symbols.
 tc::expr::ValueOf values_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
-// Returns the value values_of reports for a symbol.
+// Returns an equate's value at its own width if that is 1, 2, 4 or 8 bytes, else at the default type's width.
 tc::expr::Value symbol_value(const core::symbol::Entry &entry, tc::expr::Type default_type);
 // Types of every symbol as reported by values_of.
 tc::expr::TypeOf types_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
