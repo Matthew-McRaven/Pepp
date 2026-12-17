@@ -17,7 +17,6 @@
 #pragma once
 
 #include <cstddef>
-#include <optional>
 #include <string>
 #include <string_view>
 #include "core/langs/c/source_site.hpp"
@@ -190,7 +189,7 @@ struct ParseError {
   std::string_view quoted_text = {};
   // The name's earlier declaration or definition. Set only for a redeclaration, a redefinition, or a duplicate
   // parameter or member.
-  std::optional<SourceSite> previous_site = {};
+  SourceSite previous_site;
 };
 
 ParseError to_parse_error(const ConstantError &error);

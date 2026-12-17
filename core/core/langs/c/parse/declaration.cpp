@@ -103,7 +103,7 @@ OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, Qualif
                                  const ScopedSymbolTable &symbols) {
   if (properties.storage == StorageSpecifier::Typedef) return TypedefName{type, site};
   else if (is_function(type.type)) {
-    const bool is_inline = properties.inline_site.has_value();
+    const bool is_inline = static_cast<bool>(properties.inline_site);
     // A block-scope declaration never rules out an inline definition. A file-scope one must be 'inline' without
     // 'extern' (C23 6.7.4p7).
     const bool allows_inline_definition =
@@ -121,7 +121,7 @@ OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, Qualif
                       .linkage = linkage,
                       .storage = storage_class_of(properties.storage),
                       .entity = entity,
-                      .is_thread_local = properties.thread_local_site.has_value(),
+                      .is_thread_local = static_cast<bool>(properties.thread_local_site),
                       .definition = definition};
 }
 
@@ -226,10 +226,10 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
   // A function declaration takes no 'thread_local' (C23 6.7.1p4).
   else if (properties.thread_local_site && is_function(type->type))
-    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalFunction, *properties.thread_local_site});
+    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalFunction, properties.thread_local_site});
   // A block-scope object takes 'thread_local' only beside 'static' or 'extern' (C23 6.7.1p3).
   else if (properties.thread_local_site && !symbols.at_file_scope() && properties.storage == StorageSpecifier::None)
-    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalNonGlobal, *properties.thread_local_site});
+    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalNonGlobal, properties.thread_local_site});
   // Only a function's identifier takes 'inline' or '_Noreturn', so objects and typedef names, even of function type,
   // take neither (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(properties); error && (is_typedef || !is_function(type->type)))
@@ -242,7 +242,7 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
     return std::unexpected(ParseError{code, properties.storage_site});
   }
   if (properties.constexpr_site) {
-    type = constexpr_object_type(tokens, ctx, *type, name, *properties.constexpr_site);
+    type = constexpr_object_type(tokens, ctx, *type, name, properties.constexpr_site);
     if (!type) return std::unexpected(type.error());
   }
 
@@ -264,9 +264,9 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                   .parameters = parameters_of(declarator, ctx),
                                                   .entity = entity_of(**entry),
                                                   .definition = definition,
-                                                  .is_thread_local = properties.thread_local_site.has_value(),
-                                                  .is_inline = properties.inline_site.has_value(),
-                                                  .is_noreturn = properties.noreturn_site.has_value()});
+                                                  .is_thread_local = static_cast<bool>(properties.thread_local_site),
+                                                  .is_inline = static_cast<bool>(properties.inline_site),
+                                                  .is_noreturn = static_cast<bool>(properties.noreturn_site)});
 }
 
 // Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.

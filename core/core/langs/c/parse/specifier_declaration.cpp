@@ -177,8 +177,8 @@ struct Storage {
   StorageSpecifier specifier = StorageSpecifier::None;
   // Unset for None.
   SourceSite site = {};
-  std::optional<SourceSite> thread_local_site = {};
-  std::optional<SourceSite> constexpr_site = {};
+  SourceSite thread_local_site;
+  SourceSite constexpr_site;
 };
 
 // Returns the storage-class specifier, or None, and any 'thread_local' or 'constexpr'. Rejects a repeated
@@ -212,8 +212,8 @@ std::expected<Storage, ParseError> select_storage(std::span<const Specifier> spe
 }
 
 struct FunctionSpecifiers {
-  std::optional<SourceSite> inline_site = {};
-  std::optional<SourceSite> noreturn_site = {};
+  SourceSite inline_site;
+  SourceSite noreturn_site;
 };
 
 // Returns the sites of the first 'inline' and '_Noreturn', since a repeat changes nothing (C23 6.7.4p5).
@@ -245,7 +245,7 @@ std::expected<QualifiedType, ParseError> select_bit_int(const Expression &width,
 std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifiers, CompileContext &ctx) {
   const auto standard = ctx.options().std;
   BuiltinTypeSpecifiers type_specifiers;
-  std::optional<SourceSite> first_type_site;
+  SourceSite first_type_site;
   for (const auto &specifier : specifiers.keywords) {
     if (!is_builtin_type_specifier(specifier.keyword)) {
       const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None ||
@@ -268,7 +268,7 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
     return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedType,
                                       .site = site_after_token(specifiers.last_site),
                                       .prefer_token_diagnostic = true});
-  const auto site = first_type_site ? *first_type_site : specifiers.keywords.front().site;
+  const auto site = first_type_site ? first_type_site : specifiers.keywords.front().site;
   if (!type_specifiers.is_bit_int()) return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
   else if (const auto bit_int = select_bit_int(*specifiers.bit_int_width, type_specifiers.is_unsigned(), ctx); !bit_int)
     return std::unexpected(bit_int.error());
@@ -278,9 +278,9 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
 struct Qualifiers {
   TypeQualifiers qualifiers;
   // The first qualifier.
-  std::optional<SourceSite> first_site;
+  SourceSite first_site;
   // The first `restrict`.
-  std::optional<SourceSite> restrict_site;
+  SourceSite restrict_site;
 };
 
 // Returns the specifiers' qualifiers and error sites.
@@ -325,8 +325,8 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
                                  .noreturn_site = function_specifiers.noreturn_site,
                                  .tag_use = base->tag_use};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
-    return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
-  else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
+    return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, first_site});
+  else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, restrict_site});
 }
 
 } // namespace
@@ -373,15 +373,15 @@ StorageClass storage_class_of(StorageSpecifier storage) {
   else return StorageClass::None;
 }
 
-std::optional<SourceSite> storage_site_of(const DeclarationProperties &properties) {
+SourceSite storage_site_of(const DeclarationProperties &properties) {
   if (properties.storage != StorageSpecifier::None) return properties.storage_site;
   else if (properties.thread_local_site) return properties.thread_local_site;
   else return properties.constexpr_site;
 }
 
 std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties) {
-  if (properties.inline_site) return ParseError{ParseErrorCode::InlineNonFunction, *properties.inline_site};
-  else if (properties.noreturn_site) return ParseError{ParseErrorCode::NoreturnNonFunction, *properties.noreturn_site};
+  if (properties.inline_site) return ParseError{ParseErrorCode::InlineNonFunction, properties.inline_site};
+  else if (properties.noreturn_site) return ParseError{ParseErrorCode::NoreturnNonFunction, properties.noreturn_site};
   else return std::nullopt;
 }
 
@@ -408,8 +408,8 @@ std::expected<DeclarationProperties, ParseError>
 read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
-  if (const auto site = properties ? storage_site_of(*properties) : std::nullopt)
-    return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, *site});
+  if (const auto site = properties ? storage_site_of(*properties) : SourceSite{})
+    return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, site});
   // A specifier-qualifier-list declares no function, so it takes no function specifier (C23 6.7.4p2).
   else if (const auto error = properties ? function_specifier_error(*properties) : std::nullopt)
     return std::unexpected(*error);

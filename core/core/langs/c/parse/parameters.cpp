@@ -39,7 +39,6 @@
  */
 
 #include "core/langs/c/parse/parameters.hpp"
-#include <optional>
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
@@ -59,9 +58,9 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   else if (const auto error = function_specifier_error(*properties)) return std::unexpected(*error);
   // C23 6.7.6.3p2
   else if (properties->constexpr_site)
-    return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, *properties->constexpr_site});
+    return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, properties->constexpr_site});
   else if (const auto site = storage_site_of(*properties); site && properties->storage != StorageSpecifier::Register)
-    return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, *site});
+    return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});
   const auto storage = storage_class_of(properties->storage);
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
@@ -93,7 +92,7 @@ std::expected<ParameterList, ParseError> read_parameter_list(ParserTokens &token
   if (match(tokens, Punct::RParen)) return list;
   const ParseScope scope(symbols);
   list.prototype = Prototype::Fixed;
-  std::optional<SourceSite> void_site;
+  SourceSite void_site;
   do {
     // Before C23, a parameter must precede the ellipsis.
     if ((!list.parameters.empty() || ctx.options().std >= CStd::C23) && match(tokens, Punct::Dot3))
@@ -108,7 +107,7 @@ std::expected<ParameterList, ParseError> read_parameter_list(ParserTokens &token
   } while (list.prototype == Prototype::Fixed && match(tokens, Punct::Comma));
   if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else if (is_sole_void(list)) list.parameters.clear();
-  else if (void_site) return std::unexpected(ParseError{ParseErrorCode::VoidParameter, *void_site});
+  else if (void_site) return std::unexpected(ParseError{ParseErrorCode::VoidParameter, void_site});
   list.prototype_scope = symbols.copy_innermost_scope();
   return list;
 }

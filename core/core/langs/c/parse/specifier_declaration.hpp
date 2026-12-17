@@ -59,13 +59,13 @@ struct DeclarationProperties {
   // Unset for StorageSpecifier::None.
   SourceSite storage_site;
   // Unset without 'thread_local'.
-  std::optional<SourceSite> thread_local_site;
+  SourceSite thread_local_site;
   // Unset without 'constexpr'.
-  std::optional<SourceSite> constexpr_site;
+  SourceSite constexpr_site;
   // Site of the first 'inline'. Unset without 'inline'.
-  std::optional<SourceSite> inline_site;
+  SourceSite inline_site;
   // Site of the first '_Noreturn'. Unset without '_Noreturn'.
-  std::optional<SourceSite> noreturn_site;
+  SourceSite noreturn_site;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use;
 };
@@ -73,9 +73,9 @@ struct DeclarationProperties {
 // Returns the specifier's storage class, or None for Typedef and Auto. A block-scope object with None has automatic
 // storage duration.
 StorageClass storage_class_of(StorageSpecifier storage);
-// Returns the site of the storage-class specifier, else of 'thread_local', else of 'constexpr'. Returns nullopt if none
-// is written.
-std::optional<SourceSite> storage_site_of(const DeclarationProperties &properties);
+// Returns the site of the storage-class specifier, else of 'thread_local', else of 'constexpr'. Returns the default
+// site if none is written.
+SourceSite storage_site_of(const DeclarationProperties &properties);
 // Returns the error for 'inline', else for '_Noreturn', or nullopt if neither is written. Callers must report it only
 // where no function is declared (C23 6.7.4p2).
 std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties);

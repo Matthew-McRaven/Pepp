@@ -258,7 +258,7 @@ void report_parse_error(CompileContext &ctx, const ParseError &error, const Toke
   std::vector<DiagnosticNote> notes;
   if (error.previous_site)
     notes.push_back(
-        {error.previous_site->location, fmt::format("previous declaration of '{}' is here", error.quoted_text)});
+        {error.previous_site.location, fmt::format("previous declaration of '{}' is here", error.quoted_text)});
   report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.quoted_text), std::move(notes));
 }
 
