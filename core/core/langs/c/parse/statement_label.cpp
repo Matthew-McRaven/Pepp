@@ -41,7 +41,7 @@ std::expected<Statement, ParseError> read_case_label(ParserTokens &tokens, Compi
   // After conversion, the case values of one switch must differ (C23 6.8.4.2p3).
   else if (!switch_info.case_values.insert(converted.bits).second)
     return std::unexpected(ParseError{ParseErrorCode::DuplicateCase, expression->site});
-  else return Statement{keyword, CaseStatement{converted, nullptr}};
+  else return Statement{keyword, LabeledStatement{CaseLabel{converted}, nullptr}};
 }
 
 // ':' (C23 6.8.1)
@@ -52,7 +52,7 @@ std::expected<Statement, ParseError> read_default_label(ParserTokens &tokens, co
   // A switch has at most one default label (C23 6.8.4.2p3).
   else if (std::exchange(switch_info.has_default, true))
     return std::unexpected(ParseError{ParseErrorCode::MultipleDefaultLabels, keyword});
-  else return Statement{keyword, DefaultStatement{nullptr}};
+  else return Statement{keyword, LabeledStatement{DefaultLabel{}, nullptr}};
 }
 
 // <identifier> ':' (C23 6.8.1)
@@ -63,7 +63,7 @@ std::expected<Statement, ParseError> read_identifier_label(ParserTokens &tokens,
   // A label name is unique in its function (C23 6.8.1p3).
   if (!labels.defined.insert(name.ident_id()).second)
     return std::unexpected(error_at(ParseErrorCode::LabelRedefinition, name));
-  else return Statement{name, LabelStatement{name.ident_id(), nullptr}};
+  else return Statement{name, LabeledStatement{name.ident_id(), nullptr}};
 }
 
 // <label> ::= <identifier> ':' | 'case' <constant-expression> ':' | 'default' ':' (C23 6.8.1)
@@ -81,15 +81,6 @@ std::expected<Statement, ParseError> read_label(ParserTokens &tokens, CompileCon
   else return read_default_label(tokens, first, *function.innermost_switch);
 }
 
-// Returns the label with its substatement copied into the long arena.
-Statement attach_substatement(Statement label, const Statement &substatement, CompileContext &ctx) {
-  const Statement *stored = ctx.long_arena().make<Statement>(substatement);
-  if (auto *node = std::get_if<CaseStatement>(&label.node)) node->substatement = stored;
-  else if (auto *label_node = std::get_if<LabelStatement>(&label.node)) label_node->substatement = stored;
-  else std::get<DefaultStatement>(label.node).substatement = stored;
-  return label;
-}
-
 } // namespace
 
 bool starts_label(ParserTokens &tokens, const CompileContext &ctx) {
@@ -104,17 +95,18 @@ bool starts_label(ParserTokens &tokens, const CompileContext &ctx) {
 std::expected<Statement, ParseError> read_labeled_statement(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const FunctionScopeInfo &function) {
-  const auto label = read_label(tokens, ctx, symbols, function);
+  auto label = read_label(tokens, ctx, symbols, function);
   if (!label) return label;
   const auto substatement = read_statement(tokens, ctx, symbols, function);
   if (!substatement) return substatement;
-  else return attach_substatement(*label, *substatement, ctx);
+  std::get<LabeledStatement>(label->node).substatement = ctx.long_arena().make<Statement>(*substatement);
+  return label;
 }
 
 std::expected<Statement, ParseError> read_block_item_label(ParserTokens &tokens, CompileContext &ctx,
                                                            ScopedSymbolTable &symbols,
                                                            const FunctionScopeInfo &function) {
-  const auto label = read_label(tokens, ctx, symbols, function);
+  auto label = read_label(tokens, ctx, symbols, function);
   if (!label) return label;
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
   const bool precedes_label = starts_label(tokens, ctx);
@@ -131,7 +123,8 @@ std::expected<Statement, ParseError> read_block_item_label(ParserTokens &tokens,
   const auto substatement = precedes_label ? read_block_item_label(tokens, ctx, symbols, function)
                                            : read_statement(tokens, ctx, symbols, function);
   if (!substatement) return substatement;
-  else return attach_substatement(*label, *substatement, ctx);
+  std::get<LabeledStatement>(label->node).substatement = ctx.long_arena().make<Statement>(*substatement);
+  return label;
 }
 
 } // namespace pepp::tc::c

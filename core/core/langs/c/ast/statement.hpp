@@ -100,23 +100,21 @@ struct SwitchStatement {
   const Statement *body;
 };
 
-// A case label and its substatement (C23 6.8.1p1).
-struct CaseStatement {
+// A case label (C23 6.8.4.2p3).
+struct CaseLabel {
   // Converted to the promoted type of the switch's controlling expression (C23 6.8.4.2p5).
   IntegerValue value;
-  // Owned by the long arena. Null, meaning a null statement, where a declaration or '}' follows (C23 6.8.2p2).
-  const Statement *substatement;
 };
 
-// A default label and its substatement (C23 6.8.1p1).
-struct DefaultStatement {
-  // Owned by the long arena. Null, meaning a null statement, where a declaration or '}' follows (C23 6.8.2p2).
-  const Statement *substatement;
-};
+// A default label (C23 6.8.4.2p3).
+struct DefaultLabel {};
 
-// An identifier label and its substatement (C23 6.8.1p1).
-struct LabelStatement {
-  IdentID name;
+// The case, default or identifier label of a labeled statement (C23 6.8.1p1).
+using Label = std::variant<CaseLabel, DefaultLabel, IdentID>;
+
+// A labeled statement (C23 6.8.1p1).
+struct LabeledStatement {
+  Label label;
   // Owned by the long arena. Null, meaning a null statement, where a declaration or '}' follows (C23 6.8.2p2).
   const Statement *substatement;
 };
@@ -135,8 +133,8 @@ struct ContinueStatement {};
 
 using StatementNode =
     std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement, IfStatement,
-                 SwitchStatement, CaseStatement, DefaultStatement, LabelStatement, WhileStatement, DoStatement,
-                 ForStatement, GotoStatement, BreakStatement, ContinueStatement>;
+                 SwitchStatement, LabeledStatement, WhileStatement, DoStatement, ForStatement, GotoStatement,
+                 BreakStatement, ContinueStatement>;
 
 struct Statement {
   // The first token.

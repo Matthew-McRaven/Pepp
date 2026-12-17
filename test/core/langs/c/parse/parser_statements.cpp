@@ -200,28 +200,33 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   CHECK(selection.condition.type.type == int_type);
   const auto &items = std::get<CompoundStatement>(selection.body->node).statements;
   REQUIRE(items.size() == 5);
-  const auto &first = std::get<CaseStatement>(items[0].node);
-  CHECK(first.value == IntegerValue{1, int_type});
+  const auto &first = std::get<LabeledStatement>(items[0].node);
+  CHECK(std::get<CaseLabel>(first.label).value == IntegerValue{1, int_type});
   // A label in a substatement belongs to the enclosing switch.
   const auto &branch = std::get<IfStatement>(first.substatement->node);
-  CHECK(std::holds_alternative<BreakStatement>(std::get<CaseStatement>(branch.when_true->node).substatement->node));
+  const auto &branch_case = std::get<LabeledStatement>(branch.when_true->node);
+  CHECK(std::holds_alternative<CaseLabel>(branch_case.label));
+  CHECK(std::holds_alternative<BreakStatement>(branch_case.substatement->node));
   // The inner switch may repeat the outer 'case 1'. The 'case -1' label holds the next label as its substatement.
-  const auto &nested_switch = std::get<SwitchStatement>(std::get<DefaultStatement>(items[1].node).substatement->node);
+  const auto &default_statement = std::get<LabeledStatement>(items[1].node);
+  CHECK(std::holds_alternative<DefaultLabel>(default_statement.label));
+  const auto &nested_switch = std::get<SwitchStatement>(default_statement.substatement->node);
   const auto &nested_cases = std::get<CompoundStatement>(nested_switch.body->node).statements;
   REQUIRE(nested_cases.size() == 1);
-  const auto &minus_one = std::get<CaseStatement>(nested_cases.front().node);
-  CHECK(minus_one.value.bits == 0xffff'ffff);
-  CHECK(std::holds_alternative<CaseStatement>(minus_one.substatement->node));
+  const auto &minus_one = std::get<LabeledStatement>(nested_cases.front().node);
+  CHECK(std::get<CaseLabel>(minus_one.label).value.bits == 0xffff'ffff);
+  CHECK(std::holds_alternative<CaseLabel>(std::get<LabeledStatement>(minus_one.substatement->node).label));
   // A label before a declaration or '}' has no statement.
-  CHECK_FALSE(std::get<CaseStatement>(items[2].node).substatement);
+  CHECK_FALSE(std::get<LabeledStatement>(items[2].node).substatement);
   CHECK(std::holds_alternative<DeclarationStatement>(items[3].node));
-  const auto &last = std::get<CaseStatement>(items[4].node);
-  CHECK_FALSE(std::get<LabelStatement>(last.substatement->node).substatement);
+  const auto &last = std::get<LabeledStatement>(items[4].node);
+  CHECK_FALSE(std::get<LabeledStatement>(last.substatement->node).substatement);
 
   // A typedef name may also be a label, since labels have their own name space (C23 6.2.3p1).
-  const auto &labeled = std::get<LabelStatement>(body->statements[16].node);
-  CHECK(ctx.idents().text(labeled.name) == "T");
-  CHECK(std::get<GotoStatement>(body->statements[14].node).label == labeled.name);
+  const auto &labeled = std::get<LabeledStatement>(body->statements[16].node);
+  const auto name = std::get<IdentID>(labeled.label);
+  CHECK(ctx.idents().text(name) == "T");
+  CHECK(std::get<GotoStatement>(body->statements[14].node).label == name);
   CHECK(std::holds_alternative<GotoStatement>(labeled.substatement->node));
 }
 
