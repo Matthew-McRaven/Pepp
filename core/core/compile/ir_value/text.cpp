@@ -28,22 +28,28 @@ pepp::ast::String::String(const String &other) : _size(other._size), _bytes(othe
 pepp::ast::String::String(String &&other) noexcept { swap(*this, other); }
 
 [[nodiscard]]
-u32 pepp::ast::String::serialize(bits::span<u8> dest, bits::Order, u32 max_size) const noexcept {
+u32 pepp::ast::serialize_text(std::string_view bytes, bits::span<u8> dest, u32 max_size) noexcept {
   using size_type = bits::span<const u8>::size_type;
-  const auto size = std::min<size_type>(max_size, serialized_size());
-  std::span<const u8> src(reinterpret_cast<const u8 *>(_bytes.data()), size);
-  // Character data has no byte order
+  const auto size = std::min<size_type>(max_size, bytes.size());
+  std::span<const u8> src(reinterpret_cast<const u8 *>(bytes.data()), size);
   bits::memcpy(dest.first(size), src);
   return size;
 }
 
-std::string pepp::ast::String::string() const { return fmt::format("\"{}\"", raw_string()); }
-
-std::string pepp::ast::String::raw_string() const {
+std::string pepp::ast::escaped(std::string_view bytes) {
   std::string out;
-  for (auto byte : _bytes) bits::byteToEscaped(byte, std::back_inserter(out));
+  for (auto byte : bytes) bits::byteToEscaped(byte, std::back_inserter(out));
   return out;
 }
+
+[[nodiscard]]
+u32 pepp::ast::String::serialize(bits::span<u8> dest, bits::Order, u32 max_size) const noexcept {
+  return serialize_text(std::string_view(_bytes.data(), _size), dest, max_size);
+}
+
+std::string pepp::ast::String::string() const { return fmt::format("\"{}\"", raw_string()); }
+
+std::string pepp::ast::String::raw_string() const { return escaped(std::string_view(_bytes.data(), _size)); }
 
 pepp::ast::Character::Character() = default;
 
@@ -54,20 +60,20 @@ pepp::ast::Character::Character(const Character &other) : _value(other._value) {
 pepp::ast::Character::Character(Character &&other) noexcept { swap(*this, other); }
 
 [[nodiscard]]
-u32 pepp::ast::Character::serialize(bits::span<u8> dest, bits::Order destEndian, u32 max_size) const noexcept {
+u32 pepp::ast::serialize_character(char value, bits::span<u8> dest, bits::Order destEndian, u32 max_size) noexcept {
   using size_type = bits::span<const u8>::size_type;
-  // Force the character to be in the least significant byte of the output and zero-fill the rest.
   auto out = dest.first(std::min<size_type>(max_size, dest.size()));
   std::ranges::fill(out, 0);
-  const auto byte = static_cast<u8>(_value);
+  const auto byte = static_cast<u8>(value);
   bits::memcpy_endian(out, destEndian, bits::span<const u8>{&byte, 1}, bits::hostOrder());
   return static_cast<u32>(out.size());
 }
 
+[[nodiscard]]
+u32 pepp::ast::Character::serialize(bits::span<u8> dest, bits::Order destEndian, u32 max_size) const noexcept {
+  return serialize_character(_value, dest, destEndian, max_size);
+}
+
 std::string pepp::ast::Character::string() const { return fmt::format("'{}'", raw_string()); }
 
-std::string pepp::ast::Character::raw_string() const {
-  std::string out;
-  bits::byteToEscaped(_value, std::back_inserter(out));
-  return out;
-}
+std::string pepp::ast::Character::raw_string() const { return escaped(std::string_view(&_value, 1)); }

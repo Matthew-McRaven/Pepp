@@ -96,7 +96,7 @@ std::set<const pepp::core::symbol::Entry *> preserved_symbols(const pepp::tc::Pr
   std::set<const pepp::core::symbol::Entry *> ret;
   for (const auto &relocations : object_code.relocations)
     for (const auto &relocation : relocations)
-      if (no_rewrite_relative(machine, relocation.type)) ret.insert(relocation.target.symbol.get());
+      if (no_rewrite_relative(machine, relocation.type)) ret.insert(relocation.target.symbol);
   return ret;
 }
 

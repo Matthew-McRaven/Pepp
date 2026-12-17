@@ -36,6 +36,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/packed_storage.hpp"
+#include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/expr/ir.hpp"
@@ -244,12 +245,6 @@ struct IR2ObjectComparator {
 };
 using IR2ObjectCodeMap = fc::flat_map<std::vector<IR2ObjectPair>, IR2ObjectComparator>;
 
-struct SymbolOffset {
-  // Equivalent to hi bytes of r_info, which contain the symbol against which relocation is performed.
-  std::shared_ptr<pepp::core::symbol::Entry> symbol;
-  i64 addend = 0; // Constant from `symbol + constant`; added to the addend the ELF writer derives for the symbol.
-};
-
 struct Relocation {
   SymbolOffset target; // S + A
   u32 section_offset;  // Offset into a section's object code (in bytes) of the field which needs relocation.
@@ -283,7 +278,7 @@ struct SimplifiedOperand {
   // A lone symbol is treated as expr::Kind::Identifier.
   bool matches(const OperandPattern &pattern) const;
   // Must have matched a pattern which holds a symbol.
-  SymbolOffset target() const { return SymbolOffset{symbols[0], addend}; }
+  SymbolOffset target() const { return SymbolOffset{symbols[0].get(), addend}; }
 };
 // Returns nullopt if value is neither a symbol nor an expression.
 std::optional<SimplifiedOperand> simplify_operand(pepp::ast::IRValue &value);

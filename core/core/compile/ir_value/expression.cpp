@@ -15,6 +15,7 @@
  */
 #include "core/compile/ir_value/expression.hpp"
 #include <algorithm>
+#include "core/compile/ir_value/numeric.hpp"
 #include "core/compile/ir_value/symbolic.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
@@ -24,11 +25,10 @@
 #include "core/math/bitmanip/mask.hpp"
 
 namespace {
-using pepp::tc::expr::Value;
 using enum pepp::tc::expr::Signedness;
+} // namespace
 
-// An .EQUATE is a constant of its own width; any other symbol names an address.
-Value symbol_value(const pepp::core::symbol::Entry &entry, pepp::tc::expr::Type default_type) {
+pepp::tc::expr::Value pepp::ast::symbol_value(const core::symbol::Entry &entry, tc::expr::Type default_type) {
   if (!entry.value) return {0, {default_type.bits, Unsigned}};
   auto value = entry.value->value();
   if (entry.is_constant()) {
@@ -37,7 +37,6 @@ Value symbol_value(const pepp::core::symbol::Entry &entry, pepp::tc::expr::Type 
   }
   return {value() & bits::mask(default_type.bits / 8), {default_type.bits, Unsigned}};
 }
-} // namespace
 
 pepp::ast::Expression::Expression(tc::expr::Tree tree, std::shared_ptr<const core::symbol::LeafTable> symtab,
                                   tc::expr::Type default_type, u8 size)
@@ -94,11 +93,7 @@ u64 pepp::ast::Expression::minimum_size() const noexcept {
 
 u32 pepp::ast::Expression::serialize(bits::span<u8> dest, bits::Order destEndian, u32 max_size) const noexcept {
   const auto value = evaluate();
-  const u64 v = value ? value->bits : 0;
-  const auto size = std::min<u32>(max_size, _size);
-  bits::memcpy_endian(dest, destEndian, bits::span<const u8>{reinterpret_cast<const u8 *>(&v), sizeof(v)},
-                      bits::hostOrder());
-  return size;
+  return serialize_integer(value ? value->bits : 0, _size, dest, destEndian, max_size);
 }
 
 std::string pepp::ast::Expression::string() const { return tc::expr::to_infix(_tree); }

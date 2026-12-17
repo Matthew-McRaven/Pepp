@@ -18,6 +18,11 @@
 #include "core/compile/ir_value/base.hpp"
 
 namespace pepp::ast {
+// Write the integer's bytes to the destination in the given byte order. Returns the count written, capped at the
+// maximum.
+[[nodiscard]] u32 serialize_integer(u64 value, u8 size, bits::span<u8> dest, bits::Order destEndian,
+                                    u32 max_size) noexcept;
+
 struct Numeric : public IRValue {
 public:
   explicit Numeric() noexcept;

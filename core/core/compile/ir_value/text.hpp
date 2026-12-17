@@ -15,10 +15,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <string_view>
 #include <vector>
 #include "core/compile/ir_value/base.hpp"
 
 namespace pepp::ast {
+
+// Write the bytes to the destination, capped at the maximum, and return the count written. Text has no byte order.
+[[nodiscard]] u32 serialize_text(std::string_view bytes, bits::span<u8> dest, u32 max_size) noexcept;
+// Write the character to the destination's least significant byte and zero-fill the rest. Returns the count written.
+[[nodiscard]] u32 serialize_character(char value, bits::span<u8> dest, bits::Order destEndian, u32 max_size) noexcept;
+// Returns the bytes, writing each backslash and unprintable byte as its escape sequence.
+[[nodiscard]] std::string escaped(std::string_view bytes);
 
 struct String : public IRValue {
 public:

@@ -22,6 +22,7 @@
 #include "core/langs/expr/ir.hpp"
 
 namespace pepp::core::symbol {
+class Entry;
 class LeafTable;
 }
 
@@ -33,6 +34,8 @@ namespace pepp::ast {
 tc::expr::ValueOf constants_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
 // Same as above, except returns values for all defined symbols.
 tc::expr::ValueOf values_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
+// Returns the value values_of reports for a symbol.
+tc::expr::Value symbol_value(const core::symbol::Entry &entry, tc::expr::Type default_type);
 // Types of every symbol as reported by values_of.
 tc::expr::TypeOf types_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
 

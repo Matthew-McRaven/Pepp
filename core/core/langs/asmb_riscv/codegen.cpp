@@ -312,7 +312,7 @@ struct AppendFixup {
     // Append ADD before SUB, because fixup_value selects a field's value by the first type appended.
     pepp::tc::append_relocations(difference.add, operand, offset, out);
     const auto sub = bits::to_underlying(difference.sub);
-    out.push_back(pepp::tc::Relocation{.target = {operand.symbols[1], 0}, .section_offset = offset, .type = sub});
+    out.push_back(pepp::tc::Relocation{.target = {operand.symbols[1].get(), 0}, .section_offset = offset, .type = sub});
   }
 };
 

@@ -17,12 +17,16 @@ pepp::ast::Numeric::Numeric(u64 value, u8 size) noexcept : IRValue(), _size(size
 u64 pepp::ast::Numeric::minimum_size() const noexcept { return bits::unsigned_bytecount(_value); }
 
 [[nodiscard]]
-u32 pepp::ast::Numeric::serialize(bits::span<u8> dest, bits::Order destEndian, u32 max_size) const noexcept {
+u32 pepp::ast::serialize_integer(u64 value, u8 size, bits::span<u8> dest, bits::Order destEndian,
+                                 u32 max_size) noexcept {
   using size_type = bits::span<const u8>::size_type;
-  auto size = std::min<size_type>(max_size, serialized_size());
-  std::span<const u8> src(reinterpret_cast<const u8 *>(&_value), sizeof(_value));
-  bits::memcpy_endian(dest, destEndian, src, bits::hostOrder());
-  return size;
+  bits::memcpy_endian(dest, destEndian, value);
+  return std::min<size_type>(max_size, size);
+}
+
+[[nodiscard]]
+u32 pepp::ast::Numeric::serialize(bits::span<u8> dest, bits::Order destEndian, u32 max_size) const noexcept {
+  return serialize_integer(_value, _size, dest, destEndian, max_size);
 }
 
 pepp::ast::Numeric::Numeric(const Numeric &other) : IRValue(), _size(other._size), _value(other._value) {}
