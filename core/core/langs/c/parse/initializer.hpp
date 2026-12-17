@@ -16,6 +16,9 @@
  */
 #pragma once
 #include <expected>
+#include <variant>
+#include <vector>
+#include "core/integers.h"
 #include "core/langs/c/ast/initializer.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -54,18 +57,43 @@ std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &
 std::expected<NamedConstant, ParseError> make_named_constant(const Initializer &initializer, QualifiedType type,
                                                              SourceSite site, CompileContext &ctx);
 
-// '{' <assignment-expression> [','] '}' (C23 6.7.9p2, 6.7.10p12)
-// Returns the unconverted expression in a scalar's braced initializer. Rejects a designator, a second '{' and an excess
-// initializer. The next token must be the '{'.
-std::expected<Expression, ParseError> read_braced_scalar(ParserTokens &tokens, CompileContext &ctx,
-                                                         ScopedSymbolTable &symbols);
+// The subscript of a '[' designator.
+struct ArraySubscript {
+  u64 value;
+  SourceSite site;
+};
 
+// A '[' or '.' designator (C23 6.7.10p1).
+struct Designator {
+  // The site of the '[' or '.'.
+  SourceSite site;
+  // A nonnegative subscript, or the name of a member.
+  std::variant<ArraySubscript, Token> target;
+};
+
+// An initializer read without the type of its object.
+struct ParsedInitializer {
+  // Empty unless a designation precedes the initializer.
+  std::vector<Designator> designators;
+  // The first token of the expression or of the '{', after any designation.
+  Token start;
+  // The expression, or the items of a braced list (none for '{}').
+  std::variant<Expression, std::vector<ParsedInitializer>> value;
+};
+
+// <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
-// Returns the expression for a braced scalar, or for a braced string literal initializing an array. Otherwise it
-// returns a list, including for '{}'. The next token must be the '{', and the object must be a scalar, an array or a
+// Returns the initializer unconverted, since no type is needed. Rejects '{}' before C23.
+std::expected<ParsedInitializer, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                              ScopedSymbolTable &symbols);
+
+// Returns the initializer converted to the type of its object (C23 6.7.10). The object must be a scalar, an array or a
 // complete structure or union.
-std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                               ScopedSymbolTable &symbols, QualifiedType type,
-                                                               StorageDuration duration);
+std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
+                                                                  StorageDuration duration, CompileContext &ctx);
+
+// Returns the unconverted expression of a scalar's initializer, with or without braces (C23 6.7.9p2, 6.7.10p12).
+// Rejects '{}', a designator, a second '{' and an excess initializer.
+std::expected<Expression, ParseError> scalar_initializer_expression(const ParsedInitializer &parsed);
 
 } // namespace pepp::tc::c

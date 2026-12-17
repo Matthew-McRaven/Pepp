@@ -17,7 +17,6 @@
 #include "core/langs/c/parse/initializer.hpp"
 #include <algorithm>
 #include <array>
-#include <functional>
 #include <optional>
 #include <span>
 #include <utility>
@@ -28,7 +27,6 @@
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
-#include "core/langs/c/parse/string_run.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
@@ -43,15 +41,6 @@ namespace {
 
 // Returns true if the next token starts a designator (C23 6.7.10p1).
 bool next_is_designator(ParserTokens &tokens) { return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::Dot); }
-
-// If the next ',' is followed by a list item satisfying the predicate, consume the ',' and return true. Otherwise
-// consume nothing.
-template <class Test> bool match_separator_if(ParserTokens &tokens, Test test) {
-  ParserTokens::Savepoint lookahead(tokens);
-  if (match_separator(tokens) && test(tokens)) return true;
-  lookahead.rollback();
-  return false;
-}
 
 // Returns the value stored at a subscript, inserting an empty list in subscript order when no element has that
 // subscript. Callers must pass elements sorted by subscript.
@@ -102,17 +91,6 @@ bool is_string_element(TypeRef type, CompileContext &ctx) {
   return is_character(type) || is_wide_char_compatible(type, ctx);
 }
 
-// Returns true if the string literals ahead form a whole initializer of a character or wide character array, ending
-// before a ',' or '}'.
-bool next_is_string_initializer(ParserTokens &tokens, CompileContext &ctx, const ArrayType &array) {
-  if (!is_string_element(array.element.type, ctx) || !next_is_string(tokens)) return false;
-  ParserTokens::Savepoint lookahead(tokens);
-  read_string_literals(tokens, ctx);
-  const bool ends_initializer = next_is(tokens, Punct::Comma) || next_is(tokens, Punct::RCurly);
-  lookahead.rollback();
-  return ends_initializer;
-}
-
 // Returns the error for a mismatch between a literal's code units and an array's element type.
 ParseErrorCode string_mismatch_code(TypeRef element, TypeRef unit, CompileContext &ctx) {
   using enum ParseErrorCode;
@@ -158,11 +136,10 @@ std::expected<void, ParseError> check_string_units(const Expression &string, Com
   else return std::unexpected(ParseError{.code = ParseErrorCode::ConstexprNotRepresentable, .site = string.site});
 }
 
-// <constant-expression> ']' (C23 6.7.10)
-// Returns a nonnegative subscript below the array's bound, or below SIZE_MAX for an array of unknown size. Callers must
-// consume the '[' first.
-std::expected<u64, ParseError> read_array_designator(ParserTokens &tokens, CompileContext &ctx,
-                                                     ScopedSymbolTable &symbols, const ArrayType &array) {
+// '[' <constant-expression> ']' (C23 6.7.10p1)
+// Returns the designator of a nonnegative subscript. Callers must consume the '[' first.
+std::expected<Designator, ParseError> read_array_designator(ParserTokens &tokens, CompileContext &ctx,
+                                                            ScopedSymbolTable &symbols, const Token &bracket) {
   const auto expression = read_conditional_expression(tokens, ctx, symbols);
   if (!expression) return std::unexpected(expression.error());
   // A subscript must be an integer constant expression (C23 6.7.10p7).
@@ -170,18 +147,12 @@ std::expected<u64, ParseError> read_array_designator(ParserTokens &tokens, Compi
   if (!value) return std::unexpected(to_parse_error(value.error()));
   else if (is_negative(*value))
     return std::unexpected(ParseError{ParseErrorCode::ArrayDesignatorNegative, expression->site});
-  else if (array.count && value->bits >= *array.count)
-    return std::unexpected(ParseError{ParseErrorCode::ArrayDesignatorTooLarge, expression->site});
-  // An array of unknown size takes any nonnegative subscript (C23 6.7.10p7), but the resulting bound must fit in
-  // size_t.
-  else if (value->bits >= size_max(ctx.layout()))
-    return std::unexpected(ParseError{ParseErrorCode::ArrayTooLarge, expression->site});
   // Reject a GNU array range designator ('[' <constant-expression> '...' <constant-expression> ']'), which is
   // unsupported.
   else if (next_is(tokens, Punct::Dot3))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, tokens.peek()});
   else if (const auto closed = read_punct(tokens, Punct::RBrack); !closed) return std::unexpected(closed.error());
-  else return value->bits;
+  else return Designator{bracket, ArraySubscript{value->bits, expression->site}};
 }
 
 // Appends the indexes leading to the member with the name, outermost first, and returns its type, or none if the record
@@ -195,96 +166,111 @@ std::optional<QualifiedType> append_member_indexes(const RecordType &record, Ide
 }
 
 // '.' <identifier> (C23 6.7.10p1)
-// Appends the indexes leading to a member of the current structure or union (C23 6.7.10p8), and returns its type.
-// Callers must consume the '.' first.
-std::expected<QualifiedType, ParseError> read_member_designator(ParserTokens &tokens, CompileContext &ctx,
-                                                                TypeRef object, const Token &dot,
-                                                                std::vector<u64> &indexes) {
-  const auto *record = std::get_if<const RecordType *>(&object);
-  if (!record) return std::unexpected(ParseError{ParseErrorCode::FieldNameNotInRecord, dot});
+// Returns the designator for a member name. Callers must consume the '.' first.
+std::expected<Designator, ParseError> read_member_designator(ParserTokens &tokens, CompileContext &ctx,
+                                                             const Token &dot) {
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
-  const auto type = append_member_indexes(**record, name->ident_id(), indexes);
-  if (!type) return std::unexpected(error_at(ParseErrorCode::UnknownMember, *name));
-  else return *type;
+  else return Designator{dot, *name};
 }
 
 // <designation> ::= <designator-list> '=' (C23 6.7.10p1)
-// Returns the indexes, outermost first, from an object of the given type to the designated subobject, and consumes the
-// '=' after them. A '[' gives an array subscript and a '.' gives a member's position. A member inside an anonymous
-// structure or union follows the index of that anonymous member. Returns no indexes if no designator is next.
-std::expected<std::vector<u64>, ParseError> read_designation(ParserTokens &tokens, CompileContext &ctx,
-                                                             ScopedSymbolTable &symbols, TypeRef type) {
-  std::vector<u64> indexes;
+// Returns the designators and consumes the '=' after them. Returns an empty list if no designator is next.
+std::expected<std::vector<Designator>, ParseError> read_designation(ParserTokens &tokens, CompileContext &ctx,
+                                                                    ScopedSymbolTable &symbols) {
+  std::vector<Designator> designators;
   while (next_is_designator(tokens)) {
     const Token &opener = tokens.advance();
-    const auto *array = std::get_if<const ArrayType *>(&type);
-    // A '.' designator needs a structure or union as its current object (C23 6.7.10p8), and a '[' designator needs an
-    // array (C23 6.7.10p7).
-    if (opener.is_punct(Punct::Dot)) {
-      const auto member = read_member_designator(tokens, ctx, type, opener, indexes);
-      if (!member) return std::unexpected(member.error());
-      type = member->type;
-    } else if (!array) return std::unexpected(ParseError{ParseErrorCode::DesignatorForScalar, opener});
-    else if (const auto subscript = read_array_designator(tokens, ctx, symbols, **array); !subscript)
-      return std::unexpected(subscript.error());
-    else {
-      indexes.push_back(*subscript);
-      type = (*array)->element.type;
-    }
+    const auto designator = opener.is_punct(Punct::Dot) ? read_member_designator(tokens, ctx, opener)
+                                                        : read_array_designator(tokens, ctx, symbols, opener);
+    if (!designator) return std::unexpected(designator.error());
+    else designators.push_back(*designator);
   }
-  if (!indexes.empty() && !match(tokens, Punct::Eq))
+  if (!designators.empty() && !match(tokens, Punct::Eq))
     return std::unexpected(missing_syntax(ParseErrorCode::ExpectedEqualOrDesignator, tokens));
-  else return indexes;
+  else return designators;
 }
 
-// An expression read before the type of its subobject is known. A structure or union takes it whole (C23 6.7.10p14),
-// or its first member takes it when braces are elided (C23 6.7.10p21).
-struct ReadAhead {
-  Expression value;
-  // Owned by the token buffer.
-  const Token *start;
-};
-
-std::expected<void, ParseError> read_subobjects(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                TypeRef object, std::span<const u64> indexes, StorageDuration duration,
-                                                std::vector<InitializerElement> &elements,
-                                                std::optional<ReadAhead> &ahead);
-
-// <initializer> (',' <initializer>)* (C23 6.7.10)
-// Returns the subaggregate's elements after the enclosing list's initializers overwrite the earlier ones. An earlier
-// string literal supplies one element per code unit. Reject an earlier expression of structure or union type, which has
-// no elements to overwrite.
-std::expected<Initializer, ParseError> read_subaggregate(ParserTokens &tokens, CompileContext &ctx,
-                                                         ScopedSymbolTable &symbols, TypeRef object,
-                                                         std::span<const u64> indexes, StorageDuration duration,
-                                                         const Initializer &previous, std::optional<ReadAhead> &ahead) {
-  const auto *expression = std::get_if<Expression>(&previous);
-  if (expression && is_record(object))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, ahead ? *ahead->start : tokens.peek()});
-  const auto list = expression ? string_elements(*expression, ctx) : std::get<InitializerList>(previous);
-  std::vector<InitializerElement> elements(list.elements.begin(), list.elements.end());
-  if (const auto read = read_subobjects(tokens, ctx, symbols, object, indexes, duration, elements, ahead); !read)
-    return std::unexpected(read.error());
-  else return copy_list(elements, ctx);
+// [<designation>] <initializer> (C23 6.7.10p1)
+// Returns the initializer with the designators written before it.
+std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                                         ScopedSymbolTable &symbols) {
+  auto designators = read_designation(tokens, ctx, symbols);
+  if (!designators) return std::unexpected(designators.error());
+  auto initializer = read_initializer(tokens, ctx, symbols);
+  if (!initializer) return initializer;
+  initializer->designators = std::move(*designators);
+  return initializer;
 }
 
-// Returns a string literal retyped to the array's type for an array, and the value converted as simple assignment does
-// otherwise.
-std::expected<Expression, ParseError> convert_expression_initializer(const Expression &value, QualifiedType type,
-                                                                     StorageDuration duration, const Token &token,
-                                                                     CompileContext &ctx) {
-  if (is_array(type.type)) return convert_string_initializer(value, type, token, ctx);
-  else return convert_scalar_initializer(value, type, duration, token, ctx);
+// <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
+// <initializer-list> ::= [<designation>] <initializer> (',' [<designation>] <initializer>)*
+// Returns the items of the list, which are none for '{}'. The next token must be the '{'.
+std::expected<std::vector<ParsedInitializer>, ParseError>
+read_braced_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
+  const Token &brace = tokens.advance();
+  std::vector<ParsedInitializer> items;
+  if (match(tokens, Punct::RCurly)) {
+    if (ctx.options().std >= CStd::C23) return items;
+    else return std::unexpected(ParseError{ParseErrorCode::EmptyInitializerRequiresC23, brace});
+  }
+  do {
+    auto item = read_designated_initializer(tokens, ctx, symbols);
+    if (!item) return std::unexpected(item.error());
+    else items.push_back(std::move(*item));
+  } while (match_separator(tokens));
+  if (const auto closed = read_punct(tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
+  else return items;
 }
 
-// <assignment-expression> (C23 6.5.16)
-// Returns the next expression and where it starts.
-std::expected<ReadAhead, ParseError> read_ahead(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
-  const Token &start = tokens.peek();
-  if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
-    return std::unexpected(value.error());
-  else return ReadAhead{*value, &start};
+// Returns the error for a designator that does not apply to the object. A '[' needs an array (C23 6.7.10p7), and a '.'
+// needs a structure or union (C23 6.7.10p8).
+ParseError inapplicable_designator(const Designator &designator) {
+  const bool is_subscript = std::holds_alternative<ArraySubscript>(designator.target);
+  return {is_subscript ? ParseErrorCode::DesignatorForScalar : ParseErrorCode::FieldNameNotInRecord, designator.site};
+}
+
+// Returns the error for an item after the last subobject (C23 6.7.10p3). The message quotes the kind of the initialized
+// object (i.e., array, struct, union or scalar).
+ParseError excess_initializer(const ParsedInitializer &item, std::string_view kind) {
+  return {.code = ParseErrorCode::ExcessInitializers, .site = item.start, .quoted_text = kind};
+}
+
+// Returns an error for a subscript at or beyond the array's bound (C23 6.7.10p3), or beyond what size_t can count if
+// the bound is unknown (C23 6.7.10p7).
+std::expected<void, ParseError> check_subscript(const ArraySubscript &subscript, const ArrayType &array,
+                                                CompileContext &ctx) {
+  if (array.count && subscript.value >= *array.count)
+    return std::unexpected(ParseError{ParseErrorCode::ArrayDesignatorTooLarge, subscript.site});
+  else if (subscript.value >= size_max(ctx.layout()))
+    return std::unexpected(ParseError{ParseErrorCode::ArrayTooLarge, subscript.site});
+  else return {};
+}
+
+// Returns the indexes, outermost first, from an object of the given type to the subobject selected by the designators.
+// A subscript gives an array's index and a name gives a member's position. A member inside an anonymous structure or
+// union adds the index of that anonymous member before its own.
+std::expected<std::vector<u64>, ParseError> find_designated_subobject(TypeRef object,
+                                                                      std::span<const Designator> designators,
+                                                                      CompileContext &ctx) {
+  std::vector<u64> indexes;
+  for (const auto &designator : designators) {
+    const auto *subscript = std::get_if<ArraySubscript>(&designator.target);
+    const auto *array = std::get_if<const ArrayType *>(&object);
+    const auto *record = std::get_if<const RecordType *>(&object);
+    if (subscript && array) {
+      if (const auto checked = check_subscript(*subscript, **array, ctx); !checked)
+        return std::unexpected(checked.error());
+      indexes.push_back(subscript->value);
+      object = (*array)->element.type;
+    } else if (!subscript && record) {
+      const auto &name = std::get<Token>(designator.target);
+      const auto type = append_member_indexes(**record, name.ident_id(), indexes);
+      if (!type) return std::unexpected(error_at(ParseErrorCode::UnknownMember, name));
+      object = type->type;
+    } else return std::unexpected(inapplicable_designator(designator));
+  }
+  return indexes;
 }
 
 // Returns true if the expression initializes the whole object. That holds for a scalar, for a string literal given to a
@@ -298,116 +284,141 @@ bool initializes_whole_object(const Expression &value, QualifiedType type, Compi
   else return true;
 }
 
-// <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
-// Returns the new value of a subobject after reading an initializer into it or into a designated part of it. Without
-// braces, an automatic structure or union takes an expression of compatible type whole (C23 6.7.10p14), and an array
-// takes a string literal whole (C23 6.7.10p15, p16). Otherwise the subobject takes as many following initializers as it
-// has members or elements (C23 6.7.10p21).
-std::expected<Initializer, ParseError> read_element(ParserTokens &tokens, CompileContext &ctx,
-                                                    ScopedSymbolTable &symbols, QualifiedType type,
-                                                    std::span<const u64> indexes, StorageDuration duration,
-                                                    const Initializer &previous, std::optional<ReadAhead> &ahead) {
-  const auto *array = std::get_if<const ArrayType *>(&type.type);
-  // A designation or omitted braces initialize part of a subaggregate from the enclosing list, so start from its
-  // earlier elements (C23 6.7.10p20, p21).
-  const auto read_subelements = [&] {
-    return read_subaggregate(tokens, ctx, symbols, type.type, indexes, duration, previous, ahead);
-  };
-  if (!indexes.empty()) return read_subelements();
-  else if (!ahead && next_is(tokens, Punct::LCurly))
-    return read_braced_initializer(tokens, ctx, symbols, type, duration);
-  else if (!ahead && array && !next_is_string_initializer(tokens, ctx, **array)) return read_subelements();
-  // Read the expression once, since the type decides whether it initializes the whole subobject or only its first
-  // member.
-  if (!ahead) {
-    auto expression = read_ahead(tokens, ctx, symbols);
-    if (!expression) return std::unexpected(expression.error());
-    ahead = std::move(*expression);
-  }
-  if (!initializes_whole_object(ahead->value, type, ctx)) return read_subelements();
-  const auto expression = std::exchange(ahead, std::nullopt);
-  return convert_expression_initializer(expression->value, type, duration, *expression->start, ctx);
+// Returns a string literal retyped to the array's type for an array, and the value converted as simple assignment does
+// otherwise.
+std::expected<Expression, ParseError> convert_expression_initializer(const Expression &value, QualifiedType type,
+                                                                     StorageDuration duration, const Token &token,
+                                                                     CompileContext &ctx) {
+  if (is_array(type.type)) return convert_string_initializer(value, type, token, ctx);
+  else return convert_scalar_initializer(value, type, duration, token, ctx);
 }
 
-// <initializer> (',' <initializer>)* (C23 6.7.10)
-// Reads into the subobjects of the array, structure or union in initialization order (C23 6.7.10p18), starting at the
-// designated one or at the first. An expression already read ahead initializes the first subobject or its first
-// member. Stops after the last subobject, when no ',' follows, or before a ',' followed by a designator or the '}'.
-std::expected<void, ParseError> read_subobjects(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                TypeRef object, std::span<const u64> indexes, StorageDuration duration,
-                                                std::vector<InitializerElement> &elements,
-                                                std::optional<ReadAhead> &ahead) {
+// Returns the single expression of a braced initializer for a scalar (C23 6.7.10p12) or a whole character or wide
+// character array (C23 6.7.10p15, p16).
+std::expected<Expression, ParseError> braced_expression(const ParsedInitializer &braced, std::string_view kind) {
+  const auto &items = std::get<std::vector<ParsedInitializer>>(braced.value);
+  if (items.empty())
+    return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedExpression,
+                                      .site = site_after_token(braced.start),
+                                      .prefer_token_diagnostic = true});
+  const auto &first = items.front();
+  // A scalar has no subobject, so reject any designator (C23 6.7.10p7, p8).
+  if (!first.designators.empty()) return std::unexpected(inapplicable_designator(first.designators.front()));
+  // A scalar takes at most one pair of braces (C23 6.7.10p12).
+  else if (std::holds_alternative<std::vector<ParsedInitializer>>(first.value))
+    return std::unexpected(ParseError{ParseErrorCode::TooManyBracesAroundScalar, first.start});
+  else if (items.size() > 1) return std::unexpected(excess_initializer(items[1], kind));
+  else return std::get<Expression>(first.value);
+}
+
+// Returns true if the item is an undesignated string literal initializing a whole character or wide character array
+// (C23 6.7.10p15, p16).
+bool is_string_initializer(const ParsedInitializer &item, QualifiedType type, CompileContext &ctx) {
+  const auto *value = std::get_if<Expression>(&item.value);
+  return value && item.designators.empty() && initializes_whole_object(*value, type, ctx);
+}
+
+std::expected<void, ParseError> convert_subobjects(TypeRef object, std::span<const u64> indexes,
+                                                   StorageDuration duration, std::vector<InitializerElement> &elements,
+                                                   std::span<const ParsedInitializer> &items, CompileContext &ctx);
+
+// Returns the elements of the subaggregate, with the next items overwriting the earlier elements of the enclosing list,
+// and removes the items it converts from the front. An earlier string literal supplies one element per code unit.
+// Rejects an earlier expression of structure or union type, since such an expression has no elements to overwrite.
+std::expected<Initializer, ParseError> convert_subaggregate(TypeRef object, std::span<const u64> indexes,
+                                                            StorageDuration duration, const Initializer &previous,
+                                                            std::span<const ParsedInitializer> &items,
+                                                            CompileContext &ctx) {
+  const auto *expression = std::get_if<Expression>(&previous);
+  if (expression && is_record(object))
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, items.front().start});
+  const auto list = expression ? string_elements(*expression, ctx) : std::get<InitializerList>(previous);
+  std::vector<InitializerElement> elements(list.elements.begin(), list.elements.end());
+  if (const auto converted = convert_subobjects(object, indexes, duration, elements, items, ctx); !converted)
+    return std::unexpected(converted.error());
+  else return copy_list(elements, ctx);
+}
+
+// Returns the new value of a subobject after converting the next item into it or into a designated part of it. Without
+// braces, an automatic structure or union takes an expression of compatible type whole (C23 6.7.10p14), and an array
+// takes a string literal whole (C23 6.7.10p15, p16). Otherwise the subobject takes as many following items as it has
+// members or elements (C23 6.7.10p21). Removes the items it converts from the front. Callers must pass at least one
+// item.
+std::expected<Initializer, ParseError> convert_element(QualifiedType type, std::span<const u64> indexes,
+                                                       StorageDuration duration, const Initializer &previous,
+                                                       std::span<const ParsedInitializer> &items, CompileContext &ctx) {
+  const ParsedInitializer &item = items.front();
+  const auto *value = std::get_if<Expression>(&item.value);
+  // A designation or omitted braces initialize part of a subaggregate from the enclosing list, so start from its
+  // earlier elements (C23 6.7.10p20, p21).
+  if (!indexes.empty() || (value && !initializes_whole_object(*value, type, ctx)))
+    return convert_subaggregate(type.type, indexes, duration, previous, items, ctx);
+  items = items.subspan(1);
+  return convert_parsed_initializer(item, type, duration, ctx);
+}
+
+// Converts items into the subobjects of the array, structure or union in initialization order (C23 6.7.10p18),
+// starting at the designated one or at the first. Stops after the last subobject, after the last item, or before an
+// item with a designation. Removes the items it converts from the front. Callers must pass at least one item.
+std::expected<void, ParseError> convert_subobjects(TypeRef object, std::span<const u64> indexes,
+                                                   StorageDuration duration, std::vector<InitializerElement> &elements,
+                                                   std::span<const ParsedInitializer> &items, CompileContext &ctx) {
   std::optional<u64> index = indexes.empty() ? first_subobject(object) : indexes.front();
   auto inner_indexes = indexes.empty() ? indexes : indexes.subspan(1);
   do {
     const auto type = subobject_type(object, *index);
     // A flexible array member takes no initializer (Clang's ext_flexible_array_init).
     if (is_incomplete_array(type.type))
-      return std::unexpected(ParseError{ParseErrorCode::FlexibleArrayInitialization, tokens.peek()});
+      return std::unexpected(ParseError{ParseErrorCode::FlexibleArrayInitialization, items.front().start});
     // A union holds one value at a time, so a designated member replaces the earlier one (C23 6.7.2.1p18).
     if (is_union(object))
       std::erase_if(elements, [&](const InitializerElement &element) { return element.index != *index; });
     auto &value = find_or_add_element(elements, *index);
-    const auto read = read_element(tokens, ctx, symbols, type, inner_indexes, duration, value, ahead);
-    if (!read) return std::unexpected(read.error());
-    else value = *read;
+    const auto converted = convert_element(type, inner_indexes, duration, value, items, ctx);
+    if (!converted) return std::unexpected(converted.error());
+    else value = *converted;
     inner_indexes = {};
     index = next_subobject(object, *index, ctx);
-  } while (index && match_separator_if(tokens, std::not_fn(next_is_designator)));
+  } while (index && !items.empty() && items.front().designators.empty());
   return {};
 }
 
 // <initializer-list> ::= [<designation>] <initializer> (',' [<designation>] <initializer>)* (C23 6.7.10)
-// Returns the initialized subobjects of a brace-enclosed list for an array, structure or union. Callers must consume
-// the '{' first. A trailing ',', the '}' and any excess initializers stay unconsumed.
-std::expected<Initializer, ParseError> read_initializer_list(ParserTokens &tokens, CompileContext &ctx,
-                                                             ScopedSymbolTable &symbols, TypeRef object,
-                                                             StorageDuration duration) {
+// Returns the initialized subobjects of an array, structure or union, and removes the items it uses from the front. An
+// item with a designation selects the subobject where initialization continues. Callers must pass at least one item.
+std::expected<Initializer, ParseError> convert_initializer_list(TypeRef object,
+                                                                std::span<const ParsedInitializer> &items,
+                                                                StorageDuration duration, CompileContext &ctx) {
   std::vector<InitializerElement> elements;
-  std::optional<ReadAhead> ahead;
   do {
-    const auto indexes = read_designation(tokens, ctx, symbols, object);
+    const auto indexes = find_designated_subobject(object, items.front().designators, ctx);
     if (!indexes) return std::unexpected(indexes.error());
-    else if (const auto read = read_subobjects(tokens, ctx, symbols, object, *indexes, duration, elements, ahead);
-             !read)
-      return std::unexpected(read.error());
-  } while (match_separator_if(tokens, next_is_designator));
+    else if (const auto converted = convert_subobjects(object, *indexes, duration, elements, items, ctx); !converted)
+      return std::unexpected(converted.error());
+  } while (!items.empty() && !items.front().designators.empty());
   return copy_list(elements, ctx);
 }
 
-// <assignment-expression> (C23 6.5.16)
-// Returns the unconverted expression of a scalar's or string literal's braced initializer. The '{' must already be
-// consumed. The separator and '}' stay unconsumed.
-std::expected<Expression, ParseError> read_braced_value(ParserTokens &tokens, CompileContext &ctx,
-                                                        ScopedSymbolTable &symbols) {
-  // A scalar has no subobject, so reject any designator (C23 6.7.10p7, p8).
-  if (const auto designation = read_designation(tokens, ctx, symbols, TypeRef{}); !designation)
-    return std::unexpected(designation.error());
-  // A scalar takes at most one pair of braces (C23 6.7.10p12).
-  else if (next_is(tokens, Punct::LCurly))
-    return std::unexpected(ParseError{ParseErrorCode::TooManyBracesAroundScalar, tokens.peek()});
-  else return read_assignment_expression(tokens, ctx, symbols);
-}
-
-// Reject an excess initializer (C23 6.7.10p3), then read the '}'. The excess initializer's error quotes the kind of the
-// initialized object (i.e., array, struct, union or scalar).
-std::expected<void, ParseError> read_closing_brace(ParserTokens &tokens, std::string_view quoted_text) {
-  if (match_separator(tokens))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::ExcessInitializers, .site = tokens.peek(), .quoted_text = quoted_text});
-  else if (const auto closed = read_punct(tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
-  else return {};
-}
-
-// '{' <assignment-expression> [','] '}' (C23 6.7.10)
-// Returns a scalar's converted value, or a string literal with the array's type. Callers must consume the '{' first.
-// The separator and '}' stay unconsumed.
-std::expected<Initializer, ParseError> read_braced_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                              ScopedSymbolTable &symbols, QualifiedType type,
-                                                              StorageDuration duration) {
-  const Token &start = tokens.peek();
-  if (const auto value = read_braced_value(tokens, ctx, symbols); !value) return std::unexpected(value.error());
-  else return convert_expression_initializer(*value, type, duration, start, ctx);
+// <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
+// Returns the expression for a braced scalar, or for a braced string literal initializing an array. Otherwise it
+// returns a list, including for '{}'. Rejects an item left after the last subobject (C23 6.7.10p3).
+std::expected<Initializer, ParseError> convert_braced_initializer(const ParsedInitializer &braced, QualifiedType type,
+                                                                  StorageDuration duration, CompileContext &ctx) {
+  auto items = std::span<const ParsedInitializer>(std::get<std::vector<ParsedInitializer>>(braced.value));
+  if (items.empty()) return InitializerList{};
+  const auto kind = initializer_kind(type.type);
+  // A string literal in braces initializes the whole array (C23 6.7.10p15, p16).
+  const bool is_list =
+      is_record(type.type) || (is_array(type.type) && !is_string_initializer(items.front(), type, ctx));
+  if (!is_list) {
+    const auto value = braced_expression(braced, kind);
+    if (!value) return std::unexpected(value.error());
+    else return convert_expression_initializer(*value, type, duration, items.front().start, ctx);
+  }
+  const auto initializer = convert_initializer_list(type.type, items, duration, ctx);
+  if (!initializer) return initializer;
+  else if (!items.empty()) return std::unexpected(excess_initializer(items.front(), kind));
+  else return initializer;
 }
 
 } // namespace
@@ -497,32 +508,28 @@ std::expected<NamedConstant, ParseError> make_named_constant(const Initializer &
   else return *constant;
 }
 
-std::expected<Expression, ParseError> read_braced_scalar(ParserTokens &tokens, CompileContext &ctx,
-                                                         ScopedSymbolTable &symbols) {
-  tokens.advance();
-  const auto value = read_braced_value(tokens, ctx, symbols);
-  if (!value) return value;
-  else if (const auto closed = read_closing_brace(tokens, "scalar"); !closed) return std::unexpected(closed.error());
-  else return value;
+std::expected<Expression, ParseError> scalar_initializer_expression(const ParsedInitializer &parsed) {
+  if (const auto *value = std::get_if<Expression>(&parsed.value)) return *value;
+  else return braced_expression(parsed, "scalar");
 }
 
-std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                               ScopedSymbolTable &symbols, QualifiedType type,
-                                                               StorageDuration duration) {
-  const Token &brace = tokens.advance();
-  if (match(tokens, Punct::RCurly)) {
-    if (ctx.options().std >= CStd::C23) return InitializerList{};
-    else return std::unexpected(ParseError{ParseErrorCode::EmptyInitializerRequiresC23, brace});
-  }
-  const auto *array = std::get_if<const ArrayType *>(&type.type);
-  // A string literal in braces initializes the whole array (C23 6.7.10p15, p16).
-  const bool is_list = is_record(type.type) || (array && !next_is_string_initializer(tokens, ctx, **array));
-  const auto initializer = is_list ? read_initializer_list(tokens, ctx, symbols, type.type, duration)
-                                   : read_braced_expression(tokens, ctx, symbols, type, duration);
-  if (!initializer) return initializer;
-  else if (const auto closed = read_closing_brace(tokens, initializer_kind(type.type)); !closed)
-    return std::unexpected(closed.error());
-  else return initializer;
+std::expected<ParsedInitializer, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                              ScopedSymbolTable &symbols) {
+  const Token &start = tokens.peek();
+  if (next_is(tokens, Punct::LCurly)) {
+    auto items = read_braced_initializer(tokens, ctx, symbols);
+    if (!items) return std::unexpected(items.error());
+    else return ParsedInitializer{.start = start, .value = std::move(*items)};
+  } else if (auto value = read_assignment_expression(tokens, ctx, symbols); !value)
+    return std::unexpected(value.error());
+  else return ParsedInitializer{.start = start, .value = std::move(*value)};
+}
+
+std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
+                                                                  StorageDuration duration, CompileContext &ctx) {
+  if (const auto *value = std::get_if<Expression>(&parsed.value))
+    return convert_expression_initializer(*value, type, duration, parsed.start, ctx);
+  else return convert_braced_initializer(parsed, type, duration, ctx);
 }
 
 } // namespace pepp::tc::c

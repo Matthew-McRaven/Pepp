@@ -75,9 +75,11 @@ std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens
   QualifiedType type = name.type;
   const Token &start = tokens.peek();
   const auto duration = duration_of(specifiers, symbols);
-  // A 'constexpr' initializer must be constant, so read it with static duration (C23 6.7.1p5, 6.7.10p5).
+  // Give a 'constexpr' initializer static duration, since it must be constant (C23 6.7.1p5, 6.7.10p5).
   const auto initializer_duration = specifiers.constexpr_site ? StorageDuration::Static : duration;
-  const auto initializer = read_braced_initializer(tokens, ctx, symbols, type, initializer_duration);
+  const auto parsed = read_initializer(tokens, ctx, symbols);
+  if (!parsed) return std::unexpected(parsed.error());
+  const auto initializer = convert_parsed_initializer(*parsed, type, initializer_duration, ctx);
   if (!initializer) return std::unexpected(initializer.error());
   else if (is_incomplete_array(type.type)) {
     const auto completed = complete_array_type(*initializer, type, start, ctx);
