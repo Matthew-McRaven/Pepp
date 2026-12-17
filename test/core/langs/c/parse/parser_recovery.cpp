@@ -99,7 +99,7 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   std::string input;
   std::string expected_message;
   std::optional<u32> invocation_row;
-  // The declarator `lost` is declared before an error in six sections.
+  // Each section that expects two declarations declares `lost` before the error.
   std::size_t expected_count = 1;
 
   SECTION("missing identifier before semicolon") {
@@ -137,6 +137,10 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
     expected_count = 2;
     expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
   }
+  SECTION("enum type specifier ends before a declarator") {
+    input = "enum E : int *const p; int good;";
+    expected_message = to_string(ParseErrorCode::EnumBaseInTypeSpecifier);
+  }
   SECTION("typedef name is in scope before its semicolon") {
     input = "typedef int T, ; T good;";
     expected_message = to_string(ParseErrorCode::ExpectedName);
@@ -168,6 +172,16 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   SECTION("preprocessing already diagnosed the expression token") {
     input = "int lost = _Pragma; int good;";
     expected_message = to_string(PPNullaryError::PragmaOperand);
+    expected_count = 2;
+  }
+  SECTION("braced initializer does not end the declaration") {
+    input = "int lost[2] = {1, 2}; int good;";
+    expected_message = to_string(ParseErrorCode::UnsupportedInitializer);
+    expected_count = 2;
+  }
+  SECTION("function body ends the declaration") {
+    input = "typedef int T; int lost(void) { int hidden; } T good;";
+    expected_message = to_string(ParseErrorCode::ExpectedSemicolon);
     expected_count = 2;
   }
   SECTION("failed token paste keeps its diagnostic through rescan") {
