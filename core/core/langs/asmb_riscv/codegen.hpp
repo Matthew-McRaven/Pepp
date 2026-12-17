@@ -53,13 +53,15 @@ RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, IRPro
 
 // Lay out sections using assign_addresses.
 IRMemoryAddressTable<RISCVAddress> riscv_assign_addresses(DiagnosticTable &diag,
-                                                          std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+                                                          std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                                          const pepp::core::symbol::LeafTable &symtab);
 
 // The constraint for a line's argument.
 std::optional<ArgumentConstraint> riscv_argument_constraint(const LinearIR &line);
 
 ProgramObjectCodeResult riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &,
-                                             std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+                                             std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                             const pepp::core::symbol::LeafTable &symtab);
 
 // The listing line program is written only if `listing` is non-null.
 ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,

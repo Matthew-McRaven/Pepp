@@ -54,7 +54,7 @@ TEST_CASE("pepp expressions", "[scope:core][scope:core.compile][kind:unit][arch:
     CHECK(bytes == std::array<u8, 2>{0xFF, 0xFE});
   }
   SECTION("Failures to evaluate yield default values") {
-    const Expression expression(tree_of("1 / 0"), nullptr, pep, 2);
+    const Expression expression(tree_of("1 / 0"), symtab, pep, 2);
     CHECK(!expression.evaluate().has_value());
     CHECK(expression.value_as<u16>() == 0);
     CHECK(expression.minimum_size() == 2);

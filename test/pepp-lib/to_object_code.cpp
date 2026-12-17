@@ -51,12 +51,12 @@ TEST_CASE("Pepp ASM object code output",
   auto full_ir = p.parse(diag);
   CHECK(diag.count() == 0);
   auto code = pepp::tc::parser::flatten_macros(ctx, full_ir);
-  auto sectioned_ir = pepp::tc::pepp_split_to_sections(diag, code);
+  auto sectioned_ir = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = sectioned_ir.grouped_ir;
   CHECK(sections.size() == 3);
   auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
-  auto object_code = pepp_to_object_code(diag, addresses, sections);
+  auto object_code = pepp_to_object_code(diag, addresses, sections, *ctx.symbol_table());
   CHECK(object_code.section_slices.size() == 3);
   const auto bytes_of = [&](size_t it) {
     const auto &slice = object_code.section_slices.at(it);

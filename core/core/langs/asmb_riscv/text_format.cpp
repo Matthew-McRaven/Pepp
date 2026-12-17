@@ -30,6 +30,7 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_value/base.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
@@ -145,7 +146,7 @@ void pepp::tc::RISCVSourceVisitor::visit(const JTypeIR *line) { text = ::format_
 void pepp::tc::RISCVSourceVisitor::visit(const DotAlign *line) {
   // RISC-V spells the two alignment forms separately rather than inferring from the argument.
   const auto dot = line->which == DotAlign::Which::Pow2 ? ".p2align" : ".balign";
-  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotLiteral *line) {
@@ -158,16 +159,16 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotLiteral *line) {
   case Which::Byte4: dot = ".word"; break;
   case Which::Address2: throw std::invalid_argument("Invalid DotLiteral kind");
   }
-  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotBlock *line) {
-  text = riscv_format_as_columns(::symbol_of(line), ".skip", line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(::symbol_of(line), ".skip", line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotEquate *line) {
-  text = riscv_format_as_columns(std::string{line->symbol.entry->name} + ":", ".equ",
-                                 line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(std::string{line->symbol.entry->name} + ":", ".equ", line->argument.string(),
+                                 ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotSection *line) {
@@ -177,7 +178,7 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotSection *line) {
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotOrg *line) {
   const auto dot = line->behavior == DotOrg::Behavior::BURN ? ".burn" : ".org";
-  text = riscv_format_as_columns("", dot, line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns("", dot, line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotConditional *line) {
@@ -189,7 +190,7 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotConditional *line) {
   case Behavior::ELSE: dot = ".else"; break;
   case Behavior::ENDIF: dot = ".endif"; break;
   }
-  const auto arg = line->argument.value ? line->argument.value->string() : "";
+  const auto arg = line->argument.string();
   text = riscv_format_as_columns("", dot, arg, ::comment_of(line));
 }
 

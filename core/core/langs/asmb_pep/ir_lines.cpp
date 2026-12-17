@@ -18,7 +18,6 @@
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/compile/ir_linear/attr_symbol.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_value/base.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/macros.hpp"
 
@@ -43,7 +42,7 @@ std::optional<u64> pepp::tc::DyadicInstruction::object_size(u64) const { return 
 int pepp::tc::DyadicInstruction::type() const { return TYPE; }
 
 std::shared_ptr<pepp::tc::LinearIR> pepp::tc::make_instruction(std::string_view name, const pep::MnemonicDescriptor &mn,
-                                                              const PepParsedOperands &operands) {
+                                                               const PepParsedOperands &operands) {
   if (mn.operands().empty()) return std::make_shared<MonadicInstruction>(PepMnemonic(name, mn));
   return std::make_shared<DyadicInstruction>(PepMnemonic(name, mn), PepAddrMode(operands.mode),
                                              Argument(operands.value));

@@ -49,7 +49,7 @@ struct DyadicInstruction : public LinearIR {
 
 // Values of an instruction's operands as parsed.
 struct PepParsedOperands {
-  std::shared_ptr<pepp::ast::IRValue> value;
+  std::optional<Operand> value;
   pep::AddrMode mode = pep::AddrMode::INVALID;
 };
 

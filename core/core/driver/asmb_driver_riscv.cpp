@@ -48,9 +48,9 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   auto split = riscv_split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
-  auto addresses = riscv_assign_addresses(result.diagnostics, split.grouped_ir);
+  auto addresses = riscv_assign_addresses(result.diagnostics, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir);
+  auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [](const LinearIR &line) { return riscv_format_source(&line); };
   std::vector<Listing> listings;

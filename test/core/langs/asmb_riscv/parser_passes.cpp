@@ -487,11 +487,11 @@ TEST_CASE("RISCV ASM parser dot commands",
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 5);
     const auto literal = [&](size_t index) {
-      return std::dynamic_pointer_cast<DotLiteral>(results[index])->argument.value;
+      return *std::dynamic_pointer_cast<DotLiteral>(results[index])->argument.operand;
     };
-    CHECK(literal(0)->value_as<u32>() == 16);
-    CHECK(literal(1)->value_as<u16>() == 0x100);
-    CHECK(literal(2)->value_as<u8>() == 'b');
+    CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
+    CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
+    CHECK(value_as<u8>(literal(2), *ctx.symbol_table()) == 'b');
     auto masked = ctx.symbol_table()->get("b").value()->value->value();
     CHECK(masked() == 6);
   }
@@ -515,11 +515,15 @@ TEST_CASE("RISCV ASM parser dot commands",
     {
       // Skipped lines (including the .else) produce no IR, and an untaken .elseif has unevaluated arguments.
       DiagnosticTable diag;
-      const auto results = parse(".if 0x10000\n.byte 1\n.elseif undefined\n.byte 2\n.else\n.byte 3\n.endif", diag);
+      pepp::tc::AsmbContext local_ctx;
+      const auto results =
+          Parser(local_ctx, data(".if 0x10000\n.byte 1\n.elseif undefined\n.byte 2\n.else\n.byte 3\n.endif"))
+              .parse(diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 4);
       CHECK(std::dynamic_pointer_cast<DotConditional>(results[0]));
-      CHECK(std::dynamic_pointer_cast<DotLiteral>(results[1])->argument.value->value_as<u8>() == 1);
+      const auto &taken = *std::dynamic_pointer_cast<DotLiteral>(results[1])->argument.operand;
+      CHECK(value_as<u8>(taken, *local_ctx.symbol_table()) == 1);
       CHECK(std::dynamic_pointer_cast<DotConditional>(results[2]));
       CHECK(std::dynamic_pointer_cast<DotConditional>(results[3]));
     }

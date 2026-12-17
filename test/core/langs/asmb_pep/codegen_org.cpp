@@ -39,9 +39,9 @@ TEST_CASE("Pepp ASM codegen .ORG pads to an offset", "[scope:core][scope:core.la
                        ".SECTION \"b\", \"rw\"\n.ORG 0x0004\nb: .BYTE 1\n"),
                   std::make_shared<MR>());
   auto code = pepp::tc::parser::flatten_macros(ctx, p.parse(diag));
-  auto split = pepp::tc::pepp_split_to_sections(diag, code);
+  auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   auto addresses = pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
-  const auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir);
+  const auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir, *ctx.symbol_table());
   REQUIRE(diag.count() == 0);
   const auto address = [&](const char *name) { return ctx.symbol_table()->get(name).value()->value->value()(); };
   CHECK(address("a") == 8);
@@ -63,7 +63,7 @@ TEST_CASE("Pepp ASM codegen, .ORG always increases", "[scope:core][scope:core.la
   auto p = Parser(ctx, data(".ORG 0x10\na: .BYTE 1\n.SECTION \"data\", \"rw\"\n.BLOCK 4\n.ORG 0x0002\nb: .BYTE 2\n"),
                   std::make_shared<MR>());
   auto code = pepp::tc::parser::flatten_macros(ctx, p.parse(diag));
-  auto split = pepp::tc::pepp_split_to_sections(diag, code);
+  auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   REQUIRE(diag.count() == 0);
   (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
   // Each section has its own location counter from 0. .ORG may not decrease counter.
@@ -89,10 +89,10 @@ CPBA '+',i
   auto results = p.parse(diag);
   REQUIRE(diag.count() == 0);
   auto code = pepp::tc::parser::flatten_macros(ctx, results);
-  auto result = pepp::tc::pepp_split_to_sections(diag, code);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   REQUIRE(diag.count() == 0);
   auto addresses = pepp::tc::pepp_assign_addresses(diag, result.grouped_ir);
-  auto oc = pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir);
+  auto oc = pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir, *ctx.symbol_table());
   REQUIRE(oc.section_slices.size() == 1);
 
   const auto &slice = oc.section_slices[0];
@@ -112,9 +112,9 @@ TEST_CASE("Pepp ASM codegen character literals", "[scope:core][scope:core.langs]
   pepp::tc::DiagnosticTable diag;
   auto p = Parser(ctx, data(".BYTE 'U'\n.WORD 'A'\n"), std::make_shared<MR>());
   auto code = pepp::tc::parser::flatten_macros(ctx, p.parse(diag));
-  auto result = pepp::tc::pepp_split_to_sections(diag, code);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   auto addresses = pepp::tc::pepp_assign_addresses(diag, result.grouped_ir);
-  auto oc = pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir);
+  auto oc = pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir, *ctx.symbol_table());
   REQUIRE(diag.count() == 0);
   const auto &slice = oc.section_slices[0];
   const auto bytes = slice.get(0, slice.size());
@@ -130,10 +130,10 @@ TEST_CASE("Pepp ASM codegen object code size", "[scope:core][scope:core.langs][k
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto result = pepp::tc::pepp_split_to_sections(diag, code);
+    auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     REQUIRE(diag.count() == 0);
     auto addresses = pepp::tc::pepp_assign_addresses(diag, result.grouped_ir);
-    (void)pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir);
+    (void)pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir, *ctx.symbol_table());
   };
   SECTION("0x1'0000 bytes is illegal") {
     pepp::tc::DiagnosticTable diag;

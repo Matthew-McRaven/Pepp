@@ -57,7 +57,7 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(diag.count() == 0);
     auto symbol_tab = ctx.symbol_table();
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
     CHECK(addresses.container.size() == 1);
     auto instr = std::dynamic_pointer_cast<RTypeIR>(sections[0].second[0]);
     CHECK(instr != nullptr);
@@ -65,7 +65,7 @@ TEST_CASE("RISCV ASM code generator",
     CHECK(addresses.count(&*instr) == 1);
     CHECK(addresses.at(&*instr).address == 0);
     CHECK(addresses.at(&*instr).size == 4);
-    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
+    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
     auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *symbol_tab);
     // Read what would actually be written, rather than the in-memory model of it.
     const auto bytes = pepp::tc::elf_bytes(elf_result);
@@ -88,8 +88,8 @@ TEST_CASE("RISCV ASM code generator",
     auto results = p.parse(diag);
     auto result = pepp::tc::riscv_split_to_sections(diag, results);
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
-    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
+    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
     const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
     const auto no_text = [](const pepp::tc::LinearIR &) { return std::string(); };
     const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
@@ -192,10 +192,10 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
     auto split = pepp::tc::riscv_split_to_sections(diag, results);
     REQUIRE(diag.count() == 0);
     auto &sections = split.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
     total_size = 0;
     for (const auto &pair : addresses.container) total_size += pair.second.size;
-    (void)pepp::tc::riscv_to_object_code(diag, addresses, sections);
+    (void)pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
     Symbols ret;
     for (const auto &line : results)
       if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) ret[std::string(sym->entry->name)] = sym->entry;
@@ -270,8 +270,8 @@ TEST_CASE("RISCV ASM code generator relocations",
     ret.program = parser::flatten_macros(*ret.context, p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = riscv_split_to_sections(ret.diag, ret.program);
-    ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir);
-    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir);
+    ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir, *ret.context->symbol_table());
+    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir, *ret.context->symbol_table());
     return ret;
   };
   const auto word = [](const Assembled &assembled, u32 offset) {

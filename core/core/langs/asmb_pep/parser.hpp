@@ -25,7 +25,6 @@
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
@@ -70,12 +69,12 @@ struct PepParser {
 
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  std::shared_ptr<pepp::ast::IRValue> argument();
-  std::shared_ptr<pepp::ast::IRValue> numeric_argument();
+  std::optional<Operand> argument();
+  std::optional<Operand> numeric_argument();
   // A number, symbol, or character, as .BYTE and .WORD accept.
-  std::shared_ptr<pepp::ast::IRValue> literal_argument();
-  std::shared_ptr<pepp::ast::IRValue> hex_argument();
-  std::shared_ptr<pepp::ast::Symbolic> identifier_argument();
+  std::optional<Operand> literal_argument();
+  std::optional<Operand> hex_argument();
+  std::optional<Operand> identifier_argument();
   std::vector<ExpressionResult> mnemonic_operands();
   std::shared_ptr<LinearIR> match_alternative(const pep::MnemonicMap::value_type &entry,
                                               std::span<const ExpressionResult> ops);

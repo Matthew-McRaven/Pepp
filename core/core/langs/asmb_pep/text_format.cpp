@@ -26,7 +26,6 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/base.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
@@ -72,7 +71,7 @@ struct SourceVisitor : public PepIRVisitor {
   const pep::Dialect &dialect;
   std::string text;
   // Format an instruction, respecting the order of operands from the line's MnemonicDescriptor
-  void instruction(const LinearIR *line, const PepMnemonic &mnemonic, const pepp::ast::IRValue *value,
+  void instruction(const LinearIR *line, const PepMnemonic &mnemonic, const std::optional<Operand> &value,
                    pep::AddrMode mode);
   void visit(const EmptyLine *);
   void visit(const CommentLine *);
@@ -105,7 +104,7 @@ void pepp::tc::SourceVisitor::visit(const SymbolLine *line) {
 }
 
 void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemonic &mnemonic,
-                                          const pepp::ast::IRValue *value, pep::AddrMode mode) {
+                                          const std::optional<Operand> &value, pep::AddrMode mode) {
   using OT = pep::MnemonicDescriptor::OperandType;
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
@@ -113,7 +112,7 @@ void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemoni
   std::vector<std::string> operands;
   for (const auto operand : mnemonic.mn.operands()) {
     switch (operand) {
-    case OT::Value: operands.emplace_back(value->string()); break;
+    case OT::Value: operands.emplace_back(to_string(*value)); break;
     case OT::AddressingMode: operands.emplace_back(dialect.name(mode)); break;
     case OT::None: break;
     }
@@ -122,18 +121,18 @@ void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemoni
 }
 
 void pepp::tc::SourceVisitor::visit(const MonadicInstruction *line) {
-  instruction(line, line->mnemonic, nullptr, line->mnemonic.mn.default_addr);
+  instruction(line, line->mnemonic, std::nullopt, line->mnemonic.mn.default_addr);
 }
 
 void pepp::tc::SourceVisitor::visit(const DyadicInstruction *line) {
-  instruction(line, line->mnemonic, line->argument.value.get(), line->addr_mode.addr_mode);
+  instruction(line, line->mnemonic, line->argument.operand, line->addr_mode.addr_mode);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotAlign *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
-  text = format_as_columns(symbol, ".ALIGN", line->argument.value->string(), comment);
+  text = format_as_columns(symbol, ".ALIGN", line->argument.string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotLiteral *line) {
@@ -149,20 +148,19 @@ void pepp::tc::SourceVisitor::visit(const DotLiteral *line) {
   default: throw std::invalid_argument("Invalid DotLiteral kind");
   }
 
-  text = format_as_columns(symbol, dot, line->argument.value->string(), comment);
+  text = format_as_columns(symbol, dot, line->argument.string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotBlock *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
-  text = format_as_columns(symbol, ".BLOCK", line->argument.value->string(), comment);
+  text = format_as_columns(symbol, ".BLOCK", line->argument.string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotEquate *line) {
   std::string comment = comment_of(line);
-  text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".EQUATE", line->argument.value->string(),
-                           comment);
+  text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".EQUATE", line->argument.string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotSection *line) {
@@ -185,7 +183,7 @@ void pepp::tc::SourceVisitor::visit(const DotAnnotate *line) {
   case Which::SCALL: dot = ".SCALL"; break;
   }
 
-  text = format_as_columns("", dot, line->argument.value ? line->argument.value->string() : "", comment);
+  text = format_as_columns("", dot, line->argument.string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotOrg *line) {
@@ -196,7 +194,7 @@ void pepp::tc::SourceVisitor::visit(const DotOrg *line) {
   case Behavior::ORG: dot = ".ORG"; break;
   }
 
-  text = format_as_columns("", dot, line->argument.value->string(), comment);
+  text = format_as_columns("", dot, line->argument.string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
@@ -221,7 +219,7 @@ void pepp::tc::SourceVisitor::visit(const DotConditional *line) {
   case Behavior::ELSE: dot = ".ELSE"; break;
   case Behavior::ENDIF: dot = ".ENDIF"; break;
   }
-  text = format_as_columns("", dot, line->argument.value ? line->argument.value->string() : "", comment);
+  text = format_as_columns("", dot, line->argument.string(), comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const MacroInstantiation *line) {

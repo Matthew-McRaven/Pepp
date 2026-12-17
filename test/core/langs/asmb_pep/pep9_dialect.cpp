@@ -56,10 +56,10 @@ NOTA
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
+    auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     REQUIRE(diag.count() == 0);
     auto addresses = pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
-    auto oc = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir);
+    auto oc = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir, *ctx.symbol_table());
     REQUIRE(oc.section_slices.size() == 1);
     const auto &slice = oc.section_slices[0];
     const auto bytes = slice.get(0, slice.size());
@@ -89,9 +89,9 @@ NOTA
     REQUIRE(diag.count() == 0);
     CHECK(pepp::tc::format_source(dialect, results[0].get()) == pepp::tc::format_as_columns("x:", ".ADDRSS", "y", ""));
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
+    auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     auto addresses = pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
-    auto oc = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir);
+    auto oc = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir, *ctx.symbol_table());
     REQUIRE(diag.count() == 0);
     const auto &slice = oc.section_slices[0];
     const auto bytes = slice.get(0, slice.size());
@@ -121,7 +121,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     REQUIRE(diag.count() == 0);
     CHECK(pepp::tc::format_source(dialect, results[1].get()) == pepp::tc::format_as_columns("", ".BURN", "0xFFFF", ""));
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
+    auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     REQUIRE(diag.count() == 0);
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
     CHECK(diag.count() == 0);
@@ -137,7 +137,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(ctx, data(src), std::make_shared<MR>(), dialect);
     auto code = pepp::tc::parser::flatten_macros(ctx, p.parse(diag));
-    (void)pepp::tc::pepp_split_to_sections(diag, code);
+    (void)pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     REQUIRE(diag.count() == 0);
     using namespace bits;
     CHECK(any(code[0]->line_flags & pepp::tc::LineFlag::ObjectCodeSuppressed));
@@ -158,7 +158,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    pepp::tc::pepp_split_to_sections(diag, code);
+    pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     CHECK(diag.count() == 1);
   }
   SECTION(".BURN requires a hex argument") {

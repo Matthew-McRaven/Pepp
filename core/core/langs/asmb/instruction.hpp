@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <concepts>
 #include <expected>
 #include <limits>
 #include <string>
@@ -86,6 +87,13 @@ u64 minimum_size(const Operand &operand, const core::symbol::LeafTable &symtab);
 [[nodiscard]] u32 serialize(const Operand &operand, const core::symbol::LeafTable &symtab, bits::span<u8> dest,
                             bits::Order dest_endian = bits::Order::BigEndian,
                             u32 max_size = std::numeric_limits<u32>::max());
+// Returns the operand serialized into an integer of the requested type, in host byte order, truncated to its width.
+template <std::integral I> I value_as(const Operand &operand, const core::symbol::LeafTable &symtab) {
+  I ret = 0;
+  (void)serialize(operand, symtab, bits::span<u8>{reinterpret_cast<u8 *>(&ret), sizeof(ret)}, bits::hostOrder(),
+                  sizeof(I));
+  return ret;
+}
 // Returns the operand as source text. A register prints as its number, since the target defines register names.
 std::string to_string(const Operand &operand);
 // Returns the operand's value. An expression looks up its identifiers in the symbol table.

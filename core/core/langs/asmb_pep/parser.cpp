@@ -27,10 +27,6 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/ir_value/text.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
@@ -72,48 +68,47 @@ std::string pepp::tc::parser::PepParser::location_counter() {
   return std::string{_location_counter->name};
 }
 
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::argument() {
+std::optional<pepp::tc::Operand> pepp::tc::parser::PepParser::argument() {
   auto &cursor = active_cursor();
   const auto counter = [this] { return location_counter(); };
   // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
   if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, expression_options, counter); !expr)
     throw expression_error(expr.error());
   else if (*expr) {
-    if (const auto value = lower(**expr, _symtab, expression_options.default_type, 2); !value)
+    if (const auto value = lower(_arena, **expr, *_symtab, expression_options.default_type, 2); !value)
       throw expression_error(value.error());
     else return *value;
-  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String))
-    return std::make_shared<pepp::ast::String>(std::string{maybeStr->text});
-  else return nullptr;
+  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String)) return string_operand(_arena, maybeStr->text);
+  else return std::nullopt;
 }
 
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::numeric_argument() {
-  return std::dynamic_pointer_cast<pepp::ast::Numeric>(argument());
-}
-
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::literal_argument() {
+std::optional<pepp::tc::Operand> pepp::tc::parser::PepParser::numeric_argument() {
   auto arg = argument();
-  using namespace pepp::ast;
-  if (std::dynamic_pointer_cast<Numeric>(arg) || std::dynamic_pointer_cast<Symbolic>(arg) ||
-      std::dynamic_pointer_cast<Character>(arg))
-    return arg;
-  return nullptr;
+  return arg && is_integer(*arg) ? arg : std::nullopt;
 }
 
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::hex_argument() {
-  return std::dynamic_pointer_cast<pepp::ast::Hexadecimal>(argument());
+std::optional<pepp::tc::Operand> pepp::tc::parser::PepParser::literal_argument() {
+  auto arg = argument();
+  return arg && (std::holds_alternative<Immediate>(*arg) || is_symbol(*arg)) ? arg : std::nullopt;
 }
 
-std::shared_ptr<pepp::ast::Symbolic> pepp::tc::parser::PepParser::identifier_argument() {
-  return std::dynamic_pointer_cast<pepp::ast::Symbolic>(argument());
+std::optional<pepp::tc::Operand> pepp::tc::parser::PepParser::hex_argument() {
+  auto arg = argument();
+  return arg && is_hexadecimal(*arg) ? arg : std::nullopt;
+}
+
+std::optional<pepp::tc::Operand> pepp::tc::parser::PepParser::identifier_argument() {
+  auto arg = argument();
+  return arg && is_symbol(*arg) ? arg : std::nullopt;
 }
 
 namespace {
 // Conditionals choose which lines are parsed, so like equates they are evaluated as they are parsed.
-bool condition_holds(pepp::ast::IRValue &arg, pepp::tc::support::LocationInterval location) {
+bool condition_holds(const pepp::tc::Operand &arg, const pepp::core::symbol::LeafTable &symtab,
+                     pepp::tc::support::LocationInterval location) {
   using pepp::tc::PepParserError;
 
-  if (const auto value = pepp::tc::parser::equate_value(arg, location); !value)
+  if (const auto value = pepp::tc::parser::equate_value(arg, symtab, location); !value)
     throw PepParserError(PepParserError::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
   else if (!*value) throw PepParserError(PepParserError::NullaryError::Conditional_NotConstant, location);
   else return (**value & bits::mask(2)) != 0;
@@ -293,7 +288,7 @@ pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_typ
     const auto &op = ops[next++];
     switch (operand) {
     case OT::Value:
-      if (auto value = lower(*op, _symtab, expression_options.default_type, 2); !value)
+      if (auto value = lower(_arena, *op, *_symtab, expression_options.default_type, 2); !value)
         throw expression_error(value.error());
       else values.value = *value;
       break;
@@ -374,9 +369,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
   case D::ALIGN: {
     auto arg = numeric_argument();
     if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    u16 value;
-    bits::span<u8> byte_buf{(u8 *)&value, 2};
-    (void)arg->serialize(byte_buf, bits::hostOrder());
+    const auto value = value_as<u16>(*arg, *_symtab);
     if (!(value == 1 || value == 2 || value == 4 || value == 8))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedPowerOfTwo, matched_interval(cursor));
     return std::make_shared<DotAlign>(DotAlign::Which::ByteCount, Argument{arg});
@@ -385,8 +378,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedString, matched_interval(cursor));
     else {
-      const auto asStr = std::string{maybeStr->text};
-      Argument arg{std::make_shared<pepp::ast::String>(asStr)};
+      const Argument arg{string_operand(_arena, maybeStr->text)};
       return std::make_shared<DotLiteral>(DotLiteral::Which::ASCII, arg);
     }
   }
@@ -406,12 +398,12 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     else if (!symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Required, matched_interval(cursor));
     // Equates are assigned values as they are parsed. Their symbolic arguments must already be defined.
-    const auto value = equate_value(*arg, matched_interval(cursor));
+    const auto value = equate_value(*arg, *_symtab, matched_interval(cursor));
     if (!value)
       throw PepParserError(PepParserError::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
     else if (!*value)
       throw PepParserError(PepParserError::NullaryError::Argument_SymbolicEquate, matched_interval(cursor));
-    else if (arg->minimum_size() > 2)
+    else if (minimum_size(*arg, *_symtab) > 2)
       throw PepParserError(PepParserError::NullaryError::Argument_Exceeded2Bytes, matched_interval(cursor));
     (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(
         bits::MaskedBits{.byteCount = 2, .bitPattern = **value & bits::mask(2), .mask = bits::mask(2)});
@@ -420,14 +412,15 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
   case D::END: {
     if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::END, Argument{nullptr});
+    return std::make_shared<DotAnnotate>(DotAnnotate::Which::END, Argument{});
   }
   case D::EXPORT: {
     auto arg = identifier_argument();
     if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    arg->symbol()->binding = pepp::core::symbol::Binding::Global;
+    const auto entry = _symtab->reference(std::get<SymbolReference>(*arg).target.symbol->name);
+    entry->binding = pepp::core::symbol::Binding::Global;
     return std::make_shared<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
   }
   case D::INPUT: {
@@ -484,7 +477,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    _conditionals.on_if(condition_holds(*arg, matched_interval(cursor)));
+    _conditionals.on_if(condition_holds(*arg, *_symtab, matched_interval(cursor)));
     return std::make_shared<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
   case D::ELSEIF: {
@@ -492,7 +485,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    const auto holds = [&] { return condition_holds(*arg, matched_interval(cursor)); };
+    const auto holds = [&] { return condition_holds(*arg, *_symtab, matched_interval(cursor)); };
     if (const auto ok = _conditionals.on_elseif(holds); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
     return std::make_shared<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
@@ -530,7 +523,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     throw PepParserError(PepParserError::NullaryError::Macro_UnmatchedEndm, matched_interval(cursor));
   }
   case D::ADDRSS: {
-    auto ident = std::dynamic_pointer_cast<pepp::ast::Symbolic>(argument());
+    auto ident = identifier_argument();
     if (!ident)
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     return std::make_shared<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
@@ -544,7 +537,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     // This will allow the linker access to the value.
     auto burn = _symtab->define(".BURN");
     burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(bits::MaskedBits{
-        .byteCount = 2, .bitPattern = arg->value_as<u16>() & bits::mask(2), .mask = bits::mask(2)});
+        .byteCount = 2, .bitPattern = value_as<u16>(*arg, *_symtab) & bits::mask(2), .mask = bits::mask(2)});
     burn->binding = pepp::core::symbol::Binding::Global;
     return std::make_shared<DotOrg>(DotOrg::Behavior::BURN, Argument{arg});
   }

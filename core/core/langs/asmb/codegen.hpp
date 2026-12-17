@@ -32,7 +32,6 @@
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/packed_storage.hpp"
@@ -156,7 +155,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       switch (line->type()) {
       case (int)Type::DotOrg: {
         if (!is_org(*line)) break;
-        const addr_t target = std::static_pointer_cast<DotOrg>(line)->argument.value->template value_as<addr_t>();
+        const addr_t target = static_cast<addr_t>(std::static_pointer_cast<DotOrg>(line)->argument.immediate_value());
         if (target < base_address) {
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
@@ -251,9 +250,9 @@ struct Relocation {
   u32 type;            // Architecture specific, e.g., RelocationsPep.
 };
 
-// True if value depends on a symbol which can move (e.g., a label or undefined symbol) or it uses a relocation
+// True if the operand depends on a symbol which can move (e.g., a label or undefined symbol) or it uses a relocation
 // function (%pcrel).
-bool value_needs_relocation(pepp::ast::IRValue &value);
+bool value_needs_relocation(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
 
 // Describe an operand which needs relocation, e.g., %hi(constant + symbol) is {Constant, Symbolic, Add, Call} with
 // function "%hi".
@@ -270,20 +269,20 @@ inline constexpr OperandPattern constant_plus_symbol_pattern{.kinds = constant_p
 // An IR operand whose tree has been maximally reduced.
 struct SimplifiedOperand {
   expr::Tree tree; // Empty for a lone symbol.
-  // The tree's first symbols in postfix order, or nullptr.
-  std::array<std::shared_ptr<pepp::core::symbol::Entry>, 2> symbols;
+  // The tree's first symbols in postfix order, or nullptr. The symbol table owns the entries.
+  std::array<const pepp::core::symbol::Entry *, 2> symbols{};
   i64 addend = 0; // The tree's constant, sign-extended.
 
   // Return true if the tree
   // A lone symbol is treated as expr::Kind::Identifier.
   bool matches(const OperandPattern &pattern) const;
   // Must have matched a pattern which holds a symbol.
-  SymbolOffset target() const { return SymbolOffset{symbols[0].get(), addend}; }
+  SymbolOffset target() const { return SymbolOffset{symbols[0], addend}; }
 };
-// Returns nullopt if value is neither a symbol nor an expression.
-std::optional<SimplifiedOperand> simplify_operand(pepp::ast::IRValue &value);
-// value as `symbol [+ constant]` where symbol may be a constant.
-std::optional<SymbolOffset> symbol_offset(pepp::ast::IRValue &value);
+// Returns nullopt if the operand is neither a symbol nor an expression.
+std::optional<SimplifiedOperand> simplify_operand(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
+// The operand as `symbol [+ constant]` where symbol may be a constant.
+std::optional<SymbolOffset> symbol_offset(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
 
 // Append the relocation of type against operand's `[constant +] symbol` at offset.
 template <typename Type>
@@ -301,10 +300,11 @@ const Rule *find_fixup_rule(std::span<const Rule> rules, IRFormat format, const 
   return nullptr;
 }
 
-// If value cannot be encoded under the given constraint, report a diagnostic and return false. If narrowing_relocation
-// then overly large values are allowed, but will need a relocation.
-bool validate_argument(DiagnosticTable &diag, const LinearIR &line, pepp::ast::IRValue &value,
-                       ArgumentConstraint constraint, u8 address_bits, bool narrowing_relocation = false);
+// Report a diagnostic and return false if the operand cannot be encoded under the constraint. If narrowing_relocation
+// is set, a symbol too large for the field passes, since it needs a relocation.
+bool validate_argument(DiagnosticTable &diag, const LinearIR &line, const Operand &operand,
+                       const pepp::core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
+                       bool narrowing_relocation = false);
 // As above, for a value computed at codegen, e.g. a branch's offset to its target.
 bool validate_value(DiagnosticTable &diag, const LinearIR &line, expr::Value value, ArgumentConstraint constraint);
 

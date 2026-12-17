@@ -28,21 +28,21 @@ class LeafTable;
 
 namespace pepp::ast {
 
-// How symbols in symtab (which may be null) appear to expressions. An .EQUATE is a constant of its own width, and any
-// other symbol is an address of default_type's width.
-// All symbols report their definition state but only constants return their value.
-tc::expr::ValueOf constants_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
+// Presents each symbol in the table to expressions. An .EQUATE is a constant of its own width, and any other symbol is
+// an address of the default width. All symbols report their definition state but only constants return their value.
+// The returned function reads the table without owning it, so the table must outlive the function.
+tc::expr::ValueOf constants_of(const core::symbol::LeafTable &symtab, tc::expr::Type default_type);
 // Same as above, except returns values for all defined symbols.
-tc::expr::ValueOf values_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
+tc::expr::ValueOf values_of(const core::symbol::LeafTable &symtab, tc::expr::Type default_type);
 // Returns an equate's value at its own width if that is 1, 2, 4 or 8 bytes, else at the default type's width.
 tc::expr::Value symbol_value(const core::symbol::Entry &entry, tc::expr::Type default_type);
 // Types of every symbol as reported by values_of.
-tc::expr::TypeOf types_of(std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type);
+tc::expr::TypeOf types_of(const core::symbol::LeafTable &symtab, tc::expr::Type default_type);
 
 // An expression parsed by tc::expr.
 class Expression : public IRValue {
 public:
-  // Identifiers are looked up in symtab, which may be null if the tree names no symbols.
+  // Looks up identifiers in the symbol table, which must not be null.
   // `size` parameter is the default size of the expression in bytes for when evaluation fails.
   Expression(tc::expr::Tree tree, std::shared_ptr<const core::symbol::LeafTable> symtab, tc::expr::Type default_type,
              u8 size);

@@ -118,10 +118,7 @@ pepp::tc::evaluate(const Operand &operand, const core::symbol::LeafTable &symtab
       value.bits = (value.bits + static_cast<u64>(n.target.addend)) & bits::mask(value.type.bits / 8);
       return value;
     } else if constexpr (std::is_same_v<T, Expression>) {
-      // The values_of lambda ends before this function returns, so a non-owning pointer to symtab suffices.
-      const std::shared_ptr<const core::symbol::LeafTable> table(std::shared_ptr<const core::symbol::LeafTable>{},
-                                                                 &symtab);
-      return expr::evaluate_expression(*n.tree, n.default_type, ast::values_of(table, n.default_type));
+      return expr::evaluate_expression(*n.tree, n.default_type, ast::values_of(symtab, n.default_type));
     } else if constexpr (std::is_same_v<T, String>)
       return std::unexpected(expr::EvaluationError{std::nullopt, expr::NullaryError::Evaluation_Empty});
     else throw std::logic_error("tc::evaluate: local label operands have no fields");

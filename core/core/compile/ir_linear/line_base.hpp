@@ -11,7 +11,6 @@
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc {
-struct Argument;
 enum class LineFlag : u8 {
   HiddenFromSource = 1u << 0,
   HiddenFromListing = 1u << 1,
@@ -40,9 +39,7 @@ struct LinearIR {
   // holds as a member, because attribute() returns the member.
   template <typename Attribute, typename... Args> void insert(bts::ObjectArena &arena, Args &&...args) {
     static_assert(std::is_base_of_v<AAttribute, Attribute>, "Attribute must derive from AAttribute");
-    // Argument is exempt: it holds a shared_ptr, which needs a finalizer.
-    static_assert(std::is_trivially_destructible_v<Attribute> || std::is_same_v<Attribute, Argument>,
-                  "Attribute must be trivially destructible or Argument");
+    static_assert(std::is_trivially_destructible_v<Attribute>, "Attribute must be trivially destructible");
     insert_node(arena, *arena.make<Attribute>(std::forward<Args>(args)...));
   }
 

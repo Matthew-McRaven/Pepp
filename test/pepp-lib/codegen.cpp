@@ -60,7 +60,7 @@ TEST_CASE("Pepp ASM codegen sectioning",
   CHECK(std::dynamic_pointer_cast<DotSection>(results[6]));
   CHECK(std::dynamic_pointer_cast<DotSection>(results[8]));
   auto code = pepp::tc::parser::flatten_macros(ctx, results);
-  auto result = pepp::tc::pepp_split_to_sections(diag, code);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = result.grouped_ir;
   CHECK(sections.size() == 3);
@@ -92,7 +92,7 @@ TEST_CASE("Pepp ASM codegen address assignment",
     CHECK(std::dynamic_pointer_cast<DotSection>(results[6]));
     CHECK(std::dynamic_pointer_cast<DotSection>(results[8]));
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto result = pepp::tc::pepp_split_to_sections(diag, code);
+    auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     CHECK(diag.count() == 0);
     auto &sections = result.grouped_ir;
     auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
@@ -138,7 +138,7 @@ TEST_CASE("Pepp ASM codegen .SCALL", "[scope:core][scope:core.langs][level:asmb3
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 3);
   auto code = pepp::tc::parser::flatten_macros(ctx, results);
-  auto result = pepp::tc::pepp_split_to_sections(diag, code);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto const &scalls = result.system_calls;
   CHECK(scalls.size() == 2);
@@ -170,7 +170,7 @@ TEST_CASE("Pepp ASM codegen .INPUT and .OUTPUT",
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 3);
   auto code = pepp::tc::parser::flatten_macros(ctx, results);
-  auto result = pepp::tc::pepp_split_to_sections(diag, code);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &mmios = result.mmios;
   CHECK(mmios.size() == 2);
@@ -197,11 +197,11 @@ TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
   auto code = pepp::tc::parser::flatten_macros(ctx, results);
-  auto result = pepp::tc::pepp_split_to_sections(diag, code);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = result.grouped_ir;
   auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
-  auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, sections);
+  auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, sections, *ctx.symbol_table());
   auto elf_result = pepp::tc::pepp_to_elf(sections, addresses, object_code, *ctx.symbol_table(), result.mmios);
 
   const auto input = to_input_elf(elf_result);

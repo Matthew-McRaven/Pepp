@@ -26,7 +26,6 @@
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -120,7 +119,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "ADDA");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::dynamic_pointer_cast<pepp::ast::Numeric>(r0->argument.value));
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(*r0->argument.operand));
   }
   SECTION("Dyadic instructions with optional addressing modes") {
     pepp::tc::DiagnosticTable diag;
@@ -132,8 +131,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "BR");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    auto ptr_arg = std::dynamic_pointer_cast<pepp::ast::Numeric>(r0->argument.value);
-    CHECK(ptr_arg != nullptr);
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(*r0->argument.operand));
   }
   SECTION("Expression operands") {
     pepp::tc::DiagnosticTable diag;
@@ -146,28 +144,30 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     const auto arg = [&](size_t index) {
       auto line = std::dynamic_pointer_cast<DyadicInstruction>(results[index]);
       REQUIRE(line);
-      return line->argument.value;
+      return *line->argument.operand;
     };
     const auto expression = [&](size_t index) {
-      auto ret = std::dynamic_pointer_cast<pepp::ast::Expression>(arg(index));
-      REQUIRE(ret);
+      auto ret = arg(index);
+      REQUIRE(std::holds_alternative<pepp::tc::Expression>(ret));
       return ret;
     };
-    CHECK(expression(0)->value_as<i16>() == 2);
-    CHECK(expression(0)->string() == "5 - 3");
+    const auto radix = [&](size_t index) { return std::get<pepp::tc::Immediate>(arg(index)).radix; };
+    const auto &symtab = *ctx.symbol_table();
+    CHECK(value_as<i16>(expression(0), symtab) == 2);
+    CHECK(to_string(expression(0)) == "5 - 3");
     // Atoms are not expressions.
-    CHECK(std::dynamic_pointer_cast<pepp::ast::SignedDecimal>(arg(1)));
-    CHECK(std::dynamic_pointer_cast<pepp::ast::Hexadecimal>(arg(2)));
+    CHECK(radix(1) == pepp::tc::Radix::SignedDecimal);
+    CHECK(radix(2) == pepp::tc::Radix::Hexadecimal);
     // Parens make what would otherwise be an atom into an expression.
-    CHECK(expression(3)->value_as<i16>() == 7);
-    CHECK(expression(3)->string() == "(7)");
+    CHECK(value_as<i16>(expression(3), symtab) == 7);
+    CHECK(to_string(expression(3)) == "(7)");
     // Symbols are referenced in the symbol table as they are parsed.
-    CHECK(expression(4)->contains_symbols());
+    CHECK(!pepp::tc::expr::is_constant_expression(*std::get<pepp::tc::Expression>(expression(4)).tree));
     CHECK(ctx.symbol_table()->exists("sym"));
     // Only a sign over a decimal lowers to a SignedDecimal, whether or not it is spaced.
-    CHECK(expression(5)->value_as<u16>() == 0xFFF0);
-    CHECK(std::dynamic_pointer_cast<pepp::ast::SignedDecimal>(arg(6)));
-    CHECK(arg(6)->value_as<i16>() == -3);
+    CHECK(value_as<u16>(expression(5), symtab) == 0xFFF0);
+    CHECK(radix(6) == pepp::tc::Radix::SignedDecimal);
+    CHECK(value_as<i16>(arg(6), symtab) == -3);
   }
   SECTION("Expressions evaluate symbols but onlt fold constants") {
     pepp::tc::DiagnosticTable diag;
@@ -176,17 +176,18 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 3);
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
+    auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir); // Gives x its address and k its value.
     const auto line = std::dynamic_pointer_cast<DyadicInstruction>(results[2]);
     REQUIRE(line);
-    const auto expression = std::dynamic_pointer_cast<pepp::ast::Expression>(line->argument.value);
+    const auto *expression = std::get_if<pepp::tc::Expression>(&*line->argument.operand);
     REQUIRE(expression);
     // x is at 0, so x + 2 * 3 is 6.
-    CHECK(expression->evaluate().value().bits == 6);
+    CHECK(evaluate(*line->argument.operand, *ctx.symbol_table()).value().bits == 6);
     // x is relocatable and must not be constant folded.
     const auto folded =
-        pepp::tc::expr::fold_constants(expression->tree(), expression->default_type(), expression->resolve_constants_of());
+        pepp::tc::expr::fold_constants(*expression->tree, expression->default_type,
+                                       pepp::ast::constants_of(*ctx.symbol_table(), expression->default_type));
     CHECK(pepp::tc::expr::to_postfix(folded) == "x 6 +");
   }
   SECTION("Dyadic instructions with large argument") {
@@ -199,7 +200,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "BR");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::dynamic_pointer_cast<pepp::ast::Numeric>(r0->argument.value) != nullptr);
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(*r0->argument.operand));
   }
   SECTION("Dyadic instructions with symbolic argument") {
     pepp::tc::DiagnosticTable diag;
@@ -223,7 +224,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "BR");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::X);
-    CHECK(std::dynamic_pointer_cast<pepp::ast::Symbolic>(r0->argument.value));
+    CHECK(std::holds_alternative<pepp::tc::SymbolReference>(*r0->argument.operand));
   }
 }
 
@@ -625,7 +626,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     CHECK(as_mi->lines.size() == 1);
     auto as_mi_line0 = std::dynamic_pointer_cast<DotLiteral>(as_mi->lines[0]);
     REQUIRE(as_mi_line0);
-    CHECK(as_mi_line0->argument.value->value_as<u16>() == 15);
+    CHECK(value_as<u16>(*as_mi_line0->argument.operand, *ctx.symbol_table()) == 15);
   }
   SECTION("macros may opt out of expansion comments") {
     pepp::tc::DiagnosticTable diag;
@@ -737,7 +738,7 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     for (int it = 0; it < 3; it++) {
       auto ptr = std::dynamic_pointer_cast<DotLiteral>(flattened[it]);
       REQUIRE(ptr);
-      CHECK(ptr->argument.value->value_as<u16>() == it);
+      CHECK(value_as<u16>(*ptr->argument.operand, *ctx.symbol_table()) == it);
     }
   }
   SECTION("\\+ increments as expected") {
@@ -760,13 +761,13 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     CHECK(flattened.size() == 3);
     auto ptr0 = std::dynamic_pointer_cast<DotLiteral>(flattened[0]);
     REQUIRE(ptr0);
-    CHECK(ptr0->argument.value->value_as<u16>() == 0);
+    CHECK(value_as<u16>(*ptr0->argument.operand, *ctx.symbol_table()) == 0);
     auto ptr1 = std::dynamic_pointer_cast<DotLiteral>(flattened[1]);
     REQUIRE(ptr1);
-    CHECK(ptr1->argument.value->value_as<u16>() == 0);
+    CHECK(value_as<u16>(*ptr1->argument.operand, *ctx.symbol_table()) == 0);
     auto ptr2 = std::dynamic_pointer_cast<DotLiteral>(flattened[2]);
     REQUIRE(ptr2);
-    CHECK(ptr2->argument.value->value_as<u16>() == 1);
+    CHECK(value_as<u16>(*ptr2->argument.operand, *ctx.symbol_table()) == 1);
   }
 }
 
@@ -827,11 +828,11 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
 
   // Each label takes its target's location. Each section starts at 0, so A=[0..12) and B=[0..2).
   auto flat = pepp::tc::parser::flatten_macros(ctx, lines);
-  auto split = pepp_split_to_sections(diag, flat);
+  auto split = pepp_split_to_sections(diag, flat, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = split.grouped_ir;
   auto addresses = pepp_assign_addresses(diag, sections);
-  (void)pepp_to_object_code(diag, addresses, sections);
+  (void)pepp_to_object_code(diag, addresses, sections, *ctx.symbol_table());
   const std::vector<Expect> expected = {{"a", 3, 3, Type::Code},   {"b", 3, 3, Type::Code},
                                         {"c", 6, 3, Type::Code},   {"d", 6, 3, Type::Code},
                                         {"f", 9, 3, Type::Code},   {"g", 9, 3, Type::Code},

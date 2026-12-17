@@ -69,7 +69,7 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 14);
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto result = pepp::tc::pepp_split_to_sections(diag, code);
+    auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     CHECK(diag.count() == 0);
     for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
     auto &sections = result.grouped_ir;

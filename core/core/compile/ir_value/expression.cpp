@@ -46,40 +46,36 @@ bool pepp::ast::Expression::contains_symbols() const noexcept {
   return !tc::expr::is_constant_expression(_tree);
 }
 
-pepp::tc::expr::ValueOf pepp::ast::constants_of(std::shared_ptr<const core::symbol::LeafTable> symtab,
-                                                 tc::expr::Type default_type) {
-  return [symtab, default_type](const tc::expr::Identifier &id) -> tc::expr::EvaluatedSymbol {
-    const auto entry = symtab ? symtab->get(id.name) : std::nullopt;
+pepp::tc::expr::ValueOf pepp::ast::constants_of(const core::symbol::LeafTable &symtab, tc::expr::Type default_type) {
+  return [table = &symtab, default_type](const tc::expr::Identifier &id) -> tc::expr::EvaluatedSymbol {
+    const auto entry = table->get(id.name);
     if (!entry) return {};
     else if ((*entry)->is_constant()) return {(*entry)->state, symbol_value(**entry, default_type)};
     return {(*entry)->state, std::nullopt};
   };
 }
 
-pepp::tc::expr::ValueOf pepp::ast::values_of(std::shared_ptr<const core::symbol::LeafTable> symtab,
-                                              tc::expr::Type default_type) {
-  return [symtab, default_type](const tc::expr::Identifier &id) -> tc::expr::EvaluatedSymbol {
-    if (const auto entry = symtab ? symtab->get(id.name) : std::nullopt)
-      return {(*entry)->state, symbol_value(**entry, default_type)};
+pepp::tc::expr::ValueOf pepp::ast::values_of(const core::symbol::LeafTable &symtab, tc::expr::Type default_type) {
+  return [table = &symtab, default_type](const tc::expr::Identifier &id) -> tc::expr::EvaluatedSymbol {
+    if (const auto entry = table->get(id.name)) return {(*entry)->state, symbol_value(**entry, default_type)};
     return {};
   };
 }
 
-pepp::tc::expr::TypeOf pepp::ast::types_of(std::shared_ptr<const core::symbol::LeafTable> symtab,
-                                            tc::expr::Type default_type) {
-  return [symtab, default_type](const tc::expr::Identifier &id) -> tc::expr::Type {
-    if (const auto entry = symtab ? symtab->get(id.name) : std::nullopt) return symbol_value(**entry, default_type).type;
+pepp::tc::expr::TypeOf pepp::ast::types_of(const core::symbol::LeafTable &symtab, tc::expr::Type default_type) {
+  return [table = &symtab, default_type](const tc::expr::Identifier &id) -> tc::expr::Type {
+    if (const auto entry = table->get(id.name)) return symbol_value(**entry, default_type).type;
     return {default_type.bits, Unsigned};
   };
 }
 
 pepp::tc::expr::ValueOf pepp::ast::Expression::resolve_constants_of() const {
-  return constants_of(_symtab, _default_type);
+  return constants_of(*_symtab, _default_type);
 }
 
-pepp::tc::expr::ValueOf pepp::ast::Expression::resolve_values_of() const { return values_of(_symtab, _default_type); }
+pepp::tc::expr::ValueOf pepp::ast::Expression::resolve_values_of() const { return values_of(*_symtab, _default_type); }
 
-pepp::tc::expr::TypeOf pepp::ast::Expression::resolve_types_of() const { return types_of(_symtab, _default_type); }
+pepp::tc::expr::TypeOf pepp::ast::Expression::resolve_types_of() const { return types_of(*_symtab, _default_type); }
 
 std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError> pepp::ast::Expression::evaluate() const {
   return tc::expr::evaluate_expression(_tree, _default_type, resolve_values_of());

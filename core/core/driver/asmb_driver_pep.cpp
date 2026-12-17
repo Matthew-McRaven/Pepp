@@ -61,12 +61,12 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
 
   auto flattened =
       parser::flatten_macros(ctx, program, !fmtcfg.listings.empty(), fmtcfg.listing_config.list_macro_definitions);
-  auto split = pepp_split_to_sections(result.diagnostics, flattened);
+  auto split = pepp_split_to_sections(result.diagnostics, flattened, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
   auto addresses = pepp_assign_addresses(result.diagnostics, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  auto object_code = pepp_to_object_code(result.diagnostics, addresses, split.grouped_ir);
+  auto object_code = pepp_to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [&](const LinearIR &line) { return format_source(dialect, &line); };
   std::vector<Listing> listings;

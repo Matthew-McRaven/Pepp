@@ -1,5 +1,4 @@
 #include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_value/base.hpp"
 #include "core/macros.hpp"
 
 pepp::tc::DotAlign::DotAlign(Which kind, Argument arg) : which(kind), argument(arg) {}
@@ -10,7 +9,7 @@ const pepp::tc::AAttribute *pepp::tc::DotAlign::attribute(int type) const {
 }
 
 std::optional<u64> pepp::tc::DotAlign::object_size(u64 base_address) const {
-  u64 value = argument.value->value_as<u64>();
+  u64 value = argument.immediate_value();
   u64 align;
   switch (which) {
   case Which::ByteCount: align = value; break;
@@ -35,7 +34,7 @@ pepp::tc::DotLiteral::DotLiteral(Which kind, Argument arg) : which(kind), argume
 
 std::optional<u64> pepp::tc::DotLiteral::object_size(u64) const {
   switch (which) {
-  case Which::ASCII: return argument.value->serialized_size();
+  case Which::ASCII: return serialized_size(*argument.operand);
   case Which::Byte1: return 1;
   case Which::Byte2: [[fallthrough]];
   case Which::Address2: return 2;
@@ -54,7 +53,7 @@ const pepp::tc::AAttribute *pepp::tc::DotBlock::attribute(int type) const {
 
 pepp::tc::DotBlock::DotBlock(Argument arg) : argument(arg) {}
 
-std::optional<u64> pepp::tc::DotBlock::object_size(u64) const { return argument.value->value_as<u64>(); }
+std::optional<u64> pepp::tc::DotBlock::object_size(u64) const { return argument.immediate_value(); }
 
 int pepp::tc::DotBlock::type() const { return TYPE; }
 
@@ -87,7 +86,7 @@ const pepp::tc::AAttribute *pepp::tc::DotOrg::attribute(int type) const {
 
 int pepp::tc::DotOrg::type() const { return TYPE; }
 
-pepp::tc::DotConditional::DotConditional(Behavior behavior) : behavior(behavior), argument({}) {}
+pepp::tc::DotConditional::DotConditional(Behavior behavior) : behavior(behavior) {}
 
 pepp::tc::DotConditional::DotConditional(Behavior behavior, Argument arg) : behavior(behavior), argument(arg) {}
 

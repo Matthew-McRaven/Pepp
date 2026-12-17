@@ -44,8 +44,8 @@ std::vector<std::string> listing_of(const std::string &source,
   REQUIRE(diag.count() == 0);
   auto &sections = split.grouped_ir;
   REQUIRE(sections.size() == 1);
-  const auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
-  const auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
+  const auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
+  const auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
   REQUIRE(diag.count() == 0);
   const auto format = [](const pepp::tc::LinearIR &line) { return pepp::tc::riscv_format_source(&line); };
   const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,

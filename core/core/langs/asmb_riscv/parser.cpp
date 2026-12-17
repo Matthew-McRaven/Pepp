@@ -29,9 +29,6 @@
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/ir_value/text.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -114,9 +111,10 @@ const expr::Options options{.default_type = {32, expr::Signedness::Signed},
                             .functions = functions};
 
 // Conditionals choose which lines are parsed, so like equates they are evaluated as they are parsed.
-bool condition_holds(pepp::ast::IRValue &arg, pepp::tc::support::LocationInterval location) {
+bool condition_holds(const pepp::tc::Operand &arg, const pepp::core::symbol::LeafTable &symtab,
+                     pepp::tc::support::LocationInterval location) {
   using pepp::tc::RISCVParserError;
-  if (const auto value = pepp::tc::parser::equate_value(arg, location); !value)
+  if (const auto value = pepp::tc::parser::equate_value(arg, symtab, location); !value)
     throw RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, value.error().message(),
                            value.error().location);
   else if (!*value) throw RISCVParserError(RISCVParserError::NullaryError::Conditional_NotConstant, location);
@@ -192,39 +190,44 @@ pepp::tc::IRProgram pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &dia
   return lines;
 }
 
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::RISCVParser::argument() {
+std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::argument() {
   auto &cursor = active_cursor();
   constexpr auto invalid = [](const expr::Error &error) {
     return RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, error.message(), error.location);
   };
   const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
-  const auto constant_of = pepp::ast::constants_of(_symtab, options.default_type);
+  const auto constant_of = pepp::ast::constants_of(*_symtab, options.default_type);
 
   if (const auto expr =
           parse_expression(cursor, active_lexer(), _expressions, options, location_counter, constant_of);
       !expr)
     throw invalid(expr.error());
   else if (*expr) {
-    if (const auto value = lower(**expr, _symtab, options.default_type, 4); !value) throw invalid(value.error());
+    if (const auto value = lower(_arena, **expr, *_symtab, options.default_type, 4); !value)
+      throw invalid(value.error());
     else return *value;
-  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String))
-    return std::make_shared<pepp::ast::String>(std::string{maybeStr->text});
-  else return nullptr;
+  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String)) return string_operand(_arena, maybeStr->text);
+  else return std::nullopt;
 }
 
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::RISCVParser::numeric_argument() {
+std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::numeric_argument() {
   auto arg = argument();
-  return std::dynamic_pointer_cast<pepp::ast::Numeric>(arg);
+  return arg && is_integer(*arg) ? arg : std::nullopt;
 }
 
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::RISCVParser::hex_argument() {
+std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::literal_argument() {
   auto arg = argument();
-  return std::dynamic_pointer_cast<pepp::ast::Hexadecimal>(arg);
+  return arg && (is_integer(*arg) || is_symbol(*arg) || std::holds_alternative<Expression>(*arg)) ? arg : std::nullopt;
 }
 
-std::shared_ptr<pepp::ast::Symbolic> pepp::tc::parser::RISCVParser::identifier_argument() {
+std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::hex_argument() {
   auto arg = argument();
-  return std::dynamic_pointer_cast<pepp::ast::Symbolic>(arg);
+  return arg && is_hexadecimal(*arg) ? arg : std::nullopt;
+}
+
+std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::identifier_argument() {
+  auto arg = argument();
+  return arg && is_symbol(*arg) ? arg : std::nullopt;
 }
 
 namespace {
@@ -316,7 +319,7 @@ std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::mnemo
     return RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, error.message(), error.location);
   };
   const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
-  const auto constant_of = pepp::ast::constants_of(_symtab, options.default_type);
+  const auto constant_of = pepp::ast::constants_of(*_symtab, options.default_type);
   std::vector<RISCVOperand> ret;
   bool comma = false;
   // Try an expression before a comma, so that the lexer never lexes an operand's text. An operand may also follow the
@@ -420,9 +423,6 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   case (int)LDC::ALIGN_BYTE: {
     auto arg = numeric_argument();
     if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    u16 value;
-    bits::span<u8> buf{(u8 *)&value, 2};
-    (void)arg->serialize(buf, bits::hostOrder());
     DotAlign::Which w = (it->second == (int)LDC::ALIGN_P2) ? DotAlign::Which::Pow2 : DotAlign::Which::ByteCount;
     return std::make_shared<DotAlign>(w, Argument{arg});
   }
@@ -432,19 +432,20 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   case (int)LDC::SYMBOL_WEAK: {
     auto arg = identifier_argument();
     if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
+    const auto entry = _symtab->reference(std::get<SymbolReference>(*arg).target.symbol->name);
     DotSymbol::Which w;
     if (it->second == (int)LDC::SYMBOL_GLOBAL) {
       w = DotSymbol::Which::Global;
-      arg->symbol()->binding = pepp::core::symbol::Binding::Global;
+      entry->binding = pepp::core::symbol::Binding::Global;
     } else if (it->second == (int)LDC::SYMBOL_HIDDEN) {
       w = DotSymbol::Which::Hidden;
-      arg->symbol()->visibility = pepp::core::symbol::Visibility::Hidden;
+      entry->visibility = pepp::core::symbol::Visibility::Hidden;
     } else if (it->second == (int)LDC::SYMBOL_LOCAL) {
       w = DotSymbol::Which::Local;
-      arg->symbol()->binding = pepp::core::symbol::Binding::Local;
+      entry->binding = pepp::core::symbol::Binding::Local;
     } else {
       w = DotSymbol::Which::Weak;
-      arg->symbol()->binding = pepp::core::symbol::Binding::Weak;
+      entry->binding = pepp::core::symbol::Binding::Weak;
     }
 
     return std::make_shared<DotSymbol>(w, Argument{arg});
@@ -454,8 +455,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
       throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
     else {
-      const auto asStr = std::string{maybeStr->text};
-      Argument arg{std::make_shared<pepp::ast::String>(asStr)};
+      const Argument arg{string_operand(_arena, maybeStr->text)};
       return std::make_shared<DotLiteral>(DotLiteral::Which::ASCII, arg);
     }
   }
@@ -464,7 +464,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
       throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
     else {
       const auto asStr = std::string{maybeStr->text} + '\0';
-      Argument arg{std::make_shared<pepp::ast::String>(asStr)};
+      const Argument arg{string_operand(_arena, asStr)};
       return std::make_shared<DotLiteral>(DotLiteral::Which::ASCII, arg);
     }
   }
@@ -474,45 +474,31 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
     return std::make_shared<DotBlock>(Argument{arg});
   }
   case (int)DC::BYTE: {
-    auto arg = argument();
-    if (auto numeric = std::dynamic_pointer_cast<pepp::ast::Numeric>(arg); numeric) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte1, Argument{numeric});
-    } else if (auto ident = std::dynamic_pointer_cast<pepp::ast::Symbolic>(arg); ident) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte1, Argument{ident});
-    } else if (auto expression = std::dynamic_pointer_cast<pepp::ast::Expression>(arg); expression) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte1, Argument{expression});
-    } else throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = literal_argument(); !arg)
+      throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
   }
   case (int)DC::HALF: {
-    auto arg = argument();
-    if (auto numeric = std::dynamic_pointer_cast<pepp::ast::Numeric>(arg); numeric) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte2, Argument{numeric});
-    } else if (auto ident = std::dynamic_pointer_cast<pepp::ast::Symbolic>(arg); ident) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte2, Argument{ident});
-    } else if (auto expression = std::dynamic_pointer_cast<pepp::ast::Expression>(arg); expression) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte2, Argument{expression});
-    } else throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = literal_argument(); !arg)
+      throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
   }
   case (int)DC::WORD: {
-    auto arg = argument();
-    if (auto numeric = std::dynamic_pointer_cast<pepp::ast::Numeric>(arg); numeric) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte4, Argument{numeric});
-    } else if (auto ident = std::dynamic_pointer_cast<pepp::ast::Symbolic>(arg); ident) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte4, Argument{ident});
-    } else if (auto expression = std::dynamic_pointer_cast<pepp::ast::Expression>(arg); expression) {
-      return std::make_shared<DotLiteral>(DotLiteral::Which::Byte4, Argument{expression});
-    } else throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = literal_argument(); !arg)
+      throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte4, Argument{arg});
   }
   case (int)DC::EQUATE: {
     auto arg = argument();
     if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    else if (arg->minimum_size() > 4) throw RVPE(RVPE::NullaryError::Argument_Exceeded4Bytes, matched_interval(cursor));
+    else if (minimum_size(*arg, *_symtab) > 4)
+      throw RVPE(RVPE::NullaryError::Argument_Exceeded4Bytes, matched_interval(cursor));
     else if (!symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Required, matched_interval(cursor));
     // Equates are assigned values as they are parsed. s:.EQUATE y creates an alias which may be a forward reference.
     // s: .EQUATE x+y requires that x and y be previously defined constants.
-    if (auto symbolic = std::dynamic_pointer_cast<pepp::ast::Symbolic>(arg)) {
-      (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, symbolic->symbol().get());
-    } else if (const auto value = equate_value(*arg, matched_interval(cursor)); !value) {
+    if (const auto *reference = std::get_if<SymbolReference>(&*arg)) {
+      (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, reference->target.symbol);
+    } else if (const auto value = equate_value(*arg, *_symtab, matched_interval(cursor)); !value) {
       throw RVPE(RVPE::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
     } else if (!*value) {
       throw RVPE(RVPE::NullaryError::Argument_SymbolicEquate, matched_interval(cursor));
@@ -526,14 +512,14 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
     auto arg = argument();
     if (!arg) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    _conditionals.on_if(condition_holds(*arg, matched_interval(cursor)));
+    _conditionals.on_if(condition_holds(*arg, *_symtab, matched_interval(cursor)));
     return std::make_shared<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
   case (int)DC::ELSEIF: {
     auto arg = argument();
     if (!arg) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    const auto holds = [&] { return condition_holds(*arg, matched_interval(cursor)); };
+    const auto holds = [&] { return condition_holds(*arg, *_symtab, matched_interval(cursor)); };
     if (const auto ok = _conditionals.on_elseif(holds); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
     return std::make_shared<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});

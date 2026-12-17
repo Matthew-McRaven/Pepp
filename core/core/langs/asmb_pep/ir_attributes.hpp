@@ -23,9 +23,6 @@
 #include "core/compile/ir_linear/attr_base.hpp"
 #include "core/integers.h"
 
-namespace pepp::ast {
-class IRValue;
-}
 namespace pepp::core::symbol {
 class Entry;
 }
