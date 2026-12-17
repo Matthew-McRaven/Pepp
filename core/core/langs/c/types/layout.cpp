@@ -104,11 +104,9 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
   u64 end = 0;
   u8 record_align = 1;
   for (auto &member : members) {
-    // The last member of a structure may be a flexible array member (C23 6.7.2.1p3).
-    const bool is_flexible =
-        kind == StructOrUnion::Struct && &member == &members.back() && is_incomplete_array(member.type.type);
-    const auto object = is_flexible ? flexible_member_layout(*std::get<const ArrayType *>(member.type.type), layout)
-                                    : object_layout(member.type.type, layout);
+    const auto object = is_incomplete_array(member.type.type)
+                            ? flexible_member_layout(*std::get<const ArrayType *>(member.type.type), layout)
+                            : object_layout(member.type.type, layout);
     if (!object) return object;
     else if (object->size > bit_limit / 8) return std::unexpected(LayoutError::TooLarge);
     const u64 unit_bits = 8 * object->size, align_bits = 8 * object->align;

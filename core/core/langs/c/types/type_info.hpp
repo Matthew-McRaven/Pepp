@@ -240,7 +240,8 @@ public:
   // Make an incomplete record, which lives until arena reset.
   RecordType *make_record(StructOrUnion kind, IdentID tag);
   // Lay out a copy of the members and complete the record. On a layout error, the record stays incomplete. Callers must
-  // pass at least one member and an incomplete record.
+  // pass at least one member and an incomplete record. Callers must pass an array of unknown size only as the last
+  // member of a structure (C23 6.7.2.1p3).
   std::expected<void, LayoutError> complete_record(RecordType &record, std::span<const Member> members);
   // Make an enumeration, which lives until arena reset. A null fixed underlying type leaves it incomplete.
   EnumType *make_enum(IdentID tag, const BuiltinType *fixed_underlying_type);
