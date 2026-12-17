@@ -20,6 +20,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
+#include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
@@ -35,6 +36,21 @@ bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &
 // Returns the named type. The next token must be the '(' accepted by starts_parenthesized_type_name.
 std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols);
+
+// A type name with the specifiers it was read with. Only a compound literal's type name may have an alignment specifier
+// (C23 6.7.5p2).
+struct TypeName {
+  QualifiedType type;
+  DeclarationProperties specifiers;
+};
+
+// '(' <type-name> ')' (C23 6.5.2.5p1, 6.5.4)
+// Returns the type with its specifiers. The next token must be the '(' accepted by starts_parenthesized_type_name.
+std::expected<TypeName, ParseError>
+read_parenthesized_type_name_with_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
+
+// Returns AlignasInTypeName at the first 'alignas' of the specifiers. Returns nullopt if none is written (C23 6.7.5p2).
+std::optional<ParseError> alignas_in_type_name_error(const TypeName &name);
 
 // <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
 // Returns the type derived from the specifiers and the declarator. The buffer must hold a consumed token, as for

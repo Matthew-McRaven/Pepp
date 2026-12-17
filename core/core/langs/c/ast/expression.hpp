@@ -62,7 +62,14 @@ struct StringLiteral {
 // An object's storage duration (C23 6.2.4p1).
 enum class StorageDuration : u8 { Automatic, Static, Thread };
 
+struct Expression;
 struct InitializerList;
+
+// An expression converted to the initialized object's type, or a list (C23 6.7.10p1). A braced scalar is only its
+// expression. For an array, the expression is a string literal with the initialized type (C23 6.7.10p15, p16). Its
+// bytes may hold a terminating null past the bound. For an automatic structure or union, the expression has a type
+// compatible with the initialized type (C23 6.7.10p14).
+using Initializer = std::variant<Expression, InitializerList>;
 
 // The value of a named constant declared with 'constexpr' (C23 6.6p7).
 struct NamedConstant {
@@ -84,7 +91,17 @@ struct IdentifierReference {
   const NamedConstant *named_constant;
 };
 
-struct Expression;
+// A compound literal, an lvalue for the unnamed object it provides (C23 6.5.2.5p5, p6). An array of unknown size takes
+// its bound from the initializer.
+struct CompoundLiteral {
+  // Never null. Owned by the long arena.
+  const Initializer *initializer;
+  EntityID entity;
+  // Static outside a function body, otherwise automatic (C23 6.5.2.5p4, p5).
+  StorageDuration duration;
+  // The strictest alignment in bytes, or 0 if no alignment specifier applies (C23 6.7.5p7).
+  u8 alignment;
+};
 
 // A binary operation (C23 6.5.5 to 6.5.14).
 struct BinaryExpression {
@@ -229,7 +246,8 @@ using ExpressionNode =
     std::variant<IntegerConstant, EnumerationConstant, FloatConstant, NullptrConstant, StringLiteral,
                  IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression, ConditionalExpression,
                  AssignmentExpression, CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression,
-                 MemberAccessExpression, CallExpression, IncrementExpression, Conversion, GenericSelectionExpression>;
+                 MemberAccessExpression, CallExpression, IncrementExpression, Conversion, GenericSelectionExpression,
+                 CompoundLiteral>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

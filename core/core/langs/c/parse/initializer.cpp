@@ -29,6 +29,7 @@
 #include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/string_run.hpp"
+#include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -441,6 +442,17 @@ std::expected<Expression, ParseError> convert_string_initializer(const Expressio
   // The array's element type is complete, so array_of always succeeds.
   result.type = array.count ? type : QualifiedType{*ctx.types().array_of(array.element, literal_type.count), {}};
   return result;
+}
+
+std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &initializer, QualifiedType type,
+                                                             const Token &start, CompileContext &ctx) {
+  u64 bound = 0;
+  if (const auto *string = std::get_if<Expression>(&initializer))
+    bound = *std::get<const ArrayType *>(string->type.type)->count;
+  else if (const auto elements = std::get<InitializerList>(initializer).elements; !elements.empty())
+    bound = elements.back().index + 1;
+  if (bound == 0) return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, start});
+  else return derive_array_type(std::get<const ArrayType *>(type.type)->element, bound, start, ctx);
 }
 
 std::expected<void, ParseError> check_constexpr_initializer(const Initializer &initializer, QualifiedType type,

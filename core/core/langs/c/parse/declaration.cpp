@@ -205,14 +205,6 @@ std::expected<Expression, ParseError> read_underspecified_initializer(ParserToke
   else return value;
 }
 
-// Returns the array bound set by an initializer (C23 6.7.10p15, p16, p23), or 0 for an empty list.
-u64 initialized_bound(const Initializer &initializer) {
-  if (const auto *string = std::get_if<Expression>(&initializer))
-    return *std::get<const ArrayType *>(string->type.type)->count;
-  const auto elements = std::get<InitializerList>(initializer).elements;
-  return elements.empty() ? 0 : elements.back().index + 1;
-}
-
 // <initializer> ::= <assignment-expression> (C23 6.7.10)
 // Returns a string literal with the array's type, and rejects any other expression (C23 6.7.10p15, p16, p17). The type
 // must be an array.
@@ -268,11 +260,7 @@ std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tok
   if (!initializer) return initializer;
   // Set the bound of an array of unknown size in both the declaration and the scope's entry (C23 6.7.10p15, p16, p23).
   else if (is_incomplete_array(object.type.type)) {
-    const auto bound = initialized_bound(*initializer);
-    // Reject an empty initializer for an array of unknown size (C23 6.7.10p4).
-    if (bound == 0) return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, start});
-    const auto element = std::get<const ArrayType *>(object.type.type)->element;
-    const auto completed = derive_array_type(element, bound, start, ctx);
+    const auto completed = complete_array_type(*initializer, object.type, start, ctx);
     if (!completed) return std::unexpected(completed.error());
     object.type = *completed;
     symbols.define(declaration.name, object);

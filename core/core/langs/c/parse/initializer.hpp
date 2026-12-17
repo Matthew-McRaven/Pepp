@@ -43,6 +43,11 @@ std::expected<Expression, ParseError> convert_string_initializer(const Expressio
 std::expected<void, ParseError> check_constexpr_initializer(const Initializer &initializer, QualifiedType type,
                                                             CompileContext &ctx);
 
+// Returns the type completed with the bound set by the initializer (C23 6.7.10p15, p16, p23), or InvalidArrayBound at
+// the reported token for an empty list (C23 6.7.10p4). Callers must pass an array of unknown size.
+std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &initializer, QualifiedType type,
+                                                             const Token &start, CompileContext &ctx);
+
 // '{' <assignment-expression> [','] '}' (C23 6.7.9p2, 6.7.10p12)
 // Returns the unconverted expression in a scalar's braced initializer. Rejects a designator, a second '{' and an excess
 // initializer. The next token must be the '{'.

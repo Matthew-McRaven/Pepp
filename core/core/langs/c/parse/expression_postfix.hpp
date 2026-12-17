@@ -32,4 +32,10 @@ namespace pepp::tc::c {
 std::expected<Expression, ParseError> read_postfix_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols);
 
+// <postfix-suffix>* (C23 6.5.2)
+// Returns the given expression with each following postfix suffix applied in turn, or the expression unchanged if none
+// follows.
+std::expected<Expression, ParseError> read_postfix_suffixes(ParserTokens &tokens, CompileContext &ctx,
+                                                            ScopedSymbolTable &symbols, Expression operand);
+
 } // namespace pepp::tc::c

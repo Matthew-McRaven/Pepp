@@ -89,6 +89,8 @@ struct RecoveryScan {
   // One closer per open bracket, innermost last.
   std::vector<Punct> closers;
   RecoveryState state = RecoveryState::Other;
+  // Set by an '=' outside all brackets, and cleared by the next ';'. No '=' precedes a function body (C23 6.9.1p1).
+  bool has_initializer = false;
 
   // Returns true if the token starts the next declaration. Before a declarator, a qualifier or typedef name does not.
   // Inside '(' or '[', returns false unless the token follows a ';'.
@@ -118,9 +120,9 @@ struct RecoveryScan {
     // take a ';', so that the next declaration may start after an unclosed '['.
     else if (state == InSquareBrackets && !token.is_punct(Punct::Semi))
       return closers.empty() ? BeforeFunctionBody : InSquareBrackets;
-    // A function body follows its declarator (C23 6.9.1p1).
-    // TODO: a compound literal ('(T){...}') puts '{' after ')', and the scan mistakes it for a function body.
-    else if (state == BeforeFunctionBody && token.is_punct(Punct::LCurly)) return InFunctionBody;
+    // A function body follows its declarator (C23 6.9.1p1). After an '=', a '{' following a ')' starts a compound
+    // literal instead (C23 6.5.2.5p1).
+    else if (state == BeforeFunctionBody && token.is_punct(Punct::LCurly) && !has_initializer) return InFunctionBody;
     else if (state == BeforeFunctionBody && token.is_punct(Punct::LBrack)) return InSquareBrackets;
     // The '{' of an enumerator list may follow a ')' (e.g., 'enum E : _BitInt(8) {').
     else if ((state == InEnumTypeSpecifier && (keyword || in_parentheses)) ||
@@ -138,6 +140,8 @@ struct RecoveryScan {
   bool ends_after(const Token &token, const CompileContext &ctx) {
     const bool in_brackets = !closers.empty();
     const bool ended = track_brackets(token, closers);
+    if (token.is_punct(Punct::Semi)) has_initializer = false;
+    else if (closers.empty() && token.is_punct(Punct::Eq)) has_initializer = true;
     state = next_state(token, ctx);
     // More of the declaration follows the '}' closing a list or initializer. A stray '}' closes nothing and ends it.
     return ended && !(in_brackets && state == RecoveryState::BeforeDeclarator);

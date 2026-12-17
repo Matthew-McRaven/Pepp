@@ -375,6 +375,50 @@ TEST_CASE("C parser types member access", "[scope:core][scope:core.langs][kind:i
   CHECK(std::holds_alternative<IndirectionExpression>(access(in_struct).operand->node));
 }
 
+TEST_CASE("C parser reads compound literals", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "struct Pt { int x, y; }; int *fp = (int[]){1, 2}; int *fa = &(int){3};\n"
+                                      "void f(int n) {\n"
+                                      "  int rx = ((struct Pt){.x = 7}).x; unsigned sz = sizeof (int[]){1, 2, 3};\n"
+                                      "  int *p = (int[]){n, 3}; int al = (_Alignas(8) int){1};\n"
+                                      "  int sb = (int[]){1, 2}[1]; int in = (int){1}++; int pre = ++(int){1};\n"
+                                      "}\n");
+  CHECK_FALSE(ctx.has_errors());
+  const auto &decayed = std::get<CompoundLiteral>(unconverted(initializer_of(find_declaration(ctx, unit, "fp"))).node);
+  const auto &addressed = std::get<CompoundLiteral>(
+      std::get<AddressOfExpression>(initializer_of(find_declaration(ctx, unit, "fa")).node).operand->node);
+  CHECK(decayed.duration == StorageDuration::Static);
+  CHECK(addressed.duration == StorageDuration::Static);
+  CHECK(decayed.entity != addressed.entity);
+  CHECK(initializer_text(*decayed.initializer) == "{0:1,1:2}");
+  const auto &body = find_declaration(ctx, unit, "f").body;
+  REQUIRE(body);
+  const auto local = [&](std::size_t index) -> const Expression & {
+    return initializer_of(declarations_in(body->statements[index]).front());
+  };
+  const auto &aligned = unconverted(local(3));
+  CHECK(std::get<CompoundLiteral>(aligned.node).duration == StorageDuration::Automatic);
+  CHECK(std::get<CompoundLiteral>(aligned.node).alignment == 8);
+  CHECK(aligned.category == ValueCategory::LValue);
+  CHECK(std::get<SizeQueryExpression>(unconverted(local(1)).node).value == 12);
+  CHECK(std::holds_alternative<MemberAccessExpression>(unconverted(local(0)).node));
+}
+
+TEST_CASE("C parser diagnoses invalid compound literals", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  parse_source(ctx, "struct Pt { int x, y; }; int nc;\n"
+                    "int fv = ((struct Pt){.x = 7}).x; int *bc = (int[]){nc};\n"
+                    "int bi = (void){}; int be = (int){1, 2}; int ba = (_Alignas(1) int){1};\n"
+                    "int bs = (_Alignas(8) int)1; int bp = ++(int)nc;\n");
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(NotConstantInitializer),       to_string(NotConstantInitializer), to_string(InvalidCompoundLiteralType),
+      to_string(ExcessInitializers, "scalar"), to_string(AlignasUnderaligned),    to_string(AlignasInTypeName),
+      to_string(ExpectedExpression),
+  };
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

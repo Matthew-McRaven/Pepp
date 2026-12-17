@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/parse/expression_cast.hpp"
 #include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/parse/expression_compound_literal.hpp"
 #include "core/langs/c/parse/expression_unary.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -40,11 +41,12 @@ std::expected<Expression, ParseError> read_cast_expression(ParserTokens &tokens,
                                                            ScopedSymbolTable &symbols) {
   if (!starts_parenthesized_type_name(tokens, ctx, symbols)) return read_unary_expression(tokens, ctx, symbols);
   const SourceSite open = tokens.peek();
-  const auto type = read_parenthesized_type_name(tokens, ctx, symbols);
-  if (!type) return std::unexpected(type.error());
+  const auto type_or_literal = read_type_name_or_compound_literal(tokens, ctx, symbols);
+  if (!type_or_literal) return std::unexpected(type_or_literal.error());
+  else if (const auto *literal = std::get_if<Expression>(&*type_or_literal)) return *literal;
   const auto operand = read_cast_expression(tokens, ctx, symbols);
   if (!operand) return operand;
-  else return apply_cast(open, *type, *operand, ctx);
+  else return apply_cast(open, std::get<QualifiedType>(*type_or_literal), *operand, ctx);
 }
 
 } // namespace pepp::tc::c

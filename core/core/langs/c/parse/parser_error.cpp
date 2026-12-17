@@ -156,6 +156,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::BlockExternInitializer:
     return "declaration of block scope identifier with linkage cannot have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
+  case ParseErrorCode::InvalidCompoundLiteralType:
+    return "compound literal must have a complete object type or an array of unknown size";
   case ParseErrorCode::ExcessInitializers: return fmt::format("excess elements in {} initializer", quoted_text);
   case ParseErrorCode::TooManyBracesAroundScalar: return "too many braces around scalar initializer";
   case ParseErrorCode::ArrayDesignatorTooLarge: return "array index in initializer exceeds array bounds";

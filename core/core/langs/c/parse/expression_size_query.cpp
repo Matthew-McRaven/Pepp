@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/expression_size_query.hpp"
+#include "core/langs/c/parse/expression_compound_literal.hpp"
 #include "core/langs/c/parse/expression_unary.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -37,6 +38,14 @@ std::expected<Expression, ParseError> size_query(const Token &keyword, Qualified
   return Expression{{ctx.builtin_types().size_type(), {}}, ValueCategory::RValue, keyword, node};
 }
 
+// Returns the 'sizeof' query for an expression. Skipping decay yields the size of the whole array (C23 6.3.2.1p3).
+// Rejects a bit-field (C23 6.5.3.4p1).
+std::expected<Expression, ParseError> size_of_operand(const Token &keyword, const Expression &operand,
+                                                      CompileContext &ctx) {
+  if (source_bit_field(operand)) return std::unexpected(error_at(ParseErrorCode::SizeofTypeofBitField, keyword));
+  else return size_query(keyword, operand.type, ctx.long_arena().make<Expression>(operand), ctx);
+}
+
 } // namespace
 
 bool is_size_query(const Token &token, const CompileContext &ctx) {
@@ -48,19 +57,22 @@ std::expected<Expression, ParseError> read_size_query_expression(ParserTokens &t
                                                                  ScopedSymbolTable &symbols) {
   const Token &keyword = tokens.advance();
   if (starts_parenthesized_type_name(tokens, ctx, symbols)) {
-    const auto type = read_parenthesized_type_name(tokens, ctx, symbols);
-    if (!type) return std::unexpected(type.error());
-    else return size_query(keyword, *type, nullptr, ctx);
+    if (keyword_at(keyword, ctx) == Keyword::Alignof) {
+      const auto type = read_parenthesized_type_name(tokens, ctx, symbols);
+      if (!type) return std::unexpected(type.error());
+      else return size_query(keyword, *type, nullptr, ctx);
+    }
+    const auto type_or_literal = read_type_name_or_compound_literal(tokens, ctx, symbols);
+    if (!type_or_literal) return std::unexpected(type_or_literal.error());
+    else if (const auto *literal = std::get_if<Expression>(&*type_or_literal))
+      return size_of_operand(keyword, *literal, ctx);
+    else return size_query(keyword, std::get<QualifiedType>(*type_or_literal), nullptr, ctx);
   } else if (keyword_at(keyword, ctx) == Keyword::Alignof)
     // 'alignof' takes only a parenthesized type name (C23 6.5.3p1).
     return std::unexpected(missing_syntax(ParseErrorCode::ExpectedTypeName, tokens));
   const auto operand = read_unary_expression(tokens, ctx, symbols);
   if (!operand) return operand;
-  // 'sizeof' rejects a bit-field operand (C23 6.5.3.4p1).
-  else if (source_bit_field(*operand))
-    return std::unexpected(error_at(ParseErrorCode::SizeofTypeofBitField, keyword));
-  // Skip decay, so that 'sizeof' yields the size of a whole array (C23 6.3.2.1p3).
-  else return size_query(keyword, operand->type, ctx.long_arena().make<Expression>(*operand), ctx);
+  else return size_of_operand(keyword, *operand, ctx);
 }
 
 } // namespace pepp::tc::c

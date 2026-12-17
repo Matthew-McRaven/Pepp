@@ -20,9 +20,11 @@
 #include "core/langs/c/parse/expression_binary.hpp"
 #include "core/langs/c/parse/expression_call.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
+#include "core/langs/c/parse/expression_compound_literal.hpp"
 #include "core/langs/c/parse/expression_increment.hpp"
 #include "core/langs/c/parse/expression_member.hpp"
 #include "core/langs/c/parse/expression_primary.hpp"
+#include "core/langs/c/parse/type_name.hpp"
 
 namespace pepp::tc::c {
 
@@ -74,9 +76,23 @@ std::expected<Expression, ParseError> read_postfix_suffix(ParserTokens &tokens, 
 
 std::expected<Expression, ParseError> read_postfix_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols) {
-  auto operand = read_primary_expression(tokens, ctx, symbols);
-  while (operand && starts_postfix_suffix(tokens)) operand = read_postfix_suffix(tokens, ctx, symbols, *operand);
-  return operand;
+  if (starts_parenthesized_type_name(tokens, ctx, symbols)) {
+    // A cast is no postfix expression, so a type name here must start a compound literal (C23 6.5.2.5p1).
+    const auto type_or_literal = read_type_name_or_compound_literal(tokens, ctx, symbols);
+    if (!type_or_literal) return std::unexpected(type_or_literal.error());
+    else if (const auto *literal = std::get_if<Expression>(&*type_or_literal)) return *literal;
+    else return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, tokens));
+  }
+  const auto operand = read_primary_expression(tokens, ctx, symbols);
+  if (!operand) return operand;
+  else return read_postfix_suffixes(tokens, ctx, symbols, *operand);
+}
+
+std::expected<Expression, ParseError> read_postfix_suffixes(ParserTokens &tokens, CompileContext &ctx,
+                                                            ScopedSymbolTable &symbols, Expression operand) {
+  std::expected<Expression, ParseError> extended = operand;
+  while (extended && starts_postfix_suffix(tokens)) extended = read_postfix_suffix(tokens, ctx, symbols, *extended);
+  return extended;
 }
 
 } // namespace pepp::tc::c

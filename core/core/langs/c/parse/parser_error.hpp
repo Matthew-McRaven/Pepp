@@ -120,6 +120,7 @@ enum class ParseErrorCode {
   NotInitializable,
   BlockExternInitializer,
   UnsupportedInitializer,
+  InvalidCompoundLiteralType,
   ExcessInitializers,
   TooManyBracesAroundScalar,
   ArrayDesignatorTooLarge,

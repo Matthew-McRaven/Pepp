@@ -179,6 +179,11 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
     expected_message = to_string(ParseErrorCode::ExcessInitializers, "array");
     expected_count = 2;
   }
+  SECTION("compound literal does not start a function body") {
+    input = "int lost = nope + (int){1} + 1; int good;";
+    expected_message = to_string(ParseErrorCode::UnknownIdentifier, "nope");
+    expected_count = 2;
+  }
   SECTION("function body ends the declaration") {
     input = "typedef int T; int lost(void) { return; int hidden; } T good;";
     expected_message = to_string(ParseErrorCode::ReturnMissingExpression);
