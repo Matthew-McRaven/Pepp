@@ -37,7 +37,9 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) cons
   return _ordinary.lookup_innermost(name);
 }
 
-void ScopedSymbolTable::define(IdentID name, const OrdinaryIdentifier &entity) { _ordinary.define(name, entity); }
+void ScopedSymbolTable::define(IdentID name, const OrdinaryIdentifier &identifier) {
+  _ordinary.define(name, identifier);
+}
 
 const TagDecl *ScopedSymbolTable::lookup_tag(IdentID name) const { return _tags.lookup(name); }
 

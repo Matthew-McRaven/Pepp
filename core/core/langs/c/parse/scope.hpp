@@ -51,7 +51,7 @@ public:
   // Returns the name's declaration in the innermost scope, or null.
   const OrdinaryIdentifier *lookup_innermost(IdentID name) const;
   // Declare a name in the innermost scope, replacing an earlier declaration there. Requires a scope.
-  void define(IdentID name, const OrdinaryIdentifier &entity);
+  void define(IdentID name, const OrdinaryIdentifier &identifier);
 
   // Search from the innermost scope outward. Returns null for an undeclared tag.
   const TagDecl *lookup_tag(IdentID name) const;

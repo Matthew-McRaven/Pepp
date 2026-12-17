@@ -25,6 +25,7 @@
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/source_manager.hpp"
@@ -76,6 +77,8 @@ public:
 
   // Return a monotonically increasing value for __COUNTER__ within the current translation unit.
   u32 next_counter() noexcept;
+  // Return a nonzero ID, unique until reset().
+  EntityID next_entity_id() noexcept;
 
   // Discard per-run allocations, sources, diagnostics, and counters while keeping layout, options, and virtual files.
   // A preprocessor must be rebuilt afterward, because its macros and interned names are gone.
@@ -100,6 +103,7 @@ private:
   KeywordTable _keywords{_idents};
   DiagnosticTable _diagnostics;
   u32 _counter = 0;
+  u32 _entity_count = 0;
 };
 
 } // namespace pepp::tc::c

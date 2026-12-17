@@ -20,6 +20,7 @@
 #include <string_view>
 #include <variant>
 #include "core/integers.h"
+#include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
@@ -58,8 +59,7 @@ struct StringLiteral {
 // An identifier primary expression that designates an object or function (C23 6.5.1).
 struct IdentifierReference {
   IdentID name;
-  // Where the name was last declared.
-  SourceSite declaration;
+  EntityID entity;
 };
 
 struct Expression;

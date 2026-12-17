@@ -55,13 +55,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns None for Register, which StorageClass lacks.
-StorageClass storage_class_of(StorageSpecifier storage) {
-  if (storage == StorageSpecifier::Extern) return StorageClass::Extern;
-  else if (storage == StorageSpecifier::Static) return StorageClass::Static;
-  else return StorageClass::None;
-}
-
 // Returns the linkage of a file-scope declaration (C23 6.2.2p3-5). An 'extern' declaration, or a function without a
 // storage class, copies the earlier declaration's linkage.
 Linkage file_scope_linkage(StorageSpecifier storage, QualifiedType type, const OrdinaryIdentifier *previous) {
@@ -72,10 +65,11 @@ Linkage file_scope_linkage(StorageSpecifier storage, QualifiedType type, const O
 }
 
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
-OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site, Linkage linkage) {
+OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site, Linkage linkage,
+                                 EntityID entity) {
   if (storage == StorageSpecifier::Typedef) return TypedefName{type, site};
-  else if (is_function(type.type)) return FunctionName{type, site, linkage};
-  else return ObjectName{type, site, linkage};
+  else if (is_function(type.type)) return FunctionName{type, site, linkage, entity};
+  else return ObjectName{type, site, linkage, storage_class_of(storage), entity};
 }
 
 // Returns the operation making the declarator a function, or null.
@@ -123,14 +117,18 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   else return convert_initializer(*value, type, equal, symbols, ctx);
 }
 
-// Declare a name in the innermost scope. A block-scope object has no linkage (C23 6.2.2p6). A file-scope name takes
-// its linkage from the storage class, type and any earlier declaration.
-std::expected<void, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, StorageSpecifier storage,
-                                        QualifiedType type, CompileContext &ctx) {
+// Declare an identifier in the innermost scope, and return its entity, or zero for a typedef name. A block-scope object
+// has no linkage (C23 6.2.2p6). A file-scope name takes its linkage from the storage class, type and any earlier
+// declaration.
+std::expected<EntityID, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, StorageSpecifier storage,
+                                            QualifiedType type, CompileContext &ctx) {
   const auto linkage = symbols.at_file_scope()
                            ? file_scope_linkage(storage, type, symbols.lookup_innermost(name.ident_id()))
                            : Linkage::None;
-  return declare_identifier(symbols, name, identifier_of(storage, type, name, linkage), ctx);
+  const auto identifier = identifier_of(storage, type, name, linkage, ctx.next_entity_id());
+  if (const auto declared = declare_identifier(symbols, name, identifier, ctx); !declared)
+    return std::unexpected(declared.error());
+  else return entity_of(*symbols.lookup_innermost(name.ident_id()));
 }
 
 // Declare the identifier of a declarator, which must have one. Reject a void object, and a function declaration in a
@@ -148,12 +146,12 @@ std::expected<Declaration *, ParseError> declare_declarator(CompileContext &ctx,
   else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope())
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, name});
 
-  if (const auto declared = declare(symbols, name, properties.storage, *type, ctx); !declared)
-    return std::unexpected(declared.error());
+  if (const auto entity = declare(symbols, name, properties.storage, *type, ctx); !entity)
+    return std::unexpected(entity.error());
   else if (is_typedef) return nullptr;
   else
     return &declarations.emplace_back(Declaration{name.ident_id(), *type, storage_class_of(properties.storage),
-                                                  properties.type_site, name, parameters_of(declarator, ctx)});
+                                                  properties.type_site, name, parameters_of(declarator, ctx), *entity});
 }
 
 // Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.

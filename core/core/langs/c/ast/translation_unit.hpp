@@ -20,13 +20,14 @@
 #include <span>
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/ast/statement.hpp"
+#include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
 
-enum class StorageClass : u8 { None, Extern, Static };
+enum class StorageClass : u8 { None, Extern, Static, Register };
 
 // A parameter in a function declarator.
 struct Parameter {
@@ -36,6 +37,9 @@ struct Parameter {
   QualifiedType type;
   // The name. For an unnamed parameter, the first token.
   SourceSite site;
+  StorageClass storage = StorageClass::None;
+  // Zero for an unnamed parameter.
+  EntityID entity{};
 };
 
 // A declared object or function.
@@ -47,6 +51,8 @@ struct Declaration {
   SourceSite name_site;
   // Empty for an object, and for a function declared through a typedef name.
   std::span<const Parameter> parameters;
+  // Compatible redeclarations share one entity.
+  EntityID entity{};
   // Set only for an object declared with '='.
   std::optional<Expression> initializer = std::nullopt;
   // Empty without a function body, and for a body with an error.

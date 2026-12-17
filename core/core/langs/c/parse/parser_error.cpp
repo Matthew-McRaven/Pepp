@@ -80,6 +80,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("'{}' is a typedef name, not an object or function", quoted_text);
   case ParseErrorCode::InvalidOperands: return fmt::format("invalid operands to binary '{}'", quoted_text);
   case ParseErrorCode::InvalidOperand: return fmt::format("invalid operand to unary '{}'", quoted_text);
+  case ParseErrorCode::AddressOfRegister: return "address of register variable requested";
   case ParseErrorCode::ExpectedColon: return "expected ':'";
   case ParseErrorCode::InvalidCondition: return "the condition of '?' must have scalar type";
   case ParseErrorCode::InvalidConditionalOperands: return "invalid operands to conditional '?:'";

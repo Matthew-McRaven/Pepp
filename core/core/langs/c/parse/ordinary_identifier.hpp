@@ -18,6 +18,7 @@
 
 #include <expected>
 #include <variant>
+#include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_info.hpp"
@@ -36,6 +37,8 @@ struct ObjectName {
   SourceSite site;
   // None for a parameter.
   Linkage linkage = Linkage::None;
+  StorageClass storage = StorageClass::None;
+  EntityID entity{};
 };
 
 struct TypedefName {
@@ -49,6 +52,7 @@ struct FunctionName {
   // Where the name was last declared.
   SourceSite site;
   Linkage linkage = Linkage::None;
+  EntityID entity{};
 };
 
 struct EnumerationConstantName {
@@ -68,9 +72,12 @@ SourceSite site_of(const OrdinaryIdentifier &identifier);
 // Returns the identifier's linkage, or None for a typedef name or enumeration constant.
 Linkage linkage_of(const OrdinaryIdentifier &identifier);
 
+// Returns the entity of an object or function, or zero for a typedef name or enumeration constant.
+EntityID entity_of(const OrdinaryIdentifier &identifier);
+
 // Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration in that
 // scope. Callers must open a scope first.
 std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
-                                                   const OrdinaryIdentifier &entity, CompileContext &ctx);
+                                                   const OrdinaryIdentifier &identifier, CompileContext &ctx);
 
 } // namespace pepp::tc::c

@@ -70,6 +70,8 @@ std::size_t CompileContext::error_count() const noexcept { return _diagnostics.c
 
 u32 CompileContext::next_counter() noexcept { return _counter++; }
 
+EntityID CompileContext::next_entity_id() noexcept { return EntityID{++_entity_count}; }
+
 void CompileContext::reset_short() { _short_arena.reset(); }
 
 void CompileContext::reset() {
@@ -83,6 +85,7 @@ void CompileContext::reset() {
   seed_identifiers();
   _diagnostics = DiagnosticTable{};
   _counter = 0;
+  _entity_count = 0;
 }
 
 void CompileContext::seed_identifiers() {

@@ -39,8 +39,8 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
 }
 
 // Returns the entry replacing an earlier declaration in the same scope, or the error rejecting the new one.
-// An object or function with linkage takes the composite of the two types (C23 6.2.7p4). Reject declarations with
-// different linkage (C23 6.2.2p7).
+// An object or function with linkage takes the composite of the two types (C23 6.2.7p4) and keeps the earlier entity.
+// Reject declarations with different linkage (C23 6.2.2p7).
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx) {
   if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
@@ -51,8 +51,9 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
   else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
     return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
   else if (linkage_of(previous) != linkage_of(next)) return std::unexpected(ParseErrorCode::ConflictingLinkage);
-  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type, site_of(next), linkage_of(next)};
-  else return FunctionName{*type, site_of(next), linkage_of(next)};
+  else if (const auto *object = std::get_if<ObjectName>(&next))
+    return ObjectName{*type, object->site, object->linkage, object->storage, entity_of(previous)};
+  else return FunctionName{*type, site_of(next), linkage_of(next), entity_of(previous)};
 }
 
 } // namespace
@@ -67,10 +68,16 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier) {
   else return Linkage::None;
 }
 
+EntityID entity_of(const OrdinaryIdentifier &identifier) {
+  if (const auto *object = std::get_if<ObjectName>(&identifier)) return object->entity;
+  else if (const auto *function = std::get_if<FunctionName>(&identifier)) return function->entity;
+  else return {};
+}
+
 std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
-                                                   const OrdinaryIdentifier &entity, CompileContext &ctx) {
+                                                   const OrdinaryIdentifier &identifier, CompileContext &ctx) {
   const auto *previous = symbols.lookup_innermost(name.ident_id());
-  const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
+  const auto declared = previous ? redeclare(*previous, identifier, ctx) : identifier;
   if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
   symbols.define(name.ident_id(), *declared);
   return {};

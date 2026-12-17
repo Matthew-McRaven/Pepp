@@ -306,6 +306,13 @@ bool starts_specifier(const Token &token, const CompileContext &ctx, const Scope
   return specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols);
 }
 
+StorageClass storage_class_of(StorageSpecifier storage) {
+  if (storage == StorageSpecifier::Extern) return StorageClass::Extern;
+  else if (storage == StorageSpecifier::Static) return StorageClass::Static;
+  else if (storage == StorageSpecifier::Register) return StorageClass::Register;
+  else return StorageClass::None;
+}
+
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {
   return std::holds_alternative<const EnumType *>(properties.type.type) && properties.tag_use == TagUse::Declaration;
 }

@@ -72,8 +72,8 @@ std::expected<Expression, ParseError> number_constant(const Token &token, Compil
 
 // Returns an expression that refers to the entity declared for the token's name.
 Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
-                        const OrdinaryIdentifier &entity) {
-  return {type, category, token, IdentifierReference{token.ident_id(), site_of(entity)}};
+                        const OrdinaryIdentifier &identifier) {
+  return {type, category, token, IdentifierReference{token.ident_id(), entity_of(identifier)}};
 }
 
 bool is_predefined_constant(std::optional<Keyword> keyword) noexcept {
@@ -111,13 +111,13 @@ std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, Compi
 // Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
 // undeclared identifier and a typedef name (C23 6.5.1p1).
 std::expected<Expression, ParseError> identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
-  const auto *entity = symbols.lookup(token.ident_id());
-  if (!entity) return std::unexpected(error_at(ParseErrorCode::UnknownIdentifier, token));
-  else if (const auto *object = std::get_if<ObjectName>(entity))
-    return reference_to(object->type, ValueCategory::LValue, token, *entity);
-  else if (const auto *function = std::get_if<FunctionName>(entity))
-    return reference_to(function->type, ValueCategory::FunctionDesignator, token, *entity);
-  else if (const auto *constant = std::get_if<EnumerationConstantName>(entity))
+  const auto *identifier = symbols.lookup(token.ident_id());
+  if (!identifier) return std::unexpected(error_at(ParseErrorCode::UnknownIdentifier, token));
+  else if (const auto *object = std::get_if<ObjectName>(identifier))
+    return reference_to(object->type, ValueCategory::LValue, token, *identifier);
+  else if (const auto *function = std::get_if<FunctionName>(identifier))
+    return reference_to(function->type, ValueCategory::FunctionDesignator, token, *identifier);
+  else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
     return Expression{constant->type, ValueCategory::RValue, token,
                       EnumerationConstant{token.ident_id(), constant->value}};
   else return std::unexpected(error_at(ParseErrorCode::TypedefAsExpression, token));

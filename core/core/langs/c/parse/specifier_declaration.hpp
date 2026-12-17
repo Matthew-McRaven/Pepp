@@ -49,7 +49,7 @@
 
 namespace pepp::tc::c {
 
-// A declaration's storage-class specifier (C23 6.7.1). Unlike StorageClass, it includes Typedef and Register.
+// A declaration's storage-class specifier (C23 6.7.1). Unlike StorageClass, it includes Typedef.
 enum class StorageSpecifier : u8 { None, Extern, Static, Typedef, Register };
 
 struct DeclarationProperties {
@@ -62,6 +62,8 @@ struct DeclarationProperties {
   std::optional<TagUse> tag_use;
 };
 
+// Returns the specifier's storage class, or None for Typedef.
+StorageClass storage_class_of(StorageSpecifier storage);
 // Returns true for 'enum' <identifier> <enum-type-specifier> without an enumerator list (C23 6.7.2.2p6). The other ways
 // to give an enumerated type without a list (i.e., 'enum' <identifier>, a typedef name, typeof) declare no tag.
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties);

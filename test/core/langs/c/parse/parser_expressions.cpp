@@ -58,7 +58,7 @@ TEST_CASE("C parser types integer constants and identifier references",
     const auto &object = unconverted(copy);
     CHECK(object.category == ValueCategory::LValue);
     CHECK(std::get<IdentifierReference>(object.node).name == decl("one").name);
-    CHECK(std::get<IdentifierReference>(object.node).declaration.location == decl("one").name_site.location);
+    CHECK(std::get<IdentifierReference>(object.node).entity == decl("one").entity);
     CHECK(init("fp").category == ValueCategory::RValue);
     CHECK(init("fp").type == decl("fp").type);
     const auto &decayed = std::get<Conversion>(init("fp").node);

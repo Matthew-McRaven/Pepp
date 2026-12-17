@@ -27,8 +27,9 @@ using namespace c_parser_test;
 TEST_CASE("C parser reads function definitions with return statements",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "char *x; long f(int, int x) { return x; } void g(void) { return; }\n"
-                                      "int h(int a[3]) { return sizeof(typeof(a)); }\n");
+  const auto unit =
+      parse_source(ctx, "char *x; long f(int, int x) { return x; } void g(void) { return; }\n"
+                        "int h(int a[3]) { return sizeof(typeof(a)); } char *x; void l(void) { int x; }\n");
   REQUIRE_FALSE(ctx.has_errors());
   const auto value_of = [&](std::string_view name) {
     const auto &body = find_declaration(ctx, unit, name).body;
@@ -44,7 +45,18 @@ TEST_CASE("C parser reads function definitions with return statements",
   CHECK(f_value->type.type == TypeRef{builtins.get(IntKind::Long)});
   const auto &operand = unconverted(*f_value);
   CHECK(operand.type.type == TypeRef{builtins.get(IntKind::Int)});
-  CHECK(std::get<IdentifierReference>(operand.node).name == find_declaration(ctx, unit, "f").parameters[1].name);
+  const auto &parameter = find_declaration(ctx, unit, "f").parameters[1];
+  CHECK(std::get<IdentifierReference>(operand.node).name == parameter.name);
+  CHECK(std::get<IdentifierReference>(operand.node).entity == parameter.entity);
+
+  // The second global x shares the first x's entity. The parameter and the local x each get a new entity.
+  const auto x_entity = find_declaration(ctx, unit, "x").entity;
+  CHECK(x_entity);
+  CHECK(unit.declarations[4].entity == x_entity);
+  CHECK(parameter.entity != x_entity);
+  const auto &body = find_declaration(ctx, unit, "l").body;
+  REQUIRE(body);
+  CHECK(std::get<DeclarationStatement>(body->statements[0].node).declarations[0].entity != x_entity);
 
   CHECK_FALSE(value_of("g"));
 
@@ -141,13 +153,16 @@ TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
                                       "void b(void) { static int s; } void c(void) { int g(void) {} }\n"
-                                      "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n");
+                                      "void d(int x) { int x; } int last(void) { int x = 0; return x; }\n"
+                                      "void e(void) { register int r; &r; } void h(register int p) { &(p); }\n"
+                                      "void m(void) { register struct { int x; } s; &s.x; }\n");
   using enum ParseErrorCode;
   const std::array messages{
       to_string(ReturnMissingExpression), to_string(UnknownIdentifier, "U"), to_string(UnsupportedSpecifier),
-      to_string(UnsupportedSpecifier),    to_string(Redefinition, "x"),
+      to_string(UnsupportedSpecifier),    to_string(Redefinition, "x"),      to_string(AddressOfRegister),
+      to_string(AddressOfRegister),       to_string(AddressOfRegister),
   };
   check_messages(ctx, messages);
-  REQUIRE(unit.declarations.size() == 6);
+  REQUIRE(unit.declarations.size() == 9);
   CHECK(find_declaration(ctx, unit, "last").body);
 }

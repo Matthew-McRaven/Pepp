@@ -58,25 +58,27 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   // C23 6.7.6.3p2
   else if (properties->storage != StorageSpecifier::None && properties->storage != StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, properties->storage_site});
+  const auto storage = storage_class_of(properties->storage);
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
   const auto type = derive_parameter_type(properties->type, declarator->operations, ctx);
   if (!type) return std::unexpected(type.error());
-  else if (!declarator->name) return Parameter{{}, *type, start};
+  else if (!declarator->name) return Parameter{{}, *type, start, storage};
 
   const Token &name = *declarator->name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
   if (const auto *previous = symbols.lookup_innermost(name.ident_id()))
     return std::unexpected(error_at(ParseErrorCode::DuplicateParameter, name, site_of(*previous)));
-  symbols.define(name.ident_id(), ObjectName{*type, name});
-  return Parameter{name.ident_id(), *type, name};
+  const auto entity = ctx.next_entity_id();
+  symbols.define(name.ident_id(), ObjectName{*type, name, Linkage::None, storage, entity});
+  return Parameter{name.ident_id(), *type, name, storage, entity};
 }
 
 // Returns true for a list of one unnamed, unqualified void (C23 6.7.6.3p9, J.2).
 bool is_sole_void(const ParameterList &list) {
   if (list.parameters.size() != 1 || list.prototype != Prototype::Fixed) return false;
-  const auto &[name, type, site] = list.parameters.front();
-  return !name && is_void(type.type) && type.qualifiers == TypeQualifiers{};
+  const auto &parameter = list.parameters.front();
+  return !parameter.name && is_void(parameter.type.type) && parameter.type.qualifiers == TypeQualifiers{};
 }
 
 } // namespace

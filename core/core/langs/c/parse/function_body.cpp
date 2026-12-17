@@ -40,7 +40,9 @@ std::expected<void, ParseError> read_function_body(ParserTokens &tokens, Compile
   // The parameters and the outermost block share one scope (C23 6.8.2p2).
   const ParseScope scope(symbols);
   for (const auto &parameter : function.parameters)
-    if (parameter.name) symbols.define(parameter.name, ObjectName{parameter.type, parameter.site});
+    if (parameter.name)
+      symbols.define(parameter.name,
+                     ObjectName{parameter.type, parameter.site, Linkage::None, parameter.storage, parameter.entity});
   const auto body = read_compound_statement(tokens, ctx, symbols, FunctionScopeInfo{result});
   if (!body) return std::unexpected(body.error());
   function.body = *body;
