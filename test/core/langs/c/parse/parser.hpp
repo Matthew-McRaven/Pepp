@@ -55,7 +55,8 @@ inline const Expression &initializer_of(const Declaration &declaration) {
   return std::get<Expression>(*declaration.initializer);
 }
 
-// Writes a list as "{<index>:<initializer>,...}", an integer constant as its value and any other expression as "?".
+// Returns a list as "{<index>:<initializer>,...}", an integer constant as its value, a string literal as its nonzero
+// bytes in quotes, and any other expression as "?".
 inline std::string initializer_text(const Initializer &initializer) {
   if (const auto *list = std::get_if<InitializerList>(&initializer)) {
     std::string text = "{";
@@ -65,7 +66,13 @@ inline std::string initializer_text(const Initializer &initializer) {
     }
     return text + '}';
   }
-  const auto *constant = std::get_if<IntegerConstant>(&std::get<Expression>(initializer).node);
+  const auto &node = std::get<Expression>(initializer).node;
+  if (const auto *string = std::get_if<StringLiteral>(&node)) {
+    std::string text{string->bytes};
+    std::erase(text, '\0');
+    return '"' + text + '"';
+  }
+  const auto *constant = std::get_if<IntegerConstant>(&node);
   return constant ? std::to_string(constant->value) : "?";
 }
 

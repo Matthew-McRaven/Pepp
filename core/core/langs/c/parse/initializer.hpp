@@ -31,9 +31,16 @@ std::expected<Expression, ParseError> convert_scalar_initializer(const Expressio
                                                                  StorageDuration duration, const Token &token,
                                                                  CompileContext &ctx);
 
+// Returns a string literal with the type of the initialized array (C23 6.7.10p15, p16). If the size is unknown, the
+// literal sets the bound. Rejects any other expression, an incompatible code unit type or an overlong literal, and
+// reports the error at the caller's token. Callers must pass an array type.
+std::expected<Expression, ParseError> convert_string_initializer(const Expression &value, QualifiedType type,
+                                                                 const Token &token, CompileContext &ctx);
+
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
-// Returns a list for an array and for '{}', or the expression of a braced scalar. The next token must be the '{', and
-// the object must be a scalar, or an array whose innermost element type is a scalar.
+// Returns the expression for a braced scalar, or for a braced string literal initializing an array. Otherwise it
+// returns a list, including for '{}'. The next token must be the '{', and the object must be a scalar, or an array
+// whose innermost element type is a scalar.
 std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                ScopedSymbolTable &symbols, QualifiedType type,
                                                                StorageDuration duration);

@@ -184,26 +184,48 @@ std::expected<Expression, ParseError> read_underspecified_initializer(ParserToke
   else return value;
 }
 
-// <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
-// Returns the declared object's initializer. The next token must be the '{'.
-std::expected<Initializer, ParseError>
-read_object_braced_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                               Declaration &declaration, const DeclarationProperties &properties, const Token &equal) {
+// Returns the array bound set by an initializer (C23 6.7.10p15, p16, p23), or 0 for an empty list.
+u64 initialized_bound(const Initializer &initializer) {
+  if (const auto *string = std::get_if<Expression>(&initializer))
+    return *std::get<const ArrayType *>(string->type.type)->count;
+  const auto elements = std::get<InitializerList>(initializer).elements;
+  return elements.empty() ? 0 : elements.back().index + 1;
+}
+
+// <initializer> ::= <assignment-expression> (C23 6.7.10)
+// Returns a string literal with the array's type, and rejects any other expression (C23 6.7.10p15, p16, p17). The type
+// must be an array.
+std::expected<Initializer, ParseError> read_string_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                               ScopedSymbolTable &symbols, QualifiedType type,
+                                                               const Token &equal) {
+  if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
+    return std::unexpected(value.error());
+  else return convert_string_initializer(*value, type, equal, ctx);
+}
+
+// <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
+// Returns the declared object's initializer and completes an array of unknown size. The next token must be a '{', or
+// the object must be an array.
+std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                               ScopedSymbolTable &symbols, Declaration &declaration,
+                                                               const DeclarationProperties &properties,
+                                                               const Token &equal) {
   // Use the entry's composite type, which has any bound from an earlier declaration (C23 6.2.7p4).
   auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
   if (properties.constexpr_site || is_record(strip_array_types(object.type).type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
-  const Token &brace = tokens.peek();
-  const auto initializer = read_braced_initializer(tokens, ctx, symbols, object.type, storage_duration_of(object));
+  const Token &start = tokens.peek();
+  const auto initializer = next_is(tokens, Punct::LCurly)
+                               ? read_braced_initializer(tokens, ctx, symbols, object.type, storage_duration_of(object))
+                               : read_string_initializer(tokens, ctx, symbols, object.type, equal);
   if (!initializer) return initializer;
-  // The largest subscript plus one sets the bound of an array of unknown size, in the declaration and the scope's entry
-  // (C23 6.7.10p23).
+  // Set the bound of an array of unknown size in both the declaration and the scope's entry (C23 6.7.10p15, p16, p23).
   else if (is_incomplete_array(object.type.type)) {
-    const auto elements = std::get<InitializerList>(*initializer).elements;
+    const auto bound = initialized_bound(*initializer);
     // Reject an empty initializer for an array of unknown size (C23 6.7.10p4).
-    if (elements.empty()) return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, brace});
+    if (bound == 0) return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, start});
     const auto element = std::get<const ArrayType *>(object.type.type)->element;
-    const auto completed = derive_array_type(element, elements.back().index + 1, brace, ctx);
+    const auto completed = derive_array_type(element, bound, start, ctx);
     if (!completed) return std::unexpected(completed.error());
     object.type = *completed;
     symbols.define(declaration.name, object);
@@ -213,8 +235,9 @@ read_object_braced_initializer(ParserTokens &tokens, CompileContext &ctx, Scoped
 }
 
 // Read the initializer after a declarator. Return nullopt if no '=' follows. Convert a scalar's value as simple
-// assignment does, and complete an array of unknown size. Reject a function (C23 6.7.10p4). Without braces, reject an
-// array, structure or union, since we do not support initializing them from a string literal or an expression.
+// assignment does, and complete an array of unknown size. Reject a function (C23 6.7.10p4). Without braces, accept only
+// a string literal for an array (C23 6.7.10p15, p16), and reject a structure or union, since initializing one from an
+// expression is unsupported.
 std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                        ScopedSymbolTable &symbols,
                                                                        Declaration &declaration,
@@ -223,10 +246,9 @@ std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTok
   const Token &equal = tokens.advance();
   const QualifiedType type = declaration.type;
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
-  else if (next_is(tokens, Punct::LCurly))
-    return read_object_braced_initializer(tokens, ctx, symbols, declaration, properties, equal);
-  else if (is_array(type.type) || is_record(type.type))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  else if (next_is(tokens, Punct::LCurly) || is_array(type.type))
+    return read_object_initializer(tokens, ctx, symbols, declaration, properties, equal);
+  else if (is_record(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
   else if (const auto value =
                properties.constexpr_site

@@ -33,7 +33,8 @@ struct InitializerList {
 };
 
 // An expression converted to the initialized object's type, or a list (C23 6.7.10p1). A braced scalar is only its
-// expression.
+// expression. For an array, the expression is a string literal with the initialized type (C23 6.7.10p15, p16). Its
+// bytes may hold a terminating null past the bound.
 using Initializer = std::variant<Expression, InitializerList>;
 
 struct InitializerElement {

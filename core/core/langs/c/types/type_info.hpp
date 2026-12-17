@@ -205,6 +205,8 @@ bool is_pointer(TypeRef type) noexcept;
 bool is_array(TypeRef type) noexcept;
 bool is_incomplete_array(TypeRef type) noexcept;
 bool is_record(TypeRef type) noexcept;
+// Returns true for a character type (C23 6.2.5p19): char, signed char or unsigned char.
+bool is_character(TypeRef type) noexcept;
 // Returns true if the type is a structure or union with a const member or element at any depth (C23 6.3.2.1p1).
 bool has_const_member(TypeRef type) noexcept;
 // Returns the innermost element type of an array, or a non-array type unchanged.

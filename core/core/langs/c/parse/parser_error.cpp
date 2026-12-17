@@ -162,6 +162,13 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ArrayDesignatorNegative: return "array designator value is negative";
   case ParseErrorCode::DesignatorForScalar: return "array index in non-array initializer";
   case ParseErrorCode::ExpectedEqualOrDesignator: return "expected '=' or another designator";
+  case ParseErrorCode::ArrayInitializerNotList:
+    return "array initializer must be an initializer list or string literal";
+  case ParseErrorCode::NarrowStringIntoWideChar: return "initializing wide char array with non-wide string literal";
+  case ParseErrorCode::WideStringIntoChar: return "initializing char array with wide string literal";
+  case ParseErrorCode::IncompatibleWideStringIntoWideChar:
+    return "initializing wide char array with incompatible wide string literal";
+  case ParseErrorCode::InitializerStringTooLong: return "initializer-string for char array is too long";
   case ParseErrorCode::ExpectedLeftParen: return "expected '('";
   case ParseErrorCode::ExpectedStringLiteral: return "expected a string literal";
   case ParseErrorCode::StaticAssertFailed:

@@ -68,6 +68,11 @@ bool is_incomplete_array(TypeRef type) noexcept { return is_array(type) && !is_c
 
 bool is_record(TypeRef type) noexcept { return std::holds_alternative<const RecordType *>(type); }
 
+bool is_character(TypeRef type) noexcept {
+  return is_builtin(type, BuiltinKind::Char) || is_builtin(type, BuiltinKind::SChar) ||
+         is_builtin(type, BuiltinKind::UChar);
+}
+
 bool has_const_member(TypeRef type) noexcept {
   const auto *record = std::get_if<const RecordType *>(&type);
   if (!record) return false;

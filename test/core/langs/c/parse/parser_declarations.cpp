@@ -692,7 +692,7 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
   const std::array messages{
       to_string(NotInitializable),
       to_string(NotInitializable),
-      to_string(UnsupportedInitializer),
+      to_string(ArrayInitializerNotList),
       to_string(InvalidAssignment),
       to_string(InvalidAssignment),
       to_string(UnsupportedInitializer),
@@ -714,17 +714,23 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   CompileContext ctx(rv32());
   // The largest subscript sets the bound of an array of unknown size (C23 6.7.10p23). A subarray may omit its braces
   // (C23 6.7.10p21). Initialization continues after a designated subobject (C23 6.7.10p18), and a later initializer
-  // overrides an earlier one for the same subobject (C23 6.7.10p20).
+  // overrides an earlier one for the same subobject (C23 6.7.10p20). A string literal initializes a character or wide
+  // character array, and its terminating null initializes an element only if there is room (C23 6.7.10p15, p16).
   const auto unit = parse_source(
       ctx, "int a[] = {1, 2, 3,}; int m[2][2] = {1, 2, 3, 4}; int n[2][2] = {{1}, {3, 4}}; int w[][2] = {1, 2, 3};\n"
            "int s = {5}; int e[2] = {}; static int *p[] = {&s, a, 0};\n"
            "typedef int A[]; A t = {1}; A u = {1, 2}; extern int c[3]; int c[] = {1};\n"
            "static_assert(sizeof a == 3 * sizeof(int)); static_assert(sizeof w == 4 * sizeof(int));\n"
            "static_assert(sizeof u == 2 * sizeof(int)); static_assert(sizeof c == 3 * sizeof(int));\n"
-           "void f(int v) { int b[] = {v, v + 1}; static_assert(sizeof b == 2 * sizeof(int)); }\n"
+           "void f(int v) { int b[] = {v, v + 1}; static_assert(sizeof b == 2 * sizeof(int));\n"
+           "                char z[] = {\"ab\"[0]}; static_assert(sizeof z == 1); }\n"
            "int d[] = {1, [5] = 2, 3}; static_assert(sizeof d == 7 * sizeof(int)); int h[3] = {[2] = 1, [0] = 2};\n"
            "int g[2][2] = {[0][1] = 2, 3}; int o[2][2] = {[0] = {1, 2}, [0][1] = 3};\n"
-           "int k[2][2] = {{1, 2}, 3, 4, [0] = 5};\n");
+           "int k[2][2] = {{1, 2}, 3, 4, [0] = 5};\n"
+           "char s1[] = \"ab\"; char s2[2] = (\"ab\"); unsigned char s3[] = u8\"x\"; char s4[][3] = {\"ab\", \"cd\"};\n"
+           "char s5[] = {\"ab\"}; char s6[2][3] = {\"ab\", [0][1] = 'x'};\n"
+           "int s7[][2] = {L\"x\", L\"y\", [0][1] = 1}; static_assert(sizeof s7 == 4 * sizeof(int));\n"
+           "static_assert(sizeof s1 == 3 && sizeof s4 == 6);\n");
   REQUIRE_FALSE(ctx.has_errors());
   const auto text_of = [&](std::string_view name) {
     const auto &declaration = find_declaration(ctx, unit, name);
@@ -743,14 +749,24 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   CHECK(text_of("g") == "{0:{1:2},1:{0:3}}");
   CHECK(text_of("o") == "{0:{0:1,1:3}}");
   CHECK(text_of("k") == "{0:{0:5,1:2},1:{0:3,1:4}}");
+  CHECK(text_of("s1") == R"("ab")");
+  CHECK(text_of("s2") == R"("ab")");
+  CHECK(text_of("s3") == R"("x")");
+  CHECK(text_of("s4") == R"({0:"ab",1:"cd"})");
+  CHECK(text_of("s5") == R"("ab")");
+  CHECK(text_of("s6") == "{0:{0:97,1:?,2:0}}");
+  CHECK(text_of("s7") == R"({0:{0:120,1:1},1:"y"})");
 
   CompileContext bad_ctx(rv32());
   parse_source(bad_ctx, "int x[2] = {1, 2, 3}; int y = {1, 2}; int yy = {{1}}; int nl[] = {};\n"
                         "static int q; static int sq[] = {q}; int *ip[] = {1}; int mb[] = {1 2};\n"
-                        "struct S { int m; } r = {1}; struct S rs[] = {{1}}; char cs[] = {\"ab\"};\n"
+                        "struct S { int m; } r = {1}; struct S rs[] = {{1}};\n"
                         "int d[3] = {.m = 2}; constexpr int ci = {1}; int big[][0x20000000] = {{1}, {1}};\n"
                         "int de[2] = {[2] = 1}; int dn[] = {[-1] = 1}; int dc[] = {[q] = 1}; int ds = {[0] = 1};\n"
-                        "int dq[] = {[0] 1}; int dr[] = {[0 ... 1] = 2}; int dh[] = {[0xffffffff] = 1};\n");
+                        "int dq[] = {[0] 1}; int dr[] = {[0 ... 1] = 2}; int dh[] = {[0xffffffff] = 1};\n"
+                        "char v1[1] = \"ab\"; int v2[] = \"x\"; char v3[] = L\"x\"; int v4[] = u\"x\";\n"
+                        "short v5[] = u\"x\"; int v6[2] = x; char v7[] = {\"ab\", \"cd\"};\n"
+                        "constexpr char v8[] = \"ab\";\n");
   using enum ParseErrorCode;
   const std::array messages{
       to_string(ExcessInitializers, "array"),
@@ -764,7 +780,6 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
       to_string(UnsupportedInitializer),
       to_string(UnsupportedInitializer),
       to_string(UnsupportedInitializer),
-      to_string(UnsupportedInitializer),
       to_string(ArrayTooLarge),
       to_string(ArrayDesignatorTooLarge),
       to_string(ArrayDesignatorNegative),
@@ -773,6 +788,14 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
       to_string(ExpectedEqualOrDesignator),
       to_string(UnsupportedInitializer),
       to_string(ArrayTooLarge),
+      to_string(InitializerStringTooLong),
+      to_string(NarrowStringIntoWideChar),
+      to_string(WideStringIntoChar),
+      to_string(IncompatibleWideStringIntoWideChar),
+      to_string(ArrayInitializerNotList),
+      to_string(ArrayInitializerNotList),
+      to_string(ExcessInitializers, "array"),
+      to_string(UnsupportedInitializer),
   };
   check_messages(bad_ctx, messages);
 

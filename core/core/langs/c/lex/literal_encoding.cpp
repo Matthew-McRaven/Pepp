@@ -237,8 +237,7 @@ std::expected<std::string_view, LexError> read_string_value(std::string_view &bo
   if (*bytes == 0) return std::string_view{};
 
   auto *decoded = static_cast<u8 *>(arena.allocate(*bytes, 1));
-  const auto order = layout.byte_order == std::endian::big ? bits::Order::BigEndian : bits::Order::LittleEndian;
-  decode_string(text, size, order, {decoded, *bytes});
+  decode_string(text, size, byte_order_of(layout), {decoded, *bytes});
   return bits::as_string_view({decoded, *bytes});
 }
 

@@ -35,6 +35,10 @@ TypeSpec DataLayout::int_spec(IntKind kind) const noexcept {
   return int_t;
 }
 
+bits::Order byte_order_of(const DataLayout &layout) noexcept {
+  return layout.byte_order == std::endian::big ? bits::Order::BigEndian : bits::Order::LittleEndian;
+}
+
 bool DataLayout::is_signed(IntKind kind) noexcept {
   switch (kind) {
   case IntKind::SChar:
