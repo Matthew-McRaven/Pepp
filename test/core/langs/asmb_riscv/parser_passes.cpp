@@ -641,11 +641,12 @@ TEST_CASE("RISCV ASM parser dot commands",
       const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results[0]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 3);
+      using namespace bits;
       for (const auto &line : macro->lines) {
         CAPTURE(line->type());
-        const auto *hidden = line->typed_attribute<Hidden>();
-        if (line->type() == DotConditional::TYPE) CHECK((hidden && hidden->listing && !hidden->source));
-        else CHECK(!hidden);
+        if (line->type() == DotConditional::TYPE) CHECK(any(line->line_flags & LineFlag::HiddenFromListing));
+        else CHECK(!any(line->line_flags & LineFlag::HiddenFromListing));
+        CHECK(!any(line->line_flags & LineFlag::HiddenFromSource));
       }
     }
     {

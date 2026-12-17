@@ -4,8 +4,19 @@
 #include <span>
 #include "core/compile/ir_linear/attr_base.hpp"
 #include "core/compile/source/source_table.hpp"
+#include "core/integers.h"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc {
+enum class LineFlag : u8 {
+  HiddenFromSource = 1u << 0,
+  HiddenFromListing = 1u << 1,
+  // Omit a line's object code from the listing, but keep its address and source.
+  ObjectCodeSuppressed = 1u << 2,
+  ExpansionCommentsSuppressed = 1u << 3,
+};
+consteval void is_bitflags(LineFlag);
+
 struct LinearIR {
 
   virtual ~LinearIR() = default;
@@ -51,6 +62,7 @@ struct LinearIR {
     return attribute(Attribute::TYPE) != nullptr;
   }
   support::SourceLocation location;
+  LineFlag line_flags{};
   // Head of linked list of additional attributes
   std::unique_ptr<AAttributeListNode> extended_attributes;
 };

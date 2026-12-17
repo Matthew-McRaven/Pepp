@@ -30,7 +30,6 @@
 #include <type_traits>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/compile/ir_value/symbolic.hpp"
@@ -100,7 +99,8 @@ struct SectionDescriptor {
 };
 
 inline void suppress_object_code(LinearIR &line) {
-  if (!object_code_suppressed(line)) line.insert(std::make_unique<SuppressObjectCode>());
+  using namespace bits;
+  line.line_flags |= LineFlag::ObjectCodeSuppressed;
 }
 
 // Hide all "Z" sections object code from the listing.

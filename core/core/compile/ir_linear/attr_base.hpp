@@ -6,14 +6,10 @@ enum class Type {
   Invalid = 0,
   Identifier,
   Comment,
-  CommentIndent,
-  ExpansionComments,
-  Hidden,
   Argument,
   SymbolDeclaration,
   LocationCounterDeclaration,
   SectionFlags,
-  SuppressObjectCode,
   FirstUser
 };
 

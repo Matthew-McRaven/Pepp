@@ -118,13 +118,13 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
     }
     case MacroInstantiation::TYPE: {
       // The symbol, an opening comment, the body, and a closing comment.
+      using namespace bits;
       const auto macro = std::static_pointer_cast<pepp::tc::MacroInstantiation>(line);
       std::vector<std::shared_ptr<LinearIR>> expansion;
       if (const auto symbol = macro->typed_attribute<SymbolDeclaration>(); symbol)
         expansion.emplace_back(std::make_shared<SymbolLine>(SymbolDeclaration{symbol->entry}));
       // Allow individual macros to opt out of start/end comments
-      const auto *individual_disable = macro->typed_attribute<ExpansionComments>();
-      const bool enable_comments = comments && (!individual_disable || individual_disable->value);
+      const bool enable_comments = comments && !any(macro->line_flags & LineFlag::ExpansionCommentsSuppressed);
       if (enable_comments) {
         const auto comment = macro->typed_attribute<Comment>();
         const auto args = fmt::format("{}", fmt::join(macro->arguments, comments->argument_separator));

@@ -201,7 +201,8 @@ pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, std::shared_ptr<const
   _lexer_stack.emplace(new_lexer, std::make_shared<lex::AsmbCursor>(*new_lexer));
 
   auto ret = std::make_shared<MacroInstantiation>(definition, std::move(args));
-  ret->insert(std::make_unique<ExpansionComments>(definition->expansion_comments));
+  using namespace bits;
+  if (!definition->expansion_comments) ret->line_flags |= LineFlag::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   // do_parse pops the expansion's lexer.
   ret->lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});

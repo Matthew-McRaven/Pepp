@@ -71,13 +71,15 @@ Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, c
   const bool source = kind == ListingKind::Assembler;
   Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
   u32 row = 1; // 0 is invalid, so start at 1.
+  using namespace bits;
   for (const auto &line : source_order) {
-    if (hidden_from_listing(*line)) continue;
+    if (any(line->line_flags & LineFlag::HiddenFromListing)) continue;
     if (!source && line->type() == CommentLine::TYPE) continue;
     const auto *comment = line->template typed_attribute<Comment>();
     ret.text.emplace_back(source ? format(*line) : comment ? comment->value : std::string());
     const auto it = addresses.find(line.get());
-    const u64 size = it == addresses.cend() || object_code_suppressed(*line) ? 0 : it->second.size;
+    const u64 size =
+        it == addresses.cend() || any(line->line_flags & LineFlag::ObjectCodeSuppressed) ? 0 : it->second.size;
     // A symbol-only line lists the symbol's value as its address.
     const auto *symbol = dynamic_cast<const SymbolLine *>(line.get());
     if (it != addresses.cend()) {

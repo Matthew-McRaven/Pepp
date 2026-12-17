@@ -244,8 +244,9 @@ std::string pepp::tc::format_source(const pep::Dialect &dialect, const LinearIR 
 std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, const IRProgram &program) {
   std::vector<std::string> ret;
   ret.reserve(program.size());
+  using namespace bits;
   for (const auto &line : program) {
-    if (hidden_from_source(*line)) continue;
+    if (any(line->line_flags & LineFlag::HiddenFromSource)) continue;
     SourceVisitor r(dialect);
     accept(r, line.get());
     ret.emplace_back(r.text);

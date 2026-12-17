@@ -697,13 +697,14 @@ pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag, std::shared_ptr<con
   _lexer_stack.emplace(new_lexer, std::make_shared<lex::AsmbCursor>(*new_lexer));
 
   auto ret = std::make_shared<MacroInstantiation>(definition, std::move(args));
-  ret->insert(std::make_unique<ExpansionComments>(definition->expansion_comments));
+  using namespace bits;
+  if (!definition->expansion_comments) ret->line_flags |= LineFlag::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   ret->lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});
   _conditional_floor = floor;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
-      if (line->type() == DotConditional::TYPE) line->insert(std::make_unique<Hidden>(false, true));
+      if (line->type() == DotConditional::TYPE) line->line_flags |= LineFlag::HiddenFromListing;
   _lexer_stack.pop();
   return ret;
 }
