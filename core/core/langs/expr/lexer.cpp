@@ -21,7 +21,8 @@
 namespace pepp::tc::expr {
 
 bool is_name_part(char c, Options::Identifiers identifiers) noexcept {
-  return bits::is_ascii_ident(c) || (identifiers == Options::Identifiers::Dotted && (c == '.' || c == '$'));
+  using enum Options::Identifiers;
+  return bits::is_ascii_ident(c) || ((identifiers == Dotted || identifiers == Gas) && (c == '.' || c == '$'));
 }
 
 namespace {
@@ -38,7 +39,7 @@ std::size_t identifier_length(std::string_view text, Identifiers identifiers) no
   const std::size_t percent = text.starts_with('%') ? 1 : 0;
   const auto name = text.substr(percent);
   std::size_t len = 0;
-  if (identifiers == Identifiers::LeadingDot && name.starts_with('.')) {
+  if ((identifiers == Identifiers::LeadingDot || identifiers == Identifiers::Gas) && name.starts_with('.')) {
     // A . not followed by a name is the location counter, which a % cannot precede.
     if (name.size() == 1 || !is_name_start(name[1], identifiers)) return percent ? 0 : 1;
     len = 1;
