@@ -69,6 +69,8 @@ std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text);
 void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion);
 // Returns an integer token that replaces a given token and inherits its location.
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value);
+// Returns a punctuator token that replaces a given token and inherits its location.
+Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punct punct);
 // Returns a string literal token for text that replaces a given token and inherits its location.
 Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text);
 

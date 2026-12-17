@@ -17,6 +17,7 @@
 #include "core/langs/c/parse/initializer.hpp"
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -28,6 +29,7 @@
 #include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -48,6 +50,42 @@ Initializer &find_or_add_element(std::vector<InitializerElement> &elements, u64 
   auto at = std::ranges::lower_bound(elements, index, {}, &InitializerElement::index);
   if (at == elements.end() || at->index != index) at = elements.insert(at, {index, InitializerList{}});
   return at->value;
+}
+
+// Returns the #embed run held by the expression, or null if it holds none.
+const EmbedExpression *as_embed(const Expression *expression) {
+  return expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr;
+}
+
+// Returns the first byte of a nonempty run as an integer constant (C23 6.10.3.1p6, p7).
+Expression first_byte(const Expression &run) {
+  Expression byte = run;
+  byte.node = IntegerConstant{static_cast<u8>(std::get<EmbedExpression>(run.node).bytes.front())};
+  return byte;
+}
+
+// Splits an #embed run that crosses a subscript into two elements, the second starting at the subscript.
+void split_run(std::vector<InitializerElement> &elements, u64 subscript) {
+  const auto following = std::ranges::lower_bound(elements, subscript, {}, &InitializerElement::index);
+  if (following == elements.begin()) return;
+  const auto before = std::prev(following);
+  const auto *run = as_embed(std::get_if<Expression>(&before->value));
+  if (!run || before->index + run->bytes.size() <= subscript) return;
+  auto &head = std::get<Expression>(before->value);
+  Expression tail = head;
+  const auto bytes = run->bytes;
+  head.node = EmbedExpression{bytes.substr(0, subscript - before->index)};
+  tail.node = EmbedExpression{bytes.substr(subscript - before->index)};
+  elements.insert(following, {subscript, tail});
+}
+
+// Drops the byte at an index from the #embed run covering it. Other elements stay, since a designation may update them.
+void cut_run_at(std::vector<InitializerElement> &elements, u64 index) {
+  split_run(elements, index);
+  split_run(elements, index + 1);
+  const auto at = std::ranges::lower_bound(elements, index, {}, &InitializerElement::index);
+  if (at != elements.end() && at->index == index && as_embed(std::get_if<Expression>(&at->value)))
+    elements.erase(at);
 }
 
 // Returns the type of the subobject at an index in the current object, which is an array, structure or union (C23
@@ -136,6 +174,15 @@ std::expected<void, ParseError> check_string_units(const Expression &string, Com
   else return std::unexpected(ParseError{.code = ParseErrorCode::ConstexprNotRepresentable, .site = string.site});
 }
 
+// Returns an error if a byte of the run is not representable in the element type (C23 6.7.1p5).
+std::expected<void, ParseError> check_run_bytes(const Expression &run, TypeRef element) {
+  const bool all_fit = std::ranges::all_of(std::get<EmbedExpression>(run.node).bytes, [&](char byte) {
+    return fits(IntegerValue{static_cast<u8>(byte), run.type.type}, element);
+  });
+  if (all_fit) return {};
+  else return std::unexpected(ParseError{.code = ParseErrorCode::ConstexprNotRepresentable, .site = run.site});
+}
+
 // '[' <constant-expression> ']' (C23 6.7.10p1)
 // Returns the designator of a nonnegative subscript. Callers must consume the '[' first.
 std::expected<Designator, ParseError> read_array_designator(ParserState &parser, const Token &bracket) {
@@ -190,12 +237,27 @@ std::expected<std::vector<Designator>, ParseError> read_designation(ParserState 
   else return designators;
 }
 
+bool next_is_embed(ParserTokens &tokens) {
+  const auto &token = tokens.peek();
+  return token.is_category(CCategory::Embed) && !token.has_flag(CTokenFlag::Diagnosed);
+}
+
+// Returns an initializer holding the bytes of the next token as one run (C23 6.10.3.1p6, p7). The next token must be
+// an #embed resource.
+std::expected<ParsedInitializer, ParseError> read_embed_run(ParserState &parser) {
+  const Token &embed = parser.tokens.advance();
+  const QualifiedType type{parser.ctx.builtin_types().get(IntKind::Int), {}};
+  return ParsedInitializer{
+      .start = embed, .value = Expression{type, ValueCategory::RValue, embed, EmbedExpression{embed.decoded_str}}};
+}
+
 // [<designation>] <initializer> (C23 6.7.10p1)
-// Returns the initializer with the designators written before it.
+// Returns the initializer with the designators written before it. An #embed resource stands for one initializer per
+// byte (C23 6.10.3.1p6, p7).
 std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserState &parser) {
   auto designators = read_designation(parser);
   if (!designators) return std::unexpected(designators.error());
-  auto initializer = read_initializer(parser);
+  auto initializer = next_is_embed(parser.tokens) ? read_embed_run(parser) : read_initializer(parser);
   if (!initializer) return initializer;
   initializer->designators = std::move(*designators);
   return initializer;
@@ -311,7 +373,12 @@ std::expected<Expression, ParseError> braced_expression(const ParsedInitializer 
   else if (std::holds_alternative<std::vector<ParsedInitializer>>(first.value))
     return std::unexpected(ParseError{ParseErrorCode::TooManyBracesAroundScalar, first.start});
   else if (items.size() > 1) return std::unexpected(excess_initializer(items[1], kind));
-  else return std::get<Expression>(first.value);
+  // A scalar takes one byte of a run, and a longer run has excess bytes (C23 6.7.10p3).
+  const auto &value = std::get<Expression>(first.value);
+  const auto *run = as_embed(&value);
+  if (run && run->bytes.size() > 1) return std::unexpected(excess_initializer(first, kind));
+  else if (run) return first_byte(value);
+  else return value;
 }
 
 // Returns true if the item is an undesignated string literal initializing a whole character or wide character array
@@ -321,16 +388,71 @@ bool is_string_initializer(const ParsedInitializer &item, QualifiedType type, Co
   return value && item.designators.empty() && initializes_whole_object(*value, type, ctx);
 }
 
+// The items of a braced list not yet converted. An #embed run at the front may be partly converted.
+struct RemainingItems {
+  std::span<const ParsedInitializer> list;
+  // The number of bytes already converted from the front item, an #embed run. Zero if the front item is not a run.
+  u64 used = 0;
+
+  bool empty() const noexcept { return list.empty(); }
+  const ParsedInitializer &front() const noexcept { return list.front(); }
+
+  // Returns the designators of the front item, or none once part of its run is converted, since a designation selects
+  // where a run begins.
+  std::span<const Designator> designators() const noexcept {
+    if (used == 0) return front().designators;
+    else return {};
+  }
+
+  // Returns the unconverted bytes of the front item if it is an #embed run, otherwise an empty view.
+  std::string_view run() const noexcept {
+    const auto *embed = as_embed(std::get_if<Expression>(&front().value));
+    return embed ? embed->bytes.substr(used) : std::string_view{};
+  }
+
+  void pop() noexcept {
+    list = list.subspan(1);
+    used = 0;
+  }
+
+  // Returns the next bytes of the front run, up to a given count, as one element. Pops the front item once all its
+  // bytes are taken.
+  Expression take_run(u64 count) {
+    Expression taken = std::get<Expression>(front().value);
+    taken.node = EmbedExpression{run().substr(0, count)};
+    used += count;
+    if (run().empty()) pop();
+    return taken;
+  }
+};
+
 std::expected<void, ParseError> convert_subobjects(TypeRef object, std::span<const u64> indexes,
                                                    StorageDuration duration, std::vector<InitializerElement> &elements,
-                                                   std::span<const ParsedInitializer> &items, CompileContext &ctx);
+                                                   RemainingItems &items, CompileContext &ctx);
+
+// Returns the byte count stored from the front #embed run as one array element, or nullopt if the object is not an
+// integer array or a designator remains (C23 6.10.3.1p6, p7). A _Bool array takes each byte as a scalar.
+std::optional<u64> place_run(TypeRef object, u64 index, std::span<const u64> inner_indexes,
+                             std::vector<InitializerElement> &elements, RemainingItems &items, CompileContext &ctx) {
+  const auto *array = std::get_if<const ArrayType *>(&object);
+  if (!array || !inner_indexes.empty() || items.run().empty() || !is_integer((*array)->element.type) ||
+      is_bool((*array)->element.type))
+    return std::nullopt;
+  const u64 count = std::min<u64>(items.run().size(), (*array)->count.value_or(size_max(ctx.layout())) - index);
+  split_run(elements, index);
+  split_run(elements, index + count);
+  const auto begin = std::ranges::lower_bound(elements, index, {}, &InitializerElement::index);
+  const auto end = std::ranges::lower_bound(elements, index + count, {}, &InitializerElement::index);
+  elements.insert(elements.erase(begin, end), {index, items.take_run(count)});
+  return count;
+}
 
 // Returns the elements of the subaggregate, with the next items overwriting the earlier elements of the enclosing list,
 // and removes the items it converts from the front. An earlier string literal supplies one element per code unit.
 // Rejects an earlier expression of structure or union type, since such an expression has no elements to overwrite.
 std::expected<Initializer, ParseError> convert_subaggregate(TypeRef object, std::span<const u64> indexes,
                                                             StorageDuration duration, const Initializer &previous,
-                                                            std::span<const ParsedInitializer> &items,
+                                                            RemainingItems &items,
                                                             CompileContext &ctx) {
   const auto *expression = std::get_if<Expression>(&previous);
   if (expression && is_record(object))
@@ -349,14 +471,19 @@ std::expected<Initializer, ParseError> convert_subaggregate(TypeRef object, std:
 // item.
 std::expected<Initializer, ParseError> convert_element(QualifiedType type, std::span<const u64> indexes,
                                                        StorageDuration duration, const Initializer &previous,
-                                                       std::span<const ParsedInitializer> &items, CompileContext &ctx) {
+                                                       RemainingItems &items, CompileContext &ctx) {
   const ParsedInitializer &item = items.front();
   const auto *value = std::get_if<Expression>(&item.value);
+  // A scalar takes the first byte of a run, so convert that byte alone (C23 6.10.3.1p6, p7, 6.7.10p21).
+  if (indexes.empty() && !items.run().empty() && !is_array(type.type) && !is_record(type.type)) {
+    const ParsedInitializer byte{.start = item.start, .value = first_byte(items.take_run(1))};
+    return convert_parsed_initializer(byte, type, duration, ctx);
+  }
   // A designation or omitted braces initialize part of a subaggregate from the enclosing list, so start from its
   // earlier elements (C23 6.7.10p20, p21).
   if (!indexes.empty() || (value && !initializes_whole_object(*value, type, ctx)))
     return convert_subaggregate(type.type, indexes, duration, previous, items, ctx);
-  items = items.subspan(1);
+  items.pop();
   return convert_parsed_initializer(item, type, duration, ctx);
 }
 
@@ -365,10 +492,15 @@ std::expected<Initializer, ParseError> convert_element(QualifiedType type, std::
 // item with a designation. Removes the items it converts from the front. Callers must pass at least one item.
 std::expected<void, ParseError> convert_subobjects(TypeRef object, std::span<const u64> indexes,
                                                    StorageDuration duration, std::vector<InitializerElement> &elements,
-                                                   std::span<const ParsedInitializer> &items, CompileContext &ctx) {
+                                                   RemainingItems &items, CompileContext &ctx) {
   std::optional<u64> index = indexes.empty() ? first_subobject(object) : indexes.front();
   auto inner_indexes = indexes.empty() ? indexes : indexes.subspan(1);
   do {
+    if (const auto placed = place_run(object, *index, inner_indexes, elements, items, ctx)) {
+      // The subobject after the last one filled by the run.
+      index = next_subobject(object, *index + *placed - 1, ctx);
+      continue;
+    }
     const auto type = subobject_type(object, *index);
     // A flexible array member takes no initializer (Clang's ext_flexible_array_init).
     if (is_incomplete_array(type.type))
@@ -376,29 +508,29 @@ std::expected<void, ParseError> convert_subobjects(TypeRef object, std::span<con
     // A union holds one value at a time, so a designated member replaces the earlier one (C23 6.7.2.1p18).
     if (is_union(object))
       std::erase_if(elements, [&](const InitializerElement &element) { return element.index != *index; });
+    cut_run_at(elements, *index);
     auto &value = find_or_add_element(elements, *index);
     const auto converted = convert_element(type, inner_indexes, duration, value, items, ctx);
     if (!converted) return std::unexpected(converted.error());
     else value = *converted;
     inner_indexes = {};
     index = next_subobject(object, *index, ctx);
-  } while (index && !items.empty() && items.front().designators.empty());
+  } while (index && !items.empty() && items.designators().empty());
   return {};
 }
 
 // <initializer-list> ::= [<designation>] <initializer> (',' [<designation>] <initializer>)* (C23 6.7.10)
 // Returns the initialized subobjects of an array, structure or union, and removes the items it uses from the front. An
 // item with a designation selects the subobject where initialization continues. Callers must pass at least one item.
-std::expected<Initializer, ParseError> convert_initializer_list(TypeRef object,
-                                                                std::span<const ParsedInitializer> &items,
+std::expected<Initializer, ParseError> convert_initializer_list(TypeRef object, RemainingItems &items,
                                                                 StorageDuration duration, CompileContext &ctx) {
   std::vector<InitializerElement> elements;
   do {
-    const auto indexes = find_designated_subobject(object, items.front().designators, ctx);
+    const auto indexes = find_designated_subobject(object, items.designators(), ctx);
     if (!indexes) return std::unexpected(indexes.error());
     else if (const auto converted = convert_subobjects(object, *indexes, duration, elements, items, ctx); !converted)
       return std::unexpected(converted.error());
-  } while (!items.empty() && !items.front().designators.empty());
+  } while (!items.empty() && !items.designators().empty());
   return copy_list(elements, ctx);
 }
 
@@ -407,7 +539,7 @@ std::expected<Initializer, ParseError> convert_initializer_list(TypeRef object,
 // returns a list, including for '{}'. Rejects an item left after the last subobject (C23 6.7.10p3).
 std::expected<Initializer, ParseError> convert_braced_initializer(const ParsedInitializer &braced, QualifiedType type,
                                                                   StorageDuration duration, CompileContext &ctx) {
-  auto items = std::span<const ParsedInitializer>(std::get<std::vector<ParsedInitializer>>(braced.value));
+  RemainingItems items{std::get<std::vector<ParsedInitializer>>(braced.value)};
   if (items.empty()) return InitializerList{};
   const auto kind = initializer_kind(type.type);
   // A string literal in braces initializes the whole array (C23 6.7.10p15, p16).
@@ -452,8 +584,10 @@ std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &
   u64 bound = 0;
   if (const auto *string = std::get_if<Expression>(&initializer))
     bound = *std::get<const ArrayType *>(string->type.type)->count;
-  else if (const auto elements = std::get<InitializerList>(initializer).elements; !elements.empty())
-    bound = elements.back().index + 1;
+  else if (const auto elements = std::get<InitializerList>(initializer).elements; !elements.empty()) {
+    const auto *run = as_embed(std::get_if<Expression>(&elements.back().value));
+    bound = elements.back().index + (run ? run->bytes.size() : 1);
+  }
   if (bound == 0) return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, start});
   else return derive_array_type(std::get<const ArrayType *>(type.type)->element, bound, start, ctx);
 }
@@ -467,8 +601,9 @@ std::expected<void, ParseError> check_constexpr_initializer(const Initializer &i
           !checked)
         return checked;
     return {};
-  } else if (const auto &expression = std::get<Expression>(initializer); is_array(type.type))
-    return check_string_units(expression, ctx);
+  } else if (const auto &expression = std::get<Expression>(initializer); as_embed(&expression))
+    return check_run_bytes(expression, type.type);
+  else if (is_array(type.type)) return check_string_units(expression, ctx);
   else if (const auto checked = evaluate_named_constant_initializer(expression, type.type); !checked)
     return std::unexpected(to_parse_error(checked.error()));
   else return {};

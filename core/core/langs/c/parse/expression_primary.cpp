@@ -16,12 +16,14 @@
  */
 #include "core/langs/c/parse/expression_primary.hpp"
 #include <variant>
+#include <vector>
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/literal_float.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_generic.hpp"
 #include "core/langs/c/parse/string_run.hpp"
+#include "core/langs/c/pp/token_util.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
 
@@ -112,6 +114,19 @@ std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, Compi
   return Expression{type, ValueCategory::LValue, run->site, StringLiteral{run->bytes, element.type}};
 }
 
+// Replace the next token, an #embed resource, with one integer constant per byte, separated by ',' (C23 6.10.3.1p6,
+// p7).
+void expand_embed(ParserState &parser) {
+  const Token &embed = parser.tokens.peek();
+  auto &arena = parser.ctx.short_arena();
+  std::vector<Token *> constants;
+  for (const char byte : embed.decoded_str) {
+    if (!constants.empty()) constants.push_back(make_synthetic_punct(arena, embed, Punct::Comma));
+    constants.push_back(make_synthetic_int(arena, embed, static_cast<u8>(byte)));
+  }
+  parser.tokens.split(0, constants);
+}
+
 // Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
 // undeclared identifier, a typedef name (C23 6.5.1p1) and an underspecified identifier inside its own initializer
 // (C23 6.2.1p7).
@@ -151,7 +166,10 @@ std::expected<Expression, ParseError> read_primary_expression(ParserState &parse
     return number_constant(parser.tokens.advance(), parser.ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(parser.tokens.advance(), parser.ctx);
-  else if (next_is_string(parser.tokens)) return string_literal(parser.tokens, parser.ctx);
+  else if (!is_diagnosed && token.is_category(CCategory::Embed)) {
+    expand_embed(parser);
+    return read_primary_expression(parser);
+  } else if (next_is_string(parser.tokens)) return string_literal(parser.tokens, parser.ctx);
   else if (!is_diagnosed && keyword == Keyword::Generic) return read_generic_selection(parser);
   else if (!is_diagnosed && is_predefined_constant(keyword))
     return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);

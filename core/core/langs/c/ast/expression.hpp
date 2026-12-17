@@ -59,6 +59,13 @@ struct StringLiteral {
   TypeRef unit;
 };
 
+// A run of bytes from an #embed resource in a braced initializer, standing for one int constant per byte (C23
+// 6.10.3.1p6, p7).
+struct EmbedExpression {
+  // Owned by the compile context's source file table.
+  std::string_view bytes;
+};
+
 // An object's storage duration (C23 6.2.4p1).
 enum class StorageDuration : u8 { Automatic, Static, Thread };
 
@@ -243,7 +250,7 @@ struct Conversion {
 };
 
 using ExpressionNode =
-    std::variant<IntegerConstant, EnumerationConstant, FloatConstant, NullptrConstant, StringLiteral,
+    std::variant<IntegerConstant, EnumerationConstant, FloatConstant, NullptrConstant, StringLiteral, EmbedExpression,
                  IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression, ConditionalExpression,
                  AssignmentExpression, CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression,
                  MemberAccessExpression, CallExpression, IncrementExpression, Conversion, GenericSelectionExpression,

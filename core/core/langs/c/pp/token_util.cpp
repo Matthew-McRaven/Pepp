@@ -95,6 +95,15 @@ Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 va
   return tok;
 }
 
+Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punct punct) {
+  auto *tok = arena.make<Token>();
+  tok->category = TokenCategory::Punct;
+  tok->set_subcategory(punct);
+  tok->text = to_string(punct);
+  set_replacement_site(*tok, replaced, replaced.expansion);
+  return tok;
+}
+
 Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text) {
   auto *tok = arena.make<Token>();
   tok->category = TokenCategory::String;

@@ -74,12 +74,6 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
     CHECK(ctx.idents().text(unit.declarations.front().name) == "a");
   }
 
-  SECTION("an #embed token in an initializer reports ExpectedExpression") {
-    ctx.vfs().add_file("/r.bin", "x");
-    parse_source(ctx, "int a[] = {\n#embed \"/r.bin\"\n};\n");
-    check_messages(ctx, std::vector<std::string>{to_string(ParseErrorCode::ExpectedExpression)});
-  }
-
   SECTION("a hash from a macro starts no pragma") {
     parse_source(ctx, "#define P # pragma pack(1)\nP int x;\n");
     check_messages(ctx, std::vector<std::string>{to_string(ParseErrorCode::ExpectedSpecifier)});
@@ -913,6 +907,40 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   CompileContext c17_ctx(rv32(), options);
   parse_source(c17_ctx, "int z[1] = {};");
   check_messages(c17_ctx, std::array{to_string(EmptyInitializerRequiresC23)});
+}
+
+TEST_CASE("C parser reads #embed in braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  ctx.vfs().add_file("/r.bin", "ABCDEF");
+  const auto unit = parse_source(
+      ctx, "unsigned char em[] = {\n#embed \"/r.bin\"\n}; int en[] = {9,\n#embed \"/r.bin\" limit(2) suffix(, 7)\n};\n"
+           "int ec[] = {\n#embed \"/r.bin\"\n, [2] = 0};\n"
+           "struct Em { int x; char y[2]; } es = {\n#embed \"/r.bin\" limit(3)\n};\n"
+           "int et = {\n#embed \"/r.bin\" limit(1)\n}; bool bb[] = {\n#embed \"/r.bin\" limit(2)\n};\n"
+           "constexpr unsigned char cu[] = {\n#embed \"/r.bin\"\n};\n"
+           "static_assert(sizeof em == 6 && sizeof en == 4 * sizeof(int) && sizeof ec == 6 * sizeof(int));\n"
+           "static_assert(sizeof bb == 2);\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  const auto text_of = [&](std::string_view name) {
+    return initializer_text(*find_declaration(ctx, unit, name).initializer);
+  };
+  // An #embed resource stands for one integer constant per byte (C23 6.10.3.1p6, p7). An integer array holds its bytes
+  // as one element until a designator splits it. A scalar takes the first byte, and the next member takes the
+  // following bytes.
+  CHECK(text_of("em") == "{0:<ABCDEF>}");
+  CHECK(text_of("en") == "{0:9,1:<AB>,3:7}");
+  CHECK(text_of("ec") == "{0:<AB>,2:0,3:<DEF>}");
+  CHECK(text_of("es") == "{0:65,1:{0:<BC>}}");
+  CHECK(text_of("et") == "65");
+  CHECK(text_of("cu") == "{0:<ABCDEF>}");
+
+  CompileContext bad_ctx(rv32());
+  bad_ctx.vfs().add_file("/r.bin", "ABCDEF");
+  bad_ctx.vfs().add_file("/s.bin", std::string("A\x80", 2));
+  parse_source(bad_ctx, "int ex[2] = {\n#embed \"/r.bin\" limit(3)\n};\n"
+                        "constexpr signed char cs[] = {\n#embed \"/s.bin\"\n};\n");
+  using enum ParseErrorCode;
+  check_messages(bad_ctx, std::array{to_string(ExcessInitializers, "array"), to_string(ConstexprNotRepresentable)});
 }
 
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",

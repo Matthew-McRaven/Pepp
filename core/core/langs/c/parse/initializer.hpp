@@ -72,7 +72,8 @@ struct ParsedInitializer {
   std::vector<Designator> designators;
   // The first token of the expression or of the '{', after any designation.
   Token start;
-  // The expression, or the items of a braced list (none for '{}').
+  // The expression, or the items of a braced list (none for '{}'). An #embed run is an Expression
+  // holding an EmbedExpression.
   std::variant<Expression, std::vector<ParsedInitializer>> value;
 };
 

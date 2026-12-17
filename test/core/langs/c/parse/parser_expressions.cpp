@@ -477,12 +477,15 @@ TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][ki
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
+    ctx.vfs().add_file("/r.bin", "ABC");
     const auto unit =
         parse_source(ctx, "int one = 42; short sh;\n"
                           "unsigned ka = sizeof((1, 2L)), kb = sizeof((one, sh, 3)), kc = sizeof((1, one));\n"
-                          "unsigned kd = sizeof(1 ? 2, 3L : 4);\n");
+                          "unsigned kd = sizeof(1 ? 2, 3L : 4);\n"
+                          "int fn(int, int); unsigned ke = sizeof((\n#embed \"/r.bin\"\n)), kf = sizeof(fn(\n"
+                          "#embed \"/r.bin\" limit(2)\n));\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 6);
+    REQUIRE(unit.declarations.size() == 9);
     const auto sizeof_operand = [&](std::string_view name) -> const Expression & {
       return sizeof_operand_of(find_declaration(ctx, unit, name));
     };
@@ -496,6 +499,13 @@ TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][ki
     CHECK(std::holds_alternative<Conversion>(comma_in_parentheses(sizeof_operand("kc")).rhs->node));
     const auto &conditional = std::get<ConditionalExpression>(unconverted(sizeof_operand("kd")).node);
     CHECK(std::holds_alternative<CommaExpression>(conditional.when_true->node));
+    // An #embed resource expands to one integer constant per byte (C23 6.10.3.1p6, p7), so it becomes a comma
+    // expression in parentheses and one argument per byte in a call.
+    const auto &last = *comma_in_parentheses(sizeof_operand("ke")).rhs;
+    CHECK(std::get<IntegerConstant>(last.node).value == 'C');
+    const auto &call = std::get<CallExpression>(sizeof_operand("kf").node);
+    REQUIRE(call.arguments.size() == 2);
+    CHECK(std::get<IntegerConstant>(unconverted(*call.arguments[1]).node).value == 'B');
   }
 }
 

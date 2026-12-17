@@ -27,9 +27,10 @@ struct InitializerElement;
 // The initializers of the subobjects of an array, structure or union, with or without braces (C23 6.7.10p21). A scalar
 // initialized by '{}' has an empty list (C23 6.7.10p12).
 struct InitializerList {
-  // At most one element per subobject, in increasing index order. The index is an array's subscript or a member's
-  // position in RecordType::members(). Subobjects without an initializer are default-initialized (C23 6.7.10p20).
-  // Owned by the long arena.
+  // At most one element per subobject, in increasing index order, except that an EmbedExpression element covers one
+  // subscript per byte from its index. The index is an array's subscript or a member's position in
+  // RecordType::members(). Subobjects without an initializer are default-initialized (C23 6.7.10p20). Owned by the long
+  // arena.
   std::span<const InitializerElement> elements;
 };
 

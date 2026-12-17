@@ -56,7 +56,7 @@ inline const Expression &initializer_of(const Declaration &declaration) {
 }
 
 // Returns a list as "{<index>:<initializer>,...}", an integer constant as its value, a string literal as its nonzero
-// bytes in quotes, and any other expression as "?".
+// bytes in quotes, an #embed run as its bytes in angle brackets, and any other expression as "?".
 inline std::string initializer_text(const Initializer &initializer) {
   if (const auto *list = std::get_if<InitializerList>(&initializer)) {
     std::string text = "{";
@@ -67,6 +67,7 @@ inline std::string initializer_text(const Initializer &initializer) {
     return text + '}';
   }
   const auto &node = std::get<Expression>(initializer).node;
+  if (const auto *run = std::get_if<EmbedExpression>(&node)) return '<' + std::string{run->bytes} + '>';
   if (const auto *string = std::get_if<StringLiteral>(&node)) {
     std::string text{string->bytes};
     std::erase(text, '\0');
