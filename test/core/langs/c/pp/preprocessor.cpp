@@ -79,9 +79,10 @@ std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = rv3
 TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   SECTION("Pep/10 IP16L32 big-endian target without atomics") {
-    const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__",
+    const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__"
+                                " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__",
                                 pep10());
-    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1"});
+    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1", "0", "1", "2"});
   }
 
   SECTION("RV32 ILP32 little-endian target with atomics") {
@@ -513,6 +514,26 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(diagnostics[0].message == to_string(PPUnaryError::ExpectedLParenAfter, "prefix"));
     CHECK(diagnostics[1].message == to_string(PPUnaryError::DuplicateEmbedParameter, "prefix"));
     CHECK(diagnostics[2].message == to_string(PPUnaryError::ExpectedLParenAfter, "suffix"));
+  }
+
+  SECTION("__has_embed gives 0, 1 or 2, and an unknown parameter gives 0 without a diagnostic") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
+    ctx.vfs().add_file("/proj/empty.bin", "");
+    ctx.vfs().add_file("/proj/probe.c", "#define R \"abc.bin\"\n"
+                                        "__has_embed(\"abc.bin\") __has_embed(\"empty.bin\")\n"
+                                        "__has_embed(\"nope.bin\")\n"
+                                        "__has_embed(\"abc.bin\" limit(0)) __has_embed(R limit(1))\n"
+                                        "__has_embed(\"abc.bin\" gnu::frob) __has_embed(\"abc.bin\" frobnicate)\n"
+                                        "#if 0\n__has_embed(<<<)\n#endif\n"
+                                        "__has_embed(\"abc.bin\" limit(1) limit(2))\n"
+                                        "#if __has_embed(\"abc.bin\") == __STDC_EMBED_FOUND__\nok\n#endif\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/proj/probe.c");
+    CHECK(token_texts(list) == std::vector<std::string>{"1", "2", "0", "2", "1", "0", "0", "0", "ok"});
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::DuplicateEmbedParameter, "limit"));
   }
 
   SECTION("an unterminated computed __has_include operand leaves the next line pending") {

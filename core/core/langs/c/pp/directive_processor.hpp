@@ -81,6 +81,11 @@ public:
   // The processor copies a macro's replacement tokens. Token text and decoded string bytes must outlive the definition.
   // The short arena holds any retained pragma and any #embed token.
   std::optional<std::span<Token>> run_directive_line(const Token &hash, std::span<Token> line);
+  // Returns the value of a limit clause, or nothing after an error, reporting a negative value as one.
+  std::optional<std::size_t> evaluate_embed_limit(std::span<Token> clause);
+  // Returns the header name that starts the operands, or that starts their macro expansion, or nothing if neither does.
+  // On success, moves the read position past the name, into the expansion when the name came from it.
+  std::optional<HeaderName> read_header_operand(SpanCursor &cursor);
 
 private:
   void run_define(SpanCursor &cursor);
@@ -98,17 +103,12 @@ private:
   bool eval_const_expr(const SpanCursor &cursor);
   // Expand the operands as in #if, then evaluate them. Diagnostics at the end point past the given token.
   i64 evaluate_operands(std::span<Token> operands, const Token &last);
-  // Returns the expression value of a limit clause. Reports a negative value, and returns nothing after any error.
-  std::optional<std::size_t> evaluate_embed_limit(std::span<Token> clause);
   // Returns the tokens inside a clause after macro replacement, or an empty vector if the parameter is absent.
   std::vector<Token> expand_clause(std::optional<std::span<Token>> clause);
   // Returns the tokens expanded from the bytes of a resource under the parameters of its #embed.
   std::vector<Token> expand_embed(const Token &hash, std::string_view path, std::string_view bytes,
                                   const EmbedParameters &parameters);
   void enter_include(const Token &hash, const ResolvedHeader &header);
-  // Returns the header name starting the operands or their macro expansion. Returns no name when neither starts with
-  // one. On success, advances the cursor past the name, into the expansion if the name came from it.
-  std::optional<HeaderName> read_header_operand(SpanCursor &cursor);
   std::optional<ResolvedHeader> resolve_directive_header(const Token &hash, const HeaderName &header, bool is_next);
 
   CompileContext &_ctx;
