@@ -59,9 +59,9 @@ const BuiltinType *floating_type(TypeRef type) noexcept {
   else return nullptr;
 }
 
-// Apply the C23 6.3.1.1 promotions for operands outside bit-fields.
+// Apply the integer promotions (C23 6.3.1.1p2). Callers must pass a bit-field's width in place of its type's.
 IntegerOperand promote(IntegerOperand operand, const BuiltinTypes &builtins) noexcept {
-  if (operand.rank == StandardIntRank::None || operand.rank >= StandardIntRank::Int) return operand;
+  if (operand.rank == StandardIntRank::None || operand.rank > StandardIntRank::Int) return operand;
   else if (const auto int_type = standard_integer(builtins.get(IntKind::Int));
            int_type.value_bits() >= operand.value_bits())
     return int_type;
@@ -237,6 +237,12 @@ std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeR
 std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {
   if (const auto operand = integer_operand(type); !operand) return std::nullopt;
   else return promote(*operand, builtins).type;
+}
+
+TypeRef bit_field_promotion(TypeRef type, u16 width, const BuiltinTypes &builtins) noexcept {
+  if (const auto operand = integer_operand(type))
+    return promote({{width, operand->is_signed}, type, operand->rank}, builtins).type;
+  else return type;
 }
 
 TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {

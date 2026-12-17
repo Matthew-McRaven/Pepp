@@ -34,8 +34,9 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
   const auto decayed_false = decay(when_false, ctx);
   const auto true_operand = convert_null_pointer(decayed_true, decayed_false.type.type, ctx);
   const auto false_operand = convert_null_pointer(decayed_false, decayed_true.type.type, ctx);
-  const auto type = conditional_result_type(value.type.type, true_operand.type.type, false_operand.type.type,
-                                            ctx.types(), ctx.builtin_types());
+  const auto type = conditional_result_type(value.type.type, bit_field_promoted_type(true_operand, ctx),
+                                            bit_field_promoted_type(false_operand, ctx), ctx.types(),
+                                            ctx.builtin_types());
   if (!type) {
     const auto code = type.error() == ConditionalError::Condition ? ParseErrorCode::InvalidCondition
                                                                   : ParseErrorCode::InvalidConditionalOperands;

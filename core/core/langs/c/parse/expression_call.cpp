@@ -65,7 +65,10 @@ std::optional<Expression> convert_argument(const Expression &argument, std::opti
   const auto decayed = decay(argument, ctx);
   if (!is_complete_object(decayed.type.type)) return std::nullopt;
   else if (parameter) return convert_for_assignment(decayed, {*parameter, {}}, ctx);
-  else return convert_implicitly(decayed, default_argument_promotion(decayed.type.type, ctx.builtin_types()), ctx);
+  else {
+    const auto type = default_argument_promotion(bit_field_promoted_type(decayed, ctx), ctx.builtin_types());
+    return convert_implicitly(decayed, type, ctx);
+  }
 }
 
 // Returns the call with each argument converted, or InvalidArgument at the first argument with no valid conversion.

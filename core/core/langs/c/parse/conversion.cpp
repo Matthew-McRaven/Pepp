@@ -39,6 +39,12 @@ Expression convert_to_rvalue(const Expression &expression, CompileContext &ctx) 
   return convert_implicitly(value, value.type.type, ctx);
 }
 
+TypeRef bit_field_promoted_type(const Expression &expression, CompileContext &ctx) {
+  if (const auto *member = source_bit_field(expression))
+    return bit_field_promotion(expression.type.type, *member->width, ctx.builtin_types());
+  else return expression.type.type;
+}
+
 Expression convert_null_pointer(const Expression &decayed, TypeRef other, CompileContext &ctx) {
   if (is_pointer(other) && is_null_pointer_constant(decayed)) return convert_implicitly(decayed, other, ctx);
   else return decayed;

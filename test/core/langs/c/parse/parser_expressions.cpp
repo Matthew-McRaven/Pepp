@@ -127,9 +127,11 @@ TEST_CASE("C parser types unary and parenthesized expressions", "[scope:core][sc
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int one = 42; short sh;\n"
                                         "int neg = -1, flip = ~1u, nt = !2L, grp = (1 + 2) * 3, mix = -1 + 2;\n"
-                                        "unsigned pv = sizeof((one)), pr = sizeof(-sh);\n");
+                                        "unsigned pv = sizeof((one)), pr = sizeof(-sh);\n"
+                                        "struct { unsigned u : 16; _BitInt(7) b : 2; } s;\n"
+                                        "unsigned pu = sizeof(-s.u), pb = sizeof(-s.b);\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 9);
+    REQUIRE(unit.declarations.size() == 12);
     const auto &builtins = ctx.builtin_types();
     const QualifiedType int_type{builtins.get(IntKind::Int), {}};
     const auto init = [&](std::string_view name) -> const Expression & {
@@ -152,6 +154,11 @@ TEST_CASE("C parser types unary and parenthesized expressions", "[scope:core][sc
     CHECK(std::get<Conversion>(unary_in(sizeof_operand("pr")).operand->node).operand->type.type ==
           TypeRef{builtins.get(IntKind::Short)});
     CHECK(std::holds_alternative<UnaryExpression>(std::get<BinaryExpression>(init("mix").node).lhs->node));
+    // A bit-field promotes by its width (C23 6.3.1.1p2), so an unsigned 16-bit field fits in int only if int is wider
+    // than 16 bits. A _BitInt bit-field keeps its declared type.
+    const auto promoted = layout.int_spec(IntKind::Int).size > 2 ? IntKind::Int : IntKind::UInt;
+    CHECK(sizeof_operand("pu").type.type == TypeRef{builtins.get(promoted)});
+    CHECK(sizeof_operand("pb").type.type == TypeRef{ctx.builtin_types().get(BitIntType{7, false})});
     // Parentheses keep the type and category of the expression inside.
     const auto &group = *std::get<BinaryExpression>(init("grp").node).lhs;
     CHECK(group.type == int_type);

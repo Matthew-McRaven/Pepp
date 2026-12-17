@@ -228,6 +228,13 @@ inline const Expression &ignore_parens(const Expression &expression) noexcept {
   else return expression;
 }
 
+// Returns the bit-field designated by the expression, or null. Looks through parentheses and generic selections.
+inline const Member *source_bit_field(const Expression &expression) noexcept {
+  const auto *access = std::get_if<MemberAccessExpression>(&ignore_parens(expression).node);
+  if (access && access->member->width) return access->member;
+  else return nullptr;
+}
+
 // Returns true if the expression is a modifiable lvalue (C23 6.3.2.1p1).
 inline bool is_modifiable_lvalue(const Expression &expression) noexcept {
   return expression.category == ValueCategory::LValue && !expression.type.qualifiers.is_const &&

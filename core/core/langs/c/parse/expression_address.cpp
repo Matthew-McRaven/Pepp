@@ -28,9 +28,9 @@ bool is_indirection(const Expression &expression) {
 }
 
 // Returns an rvalue pointer to the unconverted operand (C23 6.3.2.1p2 to p4), or InvalidOperand at the '&' unless the
-// operand is an lvalue, a function designator, or the result of '*' (C23 6.5.3.2p1).
+// operand is a function designator, the result of '*', or an lvalue other than a bit-field (C23 6.5.3.2p1).
 std::expected<Expression, ParseError> address_of(const Token &op, const Expression &operand, CompileContext &ctx) {
-  if (operand.category == ValueCategory::RValue && !is_indirection(operand))
+  if ((operand.category == ValueCategory::RValue && !is_indirection(operand)) || source_bit_field(operand))
     return std::unexpected(error_at(ParseErrorCode::InvalidOperand, op));
   const AddressOfExpression node{ctx.long_arena().make<Expression>(operand)};
   return Expression{{ctx.types().pointer_to(operand.type), {}}, ValueCategory::RValue, op, node};

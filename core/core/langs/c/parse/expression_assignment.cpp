@@ -43,8 +43,8 @@ std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<exp
     if (!converted) return std::unexpected(ParseError{.code = ParseErrorCode::InvalidAssignment, .site = token});
     else return AssignmentOperands{*converted, {}, {}};
   }
-  const auto types =
-      compound_assignment_types(*op, target.type.type, value.type.type, ctx.types(), ctx.builtin_types());
+  const auto types = compound_assignment_types(*op, bit_field_promoted_type(target, ctx),
+                                               bit_field_promoted_type(value, ctx), ctx.types(), ctx.builtin_types());
   if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperands, token));
   // Convert the right operand to the right operand type of the binary operator (C23 6.5.16.2p4).
   return AssignmentOperands{convert_implicitly(value, types->rhs, ctx), types->lhs, types->result};

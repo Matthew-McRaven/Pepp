@@ -34,6 +34,9 @@ Expression convert_implicitly(const Expression &expression, TypeRef type, Compil
 // conversion back to the array.
 Expression convert_to_rvalue(const Expression &expression, CompileContext &ctx);
 
+// Return the expression's type, or its promoted type if it designates a bit-field (C23 6.3.1.1p2).
+TypeRef bit_field_promoted_type(const Expression &expression, CompileContext &ctx);
+
 // Convert a decayed null pointer constant to the pointer type of the operand opposite it (C23 6.5.9p6, 6.5.15p7).
 // Return any other expression unchanged.
 Expression convert_null_pointer(const Expression &decayed, TypeRef other, CompileContext &ctx);

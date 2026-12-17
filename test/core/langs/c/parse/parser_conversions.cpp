@@ -351,9 +351,11 @@ TEST_CASE("C parser compares and tests pointers", "[scope:core][scope:core.langs
 TEST_CASE("C parser diagnoses invalid size queries and casts", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
-                                      "int sz = alignof 4; int yz = (int)(void)1;\n");
-  // The parser keeps each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 5);
+                                      "int sz = alignof 4; int yz = (int)(void)1;\n"
+                                      "struct { int f : 3; } s; int sb = sizeof(s.f);\n"
+                                      "typeof(s.f) tb; int *pf = &s.f;\n");
+  // The parser keeps each object whose initializer is invalid, and drops tb because its typeof operand is a bit-field.
+  REQUIRE(unit.declarations.size() == 8);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(InvalidSizeOperand, "sizeof"),
@@ -361,6 +363,9 @@ TEST_CASE("C parser diagnoses invalid size queries and casts", "[scope:core][sco
       to_string(StorageInTypeName),
       to_string(ExpectedTypeName),
       to_string(InvalidCast),
+      to_string(SizeofTypeofBitField, "sizeof"),
+      to_string(SizeofTypeofBitField, "typeof"),
+      to_string(InvalidOperand, "&"),
   };
   check_messages(ctx, messages);
 }

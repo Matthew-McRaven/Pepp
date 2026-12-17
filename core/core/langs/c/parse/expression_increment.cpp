@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/expression_increment.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression_unary.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -33,7 +34,8 @@ std::expected<Expression, ParseError> apply_increment(IncrementOp op, const Toke
   // Type the update as 'E += 1' or 'E -= 1', with int as the appropriate type of the 1 (C23 6.5.2.4p2, p3, 6.5.3.1p2,
   // p3).
   const TypeRef one{ctx.builtin_types().get(IntKind::Int)};
-  const auto types = compound_assignment_types(binary_op(op), operand.type.type, one, ctx.types(), ctx.builtin_types());
+  const auto types = compound_assignment_types(binary_op(op), bit_field_promoted_type(operand, ctx), one, ctx.types(),
+                                               ctx.builtin_types());
   if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));
   const IncrementExpression node{op, ctx.long_arena().make<Expression>(operand), types->lhs, types->result};
   return Expression{{operand.type.type, {}}, ValueCategory::RValue, token, node};

@@ -31,8 +31,8 @@ namespace {
 // types of a nullptr_t operand and a null pointer constant (C23 6.5.9p2), which only the constant's value identifies.
 std::optional<BinaryOperandTypes> chosen_operand_types(expr::BinaryOp op, const Expression &lhs, const Expression &rhs,
                                                        CompileContext &ctx) {
-  const TypeRef lhs_type = lhs.type.type;
-  const TypeRef rhs_type = rhs.type.type;
+  const TypeRef lhs_type = bit_field_promoted_type(lhs, ctx);
+  const TypeRef rhs_type = bit_field_promoted_type(rhs, ctx);
   if (expr::is_equality_op(op) && ((is_nullptr_t(lhs_type) && is_null_pointer_constant(rhs)) ||
                                    (is_nullptr_t(rhs_type) && is_null_pointer_constant(lhs))))
     return BinaryOperandTypes{lhs_type, rhs_type, TypeRef{ctx.builtin_types().get(IntKind::Int)}};

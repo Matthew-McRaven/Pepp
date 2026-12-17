@@ -56,6 +56,9 @@ std::expected<Expression, ParseError> read_size_query_expression(ParserTokens &t
     return std::unexpected(missing_syntax(ParseErrorCode::ExpectedTypeName, tokens));
   const auto operand = read_unary_expression(tokens, ctx, symbols);
   if (!operand) return operand;
+  // 'sizeof' rejects a bit-field operand (C23 6.5.3.4p1).
+  else if (source_bit_field(*operand))
+    return std::unexpected(error_at(ParseErrorCode::SizeofTypeofBitField, keyword));
   // Skip decay, so that 'sizeof' yields the size of a whole array (C23 6.3.2.1p3).
   else return size_query(keyword, operand->type, ctx.long_arena().make<Expression>(*operand), ctx);
 }

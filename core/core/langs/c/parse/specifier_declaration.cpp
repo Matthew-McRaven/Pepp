@@ -105,13 +105,17 @@ std::optional<SpecifierValue> specifier_at(const Token &token, const CompileCont
 }
 
 // Consume the parenthesized type name or expression after a typeof operator and return its type (C23 6.7.2.5p4). An
-// expression operand keeps its qualifiers and array type.
+// expression operand keeps its qualifiers and array type. Callers must consume the keyword first.
 std::expected<QualifiedType, ParseError> read_typeof_operand(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols) {
+  const Token &keyword = *tokens.matched().back();
   if (starts_parenthesized_type_name(tokens, ctx, symbols)) return read_parenthesized_type_name(tokens, ctx, symbols);
   else if (const auto operand = read_parenthesized(tokens, [&] { return read_comma_expression(tokens, ctx, symbols); });
            !operand)
     return std::unexpected(operand.error());
+  // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
+  else if (source_bit_field(*operand))
+    return std::unexpected(error_at(ParseErrorCode::SizeofTypeofBitField, keyword));
   else return operand->type;
 }
 

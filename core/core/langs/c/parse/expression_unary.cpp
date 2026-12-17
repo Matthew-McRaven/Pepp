@@ -32,7 +32,7 @@ namespace {
 std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Token &token, const Expression &operand,
                                                      CompileContext &ctx) {
   const auto value = decay(operand, ctx);
-  const auto types = unary_operand_types(op, value.type.type, ctx.builtin_types());
+  const auto types = unary_operand_types(op, bit_field_promoted_type(value, ctx), ctx.builtin_types());
   // '+' and '-' take an arithmetic operand, '~' an integer, and '!' a scalar (C23 6.5.3.3p1).
   if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));
   const UnaryExpression node{op, ctx.long_arena().make<Expression>(convert_implicitly(value, types->operand, ctx))};

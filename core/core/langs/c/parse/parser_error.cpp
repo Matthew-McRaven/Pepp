@@ -179,6 +179,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidMemberAccess:
     return "'.' requires a complete structure or union, and '->' a pointer to one";
   case ParseErrorCode::UnknownMember: return fmt::format("no member named '{}'", quoted_text);
+  case ParseErrorCode::SizeofTypeofBitField:
+    return fmt::format("invalid application of '{}' to bit-field", quoted_text);
   }
   PEPP_UNREACHABLE();
 }
