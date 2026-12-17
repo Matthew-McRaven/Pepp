@@ -82,6 +82,18 @@ inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct pu
   else return {};
 }
 
+// '(' <item> ')'
+// Return the reader's <item>, or the first error.
+template <class Read> auto read_parenthesized(ParserTokens &tokens, Read read) -> decltype(read()) {
+  if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open)
+    return std::unexpected(open.error());
+  auto item = read();
+  if (!item) return item;
+  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
+    return std::unexpected(closed.error());
+  else return item;
+}
+
 // Read a non-keyword identifier. At EOF, place the error after the preceding token.
 inline std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx) {
   const auto &token = tokens.peek();

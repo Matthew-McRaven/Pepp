@@ -127,11 +127,9 @@ std::expected<Expression, ParseError> identifier_reference(const Token &token, c
 // comes from the inner expression.
 std::expected<Expression, ParseError> parenthesized_expression(ParserTokens &tokens, CompileContext &ctx,
                                                                ScopedSymbolTable &symbols) {
-  const Token &open = tokens.advance();
-  const auto inner = read_comma_expression(tokens, ctx, symbols);
+  const SourceSite open = tokens.peek();
+  const auto inner = read_parenthesized(tokens, [&] { return read_comma_expression(tokens, ctx, symbols); });
   if (!inner) return inner;
-  else if (const auto right_paren = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !right_paren)
-    return std::unexpected(right_paren.error());
   const ParenthesizedExpression node{ctx.long_arena().make<Expression>(*inner)};
   return Expression{inner->type, inner->category, open, node};
 }

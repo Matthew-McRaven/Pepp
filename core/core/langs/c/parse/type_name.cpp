@@ -38,12 +38,7 @@ bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &
 
 std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols) {
-  tokens.advance();
-  const auto type = read_type_name(tokens, ctx, symbols);
-  if (!type) return type;
-  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
-    return std::unexpected(closed.error());
-  else return type;
+  return read_parenthesized(tokens, [&] { return read_type_name(tokens, ctx, symbols); });
 }
 
 std::expected<QualifiedType, ParseError> read_type_name(ParserTokens &tokens, CompileContext &ctx,

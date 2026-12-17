@@ -107,12 +107,8 @@ std::optional<SpecifierValue> specifier_at(const Token &token, const CompileCont
 // Consume the parenthesized width after a _BitInt keyword and return its expression.
 std::expected<const Expression *, ParseError> read_bit_int_width(ParserTokens &tokens, CompileContext &ctx,
                                                                  ScopedSymbolTable &symbols) {
-  if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open)
-    return std::unexpected(open.error());
-  auto width = read_conditional_expression(tokens, ctx, symbols);
+  auto width = read_parenthesized(tokens, [&] { return read_conditional_expression(tokens, ctx, symbols); });
   if (!width) return std::unexpected(width.error());
-  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
-    return std::unexpected(closed.error());
   else return ctx.long_arena().make<Expression>(std::move(*width));
 }
 
@@ -121,12 +117,9 @@ std::expected<const Expression *, ParseError> read_bit_int_width(ParserTokens &t
 std::expected<QualifiedType, ParseError> read_typeof_operand(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols) {
   if (starts_parenthesized_type_name(tokens, ctx, symbols)) return read_parenthesized_type_name(tokens, ctx, symbols);
-  else if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open)
-    return std::unexpected(open.error());
-  const auto operand = read_comma_expression(tokens, ctx, symbols);
-  if (!operand) return std::unexpected(operand.error());
-  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
-    return std::unexpected(closed.error());
+  else if (const auto operand = read_parenthesized(tokens, [&] { return read_comma_expression(tokens, ctx, symbols); });
+           !operand)
+    return std::unexpected(operand.error());
   else return operand->type;
 }
 
