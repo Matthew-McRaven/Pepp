@@ -48,12 +48,6 @@ std::span<Token *const> read_string_literals(ParserTokens &tokens, CompileContex
 // UnconvertibleString at a literal the joined prefix cannot encode. Must have at least one literal.
 std::expected<StringRun, ParseError> join_string_literals(std::span<Token *const> literals, CompileContext &ctx);
 
-// Return the errors of `join_string_literals` without keeping the joined bytes.
-std::expected<void, ParseError> check_string_literals(std::span<Token *const> literals, CompileContext &ctx);
-
-// Read and concatenate the literals starting at the next token. `next_is_string` must hold.
-std::expected<StringRun, ParseError> read_string_run(ParserTokens &tokens, CompileContext &ctx);
-
 // Copy the source text of the literals into the long arena, separated by single spaces, and return a view of the copy.
 std::string_view joined_source_text(std::span<Token *const> literals, CompileContext &ctx);
 

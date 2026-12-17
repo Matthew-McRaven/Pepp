@@ -35,7 +35,7 @@ std::expected<std::span<Token *const>, ParseError> read_message(ParserTokens &to
           ParseError{.code = ParseErrorCode::ExpectedStringLiteral, .site = token, .prefer_token_diagnostic = true});
   }
   const auto literals = read_string_literals(tokens, ctx);
-  if (const auto checked = check_string_literals(literals, ctx); !checked) return std::unexpected(checked.error());
+  if (const auto joined = join_string_literals(literals, ctx); !joined) return std::unexpected(joined.error());
   else return literals;
 }
 

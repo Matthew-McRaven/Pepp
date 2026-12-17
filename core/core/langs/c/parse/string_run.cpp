@@ -48,25 +48,6 @@ std::expected<std::string_view, ParseError> code_units_of(const Token &literal, 
   else return *units;
 }
 
-// The code units of joined literals, followed by a zero code unit.
-struct Joined {
-  std::string bytes;
-  LiteralEncoding encoding;
-};
-
-// Returns the joined literals, or the first error that joining them gives.
-std::expected<Joined, ParseError> concatenate(std::span<Token *const> literals, CompileContext &ctx) {
-  const auto encoding = joined_encoding(literals);
-  if (!encoding) return std::unexpected(encoding.error());
-  Joined joined{.encoding = *encoding};
-  for (const Token *literal : literals) {
-    if (const auto units = code_units_of(*literal, *encoding, ctx); !units) return std::unexpected(units.error());
-    else joined.bytes += *units;
-  }
-  joined.bytes.append(code_unit_size(*encoding, ctx.layout()), '\0');
-  return joined;
-}
-
 } // namespace
 
 bool next_is_string(ParserTokens &tokens) {
@@ -82,18 +63,15 @@ std::span<Token *const> read_string_literals(ParserTokens &tokens, CompileContex
 }
 
 std::expected<StringRun, ParseError> join_string_literals(std::span<Token *const> literals, CompileContext &ctx) {
-  const auto joined = concatenate(literals, ctx);
-  if (!joined) return std::unexpected(joined.error());
-  else return StringRun{copy_to_arena(ctx.long_arena(), joined->bytes), joined->encoding, *literals.front()};
-}
-
-std::expected<void, ParseError> check_string_literals(std::span<Token *const> literals, CompileContext &ctx) {
-  if (const auto joined = concatenate(literals, ctx); !joined) return std::unexpected(joined.error());
-  else return {};
-}
-
-std::expected<StringRun, ParseError> read_string_run(ParserTokens &tokens, CompileContext &ctx) {
-  return join_string_literals(read_string_literals(tokens, ctx), ctx);
+  const auto encoding = joined_encoding(literals);
+  if (!encoding) return std::unexpected(encoding.error());
+  std::string bytes;
+  for (const Token *literal : literals) {
+    if (const auto units = code_units_of(*literal, *encoding, ctx); !units) return std::unexpected(units.error());
+    else bytes += *units;
+  }
+  bytes.append(code_unit_size(*encoding, ctx.layout()), '\0');
+  return StringRun{copy_to_arena(ctx.long_arena(), bytes), *encoding, *literals.front()};
 }
 
 std::string_view joined_source_text(std::span<Token *const> literals, CompileContext &ctx) {
