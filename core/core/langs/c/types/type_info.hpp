@@ -207,6 +207,7 @@ bool is_pointer(TypeRef type) noexcept;
 bool is_array(TypeRef type) noexcept;
 bool is_incomplete_array(TypeRef type) noexcept;
 bool is_record(TypeRef type) noexcept;
+bool is_union(TypeRef type) noexcept;
 // Returns true for a character type (C23 6.2.5p19): char, signed char or unsigned char.
 bool is_character(TypeRef type) noexcept;
 // Returns true if the type is a structure or union with a const member or element at any depth (C23 6.3.2.1p1).
@@ -218,6 +219,8 @@ bool has_const_element_or_member(QualifiedType type) noexcept;
 // Returns true for a structure ending in a flexible array member, and for a union containing such a structure,
 // directly or through nested unions (C23 6.7.2.1p3).
 bool has_flexible_array_member(TypeRef type) noexcept;
+// Returns the direct member with the name, searching into anonymous members, or null if there is none.
+const Member *find_member(const RecordType &record, IdentID name) noexcept;
 // Returns the qualified type a pointer points to, or null for any other type.
 const QualifiedType *pointee_of(TypeRef type) noexcept;
 // Returns true if the type is a pointer to void, qualified or not.

@@ -31,15 +31,6 @@ std::expected<Expression, ParseError> accessed_record(const Token &op, const Exp
   else return record;
 }
 
-// Returns the member with the name, or the anonymous member containing the name, or null.
-const Member *find_member(const RecordType &record, IdentID name) {
-  for (const Member &member : record.members())
-    if (member.name == name ||
-        (member.is_anonymous() && find_member(*std::get<const RecordType *>(member.type.type), name)))
-      return &member;
-  return nullptr;
-}
-
 // Returns the access to the named member, through each anonymous member that contains it. Callers must pass the member
 // returned by find_member for the name. The result has the value category and qualifiers of the structure or union (C23
 // 6.5.2.3p3).

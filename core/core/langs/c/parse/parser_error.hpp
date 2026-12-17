@@ -125,6 +125,7 @@ enum class ParseErrorCode {
   ArrayDesignatorTooLarge,
   ArrayDesignatorNegative,
   DesignatorForScalar,
+  FieldNameNotInRecord,
   ExpectedEqualOrDesignator,
   ArrayInitializerNotList,
   NarrowStringIntoWideChar,

@@ -161,6 +161,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ArrayDesignatorTooLarge: return "array index in initializer exceeds array bounds";
   case ParseErrorCode::ArrayDesignatorNegative: return "array designator value is negative";
   case ParseErrorCode::DesignatorForScalar: return "array index in non-array initializer";
+  case ParseErrorCode::FieldNameNotInRecord: return "field name not in record or union initializer";
   case ParseErrorCode::ExpectedEqualOrDesignator: return "expected '=' or another designator";
   case ParseErrorCode::ArrayInitializerNotList:
     return "array initializer must be an initializer list or string literal";

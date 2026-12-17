@@ -88,17 +88,14 @@ std::optional<u64> next_subobject(TypeRef object, u64 index, CompileContext &ctx
   if (const auto *array = std::get_if<const ArrayType *>(&object)) {
     const bool has_next = index + 1 < (*array)->count.value_or(size_max(ctx.layout()));
     return has_next ? std::optional<u64>{index + 1} : std::nullopt;
-  }
-  const auto &record = *std::get<const RecordType *>(object);
-  if (record.kind() == StructOrUnion::Union) return std::nullopt;
-  else return next_initializable_member(record.members(), index + 1);
+  } else if (is_union(object)) return std::nullopt;
+  else return next_initializable_member(std::get<const RecordType *>(object)->members(), index + 1);
 }
 
 // Returns the word in Clang's excess-elements diagnostic for the initialized object.
 std::string_view initializer_kind(TypeRef type) {
   if (is_array(type)) return "array";
-  else if (const auto *record = std::get_if<const RecordType *>(&type))
-    return (*record)->kind() == StructOrUnion::Union ? "union" : "struct";
+  else if (is_record(type)) return is_union(type) ? "union" : "struct";
   else return "scalar";
 }
 
@@ -181,28 +178,58 @@ std::expected<u64, ParseError> read_array_designator(ParserTokens &tokens, Compi
   else return value->bits;
 }
 
+// Appends the indexes leading to the member with the name, outermost first, and returns its type, or none if the record
+// has no such member.
+std::optional<QualifiedType> append_member_indexes(const RecordType &record, IdentID name, std::vector<u64> &indexes) {
+  const Member *member = find_member(record, name);
+  if (!member) return std::nullopt;
+  indexes.push_back(member - record.members().data());
+  if (member->name == name) return member->type;
+  else return append_member_indexes(*std::get<const RecordType *>(member->type.type), name, indexes);
+}
+
+// '.' <identifier> (C23 6.7.10p1)
+// Appends the indexes leading to a member of the current structure or union (C23 6.7.10p8), and returns its type.
+// Callers must consume the '.' first.
+std::expected<QualifiedType, ParseError> read_member_designator(ParserTokens &tokens, CompileContext &ctx,
+                                                                TypeRef object, const Token &dot,
+                                                                std::vector<u64> &indexes) {
+  const auto *record = std::get_if<const RecordType *>(&object);
+  if (!record) return std::unexpected(ParseError{ParseErrorCode::FieldNameNotInRecord, dot});
+  const auto name = read_name(tokens, ctx);
+  if (!name) return std::unexpected(name.error());
+  const auto type = append_member_indexes(**record, name->ident_id(), indexes);
+  if (!type) return std::unexpected(error_at(ParseErrorCode::UnknownMember, *name));
+  else return *type;
+}
+
 // <designation> ::= <designator-list> '=' (C23 6.7.10p1)
-// Returns the subscripts, outermost first, from an object of the given type to the designated subobject, and consumes
-// the '=' after them. Returns none if no '[' is next.
+// Returns the indexes, outermost first, from an object of the given type to the designated subobject, and consumes the
+// '=' after them. A '[' gives an array subscript and a '.' gives a member's position. A member inside an anonymous
+// structure or union follows the index of that anonymous member. Returns no indexes if no designator is next.
 std::expected<std::vector<u64>, ParseError> read_designation(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols, TypeRef type) {
-  std::vector<u64> subscripts;
-  while (next_is(tokens, Punct::LBrack)) {
-    const Token &bracket = tokens.advance();
+  std::vector<u64> indexes;
+  while (next_is_designator(tokens)) {
+    const Token &opener = tokens.advance();
     const auto *array = std::get_if<const ArrayType *>(&type);
-    // A '[' designator needs an array as its current object (C23 6.7.10p7).
-    if (!array) return std::unexpected(ParseError{ParseErrorCode::DesignatorForScalar, bracket});
-    const auto subscript = read_array_designator(tokens, ctx, symbols, **array);
-    if (!subscript) return std::unexpected(subscript.error());
-    subscripts.push_back(*subscript);
-    type = (*array)->element.type;
+    // A '.' designator needs a structure or union as its current object (C23 6.7.10p8), and a '[' designator needs an
+    // array (C23 6.7.10p7).
+    if (opener.is_punct(Punct::Dot)) {
+      const auto member = read_member_designator(tokens, ctx, type, opener, indexes);
+      if (!member) return std::unexpected(member.error());
+      type = member->type;
+    } else if (!array) return std::unexpected(ParseError{ParseErrorCode::DesignatorForScalar, opener});
+    else if (const auto subscript = read_array_designator(tokens, ctx, symbols, **array); !subscript)
+      return std::unexpected(subscript.error());
+    else {
+      indexes.push_back(*subscript);
+      type = (*array)->element.type;
+    }
   }
-  // Reject a '.' designator, which is unsupported.
-  if (next_is(tokens, Punct::Dot))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, tokens.peek()});
-  else if (!subscripts.empty() && !match(tokens, Punct::Eq))
+  if (!indexes.empty() && !match(tokens, Punct::Eq))
     return std::unexpected(missing_syntax(ParseErrorCode::ExpectedEqualOrDesignator, tokens));
-  else return subscripts;
+  else return indexes;
 }
 
 // An expression read before the type of its subobject is known. A structure or union takes it whole (C23 6.7.10p14),
@@ -214,8 +241,8 @@ struct ReadAhead {
 };
 
 std::expected<void, ParseError> read_subobjects(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                TypeRef object, std::span<const u64> subscripts,
-                                                StorageDuration duration, std::vector<InitializerElement> &elements,
+                                                TypeRef object, std::span<const u64> indexes, StorageDuration duration,
+                                                std::vector<InitializerElement> &elements,
                                                 std::optional<ReadAhead> &ahead);
 
 // <initializer> (',' <initializer>)* (C23 6.7.10)
@@ -224,14 +251,14 @@ std::expected<void, ParseError> read_subobjects(ParserTokens &tokens, CompileCon
 // no elements to overwrite.
 std::expected<Initializer, ParseError> read_subaggregate(ParserTokens &tokens, CompileContext &ctx,
                                                          ScopedSymbolTable &symbols, TypeRef object,
-                                                         std::span<const u64> subscripts, StorageDuration duration,
+                                                         std::span<const u64> indexes, StorageDuration duration,
                                                          const Initializer &previous, std::optional<ReadAhead> &ahead) {
   const auto *expression = std::get_if<Expression>(&previous);
   if (expression && is_record(object))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, ahead ? *ahead->start : tokens.peek()});
   const auto list = expression ? string_elements(*expression, ctx) : std::get<InitializerList>(previous);
   std::vector<InitializerElement> elements(list.elements.begin(), list.elements.end());
-  if (const auto read = read_subobjects(tokens, ctx, symbols, object, subscripts, duration, elements, ahead); !read)
+  if (const auto read = read_subobjects(tokens, ctx, symbols, object, indexes, duration, elements, ahead); !read)
     return std::unexpected(read.error());
   else return copy_list(elements, ctx);
 }
@@ -272,15 +299,15 @@ bool initializes_whole_object(const Expression &value, QualifiedType type, Compi
 // has members or elements (C23 6.7.10p21).
 std::expected<Initializer, ParseError> read_element(ParserTokens &tokens, CompileContext &ctx,
                                                     ScopedSymbolTable &symbols, QualifiedType type,
-                                                    std::span<const u64> subscripts, StorageDuration duration,
+                                                    std::span<const u64> indexes, StorageDuration duration,
                                                     const Initializer &previous, std::optional<ReadAhead> &ahead) {
   const auto *array = std::get_if<const ArrayType *>(&type.type);
   // A designation or omitted braces initialize part of a subaggregate from the enclosing list, so start from its
   // earlier elements (C23 6.7.10p20, p21).
   const auto read_subelements = [&] {
-    return read_subaggregate(tokens, ctx, symbols, type.type, subscripts, duration, previous, ahead);
+    return read_subaggregate(tokens, ctx, symbols, type.type, indexes, duration, previous, ahead);
   };
-  if (!subscripts.empty()) return read_subelements();
+  if (!indexes.empty()) return read_subelements();
   else if (!ahead && next_is(tokens, Punct::LCurly))
     return read_braced_initializer(tokens, ctx, symbols, type, duration);
   else if (!ahead && array && !next_is_string_initializer(tokens, ctx, **array)) return read_subelements();
@@ -301,21 +328,24 @@ std::expected<Initializer, ParseError> read_element(ParserTokens &tokens, Compil
 // designated one or at the first. An expression already read ahead initializes the first subobject or its first
 // member. Stops after the last subobject, when no ',' follows, or before a ',' followed by a designator or the '}'.
 std::expected<void, ParseError> read_subobjects(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                TypeRef object, std::span<const u64> subscripts,
-                                                StorageDuration duration, std::vector<InitializerElement> &elements,
+                                                TypeRef object, std::span<const u64> indexes, StorageDuration duration,
+                                                std::vector<InitializerElement> &elements,
                                                 std::optional<ReadAhead> &ahead) {
-  std::optional<u64> index = subscripts.empty() ? first_subobject(object) : subscripts.front();
-  auto inner_subscripts = subscripts.empty() ? subscripts : subscripts.subspan(1);
+  std::optional<u64> index = indexes.empty() ? first_subobject(object) : indexes.front();
+  auto inner_indexes = indexes.empty() ? indexes : indexes.subspan(1);
   do {
     const auto type = subobject_type(object, *index);
     // A flexible array member takes no initializer (Clang's ext_flexible_array_init).
     if (is_incomplete_array(type.type))
       return std::unexpected(ParseError{ParseErrorCode::FlexibleArrayInitialization, tokens.peek()});
+    // A union holds one value at a time, so a designated member replaces the earlier one (C23 6.7.2.1p18).
+    if (is_union(object))
+      std::erase_if(elements, [&](const InitializerElement &element) { return element.index != *index; });
     auto &value = find_or_add_element(elements, *index);
-    const auto read = read_element(tokens, ctx, symbols, type, inner_subscripts, duration, value, ahead);
+    const auto read = read_element(tokens, ctx, symbols, type, inner_indexes, duration, value, ahead);
     if (!read) return std::unexpected(read.error());
     else value = *read;
-    inner_subscripts = {};
+    inner_indexes = {};
     index = next_subobject(object, *index, ctx);
   } while (index && match_separator_if(tokens, std::not_fn(next_is_designator)));
   return {};
@@ -330,9 +360,9 @@ std::expected<Initializer, ParseError> read_initializer_list(ParserTokens &token
   std::vector<InitializerElement> elements;
   std::optional<ReadAhead> ahead;
   do {
-    const auto subscripts = read_designation(tokens, ctx, symbols, object);
-    if (!subscripts) return std::unexpected(subscripts.error());
-    else if (const auto read = read_subobjects(tokens, ctx, symbols, object, *subscripts, duration, elements, ahead);
+    const auto indexes = read_designation(tokens, ctx, symbols, object);
+    if (!indexes) return std::unexpected(indexes.error());
+    else if (const auto read = read_subobjects(tokens, ctx, symbols, object, *indexes, duration, elements, ahead);
              !read)
       return std::unexpected(read.error());
   } while (match_separator_if(tokens, next_is_designator));

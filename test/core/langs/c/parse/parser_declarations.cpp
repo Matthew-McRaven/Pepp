@@ -745,6 +745,10 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
       "struct N { struct P p; int z[2]; } rn = {1, 2, 3}; struct M { struct P p, r; } rm = {{1, 2}, {3}};\n"
       "static_assert(sizeof ps == 2 * sizeof(struct P));\n"
       "union UB { int : 3; int a; } ub = {7};\n"
+      "struct P pd = {.y = 2, .x = 1}; struct P ps2[2] = {[1].y = 7};\n"
+      "union V { int i; float f; } uv = {.i = 1, .f = 2};\n"
+      "struct R { int a; struct { int b, b2; }; int c; } rr = {.b = 2, 3, 4};\n"
+      "struct N nd = {.z[1] = 5, .p.y = 3};\n"
       "void fr(struct P fa) { struct P fb = fa; struct N fc = {fa, 4}; auto fd = fa; }\n");
   REQUIRE_FALSE(ctx.has_errors());
   const auto text_of = [&](std::string_view name) {
@@ -780,6 +784,13 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   CHECK(text_of("rq") == "{0:1,1:{0:2},3:3}");
   CHECK(text_of("rn") == "{0:{0:1,1:2},1:{0:3}}");
   CHECK(text_of("rm") == "{0:{0:1,1:2},1:{0:3}}");
+  // Designators may name members in any order, reach a member of an anonymous structure, and mix '.' with '['. A
+  // designated union member replaces an earlier one (C23 6.7.10p19, p20).
+  CHECK(text_of("pd") == "{0:1,1:2}");
+  CHECK(text_of("ps2") == "{1:{1:7}}");
+  CHECK(text_of("uv") == "{1:?}");
+  CHECK(text_of("rr") == "{1:{0:2,1:3},2:4}");
+  CHECK(text_of("nd") == "{0:{1:3},1:{1:5}}");
   // An automatic structure takes an expression of compatible type whole (C23 6.7.10p14), either as a
   // declaration's initializer or as a list element.
   const auto &body = find_declaration(ctx, unit, "fr").body;
@@ -797,6 +808,7 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
                         "struct P { int x, y; } p1; struct P bad = {1, 2, 3}; union U { int i; } ue = {1, 2};\n"
                         "struct F { int n; int d[]; } fl = {1, {2}}; struct Inc inc = {1};\n"
                         "static struct P sp = p1; void fw(struct P a) { struct P w[1] = {a, [0] = 1}; }\n"
+                        "struct P be = {.w = 1}; struct P bq[2] = {[1].y = 7, 8}; int sd = {.x = 1};\n"
                         "int d[3] = {.m = 2}; int big[][0x20000000] = {{1}, {1}};\n"
                         "int de[2] = {[2] = 1}; int dn[] = {[-1] = 1}; int dc[] = {[q] = 1}; int ds = {[0] = 1};\n"
                         "int dq[] = {[0] 1}; int dr[] = {[0 ... 1] = 2}; int dh[] = {[0xffffffff] = 1};\n"
@@ -818,7 +830,10 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
       to_string(UnknownStorageSize, "inc"),
       to_string(NotConstantInitializer),
       to_string(UnsupportedInitializer),
-      to_string(UnsupportedInitializer),
+      to_string(UnknownMember, "w"),
+      to_string(ExcessInitializers, "array"),
+      to_string(FieldNameNotInRecord),
+      to_string(FieldNameNotInRecord),
       to_string(ArrayTooLarge),
       to_string(ArrayDesignatorTooLarge),
       to_string(ArrayDesignatorNegative),

@@ -68,6 +68,11 @@ bool is_incomplete_array(TypeRef type) noexcept { return is_array(type) && !is_c
 
 bool is_record(TypeRef type) noexcept { return std::holds_alternative<const RecordType *>(type); }
 
+bool is_union(TypeRef type) noexcept {
+  const auto *record = std::get_if<const RecordType *>(&type);
+  return record && (*record)->kind() == StructOrUnion::Union;
+}
+
 bool is_character(TypeRef type) noexcept {
   return is_builtin(type, BuiltinKind::Char) || is_builtin(type, BuiltinKind::SChar) ||
          is_builtin(type, BuiltinKind::UChar);
@@ -100,6 +105,14 @@ bool has_flexible_array_member(TypeRef type) noexcept {
   else
     return std::ranges::any_of((*record)->members(),
                                [](const Member &member) { return has_flexible_array_member(member.type.type); });
+}
+
+const Member *find_member(const RecordType &record, IdentID name) noexcept {
+  for (const Member &member : record.members())
+    if (member.name == name ||
+        (member.is_anonymous() && find_member(*std::get<const RecordType *>(member.type.type), name)))
+      return &member;
+  return nullptr;
 }
 
 const QualifiedType *pointee_of(TypeRef type) noexcept {
