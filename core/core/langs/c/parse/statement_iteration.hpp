@@ -36,4 +36,10 @@ std::expected<Statement, ParseError> read_while_statement(ParserTokens &tokens, 
 std::expected<Statement, ParseError> read_do_statement(ParserTokens &tokens, CompileContext &ctx,
                                                        ScopedSymbolTable &symbols, const FunctionScopeInfo &function);
 
+// 'for' '(' [<expression>] ';' [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
+// 'for' '(' <declaration> [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
+// Returns the statement. The next token must be the 'for'.
+std::expected<Statement, ParseError> read_for_statement(ParserTokens &tokens, CompileContext &ctx,
+                                                        ScopedSymbolTable &symbols, const FunctionScopeInfo &function);
+
 } // namespace pepp::tc::c

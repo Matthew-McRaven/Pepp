@@ -38,7 +38,7 @@ struct CompoundStatement {
   std::span<const Statement> statements;
 };
 
-// A declaration in a compound statement (C23 6.8.2p1).
+// A declaration in a compound statement or in clause-1 of a 'for' statement (C23 6.8.2p1, 6.8.5p1).
 struct DeclarationStatement {
   // The objects in declarator order, owned by the long arena. Empty without an object (e.g., for a typedef).
   std::span<const Declaration> declarations;
@@ -76,14 +76,27 @@ struct DoStatement {
   Expression condition;
 };
 
+// A for statement (C23 6.8.5p1).
+struct ForStatement {
+  // The declaration or expression statement of clause-1, owned by the long arena. Null if omitted.
+  const Statement *init;
+  // An rvalue of scalar type, or empty if omitted. Lower an empty one as a nonzero constant (C23 6.8.5.3p2).
+  std::optional<Expression> condition;
+  // Empty if omitted. It is a void expression (C23 6.8.5.3p1), so it has no conversion.
+  std::optional<Expression> increment;
+  // Owned by the long arena. Never null.
+  const Statement *body;
+};
+
 // A break statement (C23 6.8.6p1).
 struct BreakStatement {};
 
 // A continue statement (C23 6.8.6p1).
 struct ContinueStatement {};
 
-using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement,
-                                   IfStatement, WhileStatement, DoStatement, BreakStatement, ContinueStatement>;
+using StatementNode =
+    std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement, IfStatement,
+                 WhileStatement, DoStatement, ForStatement, BreakStatement, ContinueStatement>;
 
 struct Statement {
   // The first token.

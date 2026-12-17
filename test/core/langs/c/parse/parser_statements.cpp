@@ -117,12 +117,15 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
                                       "  x = r; f(x); ;\n"
                                       "  if (x) if (r) ; else x = 0;\n"
                                       "  while (x) do { { break; } continue; } while (r);\n"
+                                      "  for (int i = 0; i < x; i++) continue;\n"
+                                      "  for (;;) break;\n"
+                                      "  for (x = 0; x;) ;\n"
                                       "}\n");
   REQUIRE_FALSE(ctx.has_errors());
   REQUIRE(unit.declarations.size() == 1);
   const auto &body = unit.declarations.front().body;
   REQUIRE(body);
-  REQUIRE(body->statements.size() == 10);
+  REQUIRE(body->statements.size() == 13);
   const auto declarations_in = [](const Statement &statement) {
     return std::get<DeclarationStatement>(statement.node).declarations;
   };
@@ -172,6 +175,20 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   REQUIRE(nested.statements.size() == 1);
   CHECK(std::holds_alternative<BreakStatement>(nested.statements.front().node));
   CHECK(std::holds_alternative<ContinueStatement>(do_body.statements[1].node));
+
+  const auto for_at = [&](std::size_t index) { return std::get<ForStatement>(body->statements[index].node); };
+  const auto counted = for_at(10);
+  REQUIRE(counted.init);
+  CHECK(std::get<DeclarationStatement>(counted.init->node).declarations.size() == 1);
+  CHECK(counted.condition);
+  CHECK(counted.increment);
+  const auto endless = for_at(11);
+  CHECK_FALSE(endless.init);
+  CHECK_FALSE(endless.condition);
+  CHECK_FALSE(endless.increment);
+  const auto with_expression = for_at(12);
+  REQUIRE(with_expression.init);
+  CHECK(std::holds_alternative<ExpressionStatement>(with_expression.init->node));
 }
 
 TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -213,18 +230,26 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][sc
                     "  if (s) x = 1; else x = 2;\n"
                     "  if (s) {} else {} x = C;\n"
                     "  while (x) ; continue; break;\n"
+                    "  for (int n = 0;;) break; n = 0;\n"
                     "  do ; x = 1;\n"
                     "  do ; while (x)\n"
                     "}\n");
   using enum ParseErrorCode;
-  // The scope of 'A' ends with the 'if' statement, of 'B' with the first substatement, and of 'T' at the '}'.
+  // The scope of 'A' ends with the 'if' statement, of 'B' with the first substatement, of 'T' at the '}', and of 'n'
+  // with the 'for' statement.
   // Recovery skips each failed 'if' with its 'else', then resumes at 'x = C'.
   const std::array messages{
       to_string(ExpectedExpression),      to_string(StatementRequiresScalar), to_string(ExpectedExpression),
       to_string(UnknownIdentifier, "B"),  to_string(UnknownIdentifier, "A"),  to_string(UnknownIdentifier, "T"),
       to_string(StatementRequiresScalar), to_string(StatementRequiresScalar), to_string(UnknownIdentifier, "C"),
-      to_string(ContinueNotInLoop),       to_string(BreakNotInLoopOrSwitch),  to_string(ExpectedWhile),
-      to_string(ExpectedSemicolon),
+      to_string(ContinueNotInLoop),       to_string(BreakNotInLoopOrSwitch),  to_string(UnknownIdentifier, "n"),
+      to_string(ExpectedWhile),           to_string(ExpectedSemicolon),
   };
   check_messages(ctx, messages);
+
+  CompileOptions options;
+  options.std = CStd::C89;
+  CompileContext c89(rv32(), options);
+  parse_source(c89, "void g(void) { for (int i = 0;;) ; }\n");
+  check_messages(c89, std::array{to_string(ForDeclarationRequiresC99)});
 }

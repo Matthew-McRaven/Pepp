@@ -146,6 +146,7 @@ enum class ParseErrorCode {
   ExpectedWhile,
   BreakNotInLoopOrSwitch,
   ContinueNotInLoop,
+  ForDeclarationRequiresC99,
 };
 
 // Messages that include an identifier, a number, an operator, or a keyword quote the given text.

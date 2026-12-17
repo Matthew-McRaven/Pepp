@@ -191,6 +191,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedWhile: return "expected 'while' in do/while loop";
   case ParseErrorCode::BreakNotInLoopOrSwitch: return "'break' statement not in loop or switch statement";
   case ParseErrorCode::ContinueNotInLoop: return "'continue' statement not in loop statement";
+  case ParseErrorCode::ForDeclarationRequiresC99: return "a declaration in a 'for' statement requires C99";
   }
   PEPP_UNREACHABLE();
 }

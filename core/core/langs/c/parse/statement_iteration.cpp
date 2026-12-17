@@ -15,7 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/statement_iteration.hpp"
+#include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/statement.hpp"
+#include "core/langs/c/parse/statement_compound.hpp"
+#include "core/langs/c/parse/statement_expression.hpp"
 
 namespace pepp::tc::c {
 
@@ -40,6 +43,57 @@ std::expected<Expression, ParseError> read_do_condition(ParserTokens &tokens, Co
   if (!condition) return condition;
   else if (const auto closed = read_punct(tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
   else return condition;
+}
+
+// [<expression>] ';' (C23 6.8.5)
+// <declaration> (C23 6.7)
+// Returns clause-1 of a 'for' statement, stored in the long arena, or null if it is omitted.
+std::expected<const Statement *, ParseError> read_for_init(ParserTokens &tokens, CompileContext &ctx,
+                                                           ScopedSymbolTable &symbols) {
+  if (match(tokens, Punct::Semi)) return nullptr;
+  const Token &first = tokens.peek();
+  const bool is_declaration = starts_declaration(first, ctx, symbols);
+  if (is_declaration && ctx.options().std < CStd::C99)
+    return std::unexpected(ParseError{ParseErrorCode::ForDeclarationRequiresC99, first});
+  const auto init = is_declaration ? read_declaration_statement(tokens, ctx, symbols)
+                                   : read_expression_statement(tokens, ctx, symbols);
+  if (!init) return std::unexpected(init.error());
+  else return ctx.long_arena().make<Statement>(*init);
+}
+
+// [<expression>] ';' (C23 6.8.5)
+// Returns the controlling expression of a 'for' statement, or nullopt if it is omitted.
+std::expected<std::optional<Expression>, ParseError> read_for_condition(ParserTokens &tokens, CompileContext &ctx,
+                                                                        ScopedSymbolTable &symbols) {
+  if (match(tokens, Punct::Semi)) return std::nullopt;
+  else if (const auto condition = read_controlling_expression(tokens, ctx, symbols); !condition)
+    return std::unexpected(condition.error());
+  else if (const auto closed = read_punct(tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
+  else return *condition;
+}
+
+// [<expression>] (C23 6.8.5)
+// Returns expression-3 of a 'for' statement, or nullopt if it is omitted. Leaves the ')' unconsumed.
+std::expected<std::optional<Expression>, ParseError> read_for_increment(ParserTokens &tokens, CompileContext &ctx,
+                                                                        ScopedSymbolTable &symbols) {
+  if (next_is(tokens, Punct::RParen)) return std::nullopt;
+  else if (const auto increment = read_comma_expression(tokens, ctx, symbols); !increment)
+    return std::unexpected(increment.error());
+  else return *increment;
+}
+
+// [<expression>] ';' [<expression>] ';' [<expression>] (C23 6.8.5)
+// <declaration> [<expression>] ';' [<expression>] (C23 6.8.5)
+// Returns the clauses between the parentheses as a ForStatement with a null body.
+std::expected<ForStatement, ParseError> read_for_clauses(ParserTokens &tokens, CompileContext &ctx,
+                                                         ScopedSymbolTable &symbols) {
+  const auto init = read_for_init(tokens, ctx, symbols);
+  if (!init) return std::unexpected(init.error());
+  const auto condition = read_for_condition(tokens, ctx, symbols);
+  if (!condition) return std::unexpected(condition.error());
+  const auto increment = read_for_increment(tokens, ctx, symbols);
+  if (!increment) return std::unexpected(increment.error());
+  return ForStatement{*init, *condition, *increment, nullptr};
 }
 
 } // namespace
@@ -67,6 +121,19 @@ std::expected<Statement, ParseError> read_do_statement(ParserTokens &tokens, Com
   const auto condition = read_do_condition(tokens, ctx, symbols);
   if (!condition) return std::unexpected(condition.error());
   return Statement{keyword, DoStatement{*body, *condition}};
+}
+
+std::expected<Statement, ParseError> read_for_statement(ParserTokens &tokens, CompileContext &ctx,
+                                                        ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
+  const Token &keyword = tokens.advance();
+  // The scope of a clause-1 declaration ends with the 'for' statement, a block (C23 6.8p1, p3, 6.8.5.3p1).
+  const ParseScope scope(symbols);
+  auto node = read_parenthesized(tokens, [&] { return read_for_clauses(tokens, ctx, symbols); });
+  if (!node) return std::unexpected(node.error());
+  const auto body = read_loop_body(tokens, ctx, symbols, function);
+  if (!body) return std::unexpected(body.error());
+  node->body = *body;
+  return Statement{keyword, *node};
 }
 
 } // namespace pepp::tc::c

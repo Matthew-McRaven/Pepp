@@ -52,6 +52,7 @@ std::expected<Statement, ParseError> read_statement(ParserTokens &tokens, Compil
   else if (keyword == Keyword::If) return read_if_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::While) return read_while_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::Do) return read_do_statement(tokens, ctx, symbols, function);
+  else if (keyword == Keyword::For) return read_for_statement(tokens, ctx, symbols, function);
   else if (keyword == Keyword::Break) return read_break_statement(tokens, function);
   else if (keyword == Keyword::Continue) return read_continue_statement(tokens, function);
   else if (keyword && is_statement_keyword(*keyword))

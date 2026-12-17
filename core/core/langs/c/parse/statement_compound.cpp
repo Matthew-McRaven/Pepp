@@ -24,15 +24,10 @@
 
 namespace pepp::tc::c {
 
-namespace {
-
-// Returns true if the token starts a <declaration>, including a static assertion (C23 6.7p1).
 bool starts_declaration(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   return keyword_at(token, ctx) == Keyword::StaticAssert || starts_specifier(token, ctx, symbols);
 }
 
-// <declaration> (C23 6.7)
-// Returns a declaration statement, and adds its names to the innermost scope.
 std::expected<Statement, ParseError> read_declaration_statement(ParserTokens &tokens, CompileContext &ctx,
                                                                 ScopedSymbolTable &symbols) {
   const SourceSite start = tokens.peek();
@@ -42,6 +37,8 @@ std::expected<Statement, ParseError> read_declaration_statement(ParserTokens &to
   const auto stored_declarations = ctx.long_arena().copy_array(std::span<const Declaration>(declarations));
   return Statement{start, DeclarationStatement{stored_declarations}};
 }
+
+namespace {
 
 // <block-item> ::= <declaration> | <unlabeled-statement> | <label> (C23 6.8.2)
 // Returns the block item as a statement.

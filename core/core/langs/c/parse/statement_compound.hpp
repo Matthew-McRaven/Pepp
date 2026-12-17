@@ -32,4 +32,12 @@ std::expected<CompoundStatement, ParseError> read_compound_statement(ParserToken
                                                                      ScopedSymbolTable &symbols,
                                                                      const FunctionScopeInfo &function);
 
+// Returns true if the token starts a <declaration>, including a static assertion (C23 6.7p1).
+bool starts_declaration(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols);
+
+// <declaration> (C23 6.7)
+// Returns a declaration statement, and adds its names to the innermost scope.
+std::expected<Statement, ParseError> read_declaration_statement(ParserTokens &tokens, CompileContext &ctx,
+                                                                ScopedSymbolTable &symbols);
+
 } // namespace pepp::tc::c
