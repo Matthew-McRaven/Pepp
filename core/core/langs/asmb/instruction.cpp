@@ -20,7 +20,6 @@
 #include <iterator>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -74,8 +73,7 @@ u64 pepp::tc::serialized_size(const Operand &operand) {
     if constexpr (std::is_same_v<T, std::monostate>) return 0;
     else if constexpr (std::is_same_v<T, Register>) return 1;
     else if constexpr (is_one_of<T, Immediate, SymbolReference, Expression>) return n.size;
-    else if constexpr (std::is_same_v<T, String>) return n.bytes.size();
-    else throw std::logic_error("tc::serialized_size: local label operands have no fields");
+    else return n.bytes.size();
   };
   return std::visit(f, operand);
 }
@@ -91,8 +89,7 @@ u64 pepp::tc::minimum_size(const Operand &operand, const core::symbol::LeafTable
       if (const auto value = evaluate(operand, symtab); value)
         return std::min(bits::unsigned_bytecount(value->bits), bits::signed_bytecount(value->as_signed()));
       return n.size;
-    } else if constexpr (is_one_of<T, std::monostate, Register, String>) return serialized_size(operand);
-    else throw std::logic_error("tc::minimum_size: local label operands have no fields");
+    } else return serialized_size(operand);
   };
   return std::visit(f, operand);
 }
@@ -110,8 +107,7 @@ u32 pepp::tc::serialize(const Operand &operand, const core::symbol::LeafTable &s
     } else if constexpr (is_one_of<T, SymbolReference, Expression>) {
       const auto value = evaluate(operand, symtab);
       return serialize_integer(value ? value->bits : 0, n.size, dest, dest_endian, max_size);
-    } else if constexpr (std::is_same_v<T, String>) return serialize_text(n.bytes, dest, max_size);
-    else throw std::logic_error("tc::serialize: local label operands have no fields");
+    } else return serialize_text(n.bytes, dest, max_size);
   };
   return std::visit(f, operand);
 }
@@ -132,8 +128,7 @@ std::string pepp::tc::to_string(const Operand &operand) {
       if (addend == 0) return std::string(symbol->name);
       return fmt::format("{}{:+d}", symbol->name, addend);
     } else if constexpr (std::is_same_v<T, Expression>) return expr::to_infix(*n.tree);
-    else if constexpr (std::is_same_v<T, String>) return fmt::format("\"{}\"", escaped(n.bytes));
-    else throw std::logic_error("tc::to_string: local label operands have no fields");
+    else return fmt::format("\"{}\"", escaped(n.bytes));
   };
   return std::visit(f, operand);
 }
@@ -155,9 +150,7 @@ pepp::tc::evaluate(const Operand &operand, const core::symbol::LeafTable &symtab
       return value;
     } else if constexpr (std::is_same_v<T, Expression>) {
       return expr::evaluate_expression(*n.tree, n.default_type, values_of(symtab, n.default_type));
-    } else if constexpr (is_one_of<T, std::monostate, String>)
-      return std::unexpected(expr::EvaluationError{std::nullopt, expr::NullaryError::Evaluation_Empty});
-    else throw std::logic_error("tc::evaluate: local label operands have no fields");
+    } else return std::unexpected(expr::EvaluationError{std::nullopt, expr::NullaryError::Evaluation_Empty});
   };
   return std::visit(f, operand);
 }

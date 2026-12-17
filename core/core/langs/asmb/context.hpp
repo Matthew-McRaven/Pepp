@@ -41,6 +41,8 @@ public:
   std::shared_ptr<const core::symbol::LeafTable> symbol_table() const noexcept;
   // Returns the allocator for IR line attributes. Its memory is freed with the context.
   bts::ObjectArena &arena() noexcept;
+  // Defines and returns the first free `.L<N>` at or after the next local number.
+  core::symbol::Entry *local_symbol();
 
 private:
   // Must precede _sources, which may bind to this table.
@@ -48,6 +50,7 @@ private:
   support::SourceFileTable &_sources;
   std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
   bts::ObjectArena _arena;
+  u32 _next_local_number = 0;
 };
 
 } // namespace pepp::tc

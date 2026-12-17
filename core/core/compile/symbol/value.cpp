@@ -77,6 +77,10 @@ pepp::core::symbol::ConstantValue::ConstantValue() noexcept : _value({}) {}
 
 pepp::core::symbol::ConstantValue::ConstantValue(bits::MaskedBits value) noexcept : _value(value) {}
 
+pepp::core::symbol::ConstantValue::ConstantValue(u64 bitPattern, u8 byteCount) noexcept
+    : _value(
+          {.byteCount = byteCount, .bitPattern = bitPattern & bits::mask(byteCount), .mask = bits::mask(byteCount)}) {}
+
 pepp::core::symbol::ConstantValue::ConstantValue(const ConstantValue &other) noexcept : _value(other._value) {}
 
 pepp::core::symbol::ConstantValue::ConstantValue(ConstantValue &&other) noexcept { swap(*this, other); }

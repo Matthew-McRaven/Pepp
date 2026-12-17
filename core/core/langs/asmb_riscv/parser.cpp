@@ -502,8 +502,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
     } else if (!*value) {
       throw RVPE(RVPE::NullaryError::Argument_SymbolicEquate, matched_interval(cursor));
     } else {
-      (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(
-          bits::MaskedBits{.byteCount = 4, .bitPattern = **value & bits::mask(4), .mask = bits::mask(4)});
+      (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(**value, 4);
     }
     return std::make_shared<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }

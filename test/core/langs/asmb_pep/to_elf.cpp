@@ -24,9 +24,11 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
+#include "core/compile/ir_linear/line_symbol.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
@@ -36,6 +38,7 @@
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -135,13 +138,12 @@ struct Options {
   bool listing = false; // Write the listing line program.
 };
 
-Assembled assemble(const char *source, Options options = {}) {
+// Assemble macro-flattened lines into an ELF.
+Assembled assemble_lines(pepp::tc::AsmbContext &ctx, pepp::tc::DiagnosticTable &diag, pepp::tc::IRProgram code,
+                         Options options) {
   using namespace pepp::tc;
   using namespace pepp::bts;
-  DiagnosticTable diag;
-  pepp::tc::AsmbContext ctx;
-  auto p = parser::PepParser(ctx, support::SeekableData{source}, std::make_shared<MacroRegistry>());
-  Assembled ret{.symbols = ctx.symbol_table(), .code = parser::flatten_macros(ctx, p.parse(diag))};
+  Assembled ret{.symbols = ctx.symbol_table(), .code = std::move(code)};
   ret.split = pepp_split_to_sections(diag, ret.code, *ctx.symbol_table());
   ret.addresses = pepp_assign_addresses(diag, ret.split.grouped_ir);
   ret.object_code = pepp_to_object_code(diag, ret.addresses, ret.split.grouped_ir, *ctx.symbol_table());
@@ -156,6 +158,14 @@ Assembled assemble(const char *source, Options options = {}) {
   ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
                         ElfMachineType::EM_PEP10, listings);
   return ret;
+}
+
+Assembled assemble(const char *source, Options options = {}) {
+  using namespace pepp::tc;
+  DiagnosticTable diag;
+  pepp::tc::AsmbContext ctx;
+  auto p = parser::PepParser(ctx, support::SeekableData{source}, std::make_shared<MacroRegistry>());
+  return assemble_lines(ctx, diag, parser::flatten_macros(ctx, p.parse(diag)), options);
 }
 } // namespace
 
@@ -439,6 +449,53 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     CHECK(diagnostics("k:.EQUATE 4\na:.BLOCK 1\nLDWA 1 + a - k * 3,d") == 0);
     CHECK(diagnostics("a:.BLOCK 1\nLDWA (a + 1) * 2,d") == 1); // A scaled symbol cannot be relocated.
   }
+}
+
+TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:pep10]") {
+  using namespace pepp::tc;
+  DiagnosticTable diag;
+  AsmbContext ctx;
+  auto source_parser = parser::PepParser(ctx, data("BR 0\nBR 0\nLDWA 0,s\nBR 0"), std::make_shared<MacroRegistry>());
+  auto code = pepp::tc::parser::flatten_macros(ctx, source_parser.parse(diag));
+  REQUIRE(code.size() == 4);
+  const auto reference = [](pepp::core::symbol::Entry *label, i64 addend = 0) {
+    return SymbolReference{.target = {.symbol = label, .addend = addend}, .size = 2};
+  };
+  const auto declare = [](pepp::core::symbol::Entry *label) {
+    return std::make_shared<SymbolLine>(SymbolDeclaration{label});
+  };
+  auto *backward = ctx.local_symbol();
+  auto *forward = ctx.local_symbol();
+  auto *equate = ctx.local_symbol();
+  auto *dropped = ctx.local_symbol();
+  // Give the equate a value, as a parsed .EQUATE does.
+  equate->value = std::make_shared<pepp::core::symbol::ConstantValue>(8, 2);
+  const auto operand_of = [&](std::size_t index) -> Operand & {
+    return static_cast<DyadicInstruction &>(*code[index]).argument.operand;
+  };
+  // Operand 3 sits on a line erased below.
+  operand_of(0) = reference(forward);
+  operand_of(1) = reference(backward);
+  operand_of(2) = reference(equate, 2);
+  operand_of(3) = reference(dropped);
+  code.insert(code.begin() + 1, declare(forward));
+  code.insert(code.begin(), declare(backward));
+  // A label declared and referenced only on erased lines leaves no .symtab entry.
+  code.push_back(declare(dropped));
+  code.erase(code.end() - 2, code.end());
+  code.push_back(std::make_shared<DotEquate>(SymbolDeclaration{equate}, Argument{Immediate{.value = 8, .size = 2}}));
+  std::string text;
+  for (const auto &line : format_source(pep::pep10::dialect(), code)) text += line + "\n";
+
+  const std::vector<u8> expected{0x24, 0x00, 0x03, 0x24, 0x00, 0x00, 0xC3, 0x00, 0x0A};
+  const auto text_bytes = [&](Assembled assembled) {
+    auto elf = read_back(assembled.elf);
+    for (const auto &symbol : symbols_of(elf)) CHECK(!symbol.name.starts_with(".L"));
+    const auto *section = elf.sections[".text"]->get_data();
+    return std::vector<u8>(section, section + expected.size());
+  };
+  CHECK(text_bytes(assemble_lines(ctx, diag, std::move(code), {})) == expected);
+  CHECK(text_bytes(assemble(text.c_str())) == expected);
 }
 
 TEST_CASE("Listings work as expected when re-opening sections",

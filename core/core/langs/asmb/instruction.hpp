@@ -59,8 +59,6 @@ struct SymbolReference {
   SymbolOffset target;
   u8 size = 0; // In bytes.
 };
-// A local label, not yet representable. Functions over an Operand throw std::logic_error for it.
-struct LocalLabel {};
 // A parsed expression, owned by the arena. Its literals and symbol addresses take the default type's width.
 struct Expression {
   const expr::Tree *tree = nullptr;
@@ -73,7 +71,7 @@ struct String {
 };
 
 // An argument of an instruction or directive. The default, std::monostate, means no argument (e.g., .END).
-using Operand = std::variant<std::monostate, Register, Immediate, SymbolReference, LocalLabel, Expression, String>;
+using Operand = std::variant<std::monostate, Register, Immediate, SymbolReference, Expression, String>;
 static_assert(std::is_trivially_destructible_v<Operand>, "Operand must be trivially destructible");
 static_assert(std::is_trivially_copyable_v<Operand>, "Operand must be trivially copyable");
 

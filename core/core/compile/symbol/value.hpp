@@ -102,6 +102,7 @@ class ConstantValue : public AbstractValue {
 public:
   explicit ConstantValue() noexcept;
   explicit ConstantValue(bits::MaskedBits value) noexcept;
+  explicit ConstantValue(u64 bitPattern, u8 byteCount) noexcept;
   ConstantValue(const ConstantValue &other) noexcept;
   ConstantValue(ConstantValue &&other) noexcept;
   ConstantValue &operator=(ConstantValue other) noexcept;

@@ -408,8 +408,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
       throw PepParserError(PepParserError::NullaryError::Argument_SymbolicEquate, matched_interval(cursor));
     else if (minimum_size(arg, *_symtab) > 2)
       throw PepParserError(PepParserError::NullaryError::Argument_Exceeded2Bytes, matched_interval(cursor));
-    (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(
-        bits::MaskedBits{.byteCount = 2, .bitPattern = **value & bits::mask(2), .mask = bits::mask(2)});
+    (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(**value, 2);
     return std::make_shared<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
   case D::END: {
@@ -545,8 +544,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(Optional
     // Declare a local symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
     auto burn = _symtab->define(".BURN");
-    burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(bits::MaskedBits{
-        .byteCount = 2, .bitPattern = value_as<u16>(arg, *_symtab) & bits::mask(2), .mask = bits::mask(2)});
+    burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(value_as<u16>(arg, *_symtab), 2);
     burn->binding = pepp::core::symbol::Binding::Global;
     return std::make_shared<DotOrg>(DotOrg::Behavior::BURN, Argument{arg});
   }

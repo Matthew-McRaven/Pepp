@@ -16,6 +16,8 @@
  */
 
 #include "core/langs/asmb/context.hpp"
+#include <fmt/format.h>
+#include <string>
 
 namespace pepp::tc {
 
@@ -27,5 +29,13 @@ const support::SourceFileTable &AsmbContext::sources() const noexcept { return _
 std::shared_ptr<core::symbol::LeafTable> AsmbContext::symbol_table() noexcept { return _symtab; }
 std::shared_ptr<const core::symbol::LeafTable> AsmbContext::symbol_table() const noexcept { return _symtab; }
 bts::ObjectArena &AsmbContext::arena() noexcept { return _arena; }
+
+core::symbol::Entry *AsmbContext::local_symbol() {
+  std::string name;
+  do {
+    name = fmt::format(".L{}", _next_local_number++);
+  } while (_symtab->exists(name));
+  return _symtab->define(name).get();
+}
 
 } // namespace pepp::tc
