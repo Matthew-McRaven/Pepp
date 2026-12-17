@@ -21,30 +21,18 @@ define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_
 }
 ```
 
-## Tokens
+## Grammar
 
 Whitespace, newlines included, only separates tokens. A comment runs from `;` to the end of its line.
 
-| Token | Form | Examples |
-|---|---|---|
-| Value | `%` and name characters | `%x`, `%x.1`, `%0` |
-| Block | `^` and name characters | `^loop`, `^bb0` |
-| Symbol | `@` and a name, or `@` and a string | `@main`, `@"g-1"` |
-| Type | `!` and name characters | `!pair` |
-| Integer | optional `-`, decimal digits | `2`, `-3` |
-| Float | a fraction or exponent, `Inf`, or a NaN | `0.1`, `1e+16`, `-Inf`, `NaN:0x1` |
-| String | double quotes with escapes | `"f.c"` |
-| Word | a letter or `_`, then name characters | `define`, `i16`, `cmp.slt` |
-
 Name characters are ASCII letters, digits, `$`, `.` and `_`. A value, block or type name may also hold non-ASCII UTF-8.
-
-## Grammar
 
 ```
 // Tokens
 digit           ::= [0-9]
 hex_digit       ::= [0-9a-f]
 letter          ::= [a-zA-Z]
+// MLIR's id-punct (LangRef "Identifiers and keywords") without `-`, which starts a symbol's offset (e.g., `@a-4`).
 id-punct        ::= [$._]
 non-ascii       ::= [\x80-\xff]                        // a byte of a UTF-8 sequence
 bare-id         ::= (letter | `_`) (letter | digit | id-punct)*
