@@ -35,6 +35,7 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
     REQUIRE(module.functions.size() == 1);
     build_ssa(*module.functions[0]);
     CHECK(verify(*module.functions[0], module).empty());
+    CHECK(verify_ssa(*module.functions[0], module).empty());
     return to_string(*module.functions[0], module, sources);
   };
 

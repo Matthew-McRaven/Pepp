@@ -29,6 +29,8 @@ public:
     std::string output_file = "-";
     // Empty without -march.
     std::string march;
+    // If true, run build_ssa() and then verify_ssa() on each function before printing.
+    bool build_ssa = false;
   };
 
   explicit IlTask(Options opts, QObject *parent = nullptr);

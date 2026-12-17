@@ -13,12 +13,37 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from QBE under the MIT License.
+ *
+ * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
  */
 
 #include "core/compile/ssa/verifier.hpp"
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+#include "core/compile/ssa/analysis/cfg.hpp"
+#include "core/compile/ssa/analysis/dominators.hpp"
+#include "core/compile/ssa/analysis/use_def_lists.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
@@ -71,6 +96,12 @@ bool has_valid_refs(const Function &fn, const Ins &ins) {
 bool has_valid_refs(const Function &fn, const Jump &jump) {
   return (!jump.arg || is_value(fn, jump.arg)) &&
          std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
+}
+
+// Returns the subject of the instruction or jump at the index, or of the block when there is no index.
+VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
+  if (ins) return InsSite{block, *ins};
+  else return block;
 }
 
 // Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message. The
@@ -132,6 +163,12 @@ template <typename Report> void verify_call(const Function &fn, const Module &mo
 }
 } // namespace
 
+const Block *block_of(const VerifierErrorSubject &subject) {
+  if (const auto *site = std::get_if<InsSite>(&subject)) return site->block;
+  else if (const auto *block = std::get_if<const Block *>(&subject)) return *block;
+  else return nullptr;
+}
+
 std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
@@ -140,9 +177,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   });
   for (const Block *block : fn.blocks) {
     const auto report = [&](VerifierErrorCode code, std::optional<u32> ins, std::string_view argument = {}) {
-      VerifierErrorSubject subject = block;
-      if (ins) subject = InsSite{block, *ins};
-      ret.push_back({.code = code, .subject = subject, .argument = std::string(argument)});
+      ret.push_back({.code = code, .subject = subject_at(block, ins), .argument = std::string(argument)});
     };
     for (auto it = block->params.begin(); it != block->params.end(); ++it)
       if (!fn.is_valid(Ref::tmp(*it))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
@@ -215,6 +250,32 @@ std::vector<VerifierError> verify(const DataDefinition &data, const Module &modu
   return ret;
 }
 
+std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) {
+  const ControlFlowGraph cfg(fn);
+  const DominatorTree tree(fn, cfg);
+  const UseDefLists lists(fn);
+  std::vector<VerifierError> ret;
+  for (u32 i = 1; i < fn.tmps.size(); ++i) {
+    const TmpID tmp{i};
+    const auto report = [&](VerifierErrorCode code, VerifierErrorSubject subject) {
+      ret.push_back({.code = code, .subject = subject, .argument = std::string(tmp_name(fn, module, tmp))});
+    };
+    const Block *def = lists.def_block(tmp);
+    const Ins *def_ins = lists.def_ins(tmp);
+    const auto def_index = def_ins ? std::optional(static_cast<u32>(def_ins - def->ins.data())) : std::nullopt;
+    if (lists.def_count(tmp) > 1) report(VerifierErrorCode::Definition_Repeated, subject_at(def, def_index));
+    else
+      for (const Use &use : lists.uses(tmp)) {
+        if (!def) report(VerifierErrorCode::Value_Undefined, use.site);
+        // A parameter's def_index is empty, which compares less than every index.
+        else if (cfg.is_reachable(use.site.block) &&
+                 (use.site.block == def ? use.site.index <= def_index : !tree.dominates(def, use.site.block)))
+          report(VerifierErrorCode::Use_NotDominated, use.site);
+      }
+  }
+  return ret;
+}
+
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";
@@ -248,6 +309,10 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::ReturnValue_Mismatch:
     return fmt::format("The class of ret value %{} does not match the signature", argument);
   case VerifierErrorCode::Condition_Mismatch: return "The condition of a brif must be an integer";
+  case VerifierErrorCode::Definition_Repeated: return fmt::format("Value %{} is defined more than once", argument);
+  case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
+  case VerifierErrorCode::Use_NotDominated:
+    return fmt::format("The definition of %{} does not dominate a use", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");
 }

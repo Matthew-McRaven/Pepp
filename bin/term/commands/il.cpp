@@ -17,9 +17,13 @@
 #include "il.hpp"
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 #include <utility>
+#include "core/compile/ssa/transforms/build_ssa.hpp"
+#include "core/compile/ssa/verifier.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "fmt/format.h"
 #include "frontend.hpp"
 
 IlTask::IlTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}
@@ -43,7 +47,8 @@ void IlTask::run() {
 
   DiagnosticTable diagnostics;
   support::SourceFileTable sources;
-  ssa::parse(diagnostics, module, sources, *text, sources.find_or_add(_opts.input_file));
+  const auto file = sources.find_or_add(_opts.input_file);
+  ssa::parse(diagnostics, module, sources, *text, file);
   term::print_diagnostics(diagnostics, sources);
   if (diagnostics.count(Severity::Error) > 0) return emit finished(1);
   // parse() overwrites the -march layout with the file's target, so a changed name means that the two disagree.
@@ -51,6 +56,24 @@ void IlTask::run() {
     std::cerr << "error: -march " << _opts.march << " disagrees with the file's target "
               << c::data_layout_name(module.layout) << '\n';
     return emit finished(1);
+  }
+
+  if (_opts.build_ssa) {
+    // parse() discards the positions in the IL text, so prefix each message with the function and block.
+    DiagnosticTable errors;
+    for (const auto &fn : module.functions) {
+      ssa::build_ssa(*fn);
+      for (const ssa::VerifierError &error : ssa::verify_ssa(*fn, module)) {
+        const ssa::Block *block = ssa::block_of(error.subject);
+        if (!block) throw std::logic_error("IlTask::run: the error's subject has no block");
+        errors.add_message(support::SourceLocation{file, {}},
+                           fmt::format("@{} ^{}: {}", module.names.text(fn->name), module.names.text(block->name),
+                                       ssa::to_string(error.code, error.argument)),
+                           Severity::Error);
+      }
+    }
+    term::print_diagnostics(errors, sources);
+    if (errors.count(Severity::Error) > 0) return emit finished(1);
   }
 
   if (!term::write_output(_opts.output_file, ssa::to_string(module, sources))) return emit finished(1);
@@ -68,6 +91,7 @@ void registerIl(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags)
       ->option_text("<file>");
   cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10) for a file that declares no target")
       ->option_text("<arch>");
+  cmd->add_flag("--build-ssa", opts.build_ssa, "Rewrite each function into SSA form and check it before printing");
 
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;

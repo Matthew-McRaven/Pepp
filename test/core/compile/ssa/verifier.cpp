@@ -19,6 +19,7 @@
 #include <array>
 #include <catch/catch.hpp>
 #include "core/compile/ssa/builder.hpp"
+#include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -113,4 +114,45 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(text.contains("^next(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
   CHECK(text.contains("copy undef {loc = <<NULL VALUE>>} : (i16) -> i16\n"));
   CHECK(text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) : (i16) -> ()\n"));
+
+  // verify_ssa() reports nothing for the %d in ^dead, since the block is unreachable.
+  Module parsed;
+  pepp::tc::support::SourceFileTable parsed_sources;
+  pepp::tc::DiagnosticTable diag;
+  parse(diag, parsed, parsed_sources, R"(define @f(%c: i32) -> i32 {
+^start:
+  %a = add %a, %b : (i32, i32) -> i32
+  %b = copy 1 : (i32) -> i32
+  %r = copy 2 : (i32) -> i32
+  %r = copy 3 : (i32) -> i32
+  brif %c, ^then, ^end
+
+^then:
+  %d = copy 4 : (i32) -> i32
+  jump ^end
+
+^end:
+  ret %d
+
+^dead:
+  ret %d
+}
+)");
+  REQUIRE(diag.count() == 0);
+  REQUIRE(parsed.functions.size() == 1);
+  std::vector<std::string> messages;
+  for (const VerifierError &error : verify_ssa(*parsed.functions[0], parsed))
+    messages.push_back(to_string(error.code, error.argument));
+  CHECK(messages == std::vector{to_string(Use_NotDominated, "a"), to_string(Use_NotDominated, "b"),
+                                to_string(Definition_Repeated, "r"), to_string(Use_NotDominated, "d")});
+
+  // The reader rejects an undefined value, so only a Builder can produce one.
+  Function undefined_use;
+  undefined_use.signature.result = params[0];
+  Builder use_builder(undefined_use);
+  Block *use_start = use_builder.new_block(module.names.intern("start"));
+  use_builder.place_jump(use_start, {JumpOp::Ret, use_builder.new_tmp(ValueClass::I16)});
+  const auto use_errors = verify_ssa(undefined_use, module);
+  REQUIRE(use_errors.size() == 1);
+  CHECK(use_errors[0].code == Value_Undefined);
 }

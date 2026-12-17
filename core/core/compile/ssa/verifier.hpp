@@ -68,6 +68,10 @@ enum class VerifierErrorCode : u8 {
   ReturnValue_Mismatch,
   // verify() also reports this code for a brif without a condition.
   Condition_Mismatch,
+  // Only verify_ssa() reports the three codes below. Each argument is the temporary's name without its sigil.
+  Definition_Repeated,
+  Value_Undefined,
+  Use_NotDominated,
 };
 
 struct DataItemSite {
@@ -86,11 +90,18 @@ struct VerifierError {
   std::string argument = {};
 };
 
+// Returns the block of a Block or InsSite subject. Returns null for std::monostate and DataItemSite.
+const Block *block_of(const VerifierErrorSubject &subject);
+
 // Returns the function's errors in block order, after those of its signature. The Module must hold the function's
 // names.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
 // Returns the definition's errors in item order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
+// Returns the SSA errors in TmpID order. Reports a temporary defined more than once at its last definition, and each
+// use error at the use. Reports no dominance error for a use in an unreachable block. The function must pass verify(),
+// and the Module must hold its names.
+std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
 std::string to_string(VerifierErrorCode code, std::string_view argument = {});
 
 } // namespace pepp::tc::ssa
