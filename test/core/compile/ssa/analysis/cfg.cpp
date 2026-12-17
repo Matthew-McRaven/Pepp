@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/compile/ssa/analysis/cfg.hpp"
+#include <algorithm>
+#include <array>
+#include <catch/catch.hpp>
+#include <stdexcept>
+#include "core/compile/ssa/builder.hpp"
+
+TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
+  using namespace pepp::tc::ssa;
+
+  Function fn;
+  Builder builder(fn);
+  Block *start = builder.new_block({});
+  Block *dead = builder.new_block({});
+  Block *left = builder.new_block({});
+  Block *right = builder.new_block({});
+  Block *join = builder.new_block({});
+  builder.place_jump(start, {JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
+  builder.place_jump(dead, {JumpOp::Jump, {}, {BlockCall{join}}});
+  builder.place_jump(left, {JumpOp::Jump, {}, {BlockCall{join}}});
+  builder.place_jump(right, {JumpOp::Brif, zero_con, {BlockCall{join}, BlockCall{join}}});
+  builder.place_jump(join, {JumpOp::Ret});
+
+  const ControlFlowGraph cfg(fn);
+  CHECK(cfg.rpo == std::vector{start, right, left, join});
+  CHECK(cfg.preds(start).empty());
+  CHECK(std::ranges::equal(cfg.preds(left), std::array{start}));
+  CHECK(std::ranges::equal(cfg.preds(right), std::array{start}));
+  CHECK(std::ranges::equal(cfg.preds(join), std::array{dead, left, right}));
+
+  Function empty;
+  CHECK(ControlFlowGraph(empty).rpo.empty());
+
+  // The IL reader rejects an undefined block, so only a Builder can leave a jump target unplaced.
+  Function dangling;
+  Builder dangling_builder(dangling);
+  Block *entry = dangling_builder.new_block({});
+  Block *unplaced = dangling_builder.new_block({});
+  dangling_builder.place_jump(entry, {JumpOp::Jump, {}, {BlockCall{unplaced}}});
+  CHECK_THROWS_AS(ControlFlowGraph{dangling}, std::logic_error);
+}
