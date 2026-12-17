@@ -243,14 +243,11 @@ std::expected<TagSpecifier, ParseError> read_untagged_definition(ParserTokens &t
   else return TagSpecifier{type, TagUse::Definition};
 }
 
-// Returns an error unless the standard is C23 and the members correspond to the record's with the same types (C23
-// 6.7.2.3p1). Callers must pass a complete record.
-std::expected<void, ParseError> check_redefinition(const CompileContext &ctx, const RecordType &record,
-                                                   std::span<const Member> members, const Token &name,
-                                                   SourceSite previous_site) {
-  if (ctx.options().std < CStd::C23)
-    return std::unexpected(error_at(ParseErrorCode::Redefinition, name, previous_site));
-  else if (!have_corresponding_members(record.kind(), record.members(), members, std::equal_to{}))
+// Returns an error unless the members correspond to the record's with the same types (C23 6.7.2.3p1). Callers must pass
+// a complete record.
+std::expected<void, ParseError> check_redefinition(const RecordType &record, std::span<const Member> members,
+                                                   const Token &name, SourceSite previous_site) {
+  if (!have_corresponding_members(record.kind(), record.members(), members, std::equal_to{}))
     return std::unexpected(error_at(ParseErrorCode::IncompatibleRedefinition, name, previous_site));
   else return {};
 }
@@ -262,33 +259,6 @@ std::expected<TagDecl, ParseError> bind_record_tag(CompileContext &ctx, ScopedSy
                   [&] { return ctx.types().make_record(struct_or_union_of(keyword), name.ident_id()); });
 }
 
-// <struct-or-union> <identifier> '{' <member-declaration-list> '}' (C23 6.7.2.1)
-// Return the innermost scope's record for the tag, after the member list completes or matches it (C23 6.7.2.3p4, p10).
-// Callers must consume the '{' first.
-std::expected<TagSpecifier, ParseError> read_tag_definition(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, Keyword keyword,
-                                                            SourceSite keyword_site, const Token &name) {
-  const IdentID tag = name.ident_id();
-  // A tag is in scope just after its name, so bind it before reading the members (C23 6.2.1p7).
-  const auto declared = bind_record_tag(ctx, symbols, TagUse::Definition, keyword, keyword_site, name);
-  if (!declared) return std::unexpected(declared.error());
-  // Reject a tag redefined inside its own member list (C23 6.7.2.3p1).
-  else if (declared->being_defined)
-    return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared->site));
-  RecordType *const record = std::get<RecordType *>(declared->type);
-  const bool was_complete = record->is_complete();
-  symbols.define_tag(tag, {.type = record, .site = declared->site, .being_defined = true});
-  const auto members = read_member_declaration_list(tokens, ctx, symbols, record->kind());
-  symbols.define_tag(tag, *declared);
-  if (!members) return std::unexpected(members.error());
-  const auto defined = was_complete ? check_redefinition(ctx, *record, *members, name, declared->site)
-                                    : complete_record(ctx, *record, *members, keyword_site);
-  if (!defined) return std::unexpected(defined.error());
-  // Point later notes at the first definition.
-  else if (!was_complete) symbols.define_tag(tag, {record, name});
-  return TagSpecifier{record, TagUse::Definition};
-}
-
 } // namespace
 
 std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx,
@@ -297,13 +267,23 @@ std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserTok
   if (match(tokens, Punct::LCurly)) return read_untagged_definition(tokens, ctx, symbols, keyword, keyword_site);
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
-  else if (match(tokens, Punct::LCurly)) return read_tag_definition(tokens, ctx, symbols, keyword, keyword_site, *name);
-
-  // Reuse the visible tag, or declare one if there is none (C23 6.7.2.3p12, p13).
-  const auto use = symbols.lookup_tag(name->ident_id()) ? TagUse::Reference : TagUse::Declaration;
+  // A specifier without a member list declares a tag only if none is visible (C23 6.7.2.3p12, p13).
+  const bool has_member_list = match(tokens, Punct::LCurly);
+  const auto use = has_member_list                        ? TagUse::Definition
+                   : symbols.lookup_tag(name->ident_id()) ? TagUse::Reference
+                                                          : TagUse::Declaration;
   const auto declared = bind_record_tag(ctx, symbols, use, keyword, keyword_site, *name);
   if (!declared) return std::unexpected(declared.error());
-  else return TagSpecifier{std::get<RecordType *>(declared->type), use};
+  RecordType *const record = std::get<RecordType *>(declared->type);
+  if (!has_member_list) return TagSpecifier{record, use};
+  else
+    return read_tag_definition(
+        ctx, symbols, *declared, *name,
+        [&] { return read_member_declaration_list(tokens, ctx, symbols, record->kind()); },
+        [&](std::span<const Member> members) {
+          return record->is_complete() ? check_redefinition(*record, members, *name, declared->site)
+                                       : complete_record(ctx, *record, members, keyword_site);
+        });
 }
 
 bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx) {

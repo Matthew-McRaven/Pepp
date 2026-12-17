@@ -176,14 +176,11 @@ std::expected<EnumeratorList, ParseError> read_enumerators(ParserTokens &tokens,
   else return list;
 }
 
-// Returns an error unless the standard is C23 and the list's enumerators match the enumeration's in any order (C23
-// 6.2.7p1, 6.7.2.3p1). Any order is allowed because 6.2.7p1 orders only structure members. Callers must pass a defined
+// Returns an error unless the list and the enumeration have matching enumerators (C23 6.2.7p1, 6.7.2.3p1). The
+// enumerators may appear in any order, since 6.2.7p1 orders only structure members. Callers must pass a defined
 // enumeration.
-std::expected<void, ParseError> check_redefinition(const CompileContext &ctx, const EnumType &enumeration,
-                                                   const EnumeratorList &list, const Token &name,
-                                                   SourceSite previous_site) {
-  if (ctx.options().std < CStd::C23)
-    return std::unexpected(error_at(ParseErrorCode::Redefinition, name, previous_site));
+std::expected<void, ParseError> check_redefinition(const EnumType &enumeration, const EnumeratorList &list,
+                                                   const Token &name, SourceSite previous_site) {
   std::vector<Enumerator> enumerators;
   bool representable = true;
   for (const auto &[identifier, constant] : list.constants) {
@@ -255,44 +252,6 @@ std::expected<TagDecl, ParseError> declare_enum_tag(CompileContext &ctx, ScopedS
   else return declared;
 }
 
-// 'enum' <identifier> [<enum-type-specifier>] '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
-// Define the tag's enumeration in the innermost scope, or check a redefinition against it, and return the enumeration
-// (C23 6.7.2.3p4). Callers must consume the '{' first.
-std::expected<TagSpecifier, ParseError> read_tag_definition(ParserTokens &tokens, CompileContext &ctx,
-                                                            ScopedSymbolTable &symbols, SourceSite keyword_site,
-                                                            const Token &name,
-                                                            const BuiltinType *fixed_underlying_type) {
-  const IdentID tag = name.ident_id();
-  // A tag is in scope just after its name, so bind it before reading the enumerators (C23 6.2.1p7).
-  const auto declared = declare_enum_tag(ctx, symbols, keyword_site, name, fixed_underlying_type);
-  if (!declared) return std::unexpected(declared.error());
-  // Reject a tag redefined inside its own enumerator list (C23 6.7.2.3p1).
-  else if (declared->being_defined)
-    return std::unexpected(error_at(ParseErrorCode::Redefinition, name, declared->site));
-  EnumType *const type = std::get<EnumType *>(declared->type);
-  const bool was_defined = type->is_defined();
-  symbols.define_tag(tag, {.type = type, .site = declared->site, .being_defined = true});
-  const auto list = read_enumerators(tokens, ctx, symbols, *type);
-  symbols.define_tag(tag, *declared);
-  if (!list) return std::unexpected(list.error());
-  const auto defined = was_defined ? check_redefinition(ctx, *type, *list, name, declared->site)
-                                   : define_enumeration(ctx, symbols, *type, *list, keyword_site);
-  if (!defined) return std::unexpected(defined.error());
-  // Point later notes at the first definition.
-  else if (!was_defined) symbols.define_tag(tag, {type, name});
-  return TagSpecifier{type, TagUse::Definition};
-}
-
-// 'enum' <identifier> <enum-type-specifier> (C23 6.7.2.2)
-// Declare the tag in the innermost scope and return its complete enumeration (C23 6.7.2.3p6).
-std::expected<TagSpecifier, ParseError> read_tag_declaration(CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                             SourceSite keyword_site, const Token &name,
-                                                             const BuiltinType *fixed_underlying_type) {
-  const auto declared = declare_enum_tag(ctx, symbols, keyword_site, name, fixed_underlying_type);
-  if (!declared) return std::unexpected(declared.error());
-  else return TagSpecifier{std::get<EnumType *>(declared->type), TagUse::Declaration};
-}
-
 // 'enum' <identifier> (C23 6.7.2.2)
 // Return the tag's visible enumeration. Reject an undeclared tag or an incomplete enumeration (C23 6.7.2.3p2).
 std::expected<TagSpecifier, ParseError> read_tag_reference(ScopedSymbolTable &symbols, SourceSite keyword_site,
@@ -314,12 +273,23 @@ std::expected<TagSpecifier, ParseError> read_enum_specifier(ParserTokens &tokens
   if (!name) return std::unexpected(name.error());
   const auto type = read_enum_type_specifier(tokens, ctx, symbols);
   if (!type) return std::unexpected(type.error());
-  else if (match(tokens, Punct::LCurly))
-    return *name ? read_tag_definition(tokens, ctx, symbols, keyword_site, **name, *type)
-                 : read_untagged_definition(tokens, ctx, symbols, keyword_site, *type);
+  const bool has_enumerator_list = match(tokens, Punct::LCurly);
+  if (!*name && has_enumerator_list) return read_untagged_definition(tokens, ctx, symbols, keyword_site, *type);
   else if (!*name) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedLeftBrace, tokens));
-  else if (*type) return read_tag_declaration(ctx, symbols, keyword_site, **name, *type);
-  else return read_tag_reference(symbols, keyword_site, **name);
+  else if (!has_enumerator_list && !*type) return read_tag_reference(symbols, keyword_site, **name);
+
+  const auto declared = declare_enum_tag(ctx, symbols, keyword_site, **name, *type);
+  if (!declared) return std::unexpected(declared.error());
+  EnumType *const enumeration = std::get<EnumType *>(declared->type);
+  // An enumeration with a fixed underlying type is complete without an enumerator list (C23 6.7.2.3p6).
+  if (!has_enumerator_list) return TagSpecifier{enumeration, TagUse::Declaration};
+  else
+    return read_tag_definition(
+        ctx, symbols, *declared, **name, [&] { return read_enumerators(tokens, ctx, symbols, *enumeration); },
+        [&](const EnumeratorList &list) {
+          return enumeration->is_defined() ? check_redefinition(*enumeration, list, **name, declared->site)
+                                           : define_enumeration(ctx, symbols, *enumeration, list, keyword_site);
+        });
 }
 
 } // namespace pepp::tc::c

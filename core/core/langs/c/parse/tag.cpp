@@ -29,6 +29,11 @@ Keyword tag_keyword(const TagType &type) {
 
 } // namespace
 
+bool is_defined(const TagType &type) {
+  if (const auto *record = std::get_if<RecordType *>(&type)) return (*record)->is_complete();
+  else return std::get<EnumType *>(type)->is_defined();
+}
+
 StructOrUnion struct_or_union_of(Keyword keyword) {
   return keyword == Keyword::Union ? StructOrUnion::Union : StructOrUnion::Struct;
 }
