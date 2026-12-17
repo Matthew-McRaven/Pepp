@@ -86,7 +86,8 @@ private:
                                    std::vector<std::string> args);
   std::shared_ptr<LinearIR> pseudo(OptionalSymbol symbol);
   std::shared_ptr<LinearIR> line(DiagnosticTable &, OptionalSymbol symbol);
-  std::shared_ptr<LinearIR> statement(DiagnosticTable &);
+  // Reports warnings at the root location if one is given, otherwise at the symbol.
+  std::shared_ptr<LinearIR> statement(DiagnosticTable &, std::optional<support::LocationInterval> root_loc);
   // Body which actually does the parsing until the top lexer in _lexer_stack is exhausted.
   // If root_loc is nullopt, the location from the PepParserError and underlying IR will be left untouched.
   // Otherwise, all "source" locations will be updated to point to root_loc.

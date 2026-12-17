@@ -192,15 +192,6 @@ TEST_CASE("Pepp ASM parser errors",
     CHECK(start != end);
     CHECK(start->second.message == PE::to_string(NullaryError::SymbolDeclaration_Forbidden));
   }
-  SECTION("Symbol too long") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n abcdefghij: .EQUATE 10,"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::SymbolDeclaration_TooLong));
-  }
   SECTION(".SECTION expects string name") {
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(data("\n .SECTION 10"), std::make_shared<MR>());

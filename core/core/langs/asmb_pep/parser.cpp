@@ -160,7 +160,7 @@ pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
   IRProgram lines;
   while (input_remains(cursor, lexer)) {
     try {
-      if (auto line = statement(diag); line) {
+      if (auto line = statement(diag, root_loc); line) {
         // if(root_loc) line->source_interval = *root_loc;
         lines.emplace_back(line);
       }
@@ -353,7 +353,9 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(Diagno
   DiagnosticTable expansion;
   auto ret = expand(mismatch_error ? expansion : diag, definition, std::move(args));
   // True when macro expansion failed AND instruction parsing failed, in which case we should prefer instruction error.
-  if (expansion.count() > 0) throw *mismatch_error;
+  if (expansion.count(Severity::Error) > 0) throw *mismatch_error;
+  for (const auto &[where, diagnostic] : expansion)
+    diag.add_message(where, diagnostic.message, diagnostic.severity, diagnostic.notes);
   return ret;
 }
 
@@ -580,7 +582,8 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::line(Diagnostic
   return ret;
 }
 
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::statement(DiagnosticTable &diag) {
+std::shared_ptr<pepp::tc::LinearIR>
+pepp::tc::parser::PepParser::statement(DiagnosticTable &diag, std::optional<support::LocationInterval> root_loc) {
   const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
@@ -603,7 +606,9 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::statement(Diagn
     else if (input_remains(cursor, lexer)) {
       auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
       if (symbol && symbol->text.size() > 8)
-        throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_TooLong, matched_interval(cursor));
+        diag.add_message(root_loc.value_or(matched_interval(cursor)),
+                         PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong),
+                         Severity::Warning);
 
       auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
       // Lookahead for a comment or newline, which would indicate that this is a symbol-only line.

@@ -105,7 +105,7 @@ pos\@:   STWA    \var,d      ;var <- A
 ```
 
 The number increases with every macro expansion in your program, not only with expansions of `@ABS`.
-Because a symbol may have at most eight characters, keep the rest of the symbol short.
+The assembler warns when a symbol exceeds eight characters, so keep the rest of the name short.
 
 In addition to your parameters, the assembler recognizes the following special placeholders:
 

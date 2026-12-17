@@ -86,6 +86,27 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(sym->entry->name == "symb");
     CHECK(sym->entry->is_singly_defined());
   }
+  SECTION("Symbol too long") {
+    const auto message = PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong);
+    pepp::tc::DiagnosticTable diag;
+    auto p = Parser(data("\n abcdefghij: .EQUATE 10"), std::make_shared<MR>());
+    auto results = p.parse(diag);
+    REQUIRE(diag.count() == 1);
+    CHECK(diag.count(Severity::Fatal) == 0);
+    CHECK(diag.begin()->second.message == message);
+    REQUIRE(results.size() == 2);
+    CHECK(std::dynamic_pointer_cast<DotEquate>(results[1]));
+
+    // A warning must not reject a macro that shares its name with an instruction.
+    auto mr = std::make_shared<MR>();
+    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, "abcdefghij: .byte \\x\n"}));
+    pepp::tc::DiagnosticTable expanded;
+    auto shared = Parser(data("NOTA 5"), mr).parse(expanded);
+    REQUIRE(expanded.count() == 1);
+    CHECK(expanded.begin()->second.message == message);
+    REQUIRE(shared.size() == 1);
+    CHECK(std::dynamic_pointer_cast<MacroInstantiation>(shared[0]));
+  }
   SECTION("Dyadic instructions") {
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(data("ADDA 10,i"), std::make_shared<MR>());
