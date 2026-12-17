@@ -25,6 +25,7 @@
 namespace pepp::tc::c {
 
 class CompileContext;
+class ScopedSymbolTable;
 
 // The linkage of an identifier (C23 6.2.2p1).
 enum class Linkage : u8 { None, Internal, External };
@@ -67,11 +68,9 @@ SourceSite site_of(const OrdinaryIdentifier &identifier);
 // Returns the identifier's linkage, or None for a typedef name or enumeration constant.
 Linkage linkage_of(const OrdinaryIdentifier &identifier);
 
-// Returns the entry that replaces an earlier declaration in the same scope, or the reason the two conflict.
-// An object or function with linkage takes the composite of the two types (C23 6.2.7p4). Reject declarations with
-// different linkage (C23 6.2.2p7). Reject every redeclaration of an enumeration constant, so an enum redefinition must
-// not declare its constants again (C23 6.7.2.2p13).
-std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
-                                                            const OrdinaryIdentifier &next, CompileContext &ctx);
+// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration in that
+// scope. Callers must open a scope first.
+std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
+                                                   const OrdinaryIdentifier &entity, CompileContext &ctx);
 
 } // namespace pepp::tc::c

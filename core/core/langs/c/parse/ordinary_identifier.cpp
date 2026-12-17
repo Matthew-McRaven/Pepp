@@ -17,6 +17,8 @@
 
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
+#include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
 #include "core/langs/c/types/composite.hpp"
 
 namespace pepp::tc::c {
@@ -36,6 +38,23 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
   else return next;
 }
 
+// Returns the entry replacing an earlier declaration in the same scope, or the error rejecting the new one.
+// An object or function with linkage takes the composite of the two types (C23 6.2.7p4). Reject declarations with
+// different linkage (C23 6.2.2p7).
+std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
+                                                            const OrdinaryIdentifier &next, CompileContext &ctx) {
+  if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
+  else if (const auto *typedef_name = std::get_if<TypedefName>(&next))
+    return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx.options().std);
+  // C23 6.7p3 forbids declaring an identifier without linkage twice in a scope.
+  else if (linkage_of(previous) == Linkage::None) return std::unexpected(ParseErrorCode::Redefinition);
+  else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
+    return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
+  else if (linkage_of(previous) != linkage_of(next)) return std::unexpected(ParseErrorCode::ConflictingLinkage);
+  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type, site_of(next), linkage_of(next)};
+  else return FunctionName{*type, site_of(next), linkage_of(next)};
+}
+
 } // namespace
 
 SourceSite site_of(const OrdinaryIdentifier &identifier) {
@@ -48,17 +67,13 @@ Linkage linkage_of(const OrdinaryIdentifier &identifier) {
   else return Linkage::None;
 }
 
-std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
-                                                            const OrdinaryIdentifier &next, CompileContext &ctx) {
-  if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
-  else if (std::holds_alternative<EnumerationConstantName>(next)) return std::unexpected(ParseErrorCode::Redefinition);
-  else if (const auto *typedef_name = std::get_if<TypedefName>(&next))
-    return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx.options().std);
-  else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
-    return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
-  else if (linkage_of(previous) != linkage_of(next)) return std::unexpected(ParseErrorCode::ConflictingLinkage);
-  else if (std::holds_alternative<ObjectName>(next)) return ObjectName{*type, site_of(next), linkage_of(next)};
-  else return FunctionName{*type, site_of(next), linkage_of(next)};
+std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
+                                                   const OrdinaryIdentifier &entity, CompileContext &ctx) {
+  const auto *previous = symbols.lookup_innermost(name.ident_id());
+  const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
+  if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
+  symbols.define(name.ident_id(), *declared);
+  return {};
 }
 
 } // namespace pepp::tc::c

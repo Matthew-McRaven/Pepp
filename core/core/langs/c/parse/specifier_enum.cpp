@@ -22,6 +22,7 @@
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/types/arithmetic.hpp"

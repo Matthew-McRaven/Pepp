@@ -45,6 +45,7 @@
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression_assignment.hpp"
+#include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/specifier_record.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"

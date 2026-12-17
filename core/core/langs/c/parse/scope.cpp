@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/c/parse/scope.hpp"
-#include "core/langs/c/parse/parser_tokens.hpp"
 
 namespace pepp::tc::c {
 
@@ -43,14 +42,5 @@ const TagDecl *ScopedSymbolTable::lookup_tag(IdentID name) const { return _tags.
 const TagDecl *ScopedSymbolTable::lookup_innermost_tag(IdentID name) const { return _tags.lookup_innermost(name); }
 
 void ScopedSymbolTable::define_tag(IdentID name, const TagDecl &tag) { _tags.define(name, tag); }
-
-std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
-                                                   const OrdinaryIdentifier &entity, CompileContext &ctx) {
-  const auto *previous = symbols.lookup_innermost(name.ident_id());
-  const auto declared = previous ? redeclare(*previous, entity, ctx) : entity;
-  if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
-  symbols.define(name.ident_id(), *declared);
-  return {};
-}
 
 } // namespace pepp::tc::c

@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include <variant>
 #include "core/ds/scoped_map.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
@@ -63,10 +62,5 @@ private:
   pepp::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
   pepp::ScopedMap<IdentID, TagDecl> _tags;
 };
-
-// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration there.
-// Callers must open a scope first.
-std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
-                                                   const OrdinaryIdentifier &entity, CompileContext &ctx);
 
 } // namespace pepp::tc::c
