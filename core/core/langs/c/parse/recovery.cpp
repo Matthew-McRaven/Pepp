@@ -45,11 +45,9 @@ bool track_brackets(const Token &token, std::vector<Punct> &closers) {
 
 // Returns the closer that a missing-closer error expected, or nullopt for any other error.
 std::optional<Punct> missing_closer(ParseErrorCode code) {
-  switch (code) {
-  case ParseErrorCode::ExpectedRightParen: return Punct::RParen;
-  case ParseErrorCode::ExpectedRightBracket: return Punct::RBrack;
-  default: return std::nullopt;
-  }
+  for (const Punct closer : {Punct::RParen, Punct::RBrack})
+    if (code == missing_punct_code(closer)) return closer;
+  return std::nullopt;
 }
 
 // Returns true if a closer matching the open bracket appears before the next ';' or brace. Consumes nothing.

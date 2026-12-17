@@ -44,8 +44,7 @@ std::expected<Expression, ParseError> read_subscript(ParserTokens &tokens, Compi
   const Token &open = tokens.advance();
   const auto index = read_comma_expression(tokens, ctx, symbols);
   if (!index) return index;
-  else if (const auto close = read_punct(tokens, Punct::RBrack, ParseErrorCode::ExpectedRightBracket); !close)
-    return std::unexpected(close.error());
+  else if (const auto close = read_punct(tokens, Punct::RBrack); !close) return std::unexpected(close.error());
   else return subscript(open, operand, *index, ctx);
 }
 

@@ -54,7 +54,7 @@ template <class Read> std::expected<void, ParseError> read_declarator_list(Parse
   std::expected<void, ParseError> result = read();
   while (result && match(tokens, Punct::Comma)) result = read();
   if (!result) return result;
-  else return read_punct(tokens, Punct::Semi, ParseErrorCode::ExpectedSemicolon);
+  else return read_punct(tokens, Punct::Semi);
 }
 
 // <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)

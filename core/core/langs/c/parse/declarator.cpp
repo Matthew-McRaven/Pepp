@@ -104,8 +104,7 @@ std::expected<Declarator, ParseError> read_direct_declarator(ParserTokens &token
   }
   auto grouped = read_declarator(tokens, ctx, symbols, name_rule);
   if (!grouped) return grouped;
-  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
-    return std::unexpected(closed.error());
+  else if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else return grouped;
 }
 
@@ -132,8 +131,7 @@ std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserTokens &t
     if (!bound) return std::unexpected(bound.error());
     array.bound = ctx.long_arena().make<Expression>(std::move(*bound));
   }
-  if (const auto closed = read_punct(tokens, Punct::RBrack, ParseErrorCode::ExpectedRightBracket); !closed)
-    return std::unexpected(closed.error());
+  if (const auto closed = read_punct(tokens, Punct::RBrack); !closed) return std::unexpected(closed.error());
   else if (array.is_static && !array.bound)
     return std::unexpected(ParseError{ParseErrorCode::StaticWithoutBound, array.site});
   else return array;

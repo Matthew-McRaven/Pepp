@@ -18,6 +18,8 @@
 
 #include <expected>
 #include <optional>
+#include <stdexcept>
+#include <utility>
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -76,21 +78,34 @@ inline const Token *match(ParserTokens &tokens, Punct punct) {
   return next_is(tokens, punct) ? &tokens.advance() : nullptr;
 }
 
+// The punctuators required by read_punct, each paired with the code for its absence.
+inline constexpr std::pair<Punct, ParseErrorCode> missing_punct_codes[] = {
+    {Punct::Colon, ParseErrorCode::ExpectedColon},       {Punct::Comma, ParseErrorCode::ExpectedComma},
+    {Punct::LParen, ParseErrorCode::ExpectedLeftParen},  {Punct::RBrack, ParseErrorCode::ExpectedRightBracket},
+    {Punct::RCurly, ParseErrorCode::ExpectedRightBrace}, {Punct::RParen, ParseErrorCode::ExpectedRightParen},
+    {Punct::Semi, ParseErrorCode::ExpectedSemicolon},
+};
+
+// Returns the code for a missing punctuator. Throws std::logic_error for one outside the table.
+inline ParseErrorCode missing_punct_code(Punct punct) {
+  for (const auto &[required, code] : missing_punct_codes)
+    if (required == punct) return code;
+  throw std::logic_error("missing_punct_code: no error code for the punctuator");
+}
+
 // Consume the punctuator. If it is missing, return an error and leave the next token for recovery.
-inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct punct, ParseErrorCode code) {
-  if (!match(tokens, punct)) return std::unexpected(missing_syntax(code, tokens));
+inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct punct) {
+  if (!match(tokens, punct)) return std::unexpected(missing_syntax(missing_punct_code(punct), tokens));
   else return {};
 }
 
 // '(' <item> ')'
 // Return the reader's <item>, or the first error.
 template <class Read> auto read_parenthesized(ParserTokens &tokens, Read read) -> decltype(read()) {
-  if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open)
-    return std::unexpected(open.error());
+  if (const auto open = read_punct(tokens, Punct::LParen); !open) return std::unexpected(open.error());
   auto item = read();
   if (!item) return item;
-  else if (const auto closed = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !closed)
-    return std::unexpected(closed.error());
+  else if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else return item;
 }
 

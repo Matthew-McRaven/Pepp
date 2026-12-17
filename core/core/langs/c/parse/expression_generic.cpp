@@ -78,7 +78,7 @@ std::expected<void, ParseError> read_association(ParserTokens &tokens, CompileCo
                                                  Selection &selection) {
   const auto type = read_association_type(tokens, ctx, symbols, selection);
   if (!type) return std::unexpected(type.error());
-  else if (const auto colon = read_punct(tokens, Punct::Colon, ParseErrorCode::ExpectedColon); !colon) return colon;
+  else if (const auto colon = read_punct(tokens, Punct::Colon); !colon) return colon;
   const auto result = read_assignment_expression(tokens, ctx, symbols);
   if (!result) return std::unexpected(result.error());
   else if (!*type) selection.fallback = *result;
@@ -94,19 +94,16 @@ std::expected<void, ParseError> read_association(ParserTokens &tokens, CompileCo
 std::expected<Expression, ParseError> read_generic_selection(ParserTokens &tokens, CompileContext &ctx,
                                                              ScopedSymbolTable &symbols) {
   const Token &keyword = tokens.advance();
-  if (const auto open = read_punct(tokens, Punct::LParen, ParseErrorCode::ExpectedLeftParen); !open)
-    return std::unexpected(open.error());
+  if (const auto open = read_punct(tokens, Punct::LParen); !open) return std::unexpected(open.error());
   const auto controlling = read_assignment_expression(tokens, ctx, symbols);
   if (!controlling) return controlling;
-  else if (const auto comma = read_punct(tokens, Punct::Comma, ParseErrorCode::ExpectedComma); !comma)
-    return std::unexpected(comma.error());
+  else if (const auto comma = read_punct(tokens, Punct::Comma); !comma) return std::unexpected(comma.error());
   Selection selection{.controlling = convert_to_rvalue(*controlling, ctx).type};
   do {
     if (const auto read = read_association(tokens, ctx, symbols, selection); !read)
       return std::unexpected(read.error());
   } while (match(tokens, Punct::Comma));
-  if (const auto close = read_punct(tokens, Punct::RParen, ParseErrorCode::ExpectedRightParen); !close)
-    return std::unexpected(close.error());
+  if (const auto close = read_punct(tokens, Punct::RParen); !close) return std::unexpected(close.error());
   // Use the 'default' association only if no association type is compatible with the controlling type (C23 6.5.1.1p3).
   const auto &chosen = selection.matching ? selection.matching : selection.fallback;
   // Without a 'default', the controlling type must be compatible with one association type (C23 6.5.1.1p2).

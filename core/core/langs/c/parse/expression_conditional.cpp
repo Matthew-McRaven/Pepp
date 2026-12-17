@@ -57,8 +57,7 @@ std::expected<Expression, ParseError> read_conditional_expression(ParserTokens &
   const Token &question = tokens.advance();
   const auto when_true = read_comma_expression(tokens, ctx, symbols);
   if (!when_true) return when_true;
-  else if (const auto colon = read_punct(tokens, Punct::Colon, ParseErrorCode::ExpectedColon); !colon)
-    return std::unexpected(colon.error());
+  else if (const auto colon = read_punct(tokens, Punct::Colon); !colon) return std::unexpected(colon.error());
   // Recurse, so that '?:' groups to the right (C23 6.5p3, 6.5.15p1).
   const auto when_false = read_conditional_expression(tokens, ctx, symbols);
   if (!when_false) return when_false;

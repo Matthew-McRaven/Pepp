@@ -100,9 +100,8 @@ std::expected<Expression, ParseError> read_call(ParserTokens &tokens, CompileCon
     return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, open});
   const auto arguments = read_arguments(tokens, ctx, symbols);
   if (!arguments) return std::unexpected(arguments.error());
-  else if (const Token *close = match(tokens, Punct::RParen); !close)
-    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedRightParen, tokens));
-  else if (const auto checked = check_count(*function, *arguments, *close); !checked)
+  else if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
+  else if (const auto checked = check_count(*function, *arguments, *tokens.matched().back()); !checked)
     return std::unexpected(checked.error());
   else return apply_call(open, function_pointer, *function, *arguments, ctx);
 }
