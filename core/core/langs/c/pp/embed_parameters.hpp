@@ -27,13 +27,20 @@ namespace pepp::tc::c {
 
 // The parsed parameters of one #embed directive.
 struct EmbedParameters {
-  // The limit clause with its parentheses, or nothing if the parameter is absent. Valid while the cursor's tokens live.
+  // Each field holds the parameter's clause with its parentheses, and is nothing if the parameter is absent. The
+  // spans are valid only while the cursor's tokens live.
   std::optional<std::span<Token>> limit;
+  std::optional<std::span<Token>> prefix;
+  std::optional<std::span<Token>> suffix;
+  std::optional<std::span<Token>> if_empty;
 };
 
+// Returns the tokens inside a clause. The clause must include its parentheses.
+inline std::span<Token> between_parentheses(std::span<Token> clause) { return clause.subspan(1, clause.size() - 2); }
+
 // <embed-parameter-sequence> ::= <pp-parameter>*  (C23 6.10)
-// Reads the parameters to the end of the line. Rejects an unknown or repeated name, a limit without '(' or ')', and
-// 'defined' in a limit (C23 6.10.3.2p2).
+// Reads the parameters to the end of the line. Rejects an unknown or repeated name, a parameter whose clause lacks '('
+// or its matching ')', and 'defined' in a limit (C23 6.10.3.2p2).
 std::expected<EmbedParameters, PPError> read_embed_parameters(SpanCursor &cursor);
 
 } // namespace pepp::tc::c

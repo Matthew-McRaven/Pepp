@@ -26,12 +26,20 @@ namespace {
 
 using lex::TokenCategory;
 
-constexpr std::string_view limit_parameter = "limit";
-
 // Returns a standard parameter's name without its optional leading and trailing "__" (C23 6.10p5).
 std::string_view strip_underscores(std::string_view name) {
   if (name.size() > 4 && name.starts_with("__") && name.ends_with("__")) name = name.substr(2, name.size() - 4);
   return name;
+}
+
+// Returns the field holding a standard parameter's clause, or nullptr for any other name (C23 6.10.3.2p1,
+// 6.10.3.3p1, 6.10.3.4p1, 6.10.3.5p1).
+std::optional<std::span<Token>> *clause_of(EmbedParameters &parameters, std::string_view name) {
+  if (name == "limit") return &parameters.limit;
+  else if (name == "prefix") return &parameters.prefix;
+  else if (name == "suffix") return &parameters.suffix;
+  else if (name == "if_empty") return &parameters.if_empty;
+  else return nullptr;
 }
 
 // Returns the closing bracket for an opening bracket token, or nothing for any other token.
@@ -64,22 +72,25 @@ std::expected<EmbedParameters, PPError> read_embed_parameters(SpanCursor &cursor
   EmbedParameters parameters;
   while (!cursor.at_end()) {
     const Token &name = cursor.advance();
-    const bool is_identifier = name.category == TokenCategory::Ident;
-    if (is_identifier && match(cursor, Punct::Colon2)) {
+    if (name.category == TokenCategory::Ident && match(cursor, Punct::Colon2)) {
       const auto spelling = fmt::format("{}::{}", name.text, cursor.advance().text);
       return std::unexpected(PPError(name, PPUnaryError::UnknownEmbedParameter, spelling));
-    } else if (!is_identifier || strip_underscores(name.text) != limit_parameter)
-      return std::unexpected(PPError(name, PPUnaryError::UnknownEmbedParameter, name.text));
-    else if (parameters.limit)
-      return std::unexpected(PPError(name, PPUnaryError::DuplicateEmbedParameter, limit_parameter));
+    }
+    const auto standard_name = strip_underscores(name.text);
+    auto *field = name.category == TokenCategory::Ident ? clause_of(parameters, standard_name) : nullptr;
+    if (!field) return std::unexpected(PPError(name, PPUnaryError::UnknownEmbedParameter, name.text));
+    else if (*field) return std::unexpected(PPError(name, PPUnaryError::DuplicateEmbedParameter, standard_name));
     else if (!cursor.peek().is_punct(Punct::LParen))
-      return std::unexpected(PPError(name, PPUnaryError::ExpectedLParenAfter, limit_parameter));
+      return std::unexpected(PPError(name, PPUnaryError::ExpectedLParenAfter, standard_name));
     const Token &open_paren = cursor.peek();
     const auto clause = read_balanced_clause(cursor);
-    if (!clause) return std::unexpected(PPError(open_paren, PPUnaryError::ExpectedRParenAfterOperand, limit_parameter));
-    const auto defined = std::ranges::find_if(*clause, [](const Token &tok) { return tok.is_ident(PPIdent::Defined); });
-    if (defined != clause->end()) return std::unexpected(PPError(*defined, PPNullaryError::DefinedInEmbedParameter));
-    parameters.limit = *clause;
+    if (!clause) return std::unexpected(PPError(open_paren, PPUnaryError::ExpectedRParenAfterOperand, standard_name));
+    if (standard_name == "limit") {
+      const auto is_defined = [](const Token &tok) { return tok.is_ident(PPIdent::Defined); };
+      const auto defined = std::ranges::find_if(*clause, is_defined);
+      if (defined != clause->end()) return std::unexpected(PPError(*defined, PPNullaryError::DefinedInEmbedParameter));
+    }
+    *field = *clause;
   }
   return parameters;
 }

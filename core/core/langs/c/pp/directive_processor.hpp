@@ -55,6 +55,7 @@ namespace pepp::tc::c {
 class CompileContext;
 class MacroTable;
 class SourceStack;
+struct EmbedParameters;
 struct HeaderName;
 struct ResolvedHeader;
 
@@ -85,7 +86,7 @@ private:
   void run_define(SpanCursor &cursor);
   void run_undef(const Token &hash, SpanCursor &cursor);
   void run_include(const Token &hash, SpanCursor &cursor, bool is_next);
-  // Returns a span holding the Embed token, or no span when the resource is empty or the directive is invalid.
+  // Returns the tokens replacing the directive, or nothing if it expands to no tokens or is invalid.
   std::optional<std::span<Token>> run_embed(const Token &hash, SpanCursor &cursor);
   std::optional<std::span<Token>> run_pragma(const Token &hash, SpanCursor &cursor);
   void run_if(SpanCursor &cursor);
@@ -99,6 +100,11 @@ private:
   i64 evaluate_operands(std::span<Token> operands, const Token &last);
   // Returns the expression value of a limit clause. Reports a negative value, and returns nothing after any error.
   std::optional<std::size_t> evaluate_embed_limit(std::span<Token> clause);
+  // Returns the tokens inside a clause after macro replacement, or an empty vector if the parameter is absent.
+  std::vector<Token> expand_clause(std::optional<std::span<Token>> clause);
+  // Returns the tokens expanded from the bytes of a resource under the parameters of its #embed.
+  std::vector<Token> expand_embed(const Token &hash, std::string_view path, std::string_view bytes,
+                                  const EmbedParameters &parameters);
   void enter_include(const Token &hash, const ResolvedHeader &header);
   // Returns the header name starting the operands or their macro expansion. Returns no name when neither starts with
   // one. On success, advances the cursor past the name, into the expansion if the name came from it.

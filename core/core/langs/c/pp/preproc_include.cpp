@@ -38,6 +38,8 @@
  * SOFTWARE.
  */
 
+#include <algorithm>
+#include <iterator>
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/header_search.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -53,6 +55,25 @@ support::SourceFileID register_file(support::SourceFileTable &sources, const std
   const auto id = sources.find_or_add(path);
   sources.set_contents(id, text);
   return id;
+}
+
+// Returns the token standing for the bytes of a resource (C23 6.10.3.1p7), located at the directive's '#'.
+Token make_embed_token(const Token &hash, std::string_view path, std::string_view bytes) {
+  Token token = hash;
+  token.category = lex::category_of(CCategory::Embed);
+  token.text = path;
+  token.decoded_str = bytes;
+  return token;
+}
+
+// Clause tokens keep the flags of the directive's line, so only the first token may start a line, and none may take a
+// leading space.
+void start_line(std::span<Token> tokens) {
+  for (auto &tok : tokens) {
+    tok.set_flag(lex::TokenFlag::AtBol, false);
+    tok.set_flag(lex::TokenFlag::HasSpace, false);
+  }
+  if (!tokens.empty()) tokens.front().set_flag(lex::TokenFlag::AtBol);
 }
 
 } // namespace
@@ -91,13 +112,30 @@ void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool
 
 std::optional<std::size_t> DirectiveProcessor::evaluate_embed_limit(std::span<Token> clause) {
   const auto error_count = _ctx.error_count();
-  const i64 limit = evaluate_operands(clause.subspan(1, clause.size() - 2), clause.back());
+  const i64 limit = evaluate_operands(between_parentheses(clause), clause.back());
   if (_ctx.error_count() != error_count) return std::nullopt;
   else if (limit < 0) {
     report_error(_ctx, {clause[1], PPNullaryError::NegativeEmbedOperand});
     return std::nullopt;
   }
   return static_cast<std::size_t>(limit);
+}
+
+std::vector<Token> DirectiveProcessor::expand_clause(std::optional<std::span<Token>> clause) {
+  if (!clause) return {};
+  const auto operands = _ctx.short_arena().copy_array(std::span<const Token>(between_parentheses(*clause)));
+  return _expand(operands, ExpansionMode::Ordinary);
+}
+
+std::vector<Token> DirectiveProcessor::expand_embed(const Token &hash, std::string_view path, std::string_view bytes,
+                                                    const EmbedParameters &parameters) {
+  // An empty resource expands to if_empty alone (C23 6.10.3.1p5, 6.10.3.5p1), with prefix and suffix ignored
+  // (C23 6.10.3.3p2, 6.10.3.4p3).
+  if (bytes.empty()) return expand_clause(parameters.if_empty);
+  auto tokens = expand_clause(parameters.prefix);
+  tokens.push_back(make_embed_token(hash, path, bytes));
+  std::ranges::copy(expand_clause(parameters.suffix), std::back_inserter(tokens));
+  return tokens;
 }
 
 std::optional<std::span<Token>> DirectiveProcessor::run_embed(const Token &hash, SpanCursor &cursor) {
@@ -125,13 +163,11 @@ std::optional<std::span<Token>> DirectiveProcessor::run_embed(const Token &hash,
     if (!limit) return std::nullopt;
     bytes = bytes.substr(0, *limit);
   }
-  // An empty resource expands to nothing (C23 6.10.3.1p5, p7).
-  if (bytes.empty()) return std::nullopt;
-  Token token = hash;
-  token.category = lex::category_of(CCategory::Embed);
-  token.text = _ctx.sources().name(id);
-  token.decoded_str = bytes;
-  return _ctx.short_arena().copy_array(std::span<const Token>(&token, 1));
+  const auto expanded = expand_embed(hash, _ctx.sources().name(id), bytes, *parameters);
+  if (expanded.empty()) return std::nullopt;
+  const auto tokens = _ctx.short_arena().copy_array(std::span<const Token>(expanded));
+  start_line(tokens);
+  return tokens;
 }
 
 Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_next) {

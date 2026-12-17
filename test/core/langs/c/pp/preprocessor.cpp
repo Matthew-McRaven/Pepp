@@ -490,6 +490,31 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(diagnostics[7].message == "expected expression in #if");
   }
 
+  SECTION("#embed prefix and suffix wrap the bytes and if_empty replaces an empty resource") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
+    ctx.vfs().add_file("/proj/empty.bin", "");
+    ctx.vfs().add_file("/proj/wrap.c", "#define P 1, 2,\n"
+                                       "#embed \"abc.bin\" limit(2) prefix(0, ) suffix(, 9)\n"
+                                       "#embed \"empty.bin\" prefix(0, ) suffix(, 9) if_empty(42)\n"
+                                       "#embed \"abc.bin\" if_empty(42) limit(0)\n"
+                                       "#embed \"abc.bin\" __prefix__(P) limit(1)\n"
+                                       "#embed \"abc.bin\" limit(1) prefix() suffix() if_empty()\n"
+                                       "#embed \"empty.bin\" prefix(1) suffix(2)\n"
+                                       "#embed \"abc.bin\" prefix\n#embed \"abc.bin\" prefix(1) prefix(2)\n"
+                                       "#embed \"abc.bin\" __suffix__[1]\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/proj/wrap.c");
+    PreprocessedWriter writer(ctx, false);
+    for (const auto &tok : list) writer.add(tok);
+    CHECK(writer.finish() == "0, 65,66 , 9\n42\n42\n1, 2, 65\n65\n");
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 3);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::ExpectedLParenAfter, "prefix"));
+    CHECK(diagnostics[1].message == to_string(PPUnaryError::DuplicateEmbedParameter, "prefix"));
+    CHECK(diagnostics[2].message == to_string(PPUnaryError::ExpectedLParenAfter, "suffix"));
+  }
+
   SECTION("an unterminated computed __has_include operand leaves the next line pending") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
