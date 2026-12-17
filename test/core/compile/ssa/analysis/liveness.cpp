@@ -41,15 +41,14 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     builder.place({Op::Add, fn.tmps[to.index].cls, to, {lhs, rhs}});
   };
 
-  std::array<Ref, 1> from_start{killed}, from_body{next};
   add(killed, zero_con, zero_con);
   add(limit, zero_con, zero_con);
   add(scale, undef, undef);
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{header, from_start}}});
+  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{header, {killed}}}});
   add(cond, i, limit);
   builder.place_jump(header, {JumpOp::Brif, cond, {BlockCall{body}, BlockCall{done}}});
   add(next, i, i);
-  builder.place_jump(body, {JumpOp::Jump, {}, {BlockCall{header, from_body}}});
+  builder.place_jump(body, {JumpOp::Jump, {}, {BlockCall{header, {next}}}});
   std::array<Ref, 2> passed{scale, i};
   std::array params{AbiParam{{Encoding::Float, 64}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref call = builder.new_call_site({.args = passed, .signature = {.params = params}});

@@ -17,6 +17,7 @@
 #pragma once
 
 #include <span>
+#include <vector>
 #include "core/compile/ssa/ins.hpp"
 #include "core/compile/ssa/jump.hpp"
 #include "core/compile/ssa/ref.hpp"
@@ -31,7 +32,7 @@ struct Block {
   // Index in Function::blocks.
   u32 id = 0;
   // A jump to the block assigns its arguments to these temporaries, in order.
-  std::span<TmpID> params;
+  std::vector<TmpID> params;
   std::span<Ins> ins;
   Jump jump;
 };

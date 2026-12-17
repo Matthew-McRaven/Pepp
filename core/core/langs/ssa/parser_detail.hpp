@@ -201,7 +201,7 @@ private:
   // Reads the jump that ends the block, then places the block.
   void terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?
-  void successor(Body &body, Block *from, std::size_t target, BlockCall &call, std::vector<Ref> &args);
+  void successor(Body &body, Block *from, std::size_t target, BlockCall &call);
   // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
   Operand read_operand();
   // Returns the operand's Ref, without giving a value a class. Converts a literal in the class, if there is one.

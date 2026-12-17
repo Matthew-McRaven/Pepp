@@ -20,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 #include "core/compile/ssa/ref.hpp"
 #include "core/integers.h"
 
@@ -45,7 +46,7 @@ std::optional<JumpOp> find_jump_op(std::string_view name) noexcept;
 struct BlockCall {
   Block *block = nullptr;
   // Arguments for the parameters of the block, in the order of Block::params.
-  std::span<Ref> args;
+  std::vector<Ref> args;
 };
 
 // The jump that ends a block.

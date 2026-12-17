@@ -100,13 +100,12 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const Ref missing = Ref::tmp(TmpID{9});
   // The second argument names the call site that lists it, which gets CallID 1.
   std::array missing_args{missing, Ref::call(CallID{1})};
-  std::array jump_args{undef};
   const Ref dangling_site = dangling_builder.new_call_site({missing_args, {params, {}}});
   Ins copy{Op::Copy, ValueClass::I16, undef, {undef}};
   copy.set_location(SourceLocationID{9});
   dangling_builder.place(copy);
   dangling_builder.place({Op::Call, ValueClass::I16, {}, {undef, dangling_site}});
-  dangling_builder.place_jump(first, {JumpOp::Jump, {}, {BlockCall{second, jump_args}}});
+  dangling_builder.place_jump(first, {JumpOp::Jump, {}, {BlockCall{second, {undef}}}});
   dangling_builder.append_block_param(second, missing);
   dangling_builder.place_jump(second, {JumpOp::Ret, missing});
   CHECK(codes(dangling) == std::vector{Value_Invalid, Value_Invalid, Value_Invalid, Value_Invalid});

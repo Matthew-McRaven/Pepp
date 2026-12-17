@@ -16,11 +16,12 @@
  */
 
 #include <catch/catch.hpp>
-#include <array>
+#include <stdexcept>
+#include <vector>
 #include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/module.hpp"
 
-TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
   Module unit;
@@ -33,8 +34,7 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     x = builder.new_tmp(ValueClass::I16);
     builder.set_current_location(where);
     builder.place({Op::Copy, ValueClass::I16, x, {builder.get_con({i64{5}})}});
-    std::array args{x};
-    builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{done, args}}});
+    builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{done, {x}}}});
     y = builder.append_block_param(done, ValueClass::I16);
     builder.place_jump(done, {JumpOp::Ret, y});
   };
@@ -67,6 +67,13 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     builder.idup(fn.blocks[1]);
     REQUIRE(fn.blocks[1]->ins.size() == 2);
     CHECK(fn.blocks[1]->ins[0].op.op == Op::Copy);
+
+    // Appending must succeed after place_jump() ends a block.
+    const Ref z = builder.append_block_param(fn.blocks[1], ValueClass::I16);
+    builder.append_argument(fn.start(), 0, x);
+    CHECK(fn.blocks[1]->params == std::vector{y.tmp_id(), z.tmp_id()});
+    CHECK(fn.start()->jump.targets[0].args == std::vector{x, x});
+    CHECK_THROWS_AS(builder.append_argument(fn.start(), 1, x), std::logic_error);
   }
 
   // The module owns the names, so they outlive the function that used them.

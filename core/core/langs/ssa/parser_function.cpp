@@ -275,7 +275,6 @@ void Parser::terminator(Body &body, Block *block) {
   if (!op) throw missing(NullaryError::Terminator_Expected);
   _cursor.advance();
   Jump jump{*op};
-  std::array<std::vector<Ref>, 2> args;
   if (*op == JumpOp::Brif) {
     jump.arg = operand_ref(body, read_operand(), std::nullopt);
     expect_punct(Punct::Comma);
@@ -286,22 +285,21 @@ void Parser::terminator(Body &body, Block *block) {
   }
   for (std::size_t i = 0; i < jump_info(*op).target_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);
-    successor(body, block, i, jump.targets[i], args[i]);
+    successor(body, block, i, jump.targets[i]);
   }
   body.builder.place_jump(block, jump);
 }
 
-void Parser::successor(Body &body, Block *from, std::size_t target, BlockCall &call, std::vector<Ref> &args) {
+void Parser::successor(Body &body, Block *from, std::size_t target, BlockCall &call) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   call.block = block_entry(body, label).target;
   if (!_cursor.peek().is_punct(Punct::LParen)) return;
   parenthesized([&] {
     if (at_literal()) {
-      body.literals.push_back({from, target, args.size(), _cursor.advance()});
-      args.push_back(Ref{});
-    } else args.push_back(operand_ref(body, read_operand(), std::nullopt));
+      body.literals.push_back({from, target, call.args.size(), _cursor.advance()});
+      call.args.push_back(Ref{});
+    } else call.args.push_back(operand_ref(body, read_operand(), std::nullopt));
   });
-  call.args = args;
 }
 
 Operand Parser::read_operand() {
@@ -353,8 +351,8 @@ bool Parser::finish(Body &body) {
     if (!block.defined) report(UnaryError::Block_Undefined, name, block.first_location);
   if (!complete) return false;
   for (const auto &[from, target, index, literal] : body.literals) {
-    const BlockCall &call = from->jump.targets[target];
-    const auto params = call.block->params;
+    BlockCall &call = from->jump.targets[target];
+    const auto &params = call.block->params;
     std::optional<ValueClass> cls;
     if (index < params.size()) cls = body.fn.tmps[params[index].value].cls;
     // Catch here, because synchronize() would pass over text after this function.

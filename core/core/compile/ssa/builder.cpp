@@ -18,6 +18,7 @@
 #include "core/compile/ssa/builder.hpp"
 #include <algorithm>
 #include <functional>
+#include <stdexcept>
 
 namespace pepp::tc::ssa {
 
@@ -60,10 +61,11 @@ Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name
   return param;
 }
 
-void Builder::append_block_param(Block *block, Ref param) {
-  std::vector<TmpID> params(block->params.begin(), block->params.end());
-  params.push_back(param.tmp_id());
-  block->params = _fn.arena.copy_array<TmpID>(params);
+void Builder::append_block_param(Block *block, Ref param) { block->params.push_back(param.tmp_id()); }
+
+void Builder::append_argument(Block *block, std::size_t target, Ref arg) {
+  if (target >= block->jump.successors().size()) throw std::logic_error("append_argument: the jump has no such target");
+  block->jump.targets[target].args.push_back(arg);
 }
 
 void Builder::set_tmp_class(Ref tmp, ValueClass cls) { _fn.tmps[tmp.index].cls = cls; }
@@ -90,7 +92,6 @@ void Builder::place_jump(Block *block, const Jump &jump) {
   block->id = static_cast<u32>(_fn.blocks.size());
   block->ins = _fn.arena.copy_array<Ins>(_ins);
   block->jump = jump;
-  for (BlockCall &target : block->jump.targets) target.args = _fn.arena.copy_array<Ref>(target.args);
   _fn.blocks.push_back(block);
   _ins.clear();
 }

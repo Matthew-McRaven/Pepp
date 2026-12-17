@@ -61,11 +61,10 @@ TEST_CASE("IL text form", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   std::array call_args{c, builder.get_con({i64{2}})};
   std::array call_params{AbiParam{byte}, AbiParam{word}};
   builder.place({Op::Call, ValueClass::I16, r, {callee, builder.new_call_site({call_args, {call_params, {word}}})}});
-  std::array r_args{r};
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, r_args}}});
+  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, {r}}}});
 
-  std::array i_args{builder.append_block_param(loop, ValueClass::I16, unit.names.intern("i"))};
-  builder.place_jump(loop, {JumpOp::Brif, less, {BlockCall{loop, i_args}, BlockCall{done}}});
+  const Ref i = builder.append_block_param(loop, ValueClass::I16, unit.names.intern("i"));
+  builder.place_jump(loop, {JumpOp::Brif, less, {BlockCall{loop, {i}}, BlockCall{done}}});
   builder.place_jump(done, {JumpOp::Jump, {}, {BlockCall{end}}});
   builder.place_jump(end, {JumpOp::Ret, r});
 
