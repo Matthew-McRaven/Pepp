@@ -171,7 +171,7 @@ struct OpInfo {
   Op op;
   std::string_view name;
   // The classes allowed for an instruction of the operation.
-  ClassTable result_classes;
+  ClassSet result_classes;
   OperandConstraint first_operand;
   OperandConstraint second_operand;
   OpFlags flags;
