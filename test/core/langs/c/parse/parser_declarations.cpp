@@ -123,10 +123,11 @@ TEST_CASE("C parser reads typeof specifiers", "[scope:core][scope:core.langs][ki
                           "int one(void); auto i1 = 3.5; static auto i2 = 1; const auto i3 = 'x';\n"
                           "auto i4 = \"hi\"; auto i5 = one; constexpr auto i6 = 2; static_assert(i6 == 2);\n"
                           "restrict auto i7 = &i2; extern auto i8 = 1; auto (i9) = 1; double dx;\n"
+                          "auto x = {1}; auto yc = {2,}; auto p = {\"ab\"};\n"
                           "void h(void) { auto dx = 1; auto n = nullptr; typeof(dx) y; auto u = i3;\n"
                           "  thread_local static auto t = 1; register auto r = 1; }\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 22);
+    REQUIRE(unit.declarations.size() == 25);
     const auto &builtins = ctx.builtin_types();
     auto &types = ctx.types();
     const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type; };
@@ -151,6 +152,10 @@ TEST_CASE("C parser reads typeof specifiers", "[scope:core][scope:core.langs][ki
     CHECK(type_of("i5") == QualifiedType{types.pointer_to(type_of("one")), {}});
     CHECK(type_of("i6") == const_int);
     CHECK(type_of("i7") == QualifiedType{types.pointer_to(int_type), {.is_restrict = true}});
+    // Braces around the initializer leave the inferred type unchanged (C23 6.7.9p2).
+    CHECK(type_of("x") == int_type);
+    CHECK(type_of("yc") == int_type);
+    CHECK(type_of("p") == type_of("i4"));
     const auto &body = find_declaration(ctx, unit, "h").body;
     REQUIRE(body);
     const auto local_type = [&](std::size_t index) { return declarations_in(body->statements[index]).front().type; };
@@ -682,7 +687,8 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
       parse_source(ctx, "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
                         "int *nr; int *ib = 1; char *ic = nr;\n"
                         "struct P { int x; } pa; struct P pb = pa;\n"
-                        "auto br = { 1 }; auto pc = pa; auto self = self; constexpr int sn = sizeof sn;\n"
+                        "auto br = {}; auto bw = {{1}}; auto bv = {1, 2}; auto bs = {bs};\n"
+                        "auto pc = pa; auto self = self; constexpr int sn = sizeof sn;\n"
                         "struct B { int f : 3; } bb; auto bf = bb.f; auto ms = (struct { int x; } *)0;\n"
                         "constexpr struct Q { int m; } *cq = 0; constexpr struct U *cu = 0; restrict auto rr = 1;\n"
                         "void bx(void) { extern auto e = 1; }\n");
@@ -696,7 +702,10 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
       to_string(InvalidAssignment),
       to_string(InvalidAssignment),
       to_string(UnsupportedInitializer),
-      to_string(UnsupportedInitializer),
+      to_string(ExpectedExpression),
+      to_string(TooManyBracesAroundScalar),
+      to_string(ExcessInitializers, "scalar"),
+      to_string(AppearsInOwnInitializer, "bs"),
       to_string(UnsupportedInitializer),
       to_string(AppearsInOwnInitializer, "self"),
       to_string(AppearsInOwnInitializer, "sn"),
@@ -761,7 +770,7 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   parse_source(bad_ctx, "int x[2] = {1, 2, 3}; int y = {1, 2}; int yy = {{1}}; int nl[] = {};\n"
                         "static int q; static int sq[] = {q}; int *ip[] = {1}; int mb[] = {1 2};\n"
                         "struct S { int m; } r = {1}; struct S rs[] = {{1}};\n"
-                        "int d[3] = {.m = 2}; constexpr int ci = {1}; int big[][0x20000000] = {{1}, {1}};\n"
+                        "int d[3] = {.m = 2}; int big[][0x20000000] = {{1}, {1}};\n"
                         "int de[2] = {[2] = 1}; int dn[] = {[-1] = 1}; int dc[] = {[q] = 1}; int ds = {[0] = 1};\n"
                         "int dq[] = {[0] 1}; int dr[] = {[0 ... 1] = 2}; int dh[] = {[0xffffffff] = 1};\n"
                         "char v1[1] = \"ab\"; int v2[] = \"x\"; char v3[] = L\"x\"; int v4[] = u\"x\";\n"
@@ -776,7 +785,6 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
       to_string(NotConstantInitializer),
       to_string(InvalidAssignment),
       to_string(ExpectedRightBrace),
-      to_string(UnsupportedInitializer),
       to_string(UnsupportedInitializer),
       to_string(UnsupportedInitializer),
       to_string(UnsupportedInitializer),

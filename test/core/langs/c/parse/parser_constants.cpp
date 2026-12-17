@@ -178,12 +178,15 @@ TEST_CASE("C parser checks address constants converted to _Bool", "[scope:core][
 
 TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "constexpr int n = 3; constexpr int *null = nullptr; static int *copy = null;\n"
-                                      "constexpr unsigned char top = 255; constexpr float nan = 0.0 / 0.0;\n"
-                                      "int a[n]; extern const int n; enum { E = n + 1 }; static_assert(E == 4);\n"
-                                      "void f(int v) { constexpr double half = 0.5; static_assert((int)half == 0);\n"
-                                      "  static int s = n; int *zero = n - n; switch (v) { case n:; }\n"
-                                      "  for (constexpr int i = 0;;) {} }\n");
+  const auto unit = parse_source(
+      ctx, "constexpr int n = 3; constexpr int *null = nullptr; static int *copy = null;\n"
+           "constexpr unsigned char top = 255; constexpr float nan = 0.0 / 0.0;\n"
+           "int a[n]; extern const int n; enum { E = n + 1 }; static_assert(E == 4);\n"
+           "void f(int v) { constexpr double half = 0.5; static_assert((int)half == 0);\n"
+           "  static int s = n; int *zero = n - n; switch (v) { case n:; }\n"
+           "  for (constexpr int i = 0;;) {} }\n"
+           "constexpr int ea = {1}; constexpr int ec = {1,}; constexpr int eb = {};\n"
+           "constexpr int *en = {}; static int *ecopy = en; static_assert(ea == 1 && ec == 1 && eb == 0);\n");
   CHECK_FALSE(ctx.has_errors());
   CHECK(std::get<const ArrayType *>(find_declaration(ctx, unit, "a").type.type)->count == 3u);
   // The implicit 'const' qualifies the pointer, not the pointed-to type (C23 6.7.1p12).
@@ -195,7 +198,7 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
   parse_source(bad_ctx, "constexpr int x; constexpr volatile int v = 1; constexpr unsigned char c = 256;\n"
                         "constexpr unsigned u = -1; constexpr float tenth = 0.1; constexpr int i = 1.5;\n"
                         "constexpr int two = 2.0; int m; constexpr int *p = &m; constexpr int k = m;\n"
-                        "constexpr int self = self; constexpr int g(void);\n"
+                        "constexpr int self = self; constexpr int g(void); constexpr int ed = {{1}};\n"
                         "void h(void) { register constexpr int r = 2; int *pr = &r; }\n");
   using enum ParseErrorCode;
   const std::array messages{
@@ -210,6 +213,7 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
       to_string(NotConstantInitializer),
       to_string(AppearsInOwnInitializer, "self"),
       to_string(ConstexprNotVariable),
+      to_string(TooManyBracesAroundScalar),
       to_string(AddressOfRegister),
   };
   check_messages(bad_ctx, messages);

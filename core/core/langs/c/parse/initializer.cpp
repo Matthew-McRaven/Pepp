@@ -239,21 +239,38 @@ std::expected<Initializer, ParseError> read_initializer_list(ParserTokens &token
   return copy_list(elements, ctx);
 }
 
+// <assignment-expression> (C23 6.5.16)
+// Returns the unconverted expression of a scalar's or string literal's braced initializer. The '{' must already be
+// consumed. The separator and '}' stay unconsumed.
+std::expected<Expression, ParseError> read_braced_value(ParserTokens &tokens, CompileContext &ctx,
+                                                        ScopedSymbolTable &symbols) {
+  // A scalar has no subobject, so reject any designator (C23 6.7.10p7, p8).
+  if (const auto designation = read_designation(tokens, ctx, symbols, TypeRef{}); !designation)
+    return std::unexpected(designation.error());
+  // A scalar takes at most one pair of braces (C23 6.7.10p12).
+  else if (next_is(tokens, Punct::LCurly))
+    return std::unexpected(ParseError{ParseErrorCode::TooManyBracesAroundScalar, tokens.peek()});
+  else return read_assignment_expression(tokens, ctx, symbols);
+}
+
+// Reject an excess initializer (C23 6.7.10p3), then read the '}'. The excess initializer's error quotes the given text
+// (i.e., array or scalar).
+std::expected<void, ParseError> read_closing_brace(ParserTokens &tokens, std::string_view quoted_text) {
+  if (match_separator(tokens))
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::ExcessInitializers, .site = tokens.peek(), .quoted_text = quoted_text});
+  else if (const auto closed = read_punct(tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
+  else return {};
+}
+
 // '{' <assignment-expression> [','] '}' (C23 6.7.10)
 // Returns a scalar's converted value, or a string literal with the array's type. Callers must consume the '{' first.
 // The separator and '}' stay unconsumed.
 std::expected<Initializer, ParseError> read_braced_expression(ParserTokens &tokens, CompileContext &ctx,
                                                               ScopedSymbolTable &symbols, QualifiedType type,
                                                               StorageDuration duration) {
-  // A scalar has no subobject, so reject any designator (C23 6.7.10p7, p8).
-  if (const auto designation = read_designation(tokens, ctx, symbols, type.type); !designation)
-    return std::unexpected(designation.error());
-  // A scalar takes at most one pair of braces (C23 6.7.10p12).
-  else if (next_is(tokens, Punct::LCurly))
-    return std::unexpected(ParseError{ParseErrorCode::TooManyBracesAroundScalar, tokens.peek()});
   const Token &start = tokens.peek();
-  if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
-    return std::unexpected(value.error());
+  if (const auto value = read_braced_value(tokens, ctx, symbols); !value) return std::unexpected(value.error());
   else return convert_expression_initializer(*value, type, duration, start, ctx);
 }
 
@@ -291,6 +308,15 @@ std::expected<Expression, ParseError> convert_string_initializer(const Expressio
   return result;
 }
 
+std::expected<Expression, ParseError> read_braced_scalar(ParserTokens &tokens, CompileContext &ctx,
+                                                         ScopedSymbolTable &symbols) {
+  tokens.advance();
+  const auto value = read_braced_value(tokens, ctx, symbols);
+  if (!value) return value;
+  else if (const auto closed = read_closing_brace(tokens, "scalar"); !closed) return std::unexpected(closed.error());
+  else return value;
+}
+
 std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                ScopedSymbolTable &symbols, QualifiedType type,
                                                                StorageDuration duration) {
@@ -305,11 +331,8 @@ std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tok
   const auto initializer = is_list ? read_initializer_list(tokens, ctx, symbols, **array, duration)
                                    : read_braced_expression(tokens, ctx, symbols, type, duration);
   if (!initializer) return initializer;
-  // Reject excess elements (C23 6.7.10p3).
-  else if (match_separator(tokens))
-    return std::unexpected(ParseError{
-        .code = ParseErrorCode::ExcessInitializers, .site = tokens.peek(), .quoted_text = array ? "array" : "scalar"});
-  else if (const auto closed = read_punct(tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
+  else if (const auto closed = read_closing_brace(tokens, array ? "array" : "scalar"); !closed)
+    return std::unexpected(closed.error());
   else return initializer;
 }
 

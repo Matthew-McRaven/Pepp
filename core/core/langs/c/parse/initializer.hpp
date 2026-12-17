@@ -37,6 +37,12 @@ std::expected<Expression, ParseError> convert_scalar_initializer(const Expressio
 std::expected<Expression, ParseError> convert_string_initializer(const Expression &value, QualifiedType type,
                                                                  const Token &token, CompileContext &ctx);
 
+// '{' <assignment-expression> [','] '}' (C23 6.7.9p2, 6.7.10p12)
+// Returns the unconverted expression in a scalar's braced initializer. Rejects a designator, a second '{' and an excess
+// initializer. The next token must be the '{'.
+std::expected<Expression, ParseError> read_braced_scalar(ParserTokens &tokens, CompileContext &ctx,
+                                                         ScopedSymbolTable &symbols);
+
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
 // Returns the expression for a braced scalar, or for a braced string literal initializing an array. Otherwise it
 // returns a list, including for '{}'. The next token must be the '{', and the object must be a scalar, or an array

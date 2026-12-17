@@ -51,6 +51,7 @@
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/specifier_record.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
+#include "core/langs/c/types/builtin.hpp"
 
 namespace pepp::tc::c {
 
@@ -168,16 +169,18 @@ std::expected<Expression, ParseError> convert_initializer(const Expression &valu
   else return *converted;
 }
 
-// <assignment-expression> (C23 6.5.16)
-// Returns the initializer of an underspecified declaration. A temporary entry hides the declared identifier and any
-// outer declaration of the same name (C23 6.2.1p7).
+// <assignment-expression> | '{' <assignment-expression> [','] '}' (C23 6.7.9p2)
+// Returns the initializer's expression, unconverted, after consuming any enclosing braces. Reads the initializer of an
+// underspecified declaration, or of a 'constexpr' scalar. A temporary entry hides the declared identifier and any outer
+// declaration of the same name (C23 6.2.1p7).
 std::expected<Expression, ParseError> read_underspecified_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                       ScopedSymbolTable &symbols, IdentID name,
                                                                       SourceSite name_site) {
   const auto tag_type_count = ctx.types().tag_type_count();
   const ParseScope scope(symbols);
   symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
-  const auto value = read_assignment_expression(tokens, ctx, symbols);
+  const auto value = next_is(tokens, Punct::LCurly) ? read_braced_scalar(tokens, ctx, symbols)
+                                                    : read_assignment_expression(tokens, ctx, symbols);
   // An underspecified declaration allows only ordinary identifiers, so reject a new struct, union or enum (C23 6.7p5).
   if (value && ctx.types().tag_type_count() != tag_type_count)
     return std::unexpected(ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, name_site});
@@ -201,6 +204,26 @@ std::expected<Initializer, ParseError> read_string_initializer(ParserTokens &tok
   if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
     return std::unexpected(value.error());
   else return convert_string_initializer(*value, type, equal, ctx);
+}
+
+// Make a 'constexpr' scalar a named constant holding its default initialization (C23 6.7.10p11). Returns an empty list
+// as the initializer.
+std::expected<Initializer, ParseError> define_empty_constant(const Declaration &declaration, const Token &equal,
+                                                             ScopedSymbolTable &symbols, CompileContext &ctx) {
+  // Zero converts to every scalar's default initialization (i.e., 0, 0.0, false or a null pointer).
+  const QualifiedType type{ctx.builtin_types().get(IntKind::Int), {}};
+  const Expression zero{type, ValueCategory::RValue, equal, IntegerConstant{0}};
+  if (const auto defined = define_named_constant(zero, declaration, symbols, ctx); !defined)
+    return std::unexpected(defined.error());
+  else return InitializerList{};
+}
+
+// Consume a '{' immediately followed by a '}' and return true. Otherwise consume nothing.
+bool match_empty_initializer(ParserTokens &tokens) {
+  ParserTokens::Savepoint lookahead(tokens);
+  if (match(tokens, Punct::LCurly) && match(tokens, Punct::RCurly)) return true;
+  lookahead.rollback();
+  return false;
 }
 
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
@@ -237,7 +260,8 @@ std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tok
 // Read the initializer after a declarator. Return nullopt if no '=' follows. Convert a scalar's value as simple
 // assignment does, and complete an array of unknown size. Reject a function (C23 6.7.10p4). Without braces, accept only
 // a string literal for an array (C23 6.7.10p15, p16), and reject a structure or union, since initializing one from an
-// expression is unsupported.
+// expression is unsupported. For a 'constexpr' scalar, accept '{}' (C23 6.7.10p11) or a braced expression (C23
+// 6.7.10p12).
 std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                        ScopedSymbolTable &symbols,
                                                                        Declaration &declaration,
@@ -246,9 +270,11 @@ std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTok
   const Token &equal = tokens.advance();
   const QualifiedType type = declaration.type;
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
-  else if (next_is(tokens, Punct::LCurly) || is_array(type.type))
+  else if (is_array(type.type) || (next_is(tokens, Punct::LCurly) && !properties.constexpr_site))
     return read_object_initializer(tokens, ctx, symbols, declaration, properties, equal);
   else if (is_record(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  else if (properties.constexpr_site && match_empty_initializer(tokens))
+    return define_empty_constant(declaration, equal, symbols, ctx);
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
   else if (const auto value =
                properties.constexpr_site
@@ -389,7 +415,7 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
   else return read_declarator_initializer(tokens, ctx, symbols, properties, *declaration);
 }
 
-// <direct-declarator> '=' <assignment-expression> ';' (C23 6.7.9p2)
+// <direct-declarator> '=' (<assignment-expression> | '{' <assignment-expression> [','] '}') ';' (C23 6.7.9p2)
 // Declare the identifier with the initializer's type after lvalue, array-to-pointer or function-to-pointer conversion,
 // plus the declaration's qualifiers.
 std::expected<void, ParseError> read_inferred_declaration(ParserTokens &tokens, CompileContext &ctx,
@@ -403,9 +429,6 @@ std::expected<void, ParseError> read_inferred_declaration(ParserTokens &tokens, 
   if (!declarator->operations.empty()) return std::unexpected(error_at(ParseErrorCode::AutoRequiresIdentifier, name));
   const Token *equal = match(tokens, Punct::Eq);
   if (!equal) return std::unexpected(error_at(ParseErrorCode::AutoRequiresInitializer, name));
-  // C23 6.7.9p2 also allows a braced <assignment-expression>, which is unsupported.
-  else if (next_is(tokens, Punct::LCurly))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, *equal});
   else if (is_block_scope_extern(storage_class_of(properties.storage), symbols))
     return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, name});
   const auto value = read_underspecified_initializer(tokens, ctx, symbols, name.ident_id(), name);
