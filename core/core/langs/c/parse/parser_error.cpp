@@ -158,6 +158,10 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
   case ParseErrorCode::ExcessInitializers: return fmt::format("excess elements in {} initializer", quoted_text);
   case ParseErrorCode::TooManyBracesAroundScalar: return "too many braces around scalar initializer";
+  case ParseErrorCode::ArrayDesignatorTooLarge: return "array index in initializer exceeds array bounds";
+  case ParseErrorCode::ArrayDesignatorNegative: return "array designator value is negative";
+  case ParseErrorCode::DesignatorForScalar: return "array index in non-array initializer";
+  case ParseErrorCode::ExpectedEqualOrDesignator: return "expected '=' or another designator";
   case ParseErrorCode::ExpectedLeftParen: return "expected '('";
   case ParseErrorCode::ExpectedStringLiteral: return "expected a string literal";
   case ParseErrorCode::StaticAssertFailed:

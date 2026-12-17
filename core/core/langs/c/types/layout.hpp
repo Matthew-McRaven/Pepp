@@ -27,6 +27,9 @@ namespace pepp::tc::c {
 // (C23 6.5.3.4p5).
 enum class LayoutError : u8 { Unsized, TooLarge };
 
+// Returns the maximum value of the target's size_t.
+u64 size_max(const DataLayout &layout) noexcept;
+
 // Returns the size and alignment of an object type on the target, or why it has none. A bit-precise integer's alignment
 // is its byte width rounded up to a power of two, capped at the target's maximum alignment. Its size is padded to a
 // multiple of that alignment.

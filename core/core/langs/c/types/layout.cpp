@@ -30,9 +30,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the maximum value of the target's size_t.
-u64 max_size(const DataLayout &layout) noexcept { return bits::mask(layout.int_spec(layout.size_type).size); }
-
 // Returns the offset rounded up to a multiple of the alignment, or nullopt if the result exceeds the limit. The
 // alignment must be a power of two.
 std::optional<u64> checked_align_up(u64 offset, u64 align, u64 limit) {
@@ -61,7 +58,7 @@ std::expected<ObjectLayout, LayoutError> layout_of(const ArrayType &type, const 
   if (!type.count) return std::unexpected(LayoutError::Unsized);
   const auto element = object_layout(type.element.type, layout);
   if (!element) return element;
-  else if (element->size != 0 && *type.count > max_size(layout) / element->size)
+  else if (element->size != 0 && *type.count > size_max(layout) / element->size)
     return std::unexpected(LayoutError::TooLarge);
   else return ObjectLayout{*type.count * element->size, element->align};
 }
@@ -91,6 +88,8 @@ std::expected<ObjectLayout, LayoutError> member_layout(TypeRef type, const DataL
 
 } // namespace
 
+u64 size_max(const DataLayout &layout) noexcept { return bits::mask(layout.int_spec(layout.size_type).size); }
+
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept {
   return std::visit([&](const auto *alternative) { return layout_of(*alternative, layout); }, type);
 }
@@ -102,7 +101,7 @@ u8 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
 
 std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
                                                        const DataLayout &layout) {
-  const u64 limit = max_size(layout);
+  const u64 limit = size_max(layout);
   // The loop measures offsets in bits, so cap the byte limit at the largest size whose bit count fits in u64.
   const u64 bit_limit = 8 * std::min(limit, std::numeric_limits<u64>::max() / 8);
   // In a structure, the next free bit. In a union, the width in bits of the widest member.
