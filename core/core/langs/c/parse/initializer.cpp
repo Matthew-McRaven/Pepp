@@ -31,6 +31,7 @@
 #include "core/langs/c/parse/string_run.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
+#include "core/langs/c/types/integer_value.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -59,27 +60,11 @@ Initializer &find_or_add_element(std::vector<InitializerElement> &elements, u64 
   return at->value;
 }
 
-// Returns the index of the first member that takes an initializer, searching from the given index, or none if no later
-// member does. An unnamed bit-field takes none (C23 6.7.10p10).
-std::optional<u64> next_initializable_member(std::span<const Member> members, u64 from) {
-  const auto rest = members.subspan(from);
-  const auto at = std::ranges::find_if(rest, [](const Member &member) { return !member.is_unnamed_bit_field(); });
-  return at == rest.end() ? std::nullopt : std::optional<u64>{from + (at - rest.begin())};
-}
-
 // Returns the type of the subobject at an index in the current object, which is an array, structure or union (C23
 // 6.7.10p18).
 QualifiedType subobject_type(TypeRef object, u64 index) {
   if (const auto *array = std::get_if<const ArrayType *>(&object)) return (*array)->element;
   else return std::get<const RecordType *>(object)->members()[index].type;
-}
-
-// Returns the index of the first subobject initialized by a list (C23 6.7.10p18). A complete record has a named member
-// (C23 6.7.2.1p10), which takes an initializer, so the search always finds one.
-u64 first_subobject(TypeRef object) {
-  if (const auto *record = std::get_if<const RecordType *>(&object))
-    return *next_initializable_member((*record)->members(), 0);
-  else return 0;
 }
 
 // Returns the index of the next subobject in initialization order (C23 6.7.10p18), or none after the last. A union has
@@ -136,20 +121,40 @@ ParseErrorCode string_mismatch_code(TypeRef element, TypeRef unit, CompileContex
   else return is_wide ? IncompatibleWideStringIntoWideChar : ArrayInitializerNotList;
 }
 
-// Returns the elements initialized by a string literal, one constant per code unit, up to the array's bound or the
-// literal's end.
-InitializerList string_elements(const Expression &string, CompileContext &ctx) {
+// Returns the code units of a string literal, up to the array's bound or the end of its text.
+std::vector<u64> string_code_units(const Expression &string, CompileContext &ctx) {
   const auto &array = *std::get<const ArrayType *>(string.type.type);
   const auto bytes = std::get<StringLiteral>(string.node).bytes;
   const auto size = object_layout(array.element.type, ctx.layout())->size;
   const auto order = byte_order_of(ctx.layout());
+  std::vector<u64> units;
+  for (u64 index = 0; index < *array.count && index * size < bytes.size(); ++index)
+    units.push_back(bits::memcpy_endian<u64>(bits::as_u8_span(bytes).subspan(index * size, size), order));
+  return units;
+}
+
+// Returns the elements initialized by a string literal, one constant per code unit, up to the array's bound or the end
+// of its text.
+InitializerList string_elements(const Expression &string, CompileContext &ctx) {
+  const auto &array = *std::get<const ArrayType *>(string.type.type);
+  const auto units = string_code_units(string, ctx);
   std::vector<InitializerElement> elements;
-  for (u64 index = 0; index < *array.count && index * size < bytes.size(); ++index) {
-    const auto unit = bits::as_u8_span(bytes).subspan(index * size, size);
-    const IntegerConstant value{bits::memcpy_endian<u64>(unit, order)};
-    elements.push_back({index, Expression{{array.element.type, {}}, ValueCategory::RValue, string.site, value}});
-  }
+  for (u64 index = 0; index < units.size(); ++index)
+    elements.push_back(
+        {index,
+         Expression{{array.element.type, {}}, ValueCategory::RValue, string.site, IntegerConstant{units[index]}}});
   return copy_list(elements, ctx);
+}
+
+// Returns an error for the first code unit of the string literal outside the range of the initialized array's element
+// type (C23 6.7.1p5).
+std::expected<void, ParseError> check_string_units(const Expression &string, CompileContext &ctx) {
+  const auto &array = *std::get<const ArrayType *>(string.type.type);
+  const auto unit = std::get<StringLiteral>(string.node).unit;
+  const bool all_fit = std::ranges::all_of(
+      string_code_units(string, ctx), [&](u64 value) { return fits(IntegerValue{value, unit}, array.element.type); });
+  if (all_fit) return {};
+  else return std::unexpected(ParseError{.code = ParseErrorCode::ConstexprNotRepresentable, .site = string.site});
 }
 
 // <constant-expression> ']' (C23 6.7.10)
@@ -183,7 +188,7 @@ std::expected<u64, ParseError> read_array_designator(ParserTokens &tokens, Compi
 std::optional<QualifiedType> append_member_indexes(const RecordType &record, IdentID name, std::vector<u64> &indexes) {
   const Member *member = find_member(record, name);
   if (!member) return std::nullopt;
-  indexes.push_back(member - record.members().data());
+  indexes.push_back(member_index(record, *member));
   if (member->name == name) return member->type;
   else return append_member_indexes(*std::get<const RecordType *>(member->type.type), name, indexes);
 }
@@ -436,6 +441,22 @@ std::expected<Expression, ParseError> convert_string_initializer(const Expressio
   // The array's element type is complete, so array_of always succeeds.
   result.type = array.count ? type : QualifiedType{*ctx.types().array_of(array.element, literal_type.count), {}};
   return result;
+}
+
+std::expected<void, ParseError> check_constexpr_initializer(const Initializer &initializer, QualifiedType type,
+                                                            CompileContext &ctx) {
+  if (const auto *list = std::get_if<InitializerList>(&initializer)) {
+    for (const auto &element : list->elements)
+      if (const auto checked =
+              check_constexpr_initializer(element.value, subobject_type(type.type, element.index), ctx);
+          !checked)
+        return checked;
+    return {};
+  } else if (const auto &expression = std::get<Expression>(initializer); is_array(type.type))
+    return check_string_units(expression, ctx);
+  else if (const auto checked = check_named_constant_initializer(expression, type.type); !checked)
+    return std::unexpected(to_parse_error(checked.error()));
+  else return {};
 }
 
 std::expected<Expression, ParseError> read_braced_scalar(ParserTokens &tokens, CompileContext &ctx,

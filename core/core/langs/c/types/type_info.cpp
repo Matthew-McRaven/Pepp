@@ -78,13 +78,22 @@ bool is_character(TypeRef type) noexcept {
          is_builtin(type, BuiltinKind::UChar);
 }
 
-bool has_const_member(TypeRef type) noexcept {
+namespace {
+
+bool has_qualified_member(TypeRef type, QualifierTest test) noexcept {
   const auto *record = std::get_if<const RecordType *>(&type);
   if (!record) return false;
   else
-    return std::ranges::any_of((*record)->members(),
-                               [](const Member &member) { return has_const_element_or_member(member.type); });
+    return std::ranges::any_of((*record)->members(), [test](const Member &member) {
+      return has_qualified_element_or_member(member.type, test);
+    });
 }
+
+bool is_const_qualified(const TypeQualifiers &qualifiers) noexcept { return qualifiers.is_const; }
+
+} // namespace
+
+bool has_const_member(TypeRef type) noexcept { return has_qualified_member(type, is_const_qualified); }
 
 QualifiedType strip_array_types(QualifiedType type) noexcept {
   while (const auto *array = std::get_if<const ArrayType *>(&type.type)) type = (*array)->element;
@@ -92,9 +101,13 @@ QualifiedType strip_array_types(QualifiedType type) noexcept {
 }
 
 bool has_const_element_or_member(QualifiedType type) noexcept {
+  return has_qualified_element_or_member(type, is_const_qualified);
+}
+
+bool has_qualified_element_or_member(QualifiedType type, QualifierTest test) noexcept {
   // An array's qualifiers are on its element (C23 6.2.5p31).
   const auto element = strip_array_types(type);
-  return element.qualifiers.is_const || has_const_member(element.type);
+  return test(element.qualifiers) || has_qualified_member(element.type, test);
 }
 
 bool has_flexible_array_member(TypeRef type) noexcept {
@@ -113,6 +126,20 @@ const Member *find_member(const RecordType &record, IdentID name) noexcept {
         (member.is_anonymous() && find_member(*std::get<const RecordType *>(member.type.type), name)))
       return &member;
   return nullptr;
+}
+
+u64 member_index(const RecordType &record, const Member &member) noexcept { return &member - record.members().data(); }
+
+u64 first_subobject(TypeRef object) noexcept {
+  if (const auto *record = std::get_if<const RecordType *>(&object))
+    return *next_initializable_member((*record)->members(), 0);
+  else return 0;
+}
+
+std::optional<u64> next_initializable_member(std::span<const Member> members, u64 from) noexcept {
+  const auto rest = members.subspan(from);
+  const auto at = std::ranges::find_if(rest, [](const Member &member) { return !member.is_unnamed_bit_field(); });
+  return at == rest.end() ? std::nullopt : std::optional<u64>{from + (at - rest.begin())};
 }
 
 const QualifiedType *pointee_of(TypeRef type) noexcept {

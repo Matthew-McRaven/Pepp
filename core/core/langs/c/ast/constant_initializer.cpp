@@ -93,8 +93,7 @@ std::expected<void, ConstantError> check_offset_address(const BinaryExpression &
 // Reject any other lvalue, since using it as a pointer reads an object (C23 6.6p12).
 std::expected<void, ConstantError> check_address_constant(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
-  const auto *reference = std::get_if<IdentifierReference>(&expression.node);
-  if (reference && reference->named_constant) return {};
+  if (is_named_constant(expression)) return {};
   else if (expression.category != ValueCategory::RValue)
     return constant_error(ConstantErrorCode::NotConstantInitializer, outer);
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return {};
@@ -144,6 +143,17 @@ std::expected<NamedConstant, ConstantError> evaluate_named_constant(const Expres
     if (const auto integer = evaluate_integer_constant(initializer); !integer) return std::unexpected(integer.error());
   }
   return NamedConstant{*converted};
+}
+
+std::expected<void, ConstantError> check_named_constant_initializer(const Expression &converted, TypeRef type) {
+  // evaluate_named_constant tests the value before conversion, so look through the implicit conversion that
+  // convert_for_assignment adds.
+  const auto *conversion = std::get_if<Conversion>(&converted.node);
+  const auto &initializer =
+      conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : converted;
+  if (const auto constant = evaluate_named_constant(initializer, type); !constant)
+    return std::unexpected(constant.error());
+  else return {};
 }
 
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer) {

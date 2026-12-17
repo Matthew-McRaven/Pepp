@@ -55,15 +55,23 @@ struct StringLiteral {
   // The code units in target byte order, then a zero code unit as terminator. Embedded zero code units are allowed.
   // Owned by the long arena.
   std::string_view bytes;
+  // The type of a code unit (C23 6.4.5p6). An initializer may give the array an element type other than this one.
+  TypeRef unit;
 };
 
 // An object's storage duration (C23 6.2.4p1).
 enum class StorageDuration : u8 { Automatic, Static, Thread };
 
+struct InitializerList;
+
 // The value of a named constant declared with 'constexpr' (C23 6.6p7).
 struct NamedConstant {
-  // Unset for a pointer or nullptr_t object, since both are always null (C23 6.7.1p5).
+  // Unset for an array, structure or union. Also unset for a pointer or nullptr_t object, since both are always null
+  // (C23 6.7.1p5).
   std::optional<ArithmeticValue> value;
+  // The converted initializer of a structure or union, which a member access reads (C23 6.6p7). Null for any other
+  // object, since only a member access forms a named constant of a subobject. Owned by the long arena.
+  const InitializerList *initializer = nullptr;
 };
 
 // An identifier primary expression that designates an object or function (C23 6.5.1).

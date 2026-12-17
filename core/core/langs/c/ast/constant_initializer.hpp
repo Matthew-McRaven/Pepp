@@ -26,6 +26,10 @@ namespace pepp::tc::c {
 // must pass the unconverted initializer.
 std::expected<NamedConstant, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type);
 
+// Returns the error that evaluate_named_constant reports for the initializer of a 'constexpr' scalar subobject. Callers
+// must pass the initializer converted to the type. The check looks through an implicit conversion at the top.
+std::expected<void, ConstantError> check_named_constant_initializer(const Expression &converted, TypeRef type);
+
 // Check that the initializer of a static or 'constexpr' object is a constant expression (C23 6.7.10p5).
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer);
 

@@ -813,8 +813,7 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
                         "int de[2] = {[2] = 1}; int dn[] = {[-1] = 1}; int dc[] = {[q] = 1}; int ds = {[0] = 1};\n"
                         "int dq[] = {[0] 1}; int dr[] = {[0 ... 1] = 2}; int dh[] = {[0xffffffff] = 1};\n"
                         "char v1[1] = \"ab\"; int v2[] = \"x\"; char v3[] = L\"x\"; int v4[] = u\"x\";\n"
-                        "short v5[] = u\"x\"; int v6[2] = x; char v7[] = {\"ab\", \"cd\"};\n"
-                        "constexpr char v8[] = \"ab\";\n");
+                        "short v5[] = u\"x\"; int v6[2] = x; char v7[] = {\"ab\", \"cd\"};\n");
   using enum ParseErrorCode;
   const std::array messages{
       to_string(ExcessInitializers, "array"),
@@ -849,7 +848,6 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
       to_string(ArrayInitializerNotList),
       to_string(ArrayInitializerNotList),
       to_string(ExcessInitializers, "array"),
-      to_string(UnsupportedInitializer),
   };
   check_messages(bad_ctx, messages);
 

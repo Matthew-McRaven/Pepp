@@ -186,7 +186,15 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
            "  static int s = n; int *zero = n - n; switch (v) { case n:; }\n"
            "  for (constexpr int i = 0;;) {} }\n"
            "constexpr int ea = {1}; constexpr int ec = {1,}; constexpr int eb = {};\n"
-           "constexpr int *en = {}; static int *ecopy = en; static_assert(ea == 1 && ec == 1 && eb == 0);\n");
+           "constexpr int *en = {}; static int *ecopy = en; static_assert(ea == 1 && ec == 1 && eb == 0);\n"
+           "struct P { int x, y; }; struct K { struct P p; int z; }; union W { int i; float f; };\n"
+           "constexpr struct P cp = {1, 2}; constexpr struct P cz = {.y = 3}; constexpr struct P cn = {n, 4};\n"
+           "constexpr struct K ck = {{4, 5}, 6}; constexpr union W cw = {.i = 7}; constexpr union W ce = {};\n"
+           "constexpr char cs[] = \"hi\"; constexpr int ca[2] = {1, 2}; constexpr unsigned char cu[] = \"\\xff\";\n"
+           "static_assert(cp.y == 2 && cz.x == 0 && cz.y == 3 && cn.x == 3 && ck.p.y == 5 && ck.z == 6);\n"
+           "static_assert(cw.i == 7 && ce.i == 0 && sizeof cs == 3 && sizeof ca == 2 * sizeof(int));\n"
+           "struct Z { int *p; }; constexpr struct Z cnull = {0}; static int *zcopy = cnull.p;\n"
+           "struct Y { int a; union W u; }; constexpr struct Y cy = {1}; static_assert(cy.u.i == 0);\n");
   CHECK_FALSE(ctx.has_errors());
   CHECK(std::get<const ArrayType *>(find_declaration(ctx, unit, "a").type.type)->count == 3u);
   // The implicit 'const' qualifies the pointer, not the pointed-to type (C23 6.7.1p12).
@@ -194,12 +202,21 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
   CHECK(null.qualifiers.is_const);
   CHECK_FALSE(pointee_of(null.type)->qualifiers.is_const);
 
+  // RV32 has an unsigned 'char', so "\xff" does not fit a 'signed char' array.
   CompileContext bad_ctx(rv32());
-  parse_source(bad_ctx, "constexpr int x; constexpr volatile int v = 1; constexpr unsigned char c = 256;\n"
-                        "constexpr unsigned u = -1; constexpr float tenth = 0.1; constexpr int i = 1.5;\n"
-                        "constexpr int two = 2.0; int m; constexpr int *p = &m; constexpr int k = m;\n"
-                        "constexpr int self = self; constexpr int g(void); constexpr int ed = {{1}};\n"
-                        "void h(void) { register constexpr int r = 2; int *pr = &r; }\n");
+  parse_source(bad_ctx,
+               "constexpr int x; constexpr volatile int v = 1; constexpr unsigned char c = 256;\n"
+               "constexpr unsigned u = -1; constexpr float tenth = 0.1; constexpr int i = 1.5;\n"
+               "constexpr int two = 2.0; int m; constexpr int *p = &m; constexpr int k = m;\n"
+               "constexpr int self = self; constexpr int g(void); constexpr int ed = {{1}};\n"
+               "void h(void) { register constexpr int r = 2; int *pr = &r; }\n"
+               "struct V { volatile int v; }; constexpr struct V cv = {1}; constexpr signed char sc[] = {300};\n"
+               "constexpr signed char sg[] = \"\\xff\"; struct Q { int *p; }; constexpr struct Q cq = {&m};\n"
+               "struct R { int a; }; constexpr struct R cr = {m}; union W { int i; float f; };\n"
+               "constexpr union W cw = {.f = 1.0f}; static_assert(cw.i == 0);\n"
+               "constexpr int ba[2] = {1, 2}; static_assert(ba[0] == 1);\n"
+               "struct Y { int a; union W u; }; constexpr struct Y cy = {1}; static_assert(cy.u.f == 0);\n"
+               "struct R sr = {1}; constexpr struct R cr3 = sr;\n");
   using enum ParseErrorCode;
   const std::array messages{
       to_string(ConstexprRequiresInitializer),
@@ -215,6 +232,15 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
       to_string(ConstexprNotVariable),
       to_string(TooManyBracesAroundScalar),
       to_string(AddressOfRegister),
+      to_string(ConstexprInvalidType),
+      to_string(ConstexprNotRepresentable),
+      to_string(ConstexprNotRepresentable),
+      to_string(ConstexprPointerNotNull),
+      to_string(NotConstantInitializer),
+      to_string(NotConstant),
+      to_string(NotConstant),
+      to_string(NotConstant),
+      to_string(UnsupportedInitializer),
   };
   check_messages(bad_ctx, messages);
 }

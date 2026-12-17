@@ -140,15 +140,33 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
   else return {};
 }
 
-// Make a 'constexpr' object a named constant (C23 6.6p7) by storing its value in the innermost scope's entry. Reject an
-// initializer disallowed by C23 6.7.1p5.
+// Store a 'constexpr' object's value in the innermost scope's entry, making the object a named constant (C23 6.6p7).
+void store_named_constant(const NamedConstant &constant, const Declaration &declaration, ScopedSymbolTable &symbols,
+                          CompileContext &ctx) {
+  auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
+  object.named_constant = ctx.long_arena().make<NamedConstant>(constant);
+  symbols.define(declaration.name, object);
+}
+
+// Make a 'constexpr' scalar a named constant (C23 6.6p7) holding its initializer's value. Reject an initializer that
+// C23 6.7.1p5 disallows.
 std::expected<void, ParseError> define_named_constant(const Expression &value, const Declaration &declaration,
                                                       ScopedSymbolTable &symbols, CompileContext &ctx) {
   const auto constant = evaluate_named_constant(value, declaration.type.type);
   if (!constant) return std::unexpected(to_parse_error(constant.error()));
-  auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
-  object.named_constant = ctx.long_arena().make<NamedConstant>(*constant);
-  symbols.define(declaration.name, object);
+  store_named_constant(*constant, declaration, symbols, ctx);
+  return {};
+}
+
+// Make a 'constexpr' array, structure or union a named constant (C23 6.6p7) after checking every scalar subobject of
+// its converted initializer (C23 6.7.1p5).
+std::expected<void, ParseError> define_named_subobjects(const Initializer &initializer, const Declaration &declaration,
+                                                        ScopedSymbolTable &symbols, CompileContext &ctx) {
+  if (const auto checked = check_constexpr_initializer(initializer, declaration.type, ctx); !checked) return checked;
+  NamedConstant constant;
+  if (is_record(declaration.type.type))
+    constant.initializer = ctx.long_arena().make<InitializerList>(std::get<InitializerList>(initializer));
+  store_named_constant(constant, declaration, symbols, ctx);
   return {};
 }
 
@@ -227,8 +245,8 @@ bool match_empty_initializer(ParserTokens &tokens) {
 }
 
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
-// Returns the declared object's initializer and completes an array of unknown size. The next token must be a '{', or
-// the object must be an array.
+// Returns the declared object's initializer, completes an array of unknown size, and makes a 'constexpr' array,
+// structure or union a named constant. The next token must be a '{', or the object must be an array.
 std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                ScopedSymbolTable &symbols, Declaration &declaration,
                                                                const DeclarationProperties &properties,
@@ -236,15 +254,16 @@ std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tok
   // Use the entry's composite type, which has any bound from an earlier declaration (C23 6.2.7p4).
   auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
   const auto element_type = strip_array_types(object.type).type;
-  if (properties.constexpr_site) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   // The entity to be initialized must be complete (C23 6.7.10p4).
-  else if (is_record(element_type) && !is_complete_object(element_type))
+  if (is_record(element_type) && !is_complete_object(element_type))
     return std::unexpected(ParseError{.code = ParseErrorCode::UnknownStorageSize,
                                       .site = declaration.name_site,
                                       .quoted_text = ctx.idents().text(declaration.name)});
   const Token &start = tokens.peek();
+  // Read a 'constexpr' initializer with static duration, since it must be constant (C23 6.7.1p5, 6.7.10p5).
+  const auto duration = properties.constexpr_site ? StorageDuration::Static : storage_duration_of(object);
   const auto initializer = next_is(tokens, Punct::LCurly)
-                               ? read_braced_initializer(tokens, ctx, symbols, object.type, storage_duration_of(object))
+                               ? read_braced_initializer(tokens, ctx, symbols, object.type, duration)
                                : read_string_initializer(tokens, ctx, symbols, object.type, equal);
   if (!initializer) return initializer;
   // Set the bound of an array of unknown size in both the declaration and the scope's entry (C23 6.7.10p15, p16, p23).
@@ -259,14 +278,18 @@ std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tok
     symbols.define(declaration.name, object);
   }
   declaration.type = object.type;
-  return initializer;
+  if (!properties.constexpr_site) return initializer;
+  else if (const auto defined = define_named_subobjects(*initializer, declaration, symbols, ctx); !defined)
+    return std::unexpected(defined.error());
+  else return initializer;
 }
 
 // Read the initializer after a declarator. Return nullopt if no '=' follows. Convert a scalar's value as simple
 // assignment does, and complete an array of unknown size. Reject a function (C23 6.7.10p4). Without braces, accept only
 // a string literal for an array (C23 6.7.10p15, p16) and, for an automatic structure or union, an expression of
 // compatible type (C23 6.7.10p14). For a 'constexpr' scalar, accept '{}' (C23 6.7.10p11) or a braced expression
-// (C23 6.7.10p12). Reject a 'constexpr' array, structure or union as unsupported.
+// (C23 6.7.10p12). For a 'constexpr' array, accept a braced list or a string literal. For a 'constexpr' structure or
+// union, accept a braced list. Check every scalar subobject (C23 6.7.1p5).
 std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                        ScopedSymbolTable &symbols,
                                                                        Declaration &declaration,
@@ -275,7 +298,8 @@ std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTok
   const Token &equal = tokens.advance();
   const QualifiedType type = declaration.type;
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
-  else if (is_array(type.type) || (next_is(tokens, Punct::LCurly) && !properties.constexpr_site))
+  else if (is_array(type.type) ||
+           (next_is(tokens, Punct::LCurly) && (!properties.constexpr_site || is_record(type.type))))
     return read_object_initializer(tokens, ctx, symbols, declaration, properties, equal);
   else if (properties.constexpr_site && is_record(type.type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
@@ -303,15 +327,19 @@ std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable 
   else return symbols.lookup_innermost(name.ident_id());
 }
 
+bool is_volatile_or_restrict(const TypeQualifiers &qualifiers) noexcept {
+  return qualifiers.is_volatile || qualifiers.is_restrict;
+}
+
 // Returns the declared type plus 'const', the type of a 'constexpr' object (C23 6.7.1p12). Returns an error for a
-// function, a volatile or restrict type, or a missing initializer (C23 6.7.1p5). For an inferred type, callers must
-// have read the initializer. Otherwise the next token must follow the declarator.
+// function, a type with a volatile or restrict element or member, or a missing initializer (C23 6.7.1p5). For an
+// inferred type, callers must have read the initializer. Otherwise the next token must follow the declarator.
 std::expected<QualifiedType, ParseError> constexpr_object_type(ParserTokens &tokens, CompileContext &ctx,
                                                                QualifiedType type, const Token &name,
                                                                const DeclarationProperties &properties) {
   if (is_function(type.type))
     return std::unexpected(ParseError{ParseErrorCode::ConstexprNotVariable, properties.constexpr_site});
-  else if (type.qualifiers.is_volatile || type.qualifiers.is_restrict)
+  else if (has_qualified_element_or_member(type, is_volatile_or_restrict))
     return std::unexpected(error_at(ParseErrorCode::ConstexprInvalidType, name));
   else if (!properties.auto_site && !next_is(tokens, Punct::Eq))
     return std::unexpected(error_at(ParseErrorCode::ConstexprRequiresInitializer, name));

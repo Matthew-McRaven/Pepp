@@ -58,6 +58,9 @@ struct TypeQualifiers {
   }
 };
 
+// A predicate selecting qualifiers.
+using QualifierTest = bool (*)(const TypeQualifiers &) noexcept;
+
 // A type reference with qualifiers on its outermost level.
 struct QualifiedType {
   TypeRef type;
@@ -216,11 +219,22 @@ bool has_const_member(TypeRef type) noexcept;
 QualifiedType strip_array_types(QualifiedType type) noexcept;
 // Returns true if the type, or the innermost element type of an array, is const or has a const member (C23 6.3.2.1p1).
 bool has_const_element_or_member(QualifiedType type) noexcept;
+// Returns true if the test accepts the qualifiers of the type, of its innermost array element, or of any member at any
+// depth.
+bool has_qualified_element_or_member(QualifiedType type, QualifierTest test) noexcept;
 // Returns true for a structure ending in a flexible array member, and for a union containing such a structure,
 // directly or through nested unions (C23 6.7.2.1p3).
 bool has_flexible_array_member(TypeRef type) noexcept;
 // Returns the direct member with the name, searching into anonymous members, or null if there is none.
 const Member *find_member(const RecordType &record, IdentID name) noexcept;
+// Returns the position of the member in the record's members().
+u64 member_index(const RecordType &record, const Member &member) noexcept;
+// Returns the index of the first initializable member at or after the given index, or none if there is none. An unnamed
+// bit-field takes no initializer (C23 6.7.10p10).
+std::optional<u64> next_initializable_member(std::span<const Member> members, u64 from) noexcept;
+// Returns the index of the first subobject initialized by a list in an array, structure or union (C23 6.7.10p18). A
+// complete record has a named member (C23 6.7.2.1p10), which takes an initializer, so the search always finds one.
+u64 first_subobject(TypeRef object) noexcept;
 // Returns the qualified type a pointer points to, or null for any other type.
 const QualifiedType *pointee_of(TypeRef type) noexcept;
 // Returns true if the type is a pointer to void, qualified or not.

@@ -108,7 +108,7 @@ std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, Compi
   const auto count = run->bytes.size() / code_unit_size(run->encoding, ctx.layout());
   // A code unit type is complete, so array_of always succeeds.
   const QualifiedType type{*ctx.types().array_of(element, count), {}};
-  return Expression{type, ValueCategory::LValue, run->site, StringLiteral{run->bytes}};
+  return Expression{type, ValueCategory::LValue, run->site, StringLiteral{run->bytes, element.type}};
 }
 
 // Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an

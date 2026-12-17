@@ -37,6 +37,12 @@ std::expected<Expression, ParseError> convert_scalar_initializer(const Expressio
 std::expected<Expression, ParseError> convert_string_initializer(const Expression &value, QualifiedType type,
                                                                  const Token &token, CompileContext &ctx);
 
+// Returns an error for the first scalar subobject with a non-constant initializer, or one not exactly representable in
+// its type (C23 6.7.1p5). Each code unit of a string literal must be representable too. Callers must pass the converted
+// initializer.
+std::expected<void, ParseError> check_constexpr_initializer(const Initializer &initializer, QualifiedType type,
+                                                            CompileContext &ctx);
+
 // '{' <assignment-expression> [','] '}' (C23 6.7.9p2, 6.7.10p12)
 // Returns the unconverted expression in a scalar's braced initializer. Rejects a designator, a second '{' and an excess
 // initializer. The next token must be the '{'.
