@@ -70,13 +70,6 @@ enum class VerifierErrorCode : u8 {
   Condition_Mismatch,
 };
 
-// The position of an instruction or jump.
-struct InsSite {
-  const Block *block = nullptr;
-  // An index into block->ins. The jump has the index block->ins.size().
-  u32 index = 0;
-};
-
 struct DataItemSite {
   // An index into DataDefinition::items.
   u32 index = 0;

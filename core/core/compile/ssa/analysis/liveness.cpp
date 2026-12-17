@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <ranges>
 #include <utility>
+#include "core/compile/ssa/traversal.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -51,7 +52,7 @@ u32 &count_of(const Function &fn, std::size_t tmp, RegisterPressure &pressure) {
 
 // Adds a temporary to the live set and counts it. Ignores constants, call sites and the null Ref.
 void add_use(const Function &fn, Ref ref, DynamicBitset &live, RegisterPressure &pressure) {
-  if (ref.kind != RefKind::Tmp || !ref || live.test(ref.index)) return;
+  if (!ref.is_tmp() || live.test(ref.index)) return;
   live.set(ref.index);
   ++count_of(fn, ref.index, pressure);
 }
@@ -70,7 +71,7 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
         DynamicBitset edge = _blocks[target.block->id].in;
         for (const TmpID param : target.block->params) edge.reset(param.value);
         for (const Ref arg : target.args)
-          if (arg.kind == RefKind::Tmp && arg) edge.set(arg.index);
+          if (arg.is_tmp()) edge.set(arg.index);
         info.out |= edge;
       }
       changed |= info.out != previous;
@@ -85,11 +86,7 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
           live.reset(ins.to.index);
           --count_of(fn, ins.to.index, pressure);
         }
-        for (const Ref arg : ins.args) {
-          if (arg.kind == RefKind::Call)
-            for (const Ref passed : fn.calls[arg.index].args) add_use(fn, passed, live, pressure);
-          else add_use(fn, arg, live, pressure);
-        }
+        for_each_operand(fn, ins, [&](Ref arg) { add_use(fn, arg, live, pressure); });
         max.integer = std::max(max.integer, pressure.integer);
         max.floating = std::max(max.floating, pressure.floating);
       }

@@ -37,4 +37,13 @@ struct Block {
   Jump jump;
 };
 
+// The position of an instruction or jump.
+struct InsSite {
+  const Block *block = nullptr;
+  // An index into block->ins. The jump has the index block->ins.size().
+  u32 index = 0;
+
+  bool operator==(const InsSite &) const = default;
+};
+
 } // namespace pepp::tc::ssa

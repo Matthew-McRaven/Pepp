@@ -47,6 +47,7 @@ struct Ref {
 
   bool operator==(const Ref &) const = default;
   explicit constexpr operator bool() const noexcept { return *this != Ref{}; }
+  constexpr bool is_tmp() const noexcept { return kind == RefKind::Tmp && *this; }
 
   static constexpr Ref tmp(TmpID id) noexcept { return Ref{RefKind::Tmp, id.value}; }
   static constexpr Ref con(ConID id) noexcept { return Ref{RefKind::Con, id.value}; }
