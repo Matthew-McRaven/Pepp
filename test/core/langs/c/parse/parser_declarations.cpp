@@ -710,6 +710,61 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  // The largest subscript sets the bound of an array of unknown size (C23 6.7.10p23). A subarray may omit its braces
+  // (C23 6.7.10p21).
+  const auto unit = parse_source(
+      ctx, "int a[] = {1, 2, 3,}; int m[2][2] = {1, 2, 3, 4}; int n[2][2] = {{1}, {3, 4}}; int w[][2] = {1, 2, 3};\n"
+           "int s = {5}; int e[2] = {}; static int *p[] = {&s, a, 0};\n"
+           "typedef int A[]; A t = {1}; A u = {1, 2}; extern int c[3]; int c[] = {1};\n"
+           "static_assert(sizeof a == 3 * sizeof(int)); static_assert(sizeof w == 4 * sizeof(int));\n"
+           "static_assert(sizeof u == 2 * sizeof(int)); static_assert(sizeof c == 3 * sizeof(int));\n"
+           "void f(int v) { int b[] = {v, v + 1}; static_assert(sizeof b == 2 * sizeof(int)); }\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  const auto text_of = [&](std::string_view name) {
+    const auto &declaration = find_declaration(ctx, unit, name);
+    REQUIRE(declaration.initializer);
+    return initializer_text(*declaration.initializer);
+  };
+  CHECK(text_of("a") == "{0:1,1:2,2:3}");
+  CHECK(text_of("m") == "{0:{0:1,1:2},1:{0:3,1:4}}");
+  CHECK(text_of("n") == "{0:{0:1},1:{0:3,1:4}}");
+  CHECK(text_of("w") == "{0:{0:1,1:2},1:{0:3}}");
+  CHECK(text_of("s") == "5");
+  CHECK(text_of("e") == "{}");
+  CHECK(text_of("p") == "{0:?,1:?,2:?}");
+
+  CompileContext bad_ctx(rv32());
+  parse_source(bad_ctx, "int x[2] = {1, 2, 3}; int y = {1, 2}; int yy = {{1}}; int nl[] = {};\n"
+                        "static int q; static int sq[] = {q}; int *ip[] = {1}; int mb[] = {1 2};\n"
+                        "struct S { int m; } r = {1}; struct S rs[] = {{1}}; char cs[] = {\"ab\"};\n"
+                        "int d[3] = {[1] = 2}; constexpr int ci = {1}; int big[][0x20000000] = {{1}, {1}};\n");
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(ExcessInitializers, "array"),
+      to_string(ExcessInitializers, "scalar"),
+      to_string(TooManyBracesAroundScalar),
+      to_string(InvalidArrayBound),
+      to_string(NotConstantInitializer),
+      to_string(InvalidAssignment),
+      to_string(ExpectedRightBrace),
+      to_string(UnsupportedInitializer),
+      to_string(UnsupportedInitializer),
+      to_string(UnsupportedInitializer),
+      to_string(UnsupportedInitializer),
+      to_string(UnsupportedInitializer),
+      to_string(ArrayTooLarge),
+  };
+  check_messages(bad_ctx, messages);
+
+  CompileOptions options;
+  options.std = CStd::C17;
+  CompileContext c17_ctx(rv32(), options);
+  parse_source(c17_ctx, "int z[1] = {};");
+  check_messages(c17_ctx, std::array{to_string(EmptyInitializerRequiresC23)});
+}
+
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   SECTION("C89 permits an omitted type and rejects long long and bracket keywords") {

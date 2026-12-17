@@ -49,10 +49,24 @@ inline std::span<const Declaration> declarations_in(const Statement &statement) 
   return std::get<DeclarationStatement>(statement.node).declarations;
 }
 
-// Returns the declaration's initializer. The test fails if it has none.
+// Returns the declaration's initializer expression. The test fails if the initializer is missing or is a list.
 inline const Expression &initializer_of(const Declaration &declaration) {
   REQUIRE(declaration.initializer);
-  return *declaration.initializer;
+  return std::get<Expression>(*declaration.initializer);
+}
+
+// Writes a list as "{<index>:<initializer>,...}", an integer constant as its value and any other expression as "?".
+inline std::string initializer_text(const Initializer &initializer) {
+  if (const auto *list = std::get_if<InitializerList>(&initializer)) {
+    std::string text = "{";
+    for (const auto &element : list->elements) {
+      if (text.size() > 1) text += ',';
+      text += std::to_string(element.index) + ':' + initializer_text(element.value);
+    }
+    return text + '}';
+  }
+  const auto *constant = std::get_if<IntegerConstant>(&std::get<Expression>(initializer).node);
+  return constant ? std::to_string(constant->value) : "?";
 }
 
 // Returns the operand of the 'sizeof' initializing the declaration, without the parentheses around it. A static

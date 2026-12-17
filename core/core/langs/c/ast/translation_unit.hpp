@@ -19,6 +19,7 @@
 #include <optional>
 #include <span>
 #include "core/langs/c/ast/expression.hpp"
+#include "core/langs/c/ast/initializer.hpp"
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -65,7 +66,7 @@ struct Declaration {
   // The strictest alignment specified by this declaration, in bytes, or 0 (C23 6.7.5p7).
   u8 alignment = 0;
   // Set only for an object declared with '='.
-  std::optional<Expression> initializer = std::nullopt;
+  std::optional<Initializer> initializer = std::nullopt;
   // Set only for a function definition that is accepted and closed by its '}'. The body omits failed block items.
   std::optional<CompoundStatement> body = std::nullopt;
 };

@@ -1,0 +1,41 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+#include <expected>
+#include "core/langs/c/ast/initializer.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
+
+namespace pepp::tc::c {
+
+// Returns the value converted to a scalar's type as simple assignment does (C23 6.7.10p12). Returns an error at the
+// token for a value forbidden by the conversion (C23 6.5.16.1p1), or for a non-constant value with static or thread
+// storage duration (C23 6.7.10p5).
+std::expected<Expression, ParseError> convert_scalar_initializer(const Expression &value, QualifiedType type,
+                                                                 StorageDuration duration, const Token &token,
+                                                                 CompileContext &ctx);
+
+// <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
+// Returns a list for an array and for '{}', or the expression of a braced scalar. The next token must be the '{', and
+// the object must be a scalar, or an array whose innermost element type is a scalar.
+std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                               ScopedSymbolTable &symbols, QualifiedType type,
+                                                               StorageDuration duration);
+
+} // namespace pepp::tc::c

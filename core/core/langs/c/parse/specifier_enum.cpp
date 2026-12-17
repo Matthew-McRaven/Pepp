@@ -163,7 +163,7 @@ read_enumerators(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &s
   do {
     if (const auto enumerator = read_enumerator(tokens, ctx, symbols, enumeration, constants); !enumerator)
       return std::unexpected(enumerator.error());
-  } while (match(tokens, Punct::Comma) && !next_is(tokens, Punct::RCurly));
+  } while (match_separator(tokens));
   if (const auto closed = read_punct(tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
   else return constants;
 }

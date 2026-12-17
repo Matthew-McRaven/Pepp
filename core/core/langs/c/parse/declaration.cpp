@@ -46,6 +46,7 @@
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression_assignment.hpp"
 #include "core/langs/c/parse/function_body.hpp"
+#include "core/langs/c/parse/initializer.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/specifier_record.hpp"
@@ -150,23 +151,20 @@ std::expected<void, ParseError> define_named_constant(const Expression &value, c
   return {};
 }
 
-// Convert the initializer to the object's type (C23 6.7.10p12). Return InvalidAssignment at the '=' if simple
-// assignment rejects the value (C23 6.5.16.1p1). Record the value of a 'constexpr' object as a named constant (C23
-// 6.6p7). Reject a non-constant initializer of an object declared 'constexpr' or with static storage duration (C23
-// 6.7.10p5).
+// Convert a scalar's initializer to the object's type (C23 6.7.10p12). Reject a value forbidden by simple assignment
+// (C23 6.5.16.1p1), or a non-constant value where a constant is required (C23 6.7.10p5). Record a 'constexpr' object's
+// value as a named constant (C23 6.6p7).
 std::expected<Expression, ParseError> convert_initializer(const Expression &value, const Declaration &declaration,
                                                           const DeclarationProperties &properties, const Token &equal,
                                                           ScopedSymbolTable &symbols, CompileContext &ctx) {
-  const auto converted = convert_for_assignment(value, declaration.type, ctx);
-  if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, equal});
-  else if (properties.constexpr_site) {
-    if (const auto defined = define_named_constant(value, declaration, symbols, ctx); !defined)
-      return std::unexpected(defined.error());
-    else return *converted;
-  } else if (storage_duration_of(*symbols.lookup_innermost(declaration.name)) == StorageDuration::Automatic)
-    return *converted;
-  else if (const auto constant = check_constant_initializer(*converted); !constant)
-    return std::unexpected(to_parse_error(constant.error()));
+  if (!properties.constexpr_site) {
+    const auto duration = storage_duration_of(*symbols.lookup_innermost(declaration.name));
+    return convert_scalar_initializer(value, declaration.type, duration, equal, ctx);
+  } else if (const auto converted = convert_for_assignment(value, declaration.type, ctx); !converted)
+    return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, equal});
+  // define_named_constant rejects a value that is not constant (C23 6.7.10p5).
+  else if (const auto defined = define_named_constant(value, declaration, symbols, ctx); !defined)
+    return std::unexpected(defined.error());
   else return *converted;
 }
 
@@ -186,17 +184,47 @@ std::expected<Expression, ParseError> read_underspecified_initializer(ParserToke
   else return value;
 }
 
-// Read the initializer after a declarator, or return nullopt if no '=' follows. Reject a function (C23 6.7.10p4).
-// Reject an array, structure or union, since braced lists, and strings for arrays, are unsupported. Convert the
-// initializer as simple assignment does.
-std::expected<std::optional<Expression>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
-                                                                      ScopedSymbolTable &symbols,
-                                                                      const Declaration &declaration,
-                                                                      const DeclarationProperties &properties) {
+// <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
+// Returns the declared object's initializer. The next token must be the '{'.
+std::expected<Initializer, ParseError>
+read_object_braced_initializer(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
+                               Declaration &declaration, const DeclarationProperties &properties, const Token &equal) {
+  // Use the entry's composite type, which has any bound from an earlier declaration (C23 6.2.7p4).
+  auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
+  if (properties.constexpr_site || is_record(strip_array_types(object.type).type))
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  const Token &brace = tokens.peek();
+  const auto initializer = read_braced_initializer(tokens, ctx, symbols, object.type, storage_duration_of(object));
+  if (!initializer) return initializer;
+  // The largest subscript plus one sets the bound of an array of unknown size, in the declaration and the scope's entry
+  // (C23 6.7.10p23).
+  else if (is_incomplete_array(object.type.type)) {
+    const auto elements = std::get<InitializerList>(*initializer).elements;
+    // Reject an empty initializer for an array of unknown size (C23 6.7.10p4).
+    if (elements.empty()) return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, brace});
+    const auto element = std::get<const ArrayType *>(object.type.type)->element;
+    const auto completed = derive_array_type(element, elements.back().index + 1, brace, ctx);
+    if (!completed) return std::unexpected(completed.error());
+    object.type = *completed;
+    symbols.define(declaration.name, object);
+  }
+  declaration.type = object.type;
+  return initializer;
+}
+
+// Read the initializer after a declarator. Return nullopt if no '=' follows. Convert a scalar's value as simple
+// assignment does, and complete an array of unknown size. Reject a function (C23 6.7.10p4). Without braces, reject an
+// array, structure or union, since we do not support initializing them from a string literal or an expression.
+std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
+                                                                       ScopedSymbolTable &symbols,
+                                                                       Declaration &declaration,
+                                                                       const DeclarationProperties &properties) {
   if (!next_is(tokens, Punct::Eq)) return std::nullopt;
   const Token &equal = tokens.advance();
   const QualifiedType type = declaration.type;
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
+  else if (next_is(tokens, Punct::LCurly))
+    return read_object_braced_initializer(tokens, ctx, symbols, declaration, properties, equal);
   else if (is_array(type.type) || is_record(type.type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).

@@ -55,17 +55,12 @@ std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, c
   else return *type;
 }
 
-// Returns an array of the element type. Rejects an invalid bound, an element that is a function, is incomplete or has a
-// flexible array member, and a size that sizeof cannot yield (C23 6.5.3.4p5). Ignores 'static' and qualifiers, which
-// the caller rejects or applies.
+// Returns an array of the element type. Rejects an invalid bound, and any element or size rejected by
+// derive_array_type. Ignores 'static' and qualifiers, which the caller rejects or applies.
 std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
                                                       CompileContext &ctx) {
   if (const auto count = evaluate_bound(array.bound); !count) return std::unexpected(count.error());
-  else if (const auto type = ctx.types().array_of(element, *count); !type)
-    return std::unexpected(to_parse_error(type.error(), array.site));
-  else if (object_layout(*type, ctx.layout()) == std::unexpected(LayoutError::TooLarge))
-    return std::unexpected(ParseError{ParseErrorCode::ArrayTooLarge, array.site});
-  else return QualifiedType{*type, {}};
+  else return derive_array_type(element, *count, array.site, ctx);
 }
 
 // Returns a function type. Rejects an array or function as its result (C23 6.7.6.3p1).
@@ -83,6 +78,15 @@ std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, c
 }
 
 } // namespace
+
+std::expected<QualifiedType, ParseError> derive_array_type(QualifiedType element, std::optional<u64> count,
+                                                           SourceSite site, CompileContext &ctx) {
+  if (const auto type = ctx.types().array_of(element, count); !type)
+    return std::unexpected(to_parse_error(type.error(), site));
+  else if (object_layout(*type, ctx.layout()) == std::unexpected(LayoutError::TooLarge))
+    return std::unexpected(ParseError{ParseErrorCode::ArrayTooLarge, site});
+  else return QualifiedType{*type, {}};
+}
 
 std::expected<QualifiedType, ParseError>
 derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {

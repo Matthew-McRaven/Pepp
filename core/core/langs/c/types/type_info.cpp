@@ -76,10 +76,15 @@ bool has_const_member(TypeRef type) noexcept {
                                [](const Member &member) { return has_const_element_or_member(member.type); });
 }
 
+QualifiedType strip_array_types(QualifiedType type) noexcept {
+  while (const auto *array = std::get_if<const ArrayType *>(&type.type)) type = (*array)->element;
+  return type;
+}
+
 bool has_const_element_or_member(QualifiedType type) noexcept {
   // An array's qualifiers are on its element (C23 6.2.5p31).
-  while (const auto *array = std::get_if<const ArrayType *>(&type.type)) type = (*array)->element;
-  return type.qualifiers.is_const || has_const_member(type.type);
+  const auto element = strip_array_types(type);
+  return element.qualifiers.is_const || has_const_member(element.type);
 }
 
 bool has_flexible_array_member(TypeRef type) noexcept {

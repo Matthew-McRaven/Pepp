@@ -156,6 +156,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::BlockExternInitializer:
     return "declaration of block scope identifier with linkage cannot have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
+  case ParseErrorCode::ExcessInitializers: return fmt::format("excess elements in {} initializer", quoted_text);
+  case ParseErrorCode::TooManyBracesAroundScalar: return "too many braces around scalar initializer";
   case ParseErrorCode::ExpectedLeftParen: return "expected '('";
   case ParseErrorCode::ExpectedStringLiteral: return "expected a string literal";
   case ParseErrorCode::StaticAssertFailed:
@@ -165,6 +167,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::BitIntWidthTooLarge:
     return fmt::format("the width of a _BitInt cannot exceed {}", max_bit_int_width);
   case ParseErrorCode::BitIntRequiresC23: return "'_BitInt' requires C23";
+  case ParseErrorCode::EmptyInitializerRequiresC23: return "an empty initializer requires C23";
   case ParseErrorCode::NotConstantInitializer: return "initializer element is not constant";
   case ParseErrorCode::InvalidFloatSuffix:
     return fmt::format("invalid suffix '{}' on a floating constant", quoted_text);
