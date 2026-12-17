@@ -68,7 +68,7 @@ enum class Op : u8 {
   Copy,
   // Compares two values using the predicate and data type of the Operation.
   Cmp,
-  // Writes a value of the Operation's data type to memory. With no result, the instruction's class is I16.
+  // Writes a value of the Operation's data type to memory.
   Store,
   // Widens a value of the Operation's data type to the instruction's class. Signed extends by sign, Unsigned by zero,
   // and Float converts to the wider floating-point class.
@@ -90,7 +90,7 @@ enum class Op : u8 {
   Alloc,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,
-  // Initializes the argument list pointed to by the operand. With no result, the instruction's class is I16.
+  // Initializes the argument list pointed to by the operand.
   Vastart,
   // Calls the function pointed to by the first operand. The second operand is a call site, which lists the arguments
   // and the callee's signature. If the callee returns an aggregate, the result points to it.

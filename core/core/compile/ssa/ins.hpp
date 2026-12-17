@@ -34,7 +34,7 @@ using SourceLocationID = pepp::OpaqueHandle<struct SourceLocationTag, u32>;
 // A three-address instruction.
 struct Ins {
   Operation op;
-  // The class of the result.
+  // The class of the result, or I16 if the instruction has no result.
   ValueClass cls;
   // A 24-bit SourceLocationID, in padding before the result. Use location() and set_location().
   std::array<u8, 3> location_bytes{};

@@ -52,7 +52,6 @@ using namespace bits;
 constexpr ClassTable all_classes{.i16 = true, .i32 = true, .i64 = true, .f32 = true, .f64 = true};
 constexpr ClassTable integer_classes{.i16 = true, .i32 = true, .i64 = true};
 constexpr ClassTable float_classes{.f32 = true, .f64 = true};
-// An instruction with no result has class I16.
 constexpr ClassTable i16_only{.i16 = true};
 // Ext rejects F32, the narrowest floating-point class.
 constexpr ClassTable all_but_f32{.i16 = true, .i32 = true, .i64 = true, .f64 = true};
