@@ -208,7 +208,7 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
       to_string(NotConstant),
       to_string(ConstexprPointerNotNull),
       to_string(NotConstantInitializer),
-      to_string(NotConstantInitializer),
+      to_string(AppearsInOwnInitializer, "self"),
       to_string(ConstexprNotVariable),
       to_string(AddressOfRegister),
   };

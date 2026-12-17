@@ -178,6 +178,7 @@ TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters,
 
 RecordType *TypeInfo::make_record(StructOrUnion kind, IdentID tag) {
   static_assert(std::is_trivially_destructible_v<RecordType>, "only ObjectArena::make registers a destructor");
+  ++_tag_type_count;
   return ::new (_arena.allocate(sizeof(RecordType), alignof(RecordType))) RecordType(kind, tag);
 }
 
@@ -198,6 +199,7 @@ std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, s
 
 EnumType *TypeInfo::make_enum(IdentID tag, const BuiltinType *fixed_underlying_type) {
   static_assert(std::is_trivially_destructible_v<EnumType>, "only ObjectArena::make registers a destructor");
+  ++_tag_type_count;
   return ::new (_arena.allocate(sizeof(EnumType), alignof(EnumType))) EnumType(tag, fixed_underlying_type);
 }
 

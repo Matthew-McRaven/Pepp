@@ -53,6 +53,7 @@ namespace pepp::tc::c {
 enum class StorageSpecifier : u8 { None, Extern, Static, Typedef, Register, Auto };
 
 struct DeclarationProperties {
+  // 'void' plus the declaration's qualifiers until the initializer supplies an inferred type (C23 6.7.9p2).
   QualifiedType type;
   StorageSpecifier storage;
   SourceSite type_site;
@@ -62,6 +63,9 @@ struct DeclarationProperties {
   SourceSite thread_local_site;
   // Unset without 'constexpr'.
   SourceSite constexpr_site;
+  // Site of the 'auto' inferring the type (C23 6.7.9p1). Unset without an inferred type. The storage-class specifier
+  // excludes this 'auto'.
+  SourceSite auto_site;
   // Site of the first 'inline'. Unset without 'inline'.
   SourceSite inline_site;
   // Site of the first '_Noreturn'. Unset without '_Noreturn'.
@@ -77,8 +81,8 @@ struct DeclarationProperties {
 // Returns the specifier's storage class, or None for Typedef and Auto. A block-scope object with None has automatic
 // storage duration.
 StorageClass storage_class_of(StorageSpecifier storage);
-// Returns the site of the storage-class specifier, else of 'thread_local', else of 'constexpr'. Returns the default
-// site if none is written.
+// Returns the site of the storage-class specifier, else of 'thread_local', else of 'constexpr', else of an inferring
+// 'auto'. Returns the default site if none is written.
 SourceSite storage_site_of(const DeclarationProperties &properties);
 // Returns the error for 'inline', else for '_Noreturn', or nullopt if neither is written. Callers must report it only
 // where no function is declared (C23 6.7.4p2).
@@ -92,6 +96,8 @@ std::optional<ParseError> underaligned_error(const DeclarationProperties &proper
 // Returns true for 'enum' <identifier> <enum-type-specifier> without an enumerator list (C23 6.7.2.2p6). The other ways
 // to give an enumerated type without a list (i.e., 'enum' <identifier>, a typedef name, typeof) declare no tag.
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties);
+// Returns true if a struct, union or enum specifier declares a tag or defines a type.
+bool declares_or_defines_tag(const DeclarationProperties &properties);
 // Returns true for an untagged struct or union definition.
 bool defines_untagged_record(const DeclarationProperties &properties);
 // Returns true for const, volatile, restrict, and _Atomic.

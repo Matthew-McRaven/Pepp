@@ -115,12 +115,18 @@ TEST_CASE("C parser reads typeof specifiers", "[scope:core][scope:core.langs][ki
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "const int cx = 1; int arr[3]; const char *const names[2];\n"
-                                        "typeof(cx) a; typeof_unqual(cx) b; typeof(int *) c;\n"
-                                        "typeof(arr) d; typeof_unqual(names) e; typeof(cx) const volatile f;\n"
-                                        "__typeof__(1 + 2L) g;\n");
+    const auto unit =
+        parse_source(ctx, "const int cx = 1; int arr[3]; const char *const names[2];\n"
+                          "typeof(cx) a; typeof_unqual(cx) b; typeof(int *) c;\n"
+                          "typeof(arr) d; typeof_unqual(names) e; typeof(cx) const volatile f;\n"
+                          "__typeof__(1 + 2L) g;\n"
+                          "int one(void); auto i1 = 3.5; static auto i2 = 1; const auto i3 = 'x';\n"
+                          "auto i4 = \"hi\"; auto i5 = one; constexpr auto i6 = 2; static_assert(i6 == 2);\n"
+                          "restrict auto i7 = &i2; extern auto i8 = 1; auto (i9) = 1; double dx;\n"
+                          "void h(void) { auto dx = 1; auto n = nullptr; typeof(dx) y; auto u = i3;\n"
+                          "  thread_local static auto t = 1; register auto r = 1; }\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 10);
+    REQUIRE(unit.declarations.size() == 22);
     const auto &builtins = ctx.builtin_types();
     auto &types = ctx.types();
     const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type; };
@@ -136,6 +142,23 @@ TEST_CASE("C parser reads typeof specifiers", "[scope:core][scope:core.langs][ki
     CHECK(type_of("e") == QualifiedType{*types.array_of({types.pointer_to(const_char), {}}, 2), {}});
     CHECK(type_of("f") == QualifiedType{int_type.type, {.is_const = true, .is_volatile = true}});
     CHECK(type_of("g") == QualifiedType{builtins.get(IntKind::Long), {}});
+
+    // Inference drops the initializer's qualifiers and adds the declaration's qualifiers (C23 6.7.9p2).
+    CHECK(type_of("i1") == QualifiedType{builtins.get(BuiltinKind::Double), {}});
+    CHECK(type_of("i2") == int_type);
+    CHECK(type_of("i3") == const_int);
+    CHECK(type_of("i4") == QualifiedType{types.pointer_to({builtins.get(BuiltinKind::Char), {}}), {}});
+    CHECK(type_of("i5") == QualifiedType{types.pointer_to(type_of("one")), {}});
+    CHECK(type_of("i6") == const_int);
+    CHECK(type_of("i7") == QualifiedType{types.pointer_to(int_type), {.is_restrict = true}});
+    const auto &body = find_declaration(ctx, unit, "h").body;
+    REQUIRE(body);
+    const auto local_type = [&](std::size_t index) { return declarations_in(body->statements[index]).front().type; };
+    CHECK(local_type(0) == int_type);
+    CHECK(local_type(1) == QualifiedType{builtins.get(BuiltinKind::NullPtr), {}});
+    // The local 'dx' hides the file-scope 'double dx'.
+    CHECK(local_type(2) == int_type);
+    CHECK(local_type(3) == int_type);
   }
 }
 
@@ -468,7 +491,7 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
                                       "typedef int \\u00e9t; int \\u00e9t;\n"
                                       "register int n;\n"
                                       "typedef thread_local int U; thread_local void g(void); auto int fa;\n"
-                                      "auto ax = 1; void p(thread_local int q); int ns[sizeof(thread_local int)];\n"
+                                      "auto ax; void p(thread_local int q); int ns[sizeof(thread_local int)];\n"
                                       "extern constexpr int ec = 1; auto constexpr int ac = 1;\n"
                                       "constexpr constexpr int cc = 1; static thread_local constexpr int ct = 1;\n"
                                       "void cp(register constexpr int q); int cs[sizeof(constexpr int)];\n"
@@ -478,23 +501,53 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
                                       "_Alignas(void) int av; typedef _Alignas(8) int T8; _Alignas(8) void fv(void);\n"
                                       "struct AB { _Alignas(8) int b : 1; }; struct AU { _Alignas(1) int m; };\n"
                                       "void ap(_Alignas(8) int q); int as[sizeof(_Alignas(8) int)];\n"
-                                      "enum AE : _Alignas(8) int { ae };\n");
+                                      "enum AE : _Alignas(8) int { ae };\n"
+                                      "typedef auto T9 = 1; void aq(auto q); int aw[sizeof(auto)];\n"
+                                      "auto m1 = 1, m2 = 2; auto *ip = &m1; auto af(void);\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   // A message quotes an identifier as written.
   const std::array messages{
-      to_string(ConflictingTypes),        to_string(ConflictingStorage),   to_string(InlineNonFunction),
-      to_string(ConflictingTypedef, "T"), to_string(ConflictingTypes),     to_string(RedeclaredKind, "\\u00e9t"),
-      to_string(FileScopeRegister),       to_string(ConflictingStorage),   to_string(ThreadLocalFunction),
-      to_string(FileScopeAuto),           to_string(UnsupportedSpecifier), to_string(ParameterStorage),
-      to_string(StorageInTypeName),       to_string(ConflictingStorage),   to_string(ConflictingStorage),
-      to_string(ConflictingStorage),      to_string(ConflictingStorage),   to_string(ParameterStorage),
-      to_string(StorageInTypeName),       to_string(NoreturnNonFunction),  to_string(NoreturnNonFunction),
-      to_string(InlineNonFunction),       to_string(InlineNonFunction),    to_string(AlignmentNotPowerOfTwo),
-      to_string(AlignmentTooBig),         to_string(AlignasUnderaligned),  to_string(InvalidSizeOperand, "_Alignas"),
-      to_string(AlignasWrongDeclType),    to_string(AlignasWrongDeclType), to_string(AlignasBitField),
-      to_string(AlignasUnderaligned),     to_string(AlignasParameter),     to_string(AlignasInTypeName),
+      to_string(ConflictingTypes),
+      to_string(ConflictingStorage),
+      to_string(InlineNonFunction),
+      to_string(ConflictingTypedef, "T"),
+      to_string(ConflictingTypes),
+      to_string(RedeclaredKind, "\\u00e9t"),
+      to_string(FileScopeRegister),
+      to_string(ConflictingStorage),
+      to_string(ThreadLocalFunction),
+      to_string(FileScopeAuto),
+      to_string(AutoRequiresInitializer, "ax"),
+      to_string(ParameterStorage),
+      to_string(StorageInTypeName),
+      to_string(ConflictingStorage),
+      to_string(ConflictingStorage),
+      to_string(ConflictingStorage),
+      to_string(ConflictingStorage),
+      to_string(ParameterStorage),
+      to_string(StorageInTypeName),
+      to_string(NoreturnNonFunction),
+      to_string(NoreturnNonFunction),
+      to_string(InlineNonFunction),
+      to_string(InlineNonFunction),
+      to_string(AlignmentNotPowerOfTwo),
+      to_string(AlignmentTooBig),
+      to_string(AlignasUnderaligned),
+      to_string(InvalidSizeOperand, "_Alignas"),
+      to_string(AlignasWrongDeclType),
+      to_string(AlignasWrongDeclType),
+      to_string(AlignasBitField),
+      to_string(AlignasUnderaligned),
+      to_string(AlignasParameter),
       to_string(AlignasInTypeName),
+      to_string(AlignasInTypeName),
+      to_string(ConflictingStorage),
+      to_string(ParameterStorage),
+      to_string(StorageInTypeName),
+      to_string(AutoMultipleDeclarators),
+      to_string(AutoRequiresIdentifier),
+      to_string(AutoRequiresIdentifier),
   };
   check_messages(ctx, messages);
   CHECK(ctx.diagnostics().begin()->first.span.lower() == support::Location(0, 6));
@@ -625,15 +678,34 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
 
 TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
-                                      "int *nr; int *ib = 1; char *ic = nr;\n"
-                                      "struct P { int x; } pa; struct P pb = pa;\n");
+  const auto unit =
+      parse_source(ctx, "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
+                        "int *nr; int *ib = 1; char *ic = nr;\n"
+                        "struct P { int x; } pa; struct P pb = pa;\n"
+                        "auto br = { 1 }; auto pc = pa; auto self = self; constexpr int sn = sizeof sn;\n"
+                        "struct B { int f : 3; } bb; auto bf = bb.f; auto ms = (struct { int x; } *)0;\n"
+                        "constexpr struct Q { int m; } *cq = 0; constexpr struct U *cu = 0; restrict auto rr = 1;\n"
+                        "void bx(void) { extern auto e = 1; }\n");
   // The parser keeps an object or function whose initializer is invalid, but not a typedef.
-  REQUIRE(unit.declarations.size() == 7);
+  REQUIRE(unit.declarations.size() == 10);
   using enum ParseErrorCode;
   const std::array messages{
-      to_string(NotInitializable),  to_string(NotInitializable),  to_string(UnsupportedInitializer),
-      to_string(InvalidAssignment), to_string(InvalidAssignment), to_string(UnsupportedInitializer),
+      to_string(NotInitializable),
+      to_string(NotInitializable),
+      to_string(UnsupportedInitializer),
+      to_string(InvalidAssignment),
+      to_string(InvalidAssignment),
+      to_string(UnsupportedInitializer),
+      to_string(UnsupportedInitializer),
+      to_string(UnsupportedInitializer),
+      to_string(AppearsInOwnInitializer, "self"),
+      to_string(AppearsInOwnInitializer, "sn"),
+      to_string(AutoBitField),
+      to_string(TagInUnderspecifiedDeclaration),
+      to_string(TagInUnderspecifiedDeclaration),
+      to_string(TagInUnderspecifiedDeclaration),
+      to_string(RestrictedObject),
+      to_string(BlockExternInitializer),
   };
   check_messages(ctx, messages);
 }

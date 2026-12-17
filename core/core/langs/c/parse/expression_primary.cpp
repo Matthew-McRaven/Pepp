@@ -112,12 +112,14 @@ std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, Compi
 }
 
 // Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
-// undeclared identifier and a typedef name (C23 6.5.1p1).
+// undeclared identifier, a typedef name (C23 6.5.1p1) and an underspecified identifier inside its own initializer
+// (C23 6.2.1p7).
 std::expected<Expression, ParseError> identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
   const auto *identifier = symbols.lookup(token.ident_id());
   if (!identifier) return std::unexpected(error_at(ParseErrorCode::UnknownIdentifier, token));
-  else if (const auto *object = std::get_if<ObjectName>(identifier))
-    return reference_to(object->type, ValueCategory::LValue, token, *identifier);
+  else if (const auto *object = std::get_if<ObjectName>(identifier); object && object->in_own_initializer)
+    return std::unexpected(error_at(ParseErrorCode::AppearsInOwnInitializer, token));
+  else if (object) return reference_to(object->type, ValueCategory::LValue, token, *identifier);
   else if (const auto *function = std::get_if<FunctionName>(identifier))
     return reference_to(function->type, ValueCategory::FunctionDesignator, token, *identifier);
   else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))

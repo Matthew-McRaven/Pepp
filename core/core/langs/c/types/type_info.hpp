@@ -252,6 +252,8 @@ public:
   std::expected<void, LayoutError> complete_record(RecordType &record, std::span<const Member> members);
   // Make an enumeration, which lives until arena reset. A null fixed underlying type leaves it incomplete.
   EnumType *make_enum(IdentID tag, const BuiltinType *fixed_underlying_type);
+  // Returns how many struct, union and enum types were made. Compare two counts to detect a new one.
+  std::size_t tag_type_count() const noexcept { return _tag_type_count; }
   // Complete and define the enumeration with an underlying type and a copy of the enumerators. For a fixed underlying
   // type, callers must pass that type. Callers must pass an undefined enumeration and at least one enumerator.
   void define_enum(EnumType &enumeration, const BuiltinType *underlying, std::span<const Enumerator> enumerators);
@@ -282,6 +284,7 @@ private:
   std::unordered_map<QualifiedType, const PointerType *, QualifiedTypeHash> _pointers;
   std::unordered_map<ArrayType, const ArrayType *, ArrayHash> _arrays;
   std::unordered_map<FunctionType, const FunctionType *, FunctionHash> _functions;
+  std::size_t _tag_type_count = 0;
 };
 
 } // namespace pepp::tc::c

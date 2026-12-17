@@ -84,6 +84,15 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ConstexprNotVariable: return "'constexpr' can only be used in variable declarations";
   case ParseErrorCode::ConstexprInvalidType: return "'constexpr' variables cannot be volatile or restrict qualified";
   case ParseErrorCode::ConstexprRequiresInitializer: return "'constexpr' variables require an initializer";
+  case ParseErrorCode::AutoRequiresInitializer:
+    return fmt::format("declaration of '{}' with inferred type requires an initializer", quoted_text);
+  case ParseErrorCode::AutoRequiresIdentifier: return "'auto' requires a plain identifier as the declarator";
+  case ParseErrorCode::AutoMultipleDeclarators: return "'auto' may only be used with a single declarator";
+  case ParseErrorCode::AutoBitField: return "cannot infer a type from a bit-field";
+  case ParseErrorCode::AppearsInOwnInitializer:
+    return fmt::format("variable '{}' cannot appear in its own initializer", quoted_text);
+  case ParseErrorCode::TagInUnderspecifiedDeclaration:
+    return "an underspecified declaration cannot declare a struct, union or enum type";
   case ParseErrorCode::ConstexprNotRepresentable:
     return "'constexpr' initializer is not exactly representable in the variable's type";
   case ParseErrorCode::ConstexprPointerNotNull: return "'constexpr' pointer initializer is not a null pointer constant";

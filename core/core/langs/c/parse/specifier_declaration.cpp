@@ -182,23 +182,36 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
   return result;
 }
 
+// Returns the 'auto' inferring the declaration's type (C23 6.7.9p1), or null. Before C23, or beside a type specifier,
+// 'auto' is only a storage class.
+const Specifier *find_inferring_auto(const Specifiers &specifiers, CStd standard) {
+  if (standard < CStd::C23 || specifiers.has_type) return nullptr;
+  const auto found = std::ranges::find(specifiers.keywords, Keyword::Auto, &Specifier::keyword);
+  return found == specifiers.keywords.end() ? nullptr : &*found;
+}
+
 struct Storage {
   StorageSpecifier specifier = StorageSpecifier::None;
   // Unset for None.
   SourceSite site = {};
   SourceSite thread_local_site;
   SourceSite constexpr_site;
+  SourceSite auto_site;
 };
 
-// Returns the storage-class specifier, or None, and any 'thread_local' or 'constexpr'. Rejects a repeated
-// 'thread_local' or 'constexpr', and a second storage class. Beside 'thread_local', only 'static' or 'extern' may
-// appear, and beside 'constexpr', only 'register' or 'static' (C23 6.7.1p2). C23 6.7.1p4 allows 'auto' beside
-// 'constexpr' only to infer a type, and resolve_specifiers rejects inference first.
-std::expected<Storage, ParseError> select_storage(std::span<const Specifier> specifiers) {
+// Returns the storage-class specifier, or None, and any 'thread_local', 'constexpr' or inferring 'auto'. Rejects a
+// repeated 'thread_local', 'constexpr' or inferring 'auto', and a second storage class. Beside 'thread_local', only
+// 'static' or 'extern' may appear, and beside 'constexpr', only 'register' or 'static'. An inferring 'auto' may appear
+// beside any storage class except 'typedef' (C23 6.7.1p2).
+std::expected<Storage, ParseError> select_storage(const Specifiers &specifiers, CStd standard) {
+  const bool infers_type = find_inferring_auto(specifiers, standard) != nullptr;
   Storage storage;
-  for (const auto &[keyword, site] : specifiers) {
+  for (const auto &[keyword, site] : specifiers.keywords) {
     const auto selected = storage_specifier_of(keyword);
-    if (keyword == Keyword::ThreadLocal || keyword == Keyword::Constexpr) {
+    if (keyword == Keyword::Auto && infers_type) {
+      if (storage.auto_site) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
+      else storage.auto_site = site;
+    } else if (keyword == Keyword::ThreadLocal || keyword == Keyword::Constexpr) {
       auto &stored_site = keyword == Keyword::ThreadLocal ? storage.thread_local_site : storage.constexpr_site;
       if (stored_site) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
       else stored_site = site;
@@ -215,6 +228,8 @@ std::expected<Storage, ParseError> select_storage(std::span<const Specifier> spe
     else if (storage.constexpr_site && (storage.thread_local_site || (storage.specifier != StorageSpecifier::None &&
                                                                       storage.specifier != StorageSpecifier::Static &&
                                                                       storage.specifier != StorageSpecifier::Register)))
+      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
+    else if (storage.auto_site && storage.specifier == StorageSpecifier::Typedef)
       return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
   }
   return storage;
@@ -275,6 +290,9 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
     else if (!first_type_site) first_type_site = specifier.site;
   }
   if (specifiers.type) return *specifiers.type;
+  // Return 'void' until the initializer supplies the inferred type.
+  else if (const auto *inferring = find_inferring_auto(specifiers, standard))
+    return BaseType{{ctx.builtin_types().get(BuiltinKind::Void), {}}, inferring->site};
   else if (type_specifiers.empty() && standard != CStd::C89)
     return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedType,
                                       .site = site_after_token(specifiers.last_site),
@@ -304,21 +322,9 @@ Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
   return result;
 }
 
-// Returns the 'auto' inferring the declaration's type (C23 6.7.9p1), or null. Before C23, or beside a type specifier,
-// 'auto' is only a storage class.
-const Specifier *find_inferring_auto(const Specifiers &specifiers, CStd standard) {
-  if (standard < CStd::C23 || specifiers.has_type) return nullptr;
-  const auto found = std::ranges::find(specifiers.keywords, Keyword::Auto, &Specifier::keyword);
-  return found == specifiers.keywords.end() ? nullptr : &*found;
-}
-
 // Returns the declaration's properties. Requires at least one specifier.
 std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specifiers &specifiers, CompileContext &ctx) {
-  // Type inference is unsupported. Test for it first, since select_storage rejects 'static auto', which C23 allows for
-  // an inferred type (C23 6.7.1p2, p4).
-  if (const auto *inferring = find_inferring_auto(specifiers, ctx.options().std))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, inferring->site});
-  const auto storage = select_storage(specifiers.keywords);
+  const auto storage = select_storage(specifiers, ctx.options().std);
   if (!storage) return std::unexpected(storage.error());
   const auto function_specifiers = select_function_specifiers(specifiers.keywords);
   const auto alignment = select_alignment(specifiers.alignments, ctx.layout());
@@ -326,14 +332,18 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto base = select_base_type(specifiers, ctx);
   if (!base) return std::unexpected(base.error());
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
-  // The base type is valid, so an error here comes from this declaration's qualifiers.
-  if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
+  // An inferred type skips the qualifier check, since only the initializer shows whether 'restrict' applies to a
+  // pointer. For other types, the base type is valid, so an error comes from the qualifiers.
+  if (const auto type =
+          storage->auto_site ? QualifiedType{base->type.type, qualifiers} : ctx.types().qualify(base->type, qualifiers);
+      type)
     return DeclarationProperties{.type = *type,
                                  .storage = storage->specifier,
                                  .type_site = base->site,
                                  .storage_site = storage->site,
                                  .thread_local_site = storage->thread_local_site,
                                  .constexpr_site = storage->constexpr_site,
+                                 .auto_site = storage->auto_site,
                                  .inline_site = function_specifiers.inline_site,
                                  .noreturn_site = function_specifiers.noreturn_site,
                                  .alignas_site = specifiers.alignments.empty() ? SourceSite{}
@@ -392,7 +402,8 @@ StorageClass storage_class_of(StorageSpecifier storage) {
 SourceSite storage_site_of(const DeclarationProperties &properties) {
   if (properties.storage != StorageSpecifier::None) return properties.storage_site;
   else if (properties.thread_local_site) return properties.thread_local_site;
-  else return properties.constexpr_site;
+  else if (properties.constexpr_site) return properties.constexpr_site;
+  else return properties.auto_site;
 }
 
 std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties) {
@@ -419,6 +430,10 @@ std::optional<ParseError> underaligned_error(const DeclarationProperties &proper
 
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {
   return std::holds_alternative<const EnumType *>(properties.type.type) && properties.tag_use == TagUse::Declaration;
+}
+
+bool declares_or_defines_tag(const DeclarationProperties &properties) {
+  return properties.tag_use && *properties.tag_use != TagUse::Reference;
 }
 
 bool defines_untagged_record(const DeclarationProperties &properties) {
