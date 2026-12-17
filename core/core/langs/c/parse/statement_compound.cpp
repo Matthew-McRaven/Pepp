@@ -18,6 +18,7 @@
 #include <vector>
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
+#include "core/langs/c/parse/statement_expression.hpp"
 #include "core/langs/c/parse/statement_return.hpp"
 
 namespace pepp::tc::c {
@@ -53,16 +54,19 @@ std::expected<Statement, ParseError> read_nested_block(ParserTokens &tokens, Com
 }
 
 // <block-item> ::= <declaration> | <unlabeled-statement> | <label> (C23 6.8.2)
-// Returns a declaration, a nested block or a return statement, and rejects every other item.
+// Returns the block item as a statement. Rejects selection and iteration statements, the labels 'case' and 'default',
+// and the jumps 'goto', 'break' and 'continue'.
 std::expected<Statement, ParseError> read_block_item(ParserTokens &tokens, CompileContext &ctx,
                                                      ScopedSymbolTable &symbols, const FunctionScopeInfo &function) {
   const Token &token = tokens.peek();
   if (starts_declaration(token, ctx, symbols)) return read_declaration_statement(tokens, ctx, symbols);
   else if (next_is(tokens, Punct::LCurly)) return read_nested_block(tokens, ctx, symbols, function);
-  else if (keyword_at(token, ctx) == Keyword::Return) return read_return_statement(tokens, ctx, symbols, function);
-  else
+  else if (const auto keyword = keyword_at(token, ctx); keyword == Keyword::Return)
+    return read_return_statement(tokens, ctx, symbols, function);
+  else if (keyword && is_statement_keyword(*keyword))
     return std::unexpected(
         ParseError{.code = ParseErrorCode::UnsupportedStatement, .site = token, .prefer_token_diagnostic = true});
+  else return read_expression_statement(tokens, ctx, symbols);
 }
 
 } // namespace

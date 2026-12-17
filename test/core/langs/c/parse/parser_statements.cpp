@@ -59,7 +59,7 @@ TEST_CASE("C parser rejects invalid function definitions and resumes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "void v(void) { return 1; } int m(void) { return; }\n"
-                                      "int *p(int q) { return 1; } int s(void) { ; } int t(void) { return 0 }\n"
+                                      "int *p(int q) { return 1; } int s(void) { if (1) ; } int t(void) { return 0 }\n"
                                       "typedef int F(void) {} int k = sizeof q;\n"
                                       "int last(void) { return 0; } int e(void) { return 0;");
   using enum ParseErrorCode;
@@ -95,12 +95,13 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
                                       "  int y = x, *p = &y; register int r = y;\n"
                                       "  { typedef long T; T z = *p; { int T = 1; return T; } }\n"
                                       "  return sizeof(T);\n"
+                                      "  x = r; f(x); ;\n"
                                       "}\n");
   REQUIRE_FALSE(ctx.has_errors());
   REQUIRE(unit.declarations.size() == 1);
   const auto &body = unit.declarations.front().body;
   REQUIRE(body);
-  REQUIRE(body->statements.size() == 5);
+  REQUIRE(body->statements.size() == 8);
   const auto declarations_in = [](const Statement &statement) {
     return std::get<DeclarationStatement>(statement.node).declarations;
   };
@@ -123,10 +124,20 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   REQUIRE(value);
   CHECK(std::get<SizeQueryExpression>(unconverted(*value).node).operand_type.type ==
         TypeRef{builtins.get(BuiltinKind::Char)});
+
+  const auto expression_of = [&](std::size_t index) {
+    return std::get<ExpressionStatement>(body->statements[index].node).expression;
+  };
+  const auto assignment = expression_of(5);
+  REQUIRE(assignment);
+  CHECK(std::holds_alternative<AssignmentExpression>(assignment->node));
+  const auto call = expression_of(6);
+  REQUIRE(call);
+  CHECK(std::holds_alternative<CallExpression>(call->node));
+  CHECK_FALSE(expression_of(7));
 }
 
-TEST_CASE("C parser rejects invalid and unsupported block items",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   const auto unit = parse_source(ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
                                       "void b(void) { static int s; } void c(void) { int g(void) {} }\n"

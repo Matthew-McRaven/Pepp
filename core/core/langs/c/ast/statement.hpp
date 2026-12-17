@@ -44,7 +44,13 @@ struct DeclarationStatement {
   std::span<const Declaration> declarations;
 };
 
-using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement>;
+// An expression or null statement (C23 6.8.3p1).
+struct ExpressionStatement {
+  // Empty for a null statement (C23 6.8.3p3). Execution discards the value (C23 6.8.3p2), so it has no conversion.
+  std::optional<Expression> expression;
+};
+
+using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement>;
 
 struct Statement {
   // The first token.

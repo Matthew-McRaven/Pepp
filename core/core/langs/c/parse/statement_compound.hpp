@@ -27,7 +27,7 @@ namespace pepp::tc::c {
 
 // <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
 // Returns the statements between the braces. The next token must be the '{', and callers open the block's scope.
-// TODO: read the remaining block items (e.g., labels, and expression, selection, iteration and jump statements).
+// TODO: read labels, selection and iteration statements, and jump statements other than 'return'.
 std::expected<CompoundStatement, ParseError> read_compound_statement(ParserTokens &tokens, CompileContext &ctx,
                                                                      ScopedSymbolTable &symbols,
                                                                      const FunctionScopeInfo &function);
