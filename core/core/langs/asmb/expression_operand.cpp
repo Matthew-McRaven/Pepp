@@ -16,10 +16,6 @@
 #include "core/langs/asmb/expression_operand.hpp"
 #include <array>
 #include <stdexcept>
-#include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/ir_value/text.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -29,48 +25,6 @@
 namespace {
 namespace expr = pepp::tc::expr;
 } // namespace
-
-std::expected<std::shared_ptr<pepp::ast::IRValue>, pepp::tc::expr::Error>
-pepp::tc::parser::lower(const expr::Parsed &operand, std::shared_ptr<core::symbol::LeafTable> symtab,
-                        expr::Type default_type, u8 size) {
-  using namespace bits;
-  using K = expr::Kind;
-  static constexpr std::array lone_integer{K::Integer};
-  static constexpr std::array lone_character{K::Character};
-  static constexpr std::array lone_identifier{K::Identifier};
-  static constexpr std::array signed_integer{K::Integer, K::Plus | K::Minus};
-  const auto &tree = operand.tree;
-  const auto &kinds = tree.kinds();
-  const auto *integer = std::get_if<expr::Integer>(&tree[0]);
-  const bool decimal = integer && integer->radix == bits::Radix::Decimal;
-
-  if (expr::matches(kinds, lone_integer) && decimal)
-    return std::make_shared<ast::UnsignedDecimal>(integer->value, size);
-  else if (expr::matches(kinds, lone_integer)) return std::make_shared<ast::Hexadecimal>(integer->value, size);
-  else if (expr::matches(kinds, lone_character))
-    return std::make_shared<ast::Character>(static_cast<char>(std::get<expr::Character>(tree[0]).value));
-  else if (expr::matches(kinds, lone_identifier))
-    return std::make_shared<ast::Symbolic>(size, symtab->reference(std::get<expr::Identifier>(tree[0]).name));
-  // Only a decimal may be signed. -0x10 is an expression.
-  else if (expr::matches(kinds, signed_integer) && decimal && kinds[1] == K::Minus)
-    return std::make_shared<ast::SignedDecimal>(-static_cast<i64>(integer->value), size);
-  else if (expr::matches(kinds, signed_integer) && decimal)
-    return std::make_shared<ast::UnsignedDecimal>(integer->value, size);
-
-  // Walk from the root rather than over every node to allow control of symbol visibility.
-  expr::walk(tree, [&](expr::NodeId, const expr::Node &node) {
-    if (const auto *id = std::get_if<expr::Identifier>(&node)) (void)symtab->reference(id->name);
-    return true;
-  });
-  auto value = std::make_shared<ast::Expression>(tree, symtab, default_type, size);
-  if (!value->contains_symbols())
-    if (const auto evaluated = value->evaluate(); !evaluated) {
-      const auto &error = evaluated.error();
-      const auto root = operand.locations[tree.root()];
-      return std::unexpected(expr::Error{error.node ? operand.locations[*error.node] : root, error});
-    }
-  return value;
-}
 
 std::expected<pepp::tc::Operand, pepp::tc::expr::Error> pepp::tc::parser::lower(bts::ObjectArena &arena,
                                                                                 const expr::Parsed &operand,
@@ -109,7 +63,7 @@ std::expected<pepp::tc::Operand, pepp::tc::expr::Error> pepp::tc::parser::lower(
     return true;
   });
   if (expr::is_constant_expression(tree))
-    if (const auto evaluated = expr::evaluate_expression(tree, default_type, ast::values_of(symtab, default_type));
+    if (const auto evaluated = expr::evaluate_expression(tree, default_type, values_of(symtab, default_type));
         !evaluated) {
       const auto &error = evaluated.error();
       const auto root = operand.locations[tree.root()];
@@ -139,7 +93,7 @@ pepp::tc::parser::equate_value(const Operand &arg, const core::symbol::LeafTable
   } else if (const auto *expression = std::get_if<Expression>(&arg)) {
     const auto &tree = *expression->tree;
     const auto result =
-        expr::evaluate_expression(tree, expression->default_type, ast::constants_of(symtab, expression->default_type));
+        expr::evaluate_expression(tree, expression->default_type, constants_of(symtab, expression->default_type));
     if (result) return result->bits;
     // Failing at a symbol means the symbol is not a constant
     else if (result.error().node && any(tree.kinds()[*result.error().node] & expr::Kind::Symbolic))

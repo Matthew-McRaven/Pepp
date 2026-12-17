@@ -180,11 +180,11 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     }
     case DyadicInstruction::TYPE: {
       const auto &instr = *static_cast<DyadicInstruction *>(line.get());
-      check_operand(*line, *instr.argument.operand);
+      check_operand(*line, instr.argument.operand);
       check_sp_increment(instr);
       break;
     }
-    case DotLiteral::TYPE: check_operand(*line, *static_cast<DotLiteral *>(line.get())->argument.operand); break;
+    case DotLiteral::TYPE: check_operand(*line, static_cast<DotLiteral *>(line.get())->argument.operand); break;
     case InlineMacroDefinition::TYPE: [[fallthrough]];
     case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
 
@@ -303,7 +303,7 @@ void pepp::tc::PeppObjectVistitor::visit(const DyadicInstruction *line) {
   auto addr_info = ir_to_address.at(line);
   out_bytes[0] = line->mnemonic.mn.encode(line->addr_mode.addr_mode);
   const u16 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
-  auto &operand = *line->argument.operand;
+  const auto &operand = line->argument.operand;
   if (validate_argument(diag, *line, operand, symtab, *pepp_argument_constraint(*line), 16, true) &&
       relocate(*line, operand, offset))
     (void)serialize(operand, symtab, out_bytes.subspan(1).first(2), bits::Order::BigEndian);
@@ -321,7 +321,7 @@ void pepp::tc::PeppObjectVistitor::visit(const DotAlign *line) {
 
 void pepp::tc::PeppObjectVistitor::visit(const DotLiteral *line) {
   auto addr_info = ir_to_address.at(line);
-  auto &operand = *line->argument.operand;
+  const auto &operand = line->argument.operand;
   // R_PEP10_ABS8 truncates an address to a byte, so every Pep argument may hold an address.
   const auto constraint = pepp_argument_constraint(*line);
   if ((!constraint || validate_argument(diag, *line, operand, symtab, *constraint, 16, true)) &&

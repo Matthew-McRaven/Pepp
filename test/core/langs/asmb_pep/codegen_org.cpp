@@ -20,7 +20,6 @@
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_value/numeric.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 

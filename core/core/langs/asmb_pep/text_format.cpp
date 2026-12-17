@@ -71,8 +71,7 @@ struct SourceVisitor : public PepIRVisitor {
   const pep::Dialect &dialect;
   std::string text;
   // Format an instruction, respecting the order of operands from the line's MnemonicDescriptor
-  void instruction(const LinearIR *line, const PepMnemonic &mnemonic, const std::optional<Operand> &value,
-                   pep::AddrMode mode);
+  void instruction(const LinearIR *line, const PepMnemonic &mnemonic, const Operand &value, pep::AddrMode mode);
   void visit(const EmptyLine *);
   void visit(const CommentLine *);
   void visit(const SymbolLine *);
@@ -103,8 +102,8 @@ void pepp::tc::SourceVisitor::visit(const SymbolLine *line) {
   text = format_as_columns(std::string{line->symbol.entry->name} + ":", "", "", comment);
 }
 
-void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemonic &mnemonic,
-                                          const std::optional<Operand> &value, pep::AddrMode mode) {
+void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemonic &mnemonic, const Operand &value,
+                                          pep::AddrMode mode) {
   using OT = pep::MnemonicDescriptor::OperandType;
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
@@ -112,7 +111,7 @@ void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemoni
   std::vector<std::string> operands;
   for (const auto operand : mnemonic.mn.operands()) {
     switch (operand) {
-    case OT::Value: operands.emplace_back(to_string(*value)); break;
+    case OT::Value: operands.emplace_back(to_string(value)); break;
     case OT::AddressingMode: operands.emplace_back(dialect.name(mode)); break;
     case OT::None: break;
     }
@@ -121,7 +120,7 @@ void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemoni
 }
 
 void pepp::tc::SourceVisitor::visit(const MonadicInstruction *line) {
-  instruction(line, line->mnemonic, std::nullopt, line->mnemonic.mn.default_addr);
+  instruction(line, line->mnemonic, Operand{}, line->mnemonic.mn.default_addr);
 }
 
 void pepp::tc::SourceVisitor::visit(const DyadicInstruction *line) {

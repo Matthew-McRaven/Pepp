@@ -69,12 +69,12 @@ struct PepParser {
 
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  std::optional<Operand> argument();
-  std::optional<Operand> numeric_argument();
+  Operand argument();
+  Operand numeric_argument();
   // A number, symbol, or character, as .BYTE and .WORD accept.
-  std::optional<Operand> literal_argument();
-  std::optional<Operand> hex_argument();
-  std::optional<Operand> identifier_argument();
+  Operand literal_argument();
+  Operand hex_argument();
+  Operand identifier_argument();
   std::vector<ExpressionResult> mnemonic_operands();
   std::shared_ptr<LinearIR> match_alternative(const pep::MnemonicMap::value_type &entry,
                                               std::span<const ExpressionResult> ops);

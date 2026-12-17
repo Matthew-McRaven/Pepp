@@ -24,6 +24,7 @@
 #include <variant>
 #include "core/integers.h"
 #include "core/langs/expr/error.hpp"
+#include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/value.hpp"
 #include "core/math/bitmanip/order.hpp"
@@ -71,16 +72,18 @@ struct String {
   std::string_view bytes;
 };
 
-// An argument of an instruction or directive.
-using Operand = std::variant<Register, Immediate, SymbolReference, LocalLabel, Expression, String>;
+// An argument of an instruction or directive. The default, std::monostate, means no argument (e.g., .END).
+using Operand = std::variant<std::monostate, Register, Immediate, SymbolReference, LocalLabel, Expression, String>;
 static_assert(std::is_trivially_destructible_v<Operand>, "Operand must be trivially destructible");
 static_assert(std::is_trivially_copyable_v<Operand>, "Operand must be trivially copyable");
 
+inline bool is_empty(const Operand &operand) { return std::holds_alternative<std::monostate>(operand); }
+
 // Returns the object-code size of the operand, in bytes.
 u64 serialized_size(const Operand &operand);
-// Returns the fewest bytes that hold the operand's value, or serialized_size() for a register or string. An immediate
-// counts as signed only if its radix is SignedDecimal, and a character keeps its size. A symbol reference or expression
-// uses the smaller of its signed and unsigned widths, or its size if evaluate() fails.
+// Returns the fewest bytes that hold the operand's value, or serialized_size() for a register, string or empty operand.
+// An immediate counts as signed only if its radix is SignedDecimal, and a character keeps its size. A symbol reference
+// or expression uses the smaller of its signed and unsigned widths, or its size if evaluate() fails.
 u64 minimum_size(const Operand &operand, const core::symbol::LeafTable &symtab);
 // Writes the operand's bytes to the destination and returns the count written. A symbol reference or expression that
 // fails to evaluate writes zeros.
@@ -99,5 +102,16 @@ std::string to_string(const Operand &operand);
 // Returns the operand's value. An expression looks up its identifiers in the symbol table.
 std::expected<expr::Value, expr::EvaluationError> evaluate(const Operand &operand,
                                                            const core::symbol::LeafTable &symtab);
+
+// Returns a constant's value at its own width if that width is 1, 2, 4 or 8 bytes. Otherwise returns the value masked
+// to the default type's width, or 0 for a symbol without a value.
+expr::Value symbol_value(const core::symbol::Entry &entry, expr::Type default_type);
+// Returns a lookup that reports each symbol's state, and the value of a constant (an .EQUATE at its own width). The
+// lookup holds a pointer to the table, so the table must outlive the lookup.
+expr::ValueOf constants_of(const core::symbol::LeafTable &symtab, expr::Type default_type);
+// Like constants_of, but reports every symbol's value, using 0 where a symbol has none.
+expr::ValueOf values_of(const core::symbol::LeafTable &symtab, expr::Type default_type);
+// Returns the type of a symbol's value from values_of, or the unsigned default type for a name the table lacks.
+expr::TypeOf types_of(const core::symbol::LeafTable &symtab, expr::Type default_type);
 
 } // namespace pepp::tc

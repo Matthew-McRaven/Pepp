@@ -16,7 +16,6 @@
 #include "core/langs/asmb/codegen.hpp"
 #include <algorithm>
 #include <array>
-#include "core/compile/ir_value/expression.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
@@ -30,8 +29,8 @@ namespace expr = pepp::tc::expr;
 
 // Simplify first, so that e.g. sym - 1 + 3 becomes the constant + symbol which is easy to match against a relocation.
 expr::Tree simplified(const pepp::tc::Expression &exp, const pepp::core::symbol::LeafTable &symtab) {
-  return expr::simplify(*exp.tree, exp.default_type, pepp::ast::types_of(symtab, exp.default_type),
-                        pepp::ast::constants_of(symtab, exp.default_type));
+  return expr::simplify(*exp.tree, exp.default_type, pepp::tc::types_of(symtab, exp.default_type),
+                        pepp::tc::constants_of(symtab, exp.default_type));
 }
 
 // The value an argument encodes, typed so that its sign can be checked against a constraint.

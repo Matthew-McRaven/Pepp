@@ -84,12 +84,12 @@ struct RISCVParser {
 
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  std::optional<Operand> argument();
-  std::optional<Operand> numeric_argument();
+  Operand argument();
+  Operand numeric_argument();
   // A number, symbol or expression, as .byte, .half and .word accept.
-  std::optional<Operand> literal_argument();
-  std::optional<Operand> hex_argument();
-  std::optional<Operand> identifier_argument();
+  Operand literal_argument();
+  Operand hex_argument();
+  Operand identifier_argument();
   // Every operand written after a mnemonic, each parsed as an expression.
   std::vector<RISCVOperand> mnemonic_operands();
   // Match the parsed operands to one of the valid instruction patterns for that mnemonic.

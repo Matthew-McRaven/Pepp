@@ -22,8 +22,6 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
@@ -74,8 +72,8 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_i->mnemonic.mn == riscv::LW);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 3);
-    CHECK(as_i->imm);
-    CHECK(as_i->imm->value_as<u32>() == 0);
+    CHECK(!is_empty(as_i->imm));
+    CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
   }
   SECTION("I Type: addi x1, x7, 0xfeed") {
     pepp::tc::DiagnosticTable diag;
@@ -88,8 +86,8 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_i->mnemonic.mn == riscv::ADDI);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 7);
-    CHECK(as_i->imm);
-    CHECK(as_i->imm->value_as<u32>() == 0xfeed);
+    CHECK(!is_empty(as_i->imm));
+    CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0xfeed);
   }
   SECTION("S Type: sw x1, 0(x3)") {
     pepp::tc::DiagnosticTable diag;
@@ -102,8 +100,8 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_s->mnemonic.mn == riscv::SW);
     CHECK(as_s->rs2 == 1);
     CHECK(as_s->rs1 == 3);
-    CHECK(as_s->imm);
-    CHECK(as_s->imm->value_as<u32>() == 0xfeed);
+    CHECK(!is_empty(as_s->imm));
+    CHECK(value_as<u32>(as_s->imm, *ctx.symbol_table()) == 0xfeed);
   }
   SECTION("B Type: BEQ x5, x7, 15") {
     pepp::tc::DiagnosticTable diag;
@@ -116,8 +114,8 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_b->mnemonic.mn == riscv::BEQ);
     CHECK(as_b->rs1 == 5);
     CHECK(as_b->rs2 == 7);
-    CHECK(as_b->imm);
-    CHECK(as_b->imm->value_as<u32>() == 15);
+    CHECK(!is_empty(as_b->imm));
+    CHECK(value_as<u32>(as_b->imm, *ctx.symbol_table()) == 15);
   }
   SECTION("Local labels") {
     pepp::tc::DiagnosticTable diag;
@@ -130,7 +128,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(declared->entry->name == ".Lloop");
     const auto branch = std::dynamic_pointer_cast<BTypeIR>(results[1]);
     REQUIRE(branch);
-    CHECK(branch->imm->string() == ".Lloop");
+    CHECK(to_string(branch->imm) == ".Lloop");
   }
   SECTION("J Type: JaL x31, -72") {
     pepp::tc::DiagnosticTable diag;
@@ -142,8 +140,8 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_j);
     CHECK(as_j->mnemonic.mn == riscv::JAL);
     CHECK(as_j->rd == 31);
-    CHECK(as_j->imm);
-    CHECK(as_j->imm->value_as<i32>() == -72);
+    CHECK(!is_empty(as_j->imm));
+    CHECK(value_as<i32>(as_j->imm, *ctx.symbol_table()) == -72);
   }
   SECTION("U Type: auipc x31, 0xcafe") {
     pepp::tc::DiagnosticTable diag;
@@ -155,8 +153,8 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_u);
     CHECK(as_u->mnemonic.mn == riscv::AUIPC);
     CHECK(as_u->rd == 31);
-    CHECK(as_u->imm);
-    CHECK(as_u->imm->value_as<u32>() == 0xcafe);
+    CHECK(!is_empty(as_u->imm));
+    CHECK(value_as<u32>(as_u->imm, *ctx.symbol_table()) == 0xcafe);
   }
   SECTION("Immediates may be expressions") {
     pepp::tc::DiagnosticTable diag;
@@ -166,17 +164,17 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 5);
     const auto imm = [&](size_t index) { return std::dynamic_pointer_cast<IntegerInstruction>(results[index])->imm; };
-    CHECK(std::dynamic_pointer_cast<pepp::ast::Expression>(imm(0)));
-    CHECK(imm(0)->value_as<i32>() == 13);
-    CHECK(imm(0)->string() == "4 * 3 + 1");
+    CHECK(std::holds_alternative<Expression>(imm(0)));
+    CHECK(value_as<i32>(imm(0), *ctx.symbol_table()) == 13);
+    CHECK(to_string(imm(0)) == "4 * 3 + 1");
     // An expression ends at the parenthesized register.
-    CHECK(imm(1)->value_as<i32>() == 12);
+    CHECK(value_as<i32>(imm(1), *ctx.symbol_table()) == 12);
     CHECK(std::dynamic_pointer_cast<ITypeIR>(results[1])->rs1 == 3);
     // A signed decimal is still parsed as before.
-    CHECK(std::dynamic_pointer_cast<pepp::ast::SignedDecimal>(imm(2)));
+    CHECK(std::get<Immediate>(imm(2)).radix == Radix::SignedDecimal);
     // Both forms of jal reach the expression, though one is tried and rolled back first.
-    CHECK(imm(3)->string() == "l + 4");
-    CHECK(imm(4)->string() == "l + 4");
+    CHECK(to_string(imm(3)) == "l + 4");
+    CHECK(to_string(imm(4)) == "l + 4");
     // A register tried as an immediate does not linger as a symbol.
     CHECK(!ctx.symbol_table()->exists("ra"));
     // Registers must not accidentally become symbols.
@@ -190,8 +188,9 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
     // %hi rounds up, since %lo's lower 12 bits are sign-extended: 0x12346000 - 1 == 0x12345FFF.
-    CHECK(std::dynamic_pointer_cast<IntegerInstruction>(results[0])->imm->value_as<u32>() == 0x12346);
-    CHECK(std::dynamic_pointer_cast<IntegerInstruction>(results[1])->imm->value_as<i32>() == -1);
+    CHECK(value_as<u32>(std::dynamic_pointer_cast<IntegerInstruction>(results[0])->imm, *ctx.symbol_table()) ==
+          0x12346);
+    CHECK(value_as<i32>(std::dynamic_pointer_cast<IntegerInstruction>(results[1])->imm, *ctx.symbol_table()) == -1);
     // Only the known modifiers may be named with a %.
     pepp::tc::DiagnosticTable unknown;
     (void)Parser(ctx, data("addi x1, x1, %nope(1)")).parse(unknown);
@@ -487,7 +486,7 @@ TEST_CASE("RISCV ASM parser dot commands",
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 5);
     const auto literal = [&](size_t index) {
-      return *std::dynamic_pointer_cast<DotLiteral>(results[index])->argument.operand;
+      return std::dynamic_pointer_cast<DotLiteral>(results[index])->argument.operand;
     };
     CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
     CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
@@ -522,7 +521,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 4);
       CHECK(std::dynamic_pointer_cast<DotConditional>(results[0]));
-      const auto &taken = *std::dynamic_pointer_cast<DotLiteral>(results[1])->argument.operand;
+      const auto &taken = std::dynamic_pointer_cast<DotLiteral>(results[1])->argument.operand;
       CHECK(value_as<u8>(taken, *local_ctx.symbol_table()) == 1);
       CHECK(std::dynamic_pointer_cast<DotConditional>(results[2]));
       CHECK(std::dynamic_pointer_cast<DotConditional>(results[3]));
@@ -744,9 +743,9 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     REQUIRE(slli);
     REQUIRE(srai);
     CHECK(slli->mnemonic.mn == riscv::SLLI);
-    CHECK((slli->rd == 1 && slli->rs1 == 2 && slli->imm->value_as<u32>() == 24));
+    CHECK((slli->rd == 1 && slli->rs1 == 2 && value_as<u32>(slli->imm, *ctx.symbol_table()) == 24));
     CHECK(srai->mnemonic.mn == riscv::SRAI);
-    CHECK((srai->rd == 1 && srai->rs1 == 1 && srai->imm->value_as<u32>() == 24));
+    CHECK((srai->rd == 1 && srai->rs1 == 1 && value_as<u32>(srai->imm, *ctx.symbol_table()) == 24));
   }
   SECTION("Global loads/stores") {
     DiagnosticTable diag;
@@ -760,18 +759,18 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       REQUIRE(macro->lines.size() == 2);
       const auto auipc = std::dynamic_pointer_cast<UTypeIR>(macro->lines[0]);
       REQUIRE(auipc);
-      CHECK(auipc->imm->string() == "%pcrel_hi(msg)");
+      CHECK(to_string(auipc->imm) == "%pcrel_hi(msg)");
       return std::pair{auipc, macro->lines[1]};
     };
     // A load's auipc writes its rd, while a store's writes the scratch rt.
     const auto [load_auipc, load_line] = lines(0);
     const auto lw = std::dynamic_pointer_cast<ITypeIR>(load_line);
     REQUIRE(lw);
-    CHECK((load_auipc->rd == 5 && lw->rd == 5 && lw->rs1 == 5 && lw->imm->string() == "%pcrel_lo(.Lpcrel_hi0)"));
+    CHECK((load_auipc->rd == 5 && lw->rd == 5 && lw->rs1 == 5 && to_string(lw->imm) == "%pcrel_lo(.Lpcrel_hi0)"));
     const auto [store_auipc, store_line] = lines(1);
     const auto sw = std::dynamic_pointer_cast<STypeIR>(store_line);
     REQUIRE(sw);
-    CHECK((store_auipc->rd == 6 && sw->rs2 == 5 && sw->rs1 == 6 && sw->imm->string() == "%pcrel_lo(.Lpcrel_hi1)"));
+    CHECK((store_auipc->rd == 6 && sw->rs2 == 5 && sw->rs1 == 6 && to_string(sw->imm) == "%pcrel_lo(.Lpcrel_hi1)"));
     // Prefers matching the instruction alternative when possible.
     CHECK(std::dynamic_pointer_cast<ITypeIR>(results[2]));
     CHECK(std::dynamic_pointer_cast<STypeIR>(results[3]));
@@ -795,9 +794,9 @@ TEST_CASE("RISCV ASM pseudo-instructions",
   }
   SECTION("Load immediate") {
     // The (instruction) lines of the macro instantiation for li.
-    const auto expand = [](const char *source) {
+    pepp::tc::AsmbContext local_ctx;
+    const auto expand = [&](const char *source) {
       DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
       const auto results = Parser(local_ctx, data(source)).parse(diag);
       REQUIRE(diag.count() == 0);
       const auto macro = std::dynamic_pointer_cast<MacroInstantiation>(results.back());
@@ -815,21 +814,22 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto lines = expand(source);
       REQUIRE(lines.size() == 1);
       CHECK(lines[0]->mnemonic.mn == riscv::ADDI);
-      CHECK((lines[0]->rd == 5 && lines[0]->rs1 == 0 && lines[0]->imm->value_as<i32>() == imm));
+      CHECK(
+          (lines[0]->rd == 5 && lines[0]->rs1 == 0 && value_as<i32>(lines[0]->imm, *local_ctx.symbol_table()) == imm));
     }
     // imm fits in only hi-20
     const auto upper = expand("li x5, 0x10000");
     REQUIRE(upper.size() == 1);
     CHECK(upper[0]->mnemonic.mn == riscv::LUI);
-    CHECK((upper[0]->rd == 5 && upper[0]->imm->value_as<u32>() == 0x10));
+    CHECK((upper[0]->rd == 5 && value_as<u32>(upper[0]->imm, *local_ctx.symbol_table()) == 0x10));
 
     // Otherwise a lui+addi pair
     const auto pair = expand("k: .equ 0x7FF\nli x5, k + 1");
     REQUIRE(pair.size() == 2);
     CHECK(pair[0]->mnemonic.mn == riscv::LUI);
-    CHECK((pair[0]->rd == 5 && pair[0]->imm->value_as<u32>() == 1));
+    CHECK((pair[0]->rd == 5 && value_as<u32>(pair[0]->imm, *local_ctx.symbol_table()) == 1));
     CHECK(pair[1]->mnemonic.mn == riscv::ADDI);
-    CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && pair[1]->imm->value_as<i32>() == -2048));
+    CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && value_as<i32>(pair[1]->imm, *local_ctx.symbol_table()) == -2048));
 
     for (const auto &[source, message] :
          {std::pair{"li x5, l\nl:", "li requires a constant defined before use"},
@@ -869,10 +869,10 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto addi = std::dynamic_pointer_cast<ITypeIR>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(addi);
-      CHECK((auipc->rd == rd && auipc->imm->string() == "%pcrel_hi(msg)"));
+      CHECK((auipc->rd == rd && to_string(auipc->imm) == "%pcrel_hi(msg)"));
       CHECK(addi->mnemonic.mn == riscv::ADDI);
       CHECK((addi->rd == rd && addi->rs1 == rd &&
-             addi->imm->string() == "%pcrel_lo(.Lpcrel_hi" + std::to_string(index) + ")"));
+             to_string(addi->imm) == "%pcrel_lo(.Lpcrel_hi" + std::to_string(index) + ")"));
     }
   }
   SECTION("Far control-flow transfers") {
@@ -898,8 +898,8 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       REQUIRE(jalr);
       // The auipc's R_RISCV_CALL_PLT relocates both instructions, so the jalr holds 0 and needs no label.
       CHECK(!auipc->typed_attribute<SymbolDeclaration>());
-      CHECK((auipc->rd == rt && auipc->imm->string() == "%call_plt(f)"));
-      CHECK((jalr->rd == rd && jalr->rs1 == rt && jalr->imm->string() == "0"));
+      CHECK((auipc->rd == rt && to_string(auipc->imm) == "%call_plt(f)"));
+      CHECK((jalr->rd == rd && jalr->rs1 == rt && to_string(jalr->imm) == "0"));
     }
   }
 }

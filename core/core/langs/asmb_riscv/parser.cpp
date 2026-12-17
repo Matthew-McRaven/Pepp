@@ -28,7 +28,6 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/expression.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -190,13 +189,13 @@ pepp::tc::IRProgram pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &dia
   return lines;
 }
 
-std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::argument() {
+pepp::tc::Operand pepp::tc::parser::RISCVParser::argument() {
   auto &cursor = active_cursor();
   constexpr auto invalid = [](const expr::Error &error) {
     return RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, error.message(), error.location);
   };
   const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
-  const auto constant_of = pepp::ast::constants_of(*_symtab, options.default_type);
+  const auto constant_of = constants_of(*_symtab, options.default_type);
 
   if (const auto expr =
           parse_expression(cursor, active_lexer(), _expressions, options, location_counter, constant_of);
@@ -207,27 +206,27 @@ std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::argument() {
       throw invalid(value.error());
     else return *value;
   } else if (auto maybeStr = match(cursor, lex::TokenCategory::String)) return string_operand(_arena, maybeStr->text);
-  else return std::nullopt;
+  else return {};
 }
 
-std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::numeric_argument() {
+pepp::tc::Operand pepp::tc::parser::RISCVParser::numeric_argument() {
   auto arg = argument();
-  return arg && is_integer(*arg) ? arg : std::nullopt;
+  return is_integer(arg) ? arg : Operand{};
 }
 
-std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::literal_argument() {
+pepp::tc::Operand pepp::tc::parser::RISCVParser::literal_argument() {
   auto arg = argument();
-  return arg && (is_integer(*arg) || is_symbol(*arg) || std::holds_alternative<Expression>(*arg)) ? arg : std::nullopt;
+  return is_integer(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg) ? arg : Operand{};
 }
 
-std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::hex_argument() {
+pepp::tc::Operand pepp::tc::parser::RISCVParser::hex_argument() {
   auto arg = argument();
-  return arg && is_hexadecimal(*arg) ? arg : std::nullopt;
+  return is_hexadecimal(arg) ? arg : Operand{};
 }
 
-std::optional<pepp::tc::Operand> pepp::tc::parser::RISCVParser::identifier_argument() {
+pepp::tc::Operand pepp::tc::parser::RISCVParser::identifier_argument() {
   auto arg = argument();
-  return arg && is_symbol(*arg) ? arg : std::nullopt;
+  return is_symbol(arg) ? arg : Operand{};
 }
 
 namespace {
@@ -319,7 +318,7 @@ std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::mnemo
     return RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, error.message(), error.location);
   };
   const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
-  const auto constant_of = pepp::ast::constants_of(*_symtab, options.default_type);
+  const auto constant_of = constants_of(*_symtab, options.default_type);
   std::vector<RISCVOperand> ret;
   bool comma = false;
   // Try an expression before a comma, so that the lexer never lexes an operand's text. An operand may also follow the
@@ -354,7 +353,7 @@ pepp::tc::parser::RISCVParser::match_alternative(const riscv::Mnemonic &entry, s
     }
     case OT::Fence: store_value(values, operand.destination, *fence_ordering_of(expression.tree)); break;
     case OT::Immediate:
-      if (auto value = lower(expression, _symtab, options.default_type, 4); !value)
+      if (auto value = lower(_arena, expression, *_symtab, options.default_type, 4); !value)
         throw RVPE(RVPE::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
       else values.imm = *value;
       break;
@@ -422,7 +421,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   case (int)LDC::ALIGN_P2: [[fallthrough]];
   case (int)LDC::ALIGN_BYTE: {
     auto arg = numeric_argument();
-    if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     DotAlign::Which w = (it->second == (int)LDC::ALIGN_P2) ? DotAlign::Which::Pow2 : DotAlign::Which::ByteCount;
     return std::make_shared<DotAlign>(w, Argument{arg});
   }
@@ -431,8 +430,8 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   case (int)LDC::SYMBOL_LOCAL: [[fallthrough]];
   case (int)LDC::SYMBOL_WEAK: {
     auto arg = identifier_argument();
-    if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    const auto entry = _symtab->reference(std::get<SymbolReference>(*arg).target.symbol->name);
+    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
+    const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     DotSymbol::Which w;
     if (it->second == (int)LDC::SYMBOL_GLOBAL) {
       w = DotSymbol::Which::Global;
@@ -470,35 +469,35 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   }
   case (int)DC::BLOCK: {
     auto arg = numeric_argument();
-    if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     return std::make_shared<DotBlock>(Argument{arg});
   }
   case (int)DC::BYTE: {
-    if (auto arg = literal_argument(); !arg)
+    if (auto arg = literal_argument(); is_empty(arg))
       throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
   }
   case (int)DC::HALF: {
-    if (auto arg = literal_argument(); !arg)
+    if (auto arg = literal_argument(); is_empty(arg))
       throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
   }
   case (int)DC::WORD: {
-    if (auto arg = literal_argument(); !arg)
+    if (auto arg = literal_argument(); is_empty(arg))
       throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte4, Argument{arg});
   }
   case (int)DC::EQUATE: {
     auto arg = argument();
-    if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    else if (minimum_size(*arg, *_symtab) > 4)
+    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    else if (minimum_size(arg, *_symtab) > 4)
       throw RVPE(RVPE::NullaryError::Argument_Exceeded4Bytes, matched_interval(cursor));
     else if (!symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Required, matched_interval(cursor));
     // Equates are assigned values as they are parsed. s:.EQUATE y creates an alias which may be a forward reference.
     // s: .EQUATE x+y requires that x and y be previously defined constants.
-    if (const auto *reference = std::get_if<SymbolReference>(&*arg)) {
+    if (const auto *reference = std::get_if<SymbolReference>(&arg)) {
       (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, reference->target.symbol);
-    } else if (const auto value = equate_value(*arg, *_symtab, matched_interval(cursor)); !value) {
+    } else if (const auto value = equate_value(arg, *_symtab, matched_interval(cursor)); !value) {
       throw RVPE(RVPE::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
     } else if (!*value) {
       throw RVPE(RVPE::NullaryError::Argument_SymbolicEquate, matched_interval(cursor));
@@ -510,16 +509,16 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   }
   case (int)DC::IF: {
     auto arg = argument();
-    if (!arg) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
+    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    _conditionals.on_if(condition_holds(*arg, *_symtab, matched_interval(cursor)));
+    _conditionals.on_if(condition_holds(arg, *_symtab, matched_interval(cursor)));
     return std::make_shared<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
   case (int)DC::ELSEIF: {
     auto arg = argument();
-    if (!arg) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
+    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    const auto holds = [&] { return condition_holds(*arg, *_symtab, matched_interval(cursor)); };
+    const auto holds = [&] { return condition_holds(arg, *_symtab, matched_interval(cursor)); };
     if (const auto ok = _conditionals.on_elseif(holds); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
     return std::make_shared<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
@@ -558,7 +557,7 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::RISCVParser::pseudo(Option
   case (int)DC::END_MACRO: throw RVPE(RVPE::NullaryError::Macro_UnmatchedEndm, matched_interval(cursor));
   case (int)DC::ORG: {
     auto arg = hex_argument();
-    if (!arg) throw RVPE(RVPE::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
+    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     return std::make_shared<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }

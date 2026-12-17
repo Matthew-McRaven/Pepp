@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/asmb_riscv/ir_lines.hpp"
-#include "core/compile/ir_value/numeric.hpp"
 
 pepp::tc::IntegerInstruction::IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc)
     : mnemonic({name, desc}) {}
@@ -35,8 +34,7 @@ pepp::tc::RTypeIR::RTypeIR(std::string_view name, riscv::MnemonicDescriptor desc
   this->rs2 = rs2;
 }
 int pepp::tc::RTypeIR::type() const { return TYPE; }
-pepp::tc::ITypeIR::ITypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1,
-                           std::shared_ptr<ast::IRValue> imm)
+pepp::tc::ITypeIR::ITypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, Operand imm)
     : IntegerInstruction(name, desc) {
   this->rd = rd;
   this->rs1 = rs1;
@@ -44,8 +42,7 @@ pepp::tc::ITypeIR::ITypeIR(std::string_view name, riscv::MnemonicDescriptor desc
 }
 
 int pepp::tc::ITypeIR::type() const { return TYPE; }
-pepp::tc::STypeIR::STypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2,
-                           std::shared_ptr<ast::IRValue> imm)
+pepp::tc::STypeIR::STypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm)
     : IntegerInstruction(name, desc) {
   this->rs1 = rs1;
   this->rs2 = rs2;
@@ -53,8 +50,7 @@ pepp::tc::STypeIR::STypeIR(std::string_view name, riscv::MnemonicDescriptor desc
 }
 
 int pepp::tc::STypeIR::type() const { return TYPE; }
-pepp::tc::BTypeIR::BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2,
-                           std::shared_ptr<ast::IRValue> imm)
+pepp::tc::BTypeIR::BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm)
     : IntegerInstruction(name, desc) {
   this->rs1 = rs1;
   this->rs2 = rs2;
@@ -65,8 +61,7 @@ int pepp::tc::BTypeIR::type() const { return TYPE; }
 
 std::optional<u64> pepp::tc::BTypeIR::object_size(u64) const { return far ? 8 : 4; }
 
-pepp::tc::UTypeIR::UTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd,
-                           std::shared_ptr<ast::IRValue> imm)
+pepp::tc::UTypeIR::UTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm)
     : IntegerInstruction(name, desc) {
   this->rd = rd;
   this->imm = imm;
@@ -76,8 +71,7 @@ int pepp::tc::UTypeIR::type() const { return TYPE; }
 
 int pepp::tc::JTypeIR::type() const { return TYPE; }
 
-pepp::tc::JTypeIR::JTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd,
-                           std::shared_ptr<ast::IRValue> imm)
+pepp::tc::JTypeIR::JTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm)
     : IntegerInstruction(name, desc) {
   this->rd = rd;
   this->imm = imm;
@@ -105,7 +99,7 @@ std::shared_ptr<pepp::tc::IntegerInstruction> pepp::tc::make_instruction(std::st
       const u32 order = (u32(operands.pred & 0xF) << 4) | u32(operands.succ & 0xF);
       // fmt bits are pre-set in high-order bits on MnemonicDescriptor
       const u32 fmt = desc.get_raw_imm().value_or(0) & 0xFF;
-      const auto imm = std::make_shared<pepp::ast::UnsignedDecimal>(fmt | order, 2);
+      const Immediate imm{.value = fmt | order, .size = 2, .radix = Radix::UnsignedDecimal};
       return std::make_shared<ITypeIR>(name, desc, operands.rd, operands.rs1, imm);
     }
     return std::make_shared<ITypeIR>(name, desc, operands.rd, operands.rs1, operands.imm);

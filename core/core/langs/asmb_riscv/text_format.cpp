@@ -30,7 +30,6 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/base.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
@@ -57,9 +56,12 @@ std::string symbol_of(const LinearIR *line) {
   if (auto maybe = line->typed_attribute<SymbolDeclaration>(); maybe) return std::string{maybe->entry->name} + ":";
   return "";
 }
-std::string imm_of(const IntegerInstruction *line) { return line->imm ? line->imm->string() : std::string{}; }
-// FENCE keeps its two orderings packed into the immediate and needs to access the integer value.
-u32 imm_value_of(const IntegerInstruction *line) { return line->imm ? line->imm->value_as<u32>() : 0; }
+std::string imm_of(const IntegerInstruction *line) { return to_string(line->imm); }
+// A FENCE packs its two orderings into the immediate, so read the immediate as an integer.
+u32 imm_value_of(const IntegerInstruction *line) {
+  const auto *immediate = std::get_if<Immediate>(&line->imm);
+  return immediate ? static_cast<u32>(immediate->value) : 0;
+}
 
 // Architectural names (x0..x31) rather than ABI names.
 // TODO: remember which of the two the user actually wrote.

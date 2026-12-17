@@ -24,9 +24,6 @@
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
@@ -126,19 +123,6 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
 }
 
 namespace {
-// Returns the IRValue as an Operand, sharing any expression tree. Needed while RISC-V immediates hold IRValues.
-pepp::tc::Operand operand_of(const pepp::ast::IRValue &value) {
-  const auto size = static_cast<u8>(value.serialized_size());
-  if (const auto *symbolic = dynamic_cast<const pepp::ast::Symbolic *>(&value))
-    return pepp::tc::SymbolReference{.target = {symbolic->symbol().get(), 0}, .size = size};
-  else if (const auto *expression = dynamic_cast<const pepp::ast::Expression *>(&value))
-    return pepp::tc::Expression{.tree = &expression->tree(), .default_type = expression->default_type(), .size = size};
-  const auto radix = dynamic_cast<const pepp::ast::SignedDecimal *>(&value) ? pepp::tc::Radix::SignedDecimal
-                                                                            : pepp::tc::Radix::UnsignedDecimal;
-  const auto *numeric = dynamic_cast<const pepp::ast::Numeric *>(&value);
-  return pepp::tc::Immediate{.value = numeric ? numeric->value() : value.value_as<u64>(), .size = size, .radix = radix};
-}
-
 // Mark each conditional branch far whose symbol is undefined or in another section, since its distance is unknown
 // until link time. The linker reports a near branch which cannot reach its symbol.
 void mark_far_branches(std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::tc::IRProgram>> &prog,
@@ -147,7 +131,7 @@ void mark_far_branches(std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::
     for (auto &line : ir) {
       if (line->type() != pepp::tc::BTypeIR::TYPE) continue;
       auto &branch = static_cast<pepp::tc::BTypeIR &>(*line);
-      const auto target = branch.imm ? pepp::tc::symbol_offset(operand_of(*branch.imm), symtab) : std::nullopt;
+      const auto target = pepp::tc::symbol_offset(branch.imm, symtab);
       if (!target || target->symbol->is_constant()) continue;
       branch.far = target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
     }
@@ -403,8 +387,8 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::fixup_value(const LinearIR &li
 
 std::optional<pepp::tc::SymbolOffset> pepp::tc::RISCVObjectVistitor::pcrel_hi_value(u32 address) const {
   if (const auto found = lines_by_address.find(address); found == lines_by_address.end()) return std::nullopt;
-  else if (const auto *instr = dynamic_cast<const UTypeIR *>(found->second); !instr || !instr->imm) return std::nullopt;
-  else if (const auto operand = simplify_operand(operand_of(*instr->imm), symtab); !operand) return std::nullopt;
+  else if (const auto *instr = dynamic_cast<const UTypeIR *>(found->second); !instr) return std::nullopt;
+  else if (const auto operand = simplify_operand(instr->imm, symtab); !operand) return std::nullopt;
   else if (const auto *rule = find_fixup_rule<FixupRule>(fixup_rules, IRFormat::U, *operand); !rule)
     return std::nullopt;
   else if (const auto *type = std::get_if<RV>(&rule->fixup); !type || *type != RV::R_RISCV_PCREL_HI20)
@@ -414,10 +398,10 @@ std::optional<pepp::tc::SymbolOffset> pepp::tc::RISCVObjectVistitor::pcrel_hi_va
 
 void pepp::tc::RISCVObjectVistitor::emit_line(const IntegerInstruction *line) {
   // Delegate to Mnemonic, which will merge pre-filled fields with provided values.
-  u32 imm = line->imm ? line->imm->value_as<u32>() : u32(0);
+  u32 imm = value_as<u32>(line->imm, symtab);
   // An argument which cannot be encoded is reported, and encoded as 0.
-  if (const auto constraint = riscv_argument_constraint(*line); line->imm && constraint)
-    imm = operand_field(*line, operand_of(*line->imm), *constraint, ir_to_address.at(line).address).value_or(0);
+  if (const auto constraint = riscv_argument_constraint(*line); !is_empty(line->imm) && constraint)
+    imm = operand_field(*line, line->imm, *constraint, ir_to_address.at(line).address).value_or(0);
   riscv::Values vals{.rs1 = line->rs1, .rs2 = line->rs2, .rd = line->rd, .imm = imm};
   auto encoded = line->mnemonic.mn.encode(vals).bits();
   bits::span<const u8> span{(const u8 *)&encoded, 4};
@@ -438,7 +422,7 @@ void pepp::tc::RISCVObjectVistitor::emit_far_branch(const BTypeIR *line) {
   const u32 skip = line->mnemonic.mn.encode(riscv::Values{.rs1 = line->rs1, .rs2 = line->rs2, .imm = 8}).bits();
   const u32 inverted_branch = skip ^ (1u << 12);
   // mark_far_branches only marks a branch to a symbol, so the jal always has a relocation.
-  const auto target = symbol_offset(operand_of(*line->imm), symtab);
+  const auto target = symbol_offset(line->imm, symtab);
   if (!target) throw std::logic_error("Far branch has no symbolic target");
   const auto first = relocations.size();
   // Create a relocation for the JAL rather than the B.
@@ -464,7 +448,7 @@ void pepp::tc::RISCVObjectVistitor::visit(const DotAlign *line) {
 
 void pepp::tc::RISCVObjectVistitor::visit(const DotLiteral *line) {
   auto addr_info = ir_to_address.at(line);
-  auto &value = *line->argument.operand;
+  const auto &value = line->argument.operand;
   const auto bytes = out_bytes.first(addr_info.size);
   // RV32 is little-endian.
   if (const auto constraint = riscv_argument_constraint(*line); !constraint)

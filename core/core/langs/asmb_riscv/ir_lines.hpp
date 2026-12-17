@@ -20,11 +20,8 @@
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
+#include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb_riscv/ir_attributes.hpp"
-
-namespace pepp::ast {
-class IRValue;
-}
 
 namespace pepp::tc {
 enum class RISCVDotCommands : int {
@@ -49,7 +46,7 @@ struct IntegerInstruction : public LinearIR {
 
   RISCVMnemonicAttribute mnemonic;
   u8 rd, rs1, rs2;
-  std::shared_ptr<pepp::ast::IRValue> imm;
+  Operand imm;
 };
 
 struct RTypeIR : public IntegerInstruction {
@@ -61,22 +58,19 @@ struct RTypeIR : public IntegerInstruction {
 
 struct ITypeIR : public IntegerInstruction {
   static constexpr int TYPE = static_cast<int>(RISCVIRType::I);
-  ITypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1,
-          std::shared_ptr<pepp::ast::IRValue> imm);
+  ITypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, Operand imm);
   int type() const override;
 };
 
 struct STypeIR : public IntegerInstruction {
   static constexpr int TYPE = static_cast<int>(RISCVIRType::S);
-  STypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2,
-          std::shared_ptr<pepp::ast::IRValue> imm);
+  STypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm);
   int type() const override;
 };
 
 struct BTypeIR : public IntegerInstruction {
   static constexpr int TYPE = static_cast<int>(RISCVIRType::B);
-  BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2,
-          std::shared_ptr<pepp::ast::IRValue> imm);
+  BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm);
   int type() const override;
   std::optional<u64> object_size(u64 base_address) const override;
   // Set by riscv_assign_addresses when the distance to the target is unknown until link time. A far branch is encoded
@@ -86,13 +80,13 @@ struct BTypeIR : public IntegerInstruction {
 
 struct UTypeIR : public IntegerInstruction {
   static constexpr int TYPE = static_cast<int>(RISCVIRType::U);
-  UTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, std::shared_ptr<pepp::ast::IRValue> imm);
+  UTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm);
   int type() const override;
 };
 
 struct JTypeIR : public IntegerInstruction {
   static constexpr int TYPE = static_cast<int>(RISCVIRType::J);
-  JTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, std::shared_ptr<pepp::ast::IRValue> imm);
+  JTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm);
   int type() const override;
 };
 
@@ -102,7 +96,7 @@ struct ParsedOperands {
   u8 rd = 0, rs1 = 0, rs2 = 0;
   // Only used by fence instructions to avoid having to read-modify-write immediate.
   u8 pred = 0, succ = 0;
-  std::shared_ptr<pepp::ast::IRValue> imm;
+  Operand imm;
 };
 
 // Select the correct subclass based on MnemonicDescriptor.

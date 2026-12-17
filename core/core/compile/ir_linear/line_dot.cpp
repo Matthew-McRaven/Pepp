@@ -34,7 +34,7 @@ pepp::tc::DotLiteral::DotLiteral(Which kind, Argument arg) : which(kind), argume
 
 std::optional<u64> pepp::tc::DotLiteral::object_size(u64) const {
   switch (which) {
-  case Which::ASCII: return serialized_size(*argument.operand);
+  case Which::ASCII: return serialized_size(argument.operand);
   case Which::Byte1: return 1;
   case Which::Byte2: [[fallthrough]];
   case Which::Address2: return 2;

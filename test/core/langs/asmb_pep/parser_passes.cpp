@@ -25,7 +25,6 @@
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
 #include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/expression.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -119,7 +118,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "ADDA");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::holds_alternative<pepp::tc::Immediate>(*r0->argument.operand));
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->argument.operand));
   }
   SECTION("Dyadic instructions with optional addressing modes") {
     pepp::tc::DiagnosticTable diag;
@@ -131,7 +130,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "BR");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::holds_alternative<pepp::tc::Immediate>(*r0->argument.operand));
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->argument.operand));
   }
   SECTION("Expression operands") {
     pepp::tc::DiagnosticTable diag;
@@ -144,7 +143,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     const auto arg = [&](size_t index) {
       auto line = std::dynamic_pointer_cast<DyadicInstruction>(results[index]);
       REQUIRE(line);
-      return *line->argument.operand;
+      return line->argument.operand;
     };
     const auto expression = [&](size_t index) {
       auto ret = arg(index);
@@ -180,14 +179,14 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir); // Gives x its address and k its value.
     const auto line = std::dynamic_pointer_cast<DyadicInstruction>(results[2]);
     REQUIRE(line);
-    const auto *expression = std::get_if<pepp::tc::Expression>(&*line->argument.operand);
+    const auto *expression = std::get_if<pepp::tc::Expression>(&line->argument.operand);
     REQUIRE(expression);
     // x is at 0, so x + 2 * 3 is 6.
-    CHECK(evaluate(*line->argument.operand, *ctx.symbol_table()).value().bits == 6);
+    CHECK(evaluate(line->argument.operand, *ctx.symbol_table()).value().bits == 6);
     // x is relocatable and must not be constant folded.
     const auto folded =
         pepp::tc::expr::fold_constants(*expression->tree, expression->default_type,
-                                       pepp::ast::constants_of(*ctx.symbol_table(), expression->default_type));
+                                       pepp::tc::constants_of(*ctx.symbol_table(), expression->default_type));
     CHECK(pepp::tc::expr::to_postfix(folded) == "x 6 +");
   }
   SECTION("Dyadic instructions with large argument") {
@@ -200,7 +199,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "BR");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::holds_alternative<pepp::tc::Immediate>(*r0->argument.operand));
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->argument.operand));
   }
   SECTION("Dyadic instructions with symbolic argument") {
     pepp::tc::DiagnosticTable diag;
@@ -224,7 +223,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "BR");
     CHECK(r0->addr_mode.addr_mode == pep::AddrMode::X);
-    CHECK(std::holds_alternative<pepp::tc::SymbolReference>(*r0->argument.operand));
+    CHECK(std::holds_alternative<pepp::tc::SymbolReference>(r0->argument.operand));
   }
 }
 
@@ -626,7 +625,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     CHECK(as_mi->lines.size() == 1);
     auto as_mi_line0 = std::dynamic_pointer_cast<DotLiteral>(as_mi->lines[0]);
     REQUIRE(as_mi_line0);
-    CHECK(value_as<u16>(*as_mi_line0->argument.operand, *ctx.symbol_table()) == 15);
+    CHECK(value_as<u16>(as_mi_line0->argument.operand, *ctx.symbol_table()) == 15);
   }
   SECTION("macros may opt out of expansion comments") {
     pepp::tc::DiagnosticTable diag;
@@ -738,7 +737,7 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     for (int it = 0; it < 3; it++) {
       auto ptr = std::dynamic_pointer_cast<DotLiteral>(flattened[it]);
       REQUIRE(ptr);
-      CHECK(value_as<u16>(*ptr->argument.operand, *ctx.symbol_table()) == it);
+      CHECK(value_as<u16>(ptr->argument.operand, *ctx.symbol_table()) == it);
     }
   }
   SECTION("\\+ increments as expected") {
@@ -761,13 +760,13 @@ TEST_CASE("Pepp ASM parser with macros definitions",
     CHECK(flattened.size() == 3);
     auto ptr0 = std::dynamic_pointer_cast<DotLiteral>(flattened[0]);
     REQUIRE(ptr0);
-    CHECK(value_as<u16>(*ptr0->argument.operand, *ctx.symbol_table()) == 0);
+    CHECK(value_as<u16>(ptr0->argument.operand, *ctx.symbol_table()) == 0);
     auto ptr1 = std::dynamic_pointer_cast<DotLiteral>(flattened[1]);
     REQUIRE(ptr1);
-    CHECK(value_as<u16>(*ptr1->argument.operand, *ctx.symbol_table()) == 0);
+    CHECK(value_as<u16>(ptr1->argument.operand, *ctx.symbol_table()) == 0);
     auto ptr2 = std::dynamic_pointer_cast<DotLiteral>(flattened[2]);
     REQUIRE(ptr2);
-    CHECK(value_as<u16>(*ptr2->argument.operand, *ctx.symbol_table()) == 1);
+    CHECK(value_as<u16>(ptr2->argument.operand, *ctx.symbol_table()) == 1);
   }
 }
 

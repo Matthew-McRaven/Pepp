@@ -18,7 +18,6 @@
 #include <memory>
 #include <optional>
 #include <vector>
-#include "core/compile/ir_value/base.hpp"
 #include "core/compile/source/location.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
@@ -34,8 +33,7 @@ class LeafTable;
 // Expression operands for the assemblers, which share expression syntax but not their parsers.
 namespace pepp::tc::parser {
 
-// An operand parsed as an expression, but not yet given a meaning. lower() converts it to an IRValue for use in the
-// assembler.
+// An operand parsed as an expression, but not yet given a meaning. lower() converts it to an Operand.
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
 
 // The expressions read by one statement, indexed by the value of an ExpressionPlaceholder token.
@@ -63,11 +61,6 @@ std::expected<ExpressionResult, expr::Error> parse_expression(lex::AsmbCursor &c
                                                               ExpressionCache &cache, const expr::Options &options,
                                                               const expr::NameLocationCounter &location_counter = {},
                                                               const expr::ValueOf &constant_of = {});
-
-// Same rules as the Operand overload below. Needed only while RISC-V instruction immediates hold an IRValue.
-std::expected<std::shared_ptr<ast::IRValue>, expr::Error> lower(const expr::Parsed &operand,
-                                                                std::shared_ptr<core::symbol::LeafTable> symtab,
-                                                                expr::Type default_type, u8 size);
 
 // Lower a parsed expression to the most specific Operand. Add each identifier to the symbol table. If no specific
 // pattern matches, make an Expression over a copy of the tree in the arena. Return an error if a symbol-free expression
