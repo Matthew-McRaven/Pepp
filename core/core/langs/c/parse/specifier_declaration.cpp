@@ -100,6 +100,20 @@ StorageSpecifier storage_specifier_of(Keyword keyword) {
   }
 }
 
+// Returns true for a storage-class specifier (C23 6.7.1p1).
+bool is_storage_keyword(Keyword keyword) {
+  return storage_specifier_of(keyword) != StorageSpecifier::None || keyword == Keyword::ThreadLocal ||
+         keyword == Keyword::Constexpr;
+}
+
+// Returns true for a storage-class specifier that may start a compound literal ('static', 'thread_local', 'register'
+// or 'constexpr'; C23 6.5.2.5p1).
+bool starts_compound_literal_storage(const Token &token, const CompileContext &ctx) {
+  const auto keyword = keyword_at(token, ctx);
+  return keyword == Keyword::Static || keyword == Keyword::ThreadLocal || keyword == Keyword::Register ||
+         keyword == Keyword::Constexpr;
+}
+
 // A keyword specifier, or the type of a typedef name.
 using SpecifierValue = std::variant<Keyword, QualifiedType>;
 
@@ -180,6 +194,18 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
     }
   }
   return result;
+}
+
+// Counts the leading tokens accepted by starts_compound_literal_storage. Consumes nothing.
+std::size_t count_leading_storage(ParserTokens &tokens, const CompileContext &ctx) {
+  ParserTokens::Savepoint lookahead(tokens);
+  std::size_t count = 0;
+  while (starts_compound_literal_storage(tokens.peek(), ctx)) {
+    tokens.advance();
+    ++count;
+  }
+  lookahead.rollback();
+  return count;
 }
 
 // Returns the 'auto' inferring the declaration's type (C23 6.7.9p1), or null. Before C23, or beside a type specifier,
@@ -272,8 +298,7 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
   SourceSite first_type_site;
   for (const auto &specifier : specifiers.keywords) {
     if (!is_builtin_type_specifier(specifier.keyword)) {
-      const bool is_storage = storage_specifier_of(specifier.keyword) != StorageSpecifier::None ||
-                              specifier.keyword == Keyword::ThreadLocal || specifier.keyword == Keyword::Constexpr;
+      const bool is_storage = is_storage_keyword(specifier.keyword);
       const bool is_function_specifier = specifier.keyword == Keyword::Inline || specifier.keyword == Keyword::Noreturn;
       const bool is_alignment_specifier = specifier.keyword == Keyword::Alignas;
       // _Atomic is a qualifier but is unsupported, so reject it.
@@ -355,6 +380,19 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, restrict_site});
 }
 
+bool is_volatile_or_restrict(const TypeQualifiers &qualifiers) noexcept {
+  return qualifiers.is_volatile || qualifiers.is_restrict;
+}
+
+// Returns an error for a function specifier (C23 6.7.4p2) or an enum type specifier without an enumerator list (C23
+// 6.7.2.2p6), which a specifier-qualifier-list never has, or nullopt.
+std::optional<ParseError> specifier_list_error(const DeclarationProperties &properties) {
+  if (const auto error = function_specifier_error(properties)) return error;
+  else if (declares_enum_without_enumerator_list(properties))
+    return ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties.type_site};
+  else return std::nullopt;
+}
+
 } // namespace
 
 bool is_type_qualifier(Keyword keyword) {
@@ -421,6 +459,36 @@ std::optional<ParseError> alignment_specifier_error(const DeclarationProperties 
   else return std::nullopt;
 }
 
+std::optional<ParseError> file_scope_storage_error(const DeclarationProperties &properties,
+                                                   const ScopedSymbolTable &symbols) {
+  if (!symbols.at_file_scope()) return std::nullopt;
+  else if (properties.storage == StorageSpecifier::Register)
+    return ParseError{ParseErrorCode::FileScopeRegister, properties.storage_site};
+  else if (properties.storage == StorageSpecifier::Auto)
+    return ParseError{ParseErrorCode::FileScopeAuto, properties.storage_site};
+  else return std::nullopt;
+}
+
+std::optional<ParseError> thread_local_scope_error(const DeclarationProperties &properties,
+                                                   const ScopedSymbolTable &symbols) {
+  if (properties.thread_local_site && !symbols.at_file_scope() && properties.storage == StorageSpecifier::None)
+    return ParseError{ParseErrorCode::ThreadLocalNonGlobal, properties.thread_local_site};
+  else return std::nullopt;
+}
+
+std::optional<ParseError> constexpr_type_error(const DeclarationProperties &properties, QualifiedType type,
+                                               SourceSite object_site) {
+  if (is_function(type.type)) return ParseError{ParseErrorCode::ConstexprNotVariable, properties.constexpr_site};
+  else if (has_qualified_element_or_member(type, is_volatile_or_restrict))
+    return ParseError{ParseErrorCode::ConstexprInvalidType, object_site};
+  else return std::nullopt;
+}
+
+QualifiedType constexpr_object_type_of(QualifiedType type, CompileContext &ctx) {
+  // Adding 'const' to an object type cannot fail.
+  return *ctx.types().qualify(type, {.is_const = true});
+}
+
 std::optional<ParseError> underaligned_error(const DeclarationProperties &properties, TypeRef type,
                                              const DataLayout &layout) {
   if (properties.alignment && properties.alignment < type_alignment(type, layout))
@@ -457,12 +525,26 @@ read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedS
   // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
   if (const auto site = properties ? storage_site_of(*properties) : SourceSite{})
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, site});
-  // A specifier-qualifier-list declares no function, so it takes no function specifier (C23 6.7.4p2).
-  else if (const auto error = properties ? function_specifier_error(*properties) : std::nullopt)
+  else if (const auto error = properties ? specifier_list_error(*properties) : std::nullopt)
     return std::unexpected(*error);
-  // Only a declaration may have an enum type specifier without an enumerator list (C23 6.7.2.2p6).
-  else if (properties && declares_enum_without_enumerator_list(*properties))
-    return std::unexpected(ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties->type_site});
+  else return properties;
+}
+
+std::expected<DeclarationProperties, ParseError>
+read_compound_literal_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
+  if (!starts_compound_literal_storage(tokens.peek(), ctx)) return read_specifier_qualifier_list(tokens, ctx, symbols);
+  const auto leading = count_leading_storage(tokens, ctx);
+  const auto specifiers = read_specifiers(tokens, ctx, symbols);
+  if (!specifiers) return std::unexpected(specifiers.error());
+  // Only the leading run may be storage-class specifiers (C23 6.5.2.5p1). A storage-class specifier after it, including
+  // 'extern', 'typedef' and 'auto', is an error.
+  std::size_t seen = 0;
+  for (const auto &specifier : specifiers->keywords)
+    if (is_storage_keyword(specifier.keyword) && ++seen > leading)
+      return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, specifier.site});
+  const auto properties = resolve_specifiers(*specifiers, ctx);
+  if (!properties) return properties;
+  else if (const auto error = specifier_list_error(*properties)) return std::unexpected(*error);
   else return properties;
 }
 

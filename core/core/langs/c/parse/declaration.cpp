@@ -162,11 +162,9 @@ std::expected<void, ParseError> define_named_constant(const Expression &value, c
 // its converted initializer (C23 6.7.1p5).
 std::expected<void, ParseError> define_named_subobjects(const Initializer &initializer, const Declaration &declaration,
                                                         ScopedSymbolTable &symbols, CompileContext &ctx) {
-  if (const auto checked = check_constexpr_initializer(initializer, declaration.type, ctx); !checked) return checked;
-  NamedConstant constant;
-  if (is_record(declaration.type.type))
-    constant.initializer = ctx.long_arena().make<InitializerList>(std::get<InitializerList>(initializer));
-  store_named_constant(constant, declaration, symbols, ctx);
+  const auto constant = make_named_constant(initializer, declaration.type, declaration.name_site, ctx);
+  if (!constant) return std::unexpected(constant.error());
+  store_named_constant(*constant, declaration, symbols, ctx);
   return {};
 }
 
@@ -220,12 +218,10 @@ std::expected<Initializer, ParseError> read_string_initializer(ParserTokens &tok
 // as the initializer.
 std::expected<Initializer, ParseError> define_empty_constant(const Declaration &declaration, const Token &equal,
                                                              ScopedSymbolTable &symbols, CompileContext &ctx) {
-  // Zero converts to every scalar's default initialization (i.e., 0, 0.0, false or a null pointer).
-  const QualifiedType type{ctx.builtin_types().get(IntKind::Int), {}};
-  const Expression zero{type, ValueCategory::RValue, equal, IntegerConstant{0}};
-  if (const auto defined = define_named_constant(zero, declaration, symbols, ctx); !defined)
-    return std::unexpected(defined.error());
-  else return InitializerList{};
+  const auto constant = make_named_constant(InitializerList{}, declaration.type, equal, ctx);
+  if (!constant) return std::unexpected(constant.error());
+  store_named_constant(*constant, declaration, symbols, ctx);
+  return InitializerList{};
 }
 
 // Consume a '{' immediately followed by a '}' and return true. Otherwise consume nothing.
@@ -315,24 +311,16 @@ std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable 
   else return symbols.lookup_innermost(name.ident_id());
 }
 
-bool is_volatile_or_restrict(const TypeQualifiers &qualifiers) noexcept {
-  return qualifiers.is_volatile || qualifiers.is_restrict;
-}
-
 // Returns the declared type plus 'const', the type of a 'constexpr' object (C23 6.7.1p12). Returns an error for a
 // function, a type with a volatile or restrict element or member, or a missing initializer (C23 6.7.1p5). For an
 // inferred type, callers must have read the initializer. Otherwise the next token must follow the declarator.
 std::expected<QualifiedType, ParseError> constexpr_object_type(ParserTokens &tokens, CompileContext &ctx,
                                                                QualifiedType type, const Token &name,
                                                                const DeclarationProperties &properties) {
-  if (is_function(type.type))
-    return std::unexpected(ParseError{ParseErrorCode::ConstexprNotVariable, properties.constexpr_site});
-  else if (has_qualified_element_or_member(type, is_volatile_or_restrict))
-    return std::unexpected(error_at(ParseErrorCode::ConstexprInvalidType, name));
+  if (const auto error = constexpr_type_error(properties, type, name)) return std::unexpected(*error);
   else if (!properties.auto_site && !next_is(tokens, Punct::Eq))
     return std::unexpected(error_at(ParseErrorCode::ConstexprRequiresInitializer, name));
-  // Adding 'const' to an object type cannot fail.
-  else return *ctx.types().qualify(type, {.is_const = true});
+  else return constexpr_object_type_of(type, ctx);
 }
 
 // Declare the identifier of a non-abstract declarator. The next token must follow the declarator or, for an inferred
@@ -353,9 +341,7 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   // A function declaration takes no 'thread_local' (C23 6.7.1p4).
   else if (properties.thread_local_site && is_function(type->type))
     return std::unexpected(ParseError{ParseErrorCode::ThreadLocalFunction, properties.thread_local_site});
-  // A block-scope object takes 'thread_local' only beside 'static' or 'extern' (C23 6.7.1p3).
-  else if (properties.thread_local_site && !symbols.at_file_scope() && properties.storage == StorageSpecifier::None)
-    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalNonGlobal, properties.thread_local_site});
+  else if (const auto error = thread_local_scope_error(properties, symbols)) return std::unexpected(*error);
   // Only a function's identifier takes 'inline' or '_Noreturn', so objects and typedef names, even of function type,
   // take neither (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(properties); error && (is_typedef || !is_function(type->type)))
@@ -510,12 +496,7 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
   else if (starts_forward_declaration(tokens, ctx)) return read_forward_declaration(tokens, ctx, symbols);
   const auto properties = read_declaration_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
-  // C23 6.9p2
-  else if (properties->storage == StorageSpecifier::Register && symbols.at_file_scope())
-    return std::unexpected(ParseError{ParseErrorCode::FileScopeRegister, properties->storage_site});
-  // C23 6.9p2
-  else if (properties->storage == StorageSpecifier::Auto && symbols.at_file_scope())
-    return std::unexpected(ParseError{ParseErrorCode::FileScopeAuto, properties->storage_site});
+  else if (const auto error = file_scope_storage_error(*properties, symbols)) return std::unexpected(*error);
   // Without a declarator, 'inline' and '_Noreturn' have no function to apply to (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(*properties); error && next_is(tokens, Punct::Semi))
     return std::unexpected(*error);

@@ -419,6 +419,49 @@ TEST_CASE("C parser diagnoses invalid compound literals", "[scope:core][scope:co
   check_messages(ctx, messages);
 }
 
+TEST_CASE("C parser reads compound literal storage classes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit =
+      parse_source(ctx, "struct Pt { int x, y; };\n"
+                        "int *sa = (static int[]){1}; unsigned ts = sizeof (thread_local int[]){2};\n"
+                        "void f(void) {\n"
+                        "  static int *sp = (static int[]){1}; int *bs = (static int[]){1, 2};\n"
+                        "  int *bt = (static thread_local int[]){7}; int br = (register int){5};\n"
+                        "  int cs = (constexpr static int){1}; static_assert((constexpr int){3} == 3);\n"
+                        "  enum { E = (constexpr int){4} }; static_assert((constexpr struct Pt){5}.x == 5);\n"
+                        "}\n");
+  CHECK_FALSE(ctx.has_errors());
+  const auto &body = find_declaration(ctx, unit, "f").body;
+  REQUIRE(body);
+  const auto literal = [&](std::size_t index) -> const CompoundLiteral & {
+    const auto &initializer = initializer_of(declarations_in(body->statements[index]).front());
+    return std::get<CompoundLiteral>(unconverted(initializer).node);
+  };
+  CHECK(literal(1).duration == StorageDuration::Static);
+  CHECK(literal(2).duration == StorageDuration::Thread);
+  CHECK(literal(3).storage == StorageClass::Register);
+  CHECK(literal(4).named_constant);
+}
+
+TEST_CASE("C parser diagnoses invalid compound literal storage classes",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  parse_source(ctx, "int fr = (register int){4};\n"
+                    "void g(int n) {\n"
+                    "  int *ar = &(register int){5}; int tl = (thread_local int){6}; int sn = (static int){n};\n"
+                    "  int cn = (constexpr int){n}; int ss = (static static int){1};\n"
+                    "  int lt = (static int thread_local[]){1}; int cv = (constexpr volatile int){1};\n"
+                    "  int al = (register _Alignas(8) int){1};\n"
+                    "}\n");
+  using enum ParseErrorCode;
+  const std::array messages{
+      to_string(FileScopeRegister),      to_string(AddressOfRegister),      to_string(ThreadLocalNonGlobal),
+      to_string(NotConstantInitializer), to_string(NotConstantInitializer), to_string(ConflictingStorage),
+      to_string(StorageInTypeName),      to_string(ConstexprInvalidType),   to_string(AlignasRegister),
+  };
+  check_messages(ctx, messages);
+}
+
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

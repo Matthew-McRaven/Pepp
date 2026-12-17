@@ -38,7 +38,7 @@ std::expected<QualifiedType, ParseError> read_parenthesized_type_name(ParserToke
                                                                       ScopedSymbolTable &symbols);
 
 // A type name with the specifiers it was read with. Only a compound literal's type name may have an alignment specifier
-// (C23 6.7.5p2).
+// (C23 6.7.5p2) or a storage-class specifier (C23 6.5.2.5p1).
 struct TypeName {
   QualifiedType type;
   DeclarationProperties specifiers;
@@ -49,8 +49,9 @@ struct TypeName {
 std::expected<TypeName, ParseError>
 read_parenthesized_type_name_with_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
 
-// Returns AlignasInTypeName at the first 'alignas' of the specifiers. Returns nullopt if none is written (C23 6.7.5p2).
-std::optional<ParseError> alignas_in_type_name_error(const TypeName &name);
+// Returns an error at a storage-class specifier, or else at the first 'alignas', or nullopt if neither is written.
+// Callers must report the error unless a compound literal follows the type name.
+std::optional<ParseError> type_name_specifier_error(const TypeName &name);
 
 // <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
 // Returns the type derived from the specifiers and the declarator. The buffer must hold a consumed token, as for

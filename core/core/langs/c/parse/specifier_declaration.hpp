@@ -89,6 +89,18 @@ SourceSite storage_site_of(const DeclarationProperties &properties);
 std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties);
 // Returns an error for an alignment specifier beside 'register' or 'typedef' (C23 6.7.5p2), or nullopt.
 std::optional<ParseError> alignment_specifier_error(const DeclarationProperties &properties);
+// Returns an error for 'register' or 'auto' at file scope (C23 6.9p2), or nullopt.
+std::optional<ParseError> file_scope_storage_error(const DeclarationProperties &properties,
+                                                   const ScopedSymbolTable &symbols);
+// Returns an error for 'thread_local' in a block without 'static' or 'extern' (C23 6.7.1p3), or nullopt.
+std::optional<ParseError> thread_local_scope_error(const DeclarationProperties &properties,
+                                                   const ScopedSymbolTable &symbols);
+// Returns an error at the 'constexpr' for an object of function type, or at object_site for a volatile or restrict
+// element or member (C23 6.7.1p5), or nullopt.
+std::optional<ParseError> constexpr_type_error(const DeclarationProperties &properties, QualifiedType type,
+                                               SourceSite object_site);
+// Returns the type plus 'const', the type of a 'constexpr' object (C23 6.7.1p12).
+QualifiedType constexpr_object_type_of(QualifiedType type, CompileContext &ctx);
 // Returns an error if the specified alignment is less strict than the type's (C23 6.7.5p5), or nullopt. Also returns
 // nullopt for an incomplete type other than an array of unknown size.
 std::optional<ParseError> underaligned_error(const DeclarationProperties &properties, TypeRef type,
@@ -121,5 +133,11 @@ std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(Par
 // <identifier> <enum-type-specifier> without an enumerator list.
 std::expected<DeclarationProperties, ParseError>
 read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
+
+// [<storage-class-specifiers>] <specifier-qualifier-list> (C23 6.5.2.5p1)
+// Returns the specifiers' properties as read_specifier_qualifier_list does, but accepts leading 'static',
+// 'thread_local', 'register' or 'constexpr' (C23 6.7.1p1).
+std::expected<DeclarationProperties, ParseError>
+read_compound_literal_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

@@ -54,8 +54,8 @@ std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const
 const Expression &evaluated_operand(const ConditionalExpression &conditional,
                                     const ArithmeticValue &condition) noexcept;
 
-// Returns true if the expression is a named constant declared with 'constexpr', or a member access of one (C23 6.6p7).
-// Parentheses around the expression are allowed.
+// Returns true if the expression is a named constant or compound literal declared 'constexpr' (C23 6.6p6), or a member
+// access of either (C23 6.6p7). Parentheses around the expression are allowed.
 bool is_named_constant(const Expression &expression);
 
 // Returns true if the expression is 'nullptr', an integer constant expression with the value 0, or such an expression

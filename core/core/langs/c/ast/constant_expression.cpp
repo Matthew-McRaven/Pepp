@@ -52,13 +52,20 @@ bool casts_immediate_constant(const Conversion &conversion) noexcept {
   return std::holds_alternative<FloatConstant>(operand->node) || is_named_constant(*operand);
 }
 
+// Returns the named constant of an identifier reference or compound literal, or null for any other expression (C23
+// 6.6p6, p7).
+const NamedConstant *named_constant_of(const Expression &expression) noexcept {
+  if (const auto *reference = std::get_if<IdentifierReference>(&expression.node)) return reference->named_constant;
+  else if (const auto *literal = std::get_if<CompoundLiteral>(&expression.node)) return literal->named_constant;
+  else return nullptr;
+}
+
 // Returns the initializer of the subobject reached by member accesses of a named constant, or none if that subobject
 // holds zero (C23 6.6p7, 6.7.10p11).
 std::expected<std::optional<Initializer>, ConstantError> member_initializer(const Expression &outer) {
   const auto &expression = ignore_parens(outer);
-  if (const auto *reference = std::get_if<IdentifierReference>(&expression.node);
-      reference && reference->named_constant && reference->named_constant->initializer)
-    return Initializer{*reference->named_constant->initializer};
+  if (const auto *constant = named_constant_of(expression); constant && constant->initializer)
+    return Initializer{*constant->initializer};
   const auto *access = std::get_if<MemberAccessExpression>(&expression.node);
   if (!access) return constant_error(ConstantErrorCode::NotConstant, expression);
   const auto container = member_initializer(*access->operand);
@@ -157,10 +164,18 @@ struct Evaluate {
     else return attach_site(convert_arithmetic(*operand, expression.type.type), expression);
   }
 
-  std::expected<ArithmeticValue, ConstantError> operator()(const IdentifierReference &reference) const {
-    // Only a named constant of arithmetic type has a value (C23 6.6p7, p8, p10).
-    if (reference.named_constant && reference.named_constant->value) return *reference.named_constant->value;
+  // Returns the value of a named constant of arithmetic type (C23 6.6p6, p7, p8, p10), or an error if it has none.
+  std::expected<ArithmeticValue, ConstantError> constant_value_of(const NamedConstant *constant) const {
+    if (constant && constant->value) return *constant->value;
     else return constant_error(ConstantErrorCode::NotConstant, expression);
+  }
+
+  std::expected<ArithmeticValue, ConstantError> operator()(const IdentifierReference &reference) const {
+    return constant_value_of(reference.named_constant);
+  }
+
+  std::expected<ArithmeticValue, ConstantError> operator()(const CompoundLiteral &literal) const {
+    return constant_value_of(literal.named_constant);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const MemberAccessExpression &) const {
@@ -222,8 +237,7 @@ std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const
 
 bool is_named_constant(const Expression &expression) {
   const auto &inner = ignore_parens(expression);
-  if (const auto *reference = std::get_if<IdentifierReference>(&inner.node))
-    return reference->named_constant != nullptr;
+  if (named_constant_of(inner)) return true;
   else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node))
     return is_named_constant(*access->operand);
   else return false;

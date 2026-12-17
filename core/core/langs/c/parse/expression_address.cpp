@@ -29,8 +29,8 @@ bool is_indirection(const Expression &expression) {
   return std::holds_alternative<IndirectionExpression>(ignore_parens(expression).node);
 }
 
-// Returns true if the expression designates a 'register' object or a member of one, looking through parentheses,
-// generic selections and '.' (C23 6.5.3.2p1, 6.7.1p10).
+// Returns true if the expression designates an object or compound literal declared 'register', or a member of either,
+// looking through parentheses, generic selections and '.' (C23 6.5.3.2p1, 6.5.2.5p5, 6.7.1p10).
 bool is_register_object(const Expression &expression, const ScopedSymbolTable &symbols) {
   const auto &inner = ignore_parens(expression);
   if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node))
@@ -38,7 +38,9 @@ bool is_register_object(const Expression &expression, const ScopedSymbolTable &s
   else if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
     const auto *object = std::get_if<ObjectName>(symbols.lookup(reference->name));
     return object && object->entity == reference->entity && object->storage == StorageClass::Register;
-  } else return false;
+  } else if (const auto *literal = std::get_if<CompoundLiteral>(&inner.node))
+    return literal->storage == StorageClass::Register;
+  else return false;
 }
 
 // Returns an rvalue pointer to the unconverted operand (C23 6.3.2.1p2 to p4), or InvalidOperand at the '&' unless the

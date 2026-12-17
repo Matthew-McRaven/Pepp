@@ -28,8 +28,6 @@
 
 namespace pepp::tc::c {
 
-enum class StorageClass : u8 { None, Extern, Static, Register };
-
 // A parameter in a function declarator.
 struct Parameter {
   // Zero for an unnamed parameter.

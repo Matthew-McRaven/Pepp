@@ -27,7 +27,7 @@ namespace {
 // Returns the derived type with the specifiers it was read with.
 std::expected<TypeName, ParseError> read_type_name_with_specifiers(ParserTokens &tokens, CompileContext &ctx,
                                                                    ScopedSymbolTable &symbols) {
-  const auto properties = read_specifier_qualifier_list(tokens, ctx, symbols);
+  const auto properties = read_compound_literal_specifiers(tokens, ctx, symbols);
   if (!properties) return std::unexpected(properties.error());
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
@@ -65,8 +65,10 @@ read_parenthesized_type_name_with_specifiers(ParserTokens &tokens, CompileContex
   return read_parenthesized(tokens, [&] { return read_type_name_with_specifiers(tokens, ctx, symbols); });
 }
 
-std::optional<ParseError> alignas_in_type_name_error(const TypeName &name) {
-  if (name.specifiers.alignas_site) return ParseError{ParseErrorCode::AlignasInTypeName, name.specifiers.alignas_site};
+std::optional<ParseError> type_name_specifier_error(const TypeName &name) {
+  if (const auto site = storage_site_of(name.specifiers)) return ParseError{ParseErrorCode::StorageInTypeName, site};
+  else if (name.specifiers.alignas_site)
+    return ParseError{ParseErrorCode::AlignasInTypeName, name.specifiers.alignas_site};
   else return std::nullopt;
 }
 
@@ -74,7 +76,7 @@ std::expected<QualifiedType, ParseError> read_type_name(ParserTokens &tokens, Co
                                                         ScopedSymbolTable &symbols) {
   const auto name = read_type_name_with_specifiers(tokens, ctx, symbols);
   if (!name) return std::unexpected(name.error());
-  else if (const auto error = alignas_in_type_name_error(*name)) return std::unexpected(*error);
+  else if (const auto error = type_name_specifier_error(*name)) return std::unexpected(*error);
   else return name->type;
 }
 

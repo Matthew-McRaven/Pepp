@@ -62,6 +62,8 @@ struct StringLiteral {
 // An object's storage duration (C23 6.2.4p1).
 enum class StorageDuration : u8 { Automatic, Static, Thread };
 
+enum class StorageClass : u8 { None, Extern, Static, Register };
+
 struct Expression;
 struct InitializerList;
 
@@ -97,10 +99,14 @@ struct CompoundLiteral {
   // Never null. Owned by the long arena.
   const Initializer *initializer;
   EntityID entity;
-  // Static outside a function body, otherwise automatic (C23 6.5.2.5p4, p5).
+  // Thread for 'thread_local', Static for 'static' or file scope, otherwise Automatic (C23 6.5.2.5p4, p5).
   StorageDuration duration;
+  // The storage-class specifier written in the type name (C23 6.5.2.5p1).
+  StorageClass storage;
   // The strictest alignment in bytes, or 0 if no alignment specifier applies (C23 6.7.5p7).
   u8 alignment;
+  // The named constant of a 'constexpr' literal (C23 6.6p6), or null otherwise. Owned by the long arena.
+  const NamedConstant *named_constant;
 };
 
 // A binary operation (C23 6.5.5 to 6.5.14).

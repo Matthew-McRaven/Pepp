@@ -26,9 +26,9 @@
 
 namespace pepp::tc::c {
 
-// '(' <type-name> ')' [<braced-initializer>] (C23 6.5.2.5p1)
+// '(' [<storage-class-specifiers>] <type-name> ')' [<braced-initializer>] (C23 6.5.2.5p1)
 // Returns the type name if no '{' follows it, otherwise the postfix expression starting with the compound literal. The
-// grammar omits storage-class specifiers. The next token must be the '(' accepted by starts_parenthesized_type_name.
+// next token must be the '(' accepted by starts_parenthesized_type_name.
 std::expected<std::variant<QualifiedType, Expression>, ParseError>
 read_type_name_or_compound_literal(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
 
