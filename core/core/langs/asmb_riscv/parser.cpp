@@ -109,7 +109,7 @@ const std::array<expr::Function, 8> functions{{
 
 // `.` is the location counter, .L<name> a local label, and %name a relocation modifier.
 const expr::Options options{.default_type = {32, expr::Signedness::Signed},
-                            .identifiers = expr::Options::Identifiers::LeadingDot,
+                            .identifiers = expr::Options::Identifiers::Gas,
                             .percent_identifiers = true,
                             .functions = functions};
 

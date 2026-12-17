@@ -178,10 +178,13 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
   SECTION("Dyadic instructions with symbolic argument") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("this:BR this,x"), std::make_shared<MR>());
+    // GNU as identifiers may contain '.', and '.L<name>:' declares a local label.
+    const auto source = "this:BR this,x\nmain.0: .BLOCK 2\nLDWA main.0,d\n.L3: .EQUATE 2\n.L4: BR .L4\n.WORD 1";
+    auto p = Parser(data(source), std::make_shared<MR>());
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
+    REQUIRE(results.size() == 6);
+    CHECK(std::dynamic_pointer_cast<DotLiteral>(results[5]));
     auto r0 = std::dynamic_pointer_cast<DyadicInstruction>(results[0]);
     REQUIRE(r0);
     CHECK(r0->mnemonic.name == "BR");

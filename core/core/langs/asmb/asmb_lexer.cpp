@@ -36,7 +36,7 @@ std::size_t symbol_length(std::string_view text, bool local) noexcept {
   else if (!text.empty() && (bits::is_ascii_alpha(text[0]) || text[0] == '_')) head = 1;
   if (head == 0) return 0;
   std::size_t end = head;
-  while (end < text.size() && bits::is_ascii_ident(text[end])) ++end;
+  while (end < text.size() && (bits::is_ascii_ident(text[end]) || text[end] == '.')) ++end;
   return end < text.size() && text[end] == ':' ? end + 1 : 0;
 }
 
@@ -83,10 +83,9 @@ std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
   const auto head = [&](char c) {
     return bits::is_ascii_alpha(c) || c == '_' || (_opts.allow_at_in_ident && c == '@');
   };
-  const auto tail = [&](char c) { return bits::is_ascii_ident(c) || (_opts.allow_dot_in_ident && c == '.'); };
   if (rest.empty() || !head(rest[0])) return 0;
   std::size_t len = 1;
-  while (len < rest.size() && tail(rest[len])) ++len;
+  while (len < rest.size() && (bits::is_ascii_ident(rest[len]) || rest[len] == '.')) ++len;
   return len;
 }
 

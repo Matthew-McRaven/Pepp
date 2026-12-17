@@ -59,7 +59,7 @@ std::shared_ptr<pepp::core::symbol::LeafTable> pepp::tc::parser::PepParser::symb
 namespace {
 using pepp::tc::expr::Options;
 constexpr Options expression_options{.default_type = {16, pepp::tc::expr::Signedness::Unsigned},
-                                     .identifiers = Options::Identifiers::LeadingDot};
+                                     .identifiers = Options::Identifiers::Gas};
 
 pepp::tc::PepParserError expression_error(const pepp::tc::expr::Error &error) {
   return pepp::tc::PepParserError(pepp::tc::PepParserError::UnaryError::Expression_Invalid, error.message(),

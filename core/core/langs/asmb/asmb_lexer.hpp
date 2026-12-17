@@ -26,7 +26,6 @@
 namespace pepp::tc::lex {
 // Syntax choices that differ between the assemblers.
 struct AsmbOptions {
-  bool allow_dot_in_ident = true;
   bool allow_parens = false;          // Lex ( and ) as punctuation rather than invalid tokens.
   bool allow_macro_arguments = false; // Macros arguments start with a backslash like \arg1
   bool allow_at_in_ident = false;     // Allow @ in identifiers, which is used for macros instantiations in Pep/10.

@@ -20,9 +20,9 @@
 pepp::tc::lex::PepLexer::PepLexer(support::SeekableData &&data) : AsmbLexer(std::move(data), options()) {}
 
 pepp::tc::lex::AsmbOptions pepp::tc::lex::PepLexer::options() {
-  return pepp::tc::lex::AsmbOptions{.allow_dot_in_ident = false,
-                                    .allow_parens = false,
+  return pepp::tc::lex::AsmbOptions{.allow_parens = false,
                                     .allow_macro_arguments = true,
                                     .allow_at_in_ident = true,
+                                    .allow_local_labels = true,
                                     .line_comment_leader = ";"};
 }

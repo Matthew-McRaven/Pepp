@@ -120,10 +120,10 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   }
   SECTION("Local labels") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".Lloop: addi x1, x1, -1\nbne x1, x0, .Lloop"));
+    auto p = Parser(data(".Lloop: addi x1, x1, -1\nbne x1, x0, .Lloop\na.b: beq x0, x0, a.b"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 2);
+    REQUIRE(results.size() == 3);
     const auto declared = results[0]->typed_attribute<SymbolDeclaration>();
     REQUIRE(declared);
     CHECK(declared->entry->name == ".Lloop");

@@ -20,8 +20,7 @@
 pepp::langs::RISCVLexer::RISCVLexer(tc::support::SeekableData &&data) : AsmbLexer(std::move(data), options()) {}
 
 pepp::tc::lex::AsmbOptions pepp::langs::RISCVLexer::options() {
-  return pepp::tc::lex::AsmbOptions{.allow_dot_in_ident = true,
-                                    .allow_parens = true,
+  return pepp::tc::lex::AsmbOptions{.allow_parens = true,
                                     .allow_macro_arguments = true,
                                     .allow_at_in_ident = true,
                                     .allow_local_labels = true,
