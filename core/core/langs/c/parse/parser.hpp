@@ -33,7 +33,11 @@ public:
   // Return the next object or function, or nullopt at EOF. Report a failed declaration and skip to its end. Still
   // return the objects and functions of declarators read before the error.
   std::optional<Declaration> next_declaration();
-  // Collect the remaining declarations.
+  // Return the definition implied at the end of the unit for each object's tentative definitions (C23 6.9.2p2), and
+  // report each externally linked object whose type stays incomplete. Call once, after next_declaration returns
+  // nullopt.
+  std::vector<Declaration> tentative_definitions();
+  // Collect the remaining declarations and the tentative_definitions.
   TranslationUnit parse_translation_unit();
 
 private:

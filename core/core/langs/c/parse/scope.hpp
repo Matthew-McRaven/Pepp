@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -65,8 +66,11 @@ public:
   const OrdinaryIdentifier *lookup(IdentID name) const;
   // Returns the name's declaration in the innermost scope, or null.
   const OrdinaryIdentifier *lookup_innermost(IdentID name) const;
-  // Declare a name in the innermost scope, replacing an earlier declaration there. Requires a scope.
+  // Declare a name in the innermost scope, replacing an earlier declaration there. Also record a declaration with
+  // linkage for lookup_external_scope. Requires a scope.
   void define(IdentID name, const OrdinaryIdentifier &identifier);
+  // Returns the name's latest declaration with linkage, even from a closed scope, or null.
+  const OrdinaryIdentifier *lookup_external_scope(IdentID name) const;
 
   // Search from the innermost scope outward. Returns null for an undeclared tag.
   const TagDecl *lookup_tag(IdentID name) const;
@@ -78,6 +82,8 @@ public:
 private:
   pepp::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
   pepp::ScopedMap<IdentID, TagDecl> _tags;
+  // Each name's latest declaration with linkage, kept after the scope closes.
+  std::unordered_map<IdentID, OrdinaryIdentifier, pepp::handle_hash<IdentID>> _external_scope;
 };
 
 // A scope open for the lifetime of this guard (e.g., a block or function prototype scope, C23 6.2.1p4).

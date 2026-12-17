@@ -50,6 +50,12 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) cons
 
 void ScopedSymbolTable::define(IdentID name, const OrdinaryIdentifier &identifier) {
   _ordinary.define(name, identifier);
+  if (linkage_of(identifier) != Linkage::None) _external_scope.insert_or_assign(name, identifier);
+}
+
+const OrdinaryIdentifier *ScopedSymbolTable::lookup_external_scope(IdentID name) const {
+  const auto found = _external_scope.find(name);
+  return found != _external_scope.end() ? &found->second : nullptr;
 }
 
 const TagDecl *ScopedSymbolTable::lookup_tag(IdentID name) const { return _tags.lookup(name); }

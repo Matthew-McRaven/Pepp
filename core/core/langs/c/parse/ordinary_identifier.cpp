@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/c/parse/ordinary_identifier.hpp"
+#include <algorithm>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -40,7 +41,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
 
 // Returns the entry for a redeclaration, or the error rejecting it.
 // An object or function with linkage takes the composite of the two types (C23 6.2.7p4) and keeps the earlier entity.
-// Reject declarations with different linkage (C23 6.2.2p7).
+// Reject a second definition (C23 6.9p3, p5), and different linkage, which C23 6.2.2p7 leaves undefined.
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx) {
   if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
@@ -51,9 +52,21 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
   else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
     return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
   else if (linkage_of(previous) != linkage_of(next)) return std::unexpected(ParseErrorCode::ConflictingLinkage);
-  else if (const auto *object = std::get_if<ObjectName>(&next))
-    return ObjectName{*type, object->site, object->linkage, object->storage, entity_of(previous)};
-  else return FunctionName{*type, site_of(next), linkage_of(next), entity_of(previous)};
+  else if (const auto *object = std::get_if<ObjectName>(&next)) {
+    const auto earlier = std::get<ObjectName>(previous).definition;
+    if (earlier == DefinitionKind::Definition && object->definition == DefinitionKind::Definition)
+      return std::unexpected(ParseErrorCode::Redefinition);
+    else
+      return ObjectName{*type,           object->site,        object->linkage,
+                        object->storage, entity_of(previous), std::max(earlier, object->definition)};
+  } else {
+    const auto &function = std::get<FunctionName>(next);
+    const bool was_defined = std::get<FunctionName>(previous).is_defined;
+    if (was_defined && function.is_defined) return std::unexpected(ParseErrorCode::Redefinition);
+    else
+      return FunctionName{*type, function.site, function.linkage, entity_of(previous),
+                          was_defined || function.is_defined};
+  }
 }
 
 } // namespace
@@ -91,7 +104,10 @@ std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, c
                                                    const OrdinaryIdentifier &identifier, CompileContext &ctx) {
   const auto *previous = symbols.lookup_innermost(name.ident_id());
   // Declarations of one name with linkage denote one entity, even in different scopes (C23 6.2.2p2).
-  if (!previous && linkage_of(identifier) != Linkage::None) previous = lookup_with_linkage(symbols, name.ident_id());
+  if (!previous && linkage_of(identifier) != Linkage::None) {
+    previous = lookup_with_linkage(symbols, name.ident_id());
+    if (!previous) previous = symbols.lookup_external_scope(name.ident_id());
+  }
   const auto declared = previous ? redeclare(*previous, identifier, ctx) : identifier;
   if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
   symbols.define(name.ident_id(), *declared);

@@ -36,6 +36,7 @@ enum class ParseErrorCode {
   LongLongRequiresC99,
   RestrictedObject,
   VoidObject,
+  UnknownStorageSize,
   RedeclaredKind,
   IncompatibleRedeclaration,
   ConflictingLinkage,

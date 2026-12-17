@@ -50,6 +50,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::LongLongRequiresC99: return "'long long' requires C99";
   case ParseErrorCode::RestrictedObject: return "'restrict' requires a pointer to an object type";
   case ParseErrorCode::VoidObject: return "object cannot have type 'void'";
+  case ParseErrorCode::UnknownStorageSize: return fmt::format("storage size of '{}' isn't known", quoted_text);
   case ParseErrorCode::RedeclaredKind: return fmt::format("'{}' redeclared as a different kind of symbol", quoted_text);
   case ParseErrorCode::IncompatibleRedeclaration: return fmt::format("conflicting types for '{}'", quoted_text);
   case ParseErrorCode::ConflictingLinkage: return fmt::format("'{}' redeclared with a different linkage", quoted_text);

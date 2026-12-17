@@ -42,6 +42,9 @@ struct Parameter {
   EntityID entity{};
 };
 
+// The definition made by a declaration (C23 6.7p6, 6.9.2p2). Redeclarations keep the greatest enumerator.
+enum class DefinitionKind : u8 { DeclarationOnly, TentativeDefinition, Definition };
+
 // A declared object or function.
 struct Declaration {
   IdentID name;
@@ -53,6 +56,8 @@ struct Declaration {
   std::span<const Parameter> parameters;
   // Compatible redeclarations share one entity.
   EntityID entity{};
+  // A Definition without an initializer default-initializes an object with static storage duration (C23 6.7.10p11).
+  DefinitionKind definition = DefinitionKind::DeclarationOnly;
   // Set only for an object declared with '='.
   std::optional<Expression> initializer = std::nullopt;
   // Set only for a function definition that is accepted and closed by its '}'. The body omits failed block items.
@@ -62,6 +67,9 @@ struct Declaration {
 struct TranslationUnit {
   // In source order. Full context reset invalidates the span.
   std::span<const Declaration> declarations;
+  // The definitions implied by tentative ones, in order of first declaration (C23 6.9.2p2). Each lacks an initializer,
+  // which means zero. Full context reset invalidates the span.
+  std::span<const Declaration> tentative_definitions;
 };
 
 } // namespace pepp::tc::c

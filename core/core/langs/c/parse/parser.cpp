@@ -15,14 +15,28 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/parse/parser.hpp"
+#include <algorithm>
 #include <span>
+#include <variant>
 #include <vector>
 #include "core/langs/c/parse/declaration.hpp"
-#include "core/langs/c/parse/parser.hpp"
+#include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/recovery.hpp"
 
 namespace pepp::tc::c {
+
+namespace {
+
+// Returns the type, completing an array of unknown size to one element (C23 6.9.2p5).
+QualifiedType completed_array(QualifiedType type, CompileContext &ctx) {
+  if (!is_incomplete_array(type.type)) return type;
+  // The element of an array type is complete, so array_of always succeeds.
+  else return {*ctx.types().array_of(std::get<const ArrayType *>(type.type)->element, 1), type.qualifiers};
+}
+
+} // namespace
 
 Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
     : _ctx(ctx), _pragma_filter(preprocessor), _tokens(_pragma_filter) {
@@ -46,10 +60,40 @@ std::optional<Declaration> Parser::next_declaration() {
   return std::nullopt;
 }
 
+std::vector<Declaration> Parser::tentative_definitions() {
+  std::vector<Declaration> definitions;
+  auto file_scope = _symbols.copy_innermost_scope().ordinary;
+  // The scope lists names in no particular order, and entity IDs increase with first declaration.
+  std::ranges::sort(file_scope, {}, [](const auto &entry) { return entity_of(entry.second); });
+  for (const auto &[name, identifier] : file_scope) {
+    const auto *object = std::get_if<ObjectName>(&identifier);
+    if (!object || object->definition != DefinitionKind::TentativeDefinition) continue;
+    const auto type = completed_array(object->type, _ctx);
+    const bool is_internal = object->linkage == Linkage::Internal;
+    if (is_complete_object(type.type))
+      definitions.push_back({.name = name,
+                             .type = type,
+                             .storage = is_internal ? StorageClass::Static : StorageClass::None,
+                             .type_site = object->site,
+                             .name_site = object->site,
+                             .entity = object->entity,
+                             .definition = DefinitionKind::Definition});
+    // declare_declarator already reported an incomplete type with internal linkage.
+    else if (!is_internal)
+      report_parse_error(
+          _ctx,
+          {.code = ParseErrorCode::UnknownStorageSize, .site = object->site, .quoted_text = _ctx.idents().text(name)},
+          _tokens.peek());
+  }
+  return definitions;
+}
+
 TranslationUnit Parser::parse_translation_unit() {
   std::vector<Declaration> declarations;
   while (const auto declaration = next_declaration()) declarations.push_back(*declaration);
-  return {_ctx.long_arena().copy_array(std::span<const Declaration>(declarations))};
+  const auto implied = tentative_definitions();
+  return {_ctx.long_arena().copy_array(std::span<const Declaration>(declarations)),
+          _ctx.long_arena().copy_array(std::span<const Declaration>(implied))};
 }
 
 } // namespace pepp::tc::c

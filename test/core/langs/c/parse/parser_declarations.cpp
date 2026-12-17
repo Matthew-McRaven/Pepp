@@ -510,7 +510,9 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   const auto block_unit =
       parse_source(block_ctx, "static int w; int *a = &w;\n"
                               "void f(void) { extern int w; static int s = 1, *p = &w; int g(void); }\n"
-                              "void h(void) { static int s; }\n");
+                              "void h(void) { static int s; }\n"
+                              "int t; int t; int t = 1; int e[]; int b[]; int b[3];\n"
+                              "void i(void) { extern int x; } int x = 1;\n");
   REQUIRE_FALSE(block_ctx.has_errors());
   const auto block_item_of = [&](std::string_view function, std::size_t index) -> const Statement & {
     const auto &body = find_declaration(block_ctx, block_unit, function).body;
@@ -523,6 +525,23 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   CHECK(is_function(declarations_in(block_item_of("f", 2)).front().type.type));
   // A static local has no linkage, so each 's' is its own entity (C23 6.2.2p6).
   CHECK(declarations_in(block_item_of("f", 1)).front().entity != declarations_in(block_item_of("h", 0)).front().entity);
+  CHECK(declarations_in(block_item_of("i", 0)).front().entity == find_declaration(block_ctx, block_unit, "x").entity);
+  // Only 'w', 'e' and 'b' remain tentative at the end of the unit.
+  const auto implied = block_unit.tentative_definitions;
+  REQUIRE(implied.size() == 3);
+  CHECK(implied[0].entity == w.entity);
+  CHECK(implied[0].storage == StorageClass::Static);
+  CHECK(std::get<const ArrayType *>(implied[1].type.type)->count == 1u);
+  CHECK(std::get<const ArrayType *>(implied[2].type.type)->count == 3u);
+
+  // An identifier has at most one external definition (C23 6.9p3, p5), and mixed linkage is undefined (C23 6.2.2p7). A
+  // tentative definition with internal linkage needs a complete type (C23 6.9.2p3).
+  CompileContext definition_ctx(rv32());
+  parse_source(definition_ctx, "int u = 1; int u = 2; void v(void) {} void v(void) {}\n"
+                               "static int c[]; void g(void) { extern int y; } static int y; struct U s;\n");
+  check_messages(definition_ctx, std::array{to_string(Redefinition, "u"), to_string(Redefinition, "v"),
+                                            to_string(UnknownStorageSize, "c"), to_string(ConflictingLinkage, "y"),
+                                            to_string(UnknownStorageSize, "s")});
 
   // The first 'struct T' has prototype scope, so the prototypes use distinct records, which C23 makes compatible.
   for (const auto standard : {CStd::C17, CStd::C23}) {

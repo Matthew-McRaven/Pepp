@@ -39,6 +39,8 @@ struct ObjectName {
   Linkage linkage = Linkage::None;
   StorageClass storage = StorageClass::None;
   EntityID entity{};
+  // The greatest DefinitionKind among the entity's declarations so far.
+  DefinitionKind definition = DefinitionKind::DeclarationOnly;
 };
 
 struct TypedefName {
@@ -53,6 +55,8 @@ struct FunctionName {
   SourceSite site;
   Linkage linkage = Linkage::None;
   EntityID entity{};
+  // True once a declaration has a function body.
+  bool is_defined = false;
 };
 
 struct EnumerationConstantName {
@@ -81,9 +85,9 @@ StorageDuration storage_duration_of(const OrdinaryIdentifier &identifier);
 // Returns the entity of an object or function, or zero for a typedef name or enumeration constant.
 EntityID entity_of(const OrdinaryIdentifier &identifier);
 
-// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration. For a
-// name with linkage that is new to the scope, compare with a visible declaration with linkage. Callers must open a
-// scope first.
+// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration. If a
+// name with linkage is new to the scope, compare it with a visible declaration that has linkage, else with the latest
+// one from a closed scope. Callers must open a scope first.
 std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
                                                    const OrdinaryIdentifier &identifier, CompileContext &ctx);
 

@@ -69,18 +69,39 @@ Linkage declaration_linkage(StorageSpecifier storage, QualifiedType type, const 
   else return Linkage::External;
 }
 
-// Returns the identifier's kind. Typedef storage takes precedence over a function type.
-OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site, Linkage linkage,
-                                 EntityID entity) {
-  if (storage == StorageSpecifier::Typedef) return TypedefName{type, site};
-  else if (is_function(type.type)) return FunctionName{type, site, linkage, entity};
-  else return ObjectName{type, site, linkage, storage_class_of(storage), entity};
-}
-
 // Returns the operation making the declarator a function, or null.
 const FunctionOperation *function_operation_of(const Declarator &declarator) {
   if (declarator.operations.empty()) return nullptr;
   else return std::get_if<FunctionOperation>(&declarator.operations.front());
+}
+
+// Returns true if a function body follows the declarator. Only file scope takes one (C23 6.9p1), and the declarator
+// must declare the function itself, not through a typedef name (C23 6.9.1p2).
+bool function_body_follows(ParserTokens &tokens, const Declarator &declarator, const ScopedSymbolTable &symbols) {
+  return symbols.at_file_scope() && function_operation_of(declarator) && next_is(tokens, Punct::LCurly);
+}
+
+// Returns the definition made by a declaration of an object or function (C23 6.7p6, 6.9.2p1, p2). The next token must
+// follow the declarator, since an '=' or a function body makes a definition.
+DefinitionKind definition_of(ParserTokens &tokens, StorageSpecifier storage, QualifiedType type,
+                             const Declarator &declarator, const ScopedSymbolTable &symbols) {
+  const bool at_file_scope = symbols.at_file_scope();
+  if (is_function(type.type))
+    return function_body_follows(tokens, declarator, symbols) ? DefinitionKind::Definition
+                                                              : DefinitionKind::DeclarationOnly;
+  else if (at_file_scope && next_is(tokens, Punct::Eq)) return DefinitionKind::Definition;
+  else if (storage == StorageSpecifier::Extern) return DefinitionKind::DeclarationOnly;
+  else if (at_file_scope) return DefinitionKind::TentativeDefinition;
+  else return DefinitionKind::Definition;
+}
+
+// Returns the identifier's kind. Typedef storage takes precedence over a function type.
+OrdinaryIdentifier identifier_of(StorageSpecifier storage, QualifiedType type, SourceSite site, Linkage linkage,
+                                 EntityID entity, DefinitionKind definition) {
+  if (storage == StorageSpecifier::Typedef) return TypedefName{type, site};
+  else if (is_function(type.type))
+    return FunctionName{type, site, linkage, entity, definition == DefinitionKind::Definition};
+  else return ObjectName{type, site, linkage, storage_class_of(storage), entity, definition};
 }
 
 // Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
@@ -123,19 +144,22 @@ std::expected<std::optional<Expression>, ParseError> read_initializer(ParserToke
   else return convert_initializer(*value, declaration, equal, symbols, ctx);
 }
 
-// Declare an identifier in the innermost scope, and return its entity, or zero for a typedef name.
-std::expected<EntityID, ParseError> declare(ScopedSymbolTable &symbols, const Token &name, StorageSpecifier storage,
-                                            QualifiedType type, CompileContext &ctx) {
+// Declare an identifier, and return the innermost scope's entry for it.
+std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable &symbols, const Token &name,
+                                                              StorageSpecifier storage, QualifiedType type,
+                                                              DefinitionKind definition, CompileContext &ctx) {
   const auto linkage = declaration_linkage(storage, type, name, symbols);
-  const auto identifier = identifier_of(storage, type, name, linkage, ctx.next_entity_id());
+  const auto identifier = identifier_of(storage, type, name, linkage, ctx.next_entity_id(), definition);
   if (const auto declared = declare_identifier(symbols, name, identifier, ctx); !declared)
     return std::unexpected(declared.error());
-  else return entity_of(*symbols.lookup_innermost(name.ident_id()));
+  else return symbols.lookup_innermost(name.ident_id());
 }
 
-// Declare the identifier of a declarator, which must have one. Reject a void object and an invalid storage class on a
-// function. Return the appended declaration, or null for a typedef name.
-std::expected<Declaration *, ParseError> declare_declarator(CompileContext &ctx, ScopedSymbolTable &symbols,
+// Declare the identifier of a declarator, which must have one. The next token must follow the declarator. Reject a void
+// object, an invalid storage class on a function, and an incomplete tentative definition with internal linkage. Return
+// the appended declaration, or null for a typedef name.
+std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens, CompileContext &ctx,
+                                                            ScopedSymbolTable &symbols,
                                                             const DeclarationProperties &properties,
                                                             const Declarator &declarator,
                                                             std::vector<Declaration> &declarations) {
@@ -152,12 +176,19 @@ std::expected<Declaration *, ParseError> declare_declarator(CompileContext &ctx,
     return std::unexpected(ParseError{code, properties.storage_site});
   }
 
-  if (const auto entity = declare(symbols, name, properties.storage, *type, ctx); !entity)
-    return std::unexpected(entity.error());
+  const auto definition = definition_of(tokens, properties.storage, *type, declarator, symbols);
+  if (const auto entry = declare(symbols, name, properties.storage, *type, definition, ctx); !entry)
+    return std::unexpected(entry.error());
   else if (is_typedef) return nullptr;
+  // With internal linkage, a tentative definition needs a complete composite type (C23 6.9.2p3).
+  else if (const auto *object = std::get_if<ObjectName>(*entry); definition == DefinitionKind::TentativeDefinition &&
+                                                                 object->linkage == Linkage::Internal &&
+                                                                 !is_complete_object(object->type.type))
+    return std::unexpected(error_at(ParseErrorCode::UnknownStorageSize, name));
   else
     return &declarations.emplace_back(Declaration{name.ident_id(), *type, storage_class_of(properties.storage),
-                                                  properties.type_site, name, parameters_of(declarator, ctx), *entity});
+                                                  properties.type_site, name, parameters_of(declarator, ctx),
+                                                  entity_of(**entry), definition});
 }
 
 // Read any initializer into the declaration. A null declaration is a typedef name, so reject its '='.
@@ -184,7 +215,7 @@ std::expected<void, ParseError> read_init_declarator(ParserTokens &tokens, Compi
                                                      std::vector<Declaration> &declarations) {
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto declaration = declare_declarator(ctx, symbols, properties, *declarator, declarations);
+  const auto declaration = declare_declarator(tokens, ctx, symbols, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
   // An identifier is already in scope within its own initializer (C23 6.2.1p7), so declare first.
   else return read_declarator_initializer(tokens, ctx, symbols, *declaration);
@@ -197,13 +228,12 @@ std::expected<void, ParseError> read_declarators(ParserTokens &tokens, CompileCo
                                                  std::vector<Declaration> &declarations) {
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto declaration = declare_declarator(ctx, symbols, properties, *declarator, declarations);
+  const auto declaration = declare_declarator(tokens, ctx, symbols, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
-  // Only file scope takes a body (C23 6.9p1). The declarator must declare the function itself, not through a typedef
-  // name (C23 6.9.1p2), and the storage class must not be 'typedef' (C23 6.9.1p4).
-  else if (const auto *function = function_operation_of(*declarator);
-           *declaration && symbols.at_file_scope() && function && next_is(tokens, Punct::LCurly))
-    return read_function_body(tokens, ctx, symbols, **declaration, function->list.prototype_scope);
+  // The storage class of a function definition must not be 'typedef' (C23 6.9.1p4).
+  else if (*declaration && function_body_follows(tokens, *declarator, symbols))
+    return read_function_body(tokens, ctx, symbols, **declaration,
+                              function_operation_of(*declarator)->list.prototype_scope);
   else if (const auto initialized = read_declarator_initializer(tokens, ctx, symbols, *declaration); !initialized)
     return initialized;
   else
