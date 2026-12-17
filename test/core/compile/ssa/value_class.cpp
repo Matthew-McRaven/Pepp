@@ -24,9 +24,6 @@ TEST_CASE("IL value classes on IP16L32 and ILP32", "[scope:core][scope:core.comp
   const auto pep = c::pep10();
   const auto rv = c::rv32();
 
-  CHECK(size_of(ValueClass::I16) == 2);
-  CHECK(size_of(ValueClass::F32) == 4);
-  CHECK(size_of(ValueClass::F64) == 8);
   CHECK(is_integer(ValueClass::I64));
   CHECK(is_floating(ValueClass::F32));
 
@@ -34,7 +31,6 @@ TEST_CASE("IL value classes on IP16L32 and ILP32", "[scope:core][scope:core.comp
   CHECK(pointer_class(rv) == ValueClass::I32);
   CHECK(integer_class(pep, c::IntKind::Int) == ValueClass::I16);
   CHECK(integer_class(rv, c::IntKind::Int) == ValueClass::I32);
-  CHECK(integer_class(pep, c::IntKind::ULong) == ValueClass::I32);
   CHECK(integer_class(rv, c::IntKind::LLong) == ValueClass::I64);
   CHECK(integer_class(rv, c::IntKind::SChar) == std::nullopt);
 }

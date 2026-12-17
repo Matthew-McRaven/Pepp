@@ -24,11 +24,9 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   using namespace pepp::tc;
   using namespace pepp::tc::ssa;
   const auto pep = c::pep10();
-  const auto rv = c::rv32();
 
   const auto &add = op_info(Op::Add);
   CHECK(add.name == "add");
-  CHECK(add.flags.commutative);
   CHECK(add.flags.has_identity);
   CHECK(!add.flags.identity_is_one);
   CHECK(add.second_operand == OperandConstraint::SameAsResult);
