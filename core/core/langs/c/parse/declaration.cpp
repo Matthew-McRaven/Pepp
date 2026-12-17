@@ -194,8 +194,8 @@ std::expected<const OrdinaryIdentifier *, ParseError> declare(ScopedSymbolTable 
 // Declare the identifier of a non-abstract declarator. The next token must follow the declarator and any '='. Reject a
 // void object, an invalid storage class on a function, a misplaced 'thread_local', function specifier or alignment
 // specifier, an alignment less strict than the type's, a tag declared with 'constexpr', an invalid 'constexpr' object
-// or one without an initializer (C23 6.7.1p5), and an incomplete tentative definition with internal linkage. Return the
-// appended declaration, or null for a typedef name.
+// or one without an initializer (C23 6.7.1p5), and an incomplete type where C23 6.7p8 or 6.9.2p3 requires a complete
+// one. Return the appended declaration, or null for a typedef name.
 std::expected<Declaration *, ParseError>
 declare_declarator(ParserState &parser, const DeclarationProperties &properties, const Declarator &declarator,
                    std::vector<Declaration> &declarations, bool has_initializer) {
@@ -239,10 +239,13 @@ declare_declarator(ParserState &parser, const DeclarationProperties &properties,
   if (const auto entry = declare(parser.symbols, name, properties, *type, definition, parser.ctx); !entry)
     return std::unexpected(entry.error());
   else if (is_typedef) return nullptr;
-  // With internal linkage, a tentative definition needs a complete composite type (C23 6.9.2p3).
-  else if (const auto *object = std::get_if<ObjectName>(*entry); definition == DefinitionKind::TentativeDefinition &&
-                                                                 object->linkage == Linkage::Internal &&
-                                                                 !is_complete_object(object->type.type))
+  // A tentative definition with internal linkage (C23 6.9.2p3), or an object with no linkage and no initializer (C23
+  // 6.7p8), must have a complete type.
+  else if (const auto *object = std::get_if<ObjectName>(*entry);
+           object &&
+           ((definition == DefinitionKind::TentativeDefinition && object->linkage == Linkage::Internal) ||
+            (object->linkage == Linkage::None && !has_initializer)) &&
+           !is_complete_object(object->type.type))
     return std::unexpected(error_at(ParseErrorCode::UnknownStorageSize, name));
   else
     return &declarations.emplace_back(Declaration{

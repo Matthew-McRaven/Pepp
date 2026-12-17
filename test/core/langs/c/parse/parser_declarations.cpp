@@ -769,6 +769,18 @@ TEST_CASE("C parser reads an underspecified initializer before declaring its ide
   check_messages(ctx, std::array{to_string(AppearsInOwnInitializer, "sa"), to_string(TagInUnderspecifiedDeclaration)});
 }
 
+TEST_CASE("C parser requires a complete type for an object without linkage",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  // The type must be complete by the end of the declarator, or of the init-declarator if there is an initializer
+  // (C23 6.7p8). 'extern' gives linkage, so 'c' is exempt.
+  parse_source(ctx, "struct S;\n"
+                    "void f(void) { int a[]; struct S s; static int b[]; extern int c[]; int d[] = {1}; }\n");
+  using enum ParseErrorCode;
+  check_messages(ctx, std::array{to_string(UnknownStorageSize, "a"), to_string(UnknownStorageSize, "s"),
+                                 to_string(UnknownStorageSize, "b")});
+}
+
 TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
   // The largest subscript sets the bound of an array of unknown size (C23 6.7.10p23). A subarray may omit its braces
