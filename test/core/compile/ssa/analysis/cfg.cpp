@@ -40,6 +40,8 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
 
   const ControlFlowGraph cfg(fn);
   CHECK(cfg.rpo == std::vector{start, right, left, join});
+  CHECK(cfg.rpo_number(join) == 3u);
+  CHECK(!cfg.is_reachable(dead));
   CHECK(cfg.preds(start).empty());
   CHECK(std::ranges::equal(cfg.preds(left), std::array{start}));
   CHECK(std::ranges::equal(cfg.preds(right), std::array{start}));

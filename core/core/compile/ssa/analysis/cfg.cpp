@@ -39,8 +39,6 @@
 
 #include "core/compile/ssa/analysis/cfg.hpp"
 #include <algorithm>
-#include <numeric>
-#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -83,26 +81,21 @@ std::vector<Block *> post_order(const Function &fn) {
   return ret;
 }
 
-ControlFlowGraph::ControlFlowGraph(const Function &fn) : rpo(post_order(fn)) {
+ControlFlowGraph::ControlFlowGraph(const Function &fn) : rpo(post_order(fn)), _rpo_numbers(fn.blocks.size()) {
   std::ranges::reverse(rpo);
-  fill_preds(fn);
+  for (u32 number = 0; number < rpo.size(); ++number) _rpo_numbers[rpo[number]->id] = number;
+  // preds() returns layout order, so add the edges in it.
+  std::vector<std::pair<u32, Block *>> edges;
+  for (Block *block : fn.blocks)
+    for (const BlockCall &target : unique_successors(block->jump))
+      edges.emplace_back(target_block(fn, target)->id, block);
+  _preds = VecGraph<Block *>(fn.blocks.size(), edges);
 }
 
-std::span<Block *const> ControlFlowGraph::preds(const Block *block) const {
-  const u32 end = _offsets.at(block->id + 1), begin = _offsets[block->id];
-  return std::span(_preds).subspan(begin, end - begin);
-}
+std::span<Block *const> ControlFlowGraph::preds(const Block *block) const { return _preds.successors(block->id); }
 
-void ControlFlowGraph::fill_preds(const Function &fn) {
-  _offsets.assign(fn.blocks.size() + 1, 0);
-  for (const Block *block : fn.blocks)
-    for (const BlockCall &target : unique_successors(block->jump)) ++_offsets[target_block(fn, target)->id];
-  // Turn each block's count into the end of its predecessors in _preds.
-  std::partial_sum(_offsets.begin(), _offsets.end(), _offsets.begin());
-  _preds.resize(_offsets.back());
-  // Fill _preds from the last block to keep layout order. Each offset ends at its block's first predecessor.
-  for (Block *block : fn.blocks | std::views::reverse)
-    for (const BlockCall &target : unique_successors(block->jump)) _preds[--_offsets[target.block->id]] = block;
-}
+bool ControlFlowGraph::is_reachable(const Block *block) const { return rpo_number(block).has_value(); }
+
+std::optional<u32> ControlFlowGraph::rpo_number(const Block *block) const { return _rpo_numbers.at(block->id); }
 
 } // namespace pepp::tc::ssa
