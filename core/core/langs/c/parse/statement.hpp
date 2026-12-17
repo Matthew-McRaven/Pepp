@@ -28,14 +28,21 @@ namespace pepp::tc::c {
 // <statement> ::= <unlabeled-statement> (C23 6.8p1)
 // Returns the statement, or an error for a declaration or an unsupported statement. The buffer must hold a consumed
 // token.
-// TODO: read labels, switch and iteration statements, and jump statements other than 'return'.
+// TODO: read labels and the 'switch', 'for' and 'goto' statements.
 std::expected<Statement, ParseError> read_statement(ParserTokens &tokens, CompileContext &ctx,
                                                     ScopedSymbolTable &symbols, const FunctionScopeInfo &function);
 
 // <secondary-block> ::= <statement> (C23 6.8p1)
-// Reads the statement in its own scope (C23 6.8p3) and returns it. The buffer must hold a consumed token.
-std::expected<Statement, ParseError> read_secondary_block(ParserTokens &tokens, CompileContext &ctx,
-                                                          ScopedSymbolTable &symbols,
-                                                          const FunctionScopeInfo &function);
+// Reads the statement in its own scope (C23 6.8p3) and returns it, stored in the long arena. The buffer must hold a
+// consumed token.
+std::expected<const Statement *, ParseError> read_secondary_block(ParserTokens &tokens, CompileContext &ctx,
+                                                                  ScopedSymbolTable &symbols,
+                                                                  const FunctionScopeInfo &function);
+
+// <expression> (C23 6.5.17)
+// Returns the controlling expression as an rvalue, or an error for a non-scalar type (C23 6.8.4.1p1, 6.8.5p2). The
+// buffer must hold a consumed token.
+std::expected<Expression, ParseError> read_controlling_expression(ParserTokens &tokens, CompileContext &ctx,
+                                                                  ScopedSymbolTable &symbols);
 
 } // namespace pepp::tc::c

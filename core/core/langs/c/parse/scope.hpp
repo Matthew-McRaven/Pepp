@@ -87,10 +87,14 @@ struct ParseScope {
   ScopedSymbolTable &symbols;
 };
 
-// The function enclosing the statements being read.
+// The function and loops enclosing the statements being read.
 struct FunctionScopeInfo {
   // Unqualified, and void or a complete object type.
   TypeRef result;
+  // True where a 'break' may appear (C23 6.8.6.3p1).
+  bool break_scope = false;
+  // True where a 'continue' may appear (C23 6.8.6.2p1).
+  bool continue_scope = false;
 };
 
 } // namespace pepp::tc::c

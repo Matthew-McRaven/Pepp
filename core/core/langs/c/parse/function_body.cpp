@@ -41,7 +41,7 @@ std::expected<void, ParseError> read_function_body(ParserTokens &tokens, Compile
   // The parameter list and the function body form one block (C23 6.8.2p2).
   const ParseScope scope(symbols);
   symbols.define(prototype_scope);
-  const auto body = read_compound_statement(tokens, ctx, symbols, FunctionScopeInfo{result});
+  const auto body = read_compound_statement(tokens, ctx, symbols, FunctionScopeInfo{.result = result});
   if (!body) return std::unexpected(body.error());
   function.body = *body;
   return {};

@@ -60,8 +60,30 @@ struct IfStatement {
   const Statement *when_false;
 };
 
-using StatementNode =
-    std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement, IfStatement>;
+// A while statement (C23 6.8.5p1).
+struct WhileStatement {
+  // An rvalue of scalar type.
+  Expression condition;
+  // Owned by the long arena. Never null.
+  const Statement *body;
+};
+
+// A do statement (C23 6.8.5p1).
+struct DoStatement {
+  // Owned by the long arena. Never null.
+  const Statement *body;
+  // An rvalue of scalar type.
+  Expression condition;
+};
+
+// A break statement (C23 6.8.6p1).
+struct BreakStatement {};
+
+// A continue statement (C23 6.8.6p1).
+struct ContinueStatement {};
+
+using StatementNode = std::variant<ReturnStatement, CompoundStatement, DeclarationStatement, ExpressionStatement,
+                                   IfStatement, WhileStatement, DoStatement, BreakStatement, ContinueStatement>;
 
 struct Statement {
   // The first token.

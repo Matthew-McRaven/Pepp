@@ -15,36 +15,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/statement_if.hpp"
-#include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/statement.hpp"
-#include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
 
-// <expression> (C23 6.5.17)
-// Returns the controlling expression as an rvalue. Rejects a non-scalar type (C23 6.8.4.1p1).
-std::expected<Expression, ParseError> read_controlling_expression(ParserTokens &tokens, CompileContext &ctx,
-                                                                  ScopedSymbolTable &symbols) {
-  if (const auto expression = read_comma_expression(tokens, ctx, symbols); !expression) return expression;
-  else if (const auto value = convert_to_rvalue(*expression, ctx); !is_scalar(value.type.type))
-    return std::unexpected(ParseError{ParseErrorCode::StatementRequiresScalar, expression->site});
-  else return value;
-}
-
 // ['else' <secondary-block>] (C23 6.8.4)
-// Returns the secondary block, stored in the long arena, or null if no 'else' comes next.
+// Returns the secondary block, or null if no 'else' comes next.
 std::expected<const Statement *, ParseError> read_else_body(ParserTokens &tokens, CompileContext &ctx,
                                                             ScopedSymbolTable &symbols,
                                                             const FunctionScopeInfo &function) {
   // The innermost recursive call peeks first, so each 'else' binds to the nearest 'if' (C23 6.8.4.1p3).
   if (keyword_at(tokens.peek(), ctx) != Keyword::Else) return nullptr;
   tokens.advance();
-  const auto block = read_secondary_block(tokens, ctx, symbols, function);
-  if (!block) return std::unexpected(block.error());
-  else return ctx.long_arena().make<Statement>(*block);
+  return read_secondary_block(tokens, ctx, symbols, function);
 }
 
 } // namespace
@@ -57,10 +42,10 @@ std::expected<Statement, ParseError> read_if_statement(ParserTokens &tokens, Com
   const auto condition = read_parenthesized(tokens, [&] { return read_controlling_expression(tokens, ctx, symbols); });
   if (!condition) return std::unexpected(condition.error());
   const auto when_true = read_secondary_block(tokens, ctx, symbols, function);
-  if (!when_true) return when_true;
+  if (!when_true) return std::unexpected(when_true.error());
   const auto when_false = read_else_body(tokens, ctx, symbols, function);
   if (!when_false) return std::unexpected(when_false.error());
-  const IfStatement node{*condition, ctx.long_arena().make<Statement>(*when_true), *when_false};
+  const IfStatement node{*condition, *when_true, *when_false};
   return Statement{keyword, node};
 }
 

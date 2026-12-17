@@ -188,6 +188,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::InvalidReturnValue: return "incompatible types in return statement";
   case ParseErrorCode::UnsupportedStatement: return "unsupported statement";
   case ParseErrorCode::StatementRequiresScalar: return "statement requires expression of scalar type";
+  case ParseErrorCode::ExpectedWhile: return "expected 'while' in do/while loop";
+  case ParseErrorCode::BreakNotInLoopOrSwitch: return "'break' statement not in loop or switch statement";
+  case ParseErrorCode::ContinueNotInLoop: return "'continue' statement not in loop statement";
   }
   PEPP_UNREACHABLE();
 }
