@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 namespace pepp::tc {
@@ -10,4 +11,5 @@ struct CommentLine : public LinearIR {
   int type() const override;
   Comment comment;
 };
+static_assert(std::is_trivially_destructible_v<CommentLine>);
 } // namespace pepp::tc

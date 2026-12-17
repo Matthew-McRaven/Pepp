@@ -25,7 +25,6 @@ struct LinearIR {
   // A copy would share the attribute list, so an insert into one line would change the other.
   LinearIR(const LinearIR &) = delete;
   LinearIR &operator=(const LinearIR &) = delete;
-  virtual ~LinearIR() = default;
 
   // Searches the linked list of attributes for one of the given type.
   // Must override if you inline an attribute into future IR lines.
@@ -76,6 +75,10 @@ struct LinearIR {
   LineFlag line_flags{};
   // Head of linked list of additional attributes
   AAttributeListNode *extended_attributes = nullptr;
+
+protected:
+  // Lines are arena-owned and trivially destructible, so no code deletes one through this base.
+  ~LinearIR() = default;
 
 private:
   // Insert a node for the attribute, keeping the list sorted by type.

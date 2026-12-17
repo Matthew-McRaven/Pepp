@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include "core/compile/ir_linear/attr_argument.hpp"
 #include "core/compile/ir_linear/attr_identifier.hpp"
 #include "core/compile/ir_linear/attr_section.hpp"
@@ -96,4 +97,11 @@ struct DotConditional : public LinearIR {
   int type() const override;
   Argument argument;
 };
+static_assert(std::is_trivially_destructible_v<DotAlign>);
+static_assert(std::is_trivially_destructible_v<DotLiteral>);
+static_assert(std::is_trivially_destructible_v<DotBlock>);
+static_assert(std::is_trivially_destructible_v<DotEquate>);
+static_assert(std::is_trivially_destructible_v<DotSection>);
+static_assert(std::is_trivially_destructible_v<DotOrg>);
+static_assert(std::is_trivially_destructible_v<DotConditional>);
 } // namespace pepp::tc

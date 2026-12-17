@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include "core/compile/ir_linear/attr_symbol.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 
@@ -17,4 +18,5 @@ struct SymbolLine : public LinearIR {
   const LinearIR *target = nullptr;
 };
 
+static_assert(std::is_trivially_destructible_v<SymbolLine>);
 } // namespace pepp::tc

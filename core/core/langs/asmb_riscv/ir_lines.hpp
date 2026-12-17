@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <type_traits>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
@@ -53,7 +54,6 @@ struct IntegerInstruction : public LinearIR {
 struct RTypeIR : public IntegerInstruction {
   static constexpr int TYPE = static_cast<int>(RISCVIRType::R);
   RTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, u8 rs2);
-  virtual ~RTypeIR() override = default;
   int type() const override;
 };
 
@@ -114,4 +114,12 @@ struct DotSymbol : public LinearIR {
   Argument argument;
 };
 
+static_assert(std::is_trivially_destructible_v<IntegerInstruction>);
+static_assert(std::is_trivially_destructible_v<RTypeIR>);
+static_assert(std::is_trivially_destructible_v<ITypeIR>);
+static_assert(std::is_trivially_destructible_v<STypeIR>);
+static_assert(std::is_trivially_destructible_v<BTypeIR>);
+static_assert(std::is_trivially_destructible_v<UTypeIR>);
+static_assert(std::is_trivially_destructible_v<JTypeIR>);
+static_assert(std::is_trivially_destructible_v<DotSymbol>);
 } // namespace pepp::tc

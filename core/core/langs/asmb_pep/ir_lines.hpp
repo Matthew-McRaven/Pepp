@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <type_traits>
 #include "core/compile/ir_linear/attr_argument.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
@@ -70,4 +71,7 @@ struct DotAnnotate : public LinearIR {
 
 bool defines_symbol(const LinearIR &line);
 
+static_assert(std::is_trivially_destructible_v<MonadicInstruction>);
+static_assert(std::is_trivially_destructible_v<DyadicInstruction>);
+static_assert(std::is_trivially_destructible_v<DotAnnotate>);
 } // namespace pepp::tc

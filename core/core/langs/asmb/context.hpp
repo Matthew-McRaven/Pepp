@@ -48,9 +48,10 @@ public:
   std::shared_ptr<MacroRegistry> macros() noexcept;
   // Returns the allocator for IR lines and attributes. The context frees its memory when destroyed.
   bts::ObjectArena &arena() noexcept;
-  // Returns a line that the context destroys with its arena. Callers must not delete it.
+  // Returns a line that lives until the context is destroyed. Callers must not delete it.
   template <typename Line, typename... Args> Line *make_line(Args &&...args) {
     static_assert(std::is_base_of_v<LinearIR, Line>, "Line must derive from LinearIR");
+    static_assert(std::is_trivially_destructible_v<Line>, "Line must be trivially destructible");
     return _arena.make<Line>(std::forward<Args>(args)...);
   }
   // Defines and returns the first free `.L<N>` at or after the next local number.

@@ -2,6 +2,7 @@
 
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include "core/compile/ir_linear/line_base.hpp"
 
 namespace pepp::tc {
@@ -31,4 +32,6 @@ struct InlineMacroDefinition : public LinearIR {
   std::string_view source;
   const MacroDefinition *macro = nullptr;
 };
+static_assert(std::is_trivially_destructible_v<MacroInstantiation>);
+static_assert(std::is_trivially_destructible_v<InlineMacroDefinition>);
 } // namespace pepp::tc
