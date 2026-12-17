@@ -75,8 +75,8 @@ struct Specifiers {
   std::vector<Specifier> keywords;
   // Set by a typedef name, a typeof specifier, or a struct, union or enum specifier.
   std::optional<BaseType> type;
-  // The width of the first _BitInt, or null if there is none. Owned by the long arena.
-  const Expression *bit_int_width = nullptr;
+  // The width of the first _BitInt. Unset if there is none.
+  std::optional<Expression> bit_int_width;
   // Unset if there are no specifiers.
   SourceSite last_site;
 };
@@ -102,14 +102,6 @@ std::optional<SpecifierValue> specifier_at(const Token &token, const CompileCont
   else if (follows_type) return std::nullopt;
   else if (const auto type = typedef_type_at(token, symbols)) return *type;
   else return std::nullopt;
-}
-
-// Consume the parenthesized width after a _BitInt keyword and return its expression.
-std::expected<const Expression *, ParseError> read_bit_int_width(ParserTokens &tokens, CompileContext &ctx,
-                                                                 ScopedSymbolTable &symbols) {
-  auto width = read_parenthesized(tokens, [&] { return read_conditional_expression(tokens, ctx, symbols); });
-  if (!width) return std::unexpected(width.error());
-  else return ctx.long_arena().make<Expression>(std::move(*width));
 }
 
 // Consume the parenthesized type name or expression after a typeof operator and return its type (C23 6.7.2.5p4). An
@@ -162,7 +154,8 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
       result.keywords.push_back({*keyword, result.last_site});
       has_type = has_type || is_builtin_type_specifier(*keyword);
       if (*keyword == Keyword::BitInt) {
-        const auto width = read_bit_int_width(tokens, ctx, symbols);
+        const auto width =
+            read_parenthesized(tokens, [&] { return read_conditional_expression(tokens, ctx, symbols); });
         if (!width) return std::unexpected(width.error());
         else if (!result.bit_int_width) result.bit_int_width = *width;
       }
