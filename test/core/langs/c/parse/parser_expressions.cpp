@@ -473,6 +473,24 @@ TEST_CASE("C parser rejects a tag in a constexpr compound literal",
   check_messages(ctx, std::array{to_string(TagInUnderspecifiedDeclaration), to_string(TagInUnderspecifiedDeclaration)});
 }
 
+TEST_CASE("C parser gives a compound literal in an underspecified initializer the duration of its scope",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "auto file_literal = &(int){4};\n"
+                                      "constexpr int file_register = (register int){4};\n"
+                                      "void f(void) { auto block_literal = &(int){5}; }\n");
+  // A compound literal outside a function is associated with file scope (C23 6.5.2.5p4), so has static duration (C23
+  // 6.2.4p3).
+  const auto &file = std::get<AddressOfExpression>(initializer_of(find_declaration(ctx, unit, "file_literal")).node);
+  CHECK(std::get<CompoundLiteral>(file.operand->node).duration == StorageDuration::Static);
+  const auto &body = find_declaration(ctx, unit, "f").body;
+  REQUIRE(body);
+  const auto &block = std::get<AddressOfExpression>(
+      initializer_of(declarations_in(body->statements.front()).front()).node);
+  CHECK(std::get<CompoundLiteral>(block.operand->node).duration == StorageDuration::Automatic);
+  check_messages(ctx, std::array{to_string(ParseErrorCode::FileScopeRegister)});
+}
+
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

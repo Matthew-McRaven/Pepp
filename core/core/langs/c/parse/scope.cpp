@@ -24,12 +24,22 @@ void ScopedSymbolTable::push_scope() {
   _tags.push_scope();
 }
 
+void ScopedSymbolTable::push_hiding_scope() {
+  push_scope();
+  ++_open_hiding_scopes;
+}
+
 void ScopedSymbolTable::pop() {
   _ordinary.pop();
   _tags.pop();
 }
 
-bool ScopedSymbolTable::at_file_scope() const { return _ordinary.depth() == 1; }
+void ScopedSymbolTable::pop_hiding_scope() {
+  pop();
+  if (_open_hiding_scopes) --_open_hiding_scopes;
+}
+
+bool ScopedSymbolTable::at_file_scope() const { return _ordinary.depth() - _open_hiding_scopes == 1; }
 
 ScopeDeclarations ScopedSymbolTable::copy_innermost_scope() const {
   const auto &ordinary = _ordinary.innermost_entries();

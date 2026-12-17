@@ -62,9 +62,13 @@ class ScopedSymbolTable {
 public:
   // Enter a scope in both name spaces.
   void push_scope();
+  // Enter a scope holding a temporary entry that hides an outer declaration (C23 6.2.1p7). at_file_scope skips it.
+  void push_hiding_scope();
   // An empty stack ignores the call.
   void pop();
-  // Returns true if the file scope is the innermost scope (C23 6.2.1p4).
+  // Must pair with push_hiding_scope, or at_file_scope miscounts.
+  void pop_hiding_scope();
+  // Returns true if the file scope is the innermost scope that is not a hiding scope (C23 6.2.1p4).
   bool at_file_scope() const;
   // Returns the identifiers and tags of the innermost scope, in no particular order. Requires a scope.
   ScopeDeclarations copy_innermost_scope() const;
@@ -100,6 +104,8 @@ private:
   // Each name's latest declaration with linkage, kept after the scope closes.
   std::unordered_map<IdentID, OrdinaryIdentifier, pepp::handle_hash<IdentID>> _external_scope;
   std::vector<InlineStatic> _inline_statics;
+  // Hiding scopes open now, excluded from the depth that at_file_scope reads.
+  std::size_t _open_hiding_scopes = 0;
 };
 
 // A scope open for the lifetime of this guard (e.g., a block or function prototype scope, C23 6.2.1p4).
@@ -108,6 +114,16 @@ struct ParseScope {
   ~ParseScope() { symbols.pop(); }
   ParseScope(const ParseScope &) = delete;
   ParseScope &operator=(const ParseScope &) = delete;
+
+  ScopedSymbolTable &symbols;
+};
+
+// A hiding scope open for the lifetime of this guard (e.g., an underspecified initializer).
+struct HidingScope {
+  explicit HidingScope(ScopedSymbolTable &symbols) : symbols(symbols) { symbols.push_hiding_scope(); }
+  ~HidingScope() { symbols.pop_hiding_scope(); }
+  HidingScope(const HidingScope &) = delete;
+  HidingScope &operator=(const HidingScope &) = delete;
 
   ScopedSymbolTable &symbols;
 };

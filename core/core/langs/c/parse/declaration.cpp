@@ -144,7 +144,7 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 // (C23 6.2.1p7).
 std::expected<ParsedInitializer, ParseError> read_underspecified_initializer(ParserState &parser, IdentID name,
                                                                              SourceSite name_site) {
-  const ParseScope scope(parser.symbols);
+  const HidingScope scope(parser.symbols);
   parser.symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
   return read_initializer_without_tags(parser, name_site);
 }
