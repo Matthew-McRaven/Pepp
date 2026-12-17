@@ -122,6 +122,8 @@ struct Member {
 
   // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
   bool is_anonymous() const noexcept { return !name && !width; }
+  // Returns true for an unnamed bit-field, which has a width and no name.
+  bool is_unnamed_bit_field() const noexcept { return !name && width; }
 };
 
 // A structure or union type. Compare by address, since each new tag or untagged specifier creates a distinct type.

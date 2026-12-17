@@ -24,9 +24,9 @@
 
 namespace pepp::tc::c {
 
-// Returns the value converted to a scalar's type as simple assignment does (C23 6.7.10p12). Returns an error at the
-// token for a value forbidden by the conversion (C23 6.5.16.1p1), or for a non-constant value with static or thread
-// storage duration (C23 6.7.10p5).
+// Returns the value converted, as simple assignment does, to the type of a scalar (C23 6.7.10p12), structure or union
+// (C23 6.7.10p14). Returns an error at the token for a value forbidden by the conversion (C23 6.5.16.1p1), or for a
+// non-constant value with static or thread storage duration (C23 6.7.10p5).
 std::expected<Expression, ParseError> convert_scalar_initializer(const Expression &value, QualifiedType type,
                                                                  StorageDuration duration, const Token &token,
                                                                  CompileContext &ctx);
@@ -45,8 +45,8 @@ std::expected<Expression, ParseError> read_braced_scalar(ParserTokens &tokens, C
 
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
 // Returns the expression for a braced scalar, or for a braced string literal initializing an array. Otherwise it
-// returns a list, including for '{}'. The next token must be the '{', and the object must be a scalar, or an array
-// whose innermost element type is a scalar.
+// returns a list, including for '{}'. The next token must be the '{', and the object must be a scalar, an array or a
+// complete structure or union.
 std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                ScopedSymbolTable &symbols, QualifiedType type,
                                                                StorageDuration duration);

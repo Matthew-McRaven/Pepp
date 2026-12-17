@@ -235,8 +235,13 @@ std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tok
                                                                const Token &equal) {
   // Use the entry's composite type, which has any bound from an earlier declaration (C23 6.2.7p4).
   auto object = std::get<ObjectName>(*symbols.lookup_innermost(declaration.name));
-  if (properties.constexpr_site || is_record(strip_array_types(object.type).type))
-    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  const auto element_type = strip_array_types(object.type).type;
+  if (properties.constexpr_site) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  // The entity to be initialized must be complete (C23 6.7.10p4).
+  else if (is_record(element_type) && !is_complete_object(element_type))
+    return std::unexpected(ParseError{.code = ParseErrorCode::UnknownStorageSize,
+                                      .site = declaration.name_site,
+                                      .quoted_text = ctx.idents().text(declaration.name)});
   const Token &start = tokens.peek();
   const auto initializer = next_is(tokens, Punct::LCurly)
                                ? read_braced_initializer(tokens, ctx, symbols, object.type, storage_duration_of(object))
@@ -259,9 +264,9 @@ std::expected<Initializer, ParseError> read_object_initializer(ParserTokens &tok
 
 // Read the initializer after a declarator. Return nullopt if no '=' follows. Convert a scalar's value as simple
 // assignment does, and complete an array of unknown size. Reject a function (C23 6.7.10p4). Without braces, accept only
-// a string literal for an array (C23 6.7.10p15, p16), and reject a structure or union, since initializing one from an
-// expression is unsupported. For a 'constexpr' scalar, accept '{}' (C23 6.7.10p11) or a braced expression (C23
-// 6.7.10p12).
+// a string literal for an array (C23 6.7.10p15, p16) and, for an automatic structure or union, an expression of
+// compatible type (C23 6.7.10p14). For a 'constexpr' scalar, accept '{}' (C23 6.7.10p11) or a braced expression
+// (C23 6.7.10p12). Reject a 'constexpr' array, structure or union as unsupported.
 std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTokens &tokens, CompileContext &ctx,
                                                                        ScopedSymbolTable &symbols,
                                                                        Declaration &declaration,
@@ -272,7 +277,8 @@ std::expected<std::optional<Initializer>, ParseError> read_initializer(ParserTok
   if (is_function(type.type)) return std::unexpected(ParseError{ParseErrorCode::NotInitializable, equal});
   else if (is_array(type.type) || (next_is(tokens, Punct::LCurly) && !properties.constexpr_site))
     return read_object_initializer(tokens, ctx, symbols, declaration, properties, equal);
-  else if (is_record(type.type)) return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
+  else if (properties.constexpr_site && is_record(type.type))
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, equal});
   else if (properties.constexpr_site && match_empty_initializer(tokens))
     return define_empty_constant(declaration, equal, symbols, ctx);
   // A ',' separates declarators, so read only an assignment expression (C23 6.7.10p1).
@@ -435,7 +441,7 @@ std::expected<void, ParseError> read_inferred_declaration(ParserTokens &tokens, 
   if (!value) return std::unexpected(value.error());
   // Follow Clang, which rejects inferring a type from a bit-field.
   else if (source_bit_field(*value)) return std::unexpected(ParseError{ParseErrorCode::AutoBitField, *equal});
-  else if (is_record(value->type.type))
+  else if (properties.constexpr_site && is_record(value->type.type))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, *equal});
   // Reject a second declarator, since an underspecified declaration declares one identifier (C23 6.7p12).
   else if (next_is(tokens, Punct::Comma))

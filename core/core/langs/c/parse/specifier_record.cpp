@@ -84,7 +84,7 @@ std::expected<void, ParseError> add_member(const CompileContext &ctx, MemberList
 // Returns true if the list declares a name (C23 6.7.2.1p10). An anonymous member counts, since completing its record
 // required one.
 bool has_named_member(std::span<const Member> members) {
-  return std::ranges::any_of(members, [](const Member &member) { return member.name || member.is_anonymous(); });
+  return std::ranges::any_of(members, [](const Member &member) { return !member.is_unnamed_bit_field(); });
 }
 
 // A member declarator without its bit-field width.

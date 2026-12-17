@@ -163,6 +163,7 @@ enum class ParseErrorCode {
   FlexibleArrayEmptyStruct,
   FlexibleArrayInStruct,
   FlexibleArrayInArray,
+  FlexibleArrayInitialization,
   NotIntegralTypeBitField,
   BitFieldHasNegativeWidth,
   BitFieldWidthExceedsTypeWidth,

@@ -18,7 +18,9 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <optional>
 #include <span>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
@@ -57,6 +59,49 @@ Initializer &find_or_add_element(std::vector<InitializerElement> &elements, u64 
   return at->value;
 }
 
+// Returns the index of the first member that takes an initializer, searching from the given index, or none if no later
+// member does. An unnamed bit-field takes none (C23 6.7.10p10).
+std::optional<u64> next_initializable_member(std::span<const Member> members, u64 from) {
+  const auto rest = members.subspan(from);
+  const auto at = std::ranges::find_if(rest, [](const Member &member) { return !member.is_unnamed_bit_field(); });
+  return at == rest.end() ? std::nullopt : std::optional<u64>{from + (at - rest.begin())};
+}
+
+// Returns the type of the subobject at an index in the current object, which is an array, structure or union (C23
+// 6.7.10p18).
+QualifiedType subobject_type(TypeRef object, u64 index) {
+  if (const auto *array = std::get_if<const ArrayType *>(&object)) return (*array)->element;
+  else return std::get<const RecordType *>(object)->members()[index].type;
+}
+
+// Returns the index of the first subobject initialized by a list (C23 6.7.10p18). A complete record has a named member
+// (C23 6.7.2.1p10), which takes an initializer, so the search always finds one.
+u64 first_subobject(TypeRef object) {
+  if (const auto *record = std::get_if<const RecordType *>(&object))
+    return *next_initializable_member((*record)->members(), 0);
+  else return 0;
+}
+
+// Returns the index of the next subobject in initialization order (C23 6.7.10p18), or none after the last. A union has
+// no next member, since initialization continues in the object containing it.
+std::optional<u64> next_subobject(TypeRef object, u64 index, CompileContext &ctx) {
+  if (const auto *array = std::get_if<const ArrayType *>(&object)) {
+    const bool has_next = index + 1 < (*array)->count.value_or(size_max(ctx.layout()));
+    return has_next ? std::optional<u64>{index + 1} : std::nullopt;
+  }
+  const auto &record = *std::get<const RecordType *>(object);
+  if (record.kind() == StructOrUnion::Union) return std::nullopt;
+  else return next_initializable_member(record.members(), index + 1);
+}
+
+// Returns the word in Clang's excess-elements diagnostic for the initialized object.
+std::string_view initializer_kind(TypeRef type) {
+  if (is_array(type)) return "array";
+  else if (const auto *record = std::get_if<const RecordType *>(&type))
+    return (*record)->kind() == StructOrUnion::Union ? "union" : "struct";
+  else return "scalar";
+}
+
 InitializerList copy_list(std::span<const InitializerElement> elements, CompileContext &ctx) {
   return InitializerList{ctx.long_arena().copy_array(elements)};
 }
@@ -69,11 +114,15 @@ bool is_wide_char_compatible(TypeRef type, CompileContext &ctx) {
       wide_types, [&](const BuiltinType *wide) { return are_compatible(type, wide, ctx.types(), builtins); });
 }
 
+// Returns true if a string literal can initialize an array of this element type (C23 6.7.10p15, p16).
+bool is_string_element(TypeRef type, CompileContext &ctx) {
+  return is_character(type) || is_wide_char_compatible(type, ctx);
+}
+
 // Returns true if the string literals ahead form a whole initializer of a character or wide character array, ending
 // before a ',' or '}'.
 bool next_is_string_initializer(ParserTokens &tokens, CompileContext &ctx, const ArrayType &array) {
-  const auto element = array.element.type;
-  if (!(is_character(element) || is_wide_char_compatible(element, ctx)) || !next_is_string(tokens)) return false;
+  if (!is_string_element(array.element.type, ctx) || !next_is_string(tokens)) return false;
   ParserTokens::Savepoint lookahead(tokens);
   read_string_literals(tokens, ctx);
   const bool ends_initializer = next_is(tokens, Punct::Comma) || next_is(tokens, Punct::RCurly);
@@ -156,26 +205,39 @@ std::expected<std::vector<u64>, ParseError> read_designation(ParserTokens &token
   else return subscripts;
 }
 
+// An expression read before the type of its subobject is known. A structure or union takes it whole (C23 6.7.10p14),
+// or its first member takes it when braces are elided (C23 6.7.10p21).
+struct ReadAhead {
+  Expression value;
+  // Owned by the token buffer.
+  const Token *start;
+};
+
 std::expected<void, ParseError> read_subobjects(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                const ArrayType &array, std::span<const u64> subscripts,
-                                                StorageDuration duration, std::vector<InitializerElement> &elements);
+                                                TypeRef object, std::span<const u64> subscripts,
+                                                StorageDuration duration, std::vector<InitializerElement> &elements,
+                                                std::optional<ReadAhead> &ahead);
 
 // <initializer> (',' <initializer>)* (C23 6.7.10)
-// Returns the subarray's elements after the enclosing list's initializers overwrite its earlier ones. An earlier string
-// literal supplies one element per code unit.
-std::expected<Initializer, ParseError> read_subarray(ParserTokens &tokens, CompileContext &ctx,
-                                                     ScopedSymbolTable &symbols, const ArrayType &array,
-                                                     std::span<const u64> subscripts, StorageDuration duration,
-                                                     const Initializer &previous) {
-  const auto *string = std::get_if<Expression>(&previous);
-  const auto list = string ? string_elements(*string, ctx) : std::get<InitializerList>(previous);
+// Returns the subaggregate's elements after the enclosing list's initializers overwrite the earlier ones. An earlier
+// string literal supplies one element per code unit. Reject an earlier expression of structure or union type, which has
+// no elements to overwrite.
+std::expected<Initializer, ParseError> read_subaggregate(ParserTokens &tokens, CompileContext &ctx,
+                                                         ScopedSymbolTable &symbols, TypeRef object,
+                                                         std::span<const u64> subscripts, StorageDuration duration,
+                                                         const Initializer &previous, std::optional<ReadAhead> &ahead) {
+  const auto *expression = std::get_if<Expression>(&previous);
+  if (expression && is_record(object))
+    return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, ahead ? *ahead->start : tokens.peek()});
+  const auto list = expression ? string_elements(*expression, ctx) : std::get<InitializerList>(previous);
   std::vector<InitializerElement> elements(list.elements.begin(), list.elements.end());
-  if (const auto read = read_subobjects(tokens, ctx, symbols, array, subscripts, duration, elements); !read)
+  if (const auto read = read_subobjects(tokens, ctx, symbols, object, subscripts, duration, elements, ahead); !read)
     return std::unexpected(read.error());
   else return copy_list(elements, ctx);
 }
 
-// Returns the converted value of an initializer expression: a string literal for an array, a scalar's value otherwise.
+// Returns a string literal retyped to the array's type for an array, and the value converted as simple assignment does
+// otherwise.
 std::expected<Expression, ParseError> convert_expression_initializer(const Expression &value, QualifiedType type,
                                                                      StorageDuration duration, const Token &token,
                                                                      CompileContext &ctx) {
@@ -183,57 +245,95 @@ std::expected<Expression, ParseError> convert_expression_initializer(const Expre
   else return convert_scalar_initializer(value, type, duration, token, ctx);
 }
 
+// <assignment-expression> (C23 6.5.16)
+// Returns the next expression and where it starts.
+std::expected<ReadAhead, ParseError> read_ahead(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
+  const Token &start = tokens.peek();
+  if (const auto value = read_assignment_expression(tokens, ctx, symbols); !value)
+    return std::unexpected(value.error());
+  else return ReadAhead{*value, &start};
+}
+
+// Returns true if the expression initializes the whole object. That holds for a scalar, for a string literal given to a
+// character or wide character array (C23 6.7.10p15, p16), and for an expression of a compatible type given to a
+// structure or union (C23 6.7.10p14).
+bool initializes_whole_object(const Expression &value, QualifiedType type, CompileContext &ctx) {
+  if (const auto *array = std::get_if<const ArrayType *>(&type.type))
+    return is_string_element((*array)->element.type, ctx) &&
+           std::holds_alternative<StringLiteral>(ignore_parens(value).node);
+  else if (is_record(type.type)) return are_compatible(value.type.type, type.type, ctx.types(), ctx.builtin_types());
+  else return true;
+}
+
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
-// Returns the element's new value after reading an initializer into it or into a designated subobject of it.
+// Returns the new value of a subobject after reading an initializer into it or into a designated part of it. Without
+// braces, an automatic structure or union takes an expression of compatible type whole (C23 6.7.10p14), and an array
+// takes a string literal whole (C23 6.7.10p15, p16). Otherwise the subobject takes as many following initializers as it
+// has members or elements (C23 6.7.10p21).
 std::expected<Initializer, ParseError> read_element(ParserTokens &tokens, CompileContext &ctx,
                                                     ScopedSymbolTable &symbols, QualifiedType type,
                                                     std::span<const u64> subscripts, StorageDuration duration,
-                                                    const Initializer &previous) {
+                                                    const Initializer &previous, std::optional<ReadAhead> &ahead) {
   const auto *array = std::get_if<const ArrayType *>(&type.type);
-  const Token &start = tokens.peek();
-  // A designation or omitted braces initialize part of a subarray from the enclosing list, so start from its earlier
-  // elements (C23 6.7.10p20, p21). A string literal initializes the whole array unless a designator selects one of its
-  // elements (C23 6.7.10p15, p16).
-  if (!subscripts.empty() ||
-      (array && !next_is(tokens, Punct::LCurly) && !next_is_string_initializer(tokens, ctx, **array)))
-    return read_subarray(tokens, ctx, symbols, **array, subscripts, duration, previous);
-  else if (next_is(tokens, Punct::LCurly)) return read_braced_initializer(tokens, ctx, symbols, type, duration);
-  else if (const auto expression = read_assignment_expression(tokens, ctx, symbols); !expression)
-    return std::unexpected(expression.error());
-  else return convert_expression_initializer(*expression, type, duration, start, ctx);
+  // A designation or omitted braces initialize part of a subaggregate from the enclosing list, so start from its
+  // earlier elements (C23 6.7.10p20, p21).
+  const auto read_subelements = [&] {
+    return read_subaggregate(tokens, ctx, symbols, type.type, subscripts, duration, previous, ahead);
+  };
+  if (!subscripts.empty()) return read_subelements();
+  else if (!ahead && next_is(tokens, Punct::LCurly))
+    return read_braced_initializer(tokens, ctx, symbols, type, duration);
+  else if (!ahead && array && !next_is_string_initializer(tokens, ctx, **array)) return read_subelements();
+  // Read the expression once, since the type decides whether it initializes the whole subobject or only its first
+  // member.
+  if (!ahead) {
+    auto expression = read_ahead(tokens, ctx, symbols);
+    if (!expression) return std::unexpected(expression.error());
+    ahead = std::move(*expression);
+  }
+  if (!initializes_whole_object(ahead->value, type, ctx)) return read_subelements();
+  const auto expression = std::exchange(ahead, std::nullopt);
+  return convert_expression_initializer(expression->value, type, duration, *expression->start, ctx);
 }
 
 // <initializer> (',' <initializer>)* (C23 6.7.10)
-// Reads into the array's elements in subscript order (C23 6.7.10p18), from the designated subobject, or from element 0
-// if there are no subscripts. Stops when a sized array is full, when no ',' follows, or before a ',' that precedes a
-// designator or the '}'.
+// Reads into the subobjects of the array, structure or union in initialization order (C23 6.7.10p18), starting at the
+// designated one or at the first. An expression already read ahead initializes the first subobject or its first
+// member. Stops after the last subobject, when no ',' follows, or before a ',' followed by a designator or the '}'.
 std::expected<void, ParseError> read_subobjects(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                const ArrayType &array, std::span<const u64> subscripts,
-                                                StorageDuration duration, std::vector<InitializerElement> &elements) {
-  u64 index = subscripts.empty() ? 0 : subscripts.front();
+                                                TypeRef object, std::span<const u64> subscripts,
+                                                StorageDuration duration, std::vector<InitializerElement> &elements,
+                                                std::optional<ReadAhead> &ahead) {
+  std::optional<u64> index = subscripts.empty() ? first_subobject(object) : subscripts.front();
   auto inner_subscripts = subscripts.empty() ? subscripts : subscripts.subspan(1);
-  const u64 limit = array.count.value_or(size_max(ctx.layout()));
   do {
-    auto &value = find_or_add_element(elements, index++);
-    const auto read = read_element(tokens, ctx, symbols, array.element, inner_subscripts, duration, value);
+    const auto type = subobject_type(object, *index);
+    // A flexible array member takes no initializer (Clang's ext_flexible_array_init).
+    if (is_incomplete_array(type.type))
+      return std::unexpected(ParseError{ParseErrorCode::FlexibleArrayInitialization, tokens.peek()});
+    auto &value = find_or_add_element(elements, *index);
+    const auto read = read_element(tokens, ctx, symbols, type, inner_subscripts, duration, value, ahead);
     if (!read) return std::unexpected(read.error());
     else value = *read;
     inner_subscripts = {};
-  } while (index < limit && match_separator_if(tokens, std::not_fn(next_is_designator)));
+    index = next_subobject(object, *index, ctx);
+  } while (index && match_separator_if(tokens, std::not_fn(next_is_designator)));
   return {};
 }
 
 // <initializer-list> ::= [<designation>] <initializer> (',' [<designation>] <initializer>)* (C23 6.7.10)
-// Returns the initialized elements of a brace-enclosed list, whose current object is the array. Callers must consume
+// Returns the initialized subobjects of a brace-enclosed list for an array, structure or union. Callers must consume
 // the '{' first. A trailing ',', the '}' and any excess initializers stay unconsumed.
 std::expected<Initializer, ParseError> read_initializer_list(ParserTokens &tokens, CompileContext &ctx,
-                                                             ScopedSymbolTable &symbols, const ArrayType &array,
+                                                             ScopedSymbolTable &symbols, TypeRef object,
                                                              StorageDuration duration) {
   std::vector<InitializerElement> elements;
+  std::optional<ReadAhead> ahead;
   do {
-    const auto subscripts = read_designation(tokens, ctx, symbols, &array);
+    const auto subscripts = read_designation(tokens, ctx, symbols, object);
     if (!subscripts) return std::unexpected(subscripts.error());
-    else if (const auto read = read_subobjects(tokens, ctx, symbols, array, *subscripts, duration, elements); !read)
+    else if (const auto read = read_subobjects(tokens, ctx, symbols, object, *subscripts, duration, elements, ahead);
+             !read)
       return std::unexpected(read.error());
   } while (match_separator_if(tokens, next_is_designator));
   return copy_list(elements, ctx);
@@ -253,8 +353,8 @@ std::expected<Expression, ParseError> read_braced_value(ParserTokens &tokens, Co
   else return read_assignment_expression(tokens, ctx, symbols);
 }
 
-// Reject an excess initializer (C23 6.7.10p3), then read the '}'. The excess initializer's error quotes the given text
-// (i.e., array or scalar).
+// Reject an excess initializer (C23 6.7.10p3), then read the '}'. The excess initializer's error quotes the kind of the
+// initialized object (i.e., array, struct, union or scalar).
 std::expected<void, ParseError> read_closing_brace(ParserTokens &tokens, std::string_view quoted_text) {
   if (match_separator(tokens))
     return std::unexpected(
@@ -327,11 +427,11 @@ std::expected<Initializer, ParseError> read_braced_initializer(ParserTokens &tok
   }
   const auto *array = std::get_if<const ArrayType *>(&type.type);
   // A string literal in braces initializes the whole array (C23 6.7.10p15, p16).
-  const bool is_list = array && !next_is_string_initializer(tokens, ctx, **array);
-  const auto initializer = is_list ? read_initializer_list(tokens, ctx, symbols, **array, duration)
+  const bool is_list = is_record(type.type) || (array && !next_is_string_initializer(tokens, ctx, **array));
+  const auto initializer = is_list ? read_initializer_list(tokens, ctx, symbols, type.type, duration)
                                    : read_braced_expression(tokens, ctx, symbols, type, duration);
   if (!initializer) return initializer;
-  else if (const auto closed = read_closing_brace(tokens, array ? "array" : "scalar"); !closed)
+  else if (const auto closed = read_closing_brace(tokens, initializer_kind(type.type)); !closed)
     return std::unexpected(closed.error());
   else return initializer;
 }
