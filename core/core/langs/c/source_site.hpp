@@ -30,6 +30,7 @@ struct SourceSite {
   SourceSite(const Token &tok);
   // Returns false for the default site. A token of a macro defined from a string has no file, only an expansion.
   explicit operator bool() const { return location.file || expansion; }
+  bool operator==(const SourceSite &) const = default;
 
   support::SourceLocation location;
   ExpansionID expansion;

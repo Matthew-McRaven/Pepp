@@ -60,11 +60,13 @@ std::expected<Parameter, ParseError> read_parameter(ParserTokens &tokens, Compil
   else if (properties->alignas_site)
     return std::unexpected(ParseError{ParseErrorCode::AlignasParameter, properties->alignas_site});
   // C23 6.7.6.3p2
-  else if (const auto site = properties->constexpr_site ? properties->constexpr_site : properties->auto_site)
+  else if (const auto site = properties->storage.constexpr_site ? properties->storage.constexpr_site
+                                                                : properties->storage.auto_site)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});
-  else if (const auto site = storage_site_of(*properties); site && properties->storage != StorageSpecifier::Register)
+  else if (const auto site = storage_site_of(*properties);
+           site && properties->storage.specifier != StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});
-  const auto storage = storage_class_of(properties->storage);
+  const auto storage = storage_class_of(properties->storage.specifier);
   const auto declarator = read_declarator(tokens, ctx, symbols, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
   const auto type = derive_parameter_type(properties->type, declarator->operations, ctx);

@@ -538,7 +538,7 @@ std::expected<InitializedObject, ParseError> initialize_object(const ParsedIniti
     type = *completed;
   }
   InitializedObject object{.type = type, .initializer = *initializer};
-  if (!properties.constexpr_site) return object;
+  if (!properties.storage.constexpr_site) return object;
   const auto constant = make_named_constant(*initializer, type, ctx);
   if (!constant) return std::unexpected(constant.error());
   object.named_constant = ctx.long_arena().make<Initializer>(*constant);

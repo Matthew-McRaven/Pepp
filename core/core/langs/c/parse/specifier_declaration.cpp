@@ -86,6 +86,8 @@ struct Specifiers {
   SourceSite last_site;
   // In source order.
   std::vector<AlignmentSpecifier> alignments;
+  // Site of the first storage-class specifier that follows a non-storage-class specifier. Unset without one.
+  SourceSite misplaced_storage_site;
 };
 
 // Returns the storage-class specifier, or None.
@@ -103,14 +105,6 @@ StorageSpecifier storage_specifier_of(Keyword keyword) {
 // Returns true for a storage-class specifier (C23 6.7.1p1).
 bool is_storage_keyword(Keyword keyword) {
   return storage_specifier_of(keyword) != StorageSpecifier::None || keyword == Keyword::ThreadLocal ||
-         keyword == Keyword::Constexpr;
-}
-
-// Returns true for a storage-class specifier that may start a compound literal ('static', 'thread_local', 'register'
-// or 'constexpr'; C23 6.5.2.5p1).
-bool starts_compound_literal_storage(const Token &token, const CompileContext &ctx) {
-  const auto keyword = keyword_at(token, ctx);
-  return keyword == Keyword::Static || keyword == Keyword::ThreadLocal || keyword == Keyword::Register ||
          keyword == Keyword::Constexpr;
 }
 
@@ -164,10 +158,14 @@ std::expected<BaseType, ParseError> read_typeof_or_tag_specifier(ParserTokens &t
 std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, CompileContext &ctx,
                                                       ScopedSymbolTable &symbols) {
   Specifiers result;
+  bool seen_non_storage = false;
   while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, result.has_type)) {
     const Token &token = tokens.advance();
     result.last_site = token;
     const auto *keyword = std::get_if<Keyword>(&*specifier);
+    const bool is_storage = keyword && is_storage_keyword(*keyword);
+    if (is_storage && seen_non_storage && !result.misplaced_storage_site) result.misplaced_storage_site = token;
+    seen_non_storage = seen_non_storage || !is_storage;
     if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
                     *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
       const auto type = read_typeof_or_tag_specifier(tokens, ctx, symbols, *keyword, result.last_site);
@@ -196,18 +194,6 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
   return result;
 }
 
-// Counts the leading tokens accepted by starts_compound_literal_storage. Consumes nothing.
-std::size_t count_leading_storage(ParserTokens &tokens, const CompileContext &ctx) {
-  ParserTokens::Savepoint lookahead(tokens);
-  std::size_t count = 0;
-  while (starts_compound_literal_storage(tokens.peek(), ctx)) {
-    tokens.advance();
-    ++count;
-  }
-  lookahead.rollback();
-  return count;
-}
-
 // Returns the 'auto' inferring the declaration's type (C23 6.7.9p1), or null. Before C23, or beside a type specifier,
 // 'auto' is only a storage class.
 const Specifier *find_inferring_auto(const Specifiers &specifiers, CStd standard) {
@@ -216,55 +202,47 @@ const Specifier *find_inferring_auto(const Specifiers &specifiers, CStd standard
   return found == specifiers.keywords.end() ? nullptr : &*found;
 }
 
-struct Storage {
-  StorageSpecifier specifier = StorageSpecifier::None;
-  // Unset for None.
-  SourceSite site = {};
-  SourceSite thread_local_site;
-  SourceSite constexpr_site;
-  SourceSite auto_site;
-};
+// Returns true if 'thread_local' or 'constexpr' may share a declaration with the other keyword (C23 6.7.1p2). Callers
+// must test both argument orders.
+bool pairs_with(Keyword first, Keyword second) {
+  return (first == Keyword::ThreadLocal && (second == Keyword::Static || second == Keyword::Extern)) ||
+         (first == Keyword::Constexpr && (second == Keyword::Register || second == Keyword::Static));
+}
+
+// Returns true if two storage-class specifiers may share a declaration (C23 6.7.1p2). An inferring 'auto' may share it
+// with every storage-class specifier except 'typedef'.
+bool may_combine(Keyword first, Keyword second, bool infers_type) {
+  if (first == second) return false;
+  else if (infers_type && (first == Keyword::Auto || second == Keyword::Auto))
+    return first != Keyword::Typedef && second != Keyword::Typedef;
+  else return pairs_with(first, second) || pairs_with(second, first);
+}
 
 // Returns the storage-class specifier, or None, and any 'thread_local', 'constexpr' or inferring 'auto'. Rejects a
-// repeated 'thread_local', 'constexpr' or inferring 'auto', and a second storage class. Beside 'thread_local', only
-// 'static' or 'extern' may appear, and beside 'constexpr', only 'register' or 'static'. An inferring 'auto' may appear
-// beside any storage class except 'typedef' (C23 6.7.1p2).
+// storage-class specifier that repeats an earlier one or may not accompany it (see may_combine).
 std::expected<Storage, ParseError> select_storage(const Specifiers &specifiers, CStd standard) {
   const bool infers_type = find_inferring_auto(specifiers, standard) != nullptr;
+  const std::span keywords(specifiers.keywords);
   Storage storage;
-  for (const auto &[keyword, site] : specifiers.keywords) {
-    const auto selected = storage_specifier_of(keyword);
-    if (keyword == Keyword::Auto && infers_type) {
-      if (storage.auto_site) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
-      else storage.auto_site = site;
-    } else if (keyword == Keyword::ThreadLocal || keyword == Keyword::Constexpr) {
-      auto &stored_site = keyword == Keyword::ThreadLocal ? storage.thread_local_site : storage.constexpr_site;
-      if (stored_site) return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
-      else stored_site = site;
-    } else if (selected == StorageSpecifier::None) continue;
-    else if (storage.specifier != StorageSpecifier::None)
-      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
+  for (std::size_t i = 0; i < keywords.size(); ++i) {
+    const auto &specifier = keywords[i];
+    const auto keyword = specifier.keyword;
+    if (!is_storage_keyword(keyword)) continue;
+    const auto conflicts = [&](const Specifier &earlier) {
+      return is_storage_keyword(earlier.keyword) && !may_combine(earlier.keyword, keyword, infers_type);
+    };
+    if (std::ranges::any_of(keywords.first(i), conflicts))
+      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, specifier.site});
+    else if (keyword == Keyword::ThreadLocal) storage.thread_local_site = specifier.site;
+    else if (keyword == Keyword::Constexpr) storage.constexpr_site = specifier.site;
+    else if (keyword == Keyword::Auto && infers_type) storage.auto_site = specifier.site;
     else {
-      storage.specifier = selected;
-      storage.site = site;
+      storage.specifier = storage_specifier_of(keyword);
+      storage.site = specifier.site;
     }
-    if (storage.thread_local_site && storage.specifier != StorageSpecifier::None &&
-        storage.specifier != StorageSpecifier::Static && storage.specifier != StorageSpecifier::Extern)
-      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
-    else if (storage.constexpr_site && (storage.thread_local_site || (storage.specifier != StorageSpecifier::None &&
-                                                                      storage.specifier != StorageSpecifier::Static &&
-                                                                      storage.specifier != StorageSpecifier::Register)))
-      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
-    else if (storage.auto_site && storage.specifier == StorageSpecifier::Typedef)
-      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, site});
   }
   return storage;
 }
-
-struct FunctionSpecifiers {
-  SourceSite inline_site;
-  SourceSite noreturn_site;
-};
 
 // Returns the sites of the first 'inline' and '_Noreturn', since a repeat changes nothing (C23 6.7.4p5).
 FunctionSpecifiers select_function_specifiers(std::span<const Specifier> specifiers) {
@@ -363,14 +341,9 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
           storage->auto_site ? QualifiedType{base->type.type, qualifiers} : ctx.types().qualify(base->type, qualifiers);
       type)
     return DeclarationProperties{.type = *type,
-                                 .storage = storage->specifier,
+                                 .storage = *storage,
+                                 .function_specifiers = function_specifiers,
                                  .type_site = base->site,
-                                 .storage_site = storage->site,
-                                 .thread_local_site = storage->thread_local_site,
-                                 .constexpr_site = storage->constexpr_site,
-                                 .auto_site = storage->auto_site,
-                                 .inline_site = function_specifiers.inline_site,
-                                 .noreturn_site = function_specifiers.noreturn_site,
                                  .alignas_site = specifiers.alignments.empty() ? SourceSite{}
                                                                                : specifiers.alignments.front().keyword,
                                  .alignment = *alignment,
@@ -391,6 +364,17 @@ std::optional<ParseError> specifier_list_error(const DeclarationProperties &prop
   else if (declares_enum_without_enumerator_list(properties))
     return ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties.type_site};
   else return std::nullopt;
+}
+
+// Consume and return the leading specifiers, rejecting an empty list.
+std::expected<Specifiers, ParseError> read_nonempty_specifiers(ParserTokens &tokens, CompileContext &ctx,
+                                                               ScopedSymbolTable &symbols) {
+  auto specifiers = read_specifiers(tokens, ctx, symbols);
+  if (!specifiers) return specifiers;
+  else if (specifiers->keywords.empty() && !specifiers->type)
+    return std::unexpected(
+        ParseError{.code = ParseErrorCode::ExpectedSpecifier, .site = tokens.peek(), .prefer_token_diagnostic = true});
+  else return specifiers;
 }
 
 } // namespace
@@ -438,23 +422,26 @@ StorageClass storage_class_of(StorageSpecifier storage) {
 }
 
 SourceSite storage_site_of(const DeclarationProperties &properties) {
-  if (properties.storage != StorageSpecifier::None) return properties.storage_site;
-  else if (properties.thread_local_site) return properties.thread_local_site;
-  else if (properties.constexpr_site) return properties.constexpr_site;
-  else return properties.auto_site;
+  const auto &storage = properties.storage;
+  if (storage.specifier != StorageSpecifier::None) return storage.site;
+  else if (storage.thread_local_site) return storage.thread_local_site;
+  else if (storage.constexpr_site) return storage.constexpr_site;
+  else return storage.auto_site;
 }
 
 std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties) {
-  if (properties.inline_site) return ParseError{ParseErrorCode::InlineNonFunction, properties.inline_site};
-  else if (properties.noreturn_site) return ParseError{ParseErrorCode::NoreturnNonFunction, properties.noreturn_site};
+  const auto &[inline_site, noreturn_site] = properties.function_specifiers;
+  if (inline_site) return ParseError{ParseErrorCode::InlineNonFunction, inline_site};
+  else if (noreturn_site) return ParseError{ParseErrorCode::NoreturnNonFunction, noreturn_site};
   else return std::nullopt;
 }
 
 std::optional<ParseError> alignment_specifier_error(const DeclarationProperties &properties) {
   const auto site = properties.alignas_site;
   if (!site) return std::nullopt;
-  else if (properties.storage == StorageSpecifier::Register) return ParseError{ParseErrorCode::AlignasRegister, site};
-  else if (properties.storage == StorageSpecifier::Typedef)
+  else if (properties.storage.specifier == StorageSpecifier::Register)
+    return ParseError{ParseErrorCode::AlignasRegister, site};
+  else if (properties.storage.specifier == StorageSpecifier::Typedef)
     return ParseError{ParseErrorCode::AlignasWrongDeclType, site};
   else return std::nullopt;
 }
@@ -462,23 +449,25 @@ std::optional<ParseError> alignment_specifier_error(const DeclarationProperties 
 std::optional<ParseError> file_scope_storage_error(const DeclarationProperties &properties,
                                                    const ScopedSymbolTable &symbols) {
   if (!symbols.at_file_scope()) return std::nullopt;
-  else if (properties.storage == StorageSpecifier::Register)
-    return ParseError{ParseErrorCode::FileScopeRegister, properties.storage_site};
-  else if (properties.storage == StorageSpecifier::Auto)
-    return ParseError{ParseErrorCode::FileScopeAuto, properties.storage_site};
+  else if (properties.storage.specifier == StorageSpecifier::Register)
+    return ParseError{ParseErrorCode::FileScopeRegister, properties.storage.site};
+  else if (properties.storage.specifier == StorageSpecifier::Auto)
+    return ParseError{ParseErrorCode::FileScopeAuto, properties.storage.site};
   else return std::nullopt;
 }
 
 std::optional<ParseError> thread_local_scope_error(const DeclarationProperties &properties,
                                                    const ScopedSymbolTable &symbols) {
-  if (properties.thread_local_site && !symbols.at_file_scope() && properties.storage == StorageSpecifier::None)
-    return ParseError{ParseErrorCode::ThreadLocalNonGlobal, properties.thread_local_site};
+  const auto &storage = properties.storage;
+  if (storage.thread_local_site && !symbols.at_file_scope() && storage.specifier == StorageSpecifier::None)
+    return ParseError{ParseErrorCode::ThreadLocalNonGlobal, storage.thread_local_site};
   else return std::nullopt;
 }
 
 std::optional<ParseError> constexpr_type_error(const DeclarationProperties &properties, QualifiedType type,
                                                SourceSite object_site) {
-  if (is_function(type.type)) return ParseError{ParseErrorCode::ConstexprNotVariable, properties.constexpr_site};
+  if (is_function(type.type))
+    return ParseError{ParseErrorCode::ConstexprNotVariable, properties.storage.constexpr_site};
   else if (has_qualified_element_or_member(type, is_volatile_or_restrict))
     return ParseError{ParseErrorCode::ConstexprInvalidType, object_site};
   else return std::nullopt;
@@ -505,7 +494,7 @@ bool declares_or_defines_tag(const DeclarationProperties &properties) {
 }
 
 std::optional<ParseError> constexpr_tag_error(const DeclarationProperties &properties) {
-  if (properties.constexpr_site && declares_or_defines_tag(properties))
+  if (properties.storage.constexpr_site && declares_or_defines_tag(properties))
     return ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, properties.type_site};
   else return std::nullopt;
 }
@@ -517,11 +506,8 @@ bool defines_untagged_record(const DeclarationProperties &properties) {
 
 std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,
                                                                              ScopedSymbolTable &symbols) {
-  const auto specifiers = read_specifiers(tokens, ctx, symbols);
+  const auto specifiers = read_nonempty_specifiers(tokens, ctx, symbols);
   if (!specifiers) return std::unexpected(specifiers.error());
-  else if (specifiers->keywords.empty() && !specifiers->type)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::ExpectedSpecifier, .site = tokens.peek(), .prefer_token_diagnostic = true});
   else return resolve_specifiers(*specifiers, ctx);
 }
 
@@ -538,16 +524,16 @@ read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedS
 
 std::expected<DeclarationProperties, ParseError>
 read_compound_literal_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols) {
-  if (!starts_compound_literal_storage(tokens.peek(), ctx)) return read_specifier_qualifier_list(tokens, ctx, symbols);
-  const auto leading = count_leading_storage(tokens, ctx);
-  const auto specifiers = read_specifiers(tokens, ctx, symbols);
+  const auto specifiers = read_nonempty_specifiers(tokens, ctx, symbols);
   if (!specifiers) return std::unexpected(specifiers.error());
-  // Only the leading run may be storage-class specifiers (C23 6.5.2.5p1). A storage-class specifier after it, including
-  // 'extern', 'typedef' and 'auto', is an error.
-  std::size_t seen = 0;
-  for (const auto &specifier : specifiers->keywords)
-    if (is_storage_keyword(specifier.keyword) && ++seen > leading)
-      return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, specifier.site});
+  // Reject a storage-class specifier after another kind of specifier (C23 6.5.2.5p1), and 'extern', 'typedef' and
+  // 'auto' anywhere (C23 6.5.2.5p5).
+  const auto misplaced = std::ranges::find_if(specifiers->keywords, [&](const Specifier &specifier) {
+    return specifier.site == specifiers->misplaced_storage_site || specifier.keyword == Keyword::Extern ||
+           specifier.keyword == Keyword::Typedef || specifier.keyword == Keyword::Auto;
+  });
+  if (misplaced != specifiers->keywords.end())
+    return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, misplaced->site});
   const auto properties = resolve_specifiers(*specifiers, ctx);
   if (!properties) return properties;
   else if (const auto error = specifier_list_error(*properties)) return std::unexpected(*error);

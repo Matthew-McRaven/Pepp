@@ -52,13 +52,11 @@ namespace pepp::tc::c {
 // A declaration's storage-class specifier (C23 6.7.1). Unlike StorageClass, it includes Typedef and Auto.
 enum class StorageSpecifier : u8 { None, Extern, Static, Typedef, Register, Auto };
 
-struct DeclarationProperties {
-  // 'void' plus the declaration's qualifiers until the initializer supplies an inferred type (C23 6.7.9p2).
-  QualifiedType type;
-  StorageSpecifier storage;
-  SourceSite type_site;
+// The storage-class specifiers of a declaration (C23 6.7.1p2).
+struct Storage {
+  StorageSpecifier specifier = StorageSpecifier::None;
   // Unset for StorageSpecifier::None.
-  SourceSite storage_site;
+  SourceSite site;
   // Unset without 'thread_local'.
   SourceSite thread_local_site;
   // Unset without 'constexpr'.
@@ -66,10 +64,22 @@ struct DeclarationProperties {
   // Site of the 'auto' inferring the type (C23 6.7.9p1). Unset without an inferred type. The storage-class specifier
   // excludes this 'auto'.
   SourceSite auto_site;
+};
+
+// The function specifiers of a declaration (C23 6.7.4p1).
+struct FunctionSpecifiers {
   // Site of the first 'inline'. Unset without 'inline'.
   SourceSite inline_site;
   // Site of the first '_Noreturn'. Unset without '_Noreturn'.
   SourceSite noreturn_site;
+};
+
+struct DeclarationProperties {
+  // 'void' plus the declaration's qualifiers until the initializer supplies an inferred type (C23 6.7.9p2).
+  QualifiedType type;
+  Storage storage;
+  FunctionSpecifiers function_specifiers;
+  SourceSite type_site;
   // Site of the first 'alignas'. Unset without 'alignas'.
   SourceSite alignas_site;
   // The strictest alignment specified, in bytes. 0 if no alignment specifier has a nonzero operand.
@@ -138,8 +148,9 @@ std::expected<DeclarationProperties, ParseError>
 read_specifier_qualifier_list(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
 
 // [<storage-class-specifiers>] <specifier-qualifier-list> (C23 6.5.2.5p1)
-// Returns the specifiers' properties as read_specifier_qualifier_list does, but accepts leading 'static',
-// 'thread_local', 'register' or 'constexpr' (C23 6.7.1p1).
+// Returns the properties of a type name's specifiers as read_specifier_qualifier_list does, but accepts leading
+// 'static', 'thread_local', 'register' or 'constexpr' (C23 6.5.2.5p1) and rejects any other storage-class specifier.
+// Callers must reject a leading storage-class specifier unless a compound literal follows.
 std::expected<DeclarationProperties, ParseError>
 read_compound_literal_specifiers(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols);
 

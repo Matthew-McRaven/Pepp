@@ -39,14 +39,15 @@ std::optional<ParseError> compound_literal_error(const TypeName &name, const Sou
   // The alignment specifier must not be less strict than the type's (C23 6.7.5p5).
   else if (const auto error = underaligned_error(specifiers, name.type.type, ctx.layout())) return error;
   else if (const auto error = constexpr_tag_error(specifiers)) return error;
-  else if (specifiers.constexpr_site) return constexpr_type_error(specifiers, name.type, open);
+  else if (specifiers.storage.constexpr_site) return constexpr_type_error(specifiers, name.type, open);
   else return std::nullopt;
 }
 
 // Returns the storage duration of a declaration with the same specifiers (C23 6.5.2.5p4, 6.2.4p3, p4).
 StorageDuration duration_of(const DeclarationProperties &specifiers, const ScopedSymbolTable &symbols) {
-  if (specifiers.thread_local_site) return StorageDuration::Thread;
-  else if (symbols.at_file_scope() || specifiers.storage == StorageSpecifier::Static) return StorageDuration::Static;
+  const auto &storage = specifiers.storage;
+  if (storage.thread_local_site) return StorageDuration::Thread;
+  else if (symbols.at_file_scope() || storage.specifier == StorageSpecifier::Static) return StorageDuration::Static;
   else return StorageDuration::Automatic;
 }
 
@@ -58,18 +59,18 @@ std::expected<Expression, ParseError> read_compound_literal(ParserTokens &tokens
   const auto &specifiers = name.specifiers;
   if (const auto error = compound_literal_error(name, open, ctx, symbols)) return std::unexpected(*error);
   // A 'constexpr' literal has a const-qualified type (C23 6.7.1p12).
-  const auto type = specifiers.constexpr_site ? constexpr_object_type_of(name.type, ctx) : name.type;
+  const auto type = specifiers.storage.constexpr_site ? constexpr_object_type_of(name.type, ctx) : name.type;
   const auto duration = duration_of(specifiers, symbols);
   // A 'constexpr' literal is underspecified, so its initializer declares no tag (C23 6.7p5).
-  const auto parsed = specifiers.constexpr_site ? read_initializer_without_tags(tokens, ctx, symbols, open)
-                                                 : read_initializer(tokens, ctx, symbols);
+  const auto parsed = specifiers.storage.constexpr_site ? read_initializer_without_tags(tokens, ctx, symbols, open)
+                                                        : read_initializer(tokens, ctx, symbols);
   if (!parsed) return std::unexpected(parsed.error());
   const auto object = initialize_object(*parsed, type, duration, specifiers, ctx);
   if (!object) return std::unexpected(object.error());
   const CompoundLiteral node{.initializer = ctx.long_arena().make<Initializer>(object->initializer),
                              .entity = ctx.next_entity_id(),
                              .duration = duration,
-                             .storage = storage_class_of(specifiers.storage),
+                             .storage = storage_class_of(specifiers.storage.specifier),
                              .alignment = specifiers.alignment,
                              .named_constant = object->named_constant};
   return read_postfix_suffixes(tokens, ctx, symbols, Expression{object->type, ValueCategory::LValue, open, node});

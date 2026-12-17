@@ -59,14 +59,14 @@ namespace {
 // a storage class, copies any linkage from a visible declaration.
 Linkage declaration_linkage(const DeclarationProperties &properties, QualifiedType type, const Token &name,
                             const ScopedSymbolTable &symbols) {
-  const auto storage = properties.storage;
+  const auto storage = properties.storage.specifier;
   const auto *visible = lookup_with_linkage(symbols, name.ident_id());
   const auto earlier = visible ? linkage_of(*visible) : Linkage::None;
   const bool declares_function = is_function(type.type);
   // A block-scope object without 'extern' has no linkage (C23 6.2.2p6).
   if (!symbols.at_file_scope() && storage != StorageSpecifier::Extern && !declares_function) return Linkage::None;
   // At file scope, 'constexpr' gives internal linkage (C23 6.2.2p3).
-  else if (storage == StorageSpecifier::Static || properties.constexpr_site) return Linkage::Internal;
+  else if (storage == StorageSpecifier::Static || properties.storage.constexpr_site) return Linkage::Internal;
   else if ((storage == StorageSpecifier::Extern || declares_function) && earlier != Linkage::None) return earlier;
   else return Linkage::External;
 }
@@ -106,13 +106,13 @@ DefinitionKind definition_of(ParserTokens &tokens, StorageSpecifier storage, Qua
 OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, QualifiedType type, SourceSite site,
                                  Linkage linkage, EntityID entity, DefinitionKind definition,
                                  const ScopedSymbolTable &symbols) {
-  if (properties.storage == StorageSpecifier::Typedef) return TypedefName{type, site};
+  if (properties.storage.specifier == StorageSpecifier::Typedef) return TypedefName{type, site};
   else if (is_function(type.type)) {
-    const bool is_inline = static_cast<bool>(properties.inline_site);
+    const bool is_inline = static_cast<bool>(properties.function_specifiers.inline_site);
     // A block-scope declaration never rules out an inline definition. A file-scope one must be 'inline' without
     // 'extern' (C23 6.7.4p7).
     const bool allows_inline_definition =
-        !symbols.at_file_scope() || (is_inline && properties.storage != StorageSpecifier::Extern);
+        !symbols.at_file_scope() || (is_inline && properties.storage.specifier != StorageSpecifier::Extern);
     return FunctionName{.type = type,
                         .site = site,
                         .linkage = linkage,
@@ -124,9 +124,9 @@ OrdinaryIdentifier identifier_of(const DeclarationProperties &properties, Qualif
     return ObjectName{.type = type,
                       .site = site,
                       .linkage = linkage,
-                      .storage = storage_class_of(properties.storage),
+                      .storage = storage_class_of(properties.storage.specifier),
                       .entity = entity,
-                      .is_thread_local = static_cast<bool>(properties.thread_local_site),
+                      .is_thread_local = static_cast<bool>(properties.storage.thread_local_site),
                       .alignment = properties.alignment,
                       .definition = definition};
 }
@@ -203,14 +203,16 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
                                                             const Declarator &declarator,
                                                             std::vector<Declaration> &declarations,
                                                             bool has_initializer) {
-  const bool is_typedef = properties.storage == StorageSpecifier::Typedef;
+  const auto &storage = properties.storage;
+  const auto &function_specifiers = properties.function_specifiers;
+  const bool is_typedef = storage.specifier == StorageSpecifier::Typedef;
   const Token &name = *declarator.name;
   auto type = derive_type(properties.type, declarator.operations, ctx);
   if (!type) return std::unexpected(type.error());
   else if (!is_typedef && is_void(type->type)) return std::unexpected(ParseError{ParseErrorCode::VoidObject, name});
   // A function declaration takes no 'thread_local' (C23 6.7.1p4).
-  else if (properties.thread_local_site && is_function(type->type))
-    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalFunction, properties.thread_local_site});
+  else if (storage.thread_local_site && is_function(type->type))
+    return std::unexpected(ParseError{ParseErrorCode::ThreadLocalFunction, storage.thread_local_site});
   else if (const auto error = thread_local_scope_error(properties, symbols)) return std::unexpected(*error);
   // Only a function's identifier takes 'inline' or '_Noreturn', so objects and typedef names, even of function type,
   // take neither (C23 6.7.4p2).
@@ -224,18 +226,18 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   else if (const auto error = constexpr_tag_error(properties)) return std::unexpected(*error);
   // A block-scope function takes no storage class other than 'extern' (C23 6.7.1p9).
   else if (!is_typedef && is_function(type->type) && !symbols.at_file_scope() &&
-           properties.storage != StorageSpecifier::None && properties.storage != StorageSpecifier::Extern) {
-    const auto code = properties.storage == StorageSpecifier::Static ? ParseErrorCode::StaticBlockFunction
-                                                                     : ParseErrorCode::IllegalFunctionStorage;
-    return std::unexpected(ParseError{code, properties.storage_site});
+           storage.specifier != StorageSpecifier::None && storage.specifier != StorageSpecifier::Extern) {
+    const auto code = storage.specifier == StorageSpecifier::Static ? ParseErrorCode::StaticBlockFunction
+                                                                    : ParseErrorCode::IllegalFunctionStorage;
+    return std::unexpected(ParseError{code, storage.site});
   }
-  if (properties.constexpr_site) {
+  if (storage.constexpr_site) {
     if (const auto error = constexpr_type_error(properties, *type, name)) return std::unexpected(*error);
     else if (!has_initializer) return std::unexpected(error_at(ParseErrorCode::ConstexprRequiresInitializer, name));
     else type = constexpr_object_type_of(*type, ctx);
   }
 
-  const auto definition = definition_of(tokens, properties.storage, *type, declarator, symbols, has_initializer);
+  const auto definition = definition_of(tokens, storage.specifier, *type, declarator, symbols, has_initializer);
   if (const auto entry = declare(symbols, name, properties, *type, definition, ctx); !entry)
     return std::unexpected(entry.error());
   else if (is_typedef) return nullptr;
@@ -247,22 +249,22 @@ std::expected<Declaration *, ParseError> declare_declarator(ParserTokens &tokens
   else
     return &declarations.emplace_back(Declaration{.name = name.ident_id(),
                                                   .type = *type,
-                                                  .storage = storage_class_of(properties.storage),
+                                                  .storage = storage_class_of(storage.specifier),
                                                   .type_site = properties.type_site,
                                                   .name_site = name,
                                                   .parameters = parameters_of(declarator, ctx),
                                                   .entity = entity_of(**entry),
                                                   .definition = definition,
-                                                  .is_thread_local = static_cast<bool>(properties.thread_local_site),
-                                                  .is_inline = static_cast<bool>(properties.inline_site),
-                                                  .is_noreturn = static_cast<bool>(properties.noreturn_site),
+                                                  .is_thread_local = static_cast<bool>(storage.thread_local_site),
+                                                  .is_inline = static_cast<bool>(function_specifiers.inline_site),
+                                                  .is_noreturn = static_cast<bool>(function_specifiers.noreturn_site),
                                                   .alignment = properties.alignment});
 }
 
 // Returns an error if an 'auto' declarator is more than an identifier or has no '=' (C23 6.7.9p2), otherwise nullopt.
 std::optional<ParseError> auto_declarator_error(const DeclarationProperties &properties, const Declarator &declarator,
                                                 const Token *equal) {
-  if (!properties.auto_site) return std::nullopt;
+  if (!properties.storage.auto_site) return std::nullopt;
   else if (!declarator.operations.empty()) return error_at(ParseErrorCode::AutoRequiresIdentifier, *declarator.name);
   else if (!equal) return error_at(ParseErrorCode::AutoRequiresInitializer, *declarator.name);
   else return std::nullopt;
@@ -307,7 +309,7 @@ read_underspecified_declarator_initializer(ParserTokens &tokens, CompileContext 
                                            const Token &equal) {
   const auto parsed = read_underspecified_initializer(tokens, ctx, symbols, name.ident_id(), name);
   if (!parsed) return std::unexpected(parsed.error());
-  else if (properties.auto_site) return infer_type(tokens, ctx, *parsed, equal, name, properties);
+  else if (properties.storage.auto_site) return infer_type(tokens, ctx, *parsed, equal, name, properties);
   else return DeclaratorInitializer{.initializer = *parsed, .properties = properties};
 }
 
@@ -323,10 +325,10 @@ std::expected<Declaration *, ParseError> declare_with_initializer(ParserTokens &
   const Token &name = *declarator.name;
   const Token *equal = match(tokens, Punct::Eq);
   if (const auto error = auto_declarator_error(properties, declarator, equal)) return std::unexpected(*error);
-  else if (equal && is_block_scope_extern(storage_class_of(properties.storage), symbols))
+  else if (equal && is_block_scope_extern(storage_class_of(properties.storage.specifier), symbols))
     return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, name});
   std::optional<DeclaratorInitializer> pending;
-  if (equal && (properties.auto_site || properties.constexpr_site)) {
+  if (equal && (properties.storage.auto_site || properties.storage.constexpr_site)) {
     auto value = read_underspecified_declarator_initializer(tokens, ctx, symbols, properties, name, *equal);
     if (!value) return std::unexpected(value.error());
     else pending = std::move(*value);
