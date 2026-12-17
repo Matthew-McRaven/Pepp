@@ -45,6 +45,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
+#include "core/langs/c/parse/tag.hpp"
 
 namespace pepp::tc::c {
 
@@ -57,16 +58,15 @@ struct DeclarationProperties {
   SourceSite type_site;
   // Unset for StorageSpecifier::None.
   SourceSite storage_site;
-  // Falsey unless the specifiers declare a tag.
-  IdentID declared_tag;
-  // Null unless the specifiers include a struct-or-union specifier.
-  const RecordType *record;
-  bool has_enumerator_list;
+  // Unset unless a struct, union or enum specifier gives the type.
+  std::optional<TagUse> tag_use;
 };
 
 // Returns true for 'enum' <identifier> <enum-type-specifier> without an enumerator list (C23 6.7.2.2p6). The other ways
 // to give an enumerated type without a list (i.e., 'enum' <identifier>, a typedef name, typeof) declare no tag.
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties);
+// Returns true for an untagged struct or union definition.
+bool defines_untagged_record(const DeclarationProperties &properties);
 // Returns true for const, volatile, restrict, and _Atomic.
 bool is_type_qualifier(Keyword keyword);
 // Set the keyword's qualifier, and return true. Returns false for non-qualifiers and for _Atomic, which is unsupported.

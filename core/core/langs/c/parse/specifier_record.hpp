@@ -21,22 +21,17 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
+#include "core/langs/c/parse/tag.hpp"
 
 namespace pepp::tc::c {
-
-struct StructOrUnionSpecifier {
-  const RecordType *type;
-  // Falsey unless the specifier declares a tag.
-  IdentID declared_tag;
-};
 
 // <struct-or-union-specifier> ::= <struct-or-union> [<identifier>] '{' <member-declaration-list> '}'
 //                             | <struct-or-union> <identifier> (C23 6.7.2.1)
 // Return the specifier's record, declaring an unseen tag and completing the record from any member list. Callers must
 // consume the keyword first.
-std::expected<StructOrUnionSpecifier, ParseError>
-read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx, ScopedSymbolTable &symbols, Keyword keyword,
-                               SourceSite keyword_site);
+std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserTokens &tokens, CompileContext &ctx,
+                                                                       ScopedSymbolTable &symbols, Keyword keyword,
+                                                                       SourceSite keyword_site);
 
 // Returns true if the next tokens are 'struct' or 'union', a tag and ';'. Consumes nothing.
 bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx);

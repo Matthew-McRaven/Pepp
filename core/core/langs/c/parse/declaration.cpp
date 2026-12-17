@@ -178,7 +178,8 @@ std::expected<void, ParseError> read_declaration(ParserTokens &tokens, CompileCo
     else return std::unexpected(ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties->type_site});
   }
   // A specifier that declares a tag or the members of an enumeration needs no declarator (C23 6.7p2).
-  else if ((properties->declared_tag || properties->has_enumerator_list) && match(tokens, Punct::Semi))
+  else if (properties->tag_use && *properties->tag_use != TagUse::Reference && !defines_untagged_record(*properties) &&
+           match(tokens, Punct::Semi))
     return {};
   else return read_declarators(tokens, ctx, symbols, *properties, declarations);
 }

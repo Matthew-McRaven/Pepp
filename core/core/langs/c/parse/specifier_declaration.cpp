@@ -66,11 +66,8 @@ struct Specifier {
 struct BaseType {
   QualifiedType type;
   SourceSite site;
-  // Falsey unless the specifier declares a tag.
-  IdentID declared_tag = {};
-  // Null unless the specifier is a struct-or-union specifier.
-  const RecordType *record = nullptr;
-  bool has_enumerator_list = false;
+  // Unset unless a struct, union or enum specifier gives the type.
+  std::optional<TagUse> tag_use = {};
 };
 
 struct Specifiers {
@@ -133,13 +130,24 @@ std::expected<QualifiedType, ParseError> read_typeof_operand(ParserTokens &token
   else return operand->type;
 }
 
-// Consume the argument after a typeof or typeof_unqual keyword and return its type. typeof_unqual removes the type's
-// qualifiers (C23 6.7.2.5p5).
-std::expected<QualifiedType, ParseError> read_typeof_type(ParserTokens &tokens, CompileContext &ctx,
-                                                          ScopedSymbolTable &symbols, Keyword keyword) {
-  const auto operand = read_typeof_operand(tokens, ctx, symbols);
-  if (operand && keyword == Keyword::TypeofUnqual) return ctx.types().unqualified(*operand);
-  else return operand;
+// <typeof-specifier> | <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2)
+// Return the specifier's type and its tag use, if any. Callers must consume the keyword first.
+std::expected<BaseType, ParseError> read_typeof_or_tag_specifier(ParserTokens &tokens, CompileContext &ctx,
+                                                                 ScopedSymbolTable &symbols, Keyword keyword,
+                                                                 SourceSite site) {
+  if (keyword == Keyword::Typeof || keyword == Keyword::TypeofUnqual) {
+    const auto operand = read_typeof_operand(tokens, ctx, symbols);
+    if (!operand) return std::unexpected(operand.error());
+    else if (keyword == Keyword::Typeof) return BaseType{*operand, site};
+    // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
+    else return BaseType{ctx.types().unqualified(*operand), site};
+  } else {
+    const auto specifier = keyword == Keyword::Enum
+                               ? read_enum_specifier(tokens, ctx, symbols, site)
+                               : read_struct_or_union_specifier(tokens, ctx, symbols, keyword, site);
+    if (!specifier) return std::unexpected(specifier.error());
+    else return BaseType{{specifier->type, {}}, site, specifier->use};
+  }
 }
 
 // Consume and return the leading specifiers.
@@ -150,27 +158,12 @@ std::expected<Specifiers, ParseError> read_specifiers(ParserTokens &tokens, Comp
   while (const auto specifier = specifier_at(tokens.peek(), ctx, symbols, has_type)) {
     result.last_site = tokens.advance();
     const auto *keyword = std::get_if<Keyword>(&*specifier);
-    if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual)) {
-      const auto type = read_typeof_type(tokens, ctx, symbols, *keyword);
+    if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
+                    *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
+      const auto type = read_typeof_or_tag_specifier(tokens, ctx, symbols, *keyword, result.last_site);
       if (!type) return std::unexpected(type.error());
       else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
-      result.type = BaseType{*type, result.last_site};
-      has_type = true;
-    } else if (keyword && (*keyword == Keyword::Struct || *keyword == Keyword::Union)) {
-      const auto struct_or_union = read_struct_or_union_specifier(tokens, ctx, symbols, *keyword, result.last_site);
-      if (!struct_or_union) return std::unexpected(struct_or_union.error());
-      else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
-      result.type =
-          BaseType{{struct_or_union->type, {}}, result.last_site, struct_or_union->declared_tag, struct_or_union->type};
-      has_type = true;
-    } else if (keyword && *keyword == Keyword::Enum) {
-      const auto enumeration = read_enum_specifier(tokens, ctx, symbols, result.last_site);
-      if (!enumeration) return std::unexpected(enumeration.error());
-      else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
-      result.type = BaseType{.type = {enumeration->type, {}},
-                             .site = result.last_site,
-                             .declared_tag = enumeration->declared_tag,
-                             .has_enumerator_list = enumeration->has_enumerator_list};
+      result.type = *type;
       has_type = true;
     } else if (keyword) {
       result.keywords.push_back({*keyword, result.last_site});
@@ -281,8 +274,7 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
   // The base type is valid, so an error here comes from this declaration's qualifiers.
   if (const auto type = ctx.types().qualify(base->type, qualifiers); type)
-    return DeclarationProperties{*type,        storage->specifier,       base->site, storage->site, base->declared_tag,
-                                 base->record, base->has_enumerator_list};
+    return DeclarationProperties{*type, storage->specifier, base->site, storage->site, base->tag_use};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, *first_site});
   else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, *restrict_site});
@@ -322,8 +314,12 @@ std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSym
 }
 
 bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {
-  return std::holds_alternative<const EnumType *>(properties.type.type) && properties.declared_tag &&
-         !properties.has_enumerator_list;
+  return std::holds_alternative<const EnumType *>(properties.type.type) && properties.tag_use == TagUse::Declaration;
+}
+
+bool defines_untagged_record(const DeclarationProperties &properties) {
+  const auto *record = std::get_if<const RecordType *>(&properties.type.type);
+  return record && !(*record)->tag() && properties.tag_use == TagUse::Definition;
 }
 
 std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserTokens &tokens, CompileContext &ctx,

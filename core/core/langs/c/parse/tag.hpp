@@ -17,6 +17,7 @@
 #pragma once
 
 #include <expected>
+#include <functional>
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -24,14 +25,22 @@
 
 namespace pepp::tc::c {
 
+// A specifier's use of its tag. A 'struct S' with no visible tag S is a Declaration (C23 6.7.2.3p12).
+enum class TagUse : u8 { Reference, Declaration, Definition };
+
+struct TagSpecifier {
+  TypeRef type;
+  TagUse use;
+};
+
 // Returns Union for 'union', otherwise Struct.
 StructOrUnion struct_or_union_of(Keyword keyword);
 
-// Returns the caller's earlier declaration of the tag. If there is none, declares the tag in the innermost scope with a
-// new type, complete only for an enumeration with a fixed underlying type. Rejects a keyword differing from the earlier
-// one (C23 6.7.2.3p1).
-std::expected<TagDecl, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTable &symbols, const TagDecl *previous,
-                                            Keyword keyword, SourceSite keyword_site, const Token &name,
-                                            const BuiltinType *fixed_underlying_type = nullptr);
+// Returns the tag's earlier declaration, searching every scope for TagUse::Reference and only the innermost scope
+// for other uses. If there is none, declares the tag in the innermost scope with the caller's new type, or returns the
+// caller's error. Rejects a keyword differing from the earlier declaration's (C23 6.7.2.3p1).
+std::expected<TagDecl, ParseError> bind_tag(ScopedSymbolTable &symbols, TagUse use, Keyword keyword,
+                                            SourceSite keyword_site, const Token &name,
+                                            const std::function<std::expected<TagType, ParseError>()> &make_type);
 
 } // namespace pepp::tc::c

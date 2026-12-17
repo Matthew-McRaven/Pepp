@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/tag.hpp"
-#include "core/langs/c/context.hpp"
 
 namespace pepp::tc::c {
 
@@ -28,22 +27,17 @@ Keyword tag_keyword(const TagType &type) {
   else return Keyword::Enum;
 }
 
-// Returns a new enumeration for 'enum' or a new record otherwise. Only an enumeration with a fixed underlying type
-// starts complete.
-TagType make_tag_type(CompileContext &ctx, Keyword keyword, IdentID tag, const BuiltinType *fixed_underlying_type) {
-  if (keyword == Keyword::Enum) return ctx.types().make_enum(tag, fixed_underlying_type);
-  else return ctx.types().make_record(struct_or_union_of(keyword), tag);
-}
-
 } // namespace
 
 StructOrUnion struct_or_union_of(Keyword keyword) {
   return keyword == Keyword::Union ? StructOrUnion::Union : StructOrUnion::Struct;
 }
 
-std::expected<TagDecl, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTable &symbols, const TagDecl *previous,
-                                            Keyword keyword, SourceSite keyword_site, const Token &name,
-                                            const BuiltinType *fixed_underlying_type) {
+std::expected<TagDecl, ParseError> bind_tag(ScopedSymbolTable &symbols, TagUse use, Keyword keyword,
+                                            SourceSite keyword_site, const Token &name,
+                                            const std::function<std::expected<TagType, ParseError>()> &make_type) {
+  const IdentID tag = name.ident_id();
+  const TagDecl *previous = use == TagUse::Reference ? symbols.lookup_tag(tag) : symbols.lookup_innermost_tag(tag);
   // Declarations of one type must use the same keyword (C23 6.7.2.3p1).
   if (previous && tag_keyword(previous->type) != keyword)
     return std::unexpected(ParseError{.code = ParseErrorCode::RedeclaredKind,
@@ -51,8 +45,9 @@ std::expected<TagDecl, ParseError> bind_tag(CompileContext &ctx, ScopedSymbolTab
                                       .quoted_text = name.text,
                                       .previous_site = previous->site});
   else if (previous) return *previous;
-  const IdentID tag = name.ident_id();
-  const TagDecl declared{make_tag_type(ctx, keyword, tag, fixed_underlying_type), name};
+  const auto type = make_type();
+  if (!type) return std::unexpected(type.error());
+  const TagDecl declared{*type, name};
   symbols.define_tag(tag, declared);
   return declared;
 }

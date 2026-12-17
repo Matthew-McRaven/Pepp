@@ -171,16 +171,17 @@ TEST_CASE("C parser binds struct and union tags", "[scope:core][scope:core.langs
 TEST_CASE("C parser diagnoses invalid tags and empty declarations",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32());
-  const auto unit = parse_source(ctx, "struct S; union S; void f(union S *);\n"
-                                      "const struct S; typedef struct S; typedef struct S T; T; int;\n"
-                                      "struct S int x; struct; struct V {} struct {}\n");
+  const auto unit =
+      parse_source(ctx, "struct S; union S; void f(union S *);\n"
+                        "const struct S; typedef struct S; typedef struct S T; T; int; struct { int m; };\n"
+                        "struct S int x; struct; struct V {} struct {}\n");
   CHECK(unit.declarations.empty());
   using enum ParseErrorCode;
   const std::array messages{
       to_string(RedeclaredKind, "S"), to_string(RedeclaredKind, "S"), to_string(ExpectedName),
       to_string(ExpectedName),        to_string(ExpectedName),        to_string(ExpectedName),
-      to_string(ConflictingTypes),    to_string(ExpectedName),        to_string(ExpectedSpecifier),
-      to_string(ExpectedSpecifier),
+      to_string(ExpectedName),        to_string(ConflictingTypes),    to_string(ExpectedName),
+      to_string(ExpectedSpecifier),   to_string(ExpectedSpecifier),
   };
   check_messages(ctx, messages);
   // The diagnostic points at the mismatched keyword, and its note at the first declaration of the tag.
