@@ -21,6 +21,7 @@
 #include "core/langs/c/parse/expression_call.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_increment.hpp"
+#include "core/langs/c/parse/expression_member.hpp"
 #include "core/langs/c/parse/expression_primary.hpp"
 
 namespace pepp::tc::c {
@@ -48,17 +49,24 @@ std::expected<Expression, ParseError> read_subscript(ParserTokens &tokens, Compi
   else return subscript(open, operand, *index, ctx);
 }
 
-// Returns true if the next token is a '[', '(', '++' or '--' (C23 6.5.2).
-bool starts_postfix_suffix(ParserTokens &tokens) {
-  return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen) || is_increment_op(tokens.peek());
+// Returns true if the next token is a '.' or '->'.
+bool starts_member_access(ParserTokens &tokens) {
+  return next_is(tokens, Punct::Dot) || next_is(tokens, Punct::Arrow);
 }
 
-// Read the subscript, call or increment at the next token, which must satisfy starts_postfix_suffix, and return the
-// extended operand.
+// Returns true if the next token is a '[', '(', '.', '->', '++' or '--' (C23 6.5.2).
+bool starts_postfix_suffix(ParserTokens &tokens) {
+  return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen) || starts_member_access(tokens) ||
+         is_increment_op(tokens.peek());
+}
+
+// Read the subscript, call, member access or increment at the next token, which must satisfy starts_postfix_suffix, and
+// return the extended operand.
 std::expected<Expression, ParseError> read_postfix_suffix(ParserTokens &tokens, CompileContext &ctx,
                                                           ScopedSymbolTable &symbols, const Expression &operand) {
   if (next_is(tokens, Punct::LBrack)) return read_subscript(tokens, ctx, symbols, operand);
   else if (next_is(tokens, Punct::LParen)) return read_call(tokens, ctx, symbols, operand);
+  else if (starts_member_access(tokens)) return read_member_access(tokens, ctx, operand);
   else return read_postfix_increment(tokens, ctx, operand);
 }
 

@@ -341,6 +341,33 @@ TEST_CASE("C parser types increment expressions", "[scope:core][scope:core.langs
   }
 }
 
+TEST_CASE("C parser types member access", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32());
+  const auto unit = parse_source(ctx, "struct P { int x; struct { union { char c; long deep; }; }; };\n"
+                                      "struct P s, make(void); const struct P *cp;\n"
+                                      "unsigned da = sizeof(s.x), db = sizeof(cp->deep), dc = sizeof(make().x);\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  REQUIRE(unit.declarations.size() == 6);
+  const auto &builtins = ctx.builtin_types();
+  const auto operand = [&](std::string_view name) -> const Expression & {
+    return sizeof_operand_of(find_declaration(ctx, unit, name));
+  };
+  const auto access = [](const Expression &expression) -> const MemberAccessExpression & {
+    return std::get<MemberAccessExpression>(expression.node);
+  };
+  CHECK(operand("da").category == ValueCategory::LValue);
+  CHECK(operand("da").type == QualifiedType{builtins.get(IntKind::Int), {}});
+  CHECK(ctx.idents().text(access(operand("da")).member->name) == "x");
+  CHECK(operand("dc").category == ValueCategory::RValue);
+  // 'deep' sits inside two anonymous members, so 'cp->deep' becomes three accesses, each const-qualified like '*cp'.
+  CHECK(operand("db").type == QualifiedType{builtins.get(IntKind::Long), {.is_const = true}});
+  const auto &in_union = *access(operand("db")).operand;
+  CHECK(access(in_union).member->is_anonymous());
+  const auto &in_struct = *access(in_union).operand;
+  CHECK(access(in_struct).member->is_anonymous());
+  CHECK(std::holds_alternative<IndirectionExpression>(access(in_struct).operand->node));
+}
+
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CAPTURE(layout.arch);

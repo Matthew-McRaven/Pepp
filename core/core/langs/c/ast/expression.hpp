@@ -91,6 +91,16 @@ struct IndirectionExpression {
   const Expression *operand;
 };
 
+// A member access, which has the value category and qualifiers of its operand (C23 6.5.2.3p3). The operand of 'E1->m'
+// is '*E1' (C23 6.5.2.3p4). A name inside anonymous members becomes one access per anonymous member and one for the
+// name.
+struct MemberAccessExpression {
+  // The structure or union, without lvalue conversion. Never null. Owned by the long arena.
+  const Expression *operand;
+  // A member of the operand's type. Never null. Owned by the long arena.
+  const Member *member;
+};
+
 // A simple or compound assignment, which yields an rvalue of the unqualified type of the left operand (C23 6.5.16p3).
 struct AssignmentExpression {
   // The operator applied by a compound assignment, or empty for '='.
@@ -197,7 +207,7 @@ using ExpressionNode =
     std::variant<IntegerConstant, EnumerationConstant, FloatConstant, NullptrConstant, StringLiteral,
                  IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression, ConditionalExpression,
                  AssignmentExpression, CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression,
-                 CallExpression, IncrementExpression, Conversion, GenericSelectionExpression>;
+                 MemberAccessExpression, CallExpression, IncrementExpression, Conversion, GenericSelectionExpression>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

@@ -391,14 +391,17 @@ TEST_CASE("C parser diagnoses invalid pointer operands", "[scope:core][scope:cor
   const auto unit = parse_source(ctx, "int qa; int *nr;\n"
                                       "int ph = &1; int pi = *1; int ig = (qa = nr);\n"
                                       "int *nv = nr + nr; int sx = qa[1]; int sy = nr[1; int tz = nr == 1;\n"
-                                      "int fs = nr[1.0]; int vs = ((void *)0)[0];\n");
-  // The parser keeps qa, nr, and each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 11);
+                                      "int fs = nr[1.0]; int vs = ((void *)0)[0];\n"
+                                      "struct S { int x; } s; struct F; struct F *fp;\n"
+                                      "int um = s.y; int ms = sizeof(qa->x); int mi = sizeof(fp->x);\n");
+  // The parser keeps qa, nr, s, fp, and each object whose initializer is invalid.
+  REQUIRE(unit.declarations.size() == 16);
   using enum ParseErrorCode;
   const std::array messages{
       to_string(InvalidOperand, "&"),   to_string(InvalidOperand, "*"), to_string(InvalidAssignment),
       to_string(InvalidOperands, "+"),  to_string(InvalidSubscript),    to_string(ExpectedRightBracket),
       to_string(InvalidOperands, "=="), to_string(InvalidSubscript),    to_string(InvalidSubscript),
+      to_string(UnknownMember, "y"),    to_string(InvalidMemberAccess), to_string(InvalidMemberAccess),
   };
   check_messages(ctx, messages);
 }

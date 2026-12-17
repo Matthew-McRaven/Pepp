@@ -25,7 +25,8 @@
 namespace pepp::tc::c {
 
 // <postfix-expression> ::= <primary-expression> <postfix-suffix>* (C23 6.5.2)
-// <postfix-suffix> ::= '[' <expression> ']' | '(' [<argument-expression-list>] ')' | '++' | '--'
+// <postfix-suffix> ::= '[' <expression> ']' | '(' [<argument-expression-list>] ')' | ('.' | '->') <identifier>
+//                    | '++' | '--'
 // Returns the primary expression with its suffixes applied from the left. The buffer must hold a consumed token, as for
 // read_primary_expression.
 std::expected<Expression, ParseError> read_postfix_expression(ParserTokens &tokens, CompileContext &ctx,

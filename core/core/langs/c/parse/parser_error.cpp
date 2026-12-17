@@ -176,6 +176,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return fmt::format("'enum {}' is declared both with and without a fixed underlying type", quoted_text);
   case ParseErrorCode::EnumBaseInTypeSpecifier:
     return "an enum type specifier without an enumerator list is allowed only as a whole declaration";
+  case ParseErrorCode::InvalidMemberAccess:
+    return "'.' requires a complete structure or union, and '->' a pointer to one";
+  case ParseErrorCode::UnknownMember: return fmt::format("no member named '{}'", quoted_text);
   }
   PEPP_UNREACHABLE();
 }
