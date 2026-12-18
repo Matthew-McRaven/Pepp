@@ -103,9 +103,7 @@ bts::StringID unique_type_name(ModuleState &state, const RecordType &record) {
   const auto is_taken = [&](bts::StringID name) {
     return std::ranges::any_of(module.types, [&](const ssa::AggregateType &type) { return type.name == name; });
   };
-  bts::StringID name = module.names.intern(base);
-  for (u32 suffix = 1; is_taken(name); ++suffix) name = module.names.intern(base + "." + std::to_string(suffix));
-  return name;
+  return unique_symbol(module, base, is_taken);
 }
 } // namespace
 

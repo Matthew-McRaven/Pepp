@@ -48,7 +48,7 @@ struct BreakContinue {
 
 struct FunctionState {
   FunctionState(ModuleState &module_state, ssa::Function &fn)
-      : module_state(module_state), builder(fn), start(builder.new_block({})) {
+      : module_state(module_state), builder(fn), start(builder.new_block({})), function_symbol(fn.name) {
     builder.switch_to_block(start);
   }
 
@@ -58,6 +58,7 @@ struct FunctionState {
   ssa::Builder builder;
   // Receives the alloc of every slot.
   ssa::Block *start;
+  bts::StringID function_symbol;
   // The address of the stack slot of each automatic object, by entity.
   std::unordered_map<EntityID, ssa::Ref, pepp::handle_hash<EntityID>> slots;
   // The number of allocs at the front of the start block, where promote looks for them.

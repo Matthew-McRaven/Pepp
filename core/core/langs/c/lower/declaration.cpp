@@ -138,9 +138,10 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &sta
 }
 
 std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state, const Declaration &declaration) {
-  if (is_function(declaration.type.type)) return {};
+  // A function or block-scope 'extern' declaration defines nothing, so each use finds the symbol through its entity.
+  if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return {};
   else if (declaration.duration != StorageDuration::Automatic)
-    return std::unexpected(Unimplemented{declaration.name_site, "a declaration with static storage duration"});
+    return lower_static_local(state.module_state, state.function_symbol, declaration);
   else if (is_array(declaration.type.type) || is_record(declaration.type.type))
     return lower_local_alloca(state, declaration);
   const auto access = object_access(declaration.type.type, state.layout());

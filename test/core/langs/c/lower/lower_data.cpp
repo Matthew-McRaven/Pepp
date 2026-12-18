@@ -72,3 +72,32 @@ TEST_CASE("C lowering shares one data object between equal string literals",
     CHECK_FALSE(text.contains("@.str.2"));
   }
 }
+
+TEST_CASE("C lowering defines each static local as a data object of its function",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CompileContext ctx(layout);
+    ssa::Module module;
+    lower_source(ctx,
+                 "int a(void) { static int n = 1; return ++n; }\n"
+                 "int b(void) { static int n; static int *p = &n; { static int n = 2; } return *p; }\n"
+                 "int c(void) { extern int g; return g; }\n",
+                 module);
+    REQUIRE(module.functions.size() == 3);
+    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    for (const auto &data : module.data) CHECK(ssa::verify(data, module).empty());
+    const u64 int_size = layout.int_spec(IntKind::Int).size;
+    const u64 pointer_size = layout.ptr_t.size;
+    const std::string text = module_text(module);
+    CHECK(text.contains(fmt::format("@a.n = internal global <{{ i{} 1 }}> {{align = {}}}\n", 8 * int_size, int_size)));
+    CHECK(text.contains(
+        fmt::format("@b.n = internal global <{{ [{0} x i8] zeroinitializer }}> {{align = {0}}}\n", int_size)));
+    CHECK(text.contains(fmt::format("@b.p = internal global <{{ i{} @b.n }}> {{align = {}}}\n", 8 * pointer_size,
+                                    pointer_size)));
+    // The inner n of b collides with the outer n.
+    CHECK(text.contains(fmt::format("@b.n.1 = internal global <{{ i{} 2 }}>", 8 * int_size)));
+    CHECK(function_text(module, 0).contains("load @a.n"));
+    CHECK(function_text(module, 0).contains(", @a.n"));
+    CHECK(function_text(module, 2).contains("load @g"));
+  }
+}

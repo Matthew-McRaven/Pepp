@@ -30,6 +30,11 @@ namespace pepp::tc::c {
 // padding are zeros (C23 6.7.10p20), and so is an object without an initializer (C23 6.7.10p11, 6.9.2p2).
 std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration);
 
+// Appends a static or thread local object as "<function>.<object>" (e.g., "f.n"), a name no C identifier can equal.
+// Returns Unimplemented for a construct not lowered yet, as lower_data_definition does.
+std::expected<void, Unimplemented> lower_static_local(ModuleState &module_state, bts::StringID function,
+                                                      const Declaration &declaration);
+
 // An element of an initializer list with a non-constant expression, stored at run time.
 struct NonConstantElement {
   // In bytes from the start of the object.

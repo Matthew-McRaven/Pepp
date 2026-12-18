@@ -75,11 +75,14 @@ void place_item(DataItems &data, u64 offset, ssa::DataItem item, u64 size) {
   data.end = offset + size;
 }
 
-// Returns the symbol of an address constant's base entity. Returns nullopt if no earlier declaration declares the
-// entity.
+// Returns the symbol of an address constant's base entity, or nullopt if the entity has none yet.
 std::optional<bts::StringID> entity_symbol(ModuleState &state, EntityID entity) {
   const auto found = state.declarations.find(entity);
-  if (found == state.declarations.end()) return std::nullopt;
+  if (found == state.declarations.end()) {
+    const auto known = state.symbols.find(entity);
+    if (known == state.symbols.end()) return std::nullopt;
+    return known->second;
+  }
   const Declaration &declaration = *found->second;
   if (const auto *function = std::get_if<const FunctionType *>(&declaration.type.type))
     return state.get_or_create_function_symbol(entity, declaration.name, **function);
@@ -260,6 +263,23 @@ ssa::StorageDuration data_duration(StorageDuration duration) {
   return duration == StorageDuration::Thread ? ssa::StorageDuration::Thread : ssa::StorageDuration::Static;
 }
 
+// Appends a definition of the declared object under the symbol and linkage. Returns Unimplemented for a construct not
+// lowered yet.
+std::expected<void, Unimplemented> define_object(ModuleState &state, const Declaration &declaration,
+                                                 bts::StringID symbol, ssa::Linkage linkage) {
+  const auto placed = place_definition_items(state, declaration.type,
+                                             declaration.initializer ? &*declaration.initializer : nullptr,
+                                             declaration.name_site, nullptr);
+  if (!placed) return std::unexpected(placed.error());
+  push_definition(state.module, {.name = symbol,
+                                 .linkage = linkage,
+                                 .duration = data_duration(declaration.duration),
+                                 .constant = declaration.type.qualifiers.is_const,
+                                 .alignment = std::max<u32>(placed->layout.align, declaration.alignment),
+                                 .items = placed->items});
+  return {};
+}
+
 } // namespace
 
 bts::StringID get_or_create_string_symbol(ModuleState &module_state, const StringLiteral &literal) {
@@ -319,19 +339,22 @@ std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbo
 }
 
 std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration) {
-  const auto placed = place_definition_items(module_state, declaration.type,
-                                             declaration.initializer ? &*declaration.initializer : nullptr,
-                                             declaration.name_site, nullptr);
-  if (!placed) return std::unexpected(placed.error());
-  push_definition(module_state.module,
-                  {.name = module_state.get_or_create_object_symbol(declaration.entity, declaration.name),
-                   .linkage = declaration.storage == StorageClass::Static ? ssa::Linkage::Internal
-                                                                          : ssa::Linkage::External,
-                   .duration = data_duration(declaration.duration),
-                   .constant = declaration.type.qualifiers.is_const,
-                   .alignment = std::max<u32>(placed->layout.align, declaration.alignment),
-                   .items = placed->items});
-  return {};
+  const auto linkage = declaration.storage == StorageClass::Static ? ssa::Linkage::Internal : ssa::Linkage::External;
+  return define_object(module_state, declaration,
+                       module_state.get_or_create_object_symbol(declaration.entity, declaration.name), linkage);
+}
+
+std::expected<void, Unimplemented> lower_static_local(ModuleState &module_state, bts::StringID function,
+                                                      const Declaration &declaration) {
+  ssa::Module &module = module_state.module;
+  const std::string base = std::string(module.names.text(function)) + "." +
+                           std::string(module_state.ctx.idents().text(declaration.name));
+  const bts::StringID symbol = unique_symbol(module, base, [&](bts::StringID name) {
+    return std::ranges::any_of(module.data, [&](const ssa::DataDefinition &data) { return data.name == name; });
+  });
+  // Registers the symbol first, so the initializer can take the address of the object.
+  module_state.symbols.emplace(declaration.entity, symbol);
+  return define_object(module_state, declaration, symbol, ssa::Linkage::Internal);
 }
 
 } // namespace pepp::tc::c

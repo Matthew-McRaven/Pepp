@@ -293,8 +293,8 @@ ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
 std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
-    // lower_local_declaration rejects static locals (item 17), so a static reference without a slot designates a
-    // file-scope object, or a block-scope 'extern' declaration of one.
+    // A static-duration identifier without a slot designates a static local, a file-scope object, or the object a
+    // block-scope 'extern' declaration names.
     const auto slot = state.slots.find(reference->entity);
     if (slot != state.slots.end()) return slot->second;
     else if (reference->duration == StorageDuration::Static)

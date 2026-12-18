@@ -26,6 +26,7 @@
 #include "core/compile/ssa/module.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/ds/opaque_handle.hpp"
+#include "core/integers.h"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -34,6 +35,15 @@
 namespace pepp::tc::c {
 
 struct Declaration;
+
+// Returns the base, or the base followed by a period and the lowest free number. The predicate returns true for a taken
+// name.
+template <typename IsTaken>
+bts::StringID unique_symbol(ssa::Module &module, const std::string &base, IsTaken is_taken) {
+  bts::StringID name = module.names.intern(base);
+  for (u32 suffix = 1; is_taken(name); ++suffix) name = module.names.intern(base + "." + std::to_string(suffix));
+  return name;
+}
 
 // A function defined or used in the unit.
 struct UsedFunction {
