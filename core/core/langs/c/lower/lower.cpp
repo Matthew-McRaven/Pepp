@@ -23,6 +23,7 @@
 #include <unordered_set>
 #include <utility>
 #include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/function.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/lower/types.hpp"
@@ -30,16 +31,16 @@
 namespace pepp::tc::c {
 
 namespace {
-// Appends the IL of a function definition. Returns Unimplemented for an object definition until static data is
-// lowered.
+// Appends the IL of a function or object definition.
 std::expected<void, Unimplemented> lower_declaration(ModuleState &module_state, const Declaration &declaration) {
+  module_state.declarations.try_emplace(declaration.entity, &declaration);
   if (is_function(declaration.type.type)) {
     if (!declaration.body) return {};
     auto fn = lower_function(module_state, declaration);
     if (!fn) return std::unexpected(fn.error());
     module_state.module.functions.push_back(std::move(*fn));
   } else if (declaration.definition == DefinitionKind::Definition)
-    return std::unexpected(Unimplemented{declaration.name_site, "an object definition"});
+    return lower_data_definition(module_state, declaration);
   return {};
 }
 

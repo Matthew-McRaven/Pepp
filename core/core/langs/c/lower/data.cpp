@@ -1,0 +1,219 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/c/lower/data.hpp"
+#include <algorithm>
+#include <optional>
+#include <stdexcept>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+#include "core/compile/ssa/data.hpp"
+#include "core/compile/ssa/data_type.hpp"
+#include "core/compile/ssa/verifier.hpp"
+#include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/ast/constant_initializer.hpp"
+#include "core/langs/c/ast/initializer.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/c/types/integer_value.hpp"
+#include "core/langs/c/types/layout.hpp"
+#include "core/langs/c/types/type_info.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+
+// The items of one object, in increasing offset order.
+struct DataItems {
+  std::vector<ssa::DataItem> items;
+  // The byte offset just past the last item.
+  u64 end = 0;
+};
+
+// Appends zeros, merging them into a final run of zeros.
+void append_zeros(DataItems &data, u64 count) {
+  if (count == 0) return;
+  else if (!data.items.empty() && std::holds_alternative<ssa::DataZeros>(data.items.back()))
+    std::get<ssa::DataZeros>(data.items.back()).count += count;
+  else data.items.push_back(ssa::DataZeros{count});
+  data.end += count;
+}
+
+// Appends an item at a byte offset, zero-filling the gap before it. Callers must pass an offset no less than the end of
+// the last item.
+void place_item(DataItems &data, u64 offset, ssa::DataItem item, u64 size) {
+  if (offset < data.end) throw std::logic_error("lower_data_definition: an initializer overlaps an earlier one");
+  append_zeros(data, offset - data.end);
+  data.items.push_back(std::move(item));
+  data.end = offset + size;
+}
+
+// Returns the symbol of an address constant's base entity. Returns nullopt if no earlier declaration declares the
+// entity.
+std::optional<bts::StringID> entity_symbol(ModuleState &state, EntityID entity) {
+  const auto found = state.declarations.find(entity);
+  if (found == state.declarations.end()) return std::nullopt;
+  const Declaration &declaration = *found->second;
+  if (const auto *function = std::get_if<const FunctionType *>(&declaration.type.type))
+    return state.get_or_create_function_symbol(entity, declaration.name, **function);
+  else return state.get_or_create_object_symbol(entity, declaration.name);
+}
+
+// Returns the value of a pointer or nullptr_t object: the address of the base entity's symbol plus the constant's
+// offset, or the offset alone if the constant has no base.
+std::expected<ssa::DataValue, Unimplemented> pointer_value(ModuleState &state, const Expression &expression,
+                                                           ssa::DataType type) {
+  const auto address = evaluate_address_constant(expression, state.ctx.layout());
+  if (!address) return std::unexpected(Unimplemented{address.error().site, "an initializer that is not constant"});
+  const i64 offset = static_cast<i64>(address->offset);
+  if (std::holds_alternative<std::monostate>(address->base)) return ssa::DataValue{type, {offset}};
+  else if (const auto *entity = std::get_if<EntityID>(&address->base)) {
+    const auto symbol = entity_symbol(state, *entity);
+    if (!symbol) return std::unexpected(Unimplemented{expression.site, "the address of an undeclared entity"});
+    return ssa::DataValue{type, {ssa::SymbolAddress{*symbol, offset}}};
+  } else return std::unexpected(Unimplemented{expression.site, "the address of a literal"});
+}
+
+// Returns the value of an integer object, or Unimplemented for a floating one.
+std::expected<ssa::DataValue, Unimplemented> integer_data_value(const Expression &expression, ssa::DataType type) {
+  const auto value = evaluate_arithmetic_constant(expression);
+  if (!value) return std::unexpected(Unimplemented{value.error().site, "an initializer that is not constant"});
+  const auto *integer = std::get_if<IntegerValue>(&*value);
+  if (!integer) return std::unexpected(Unimplemented{expression.site, "a floating initializer"});
+  const auto traits = integer_traits(integer->type);
+  return ssa::DataValue{type, {traits && traits->is_signed ? as_signed(*integer) : static_cast<i64>(integer->bits)}};
+}
+
+// Returns the value of a scalar object, or Unimplemented if its width has no data type.
+std::expected<ssa::DataValue, Unimplemented> scalar_value(ModuleState &state, const Expression &expression,
+                                                          TypeRef type, u64 size) {
+  const ssa::DataType data_type{ssa::Encoding::Bits, static_cast<u8>(8 * size)};
+  if (!ssa::is_valid(data_type))
+    return std::unexpected(Unimplemented{expression.site, "an object of a size with no data type"});
+  else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
+  else return integer_data_value(expression, data_type);
+}
+
+// Returns the site of an initializer expression, or the fallback for a list.
+SourceSite initializer_site(const Initializer &initializer, SourceSite fallback) {
+  const auto *expression = std::get_if<Expression>(&initializer);
+  return expression ? expression->site : fallback;
+}
+
+// Places the bytes of a string literal or #embed run at the offset, truncated to the capacity of the array.
+void place_bytes(ModuleState &state, DataItems &data, u64 offset, std::string_view bytes, u64 capacity) {
+  const std::string_view held = bytes.substr(0, std::min<u64>(bytes.size(), capacity));
+  if (!held.empty()) place_item(data, offset, ssa::DataString{state.module.names.intern(held)}, held.size());
+}
+
+std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
+                                                const Initializer &initializer, SourceSite site);
+
+// Places the elements of an array's initializer list. An #embed element covers one subscript per byte.
+std::expected<void, Unimplemented> place_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array,
+                                               const InitializerList &list, SourceSite site) {
+  const auto element_layout = object_layout(array.element.type, state.ctx.layout());
+  if (!element_layout) return std::unexpected(Unimplemented{site, "an object with no size"});
+  const u64 element_size = element_layout->size;
+  for (const InitializerElement &element : list.elements) {
+    const u64 element_offset = offset + element.index * element_size;
+    const auto *expression = std::get_if<Expression>(&element.value);
+    if (const auto *embed = expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr) {
+      if (element_size != 1) return std::unexpected(Unimplemented{expression->site, "an #embed run in a wide array"});
+      place_bytes(state, data, element_offset, embed->bytes, embed->bytes.size());
+    } else if (const auto placed = place_object(state, data, element_offset, array.element, element.value,
+                                                initializer_site(element.value, site));
+               !placed)
+      return placed;
+  }
+  return {};
+}
+
+// Places the elements of a structure's or union's initializer list, each at its member's offset.
+std::expected<void, Unimplemented> place_record(ModuleState &state, DataItems &data, u64 offset,
+                                                const RecordType &record, const InitializerList &list,
+                                                SourceSite site) {
+  for (const InitializerElement &element : list.elements) {
+    const Member &member = record.members()[element.index];
+    const SourceSite element_site = initializer_site(element.value, site);
+    if (member.width) return std::unexpected(Unimplemented{element_site, "a bit-field initializer"});
+    else if (const auto placed = place_object(state, data, offset + member.offset, member.type, element.value,
+                                              element_site);
+             !placed)
+      return placed;
+  }
+  return {};
+}
+
+// Places the initializer of the subobject at the offset. A subobject without an initializer stays zero (C23 6.7.10p20).
+std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
+                                                const Initializer &initializer, SourceSite site) {
+  const auto *list = std::get_if<InitializerList>(&initializer);
+  const auto *expression = std::get_if<Expression>(&initializer);
+  if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
+    const auto *literal = expression ? std::get_if<StringLiteral>(&expression->node) : nullptr;
+    if (list) return place_array(state, data, offset, **array, *list, site);
+    else if (literal) {
+      const auto layout = object_layout(type.type, state.ctx.layout());
+      if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
+      place_bytes(state, data, offset, literal->bytes, layout->size);
+      return {};
+    } else return std::unexpected(Unimplemented{site, "an array initialized by an expression"});
+  } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
+    if (list) return place_record(state, data, offset, **record, *list, site);
+    else return std::unexpected(Unimplemented{site, "a record initialized by an expression"});
+  }
+  // An empty list leaves a scalar zero (C23 6.7.10p11).
+  else if (list) return {};
+  const auto layout = object_layout(type.type, state.ctx.layout());
+  if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
+  const auto value = scalar_value(state, *expression, type.type, layout->size);
+  if (!value) return std::unexpected(value.error());
+  place_item(data, offset, *value, layout->size);
+  return {};
+}
+
+} // namespace
+
+std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration) {
+  const auto layout = object_layout(declaration.type.type, module_state.ctx.layout());
+  if (!layout) return std::unexpected(Unimplemented{declaration.name_site, "an object with no size"});
+  DataItems data;
+  if (declaration.initializer) {
+    const auto placed = place_object(module_state, data, 0, declaration.type, *declaration.initializer,
+                                     declaration.name_site);
+    if (!placed) return placed;
+  }
+  append_zeros(data, layout->size - data.end);
+  ssa::Module &module = module_state.module;
+  ssa::DataDefinition definition{
+      .name = module_state.get_or_create_object_symbol(declaration.entity, declaration.name),
+      .linkage = declaration.storage == StorageClass::Static ? ssa::Linkage::Internal : ssa::Linkage::External,
+      .duration = declaration.duration == StorageDuration::Thread ? ssa::StorageDuration::Thread
+                                                                  : ssa::StorageDuration::Static,
+      .constant = declaration.type.qualifiers.is_const,
+      .alignment = std::max<u32>(layout->align, declaration.alignment),
+      .items = module.arena.copy_array<ssa::DataItem>(data.items)};
+  // A verifier error means lowering built a malformed definition.
+  if (const auto errors = ssa::verify(definition, module); !errors.empty())
+    throw std::logic_error("lower_data_definition: " + ssa::to_string(errors.front().code, errors.front().argument));
+  module.data.push_back(definition);
+  return {};
+}
+
+} // namespace pepp::tc::c

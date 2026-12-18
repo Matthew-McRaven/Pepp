@@ -32,6 +32,8 @@
 
 namespace pepp::tc::c {
 
+struct Declaration;
+
 // A function defined or used in the unit.
 struct UsedFunction {
   bts::StringID symbol;
@@ -72,6 +74,9 @@ struct ModuleState {
   const CompileContext &ctx;
   ssa::Module &module;
   std::unordered_map<EntityID, bts::StringID, pepp::handle_hash<EntityID>> symbols;
+  // The first declaration of each file-scope entity. An initializer refers only to an earlier entity, so the base of an
+  // address constant is found here.
+  std::unordered_map<EntityID, const Declaration *, pepp::handle_hash<EntityID>> declarations;
   // In order of first use.
   std::vector<UsedFunction> used_functions;
 };
