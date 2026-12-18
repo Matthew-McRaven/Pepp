@@ -20,23 +20,36 @@
 #include <stdexcept>
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
 // Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the start block,
 // where promote looks for allocs.
-ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectAccess &access,
+ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
   const ssa::Ref slot = state.builder.new_tmp(pointer, name);
-  const ssa::Ref size = state.builder.get_con({static_cast<i64>(access.layout.size)});
-  const ssa::Operation alloc = ssa::Operation::alloc(std::max(access.layout.align, alignment));
+  const ssa::Ref size = state.builder.get_con({static_cast<i64>(layout.size)});
+  const ssa::Operation alloc = ssa::Operation::alloc(std::max(layout.align, alignment));
   auto &ins = state.start->ins;
   ins.insert(ins.begin() + state.allocations, ssa::Ins{alloc, pointer, slot, {size}});
   ++state.allocations;
   state.slots.emplace(entity, slot);
   return slot;
+}
+
+// Declare the slot of a local array, which has no scalar to store. Reject an initializer until compound literals exist
+// (item 15).
+std::expected<void, Unimplemented> lower_local_array(FunctionState &state, const Declaration &declaration) {
+  const auto layout = object_layout(declaration.type.type, state.layout());
+  if (!layout) return std::unexpected(Unimplemented{declaration.name_site, "an array of a type with no layout"});
+  else if (declaration.initializer)
+    return std::unexpected(Unimplemented{declaration.name_site, "an array initializer"});
+  declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name), *layout,
+               declaration.alignment);
+  return {};
 }
 } // namespace
 
@@ -47,7 +60,7 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
       state.builder.append_block_param(state.start, access->cls, state.module_state.intern_name(parameter.name));
   if (parameter.entity) {
     const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
-    const ssa::Ref slot = declare_slot(state, parameter.entity, slot_name, *access, 0);
+    const ssa::Ref slot = declare_slot(state, parameter.entity, slot_name, access->layout, 0);
     place_store(state, value, {slot, *access, memory_flags(parameter.type.qualifiers)});
   }
 }
@@ -56,10 +69,11 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
   if (is_function(declaration.type.type)) return {};
   else if (declaration.duration != StorageDuration::Automatic)
     return std::unexpected(Unimplemented{declaration.name_site, "a declaration with static storage duration"});
+  else if (is_array(declaration.type.type)) return lower_local_array(state, declaration);
   const auto access = object_access(declaration.type.type, state.layout());
   if (!access) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no value class"});
   const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
-                                     *access, declaration.alignment);
+                                     access->layout, declaration.alignment);
   const LValue object{slot, *access, memory_flags(declaration.type.qualifiers)};
   if (!declaration.initializer) place_store(state, ssa::undef, object);
   else if (const auto *initializer = std::get_if<Expression>(&*declaration.initializer)) {

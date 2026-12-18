@@ -150,9 +150,11 @@ TEST_CASE("C lowering accesses a file-scope object by its symbol",
                "extern int g; extern volatile int out;\n"
                "int get(void) { return g; }\n"
                "void set(int v) { g = v; out = v; }\n"
-               "int *addr(void) { return &g; }\n",
+               "int *addr(void) { return &g; }\n"
+               "int ga[3]; int sum(void) { int la[2]; la[1] = 5; return la[1] + ga[2]; }\n"
+               "int (*whole(void))[3] { return &ga; }\n",
                module);
-  REQUIRE(module.functions.size() == 3);
+  REQUIRE(module.functions.size() == 5);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   CHECK(function_text(module, 0) == R"(define @get() -> i16 {
 ^bb0:
@@ -175,6 +177,25 @@ TEST_CASE("C lowering accesses a file-scope object by its symbol",
   CHECK(function_text(module, 2) == R"(define @addr() -> i16 {
 ^bb0:
   ret @g
+}
+)");
+  // Decay yields the slot or symbol with no load, and '&ga' yields the same address.
+  CHECK(function_text(module, 3) == R"(define @sum() -> i16 {
+^bb0:
+  %la = alloc 4 {align = 2} : (i16) -> i16
+  %0 = add %la, 2 : (i16, i16) -> i16
+  store 5, %0 : (i16, i16) -> ()
+  %1 = add %la, 2 : (i16, i16) -> i16
+  %2 = load %1 : (i16) -> i16
+  %3 = add @ga, 4 : (i16, i16) -> i16
+  %4 = load %3 : (i16) -> i16
+  %5 = add %2, %4 : (i16, i16) -> i16
+  ret %5
+}
+)");
+  CHECK(function_text(module, 4) == R"(define @whole() -> i16 {
+^bb0:
+  ret @ga
 }
 )");
 }

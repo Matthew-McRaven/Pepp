@@ -285,27 +285,32 @@ ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
   return state.builder.get_con({ssa::SymbolAddress{symbol}});
 }
 
-// Returns the object designated by an lvalue, or Unimplemented for any other lvalue. Lowers only an identifier with a
-// slot or static storage duration, and the result of '*' (C23 6.5.3.2p4).
-std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Expression &lvalue) {
+// Returns the address of an lvalue of any object type, or Unimplemented unless the lvalue is an identifier with a slot
+// or static storage duration, or the result of '*' (C23 6.5.3.2p4).
+std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
-  const auto access = object_access(inner.type.type, state.layout());
-  if (!access) return unimplemented(inner);
-  const ssa::MemFlags flags = memory_flags(inner.type.qualifiers);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
     // lower_local_declaration rejects static locals (item 17), so a static reference without a slot designates a
     // file-scope object, or a block-scope 'extern' declaration of one.
     const auto slot = state.slots.find(reference->entity);
-    if (slot != state.slots.end()) return LValue{slot->second, *access, flags};
-    else if (reference->duration == StorageDuration::Static) {
-      const auto symbol = state.module_state.get_or_create_object_symbol(reference->entity, reference->name);
-      return LValue{symbol_address(state, symbol), *access, flags};
-    } else return unimplemented(inner);
-  } else if (const auto *indirection = std::get_if<IndirectionExpression>(&inner.node)) {
-    const auto address = lower_operand(state, *indirection->operand);
-    if (!address) return std::unexpected(address.error());
-    return LValue{*address, *access, flags};
-  } else return unimplemented(inner);
+    if (slot != state.slots.end()) return slot->second;
+    else if (reference->duration == StorageDuration::Static)
+      return symbol_address(state, state.module_state.get_or_create_object_symbol(reference->entity, reference->name));
+    else return unimplemented(inner);
+  } else if (const auto *indirection = std::get_if<IndirectionExpression>(&inner.node))
+    return lower_operand(state, *indirection->operand);
+  else return unimplemented(inner);
+}
+
+// Returns the address, access and flags of a scalar lvalue, or Unimplemented if the lvalue is not scalar or
+// lower_lvalue_address rejects it.
+std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Expression &lvalue) {
+  const Expression &inner = ignore_parens(lvalue);
+  const auto access = object_access(inner.type.type, state.layout());
+  if (!access) return unimplemented(inner);
+  const auto address = lower_lvalue_address(state, inner);
+  if (!address) return std::unexpected(address.error());
+  return LValue{*address, *access, memory_flags(inner.type.qualifiers)};
 }
 
 // Returns the address of the function that an identifier designates, or nullopt if the expression is not such an
@@ -322,13 +327,8 @@ std::optional<ssa::Ref> function_address(FunctionState &state, const Expression 
 // Returns the Ref of the address that '&' yields (C23 6.5.3.2p3). For '&*E', neither operator is evaluated, so the
 // result is the value of E even if E is null.
 std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, const AddressOfExpression &address_of) {
-  const Expression &operand = ignore_parens(*address_of.operand);
-  if (const auto address = function_address(state, operand)) return *address;
-  else if (const auto *indirection = std::get_if<IndirectionExpression>(&operand.node))
-    return lower_operand(state, *indirection->operand);
-  const auto lvalue = lower_lvalue(state, operand);
-  if (!lvalue) return std::unexpected(lvalue.error());
-  return lvalue->address;
+  if (const auto address = function_address(state, *address_of.operand)) return *address;
+  else return lower_lvalue_address(state, *address_of.operand);
 }
 
 // Returns the Ref of a load from the object designated by an lvalue.
@@ -358,12 +358,15 @@ std::expected<ssa::Ref, Unimplemented> lower_scalar_conversion(FunctionState &st
 }
 
 // Returns the Ref of the operand converted to the type of the expression. Load an lvalue operand first (C23 6.3.2.1p2).
-// A function designator decays to its address (C23 6.3.2.1p4).
+// A function designator decays to its address (C23 6.3.2.1p4). An array decays to the address of its first element,
+// which equals the address of the array (C23 6.3.2.1p3).
 std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
                                                         const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
-  const auto address = conversion.kind == ConversionKind::Decay ? function_address(state, operand) : std::nullopt;
-  if (address) return *address;
+  if (conversion.kind == ConversionKind::Decay) {
+    if (const auto address = function_address(state, operand)) return *address;
+    else if (is_array(operand.type.type)) return lower_lvalue_address(state, operand);
+  }
   const auto value = lower_operand(state, operand);
   if (!value) return value;
   return lower_scalar_conversion(state, expression, *value, operand.type.type, expression.type.type);
