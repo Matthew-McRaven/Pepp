@@ -305,14 +305,15 @@ std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Ex
   } else return unimplemented(inner);
 }
 
-// Returns the Ref of the address of the function designated by an identifier, or nullopt if the expression is not an
-// identifier of a function.
+// Returns the address of the function that an identifier designates, or nullopt if the expression is not such an
+// identifier.
 std::optional<ssa::Ref> function_address(FunctionState &state, const Expression &expression) {
-  const auto *reference = std::get_if<IdentifierReference>(&ignore_parens(expression).node);
-  if (!reference) return std::nullopt;
-  const auto symbol = state.module_state.symbols.find(reference->entity);
-  if (symbol == state.module_state.symbols.end()) return std::nullopt;
-  return state.builder.get_con({ssa::SymbolAddress{symbol->second}});
+  const Expression &inner = ignore_parens(expression);
+  const auto *reference = std::get_if<IdentifierReference>(&inner.node);
+  const auto *type = std::get_if<const FunctionType *>(&inner.type.type);
+  if (!reference || !type) return std::nullopt;
+  const auto symbol = state.module_state.get_or_create_function_symbol(reference->entity, reference->name, **type);
+  return state.builder.get_con({ssa::SymbolAddress{symbol}});
 }
 
 // Returns the Ref of the address that '&' yields (C23 6.5.3.2p3). For '&*E', neither operator is evaluated, so the

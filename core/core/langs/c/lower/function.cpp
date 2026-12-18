@@ -44,7 +44,7 @@ lower_function(ModuleState &module_state, const Declaration &declaration) {
   if (!info) return std::unexpected(Unimplemented{declaration.name_site, "a function type with no value class"});
 
   auto fn = std::make_unique<ssa::Function>();
-  fn->name = module_state.symbols.at(declaration.entity);
+  fn->name = module_state.get_or_create_function_symbol(declaration.entity, declaration.name, type);
   fn->linkage = declaration.storage == StorageClass::Static ? ssa::Linkage::Internal : ssa::Linkage::External;
   fn->signature.params = fn->arena.copy_array<ssa::AbiParam>(info->params);
   fn->signature.result = info->result;

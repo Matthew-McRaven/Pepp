@@ -20,10 +20,12 @@
 #include <initializer_list>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/function.hpp"
 #include "core/langs/c/lower/module_state.hpp"
+#include "core/langs/c/lower/types.hpp"
 
 namespace pepp::tc::c {
 
@@ -41,23 +43,33 @@ std::expected<void, Unimplemented> lower_declaration(ModuleState &module_state, 
   return {};
 }
 
-// Interns the name of each declared function, so a body may call a function defined later in the unit.
-void record_function_symbols(ModuleState &module_state, std::span<const Declaration> declarations) {
-  for (const Declaration &declaration : declarations)
-    if (is_function(declaration.type.type))
-      module_state.symbols.try_emplace(declaration.entity, module_state.intern_name(declaration.name));
+// Places a declaration for each used function that no lowered function defines, in order of first use. Skips a function
+// with a parameter or result of no value class.
+void declare_undefined_functions(ModuleState &module_state) {
+  ssa::Module &module = module_state.module;
+  std::unordered_set<bts::StringID, pepp::handle_hash<bts::StringID>> defined;
+  for (const auto &fn : module.functions) defined.insert(fn->name);
+  for (const auto &[symbol, type] : module_state.used_functions) {
+    if (defined.contains(symbol)) continue;
+    const auto info = arrange_free_function_type(*type, module.layout);
+    if (!info) continue;
+    const std::span<ssa::AbiParam> params = module.arena.copy_array<ssa::AbiParam>(info->params);
+    module.declarations.push_back(
+        {.name = symbol,
+         .signature = {.params = params, .result = info->result, .variadic = type->prototype == Prototype::Variadic}});
+  }
 }
 } // namespace
 
 void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module &module) {
   module.layout = ctx.layout();
   ModuleState module_state(ctx, module);
-  record_function_symbols(module_state, unit.declarations);
   for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions})
     for (const Declaration &declaration : declarations)
       if (const auto lowered = lower_declaration(module_state, declaration); !lowered)
         report_diagnostic(ctx, lowered.error().site, Severity::Error,
                           "sorry, unimplemented: lowering " + std::string(lowered.error().construct));
+  declare_undefined_functions(module_state);
 }
 
 } // namespace pepp::tc::c

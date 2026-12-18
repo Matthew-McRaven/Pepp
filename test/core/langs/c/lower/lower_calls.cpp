@@ -33,9 +33,10 @@ TEST_CASE("C lowering calls a function by name", "[scope:core][scope:core.langs]
                "void w(int *p) { *p = 2; }\n"
                "int apply(int (*fp)(int), int x) { return fp(x); }\n"
                "int twice(int x) { return x + x; }\n"
-               "int m(void) { return apply(twice, 1) + apply(&twice, 2); }\n",
+               "int m(void) { return apply(twice, 1) + apply(&twice, 2); }\n"
+               "int b(void) { int e(int); return e(1); }\n",
                module);
-  REQUIRE(module.functions.size() == 8);
+  REQUIRE(module.functions.size() == 9);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // The first call's result is discarded, and f is declared but not defined.
   CHECK(function_text(module, 0) == R"(define @g() -> i16 {
@@ -99,4 +100,7 @@ TEST_CASE("C lowering calls a function by name", "[scope:core][scope:core.langs]
   ret %2
 }
 )");
+  // Lowering declares each used function that no function defines, in order of first use (e is declared in a block).
+  REQUIRE(module.declarations.size() == 2);
+  CHECK(module_text(module).contains("declare @f(i16, i16, i16) -> i16\ndeclare @e(i16) -> i16\n"));
 }
