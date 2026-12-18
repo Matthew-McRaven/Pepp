@@ -19,6 +19,7 @@
 
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 #include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/function.hpp"
 #include "core/compile/ssa/module.hpp"
@@ -36,6 +37,12 @@ struct Unimplemented {
   std::string_view construct;
 };
 
+// The blocks reached by 'break' and 'continue' in one loop (C23 6.8.6.3p2, 6.8.6.2p2).
+struct BreakContinue {
+  ssa::Block *break_block;
+  ssa::Block *continue_block;
+};
+
 struct FunctionState {
   FunctionState(ssa::Module &module, ssa::Function &fn) : module(module), builder(fn), start(builder.new_block({})) {
     builder.switch_to_block(start);
@@ -49,6 +56,8 @@ struct FunctionState {
   std::unordered_map<EntityID, ssa::Ref, pepp::handle_hash<EntityID>> slots;
   // The number of allocs at the front of the start block, where promote looks for them.
   u32 allocations = 0;
+  // The jump targets of the loops enclosing the statement being lowered. The innermost loop is last.
+  std::vector<BreakContinue> break_continue_stack;
 };
 
 } // namespace pepp::tc::c

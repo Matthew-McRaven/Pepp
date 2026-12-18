@@ -16,7 +16,9 @@
  */
 
 #include "core/langs/c/lower/statement.hpp"
+#include <stdexcept>
 #include <variant>
+#include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/expression.hpp"
 
@@ -47,6 +49,67 @@ std::expected<void, Unimplemented> lower_expression_statement(FunctionState &sta
   if (!value) return std::unexpected(value.error());
   return {};
 }
+
+// Jump from the current block to a block. Does nothing if no block is current.
+void branch_to(FunctionState &state, ssa::Block *block) {
+  if (state.builder.current()) state.builder.place_jump({ssa::JumpOp::Jump, {}, {ssa::BlockCall{block}}});
+}
+
+// Jump from the current block, if any, to a block, then make that block current.
+void enter_block(FunctionState &state, ssa::Block *block) {
+  branch_to(state, block);
+  state.builder.switch_to_block(block);
+}
+
+// Without an 'else', the false target is the end block (C23 6.8.4.1p2).
+std::expected<void, Unimplemented> lower_if(FunctionState &state, const IfStatement &statement) {
+  ssa::Block *then_block = state.builder.new_block({});
+  ssa::Block *end_block = state.builder.new_block({});
+  ssa::Block *else_block = statement.when_false ? state.builder.new_block({}) : end_block;
+  if (const auto lowered = lower_condition(state, statement.condition, ssa::BlockCall{then_block},
+                                           ssa::BlockCall{else_block});
+      !lowered)
+    return lowered;
+  enter_block(state, then_block);
+  if (const auto lowered = lower_statement(state, *statement.when_true); !lowered) return lowered;
+  branch_to(state, end_block);
+  if (statement.when_false) {
+    enter_block(state, else_block);
+    if (const auto lowered = lower_statement(state, *statement.when_false); !lowered) return lowered;
+    branch_to(state, end_block);
+  }
+  enter_block(state, end_block);
+  return {};
+}
+
+// 'continue' and the end of the body jump to the header block, which tests the controlling expression (C23 6.8.5.1p1,
+// 6.8.6.2p2).
+std::expected<void, Unimplemented> lower_while(FunctionState &state, const WhileStatement &statement) {
+  ssa::Block *header_block = state.builder.new_block({});
+  ssa::Block *end_block = state.builder.new_block({});
+  ssa::Block *body_block = state.builder.new_block({});
+  enter_block(state, header_block);
+  if (const auto lowered =
+          lower_condition(state, statement.condition, ssa::BlockCall{body_block}, ssa::BlockCall{end_block});
+      !lowered)
+    return lowered;
+  enter_block(state, body_block);
+  state.break_continue_stack.push_back({end_block, header_block});
+  const auto lowered = lower_statement(state, *statement.body);
+  state.break_continue_stack.pop_back();
+  if (!lowered) return lowered;
+  branch_to(state, header_block);
+  enter_block(state, end_block);
+  return {};
+}
+
+// Returns the targets of the innermost loop. The parser rejects a 'continue' outside a loop and a 'break' outside a
+// loop or switch.
+const BreakContinue &innermost_loop(const FunctionState &state) {
+  if (state.break_continue_stack.empty())
+    throw std::logic_error("lower_statement: 'break' or 'continue' outside a loop");
+  return state.break_continue_stack.back();
+}
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
@@ -61,7 +124,16 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
     return lower_declaration_statement(state, *declarations);
   else if (const auto *expression = std::get_if<ExpressionStatement>(&statement.node))
     return lower_expression_statement(state, *expression);
-  else return std::unexpected(Unimplemented{statement.site, "this statement"});
+  else if (const auto *if_statement = std::get_if<IfStatement>(&statement.node)) return lower_if(state, *if_statement);
+  else if (const auto *while_statement = std::get_if<WhileStatement>(&statement.node))
+    return lower_while(state, *while_statement);
+  else if (std::holds_alternative<BreakStatement>(statement.node)) {
+    branch_to(state, innermost_loop(state).break_block);
+    return {};
+  } else if (std::holds_alternative<ContinueStatement>(statement.node)) {
+    branch_to(state, innermost_loop(state).continue_block);
+    return {};
+  } else return std::unexpected(Unimplemented{statement.site, "this statement"});
 }
 
 std::expected<void, Unimplemented> lower_compound_statement(FunctionState &state, const CompoundStatement &compound) {
