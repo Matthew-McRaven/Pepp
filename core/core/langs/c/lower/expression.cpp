@@ -101,6 +101,39 @@ std::expected<ssa::Ref, Unimplemented> lower_shift_amount(FunctionState &state, 
   return place_truncation(state, *amount, *cls, ssa::ValueClass::I16);
 }
 
+// Returns the Ref of the right operand of a binary operator, narrowed to an i16 amount for a shift.
+std::expected<ssa::Ref, Unimplemented> lower_right_operand(FunctionState &state, expr::BinaryOp op,
+                                                           const Expression &operand) {
+  const bool is_shift = op == expr::BinaryOp::ShiftLeft || op == expr::BinaryOp::ShiftRight;
+  return is_shift ? lower_shift_amount(state, operand) : lower_expression(state, operand);
+}
+
+// A binary operation whose operands are already lowered.
+struct BinOpInfo {
+  expr::BinaryOp op;
+  ssa::Ref lhs;
+  ssa::Ref rhs;
+  // Selects the signedness of the operation and the data type of a comparison.
+  TypeRef lhs_type;
+  TypeRef result_type;
+};
+
+// Returns the Ref of a binary operator applied to two integer operands.
+std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &state, const Expression &expression,
+                                                              const BinOpInfo &info) {
+  const auto row = std::ranges::find(binary_operations, info.op, &BinaryOperation::op);
+  const auto cls = value_class_of(info.result_type, state.module.layout);
+  const auto operand_class = value_class_of(info.lhs_type, state.module.layout);
+  const auto traits = integer_traits(info.lhs_type);
+  if (row == binary_operations.end() || !cls || !operand_class || !traits) return unimplemented(expression);
+  const ssa::Ref result = state.builder.new_tmp(*cls);
+  const ssa::Op op = traits->is_signed ? row->signed_op : row->unsigned_op;
+  const ssa::Predicate predicate = traits->is_signed ? row->signed_predicate : row->unsigned_predicate;
+  const ssa::DataType data_type = op == ssa::Op::Cmp ? ssa::data_type_of(*operand_class) : ssa::DataType{};
+  state.builder.place({ssa::Operation{op, predicate, data_type}, *cls, result, {info.lhs, info.rhs}});
+  return result;
+}
+
 // Returns the Ref of applying a binary operator to integers. An arithmetic or bitwise operator converts both operands
 // to the usual arithmetic type, which is also its result type (C23 6.5.5p4, 6.5.6p5, 6.5.10p3 to 6.5.12p3). A shift
 // promotes each operand separately, and its result has the promoted type of the left operand (C23 6.5.7p3). A
@@ -108,23 +141,13 @@ std::expected<ssa::Ref, Unimplemented> lower_shift_amount(FunctionState &state, 
 // 6.5.9p5).
 std::expected<ssa::Ref, Unimplemented> lower_binary(FunctionState &state, const Expression &expression,
                                                     const BinaryExpression &binary) {
-  const auto row = std::ranges::find(binary_operations, binary.op, &BinaryOperation::op);
-  const auto cls = value_class_of(expression.type.type, state.module.layout);
-  const auto operand_class = value_class_of(binary.lhs->type.type, state.module.layout);
-  const auto traits = integer_traits(binary.lhs->type.type);
-  if (row == binary_operations.end() || !cls || !operand_class || !traits || !is_integer(binary.rhs->type.type))
-    return unimplemented(expression);
+  if (!is_integer(binary.rhs->type.type)) return unimplemented(expression);
   const auto lhs = lower_expression(state, *binary.lhs);
   if (!lhs) return lhs;
-  const bool is_shift = binary.op == expr::BinaryOp::ShiftLeft || binary.op == expr::BinaryOp::ShiftRight;
-  const auto rhs = is_shift ? lower_shift_amount(state, *binary.rhs) : lower_expression(state, *binary.rhs);
+  const auto rhs = lower_right_operand(state, binary.op, *binary.rhs);
   if (!rhs) return rhs;
-  const ssa::Ref result = state.builder.new_tmp(*cls);
-  const ssa::Op op = traits->is_signed ? row->signed_op : row->unsigned_op;
-  const ssa::Predicate predicate = traits->is_signed ? row->signed_predicate : row->unsigned_predicate;
-  const ssa::DataType data_type = op == ssa::Op::Cmp ? ssa::data_type_of(*operand_class) : ssa::DataType{};
-  state.builder.place({ssa::Operation{op, predicate, data_type}, *cls, result, {*lhs, *rhs}});
-  return result;
+  const BinOpInfo info{binary.op, *lhs, *rhs, binary.lhs->type.type, expression.type.type};
+  return place_binary_operation(state, expression, info);
 }
 
 // Returns the Ref of '!' applied to an integer, as 0 == E with type int (C23 6.5.3.3p5). The operand keeps its class.
@@ -187,38 +210,103 @@ std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Ex
   return LValue{slot->second, *access};
 }
 
-// Returns the Ref of an integer operand converted to another integer type. A sub-word destination that cannot hold
-// every source value is extended again from its width, which wraps the value modulo 2^N for an unsigned type (C23
-// 6.3.1.3p2). For a signed type, C23 6.3.1.3p3 leaves the result implementation-defined, and GCC wraps it the same way.
-// A conversion to bool compares with zero (C23 6.3.1.2p1). Converting an lvalue loads it first.
-std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
-                                                        const Conversion &conversion) {
-  const Expression &operand = *conversion.operand;
-  const auto from = value_class_of(operand.type.type, state.module.layout);
-  const auto to = object_access(expression.type.type, state.module.layout);
-  const auto from_traits = integer_traits(operand.type.type);
-  const auto to_traits = integer_traits(expression.type.type);
+// Returns the Ref of a load from the object designated by an lvalue.
+ssa::Ref place_load(FunctionState &state, const LValue &lvalue) {
+  const ssa::Ref value = state.builder.new_tmp(lvalue.access.cls);
+  const ssa::Operation load{ssa::Op::Load, lvalue.access.load};
+  state.builder.place({load, lvalue.access.cls, value, {lvalue.address}});
+  return value;
+}
+
+// Returns the Ref of a value converted from the source integer type to the destination type. If a sub-word destination
+// cannot hold every source value, extend again from its width, which wraps an unsigned value modulo 2^N (C23
+// 6.3.1.3p2). C23 6.3.1.3p3 leaves the signed result implementation-defined, and GCC wraps it the same way. A
+// conversion to bool compares with zero (C23 6.3.1.2p1).
+std::expected<ssa::Ref, Unimplemented> lower_scalar_conversion(FunctionState &state, const Expression &expression,
+                                                               ssa::Ref value, TypeRef from_type, TypeRef to_type) {
+  const auto from = value_class_of(from_type, state.module.layout);
+  const auto to = object_access(to_type, state.module.layout);
+  const auto from_traits = integer_traits(from_type);
+  const auto to_traits = integer_traits(to_type);
   if (!from || !to || !from_traits || !to_traits) return unimplemented(expression);
-  const auto value = lower_operand(state, operand);
-  if (!value) return value;
-  else if (is_bool(expression.type.type)) return compare_with_zero(state, ssa::Predicate::Ne, *value, *from, to->cls);
-  const ssa::Ref converted = change_class(state, *value, *from, to->cls, from_traits->is_signed);
+  else if (is_bool(to_type)) return compare_with_zero(state, ssa::Predicate::Ne, value, *from, to->cls);
+  const ssa::Ref converted = change_class(state, value, *from, to->cls, from_traits->is_signed);
   const auto sub_word = sub_word_type(*to);
   if (!sub_word || represents_all_values(*from_traits, *to_traits)) return converted;
   else return place_extension(state, converted, *sub_word, to->cls);
 }
 
-// Returns the Ref stored by a simple assignment, which is also the value of the assignment (C23 6.5.16p3). Returns
-// Unimplemented for a compound assignment.
+// Returns the Ref of the operand converted to the type of the expression. Load an lvalue operand first (C23 6.3.2.1p2).
+std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
+                                                        const Conversion &conversion) {
+  const Expression &operand = *conversion.operand;
+  const auto value = lower_operand(state, operand);
+  if (!value) return value;
+  return lower_scalar_conversion(state, expression, *value, operand.type.type, expression.type.type);
+}
+
+// The result of one update of an object.
+struct Update {
+  // The value before the update.
+  ssa::Ref loaded;
+  // The value after the update, in the type of the object.
+  ssa::Ref stored;
+};
+
+// Updates an object as 'E1 op= E2' does (C23 6.5.16.2p4), and returns the values it loaded and stored. The operator
+// applies in the computation types, and the result converts to the type of E1 (C23 6.5.16.1p2). E1's address is
+// computed once.
+std::expected<Update, Unimplemented> lower_update(FunctionState &state, const Expression &expression,
+                                                  const Expression &target, expr::BinaryOp op, ssa::Ref rhs,
+                                                  TypeRef computation_lhs, TypeRef computation_result) {
+  const auto lvalue = lower_lvalue(state, target);
+  if (!lvalue) return std::unexpected(lvalue.error());
+  const ssa::Ref loaded = place_load(state, *lvalue);
+  const auto lhs = lower_scalar_conversion(state, expression, loaded, target.type.type, computation_lhs);
+  if (!lhs) return std::unexpected(lhs.error());
+  const auto result = place_binary_operation(state, expression, {op, *lhs, rhs, computation_lhs, computation_result});
+  if (!result) return std::unexpected(result.error());
+  const auto stored = lower_scalar_conversion(state, expression, *result, computation_result, target.type.type);
+  if (!stored) return std::unexpected(stored.error());
+  place_store(state, *stored, lvalue->address, lvalue->access);
+  return Update{loaded, *stored};
+}
+
+// Returns the Ref stored by a compound assignment (C23 6.5.16.2p4). Lower the right operand before loading the target,
+// since C23 6.5.16p3 leaves the operand evaluations unsequenced.
+std::expected<ssa::Ref, Unimplemented> lower_compound_assignment(FunctionState &state, const Expression &expression,
+                                                                 const AssignmentExpression &assignment) {
+  const auto value = lower_right_operand(state, *assignment.op, *assignment.value);
+  if (!value) return value;
+  const auto update = lower_update(state, expression, *assignment.target, *assignment.op, *value,
+                                   assignment.computation_lhs, assignment.computation_result);
+  if (!update) return std::unexpected(update.error());
+  return update->stored;
+}
+
+// Returns the Ref stored by an assignment, which is the value of the expression (C23 6.5.16p3).
 std::expected<ssa::Ref, Unimplemented> lower_assignment(FunctionState &state, const Expression &expression,
                                                         const AssignmentExpression &assignment) {
-  if (assignment.op) return unimplemented(expression);
+  if (assignment.op) return lower_compound_assignment(state, expression, assignment);
   const auto value = lower_expression(state, *assignment.value);
   if (!value) return value;
   const auto target = lower_lvalue(state, *assignment.target);
   if (!target) return std::unexpected(target.error());
   place_store(state, *value, target->address, target->access);
   return value;
+}
+
+// Returns the Ref loaded by a postfix '++' or '--' and the Ref stored by a prefix '++' or '--' (C23 6.5.2.4p2,
+// 6.5.3.1p2).
+std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, const Expression &expression,
+                                                       const IncrementExpression &increment) {
+  const ssa::Ref one = state.builder.get_con({i64{1}});
+  const auto update = lower_update(state, expression, *increment.operand, binary_op(increment.op), one,
+                                   increment.computation_lhs, increment.computation_result);
+  if (!update) return std::unexpected(update.error());
+  const auto op = increment.op;
+  const bool is_postfix = op == IncrementOp::PostfixIncrement || op == IncrementOp::PostfixDecrement;
+  return is_postfix ? update->loaded : update->stored;
 }
 } // namespace
 
@@ -235,6 +323,8 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_conversion(state, expression, *conversion);
   else if (const auto *assignment = std::get_if<AssignmentExpression>(&expression.node))
     return lower_assignment(state, expression, *assignment);
+  else if (const auto *increment = std::get_if<IncrementExpression>(&expression.node))
+    return lower_increment(state, expression, *increment);
   else return unimplemented(expression);
 }
 
@@ -243,10 +333,7 @@ std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const
   if (inner.category == ValueCategory::RValue) return lower_expression(state, inner);
   const auto lvalue = lower_lvalue(state, inner);
   if (!lvalue) return std::unexpected(lvalue.error());
-  const ssa::Ref value = state.builder.new_tmp(lvalue->access.cls);
-  const ssa::Operation load{ssa::Op::Load, lvalue->access.load};
-  state.builder.place({load, lvalue->access.cls, value, {lvalue->address}});
-  return value;
+  return place_load(state, *lvalue);
 }
 
 void place_store(FunctionState &state, ssa::Ref value, ssa::Ref address, const ObjectAccess &access) {

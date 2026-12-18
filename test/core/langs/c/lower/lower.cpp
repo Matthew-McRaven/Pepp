@@ -264,3 +264,70 @@ TEST_CASE("C lowering stores each object in a slot",
                                                             int_class));
   }
 }
+
+TEST_CASE("C lowering applies compound assignment and increment in the computation types",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  struct Target {
+    DataLayout layout;
+    std::string_view int_class;
+    // The expected text of k. Empty on rv32, whose sub-word conversions the first case checks.
+    std::string_view k;
+  };
+  constexpr std::string_view pep10_k = R"(define @k(%0: s8, %1: i16) -> i16 {
+^bb0:
+  %2 = alloc 1 {align = 1} : (i16) -> i16
+  %3 = alloc 2 {align = 2} : (i16) -> i16
+  %4 = alloc 2 {align = 2} : (i16) -> i16
+  store.i8 %0, %2 : (i16, i16) -> ()
+  store %1, %3 : (i16, i16) -> ()
+  %5 = load.s8 %2 : (i16) -> i16
+  %6 = add %5, 300 : (i16, i16) -> i16
+  %7 = ext.s8 %6 : (i16) -> i16
+  store.i8 %7, %2 : (i16, i16) -> ()
+  %8 = load.s16 %3 : (i16) -> i16
+  %9 = add %8, 1 : (i16, i16) -> i16
+  store %9, %3 : (i16, i16) -> ()
+  store %8, %4 : (i16, i16) -> ()
+  %10 = load.s8 %2 : (i16) -> i16
+  %11 = load.s16 %4 : (i16) -> i16
+  %12 = add %10, %11 : (i16, i16) -> i16
+  %13 = load.s16 %3 : (i16) -> i16
+  %14 = sub %13, 1 : (i16, i16) -> i16
+  store %14, %3 : (i16, i16) -> ()
+  %15 = add %12, %14 : (i16, i16) -> i16
+  ret %15
+}
+)";
+  for (const auto &[layout, int_class, k] : {Target{pep10(), "i16", pep10_k}, Target{rv32(), "i32", {}}}) {
+    CompileContext ctx(layout);
+    ssa::Module module;
+    lower_to_ssa(ctx,
+                 parse_source(ctx, "int k(char c, int i) { c += 300; int j = i++; return c + j + --i; }\n"
+                                   "int s(int x, long n) { x <<= n; return x; }\n"),
+                 module);
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(module.functions.size() == 2);
+    ctx.reset();
+    const support::SourceFileTable sources;
+    if (!k.empty()) CHECK(ssa::to_string(*module.functions[0], module, sources) == k);
+    // A long shift amount narrows to the i16 that Shl takes.
+    const unsigned bytes = layout.int_t.size;
+    CHECK(ssa::to_string(*module.functions[1], module, sources) == fmt::format(R"(define @s(%0: {0}, %1: i32) -> {0} {{
+^bb0:
+  %2 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  %3 = alloc 4 {{align = {3}}} : ({0}) -> {0}
+  store %0, %2 : ({0}, {0}) -> ()
+  store %1, %3 : (i32, {0}) -> ()
+  %4 = load.s32 %3 : ({0}) -> i32
+  %5 = trunc %4 : (i32) -> i16
+  %6 = load.s{2} %2 : ({0}) -> {0}
+  %7 = shl %6, %5 : ({0}, i16) -> {0}
+  store %7, %2 : ({0}, {0}) -> ()
+  %8 = load.s{2} %2 : ({0}) -> {0}
+  ret %8
+}}
+)",
+                                                                                 int_class, bytes, 8 * bytes,
+                                                                                 unsigned{layout.long_t.align}));
+  }
+}
