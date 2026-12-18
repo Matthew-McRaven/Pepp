@@ -26,8 +26,8 @@
 namespace pepp::tc::c {
 
 // Ends the current block with a jump to the first target if the integer expression compares unequal to 0, otherwise to
-// the second. Branches on '!', '&&' and '||' without computing a 0 or 1. Returns Unimplemented for a construct not
-// lowered yet.
+// the second. Branches on '!', '&&', '||' and '?:' without computing a 0 or 1. Returns Unimplemented for a construct
+// not lowered yet.
 std::expected<void, Unimplemented> lower_condition(FunctionState &state, const Expression &condition,
                                                    const ssa::BlockCall &on_true, const ssa::BlockCall &on_false);
 
@@ -35,5 +35,11 @@ std::expected<void, Unimplemented> lower_condition(FunctionState &state, const E
 // expression must be a '&&' or '||'. Leaves the join block current. Returns Unimplemented for a construct not lowered
 // yet.
 std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &state, const Expression &expression);
+
+// Returns the Ref of a join block parameter holding the second operand of a '?:' if the first compares unequal to 0,
+// otherwise the third (C23 6.5.15p5). The join block becomes current. Returns Unimplemented unless the result is an
+// integer (e.g., a void result).
+std::expected<ssa::Ref, Unimplemented> lower_conditional_operator(FunctionState &state, const Expression &expression,
+                                                                  const ConditionalExpression &conditional);
 
 } // namespace pepp::tc::c

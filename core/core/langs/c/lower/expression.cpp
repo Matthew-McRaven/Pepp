@@ -317,6 +317,8 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_assignment(state, expression, *assignment);
   else if (const auto *increment = std::get_if<IncrementExpression>(&expression.node))
     return lower_increment(state, expression, *increment);
+  else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
+    return lower_conditional_operator(state, expression, *conditional);
   else return unimplemented(expression);
 }
 
