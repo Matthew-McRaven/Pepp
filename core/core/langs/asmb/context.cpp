@@ -18,6 +18,7 @@
 #include "core/langs/asmb/context.hpp"
 #include <fmt/format.h>
 #include <string>
+#include "core/compile/symbol/entry.hpp"
 
 namespace pepp::tc {
 
@@ -44,6 +45,10 @@ core::symbol::Entry *AsmbContext::local_symbol() {
 std::vector<std::pair<SectionDescriptor, IRProgram>> &AsmbContext::sections() noexcept { return _sections; }
 const std::vector<std::pair<SectionDescriptor, IRProgram>> &AsmbContext::sections() const noexcept {
   return _sections;
+}
+
+bool is_local_label(const core::symbol::Entry &entry) noexcept {
+  return entry.binding == core::symbol::Binding::Local && entry.name.starts_with(".L");
 }
 
 } // namespace pepp::tc

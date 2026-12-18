@@ -90,4 +90,7 @@ private:
   std::vector<std::pair<SectionDescriptor, IRProgram>> _sections;
 };
 
+// Returns true if the symbol has Local binding and a ".L" prefix.
+bool is_local_label(const core::symbol::Entry &entry) noexcept;
+
 } // namespace pepp::tc

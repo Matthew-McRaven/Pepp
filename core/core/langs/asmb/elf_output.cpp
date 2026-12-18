@@ -27,6 +27,7 @@
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
 #include "spdlog/spdlog.h"
 
@@ -111,8 +112,7 @@ WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core:
   // Erase local labels that are not referenced by relocations.
   std::erase_if(symbols, [&](const auto &entry) {
     if (entry->value && entry->value->type() == Type::Deleted) return true;
-    const bool local_label = binding_of(*entry) == SymbolBinding::STB_LOCAL && entry->name.starts_with(".L");
-    return local_label && !preserved.contains(entry.get());
+    return !entry->is_undefined() && pepp::tc::is_local_label(*entry) && !preserved.contains(entry.get());
   });
   // ELF requires every local precede any non-local. Within partitions, sort by name to make output deterministic.
   std::sort(symbols.begin(), symbols.end(), [](const auto &lhs, const auto &rhs) {
