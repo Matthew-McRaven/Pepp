@@ -139,3 +139,29 @@ TEST_CASE("C lowering returns a record as the address of its bytes",
     CHECK(use.contains(fmt::format("add %1, {} :", int_size)));
   }
 }
+
+TEST_CASE("C lowering passes a record parameter as the address of its bytes",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CompileContext ctx(layout);
+    ssa::Module module;
+    lower_source(ctx,
+                 "struct P { int x; int y; };\n"
+                 "int sum(struct P p) { return p.x + p.y; }\n"
+                 "struct P make(int a);\n"
+                 "int call_sum(void) { struct P q = make(4); return sum(q); }\n",
+                 module);
+    REQUIRE(module.functions.size() == 2);
+    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    // The parameter is the record's address, so the callee allocs no slot, and the call passes %q.
+    const std::string sum = function_text(module, 0);
+    CHECK(sum.contains(fmt::format("define @sum(%p: i{} {{byval = !struct.P}}) -> i{}", ssa::pointer_type(layout).bits,
+                                   8 * layout.int_spec(IntKind::Int).size)));
+    CHECK_FALSE(sum.contains("alloc"));
+    const std::string call_sum = function_text(module, 1);
+    const auto start = call_sum.find("call @sum");
+    REQUIRE(start != std::string::npos);
+    const std::string call = call_sum.substr(start, call_sum.find('\n', start) - start);
+    CHECK(call.contains("%q"));
+  }
+}

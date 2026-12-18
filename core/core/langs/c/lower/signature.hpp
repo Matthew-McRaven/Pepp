@@ -34,9 +34,9 @@ struct FunctionInfo {
 };
 
 // Returns the signature shared by a call and a definition of a function of the type, after arrangeFreeFunctionType in
-// Clang. A record result becomes a pointer to its bytes. Returns Unimplemented, located at the given source site, for a
-// record parameter, for a parameter or result with no value class, and for a record result whose IL type
-// get_or_create_record_type rejects.
+// Clang. A record result becomes a pointer to its bytes, and a record parameter becomes a StructArgument. Returns
+// Unimplemented, located at the given source site, for a parameter or result with no value class and for a record whose
+// IL type get_or_create_record_type rejects.
 std::expected<FunctionInfo, Unimplemented> arrange_free_function_type(ModuleState &state, const FunctionType &type,
                                                                       SourceSite site);
 

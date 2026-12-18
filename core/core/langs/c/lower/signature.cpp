@@ -23,11 +23,20 @@
 namespace pepp::tc::c {
 
 namespace {
-// Returns the signature type of a parameter, after classifyArgumentType in Clang.
-std::expected<ssa::AbiParam, Unimplemented> classify_argument_type(const DataLayout &layout, TypeRef type,
-                                                                   SourceSite site) {
-  if (is_record(type)) return std::unexpected(Unimplemented{site, "a record parameter"});
-  const auto access = object_access(type, layout);
+// Returns the signature type of a record, which crosses a call as the address of its bytes.
+std::expected<ssa::AbiParam, Unimplemented> classify_record(ModuleState &state, const RecordType &record,
+                                                            ssa::ArgumentPurpose purpose, SourceSite site) {
+  const auto aggregate = get_or_create_record_type(state, record, site);
+  if (!aggregate) return std::unexpected(aggregate.error());
+  return ssa::AbiParam{.type = ssa::pointer_type(state.module.layout), .purpose = purpose, .aggregate = *aggregate};
+}
+
+// Returns the signature type of a parameter, after classifyArgumentType in Clang. A record parameter is a
+// StructArgument.
+std::expected<ssa::AbiParam, Unimplemented> classify_argument_type(ModuleState &state, TypeRef type, SourceSite site) {
+  if (const auto *record = std::get_if<const RecordType *>(&type))
+    return classify_record(state, **record, ssa::ArgumentPurpose::StructArgument, site);
+  const auto access = object_access(type, state.module.layout);
   if (!access) return std::unexpected(Unimplemented{site, "a function type with no value class"});
   return ssa::AbiParam{abi_type(*access)};
 }
@@ -36,10 +45,9 @@ std::expected<ssa::AbiParam, Unimplemented> classify_argument_type(const DataLay
 // its bytes.
 std::expected<ssa::AbiParam, Unimplemented> classify_return_type(ModuleState &state, TypeRef type, SourceSite site) {
   if (is_void(type)) return ssa::AbiParam{};
-  else if (!is_record(type)) return classify_argument_type(state.module.layout, type, site);
-  const auto aggregate = get_or_create_record_type(state, *std::get<const RecordType *>(type), site);
-  if (!aggregate) return std::unexpected(aggregate.error());
-  return ssa::AbiParam{.type = ssa::pointer_type(state.module.layout), .aggregate = *aggregate};
+  else if (const auto *record = std::get_if<const RecordType *>(&type))
+    return classify_record(state, **record, ssa::ArgumentPurpose::Normal, site);
+  else return classify_argument_type(state, type, site);
 }
 } // namespace
 
@@ -49,7 +57,7 @@ std::expected<FunctionInfo, Unimplemented> arrange_free_function_type(ModuleStat
   if (!result) return std::unexpected(result.error());
   FunctionInfo info{{}, *result};
   for (const TypeRef parameter : type.parameters) {
-    const auto param = classify_argument_type(state.module.layout, parameter, site);
+    const auto param = classify_argument_type(state, parameter, site);
     if (!param) return std::unexpected(param.error());
     info.params.push_back(*param);
   }

@@ -255,3 +255,31 @@ TEST_CASE("IL verifier checks the fields of an aggregate type", "[scope:core][sc
   CHECK(errors[2].code == VerifierErrorCode::FieldType_Invalid);
   CHECK(std::get<FieldSite>(errors[2].subject).index == 3);
 }
+
+TEST_CASE("IL verifier checks the aggregate type of a signature",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::ssa;
+  Module module;
+  Function fn;
+  Builder builder(fn);
+  builder.switch_to_block(builder.new_block(module.names.intern("start")));
+  builder.place_jump({JumpOp::Ret, undef});
+  const auto codes = [&] {
+    std::vector<VerifierErrorCode> ret;
+    for (const VerifierError &error : verify(fn, module)) ret.push_back(error.code);
+    return ret;
+  };
+  // A result's aggregate must be a type of the module, and the data type must be as wide as a pointer.
+  const DataType pointer = pointer_type(module.layout);
+  fn.signature.result = AbiParam{pointer, ArgumentPurpose::Normal, TypeID{1}};
+  CHECK(codes() == std::vector{VerifierErrorCode::Aggregate_Invalid});
+  module.types.push_back(AggregateType{});
+  CHECK(codes().empty());
+  fn.signature.result.type = DataType{Encoding::Bits, 8};
+  CHECK(codes() == std::vector{VerifierErrorCode::Aggregate_Mismatch});
+  // A byval parameter must have an aggregate. The start block has no parameter for it, which verify lists second.
+  fn.signature.result = AbiParam{pointer};
+  std::array<AbiParam, 1> params{AbiParam{pointer, ArgumentPurpose::StructArgument}};
+  fn.signature.params = params;
+  CHECK(codes() == std::vector{VerifierErrorCode::Aggregate_Expected, VerifierErrorCode::Parameter_Count});
+}

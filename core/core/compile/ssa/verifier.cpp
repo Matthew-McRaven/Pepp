@@ -173,13 +173,29 @@ void verify_ins(const Function &fn, const Module &module, NameState &names, cons
   }
 }
 
-// Reports each parameter or result type of the signature that fails is_valid(), adding the type quoted by the message.
-template <typename Report> void verify_signature(const Signature &signature, Report &&report) {
-  for (const AbiParam &param : signature.params)
+// Reports the first rule broken by the aggregate type of a parameter or result, adding the index or data type quoted by
+// the message.
+template <typename Report> void verify_aggregate(const AbiParam &param, const Module &module, Report &&report) {
+  if (!param.aggregate && param.purpose == ArgumentPurpose::StructArgument)
+    report(VerifierErrorCode::Aggregate_Expected, "");
+  else if (!param.aggregate) return;
+  else if (param.aggregate.value >= module.types.size())
+    report(VerifierErrorCode::Aggregate_Invalid, std::to_string(param.aggregate.value));
+  else if (param.type != pointer_type(module.layout))
+    report(VerifierErrorCode::Aggregate_Mismatch, to_string(param.type));
+}
+
+// Reports each parameter or result type of the signature that fails is_valid(), adding the type quoted by the message,
+// and the first rule broken by the aggregate type of each.
+template <typename Report> void verify_signature(const Signature &signature, const Module &module, Report &&report) {
+  for (const AbiParam &param : signature.params) {
     if (!is_valid(param.type)) report(VerifierErrorCode::DataType_Invalid, to_string(param.type));
+    verify_aggregate(param, module, report);
+  }
   // A result of 0 bits is no result.
   const DataType result = signature.result.type;
   if (result.bits && !is_valid(result)) report(VerifierErrorCode::DataType_Invalid, to_string(result));
+  verify_aggregate(signature.result, module, report);
 }
 
 // Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class. The
@@ -189,7 +205,7 @@ void verify_call(const Function &fn, const Module &module, NameState &names, con
   const Ref target = ins.args[1];
   if (!target) return report(VerifierErrorCode::CallSite_Invalid);
   const CallSite &site = fn.calls[target.index];
-  verify_signature(site.signature, report);
+  verify_signature(site.signature, module, report);
   const auto params = site.signature.params;
   if (site.args.size() != params.size()) report(VerifierErrorCode::CallArgument_Count);
   else
@@ -214,7 +230,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
   NameState names(fn, module);
-  verify_signature(fn.signature, [&](VerifierErrorCode code, std::string_view argument) {
+  verify_signature(fn.signature, module, [&](VerifierErrorCode code, std::string_view argument) {
     ret.push_back({.code = code, .argument = std::string(argument)});
   });
   for (const Block *block : fn.blocks) {
@@ -362,6 +378,13 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return fmt::format("A data item, parameter, result or field has the invalid type {}", argument);
   case VerifierErrorCode::DataType_Mismatch:
     return fmt::format("The address of @{} needs the i type as wide as a pointer", argument);
+  case VerifierErrorCode::Aggregate_Expected: return "A byval parameter has no aggregate type";
+  case VerifierErrorCode::Aggregate_Invalid:
+    return fmt::format("A parameter or result has the aggregate type number {}, which the module does not define",
+                       argument);
+  case VerifierErrorCode::Aggregate_Mismatch:
+    return fmt::format("An aggregate parameter or result has the type {}, not the i type as wide as a pointer",
+                       argument);
   case VerifierErrorCode::FieldType_Invalid:
     return fmt::format("Field {} uses a type that is absent or does not precede the aggregate type", argument);
   case VerifierErrorCode::FieldCount_Invalid: return fmt::format("Field {} has no elements", argument);

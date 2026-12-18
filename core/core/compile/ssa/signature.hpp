@@ -23,7 +23,7 @@
 namespace pepp::tc::ssa {
 
 // How a parameter receives its argument, after Cranelift's ArgumentPurpose. StructArgument, LLVM's byval, passes an
-// aggregate by value through a pointer to it.
+// aggregate by value through a pointer to it. The callee receives the address of its own copy.
 enum class ArgumentPurpose : u8 { Normal, StructArgument };
 
 // The type of one parameter or result, after Cranelift's AbiParam.

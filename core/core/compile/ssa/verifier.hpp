@@ -54,6 +54,10 @@ enum class VerifierErrorCode : u8 {
   CallResult_Mismatch,
   DataType_Invalid,  // Argument is the type's text form. The subject is a FieldSite for a field.
   DataType_Mismatch, // Argument is the symbol's name without its sigil.
+  // The next three codes report a rule broken by the aggregate type of a parameter or result in a signature.
+  Aggregate_Expected, // A StructArgument has no aggregate.
+  Aggregate_Invalid,  // The aggregate is not a type of the module. Argument is its index.
+  Aggregate_Mismatch, // The data type is not the i type as wide as a pointer. Argument is the type's text form.
   // For the next two, the subject is a FieldSite and the argument is the field's index.
   FieldType_Invalid,  // A field uses a type that is absent or does not precede the aggregate type.
   FieldCount_Invalid, // A field has no elements.

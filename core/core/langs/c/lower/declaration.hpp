@@ -23,7 +23,8 @@
 namespace pepp::tc::c {
 
 // Appends a temporary for the parameter to the start block, which must be the current block. If the parameter is named,
-// gives it a slot and stores the received value there. Throws std::logic_error if its type has no value class.
+// gives it a slot: the temporary itself for a record, otherwise a new alloc holding a store of the temporary. Throws
+// std::logic_error if the type is neither a record nor of a value class.
 void lower_parameter(FunctionState &state, const Parameter &parameter);
 
 // Gives each object declared in a block a slot, and stores its initializer, or undef if it has none (C23 6.7.10p11).

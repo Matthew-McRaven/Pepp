@@ -66,7 +66,9 @@ linkage         ::= `internal` | `common`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
 param           ::= value-id `:` abi-param
 // An abi-param's dictionary accepts only byval = type-alias. With byval, the data-type must be the i type as wide as a
-// pointer (i16 on pep10). A type-alias result-type also has that i type.
+// pointer (i16 on pep10). A type-alias result-type also has that i type. With byval, the argument is the address of the
+// bytes, and the callee receives the address of its own copy, so a write through it never reaches the caller's object.
+// A type-alias result is returned as the address of the bytes, and the caller receives the address of its own copy.
 abi-param       ::= data-type dictionary-attribute?
 result-type     ::= data-type | type-alias
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`

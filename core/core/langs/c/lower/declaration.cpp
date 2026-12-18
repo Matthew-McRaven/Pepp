@@ -54,9 +54,19 @@ std::expected<void, Unimplemented> lower_local_alloca(FunctionState &state, cons
     return std::unexpected(Unimplemented{declaration.name_site, "an array or braced initializer"});
   return lower_record_initializer(state, *initializer, slot, declaration.type);
 }
+
+// Appends a temporary holding the address of the record to the start block. If the parameter is named, the temporary is
+// its slot, with no alloc or store.
+void lower_record_parameter(FunctionState &state, const Parameter &parameter) {
+  const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
+  const ssa::Ref address =
+      state.builder.append_block_param(state.start, pointer, state.module_state.intern_name(parameter.name));
+  if (parameter.entity) state.slots.emplace(parameter.entity, address);
+}
 } // namespace
 
 void lower_parameter(FunctionState &state, const Parameter &parameter) {
+  if (is_record(parameter.type.type)) return lower_record_parameter(state, parameter);
   const auto access = object_access(parameter.type.type, state.layout());
   if (!access) throw std::logic_error("lower_parameter: the parameter has no value class");
   const ssa::Ref value =
