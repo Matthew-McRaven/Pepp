@@ -16,11 +16,10 @@
  */
 
 #include "core/langs/c/lower/call.hpp"
-#include <string_view>
 #include <variant>
 #include <vector>
 #include "core/langs/c/lower/expression.hpp"
-#include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/signature.hpp"
 
 namespace pepp::tc::c {
 
@@ -29,11 +28,8 @@ std::expected<ssa::Ref, Unimplemented> lower_call(FunctionState &state, const Ex
   const FunctionType &type = *pointee_function_of(call.callee->type.type);
   if (type.prototype != Prototype::Fixed)
     return std::unexpected(Unimplemented{expression.site, "a call of a function with no fixed prototype"});
-  auto info = arrange_free_function_type(type, state.layout());
-  if (!info) {
-    const std::string_view construct = "a call of a function with a parameter or result of a type with no value class";
-    return std::unexpected(Unimplemented{expression.site, construct});
-  }
+  auto info = arrange_free_function_type(state.module_state, type, expression.site);
+  if (!info) return std::unexpected(info.error());
 
   // The evaluations of the callee and the arguments are unsequenced (C23 6.5p3), so we lower the callee first, then the
   // arguments left to right.

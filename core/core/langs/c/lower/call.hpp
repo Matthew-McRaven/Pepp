@@ -25,8 +25,9 @@
 namespace pepp::tc::c {
 
 // Places a Call of the function pointed to by the callee (C23 6.5.2.2p5), and returns the Ref holding its result, or
-// the null Ref if the function returns void. Returns Unimplemented for a function with no fixed prototype and for a
-// parameter or result of a type with no value class.
+// the null Ref if the function returns void. For a record result, the Ref holds the address of the record. Returns
+// Unimplemented for a function with no fixed prototype and for a parameter or result that arrange_free_function_type
+// rejects.
 std::expected<ssa::Ref, Unimplemented> lower_call(FunctionState &state, const Expression &expression,
                                                   const CallExpression &call);
 

@@ -70,23 +70,4 @@ std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout
   return ObjectAccess{*cls, *size, integer_data_type(traits && traits->is_signed, static_cast<u8>(8 * size->size))};
 }
 
-std::optional<ssa::AbiParam> abi_param(TypeRef type, const DataLayout &layout) noexcept {
-  if (is_void(type)) return ssa::AbiParam{};
-  const auto access = object_access(type, layout);
-  if (!access) return std::nullopt;
-  return ssa::AbiParam{abi_type(*access)};
-}
-
-std::optional<FunctionInfo> arrange_free_function_type(const FunctionType &type, const DataLayout &layout) {
-  const auto result = abi_param(type.result, layout);
-  if (!result) return std::nullopt;
-  FunctionInfo info{{}, *result};
-  for (const TypeRef parameter : type.parameters) {
-    const auto param = abi_param(parameter, layout);
-    if (!param) return std::nullopt;
-    info.params.push_back(*param);
-  }
-  return info;
-}
-
 } // namespace pepp::tc::c

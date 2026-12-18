@@ -429,18 +429,17 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_assignment(FunctionState &
   return update->stored;
 }
 
-// Returns the address of the record yielded by an expression, as RValue::getAggregate holds it in Clang. An lvalue
-// yields its own address, and a record assignment the address of its left operand (C23 6.5.16p3). Returns Unimplemented
-// for any other record expression (e.g., a call) and for a volatile record.
-std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, const Expression &expression) {
-  const Expression *value = &ignore_parens(expression);
-  const auto *conversion = std::get_if<Conversion>(&value->node);
-  if (conversion && conversion->kind == ConversionKind::Implicit) value = &ignore_parens(*conversion->operand);
-  if (value->category == ValueCategory::LValue) {
-    if (value->type.qualifiers.is_volatile) return std::unexpected(Unimplemented{value->site, "a volatile record"});
-    return lower_lvalue_address(state, *value);
-  } else if (std::holds_alternative<AssignmentExpression>(value->node)) return lower_expression(state, *value);
-  else return unimplemented(*value);
+// Places a load of a scalar member of a record rvalue (e.g., f().m), after EmitLValueForField on a materialized base in
+// Clang. Returns Unimplemented for a bit-field and for a member of record or array type.
+std::expected<ssa::Ref, Unimplemented> lower_rvalue_member(FunctionState &state, const Expression &expression,
+                                                           const MemberAccessExpression &access) {
+  const auto object = object_access(expression.type.type, state.layout());
+  if (access.member->width) return std::unexpected(Unimplemented{expression.site, "a bit-field member"});
+  else if (!object) return unimplemented(expression);
+  const auto record = lower_record_value(state, *access.operand);
+  if (!record) return record;
+  const LValue member{place_member_address(state, *record, *access.member), *object, {}};
+  return place_load(state, member);
 }
 
 // Places a blit copying a record, after EmitAggregateCopy in Clang. Returns Unimplemented for a volatile record, since
@@ -520,9 +519,27 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_address_of(state, *address_of);
   else if (const auto *call = std::get_if<CallExpression>(&expression.node))
     return lower_call(state, expression, *call);
+  else if (const auto *access = std::get_if<MemberAccessExpression>(&expression.node))
+    return lower_rvalue_member(state, expression, *access);
   // nullptr has the object representation of a null void * (C23 7.21.2p3). That is all bits zero on our targets.
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return ssa::zero_con;
   else return unimplemented(expression);
+}
+
+std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, const Expression &expression) {
+  const Expression *value = &ignore_parens(expression);
+  const auto *conversion = std::get_if<Conversion>(&value->node);
+  if (conversion && conversion->kind == ConversionKind::Implicit) value = &ignore_parens(*conversion->operand);
+  if (value->category == ValueCategory::LValue) {
+    if (value->type.qualifiers.is_volatile) return std::unexpected(Unimplemented{value->site, "a volatile record"});
+    return lower_lvalue_address(state, *value);
+  } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
+             std::holds_alternative<CallExpression>(value->node))
+    return lower_expression(state, *value);
+  else if (const auto *access = std::get_if<MemberAccessExpression>(&value->node)) {
+    const auto record = lower_record_value(state, *access->operand);
+    return record ? place_member_address(state, *record, *access->member) : record;
+  } else return unimplemented(*value);
 }
 
 std::expected<void, Unimplemented> lower_record_initializer(FunctionState &state, const Expression &initializer,

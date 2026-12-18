@@ -39,7 +39,8 @@ std::expected<void, Unimplemented> lower_return(FunctionState &state, const Retu
     state.builder.place_jump({ssa::JumpOp::Ret});
     return {};
   }
-  const auto value = lower_expression(state, *returned.value);
+  const auto value = is_record(returned.value->type.type) ? lower_record_value(state, *returned.value)
+                                                          : lower_expression(state, *returned.value);
   if (!value) return std::unexpected(value.error());
   state.builder.place_jump({ssa::JumpOp::Ret, *value});
   return {};

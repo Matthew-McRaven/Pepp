@@ -18,10 +18,8 @@
 #pragma once
 
 #include <optional>
-#include <vector>
 #include "core/compile/ssa/data_type.hpp"
 #include "core/compile/ssa/operation.hpp"
-#include "core/compile/ssa/signature.hpp"
 #include "core/compile/ssa/value_class.hpp"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -64,19 +62,5 @@ ssa::DataType abi_type(const ObjectAccess &access) noexcept;
 // Returns the access of an object whose type is a pointer or an integer with a value class, or nullopt for any other
 // type.
 std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout) noexcept;
-
-// Returns the signature type of a parameter or result, or nullopt if the type has no value class. Returns zero bits for
-// void.
-std::optional<ssa::AbiParam> abi_param(TypeRef type, const DataLayout &layout) noexcept;
-
-// The parameter and result types of a function's signature.
-struct FunctionInfo {
-  std::vector<ssa::AbiParam> params;
-  ssa::AbiParam result;
-};
-
-// Returns the signature of a call or definition of the function type, or nullopt if a parameter or the result has no
-// value class.
-std::optional<FunctionInfo> arrange_free_function_type(const FunctionType &type, const DataLayout &layout);
 
 } // namespace pepp::tc::c

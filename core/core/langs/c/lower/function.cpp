@@ -20,8 +20,8 @@
 #include <string_view>
 #include "core/compile/ssa/verifier.hpp"
 #include "core/langs/c/lower/declaration.hpp"
+#include "core/langs/c/lower/signature.hpp"
 #include "core/langs/c/lower/statement.hpp"
-#include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
@@ -40,8 +40,8 @@ std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
 lower_function(ModuleState &module_state, const Declaration &declaration) {
   ssa::Module &module = module_state.module;
   const FunctionType &type = *std::get<const FunctionType *>(declaration.type.type);
-  const auto info = arrange_free_function_type(type, module.layout);
-  if (!info) return std::unexpected(Unimplemented{declaration.name_site, "a function type with no value class"});
+  const auto info = arrange_free_function_type(module_state, type, declaration.name_site);
+  if (!info) return std::unexpected(info.error());
 
   auto fn = std::make_unique<ssa::Function>();
   fn->name = module_state.get_or_create_function_symbol(declaration.entity, declaration.name, type);

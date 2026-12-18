@@ -26,7 +26,7 @@
 #include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/function.hpp"
 #include "core/langs/c/lower/module_state.hpp"
-#include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/signature.hpp"
 
 namespace pepp::tc::c {
 
@@ -45,14 +45,14 @@ std::expected<void, Unimplemented> lower_declaration(ModuleState &module_state, 
 }
 
 // Places a declaration for each used function that no lowered function defines, in order of first use. Skips a function
-// with a parameter or result of no value class.
+// that arrange_free_function_type rejects. A record result defines its IL type, even if the function is skipped.
 void declare_undefined_functions(ModuleState &module_state) {
   ssa::Module &module = module_state.module;
   std::unordered_set<bts::StringID, pepp::handle_hash<bts::StringID>> defined;
   for (const auto &fn : module.functions) defined.insert(fn->name);
   for (const auto &[symbol, type] : module_state.used_functions) {
     if (defined.contains(symbol)) continue;
-    const auto info = arrange_free_function_type(*type, module.layout);
+    const auto info = arrange_free_function_type(module_state, *type, {});
     if (!info) continue;
     const std::span<ssa::AbiParam> params = module.arena.copy_array<ssa::AbiParam>(info->params);
     module.declarations.push_back(

@@ -115,3 +115,27 @@ TEST_CASE("C lowering defines an IL type for each record", "[scope:core][scope:c
                                     bytes(union_size - long_size), layout.long_t.align)));
   }
 }
+
+TEST_CASE("C lowering returns a record as the address of its bytes",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CompileContext ctx(layout);
+    ssa::Module module;
+    lower_source(ctx,
+                 "struct P { int x; int y; };\n"
+                 "struct P make(int a) { struct P p; p.x = a; p.y = 2; return p; }\n"
+                 "int use(void) { struct P q = make(1); return make(3).y + q.x; }\n",
+                 module);
+    REQUIRE(module.functions.size() == 2);
+    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    const u64 int_size = layout.int_spec(IntKind::Int).size;
+    const u64 int_bits = 8 * int_size;
+    const std::string make = function_text(module, 0);
+    CHECK(make.contains(fmt::format("define @make(%a: i{}) -> !struct.P {{", int_bits)));
+    CHECK(make.contains("ret %p\n"));
+    // The first call initializes q by copying the returned record. The second yields the address of y.
+    const std::string use = function_text(module, 1);
+    CHECK(use.contains("blit %0, %q"));
+    CHECK(use.contains(fmt::format("add %1, {} :", int_size)));
+  }
+}

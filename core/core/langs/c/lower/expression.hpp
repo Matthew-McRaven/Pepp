@@ -27,13 +27,19 @@
 namespace pepp::tc::c {
 
 // Places the instructions computing an rvalue of integer, pointer or void type, and returns the Ref holding the result,
-// or the null Ref for void. For a record assignment, the Ref holds the address of the assigned record. Returns
+// or the null Ref for void. For a record assignment or call, the Ref holds the address of the record. Returns
 // Unimplemented for a construct not lowered yet.
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of an expression's value, placing the instructions that compute it. Loads an unconverted identifier
 // lvalue from its slot (C23 6.3.2.1p2). Returns Unimplemented for any other lvalue.
 std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand);
+
+// Returns the address of the record an expression evaluates to, as RValue::getAggregate holds it in Clang. An lvalue
+// yields its own address, a record assignment the address of its left operand (C23 6.5.16p3), a call the address of the
+// record it returns, and a record member of a record rvalue (e.g., f().s) an address within the rvalue. Returns
+// Unimplemented for any other record expression and for a volatile record.
+std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, const Expression &expression);
 
 // Places a copy of a record expression into the object at an address, after EmitAggExpr in Clang. Returns Unimplemented
 // for a record expression other than an lvalue or an assignment, for a volatile record, and for a record with no layout
