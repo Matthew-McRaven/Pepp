@@ -20,6 +20,7 @@
 #include <optional>
 #include <vector>
 #include "core/compile/ssa/data_type.hpp"
+#include "core/compile/ssa/operation.hpp"
 #include "core/compile/ssa/signature.hpp"
 #include "core/compile/ssa/value_class.hpp"
 #include "core/langs/c/data_layout.hpp"
@@ -39,6 +40,10 @@ std::optional<IntegerTraits> integer_or_pointer_traits(TypeRef type, const DataL
 
 // Returns the signed or unsigned data type of the given width (e.g., s8, u16).
 ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept;
+
+// Returns Volatile for an access through an lvalue of volatile-qualified type (C23 5.1.2.3p2), otherwise no flags. The
+// abstract machine evaluates an expression referring to such an object strictly (C23 6.7.3p8).
+ssa::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept;
 
 // The value class and memory layout of an access to a scalar object (C23 3.1).
 struct ObjectAccess {

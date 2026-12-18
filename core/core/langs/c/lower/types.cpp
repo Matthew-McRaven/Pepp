@@ -49,6 +49,10 @@ ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept {
   return {is_signed ? ssa::Encoding::Signed : ssa::Encoding::Unsigned, bits};
 }
 
+ssa::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept {
+  return qualifiers.is_volatile ? ssa::MemFlags::Volatile : ssa::MemFlags{};
+}
+
 std::optional<ssa::DataType> sub_word_type(const ObjectAccess &access) noexcept {
   if (access.load.bits >= 8 * ssa::size_of(access.cls)) return std::nullopt;
   return access.load;

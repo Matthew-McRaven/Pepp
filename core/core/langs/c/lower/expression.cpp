@@ -282,26 +282,21 @@ bool represents_all_values(IntegerTraits from, IntegerTraits to) noexcept {
   else return !from.is_signed && from.width < to.width;
 }
 
-// The object designated by an lvalue (C23 6.3.2.1p1), as an address and an access.
-struct LValue {
-  ssa::Ref address;
-  ObjectAccess access;
-};
-
-// Returns the address and access of the object designated by an lvalue, or Unimplemented for any other lvalue. An
-// identifier with a slot and the result of '*' (C23 6.5.3.2p4) are the only ones lowered.
+// Returns the object designated by an lvalue, or Unimplemented for any other lvalue. An identifier with a slot and the
+// result of '*' (C23 6.5.3.2p4) are the only ones lowered.
 std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   const auto access = object_access(inner.type.type, state.layout());
   if (!access) return unimplemented(inner);
-  else if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
+  const ssa::MemFlags flags = memory_flags(inner.type.qualifiers);
+  if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
     const auto slot = state.slots.find(reference->entity);
     if (slot == state.slots.end()) return unimplemented(inner);
-    return LValue{slot->second, *access};
+    return LValue{slot->second, *access, flags};
   } else if (const auto *indirection = std::get_if<IndirectionExpression>(&inner.node)) {
     const auto address = lower_operand(state, *indirection->operand);
     if (!address) return std::unexpected(address.error());
-    return LValue{*address, *access};
+    return LValue{*address, *access, flags};
   } else return unimplemented(inner);
 }
 
@@ -330,7 +325,8 @@ std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, co
 
 // Returns the Ref of a load from the object designated by an lvalue.
 ssa::Ref place_load(FunctionState &state, const LValue &lvalue) {
-  const ssa::Operation load{ssa::Op::Load, sub_word_type(lvalue.access).value_or(ssa::DataType{})};
+  const auto load = ssa::Operation::memory(ssa::Op::Load, sub_word_type(lvalue.access).value_or(ssa::DataType{}),
+                                           lvalue.flags);
   return state.builder.place(load, lvalue.access.cls, {lvalue.address});
 }
 
@@ -390,7 +386,7 @@ std::expected<Update, Unimplemented> lower_update(FunctionState &state, const Ex
   if (!result) return std::unexpected(result.error());
   const auto stored = lower_scalar_conversion(state, expression, *result, computation_result, target.type.type);
   if (!stored) return std::unexpected(stored.error());
-  place_store(state, *stored, lvalue->address, lvalue->access);
+  place_store(state, *stored, *lvalue);
   return Update{loaded, *stored};
 }
 
@@ -415,7 +411,7 @@ std::expected<ssa::Ref, Unimplemented> lower_assignment(FunctionState &state, co
   if (!value) return value;
   const auto target = lower_lvalue(state, *assignment.target);
   if (!target) return std::unexpected(target.error());
-  place_store(state, *value, target->address, target->access);
+  place_store(state, *value, *target);
   return value;
 }
 
@@ -468,10 +464,11 @@ std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const
   return place_load(state, *lvalue);
 }
 
-void place_store(FunctionState &state, ssa::Ref value, ssa::Ref address, const ObjectAccess &access) {
-  const ssa::DataType type{ssa::Encoding::Bits, access.load.bits};
+void place_store(FunctionState &state, ssa::Ref value, const LValue &target) {
+  const ssa::DataType type{ssa::Encoding::Bits, target.access.load.bits};
   // A Store has no result, so it carries I16, the only class its row allows.
-  state.builder.place({ssa::Operation{ssa::Op::Store, type}, ssa::ValueClass::I16, {}, {value, address}});
+  state.builder.place({ssa::Operation::memory(ssa::Op::Store, type, target.flags), ssa::ValueClass::I16, {},
+                       {value, target.address}});
 }
 
 } // namespace pepp::tc::c

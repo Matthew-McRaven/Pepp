@@ -18,6 +18,7 @@
 #pragma once
 
 #include <expected>
+#include "core/compile/ssa/operation.hpp"
 #include "core/compile/ssa/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/lower/function_state.hpp"
@@ -33,7 +34,14 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
 // lvalue from its slot (C23 6.3.2.1p2). Returns Unimplemented for any other lvalue.
 std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand);
 
-// Places a Store of a value to an address, at the size of the object accessed.
-void place_store(FunctionState &state, ssa::Ref value, ssa::Ref address, const ObjectAccess &access);
+// The object designated by an lvalue (C23 6.3.2.1p1).
+struct LValue {
+  ssa::Ref address;
+  ObjectAccess access;
+  ssa::MemFlags flags;
+};
+
+// Places a Store of a value to the object designated by an lvalue, with the size and flags of the access.
+void place_store(FunctionState &state, ssa::Ref value, const LValue &target);
 
 } // namespace pepp::tc::c

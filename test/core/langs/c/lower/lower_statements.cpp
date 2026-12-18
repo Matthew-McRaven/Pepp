@@ -35,9 +35,10 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
                "int f(int c) { for (;;) { if (c) break; c = c + 1; } return c; }\n"
                "int d(int c) { do { if (c > 2) continue; c = c - 1; } while (c); return c; }\n"
                "int l(int n) { int s = 0; top: if (n <= 0) goto done; s += n; n -= 1; goto top;\n"
-               "  done: return s; }\n",
+               "  done: return s; }\n"
+               "int keep(void) { volatile int x = 1; return x; }\n",
                module);
-  REQUIRE(module.functions.size() == 7);
+  REQUIRE(module.functions.size() == 8);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // 'continue' and the end of the body jump to the header, and 'break' jumps to the end block, which is entered last.
   // Only verify_ssa checks the 'else' in g and the 'for' without a condition or increment in f.
@@ -195,6 +196,18 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   ssa::build_ssa(u);
   CHECK(ssa::verify_ssa(u, module).empty());
   CHECK(u.blocks[1]->params.size() == 1);
+
+  // promote leaves x's alloc, store and load, since both accesses are volatile.
+  ssa::Function &keep = *module.functions[7];
+  CHECK(ssa::promote(keep, module).empty());
+  CHECK(function_text(module, 7) == R"(define @keep() -> i16 {
+^bb0:
+  %x = alloc 2 {align = 2} : (i16) -> i16
+  store 1, %x {volatile} : (i16, i16) -> ()
+  %0 = load %x {volatile} : (i16) -> i16
+  ret %0
+}
+)");
 }
 
 TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {

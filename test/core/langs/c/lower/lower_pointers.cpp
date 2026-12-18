@@ -44,9 +44,10 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
                  "int r(int *p) { *p = *p + 1; return *p; }\n"
                  "int e(void) { int x = 1; int *p = &x; *p = 2; return x; }\n"
                  "int *n(void) { return nullptr; }\n"
-                 "int *a(int *p) { return &*p; }\n",
+                 "int *a(int *p) { return &*p; }\n"
+                 "void out(volatile int *p) { *p = 1; *p = 1; }\n",
                  module);
-    REQUIRE(module.functions.size() == 7);
+    REQUIRE(module.functions.size() == 8);
     for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
     // A null pointer constant needs no conversion instruction.
     CHECK(function_text(module, 0) == fmt::format("define @z() -> {0} {{\n^bb0:\n  ret 0\n}}\n", pointer_class));
@@ -125,6 +126,19 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
   store %p, %p.addr : ({0}, {0}) -> ()
   %0 = load %p.addr : ({0}) -> {0}
   ret %0
+}}
+)",
+                                                  pointer_class, bytes));
+    // A store through a pointer to volatile is volatile, but the load of p is not.
+    CHECK(function_text(module, 7) == fmt::format(R"(define @out(%p: {0}) {{
+^bb0:
+  %p.addr = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store %p, %p.addr : ({0}, {0}) -> ()
+  %0 = load %p.addr : ({0}) -> {0}
+  store 1, %0 {{volatile}} : ({0}, {0}) -> ()
+  %1 = load %p.addr : ({0}) -> {0}
+  store 1, %1 {{volatile}} : ({0}, {0}) -> ()
+  ret
 }}
 )",
                                                   pointer_class, bytes));

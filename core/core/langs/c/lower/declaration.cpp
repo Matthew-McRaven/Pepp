@@ -47,7 +47,8 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
       state.builder.append_block_param(state.start, access->cls, state.module_state.intern_name(parameter.name));
   if (parameter.entity) {
     const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
-    place_store(state, value, declare_slot(state, parameter.entity, slot_name, *access, 0), *access);
+    const ssa::Ref slot = declare_slot(state, parameter.entity, slot_name, *access, 0);
+    place_store(state, value, {slot, *access, memory_flags(parameter.type.qualifiers)});
   }
 }
 
@@ -59,11 +60,12 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
   if (!access) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no value class"});
   const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
                                      *access, declaration.alignment);
-  if (!declaration.initializer) place_store(state, ssa::undef, slot, *access);
+  const LValue object{slot, *access, memory_flags(declaration.type.qualifiers)};
+  if (!declaration.initializer) place_store(state, ssa::undef, object);
   else if (const auto *initializer = std::get_if<Expression>(&*declaration.initializer)) {
     const auto value = lower_expression(state, *initializer);
     if (!value) return std::unexpected(value.error());
-    place_store(state, *value, slot, *access);
+    place_store(state, *value, object);
   } else return std::unexpected(Unimplemented{declaration.name_site, "a braced initializer"});
   return {};
 }
