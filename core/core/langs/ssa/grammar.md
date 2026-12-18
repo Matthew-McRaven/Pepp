@@ -96,19 +96,19 @@ block-label     ::= caret-id block-arg-list? `:`
 block-arg-list  ::= `(` value-id `:` value-class (`,` value-id `:` value-class)* `)`
 
 // Instructions
-instruction     ::= (value-id `=`)? operation operand-list dictionary-attribute? `:` trailing-type
+instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute? `:` trailing-type
                   | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
 // An operation lexes as one bare-id. An op-name is any OpInfo::name except `call`, and a predicate is any result of
 // predicate_name(). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
 // operand_class()). A predicate must apply to that type. A temporary passed to a call has its parameter's class. Any
-// other temporary operand of an instruction has the class returned by operand_class(). `store` and `vastart` have no
-// result. Only `call` may discard one.
+// other temporary operand of an instruction has the class returned by operand_class(). `store`, `vastart` and `nop`
+// have no result, and only `nop` has no operands. Only `call` may discard a result.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant
 // A `+` or `-` directly after a symbol starts its offset.
 constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-literal | float-literal | `undef`
-trailing-type   ::= `(` value-class (`,` value-class)* `)` `->` (value-class | `(` `)`)
+trailing-type   ::= `(` (value-class (`,` value-class)*)? `)` `->` (value-class | `(` `)`)
 function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
 // Terminators. No jump targets the entry block. A successor has one operand for each parameter of its block, and a ret

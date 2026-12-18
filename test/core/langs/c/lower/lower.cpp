@@ -256,6 +256,7 @@ TEST_CASE("C lowering stores each object in a slot",
     CHECK(ssa::verify_ssa(g, module).empty());
     CHECK(ssa::to_string(g, module, sources) == fmt::format(R"(define @g() -> {0} {{
 ^bb0:
+  nop : () -> ()
   %0 = copy undef : ({0}) -> {0}
   %1 = copy %0 : ({0}) -> {0}
   ret %1

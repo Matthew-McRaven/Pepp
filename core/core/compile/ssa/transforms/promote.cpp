@@ -126,11 +126,8 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
     }
     // The temporary held the slot's address and now holds the stored values, so give it their class.
     if (info.cls) fn.tmps[tmp.index].cls = *info.cls;
-    // Mark the alloc for removal.
-    alloc->to = {};
+    *alloc = {Op::Nop, ValueClass::I16};
   }
-  // The IL has no nop, so erase the marked allocs.
-  std::erase_if(start->ins, [](const Ins &ins) { return ins.op.op == Op::Alloc && !ins.to; });
   return {};
 }
 

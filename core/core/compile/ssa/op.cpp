@@ -216,10 +216,20 @@ constexpr std::array table{
            Encoding{},
            ResultConstraint::Any,
            ResultCount::VariadicResults},
+    OpInfo{Op::Nop,
+           "nop",
+           i16_only,
+           None,
+           None,
+           {},
+           OperationFormat::None,
+           Encoding{},
+           ResultConstraint::Any,
+           ResultCount::ZeroResults},
 };
 
 static_assert(bits::in_enum_order(table, &OpInfo::op));
-static_assert(table.size() == std::to_underlying(Op::Call) + 1u);
+static_assert(table.size() == std::to_underlying(Op::Nop) + 1u);
 static_assert(std::ranges::all_of(table, [](const OpInfo &row) {
   return none(row.encodings) || has_type(row.format);
 }));

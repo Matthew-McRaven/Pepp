@@ -95,6 +95,9 @@ enum class Op : u8 {
   // Calls the function pointed to by the first operand. The second operand is a call site, which lists the arguments
   // and the callee's signature. If the callee returns an aggregate, the result points to it.
   Call,
+  // Does nothing. A pass that deletes an instruction overwrites it with a Nop, because erasing shifts the InsSite of
+  // every later instruction.
+  Nop,
 };
 
 // The constraint on the class of one operand.

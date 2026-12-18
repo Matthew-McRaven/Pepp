@@ -64,7 +64,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
 }
 )");
 
-  // The example of grammar.md, with a narrowing conversion and two calls without results.
+  // The example of grammar.md, with a narrowing conversion, two calls without results and a nop.
   check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
@@ -76,6 +76,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
   call %r() : () -> ()
   call @h() : () -> s16
+  nop : () -> ()
   jump ^loop(%r)
 
 ^loop(%i: i16):

@@ -171,22 +171,22 @@ void Parser::call_instruction(Body &body, const std::optional<Token> &result, co
 }
 
 void Parser::operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op) {
+  const OpInfo &info = op_info(op);
+  const std::size_t arity =
+      (info.first_operand != OperandConstraint::None) + (info.second_operand != OperandConstraint::None);
   std::vector<Operand> operands;
-  comma_list([&] { operands.push_back(read_operand()); });
+  if (arity > 0) comma_list([&] { operands.push_back(read_operand()); });
   const Attributes attributes = instruction_attributes(op);
   expect_punct(Punct::Colon);
   std::vector<ValueClass> classes;
-  parenthesized([&] { classes.push_back(value_class_name()); });
+  parenthesized_or_empty([&] { classes.push_back(value_class_name()); });
   expect_punct(Punct::Arrow);
   const auto where = _cursor.peek().location;
   const auto returned = result_class();
   if (returned.has_value() != result.has_value()) throw ParserError(NullaryError::Result_Mismatch, where);
   const ValueClass cls = returned.value_or(ValueClass::I16);
 
-  const OpInfo &info = op_info(op);
   const auto constraints = info.operand_constraints();
-  // Every operation has a first operand.
-  const std::size_t arity = info.second_operand == OperandConstraint::None ? 1 : 2;
   if (operands.size() != arity) throw ParserError(UnaryError::Operand_Count, name.text, name.location);
   else if (classes.size() != arity) throw ParserError(NullaryError::Type_Count, name.location);
   else if (info.format == OperationFormat::Alignment && !attributes.alignment)
@@ -194,7 +194,8 @@ void Parser::operation_instruction(Body &body, const std::optional<Token> &resul
   std::optional<std::string_view> suffix;
   // Skip the period.
   if (name.text.size() > info.name.size()) suffix = name.text.substr(info.name.size() + 1);
-  const auto operation = make_operation(op, suffix, classes.front(), attributes.alignment.value_or(1));
+  const auto operation = make_operation(op, suffix, classes.empty() ? ValueClass::I16 : classes.front(),
+                                        attributes.alignment.value_or(1));
   if (!operation) throw ParserError(UnaryError::Suffix_Invalid, name.text, name.location);
 
   std::array<Ref, 2> args;

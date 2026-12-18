@@ -62,6 +62,9 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   CHECK(messages.empty());
   CHECK(text == R"(define @f(%v: f32) -> i32 {
 ^start:
+  nop : () -> ()
+  nop : () -> ()
+  nop : () -> ()
   %p = alloc 2 {align = 2} : (i16) -> i16
   %m = alloc 4 {align = 4} : (i16) -> i16
   %x = copy 1 : (i32) -> i32
