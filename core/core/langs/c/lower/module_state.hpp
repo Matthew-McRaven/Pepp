@@ -82,6 +82,12 @@ struct ModuleState {
     return get_or_create_symbol(entity, name).first;
   }
 
+  // Returns the linkage of a file-scope entity's definition. Its first file-scope declaration decides it: internal if
+  // that declaration has 'static' (C23 6.2.2p3), otherwise external (C23 6.2.2p4 and p5). A later declaration with the
+  // other linkage makes the behavior undefined (C23 6.2.2p7). Does not detect 'constexpr' (C23 6.2.2p3), since the
+  // parser records no such storage class. Throws std::logic_error if no declaration of the entity was recorded.
+  ssa::Linkage definition_linkage(EntityID entity) const;
+
   const CompileContext &ctx;
   ssa::Module &module;
   std::unordered_map<EntityID, bts::StringID, pepp::handle_hash<EntityID>> symbols;
@@ -91,7 +97,7 @@ struct ModuleState {
   // Maps each RecordType to its IL type, so two definitions with one tag get separate types.
   std::unordered_map<const RecordType *, ssa::TypeID> record_types;
   // The first declaration of each file-scope entity. An initializer refers only to an earlier entity, so the base of an
-  // address constant is found here.
+  // address constant is found here. Also decides the linkage of the entity's definition.
   std::unordered_map<EntityID, const Declaration *, pepp::handle_hash<EntityID>> declarations;
   // In order of first use.
   std::vector<UsedFunction> used_functions;

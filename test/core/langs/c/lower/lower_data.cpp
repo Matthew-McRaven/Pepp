@@ -101,3 +101,21 @@ TEST_CASE("C lowering defines each static local as a data object of its function
     CHECK(function_text(module, 2).contains("load @g"));
   }
 }
+
+TEST_CASE("C lowering takes the linkage of a definition from its first declaration",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CompileContext ctx(layout);
+    ssa::Module module;
+    lower_source(ctx,
+                 "static int f(void); int f(void) { return 1; }\n"
+                 "static int s; extern int s; int h(void) { return f() + s; }\n",
+                 module);
+    REQUIRE(module.functions.size() == 2);
+    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    // A later declaration, even the defining one, does not change the linkage.
+    CHECK(function_text(module, 0).contains("define internal @f("));
+    CHECK(function_text(module, 1).contains("define @h("));
+    CHECK(module_text(module).contains("@s = internal global"));
+  }
+}
