@@ -43,6 +43,7 @@
 #include <utility>
 #include "core/compile/ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ssa/builder.hpp"
+#include "core/compile/ssa/names.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -98,6 +99,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
   std::vector<VerifierError> errors;
+  NameState names(fn, module);
   for (Ins &ins : start->ins) {
     if (ins.op.op != Op::Alloc) continue;
     const TmpID slot = ins.to.tmp_id();
@@ -106,7 +108,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
     else if (info->load && !info->cls)
       errors.push_back({.code = VerifierErrorCode::Slot_NeverStored,
                         .subject = *info->load,
-                        .argument = std::string(tmp_name(fn, module, slot))});
+                        .argument = std::string(names.tmp(slot))});
     else slots.emplace_back(&ins, *info);
   }
   if (!errors.empty()) return errors;

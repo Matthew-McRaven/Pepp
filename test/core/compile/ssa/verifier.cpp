@@ -64,10 +64,12 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   std::array params{AbiParam{{Encoding::Bits, 16}}};
   malformed.signature.params = params;
   Builder malformed_builder(malformed);
-  Block *entry = malformed_builder.new_block(module.names.intern("start"));
+  Block *entry = malformed_builder.new_block({});
   malformed_builder.append_block_param(entry, ValueClass::I32);
   malformed_builder.place_jump(entry, {});
   CHECK(codes(malformed) == std::vector{Parameter_Mismatch, Jump_Expected});
+  // An unnamed block quotes the printer's label, bb0.
+  CHECK(verify(malformed, module)[1].argument == "bb0");
   malformed.signature.params = {};
   CHECK(codes(malformed) == std::vector{Parameter_Count, Jump_Expected});
   std::array odd_params{AbiParam{{Encoding::Bits, 9}}};
@@ -90,6 +92,8 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   caller_builder.place_jump(body, {JumpOp::Trap});
   CHECK(codes(caller) == std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
                                      Operand_Count, Operation_Invalid, Value_Invalid});
+  // An unnamed temporary quotes the printer's number, 0.
+  CHECK(verify(caller, module)[3].argument == "0");
   CHECK(to_string(caller, module, sources).contains("call undef : (<<UNKNOWN SSA VALUE>>) -> ()\n"));
 
   // The reader creates a temporary for each value name and accepts only a value name as a result, so only a Builder can

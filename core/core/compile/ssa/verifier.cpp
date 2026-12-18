@@ -44,6 +44,7 @@
 #include "core/compile/ssa/analysis/cfg.hpp"
 #include "core/compile/ssa/analysis/dominators.hpp"
 #include "core/compile/ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ssa/names.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
@@ -101,13 +102,14 @@ VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
 
 // Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message. The
 // instruction must pass has_valid_refs().
-template <typename Report> void verify_ins(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
+template <typename Report>
+void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
   if ((info.result_count == ResultCount::ZeroResults && ins.to) ||
       (info.result_count == ResultCount::OneResult && !ins.to))
     report(VerifierErrorCode::Result_Count, info.name);
   else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
-    report(VerifierErrorCode::Class_Mismatch, tmp_name(fn, module, ins.to.tmp_id()));
+    report(VerifierErrorCode::Class_Mismatch, names.tmp(ins.to.tmp_id()));
 
   // operand_class() relies on accepts_class() to check the instruction's class.
   if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout) ||
@@ -124,7 +126,7 @@ template <typename Report> void verify_ins(const Function &fn, const Module &mod
       const auto cls = operand_class(constraints[i], ins.cls, module.layout, ins.op.unchecked_type());
       if (!cls) return report(VerifierErrorCode::Operation_Invalid, info.name);
       else if (!accepts_use(fn, arg, cls))
-        report(VerifierErrorCode::Operand_Mismatch, tmp_name(fn, module, arg.tmp_id()));
+        report(VerifierErrorCode::Operand_Mismatch, names.tmp(arg.tmp_id()));
     }
   }
 }
@@ -140,7 +142,7 @@ template <typename Report> void verify_signature(const Signature &signature, Rep
 
 // Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class. The
 // instruction must pass has_valid_refs().
-template <typename Report> void verify_call(const Function &fn, const Module &module, const Ins &ins, Report &&report) {
+template <typename Report> void verify_call(const Function &fn, NameState &names, const Ins &ins, Report &&report) {
   const Ref target = ins.args[1];
   if (!target) return report(VerifierErrorCode::CallSite_Invalid);
   const CallSite &site = fn.calls[target.index];
@@ -151,7 +153,7 @@ template <typename Report> void verify_call(const Function &fn, const Module &mo
     for (std::size_t i = 0; i < params.size(); ++i) {
       const Ref arg = site.args[i];
       if (!accepts_use(fn, arg, promoted_class(params[i].type)))
-        report(VerifierErrorCode::CallArgument_Mismatch, tmp_name(fn, module, arg.tmp_id()));
+        report(VerifierErrorCode::CallArgument_Mismatch, names.tmp(arg.tmp_id()));
     }
   // For a signature without a result, promoted_class() returns nullopt, which differs from every class.
   if (ins.to && ins.cls != promoted_class(site.signature.result.type)) report(VerifierErrorCode::CallResult_Mismatch);
@@ -164,13 +166,10 @@ const Block *block_of(const VerifierErrorSubject &subject) {
   else return nullptr;
 }
 
-std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp) {
-  return module.names.text(fn.tmps[tmp.value].name);
-}
-
 std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
+  NameState names(fn, module);
   verify_signature(fn.signature, [&](VerifierErrorCode code, std::string_view argument) {
     ret.push_back({.code = code, .argument = std::string(argument)});
   });
@@ -181,16 +180,16 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     for (auto it = block->params.begin(); it != block->params.end(); ++it)
       if (!fn.is_valid(Ref::tmp(*it))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
       else if (std::ranges::contains(block->params.begin(), it, *it))
-        report(VerifierErrorCode::Parameter_Repeated, std::nullopt, tmp_name(fn, module, *it));
+        report(VerifierErrorCode::Parameter_Repeated, std::nullopt, names.tmp(*it));
     if (block == fn.start()) {
       const auto params = fn.signature.params;
       if (block->params.size() != params.size())
-        report(VerifierErrorCode::Parameter_Count, std::nullopt, module.names.text(block->name));
+        report(VerifierErrorCode::Parameter_Count, std::nullopt, names.block(block));
       else
         for (std::size_t i = 0; i < params.size(); ++i)
           if (fn.is_valid(Ref::tmp(block->params[i])) &&
               fn.tmps[block->params[i].value].cls != promoted_class(params[i].type))
-            report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, tmp_name(fn, module, block->params[i]));
+            report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, names.tmp(block->params[i]));
     }
 
     for (u32 i = 0; i < block->ins.size(); ++i) {
@@ -199,34 +198,34 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       };
       if (!has_valid_refs(fn, block->ins[i])) report_ins(VerifierErrorCode::Value_Invalid);
       else {
-        verify_ins(fn, module, block->ins[i], report_ins);
-        if (block->ins[i].op.op == Op::Call) verify_call(fn, module, block->ins[i], report_ins);
+        verify_ins(fn, module, names, block->ins[i], report_ins);
+        if (block->ins[i].op.op == Op::Call) verify_call(fn, names, block->ins[i], report_ins);
       }
     }
 
     const Jump &jump = block->jump;
     const auto jump_ins = static_cast<u32>(block->ins.size());
-    if (jump.op == JumpOp::None) report(VerifierErrorCode::Jump_Expected, jump_ins, module.names.text(block->name));
+    if (jump.op == JumpOp::None) report(VerifierErrorCode::Jump_Expected, jump_ins, names.block(block));
     const bool valid_jump = has_valid_refs(fn, jump);
     if (!valid_jump) report(VerifierErrorCode::Value_Invalid, jump_ins);
     else if (jump.op == JumpOp::Ret && static_cast<bool>(jump.arg) != (fn.signature.result.type.bits != 0))
       report(VerifierErrorCode::Return_Mismatch, jump_ins);
     else if (jump.op == JumpOp::Ret && jump.arg && !accepts_use(fn, jump.arg, promoted_class(fn.signature.result.type)))
-      report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, tmp_name(fn, module, jump.arg.tmp_id()));
+      report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, names.tmp(jump.arg.tmp_id()));
     else if (jump.op == JumpOp::Brif && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     for (const BlockCall &target : jump.successors()) {
       const Block *to = target.block;
       if (!fn.is_valid(to)) report(VerifierErrorCode::Block_Invalid, jump_ins);
-      else if (to == fn.start()) report(VerifierErrorCode::Start_Targeted, jump_ins, module.names.text(to->name));
+      else if (to == fn.start()) report(VerifierErrorCode::Start_Targeted, jump_ins, names.block(to));
       else if (target.args.size() != to->params.size())
-        report(VerifierErrorCode::Argument_Count, jump_ins, module.names.text(to->name));
+        report(VerifierErrorCode::Argument_Count, jump_ins, names.block(to));
       else if (valid_jump)
         for (std::size_t i = 0; i < to->params.size(); ++i)
           // Skip an invalid parameter, since the parameter loop reports it for the target block.
           if (fn.is_valid(Ref::tmp(to->params[i])) &&
               !accepts_use(fn, target.args[i], fn.tmps[to->params[i].value].cls))
-            report(VerifierErrorCode::Argument_Mismatch, jump_ins, tmp_name(fn, module, target.args[i].tmp_id()));
+            report(VerifierErrorCode::Argument_Mismatch, jump_ins, names.tmp(target.args[i].tmp_id()));
     }
   }
   return ret;
@@ -253,11 +252,12 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);
   const UseDefLists lists(fn);
+  NameState names(fn, module);
   std::vector<VerifierError> ret;
   for (u32 i = 1; i < fn.tmps.size(); ++i) {
     const TmpID tmp{i};
     const auto report = [&](VerifierErrorCode code, VerifierErrorSubject subject) {
-      ret.push_back({.code = code, .subject = subject, .argument = std::string(tmp_name(fn, module, tmp))});
+      ret.push_back({.code = code, .subject = subject, .argument = std::string(names.tmp(tmp))});
     };
     const Block *def = lists.def_block(tmp);
     const Ins *def_ins = lists.def_ins(tmp);

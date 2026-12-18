@@ -23,8 +23,8 @@
 #include <concepts>
 #include <ranges>
 #include <span>
-#include <unordered_set>
 #include <vector>
+#include "core/compile/ssa/names.hpp"
 #include "core/langs/ssa/lexer.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -49,45 +49,6 @@ struct Printer {
   // Indexed by Block::id.
   std::vector<std::string> block_names;
 };
-
-// Returns a unique name and records it as taken. Appends a period and the first unused number to a repeated name.
-// Replaces an empty name with the next unused number, prefixed for blocks (e.g., bb0).
-std::string unique_name(std::string_view name, std::string_view prefix, u32 &next_number,
-                        std::unordered_set<std::string> &taken) {
-  std::string ret{name};
-  for (u32 suffix = 1; ret.empty() || !taken.insert(ret).second;)
-    ret = name.empty() ? fmt::format("{}{}", prefix, next_number++) : fmt::format("{}.{}", name, suffix++);
-  return ret;
-}
-
-// Returns a unique name for each temporary, indexed by TmpID. Numbers unnamed parameters and results in printed order,
-// then temporaries without a definition.
-std::vector<std::string> tmp_names(const Function &fn, const Module &module) {
-  std::vector<std::string> ret(fn.tmps.size());
-  std::unordered_set<std::string> taken;
-  u32 next_number = 0;
-  const auto add = [&](TmpID id) {
-    if (fn.is_valid(Ref::tmp(id)) && ret[id.value].empty())
-      ret[id.value] = unique_name(module.names.text(fn.tmps[id.value].name), "", next_number, taken);
-  };
-  for (const Block *block : fn.blocks) {
-    for (const TmpID param : block->params) add(param);
-    for (const Ins &ins : block->ins)
-      if (ins.to) add(ins.to.tmp_id());
-  }
-  for (u32 id = 1; id < fn.tmps.size(); ++id) add(TmpID{id});
-  return ret;
-}
-
-// Returns a unique label for each block, indexed by Block::id. Unnamed blocks become bbN.
-std::vector<std::string> block_names(const Function &fn, const Module &module) {
-  std::vector<std::string> ret;
-  std::unordered_set<std::string> taken;
-  u32 next_number = 0;
-  for (const Block *block : fn.blocks)
-    ret.push_back(unique_name(module.names.text(block->name), "bb", next_number, taken));
-  return ret;
-}
 
 // Returns the symbol after an '@'. Quotes and escapes a symbol holding any character other than an ASCII letter,
 // digit, '_', '.' or '$'.

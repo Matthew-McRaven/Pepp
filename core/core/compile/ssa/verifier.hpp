@@ -88,14 +88,12 @@ using VerifierErrorSubject = std::variant<std::monostate, const Block *, InsSite
 struct VerifierError {
   VerifierErrorCode code;
   VerifierErrorSubject subject = {};
-  // The name or type quoted by the message, or empty.
+  // The name or type quoted by the message, without a sigil, or empty.
   std::string argument = {};
 };
 
 // Returns the block of a Block or InsSite subject. Returns null for std::monostate and DataItemSite.
 const Block *block_of(const VerifierErrorSubject &subject);
-// Returns the temporary's name, or an empty view for an unnamed one.
-std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp);
 
 // Returns the function's errors in block order, after those of its signature. The Module must hold the function's
 // names.
