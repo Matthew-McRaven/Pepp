@@ -135,11 +135,9 @@ struct BinOpInfo {
 // Returns the size of the pointee of a pointer type, or Unimplemented if the pointee has no size (e.g., void).
 std::expected<u64, Unimplemented> pointee_size(const FunctionState &state, const Expression &expression,
                                                TypeRef pointer_type) {
-  const auto *pointee = pointee_of(pointer_type);
-  if (!pointee) return unimplemented(expression);
-  const auto layout = object_layout(pointee->type, state.layout());
-  if (!layout) return unimplemented(expression);
-  return layout->size;
+  const auto size = pointee_size(pointer_type, state.layout());
+  if (!size) return unimplemented(expression);
+  return *size;
 }
 
 // Returns the Ref of an index converted to the class of the pointer it offsets. The conversion extends by the

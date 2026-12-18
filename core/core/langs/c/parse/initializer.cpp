@@ -353,7 +353,7 @@ std::expected<Expression, ParseError> convert_expression_initializer(const Expre
   else if (const auto converted = convert_for_assignment(value, type, ctx); !converted)
     return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, token});
   else if (duration == StorageDuration::Automatic) return *converted;
-  else if (const auto constant = check_constant_initializer(*converted); !constant)
+  else if (const auto constant = check_constant_initializer(*converted, ctx.layout()); !constant)
     return std::unexpected(to_parse_error(constant.error()));
   else return *converted;
 }
@@ -604,7 +604,7 @@ std::expected<void, ParseError> check_constexpr_initializer(const Initializer &i
   } else if (const auto &expression = std::get<Expression>(initializer); as_embed(&expression))
     return check_run_bytes(expression, type.type);
   else if (is_array(type.type)) return check_string_units(expression, ctx);
-  else if (const auto checked = evaluate_named_constant_initializer(expression, type.type); !checked)
+  else if (const auto checked = evaluate_named_constant_initializer(expression, type.type, ctx.layout()); !checked)
     return std::unexpected(to_parse_error(checked.error()));
   else return {};
 }
@@ -618,7 +618,8 @@ std::expected<Initializer, ParseError> make_named_constant(const Initializer &in
   }
   // A scalar's list can only be '{}', which holds zero (C23 6.7.10p11).
   else if (std::holds_alternative<InitializerList>(initializer)) return initializer;
-  else if (const auto constant = evaluate_named_constant_initializer(std::get<Expression>(initializer), type.type);
+  else if (const auto constant =
+               evaluate_named_constant_initializer(std::get<Expression>(initializer), type.type, ctx.layout());
            !constant)
     return std::unexpected(to_parse_error(constant.error()));
   else return *constant;

@@ -22,6 +22,7 @@
 #include <variant>
 #include "./parser.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -146,6 +147,33 @@ TEST_CASE("C parser checks address constants with an offset", "[scope:core][scop
   using enum ParseErrorCode;
   const std::array messages{to_string(NotConstantInitializer), to_string(NotConstantInitializer)};
   check_messages(ctx, messages);
+}
+
+TEST_CASE("C parser evaluates address constants to a base and an offset",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CompileContext ctx(layout);
+    const auto unit = parse_source(ctx, "int a[4]; struct { char c; int m; } s;\n"
+                                        "int *pa = a + 1, *pb = &s.m, *pc = &a[2] - 1, *pd = (int *)0x100;\n"
+                                        "int (*pe)[4] = &a + 1;\n");
+    check_messages(ctx, {});
+    const auto address_of = [&](std::string_view name) {
+      const auto address = evaluate_address_constant(initializer_of(find_declaration(ctx, unit, name)), layout);
+      REQUIRE(address);
+      return *address;
+    };
+    // The offsets scale by the size of int or of the pointed-to array. The padding before 'm' makes its offset the
+    // alignment of int.
+    const u64 int_size = layout.int_spec(IntKind::Int).size;
+    const u64 member_offset = layout.int_spec(IntKind::Int).align;
+    const EntityID a = find_declaration(ctx, unit, "a").entity;
+    CHECK(address_of("pa") == AddressConstant{a, int_size});
+    CHECK(address_of("pb") == AddressConstant{find_declaration(ctx, unit, "s").entity, member_offset});
+    CHECK(address_of("pc") == AddressConstant{a, int_size});
+    CHECK(address_of("pe") == AddressConstant{a, 4 * int_size});
+    // A converted integer has no base.
+    CHECK(address_of("pd") == AddressConstant{{}, 0x100});
+  }
 }
 
 TEST_CASE("C parser checks conditional address constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {

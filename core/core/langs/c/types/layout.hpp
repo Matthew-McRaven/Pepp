@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <expected>
+#include <optional>
 #include <span>
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/types/type_info.hpp"
@@ -34,6 +35,9 @@ u64 size_max(const DataLayout &layout) noexcept;
 // is its byte width rounded up to a power of two, capped at the target's maximum alignment. Its size is padded to a
 // multiple of that alignment.
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept;
+
+// Returns the size of the pointee of a pointer type, or nullopt if the pointee has no size (e.g., void).
+std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) noexcept;
 
 // Returns the alignment required by objects of the type. An array of unknown size has its element's alignment. Returns
 // 0 for any other incomplete type.
