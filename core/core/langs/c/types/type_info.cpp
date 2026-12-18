@@ -145,6 +145,12 @@ const QualifiedType *pointee_of(TypeRef type) noexcept {
   return pointer ? &(*pointer)->pointee : nullptr;
 }
 
+const FunctionType *pointee_function_of(TypeRef type) noexcept {
+  const auto *pointee = pointee_of(type);
+  const auto *function = pointee ? std::get_if<const FunctionType *>(&pointee->type) : nullptr;
+  return function ? *function : nullptr;
+}
+
 bool is_void_pointer(TypeRef type) noexcept {
   const auto *pointee = pointee_of(type);
   return pointee && is_void(pointee->type);

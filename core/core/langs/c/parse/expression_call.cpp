@@ -24,13 +24,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the function type pointed to by an rvalue callee, or null if the callee is not a pointer to function.
-const FunctionType *called_function(const Expression &callee) {
-  const auto *pointee = pointee_of(callee.type.type);
-  const auto *function = pointee ? std::get_if<const FunctionType *>(&pointee->type) : nullptr;
-  return function ? *function : nullptr;
-}
-
 // Read the comma-separated arguments, stopping at the ')'.
 std::expected<std::vector<Expression>, ParseError> read_arguments(ParserState &parser) {
   std::vector<Expression> arguments;
@@ -93,7 +86,7 @@ std::expected<Expression, ParseError> apply_call(const Token &open, const Expres
 std::expected<Expression, ParseError> read_call(ParserState &parser, const Expression &callee) {
   const Token &open = parser.tokens.advance();
   const auto function_pointer = convert_to_rvalue(callee, parser.ctx);
-  const auto *function = called_function(function_pointer);
+  const auto *function = pointee_function_of(function_pointer.type.type);
   // The callee must be a pointer to a function after decay (C23 6.5.2.2p1, 6.3.2.1p4).
   if (!function) return std::unexpected(ParseError{ParseErrorCode::NotCallable, open});
   // The called function must return void or a complete object type (C23 6.5.2.2p1).

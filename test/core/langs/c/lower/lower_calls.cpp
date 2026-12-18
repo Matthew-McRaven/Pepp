@@ -30,9 +30,12 @@ TEST_CASE("C lowering calls a function by name", "[scope:core][scope:core.langs]
                "void v(int *p) { *p = 1; return; }\n"
                "int h(int x) { v(&x); return x; }\n"
                "int k(int x) { x += g(); return x; }\n"
-               "void w(int *p) { *p = 2; }\n",
+               "void w(int *p) { *p = 2; }\n"
+               "int apply(int (*fp)(int), int x) { return fp(x); }\n"
+               "int twice(int x) { return x + x; }\n"
+               "int m(void) { return apply(twice, 1) + apply(&twice, 2); }\n",
                module);
-  REQUIRE(module.functions.size() == 5);
+  REQUIRE(module.functions.size() == 8);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // The first call's result is discarded, and f is declared but not defined.
   CHECK(function_text(module, 0) == R"(define @g() -> i16 {
@@ -73,6 +76,27 @@ TEST_CASE("C lowering calls a function by name", "[scope:core][scope:core.langs]
   store %2, %x.addr : (i16, i16) -> ()
   %3 = load %x.addr : (i16) -> i16
   ret %3
+}
+)");
+  // The callee is lowered before the arguments. Both twice and &twice give the address of twice.
+  CHECK(function_text(module, 5) == R"(define @apply(%fp: i16, %x: i16) -> i16 {
+^bb0:
+  %fp.addr = alloc 2 {align = 2} : (i16) -> i16
+  %x.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %fp, %fp.addr : (i16, i16) -> ()
+  store %x, %x.addr : (i16, i16) -> ()
+  %0 = load %fp.addr : (i16) -> i16
+  %1 = load %x.addr : (i16) -> i16
+  %2 = call %0(%1) : (i16) -> i16
+  ret %2
+}
+)");
+  CHECK(function_text(module, 7) == R"(define @m() -> i16 {
+^bb0:
+  %0 = call @apply(@twice, 1) : (i16, i16) -> i16
+  %1 = call @apply(@twice, 2) : (i16, i16) -> i16
+  %2 = add %0, %1 : (i16, i16) -> i16
+  ret %2
 }
 )");
 }

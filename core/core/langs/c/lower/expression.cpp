@@ -18,7 +18,9 @@
 #include "core/langs/c/lower/expression.hpp"
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <variant>
+#include "core/compile/ssa/constant.hpp"
 #include "core/langs/c/lower/call.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/types.hpp"
@@ -303,11 +305,22 @@ std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Ex
   } else return unimplemented(inner);
 }
 
+// Returns the Ref of the address of the function designated by an identifier, or nullopt if the expression is not an
+// identifier of a function.
+std::optional<ssa::Ref> function_address(FunctionState &state, const Expression &expression) {
+  const auto *reference = std::get_if<IdentifierReference>(&ignore_parens(expression).node);
+  if (!reference) return std::nullopt;
+  const auto symbol = state.module_state.symbols.find(reference->entity);
+  if (symbol == state.module_state.symbols.end()) return std::nullopt;
+  return state.builder.get_con({ssa::SymbolAddress{symbol->second}});
+}
+
 // Returns the Ref of the address that '&' yields (C23 6.5.3.2p3). For '&*E', neither operator is evaluated, so the
 // result is the value of E even if E is null.
 std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, const AddressOfExpression &address_of) {
   const Expression &operand = ignore_parens(*address_of.operand);
-  if (const auto *indirection = std::get_if<IndirectionExpression>(&operand.node))
+  if (const auto address = function_address(state, operand)) return *address;
+  else if (const auto *indirection = std::get_if<IndirectionExpression>(&operand.node))
     return lower_operand(state, *indirection->operand);
   const auto lvalue = lower_lvalue(state, operand);
   if (!lvalue) return std::unexpected(lvalue.error());
@@ -340,9 +353,12 @@ std::expected<ssa::Ref, Unimplemented> lower_scalar_conversion(FunctionState &st
 }
 
 // Returns the Ref of the operand converted to the type of the expression. Load an lvalue operand first (C23 6.3.2.1p2).
+// A function designator decays to its address (C23 6.3.2.1p4).
 std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
                                                         const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
+  const auto address = conversion.kind == ConversionKind::Decay ? function_address(state, operand) : std::nullopt;
+  if (address) return *address;
   const auto value = lower_operand(state, operand);
   if (!value) return value;
   return lower_scalar_conversion(state, expression, *value, operand.type.type, expression.type.type);
