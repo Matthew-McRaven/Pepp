@@ -33,42 +33,42 @@ TEST_CASE("C lowering stores each object in a slot",
     // The expected text of f. Plain char is signed on pep10 and unsigned on rv32.
     std::string_view f;
   };
-  constexpr std::string_view pep10_f = R"(define @f(%0: i16, %1: s8) -> i16 {
+  constexpr std::string_view pep10_f = R"(define @f(%a: i16, %c: s8) -> i16 {
 ^bb0:
-  %2 = alloc 2 {align = 2} : (i16) -> i16
-  %3 = alloc 1 {align = 1} : (i16) -> i16
-  %4 = alloc 2 {align = 2} : (i16) -> i16
-  %5 = alloc 2 {align = 2} : (i16) -> i16
-  store %0, %2 : (i16, i16) -> ()
-  store.i8 %1, %3 : (i16, i16) -> ()
-  store undef, %4 : (i16, i16) -> ()
-  %6 = load %2 : (i16) -> i16
-  %7 = load.s8 %3 : (i16) -> i16
-  %8 = add %6, %7 : (i16, i16) -> i16
-  store %8, %5 : (i16, i16) -> ()
-  %9 = load %4 : (i16) -> i16
-  %10 = load %5 : (i16) -> i16
-  %11 = add %9, %10 : (i16, i16) -> i16
-  ret %11
+  %a.addr = alloc 2 {align = 2} : (i16) -> i16
+  %c.addr = alloc 1 {align = 1} : (i16) -> i16
+  %x = alloc 2 {align = 2} : (i16) -> i16
+  %y = alloc 2 {align = 2} : (i16) -> i16
+  store %a, %a.addr : (i16, i16) -> ()
+  store.i8 %c, %c.addr : (i16, i16) -> ()
+  store undef, %x : (i16, i16) -> ()
+  %0 = load %a.addr : (i16) -> i16
+  %1 = load.s8 %c.addr : (i16) -> i16
+  %2 = add %0, %1 : (i16, i16) -> i16
+  store %2, %y : (i16, i16) -> ()
+  %3 = load %x : (i16) -> i16
+  %4 = load %y : (i16) -> i16
+  %5 = add %3, %4 : (i16, i16) -> i16
+  ret %5
 }
 )";
-  constexpr std::string_view rv32_f = R"(define @f(%0: i32, %1: u8) -> i32 {
+  constexpr std::string_view rv32_f = R"(define @f(%a: i32, %c: u8) -> i32 {
 ^bb0:
-  %2 = alloc 4 {align = 4} : (i32) -> i32
-  %3 = alloc 1 {align = 1} : (i32) -> i32
-  %4 = alloc 4 {align = 4} : (i32) -> i32
-  %5 = alloc 4 {align = 4} : (i32) -> i32
-  store %0, %2 : (i32, i32) -> ()
-  store.i8 %1, %3 : (i32, i32) -> ()
-  store undef, %4 : (i32, i32) -> ()
-  %6 = load %2 : (i32) -> i32
-  %7 = load.u8 %3 : (i32) -> i32
-  %8 = add %6, %7 : (i32, i32) -> i32
-  store %8, %5 : (i32, i32) -> ()
-  %9 = load %4 : (i32) -> i32
-  %10 = load %5 : (i32) -> i32
-  %11 = add %9, %10 : (i32, i32) -> i32
-  ret %11
+  %a.addr = alloc 4 {align = 4} : (i32) -> i32
+  %c.addr = alloc 1 {align = 1} : (i32) -> i32
+  %x = alloc 4 {align = 4} : (i32) -> i32
+  %y = alloc 4 {align = 4} : (i32) -> i32
+  store %a, %a.addr : (i32, i32) -> ()
+  store.i8 %c, %c.addr : (i32, i32) -> ()
+  store undef, %x : (i32, i32) -> ()
+  %0 = load %a.addr : (i32) -> i32
+  %1 = load.u8 %c.addr : (i32) -> i32
+  %2 = add %0, %1 : (i32, i32) -> i32
+  store %2, %y : (i32, i32) -> ()
+  %3 = load %x : (i32) -> i32
+  %4 = load %y : (i32) -> i32
+  %5 = add %3, %4 : (i32, i32) -> i32
+  ret %5
 }
 )";
   for (const auto &[layout, int_class, f] :
@@ -86,19 +86,19 @@ TEST_CASE("C lowering stores each object in a slot",
     CHECK(function_text(module, 0) == f);
     // a = b = c reads c once and stores it to b, then to a.
     const unsigned bytes = layout.int_t.size;
-    CHECK(function_text(module, 2) == fmt::format(R"(define @h(%0: {0}) -> {0} {{
+    CHECK(function_text(module, 2) == fmt::format(R"(define @h(%c: {0}) -> {0} {{
 ^bb0:
-  %1 = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  %2 = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  %3 = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  store %0, %1 : ({0}, {0}) -> ()
-  store undef, %2 : ({0}, {0}) -> ()
-  store undef, %3 : ({0}, {0}) -> ()
-  %4 = load %1 : ({0}) -> {0}
-  store %4, %3 : ({0}, {0}) -> ()
-  store %4, %2 : ({0}, {0}) -> ()
-  %5 = load %2 : ({0}) -> {0}
-  ret %5
+  %c.addr = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  %a = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  %b = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store %c, %c.addr : ({0}, {0}) -> ()
+  store undef, %a : ({0}, {0}) -> ()
+  store undef, %b : ({0}, {0}) -> ()
+  %0 = load %c.addr : ({0}) -> {0}
+  store %0, %b : ({0}, {0}) -> ()
+  store %0, %a : ({0}, {0}) -> ()
+  %1 = load %a : ({0}) -> {0}
+  ret %1
 }}
 )",
                                                   int_class, bytes));
@@ -107,12 +107,12 @@ TEST_CASE("C lowering stores each object in a slot",
     // reachable (m) ends with ret undef.
     CHECK(function_text(module, 3) == fmt::format(R"(define @main() -> {0} {{
 ^bb0:
-  %0 = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  store undef, %0 : ({0}, {0}) -> ()
+  %x = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store undef, %x : ({0}, {0}) -> ()
   ret 1
 
 ^bb1:
-  store 2, %0 : ({0}, {0}) -> ()
+  store 2, %x : ({0}, {0}) -> ()
   ret 0
 }}
 )",
@@ -133,9 +133,9 @@ TEST_CASE("C lowering stores each object in a slot",
     CHECK(function_text(module, 1) == fmt::format(R"(define @g() -> {0} {{
 ^bb0:
   nop : () -> ()
-  %0 = copy undef : ({0}) -> {0}
-  %1 = copy %0 : ({0}) -> {0}
-  ret %1
+  %x = copy undef : ({0}) -> {0}
+  %0 = copy %x : ({0}) -> {0}
+  ret %0
 }}
 )",
                                                   int_class));

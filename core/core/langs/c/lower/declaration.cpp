@@ -17,17 +17,26 @@
 
 #include "core/langs/c/lower/declaration.hpp"
 #include <algorithm>
+#include <string>
+#include <string_view>
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
-// Returns the address of the slot of the entity's object. Inserts the alloc after the earlier allocs of the start block,
+// Interns the identifier's text followed by a suffix in the module, or returns the zero ID for no identifier.
+bts::StringID intern_name(ModuleState &module_state, IdentID ident, std::string_view suffix = {}) {
+  if (!ident) return {};
+  return module_state.module.names.intern(std::string(module_state.ctx.idents().text(ident)).append(suffix));
+}
+
+// Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the start block,
 // where promote looks for allocs.
-ssa::Ref declare_slot(FunctionState &state, EntityID entity, const ObjectAccess &access, u8 alignment) {
+ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectAccess &access,
+                      u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
-  const ssa::Ref slot = state.builder.new_tmp(pointer);
+  const ssa::Ref slot = state.builder.new_tmp(pointer, name);
   const ssa::Ref size = state.builder.get_con({static_cast<i64>(access.layout.size)});
   const ssa::Operation alloc = ssa::Operation::alloc(std::max(access.layout.align, alignment));
   auto &ins = state.start->ins;
@@ -41,8 +50,12 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, const ObjectAccess 
 std::expected<ssa::AbiParam, Unimplemented> lower_parameter(FunctionState &state, const Parameter &parameter) {
   const auto access = object_access(parameter.type.type, state.layout());
   if (!access) return std::unexpected(Unimplemented{parameter.site, "a parameter of a type with no value class"});
-  const ssa::Ref value = state.builder.append_block_param(state.start, access->cls);
-  if (parameter.entity) place_store(state, value, declare_slot(state, parameter.entity, *access, 0), *access);
+  const ssa::Ref value =
+      state.builder.append_block_param(state.start, access->cls, intern_name(state.module_state, parameter.name));
+  if (parameter.entity) {
+    const bts::StringID slot_name = intern_name(state.module_state, parameter.name, ".addr");
+    place_store(state, value, declare_slot(state, parameter.entity, slot_name, *access, 0), *access);
+  }
   return ssa::AbiParam{abi_type(*access)};
 }
 
@@ -52,7 +65,8 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
     return std::unexpected(Unimplemented{declaration.name_site, "a declaration with static storage duration"});
   const auto access = object_access(declaration.type.type, state.layout());
   if (!access) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no value class"});
-  const ssa::Ref slot = declare_slot(state, declaration.entity, *access, declaration.alignment);
+  const ssa::Ref slot = declare_slot(state, declaration.entity, intern_name(state.module_state, declaration.name),
+                                     *access, declaration.alignment);
   if (!declaration.initializer) place_store(state, ssa::undef, slot, *access);
   else if (const auto *initializer = std::get_if<Expression>(&*declaration.initializer)) {
     const auto value = lower_expression(state, *initializer);

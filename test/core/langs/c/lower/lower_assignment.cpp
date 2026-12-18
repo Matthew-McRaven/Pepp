@@ -30,29 +30,29 @@ TEST_CASE("C lowering applies compound assignment and increment in the computati
     // The expected text of k. Empty on rv32, whose sub-word conversions the first case checks.
     std::string_view k;
   };
-  constexpr std::string_view pep10_k = R"(define @k(%0: s8, %1: i16) -> i16 {
+  constexpr std::string_view pep10_k = R"(define @k(%c: s8, %i: i16) -> i16 {
 ^bb0:
-  %2 = alloc 1 {align = 1} : (i16) -> i16
-  %3 = alloc 2 {align = 2} : (i16) -> i16
-  %4 = alloc 2 {align = 2} : (i16) -> i16
-  store.i8 %0, %2 : (i16, i16) -> ()
-  store %1, %3 : (i16, i16) -> ()
-  %5 = load.s8 %2 : (i16) -> i16
-  %6 = add %5, 300 : (i16, i16) -> i16
-  %7 = ext.s8 %6 : (i16) -> i16
-  store.i8 %7, %2 : (i16, i16) -> ()
-  %8 = load %3 : (i16) -> i16
-  %9 = add %8, 1 : (i16, i16) -> i16
-  store %9, %3 : (i16, i16) -> ()
-  store %8, %4 : (i16, i16) -> ()
-  %10 = load.s8 %2 : (i16) -> i16
-  %11 = load %4 : (i16) -> i16
-  %12 = add %10, %11 : (i16, i16) -> i16
-  %13 = load %3 : (i16) -> i16
-  %14 = sub %13, 1 : (i16, i16) -> i16
-  store %14, %3 : (i16, i16) -> ()
-  %15 = add %12, %14 : (i16, i16) -> i16
-  ret %15
+  %c.addr = alloc 1 {align = 1} : (i16) -> i16
+  %i.addr = alloc 2 {align = 2} : (i16) -> i16
+  %j = alloc 2 {align = 2} : (i16) -> i16
+  store.i8 %c, %c.addr : (i16, i16) -> ()
+  store %i, %i.addr : (i16, i16) -> ()
+  %0 = load.s8 %c.addr : (i16) -> i16
+  %1 = add %0, 300 : (i16, i16) -> i16
+  %2 = ext.s8 %1 : (i16) -> i16
+  store.i8 %2, %c.addr : (i16, i16) -> ()
+  %3 = load %i.addr : (i16) -> i16
+  %4 = add %3, 1 : (i16, i16) -> i16
+  store %4, %i.addr : (i16, i16) -> ()
+  store %3, %j : (i16, i16) -> ()
+  %5 = load.s8 %c.addr : (i16) -> i16
+  %6 = load %j : (i16) -> i16
+  %7 = add %5, %6 : (i16, i16) -> i16
+  %8 = load %i.addr : (i16) -> i16
+  %9 = sub %8, 1 : (i16, i16) -> i16
+  store %9, %i.addr : (i16, i16) -> ()
+  %10 = add %7, %9 : (i16, i16) -> i16
+  ret %10
 }
 )";
   for (const auto &[layout, int_class, k] : {Target{pep10(), "i16", pep10_k}, Target{rv32(), "i32", {}}}) {
@@ -66,19 +66,19 @@ TEST_CASE("C lowering applies compound assignment and increment in the computati
     if (!k.empty()) CHECK(function_text(module, 0) == k);
     // A long long shift amount narrows to the class of int that Shl takes.
     const unsigned bytes = layout.int_t.size;
-    CHECK(function_text(module, 1) == fmt::format(R"(define @s(%0: {0}, %1: i64) -> {0} {{
+    CHECK(function_text(module, 1) == fmt::format(R"(define @s(%x: {0}, %n: i64) -> {0} {{
 ^bb0:
-  %2 = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  %3 = alloc 8 {{align = {2}}} : ({0}) -> {0}
-  store %0, %2 : ({0}, {0}) -> ()
-  store %1, %3 : (i64, {0}) -> ()
-  %4 = load %3 : ({0}) -> i64
-  %5 = trunc %4 : (i64) -> {0}
-  %6 = load %2 : ({0}) -> {0}
-  %7 = shl %6, %5 : ({0}, {0}) -> {0}
-  store %7, %2 : ({0}, {0}) -> ()
-  %8 = load %2 : ({0}) -> {0}
-  ret %8
+  %x.addr = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  %n.addr = alloc 8 {{align = {2}}} : ({0}) -> {0}
+  store %x, %x.addr : ({0}, {0}) -> ()
+  store %n, %n.addr : (i64, {0}) -> ()
+  %0 = load %n.addr : ({0}) -> i64
+  %1 = trunc %0 : (i64) -> {0}
+  %2 = load %x.addr : ({0}) -> {0}
+  %3 = shl %2, %1 : ({0}, {0}) -> {0}
+  store %3, %x.addr : ({0}, {0}) -> ()
+  %4 = load %x.addr : ({0}) -> {0}
+  ret %4
 }}
 )",
                                                   int_class, bytes,

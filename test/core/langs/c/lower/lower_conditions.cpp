@@ -35,59 +35,59 @@ TEST_CASE("C lowering branches on conditions and joins the value of &&, || and ?
   // The nested || and ! branch to the join block, so no 0 or 1 is compared again. The brif ending ^bb2 jumps to the
   // join block on both outcomes, with different arguments.
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
-  CHECK(function_text(module, 0) == R"(define @f(%0: i16, %1: i16, %2: i16) -> i16 {
+  CHECK(function_text(module, 0) == R"(define @f(%a: i16, %b: i16, %c: i16) -> i16 {
 ^bb0:
-  %3 = alloc 2 {align = 2} : (i16) -> i16
-  %4 = alloc 2 {align = 2} : (i16) -> i16
-  %5 = alloc 2 {align = 2} : (i16) -> i16
-  store %0, %3 : (i16, i16) -> ()
-  store %1, %4 : (i16, i16) -> ()
-  store %2, %5 : (i16, i16) -> ()
-  %6 = load %3 : (i16) -> i16
-  brif %6, ^bb1, ^bb3(0)
+  %a.addr = alloc 2 {align = 2} : (i16) -> i16
+  %b.addr = alloc 2 {align = 2} : (i16) -> i16
+  %c.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %a, %a.addr : (i16, i16) -> ()
+  store %b, %b.addr : (i16, i16) -> ()
+  store %c, %c.addr : (i16, i16) -> ()
+  %0 = load %a.addr : (i16) -> i16
+  brif %0, ^bb1, ^bb3(0)
 
 ^bb1:
-  %7 = load %4 : (i16) -> i16
-  brif %7, ^bb3(1), ^bb2
+  %1 = load %b.addr : (i16) -> i16
+  brif %1, ^bb3(1), ^bb2
 
 ^bb2:
-  %8 = load %5 : (i16) -> i16
-  brif %8, ^bb3(0), ^bb3(1)
+  %2 = load %c.addr : (i16) -> i16
+  brif %2, ^bb3(0), ^bb3(1)
 
-^bb3(%9: i16):
-  ret %9
+^bb3(%3: i16):
+  ret %3
 }
 )");
   // '!' on the left operand swaps the targets of its branch.
-  CHECK(function_text(module, 1) == R"(define @g(%0: i16, %1: i16) -> i16 {
+  CHECK(function_text(module, 1) == R"(define @g(%a: i16, %b: i16) -> i16 {
 ^bb0:
-  %2 = alloc 2 {align = 2} : (i16) -> i16
-  %3 = alloc 2 {align = 2} : (i16) -> i16
-  store %0, %2 : (i16, i16) -> ()
-  store %1, %3 : (i16, i16) -> ()
-  %4 = load %2 : (i16) -> i16
-  brif %4, ^bb1, ^bb2(1)
+  %a.addr = alloc 2 {align = 2} : (i16) -> i16
+  %b.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %a, %a.addr : (i16, i16) -> ()
+  store %b, %b.addr : (i16, i16) -> ()
+  %0 = load %a.addr : (i16) -> i16
+  brif %0, ^bb1, ^bb2(1)
 
 ^bb1:
-  %5 = load %3 : (i16) -> i16
-  brif %5, ^bb2(1), ^bb2(0)
+  %1 = load %b.addr : (i16) -> i16
+  brif %1, ^bb2(1), ^bb2(0)
 
-^bb2(%6: i16):
-  ret %6
+^bb2(%2: i16):
+  ret %2
 }
 )");
   // The outer ?: passes the join value of the nested ?: to its own join block.
-  CHECK(function_text(module, 2) == R"(define @h(%0: i16) -> i16 {
+  CHECK(function_text(module, 2) == R"(define @h(%a: i16) -> i16 {
 ^bb0:
-  %1 = alloc 2 {align = 2} : (i16) -> i16
-  store %0, %1 : (i16, i16) -> ()
-  %2 = load %1 : (i16) -> i16
-  brif %2, ^bb1, ^bb5
+  %a.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %a, %a.addr : (i16, i16) -> ()
+  %0 = load %a.addr : (i16) -> i16
+  brif %0, ^bb1, ^bb5
 
 ^bb1:
-  %3 = load %1 : (i16) -> i16
-  %4 = cmp.sgt %3, 2 : (i16, i16) -> i16
-  brif %4, ^bb2, ^bb3
+  %1 = load %a.addr : (i16) -> i16
+  %2 = cmp.sgt %1, 2 : (i16, i16) -> i16
+  brif %2, ^bb2, ^bb3
 
 ^bb2:
   jump ^bb4(1)
@@ -95,39 +95,39 @@ TEST_CASE("C lowering branches on conditions and joins the value of &&, || and ?
 ^bb3:
   jump ^bb4(2)
 
-^bb4(%5: i16):
-  jump ^bb6(%5)
+^bb4(%3: i16):
+  jump ^bb6(%3)
 
 ^bb5:
   jump ^bb6(3)
 
-^bb6(%6: i16):
-  ret %6
+^bb6(%4: i16):
+  ret %4
 }
 )");
   // The ?: on the left of the && branches each operand to the targets of the &&.
-  CHECK(function_text(module, 3) == R"(define @k(%0: i16, %1: i16) -> i16 {
+  CHECK(function_text(module, 3) == R"(define @k(%a: i16, %b: i16) -> i16 {
 ^bb0:
-  %2 = alloc 2 {align = 2} : (i16) -> i16
-  %3 = alloc 2 {align = 2} : (i16) -> i16
-  store %0, %2 : (i16, i16) -> ()
-  store %1, %3 : (i16, i16) -> ()
-  %4 = load %2 : (i16) -> i16
-  brif %4, ^bb1, ^bb2
+  %a.addr = alloc 2 {align = 2} : (i16) -> i16
+  %b.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %a, %a.addr : (i16, i16) -> ()
+  store %b, %b.addr : (i16, i16) -> ()
+  %0 = load %a.addr : (i16) -> i16
+  brif %0, ^bb1, ^bb2
 
 ^bb1:
-  %5 = load %3 : (i16) -> i16
-  brif %5, ^bb3, ^bb4(0)
+  %1 = load %b.addr : (i16) -> i16
+  brif %1, ^bb3, ^bb4(0)
 
 ^bb2:
   brif 0, ^bb3, ^bb4(0)
 
 ^bb3:
-  %6 = load %3 : (i16) -> i16
-  brif %6, ^bb4(1), ^bb4(0)
+  %2 = load %b.addr : (i16) -> i16
+  brif %2, ^bb4(1), ^bb4(0)
 
-^bb4(%7: i16):
-  ret %7
+^bb4(%3: i16):
+  ret %3
 }
 )");
 }
