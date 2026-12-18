@@ -54,8 +54,7 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     CHECK(fn.start()->jump.successors().size() == 1);
     CHECK(fn.start()->jump.successors()[0].block == fn.blocks[1]);
     CHECK(fn.blocks[1]->jump.successors().empty());
-    Jump branch{JumpOp::Brif};
-    CHECK(branch.successors().size() == 2);
+    CHECK(jump_info(JumpOp::Brif).target_count == 2);
 
     CHECK(fn.tmps.size() == 3);
     CHECK(fn.start()->ins[0].to == x);

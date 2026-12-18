@@ -26,6 +26,7 @@
 #include "core/compile/ssa/verifier.hpp"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -40,14 +41,6 @@ constexpr AttributeInfo attributes[] = {
     {"section_flags", AttributeKey::SectionFlags},
     {.name = "thread_local", .key = AttributeKey::ThreadLocal, .takes_value = false},
 };
-
-// Returns true if the integer literal fits the signed or unsigned range of the width. Callers must pass a width from 1
-// to 64 bits.
-bool fits_width(const Token &tok, u8 bits) noexcept {
-  const u64 max = ~u64{0} >> (64 - bits);
-  // Negate the two's complement value to get the magnitude.
-  return tok.text.starts_with('-') ? 0 - tok.value <= max / 2 + 1 : tok.value <= max;
-}
 } // namespace
 
 std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept {
@@ -224,7 +217,8 @@ Con Parser::data_value(DataType type, ValueClass cls) {
   if (!at_operand() || _cursor.peek().is_category(Category::ValueId)) throw missing(NullaryError::Constant_Expected);
   const Operand operand = read_operand();
   const Token &tok = operand.token;
-  if (tok.category == TokenCategory::Int && is_integer(cls) && !fits_width(tok, type.bits))
+  if (tok.category == TokenCategory::Int && is_integer(cls) &&
+      !bits::fits_signed_or_unsigned(tok.value, tok.text.starts_with('-'), type.bits))
     throw ParserError(UnaryError::Literal_OutOfRange, tok.text, tok.location);
   return operand_con(operand, cls);
 }

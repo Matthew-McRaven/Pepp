@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <array>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -28,14 +27,17 @@ namespace pepp::tc::ssa {
 
 struct Block;
 
-// How a block ends. None marks a block with no jump yet. Jump, Brif and Trap come from Cranelift, Ret from LLVM.
-enum class JumpOp : u8 { None, Ret, Jump, Brif, Trap };
+// How a block ends. None marks a block with no jump yet. Jump, Brif and Trap come from Cranelift, Ret and Switch from
+// LLVM.
+enum class JumpOp : u8 { None, Ret, Jump, Brif, Switch, Trap };
 
 struct JumpInfo {
   JumpOp op;
   std::string_view name;
   // How many leading entries of Jump::targets the jump uses.
   u8 target_count;
+  // True if the jump has a case value for each target after the first target_count.
+  bool has_cases = false;
 };
 
 const JumpInfo &jump_info(JumpOp op) noexcept;
@@ -52,11 +54,13 @@ struct BlockCall {
 // The jump that ends a block.
 struct Jump {
   JumpOp op = JumpOp::None;
-  // The condition of a Brif, or the value of a Ret.
+  // The condition of a Brif, the value returned by a Ret, or the value tested by a Switch.
   Ref arg;
   // JumpOp::Jump goes to the first target. JumpOp::Brif goes to the first if the condition is nonzero, otherwise to
-  // the second.
-  std::array<BlockCall, 2> targets{};
+  // the second. JumpOp::Switch goes to targets[i + 1] if arg equals case_values[i], otherwise to the first target.
+  std::vector<BlockCall> targets;
+  // The case values of a Switch. Each is compared in the width of the class of arg.
+  std::vector<i64> case_values;
 
   std::span<const BlockCall> successors() const noexcept;
   std::span<BlockCall> successors() noexcept;

@@ -278,7 +278,8 @@ void Parser::terminator(Body &body, Block *block) {
   if (!op) throw missing(NullaryError::Terminator_Expected);
   _cursor.advance();
   Jump jump{*op};
-  if (*op == JumpOp::Brif) {
+  const JumpInfo &info = jump_info(*op);
+  if (*op == JumpOp::Brif || info.has_cases) {
     jump.arg = operand_ref(body, read_operand(), std::nullopt);
     expect_punct(Punct::Comma);
   } else if (*op == JumpOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
@@ -286,11 +287,23 @@ void Parser::terminator(Body &body, Block *block) {
     // Only the closing brace or a block can follow a ret without an operand.
     jump.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
   }
-  for (std::size_t i = 0; i < jump_info(*op).target_count; ++i) {
+  for (std::size_t i = 0; i < info.target_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);
-    successor(body, block, i, jump.targets[i]);
+    successor(body, block, i, jump.targets.emplace_back());
   }
+  if (info.has_cases) cases(body, block, jump);
   body.builder.place_jump(jump);
+}
+
+void Parser::cases(Body &body, Block *block, Jump &jump) {
+  expect_punct(Punct::Comma);
+  bracketed_or_empty([&] {
+    const Token value = expect(TokenCategory::Int, NullaryError::Constant_Expected);
+    jump.case_values.push_back(static_cast<i64>(value.value));
+    expect_punct(Punct::Colon);
+    const std::size_t index = jump.targets.size();
+    successor(body, block, index, jump.targets.emplace_back());
+  });
 }
 
 void Parser::successor(Body &body, Block *from, std::size_t target, BlockCall &call) {

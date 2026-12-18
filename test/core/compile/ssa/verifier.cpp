@@ -188,6 +188,47 @@ TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.com
   source->jump.arg = undef;
   CHECK(codes() == std::vector{Operand_Count});
   source->jump.arg = {};
-  source->jump.targets[1].block = target;
+  source->jump.targets.push_back({target});
+  CHECK(codes() == std::vector{Operand_Count});
+}
+
+TEST_CASE("IL verifier checks the cases of a switch", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::ssa;
+  using enum VerifierErrorCode;
+
+  // The reader runs the verifier, so edit an accepted function to break each rule.
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  Function &fn = parse_function(R"(define @f(%x: i16, %y: f32) {
+^start:
+  switch %x, ^a(%x), [1: ^a(%x), -5: ^a(%x)]
+
+^a(%v: i16):
+  trap
+}
+)",
+                                module, sources);
+  Jump &jump = fn.start()->jump;
+  const auto codes = [&] {
+    std::vector<VerifierErrorCode> ret;
+    for (const VerifierError &error : verify(fn, module)) ret.push_back(error.code);
+    return ret;
+  };
+  CHECK(codes().empty());
+  // A value is valid if it fits the class as a signed or unsigned integer.
+  jump.case_values = {-32768, 65535};
+  CHECK(codes().empty());
+  jump.case_values = {65536, 1};
+  CHECK(codes() == std::vector{CaseValue_Invalid});
+  jump.case_values = {-1, 65535};
+  CHECK(codes() == std::vector{CaseValue_Repeated});
+  jump.case_values = {1, 2};
+  jump.targets[2].args.clear();
+  CHECK(codes() == std::vector{Argument_Count});
+  jump.targets[2].args.push_back(jump.arg);
+  jump.arg = Ref::tmp(fn.start()->params[1]);
+  CHECK(codes() == std::vector{SwitchValue_Mismatch});
+  jump.arg = Ref::tmp(fn.start()->params[0]);
+  jump.case_values.pop_back();
   CHECK(codes() == std::vector{Operand_Count});
 }

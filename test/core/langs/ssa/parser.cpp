@@ -175,7 +175,13 @@ define @f(%p: i32) -> i32 {
   %v = load @g : (i32) -> i32
   store %v, %p : (i32, i32) -> ()
   %r = call @puts(@g) : (i32) -> i32
-  ret %r
+  switch %r, ^done(%v), [1: ^done(%r), -5: ^done(%v), 7: ^bad]
+
+^bad:
+  trap
+
+^done(%x: i32):
+  ret %x
 }
 
 define internal @g() {

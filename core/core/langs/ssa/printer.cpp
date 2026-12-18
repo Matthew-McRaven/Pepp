@@ -38,6 +38,7 @@ constexpr const char *null_value = "<<NULL VALUE>>";
 constexpr const char *null_type = "<<NULL TYPE>>";
 constexpr const char *unknown_value = "<<UNKNOWN SSA VALUE>>";
 constexpr const char *unlinked_block = "<<UNLINKED BLOCK>>";
+constexpr const char *missing_case_value = "<<NO VALUE>>";
 
 // The context for printing one function.
 struct Printer {
@@ -217,11 +218,26 @@ std::string to_string(const Printer &printer, const BlockCall &target) {
   return block_label(printer, target.block) + args;
 }
 
+// Returns the cases of a jump (e.g., [1: ^a, -5: ^b(%y)]), with a marker in place of a missing case value or target.
+std::string case_list(const Printer &printer, const Jump &jump) {
+  const std::size_t first_case = std::min<std::size_t>(jump_info(jump.op).target_count, jump.targets.size());
+  const std::span<const BlockCall> cases = std::span{jump.targets}.subspan(first_case);
+  std::vector<std::string> items;
+  for (std::size_t i = 0; i < std::max(cases.size(), jump.case_values.size()); ++i) {
+    const auto value = i < jump.case_values.size() ? std::to_string(jump.case_values[i]) : missing_case_value;
+    items.push_back(fmt::format("{}: {}", value, i < cases.size() ? to_string(printer, cases[i]) : unlinked_block));
+  }
+  return fmt::format("[{}]", fmt::join(items, ", "));
+}
+
 std::string to_string(const Printer &printer, const Jump &jump) {
+  const JumpInfo &info = jump_info(jump.op);
   std::vector<std::string> operands;
   if (jump.arg) operands.push_back(to_string(printer, jump.arg));
-  for (const BlockCall &target : jump.successors()) operands.push_back(to_string(printer, target));
-  return fmt::format("  {}{}\n", jump_info(jump.op).name, operand_list(operands));
+  for (const BlockCall &target : jump.successors().first(std::min<std::size_t>(info.target_count, jump.targets.size())))
+    operands.push_back(to_string(printer, target));
+  if (info.has_cases) operands.push_back(case_list(printer, jump));
+  return fmt::format("  {}{}\n", info.name, operand_list(operands));
 }
 
 // Returns a parameter and its type (e.g., %i: i16).

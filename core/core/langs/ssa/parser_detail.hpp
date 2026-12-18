@@ -202,6 +202,9 @@ private:
   void terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?
   void successor(Body &body, Block *from, std::size_t target, BlockCall &call);
+  // Reads ',' and a bracketed list of <integer> ':' <successor> cases, and appends each case value and target to the
+  // jump.
+  void cases(Body &body, Block *block, Jump &jump);
   // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
   Operand read_operand();
   // Returns the operand's Ref, without giving a value a class. Converts a literal in the class, if there is one.
@@ -248,6 +251,8 @@ private:
   template <typename Item> void parenthesized(Item &&item);
   // '(' (<item> (, <item>)*)? ')'
   template <typename Item> void parenthesized_or_empty(Item &&item);
+  // '[' (<item> (, <item>)*)? ']'
+  template <typename Item> void bracketed_or_empty(Item &&item);
   // '(' (<item> (, <item>)* (, ...)? | ...)? ')'. Returns true if the list ends with '...'.
   template <typename Item> bool param_list(Item &&item);
   // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false to reject the key.
@@ -281,6 +286,13 @@ template <typename Item> void Parser::parenthesized_or_empty(Item &&item) {
   if (match_punct(Punct::RParen)) return;
   comma_list(item);
   expect_punct(Punct::RParen);
+}
+
+template <typename Item> void Parser::bracketed_or_empty(Item &&item) {
+  expect_punct(Punct::LBrack);
+  if (match_punct(Punct::RBrack)) return;
+  comma_list(item);
+  expect_punct(Punct::RBrack);
 }
 
 template <typename Item> bool Parser::param_list(Item &&item) {

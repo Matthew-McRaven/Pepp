@@ -29,6 +29,7 @@ constexpr std::array table{
     JumpInfo{JumpOp::Ret, "ret", 0},
     JumpInfo{JumpOp::Jump, "jump", 1},
     JumpInfo{JumpOp::Brif, "brif", 2},
+    JumpInfo{JumpOp::Switch, "switch", 1, true},
     JumpInfo{JumpOp::Trap, "trap", 0},
 };
 static_assert(bits::in_enum_order(table, &JumpInfo::op));
@@ -43,12 +44,8 @@ std::optional<JumpOp> find_jump_op(std::string_view name) noexcept {
   return std::nullopt;
 }
 
-std::span<const BlockCall> Jump::successors() const noexcept {
-  return std::span<const BlockCall>{targets}.first(jump_info(op).target_count);
-}
+std::span<const BlockCall> Jump::successors() const noexcept { return targets; }
 
-std::span<BlockCall> Jump::successors() noexcept {
-  return std::span<BlockCall>{targets}.first(jump_info(op).target_count);
-}
+std::span<BlockCall> Jump::successors() noexcept { return targets; }
 
 } // namespace pepp::tc::ssa

@@ -41,10 +41,12 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+#include <unordered_set>
 #include "core/compile/ssa/analysis/cfg.hpp"
 #include "core/compile/ssa/analysis/dominators.hpp"
 #include "core/compile/ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ssa/names.hpp"
+#include "core/math/bitmanip/mask.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
@@ -94,12 +96,40 @@ bool has_valid_refs(const Function &fn, const Jump &jump) {
          std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
 }
 
-// Returns true if the jump sets an arg only when its op uses one, and sets no target past the op's target count.
+// Returns true if the jump sets an arg and case values only when its op uses them, and has exactly the targets its op
+// uses (one more per case value).
 bool has_only_used_fields(const Jump &jump) {
-  const bool uses_arg = jump.op == JumpOp::Ret || jump.op == JumpOp::Brif;
-  const auto unused = std::span<const BlockCall>{jump.targets}.subspan(jump_info(jump.op).target_count);
-  return (uses_arg || !jump.arg) &&
-         std::ranges::all_of(unused, [](const BlockCall &target) { return !target.block && target.args.empty(); });
+  const JumpInfo &info = jump_info(jump.op);
+  const bool uses_arg = jump.op == JumpOp::Ret || jump.op == JumpOp::Brif || info.has_cases;
+  const std::size_t cases = info.has_cases ? jump.case_values.size() : 0;
+  return (uses_arg || !jump.arg) && jump.targets.size() == info.target_count + cases &&
+         (info.has_cases || jump.case_values.empty());
+}
+
+// Returns true if the value is in the signed or unsigned range of the class.
+bool fits_class(i64 value, ValueClass cls) {
+  return bits::fits_signed_or_unsigned(static_cast<u64>(value), value < 0, size_of(cls) * 8);
+}
+
+// Returns true if two case values are equal after truncation to the size of the class.
+bool has_repeated_case(const Jump &jump, ValueClass cls) {
+  std::unordered_set<u64> seen;
+  const u64 width = bits::mask(size_of(cls));
+  return std::ranges::any_of(jump.case_values,
+                             [&](i64 value) { return !seen.insert(static_cast<u64>(value) & width).second; });
+}
+
+// Returns the error code for the first rule broken by the switched value or case values of a jump, or nullopt if the op
+// has no cases or none is broken. The jump must pass has_valid_refs() and has_only_used_fields().
+std::optional<VerifierErrorCode> case_error(const Function &fn, const Jump &jump) {
+  if (!jump_info(jump.op).has_cases) return std::nullopt;
+  const std::optional<ValueClass> cls =
+      jump.arg.kind == RefKind::Tmp ? std::optional{fn.tmps[jump.arg.index].cls} : std::nullopt;
+  if (!cls || !is_integer(*cls)) return VerifierErrorCode::SwitchValue_Mismatch;
+  else if (!std::ranges::all_of(jump.case_values, [&](i64 value) { return fits_class(value, *cls); }))
+    return VerifierErrorCode::CaseValue_Invalid;
+  else if (has_repeated_case(jump, *cls)) return VerifierErrorCode::CaseValue_Repeated;
+  return std::nullopt;
 }
 
 // Returns the subject of the instruction or jump at the index, or of the block when there is no index.
@@ -226,6 +256,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     else if (jump.op == JumpOp::Brif && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     else if (!has_only_used_fields(jump)) report(VerifierErrorCode::Operand_Count, jump_ins, jump_info(jump.op).name);
+    else if (const auto code = case_error(fn, jump)) report(*code, jump_ins);
     for (const BlockCall &target : jump.successors()) {
       const Block *to = target.block;
       if (!fn.is_valid(to)) report(VerifierErrorCode::Block_Invalid, jump_ins);
@@ -320,6 +351,10 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::ReturnValue_Mismatch:
     return fmt::format("The class of ret value %{} does not match the signature", argument);
   case VerifierErrorCode::Condition_Mismatch: return "The condition of a brif must be an integer";
+  case VerifierErrorCode::SwitchValue_Mismatch: return "The value of a switch must be an integer temporary";
+  case VerifierErrorCode::CaseValue_Invalid: return "A switch case value does not fit the class of the switched value";
+  case VerifierErrorCode::CaseValue_Repeated:
+    return "Two switch case values are equal in the class of the switched value";
   case VerifierErrorCode::Definition_Repeated: return fmt::format("Value %{} is defined more than once", argument);
   case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:

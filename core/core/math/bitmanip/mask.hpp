@@ -36,6 +36,13 @@ constexpr uint64_t max_signed(uint8_t byteCount) { return mask(byteCount) >> 1; 
 constexpr uint64_t sign_extend(uint64_t value, uint8_t byteCount) {
   return sign_extend_bits(value, byteCount >= 8 ? 64 : byteCount * 8);
 }
+// Returns true if the two's complement pattern is in the signed or unsigned range of the width, for a pattern that
+// stores a negative number if negative is true. Callers must pass a width from 1 to 64 bits.
+constexpr bool fits_signed_or_unsigned(uint64_t pattern, bool negative, uint8_t bitCount) {
+  const uint64_t max = mask_bits(bitCount);
+  // Negate the pattern to get the magnitude.
+  return negative ? 0 - pattern <= max / 2 + 1 : pattern <= max;
+}
 struct MaskedBits {
   u8 byteCount = 0;
   u64 bitPattern = 0, mask = 0;

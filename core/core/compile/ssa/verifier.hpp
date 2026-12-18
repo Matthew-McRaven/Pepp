@@ -68,6 +68,12 @@ enum class VerifierErrorCode : u8 {
   ReturnValue_Mismatch,
   // verify() also reports this code for a brif without a condition.
   Condition_Mismatch,
+  // A switch's value is not an integer temporary.
+  SwitchValue_Mismatch,
+  // A switch case value does not fit the class of the switched value.
+  CaseValue_Invalid,
+  // Two case values of a switch are equal in the class of the switched value.
+  CaseValue_Repeated,
   // Only verify_ssa() reports the three codes below. Each argument is the temporary's name without its sigil.
   Definition_Repeated,
   Value_Undefined,

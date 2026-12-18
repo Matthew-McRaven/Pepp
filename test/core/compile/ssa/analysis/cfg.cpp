@@ -36,8 +36,9 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
   builder.switch_to_block(dead);
   builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
+  // preds() reports join once for left, which switches to it three times, and once for right, which branches twice.
   builder.switch_to_block(left);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
+  builder.place_jump({JumpOp::Switch, zero_con, {BlockCall{join}, BlockCall{join}, BlockCall{join}}, {1, 2}});
   builder.switch_to_block(right);
   builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{join}, BlockCall{join}}});
   builder.switch_to_block(join);

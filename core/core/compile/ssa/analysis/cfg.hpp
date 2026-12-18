@@ -37,8 +37,8 @@ public:
   // Omits unreachable blocks from rpo, but preds() returns them. Throws std::logic_error if a jump targets a block
   // outside the function.
   explicit ControlFlowGraph(const Function &fn);
-  // Returns the block's predecessors in layout order. Each predecessor appears once, even if both targets of its brif
-  // are the block. Throws std::out_of_range if Block::id is not less than the graph's block count.
+  // Returns the block's predecessors in layout order. Each predecessor appears once, even if several targets of its
+  // jump are the block. Throws std::out_of_range if Block::id is not less than the graph's block count.
   std::span<Block *const> preds(const Block *block) const;
   // Returns true if some path leads from the start block to the argument.
   bool is_reachable(const Block *block) const;
