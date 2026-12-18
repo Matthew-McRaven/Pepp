@@ -75,6 +75,9 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     REQUIRE(fn.blocks[1]->ins.size() == 2);
     CHECK(fn.blocks[1]->ins[0].op.op == Op::Add);
     CHECK(fn.blocks.size() == 2);
+    const Ref sum = builder.place(Op::Add, ValueClass::I32, {x, x});
+    CHECK(fn.blocks[1]->ins.back().to == sum);
+    CHECK(fn.tmps[sum.index].cls == ValueClass::I32);
 
     // Appending must succeed after place_jump() ends a block.
     const Ref z = builder.append_block_param(fn.blocks[1], ValueClass::I16);

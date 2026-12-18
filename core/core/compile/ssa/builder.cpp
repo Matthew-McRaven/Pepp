@@ -98,6 +98,12 @@ void Builder::place(const Ins &ins) {
   if (!placed.location()) placed.set_location(_current_location);
 }
 
+Ref Builder::place(Operation op, ValueClass cls, std::array<Ref, 2> args) {
+  const Ref result = new_tmp(cls);
+  place(Ins{op, cls, result, args});
+  return result;
+}
+
 void Builder::place_jump(const Jump &jump) {
   if (!_current) throw std::logic_error("place_jump: no current block");
   _current->jump = jump;

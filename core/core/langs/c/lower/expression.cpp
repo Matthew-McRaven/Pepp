@@ -69,25 +69,19 @@ constexpr std::array binary_operations{
 
 // Returns the Ref of a value truncated to a narrower class.
 ssa::Ref place_truncation(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to) {
-  const ssa::Ref result = state.builder.new_tmp(to);
-  state.builder.place({ssa::Operation{ssa::Op::Trunc, ssa::data_type_of(from)}, to, result, {value}});
-  return result;
+  return state.builder.place(ssa::Operation{ssa::Op::Trunc, ssa::data_type_of(from)}, to, {value});
 }
 
 // Returns the Ref of a value extended from the width of a data type to a wider class.
 ssa::Ref place_extension(FunctionState &state, ssa::Ref value, ssa::DataType type, ssa::ValueClass to) {
-  const ssa::Ref result = state.builder.new_tmp(to);
-  state.builder.place({ssa::Operation{ssa::Op::Ext, type}, to, result, {value}});
-  return result;
+  return state.builder.place(ssa::Operation{ssa::Op::Ext, type}, to, {value});
 }
 
 // Returns the Ref of the 0 or 1 produced by comparing a value with zero under a predicate, in the result class.
 ssa::Ref compare_with_zero(FunctionState &state, ssa::Predicate predicate, ssa::Ref value, ssa::ValueClass from,
                            ssa::ValueClass to) {
-  const ssa::Ref result = state.builder.new_tmp(to);
   const ssa::Operation compare{ssa::Op::Cmp, predicate, ssa::data_type_of(from)};
-  state.builder.place({compare, to, result, {value, ssa::zero_con}});
-  return result;
+  return state.builder.place(compare, to, {value, ssa::zero_con});
 }
 
 // Returns the Ref of a shift's right operand as the i16 taken by Shl, Sar and Shr. A constant keeps its Ref, since it
@@ -126,12 +120,10 @@ std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &sta
   const auto operand_class = value_class_of(info.lhs_type, state.module.layout);
   const auto traits = integer_traits(info.lhs_type);
   if (row == binary_operations.end() || !cls || !operand_class || !traits) return unimplemented(expression);
-  const ssa::Ref result = state.builder.new_tmp(*cls);
   const ssa::Op op = traits->is_signed ? row->signed_op : row->unsigned_op;
   const ssa::Predicate predicate = traits->is_signed ? row->signed_predicate : row->unsigned_predicate;
   const ssa::DataType data_type = op == ssa::Op::Cmp ? ssa::data_type_of(*operand_class) : ssa::DataType{};
-  state.builder.place({ssa::Operation{op, predicate, data_type}, *cls, result, {info.lhs, info.rhs}});
-  return result;
+  return state.builder.place(ssa::Operation{op, predicate, data_type}, *cls, {info.lhs, info.rhs});
 }
 
 // Returns the Ref of applying a binary operator to integers. An arithmetic or bitwise operator converts both operands
@@ -170,10 +162,8 @@ std::expected<ssa::Ref, Unimplemented> lower_unary(FunctionState &state, const E
   if (!cls || !is_integer(expression.type.type)) return unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (!operand || unary.op == expr::UnaryOp::Plus) return operand;
-  const ssa::Ref result = state.builder.new_tmp(*cls);
-  if (unary.op == expr::UnaryOp::Minus) state.builder.place({ssa::Op::Neg, *cls, result, {*operand}});
-  else state.builder.place({ssa::Op::Xor, *cls, result, {*operand, state.builder.get_con({i64{-1}})}});
-  return result;
+  if (unary.op == expr::UnaryOp::Minus) return state.builder.place(ssa::Op::Neg, *cls, {*operand});
+  else return state.builder.place(ssa::Op::Xor, *cls, {*operand, state.builder.get_con({i64{-1}})});
 }
 
 // Returns true if the destination type represents every value of the source type, so a conversion leaves each one
@@ -212,10 +202,8 @@ std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Ex
 
 // Returns the Ref of a load from the object designated by an lvalue.
 ssa::Ref place_load(FunctionState &state, const LValue &lvalue) {
-  const ssa::Ref value = state.builder.new_tmp(lvalue.access.cls);
   const ssa::Operation load{ssa::Op::Load, lvalue.access.load};
-  state.builder.place({load, lvalue.access.cls, value, {lvalue.address}});
-  return value;
+  return state.builder.place(load, lvalue.access.cls, {lvalue.address});
 }
 
 // Returns the Ref of a value converted from the source integer type to the destination type. If a sub-word destination

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <array>
 #include "core/compile/ssa/function.hpp"
 
 namespace pepp::tc::ssa {
@@ -51,6 +52,9 @@ public:
   void switch_to_block(Block *block);
   // Returns the block receiving instructions, or null before the first switch_to_block() and after place_jump().
   Block *current() const noexcept { return _current; }
+  // Appends an instruction writing a new temporary of the given class, and returns the temporary. Throws
+  // std::logic_error if no block is current.
+  Ref place(Operation op, ValueClass cls, std::array<Ref, 2> args = {});
   // Appends the instruction to the current block, giving it the current location if it has none. Throws
   // std::logic_error if no block is current.
   void place(const Ins &ins);
