@@ -16,11 +16,18 @@
  */
 
 #include "core/langs/c/lower/statement.hpp"
+#include <algorithm>
+#include <cstddef>
 #include <stdexcept>
+#include <utility>
 #include <variant>
+#include "core/compile/ssa/value_class.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/expression.hpp"
+#include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/types/integer_value.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 
@@ -94,9 +101,9 @@ std::expected<void, Unimplemented> lower_if(FunctionState &state, const IfStatem
   return {};
 }
 
-// Lower a loop body with 'break' and 'continue' jumping to the blocks of that loop.
-std::expected<void, Unimplemented> lower_loop_body(FunctionState &state, const Statement &body,
-                                                   const BreakContinue &targets) {
+// Lower the body of a loop or switch, with 'break' and 'continue' jumping to the targets.
+std::expected<void, Unimplemented> lower_break_continue_body(FunctionState &state, const Statement &body,
+                                                             const BreakContinue &targets) {
   state.break_continue_stack.push_back(targets);
   const auto lowered = lower_statement(state, body);
   state.break_continue_stack.pop_back();
@@ -112,7 +119,8 @@ std::expected<void, Unimplemented> lower_while(FunctionState &state, const While
   enter_block(state, header_block);
   if (const auto lowered = branch_on(state, statement.condition, body_block, end_block); !lowered) return lowered;
   enter_block(state, body_block);
-  if (const auto lowered = lower_loop_body(state, *statement.body, {end_block, header_block}); !lowered) return lowered;
+  if (const auto lowered = lower_break_continue_body(state, *statement.body, {end_block, header_block}); !lowered)
+    return lowered;
   branch_to(state, header_block);
   enter_block(state, end_block);
   return {};
@@ -125,7 +133,7 @@ std::expected<void, Unimplemented> lower_do(FunctionState &state, const DoStatem
   ssa::Block *condition_block = state.builder.new_block({});
   ssa::Block *end_block = state.builder.new_block({});
   enter_block(state, body_block);
-  if (const auto lowered = lower_loop_body(state, *statement.body, {end_block, condition_block}); !lowered)
+  if (const auto lowered = lower_break_continue_body(state, *statement.body, {end_block, condition_block}); !lowered)
     return lowered;
   enter_block(state, condition_block);
   if (const auto lowered = branch_on(state, statement.condition, body_block, end_block); !lowered) return lowered;
@@ -149,7 +157,7 @@ std::expected<void, Unimplemented> lower_for(FunctionState &state, const ForStat
     enter_block(state, body_block);
   }
   const BreakContinue targets{end_block, increment_block ? increment_block : header_block};
-  if (const auto lowered = lower_loop_body(state, *statement.body, targets); !lowered) return lowered;
+  if (const auto lowered = lower_break_continue_body(state, *statement.body, targets); !lowered) return lowered;
   if (increment_block) {
     enter_block(state, increment_block);
     if (const auto lowered = lower_discarded_expression(state, *statement.increment); !lowered) return lowered;
@@ -166,36 +174,92 @@ ssa::Block *label_block(FunctionState &state, IdentID label) {
   return entry->second;
 }
 
-// Enters the block of an identifier label, then lowers the statement the label prefixes, since control continues across
-// a label (C23 6.8.1p4). Returns Unimplemented for a case or default label until switch is lowered.
-std::expected<void, Unimplemented> lower_labeled_statement(FunctionState &state, const SourceSite &site,
-                                                           const LabeledStatement &labeled) {
+// Adds a case or default label to the jump of the enclosing switch, and returns the new block the label enters (C23
+// 6.8.4.2p4).
+ssa::Block *switch_label_block(FunctionState &state, const Label &label) {
+  if (!state.switch_block) throw std::logic_error("lower_statement: a case or default label outside a switch");
+  ssa::Jump &jump = state.switch_block->jump;
+  auto &names = state.module_state.module.names;
+  if (const auto *case_label = std::get_if<CaseLabel>(&label)) {
+    ssa::Block *block = state.builder.new_block(names.intern("sw.bb"));
+    jump.case_values.push_back(as_signed(case_label->value));
+    jump.targets.push_back(ssa::BlockCall{block});
+    return block;
+  } else {
+    ssa::Block *block = state.builder.new_block(names.intern("sw.default"));
+    jump.targets[0].block = block;
+    return block;
+  }
+}
+
+// Enters the block of a label, then lowers the statement the label prefixes, since control continues across a label
+// (C23 6.8.1p4).
+std::expected<void, Unimplemented> lower_labeled_statement(FunctionState &state, const LabeledStatement &labeled) {
   const auto *label = std::get_if<IdentID>(&labeled.label);
-  if (!label) return std::unexpected(Unimplemented{site, "a case or default label"});
-  enter_block(state, label_block(state, *label));
+  enter_block(state, label ? label_block(state, *label) : switch_label_block(state, labeled.label));
   if (!labeled.substatement) return {};
   return lower_statement(state, *labeled.substatement);
 }
 
-// Returns the targets of the innermost loop. The parser rejects a 'continue' outside a loop and a 'break' outside a
-// loop or switch.
-const BreakContinue &innermost_loop(const FunctionState &state) {
+// Replace the switch ending a block with a jump to the target selected by a constant value (C23 6.8.4.2p5). Compare
+// each case value and the constant in the width of the value's class.
+void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::Ref value, ssa::ValueClass cls) {
+  const auto *constant = std::get_if<i64>(&state.builder.con_of(value).value);
+  if (!constant) throw std::logic_error("lower_switch: a constant switch value is not an integer");
+  const u64 width = bits::mask(ssa::size_of(cls));
+  ssa::Jump &jump = switch_block->jump;
+  const auto matches = [&](i64 case_value) {
+    return (static_cast<u64>(case_value) & width) == (static_cast<u64>(*constant) & width);
+  };
+  const auto selected = std::ranges::find_if(jump.case_values, matches);
+  const std::size_t target = selected == jump.case_values.end() ? 0 : selected - jump.case_values.begin() + 1;
+  const ssa::BlockCall chosen = jump.targets[target];
+  jump = {ssa::JumpOp::Jump, {}, {chosen}};
+}
+
+// Place a switch on the controlling expression, then lower the body. Each case and default label adds its block to the
+// switch (C23 6.8.4.2p5). 'break' jumps to the end block (C23 6.8.6.3p2), and 'continue' jumps to the enclosing loop.
+// With no default, the switch jumps to the end block when no case matches.
+std::expected<void, Unimplemented> lower_switch(FunctionState &state, const SwitchStatement &statement) {
+  const auto cls = value_class_of(statement.condition.type.type, state.layout());
+  if (!cls) return std::unexpected(Unimplemented{statement.condition.site, "this switch condition"});
+  const auto value = lower_operand(state, statement.condition);
+  if (!value) return std::unexpected(value.error());
+  ssa::Block *switch_block = state.builder.current();
+  ssa::Block *end_block = state.builder.new_block(state.module_state.module.names.intern("sw.epilog"));
+  state.builder.place_jump({ssa::JumpOp::Switch, *value, {ssa::BlockCall{}}});
+  ssa::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
+  ssa::Block *const outer_continue =
+      state.break_continue_stack.empty() ? nullptr : state.break_continue_stack.back().continue_block;
+  const auto lowered = lower_break_continue_body(state, *statement.body, {end_block, outer_continue});
+  state.switch_block = enclosing_switch_block;
+  if (!lowered) return lowered;
+  if (!switch_block->jump.targets[0].block) switch_block->jump.targets[0].block = end_block;
+  if (value->kind == ssa::RefKind::Con) fold_constant_switch(state, switch_block, *value, *cls);
+  enter_block(state, end_block);
+  return {};
+}
+
+// Returns the targets of the innermost loop or switch. The parser rejects a 'continue' outside a loop and a 'break'
+// outside a loop or switch.
+const BreakContinue &innermost_break_continue(const FunctionState &state) {
   if (state.break_continue_stack.empty())
-    throw std::logic_error("lower_statement: 'break' or 'continue' outside a loop");
+    throw std::logic_error("lower_statement: 'break' or 'continue' outside a loop or switch");
   return state.break_continue_stack.back();
 }
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
-  // Enter a label's block before the guard below, which opens a fresh block after a jump.
+  // A label or compound statement needs no block of its own, so it comes before the guard below, as Clang's
+  // EmitSimpleStmt comes before EnsureInsertPoint.
   if (const auto *labeled = std::get_if<LabeledStatement>(&statement.node))
-    return lower_labeled_statement(state, statement.site, *labeled);
+    return lower_labeled_statement(state, *labeled);
+  else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
+    return lower_compound_statement(state, *compound);
   // Code after a jump is unreachable, so open a block that remove_unreachable_blocks drops later.
   if (!state.builder.current()) state.builder.switch_to_block(state.builder.new_block({}));
   if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
     return lower_return(state, *returned);
-  else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
-    return lower_compound_statement(state, *compound);
   else if (const auto *declarations = std::get_if<DeclarationStatement>(&statement.node))
     return lower_declaration_statement(state, *declarations);
   else if (const auto *expression = std::get_if<ExpressionStatement>(&statement.node))
@@ -207,12 +271,14 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
   else if (const auto *for_statement = std::get_if<ForStatement>(&statement.node))
     return lower_for(state, *for_statement);
   else if (std::holds_alternative<BreakStatement>(statement.node)) {
-    branch_to(state, innermost_loop(state).break_block);
+    branch_to(state, innermost_break_continue(state).break_block);
     return {};
   } else if (std::holds_alternative<ContinueStatement>(statement.node)) {
-    branch_to(state, innermost_loop(state).continue_block);
+    branch_to(state, innermost_break_continue(state).continue_block);
     return {};
-  } else if (const auto *go_to = std::get_if<GotoStatement>(&statement.node)) {
+  } else if (const auto *switch_statement = std::get_if<SwitchStatement>(&statement.node))
+    return lower_switch(state, *switch_statement);
+  else if (const auto *go_to = std::get_if<GotoStatement>(&statement.node)) {
     // A goto jumps to the statement prefixed by its label (C23 6.8.6.1p2).
     branch_to(state, label_block(state, go_to->label));
     return {};

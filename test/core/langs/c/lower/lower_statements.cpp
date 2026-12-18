@@ -196,3 +196,97 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   CHECK(ssa::verify_ssa(u, module).empty());
   CHECK(u.blocks[1]->params.size() == 1);
 }
+
+TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+  CompileContext ctx(pep10());
+  ssa::Module module;
+  lower_source(ctx,
+               "int dense(int x) { int r = 0; switch (x) { case 0: r = 1; case 1: r = 2; break; case 2: r = 3; break;\n"
+               "  case 3: r = 4; break; default: r = 9; } return r; }\n"
+               "int sparse(int x) { switch (x) { case -5: return 1; case 1: return 2; case 1000: return 3; }\n"
+               "  return 0; }\n"
+               "int folded(void) { switch (2) { case 1: return 1; case 2: return 5; default: return 7; }\n"
+               "  return 0; }\n"
+               "int skipped(int n) { int s = 0;\n"
+               "  while (n) { n = n - 1; switch (n) { case 1: continue; default: s = s + 1; } }\n"
+               "  return s; }\n",
+               module);
+  REQUIRE(module.functions.size() == 4);
+  for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+  // Case 0 falls through into case 1, 'break' jumps to the epilog, and the switch lists the cases in source order.
+  CHECK(function_text(module, 0) == R"(define @dense(%x: i16) -> i16 {
+^bb0:
+  %x.addr = alloc 2 {align = 2} : (i16) -> i16
+  %r = alloc 2 {align = 2} : (i16) -> i16
+  store %x, %x.addr : (i16, i16) -> ()
+  store 0, %r : (i16, i16) -> ()
+  %0 = load %x.addr : (i16) -> i16
+  switch %0, ^sw.default, [0: ^sw.bb, 1: ^sw.bb.1, 2: ^sw.bb.2, 3: ^sw.bb.3]
+
+^sw.bb:
+  store 1, %r : (i16, i16) -> ()
+  jump ^sw.bb.1
+
+^sw.bb.1:
+  store 2, %r : (i16, i16) -> ()
+  jump ^sw.epilog
+
+^sw.bb.2:
+  store 3, %r : (i16, i16) -> ()
+  jump ^sw.epilog
+
+^sw.bb.3:
+  store 4, %r : (i16, i16) -> ()
+  jump ^sw.epilog
+
+^sw.default:
+  store 9, %r : (i16, i16) -> ()
+  jump ^sw.epilog
+
+^sw.epilog:
+  %1 = load %r : (i16) -> i16
+  ret %1
+}
+)");
+  // Without a default, the switch jumps to the epilog when no case matches. A negative case value prints with its sign.
+  CHECK(function_text(module, 1) == R"(define @sparse(%x: i16) -> i16 {
+^bb0:
+  %x.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %x, %x.addr : (i16, i16) -> ()
+  %0 = load %x.addr : (i16) -> i16
+  switch %0, ^sw.epilog, [-5: ^sw.bb, 1: ^sw.bb.1, 1000: ^sw.bb.2]
+
+^sw.bb:
+  ret 1
+
+^sw.bb.1:
+  ret 2
+
+^sw.bb.2:
+  ret 3
+
+^sw.epilog:
+  ret 0
+}
+)");
+  // A constant selects its case, so the switch becomes a jump. The other cases stay as unreachable blocks.
+  CHECK(function_text(module, 2) == R"(define @folded() -> i16 {
+^bb0:
+  jump ^sw.bb.1
+
+^sw.bb:
+  ret 1
+
+^sw.bb.1:
+  ret 5
+
+^sw.default:
+  ret 7
+
+^sw.epilog:
+  ret 0
+}
+)");
+  // 'continue' in a switch jumps to the header block of the enclosing loop.
+  CHECK(function_text(module, 3).contains("^sw.bb:\n  jump ^bb1\n"));
+}

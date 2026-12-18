@@ -39,7 +39,8 @@ struct Unimplemented {
   std::string_view construct;
 };
 
-// The blocks reached by 'break' and 'continue' in one loop (C23 6.8.6.3p2, 6.8.6.2p2).
+// The blocks reached by 'break' and 'continue' in one loop or switch (C23 6.8.6.3p2, 6.8.6.2p2). A switch reuses the
+// continue block of the enclosing loop, and has none outside a loop.
 struct BreakContinue {
   ssa::Block *break_block;
   ssa::Block *continue_block;
@@ -63,8 +64,10 @@ struct FunctionState {
   u32 allocations = 0;
   // The block of each label, by identifier. A goto before its label creates the block.
   std::unordered_map<IdentID, ssa::Block *, pepp::handle_hash<IdentID>> labels;
-  // The jump targets of the loops enclosing the statement being lowered. The innermost loop is last.
+  // The jump targets of the loops and switches enclosing the statement being lowered. The innermost is last.
   std::vector<BreakContinue> break_continue_stack;
+  // The block ending in the switch being lowered. Case and default labels append to its jump. Null outside a switch.
+  ssa::Block *switch_block = nullptr;
 };
 
 } // namespace pepp::tc::c
