@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <variant>
+#include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -131,10 +132,12 @@ std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &sta
 // to the usual arithmetic type, which is also its result type (C23 6.5.5p4, 6.5.6p5, 6.5.10p3 to 6.5.12p3). A shift
 // promotes each operand separately, and its result has the promoted type of the left operand (C23 6.5.7p3). A
 // comparison converts its operands like an arithmetic operator and yields an int (C23 6.5.8p4, 6.5.8p7, 6.5.9p4,
-// 6.5.9p5).
+// 6.5.9p5). '&&' and '||' go to lower_logical_operator.
 std::expected<ssa::Ref, Unimplemented> lower_binary(FunctionState &state, const Expression &expression,
                                                     const BinaryExpression &binary) {
-  if (!is_integer(binary.rhs->type.type)) return unimplemented(expression);
+  if (binary.op == expr::BinaryOp::LogicalAnd || binary.op == expr::BinaryOp::LogicalOr)
+    return lower_logical_operator(state, expression);
+  else if (!is_integer(binary.rhs->type.type)) return unimplemented(expression);
   const auto lhs = lower_expression(state, *binary.lhs);
   if (!lhs) return lhs;
   const auto rhs = lower_right_operand(state, binary.op, *binary.rhs);

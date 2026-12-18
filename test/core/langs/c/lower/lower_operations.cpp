@@ -149,8 +149,9 @@ define @c() -> {1} {{
     CHECK(ssa::to_string(module, sources) == expected);
 
     ssa::Module unlowered;
-    lower_to_ssa(ctx, parse_source(ctx, "int main(void) { return 2 && 3; }\n"), unlowered);
-    const std::array<std::string, 1> messages{"sorry, unimplemented: lowering this expression"};
+    lower_to_ssa(ctx, parse_source(ctx, "int u(double x) { return 1; }\n"), unlowered);
+    const std::array<std::string, 1> messages{
+        "sorry, unimplemented: lowering a parameter of a type with no value class"};
     check_messages(ctx, messages);
     CHECK(unlowered.functions.empty());
   }
