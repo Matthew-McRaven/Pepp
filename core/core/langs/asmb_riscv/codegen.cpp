@@ -129,8 +129,9 @@ void mark_far_branches(std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::
                        const pepp::core::symbol::LeafTable &symtab) {
   for (auto &[desc, ir] : prog)
     for (auto &line : ir) {
-      if (line->type() != pepp::tc::BTypeIR::TYPE) continue;
-      auto &branch = static_cast<pepp::tc::BTypeIR &>(*line);
+      if (line->type() != pepp::tc::IntegerInstruction::TYPE) continue;
+      auto &branch = static_cast<pepp::tc::IntegerInstruction &>(*line);
+      if (branch.mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::B) continue;
       const auto target = pepp::tc::symbol_offset(branch.imm, symtab);
       if (!target || target->symbol->is_constant()) continue;
       branch.far = target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
@@ -178,19 +179,14 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
   // Encode a far branch as the inverted branch over a jal to the target.
   // This buys you a 20-bit PC-relative offset at the cost of 4 extra bytes. That JAL can then target a thunk to perform
   // a full 32-bit jump.
-  void emit_far_branch(const BTypeIR *line);
+  void emit_far_branch(const IntegerInstruction *line);
   // The value inside %pcrel_hi() at a given address. Nullopt if target is not an auipc or if it does not use
   // %pcrel_hi().
   std::optional<SymbolOffset> pcrel_hi_value(u32 address) const;
   void visit(const EmptyLine *) override;
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
-  void visit(const RTypeIR *) override;
-  void visit(const ITypeIR *) override;
-  void visit(const STypeIR *) override;
-  void visit(const BTypeIR *) override;
-  void visit(const UTypeIR *) override;
-  void visit(const JTypeIR *) override;
+  void visit(const IntegerInstruction *) override;
   void visit(const DotAlign *) override;
   void visit(const DotLiteral *) override;
   void visit(const DotBlock *) override;
@@ -387,7 +383,9 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::fixup_value(const LinearIR &li
 
 std::optional<pepp::tc::SymbolOffset> pepp::tc::RISCVObjectVistitor::pcrel_hi_value(u32 address) const {
   if (const auto found = lines_by_address.find(address); found == lines_by_address.end()) return std::nullopt;
-  else if (const auto *instr = dynamic_cast<const UTypeIR *>(found->second); !instr) return std::nullopt;
+  else if (const auto *instr = dynamic_cast<const IntegerInstruction *>(found->second);
+           !instr || instr->mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::U)
+    return std::nullopt;
   else if (const auto operand = simplify_operand(instr->imm, symtab); !operand) return std::nullopt;
   else if (const auto *rule = find_fixup_rule<FixupRule>(fixup_rules, IRFormat::U, *operand); !rule)
     return std::nullopt;
@@ -410,12 +408,11 @@ void pepp::tc::RISCVObjectVistitor::emit_line(const IntegerInstruction *line) {
   out_bytes = out_bytes.subspan(4);
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const RTypeIR *line) { emit_line(line); }
-void pepp::tc::RISCVObjectVistitor::visit(const ITypeIR *line) { emit_line(line); }
-void pepp::tc::RISCVObjectVistitor::visit(const STypeIR *line) { emit_line(line); }
-void pepp::tc::RISCVObjectVistitor::visit(const BTypeIR *line) { line->far ? emit_far_branch(line) : emit_line(line); }
+void pepp::tc::RISCVObjectVistitor::visit(const IntegerInstruction *line) {
+  line->far ? emit_far_branch(line) : emit_line(line);
+}
 
-void pepp::tc::RISCVObjectVistitor::emit_far_branch(const BTypeIR *line) {
+void pepp::tc::RISCVObjectVistitor::emit_far_branch(const IntegerInstruction *line) {
   using enum RV;
   const u32 address = ir_to_address.at(line).address;
   // Flipping funct3's low bit inverts every branch condition (e.g., beq to bne).
@@ -436,8 +433,6 @@ void pepp::tc::RISCVObjectVistitor::emit_far_branch(const BTypeIR *line) {
   ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(8)});
   out_bytes = out_bytes.subspan(8);
 }
-void pepp::tc::RISCVObjectVistitor::visit(const UTypeIR *line) { emit_line(line); }
-void pepp::tc::RISCVObjectVistitor::visit(const JTypeIR *line) { emit_line(line); }
 
 void pepp::tc::RISCVObjectVistitor::visit(const DotAlign *line) {
   auto addr_info = ir_to_address.at(line);

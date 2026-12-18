@@ -17,65 +17,18 @@
 
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 
-pepp::tc::IntegerInstruction::IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc)
-    : mnemonic({name, desc}) {}
+pepp::tc::IntegerInstruction::IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1,
+                                                 u8 rs2, Operand imm)
+    : mnemonic({name, desc}), rd(rd), rs1(rs1), rs2(rs2), imm(imm) {}
 
 const pepp::tc::AAttribute *pepp::tc::IntegerInstruction::attribute(int type) const {
   if (type == RISCVMnemonicAttribute::TYPE) return &mnemonic;
   else return LinearIR::attribute(type);
 }
 
-std::optional<u64> pepp::tc::IntegerInstruction::object_size(u64 base_address) const { return 4; }
+int pepp::tc::IntegerInstruction::type() const { return TYPE; }
 
-pepp::tc::RTypeIR::RTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, u8 rs2)
-    : IntegerInstruction(name, desc) {
-  this->rd = rd;
-  this->rs1 = rs1;
-  this->rs2 = rs2;
-}
-int pepp::tc::RTypeIR::type() const { return TYPE; }
-pepp::tc::ITypeIR::ITypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, Operand imm)
-    : IntegerInstruction(name, desc) {
-  this->rd = rd;
-  this->rs1 = rs1;
-  this->imm = imm;
-}
-
-int pepp::tc::ITypeIR::type() const { return TYPE; }
-pepp::tc::STypeIR::STypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm)
-    : IntegerInstruction(name, desc) {
-  this->rs1 = rs1;
-  this->rs2 = rs2;
-  this->imm = imm;
-}
-
-int pepp::tc::STypeIR::type() const { return TYPE; }
-pepp::tc::BTypeIR::BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm)
-    : IntegerInstruction(name, desc) {
-  this->rs1 = rs1;
-  this->rs2 = rs2;
-  this->imm = imm;
-}
-
-int pepp::tc::BTypeIR::type() const { return TYPE; }
-
-std::optional<u64> pepp::tc::BTypeIR::object_size(u64) const { return far ? 8 : 4; }
-
-pepp::tc::UTypeIR::UTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm)
-    : IntegerInstruction(name, desc) {
-  this->rd = rd;
-  this->imm = imm;
-}
-
-int pepp::tc::UTypeIR::type() const { return TYPE; }
-
-int pepp::tc::JTypeIR::type() const { return TYPE; }
-
-pepp::tc::JTypeIR::JTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm)
-    : IntegerInstruction(name, desc) {
-  this->rd = rd;
-  this->imm = imm;
-}
+std::optional<u64> pepp::tc::IntegerInstruction::object_size(u64) const { return far ? 8 : 4; }
 
 pepp::tc::DotSymbol::DotSymbol(Which which, Argument arg) : which(which), argument(arg) {}
 
@@ -89,26 +42,14 @@ int pepp::tc::DotSymbol::type() const { return TYPE; }
 pepp::tc::IntegerInstruction *pepp::tc::make_instruction(AsmbContext &ctx, std::string_view name,
                                                          const riscv::MnemonicDescriptor &desc,
                                                          const ParsedOperands &operands) {
-  using Type = riscv::MnemonicDescriptor::Type;
-  switch (desc.type()) {
-  case Type::R: return ctx.make_line<RTypeIR>(name, desc, operands.rd, operands.rs1, operands.rs2);
-  case Type::I: {
-    // Fence stores orderings inside immediate. Create necessary imm value here.
-    using Dest = riscv::Operand::Destination;
-    if (desc.sources(Dest::PRED) || desc.sources(Dest::SUCC)) {
-      const u32 order = (u32(operands.pred & 0xF) << 4) | u32(operands.succ & 0xF);
-      // fmt bits are pre-set in high-order bits on MnemonicDescriptor
-      const u32 fmt = desc.get_raw_imm().value_or(0) & 0xFF;
-      const Immediate imm{.value = fmt | order, .size = 2, .radix = Radix::UnsignedDecimal};
-      return ctx.make_line<ITypeIR>(name, desc, operands.rd, operands.rs1, imm);
-    }
-    return ctx.make_line<ITypeIR>(name, desc, operands.rd, operands.rs1, operands.imm);
+  if (desc.type() == riscv::MnemonicDescriptor::Type::INVALID) return nullptr;
+  Operand imm = operands.imm;
+  using Dest = riscv::Operand::Destination;
+  // A fence packs its predecessor and successor sets into the immediate, beside any preset bits on the descriptor.
+  if (desc.sources(Dest::PRED) || desc.sources(Dest::SUCC)) {
+    const u32 order = (u32(operands.pred & 0xF) << 4) | u32(operands.succ & 0xF);
+    const u32 fmt = desc.get_raw_imm().value_or(0) & 0xFF;
+    imm = Immediate{.value = fmt | order, .size = 2, .radix = Radix::UnsignedDecimal};
   }
-  case Type::S: return ctx.make_line<STypeIR>(name, desc, operands.rs1, operands.rs2, operands.imm);
-  case Type::B: return ctx.make_line<BTypeIR>(name, desc, operands.rs1, operands.rs2, operands.imm);
-  case Type::U: return ctx.make_line<UTypeIR>(name, desc, operands.rd, operands.imm);
-  case Type::J: return ctx.make_line<JTypeIR>(name, desc, operands.rd, operands.imm);
-  case Type::INVALID: return nullptr;
-  }
-  return nullptr;
+  return ctx.make_line<IntegerInstruction>(name, desc, operands.rd, operands.rs1, operands.rs2, imm);
 }

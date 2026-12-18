@@ -54,7 +54,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_r = dynamic_cast<RTypeIR *>(results[0]);
+    auto as_r = dynamic_cast<IntegerInstruction *>(results[0]);
     CHECK(as_r);
     CHECK(as_r->mnemonic.mn == riscv::ADD);
     CHECK(as_r->rd == 1);
@@ -67,7 +67,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_i = dynamic_cast<ITypeIR *>(results[0]);
+    auto as_i = dynamic_cast<IntegerInstruction *>(results[0]);
     CHECK(as_i);
     CHECK(as_i->mnemonic.mn == riscv::LW);
     CHECK(as_i->rd == 1);
@@ -81,7 +81,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_i = dynamic_cast<ITypeIR *>(results[0]);
+    auto as_i = dynamic_cast<IntegerInstruction *>(results[0]);
     CHECK(as_i);
     CHECK(as_i->mnemonic.mn == riscv::ADDI);
     CHECK(as_i->rd == 1);
@@ -95,7 +95,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_s = dynamic_cast<STypeIR *>(results[0]);
+    auto as_s = dynamic_cast<IntegerInstruction *>(results[0]);
     CHECK(as_s);
     CHECK(as_s->mnemonic.mn == riscv::SW);
     CHECK(as_s->rs2 == 1);
@@ -109,7 +109,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_b = dynamic_cast<BTypeIR *>(results[0]);
+    auto as_b = dynamic_cast<IntegerInstruction *>(results[0]);
     CHECK(as_b);
     CHECK(as_b->mnemonic.mn == riscv::BEQ);
     CHECK(as_b->rs1 == 5);
@@ -126,7 +126,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     const auto declared = results[0]->typed_attribute<SymbolDeclaration>();
     REQUIRE(declared);
     CHECK(declared->entry->name == ".Lloop");
-    const auto branch = dynamic_cast<BTypeIR *>(results[1]);
+    const auto branch = dynamic_cast<IntegerInstruction *>(results[1]);
     REQUIRE(branch);
     CHECK(to_string(branch->imm) == ".Lloop");
   }
@@ -136,7 +136,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_j = dynamic_cast<JTypeIR *>(results[0]);
+    auto as_j = dynamic_cast<IntegerInstruction *>(results[0]);
     CHECK(as_j);
     CHECK(as_j->mnemonic.mn == riscv::JAL);
     CHECK(as_j->rd == 31);
@@ -149,7 +149,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto as_u = dynamic_cast<UTypeIR *>(results[0]);
+    auto as_u = dynamic_cast<IntegerInstruction *>(results[0]);
     CHECK(as_u);
     CHECK(as_u->mnemonic.mn == riscv::AUIPC);
     CHECK(as_u->rd == 31);
@@ -169,7 +169,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(to_string(imm(0)) == "4 * 3 + 1");
     // An expression ends at the parenthesized register.
     CHECK(value_as<i32>(imm(1), *ctx.symbol_table()) == 12);
-    CHECK(dynamic_cast<ITypeIR *>(results[1])->rs1 == 3);
+    CHECK(dynamic_cast<IntegerInstruction *>(results[1])->rs1 == 3);
     // A signed decimal is still parsed as before.
     CHECK(std::get<Immediate>(imm(2)).radix == Radix::SignedDecimal);
     // Both forms of jal reach the expression, though one is tried and rolled back first.
@@ -530,7 +530,7 @@ TEST_CASE("RISCV ASM parser dot commands",
           parse(local_ctx, "k: .equ 0\n.if k\n.if 1\n.byte 1\n.endif\n.else\nadd x1, x2, x3\n.endif", diag);
       CHECK(diag.count() == 0);
       REQUIRE(results.size() == 5);
-      CHECK(dynamic_cast<RTypeIR *>(results[3]));
+      CHECK(dynamic_cast<IntegerInstruction *>(results[3]));
     }
     // %defined takes identifiers, %constant takes arbitrary expressions. k is a constant, l is a defined label without
     // a value, and m is defined after its use.
@@ -620,7 +620,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       const auto symbol = dynamic_cast<SymbolLine *>(flattened[0]);
       REQUIRE(symbol);
       CHECK(symbol->symbol.entry->name == "top");
-      const auto addi = dynamic_cast<ITypeIR *>(flattened[1]);
+      const auto addi = dynamic_cast<IntegerInstruction *>(flattened[1]);
       REQUIRE(addi);
       CHECK(addi->rd == 5);
       CHECK(addi->rs1 == 5);
@@ -720,7 +720,7 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
   CHECK(!symbol_line(1, "b")->typed_attribute<Comment>());
   CHECK(dynamic_cast<CommentLine *>(results[2]));
   CHECK(dynamic_cast<EmptyLine *>(results[3]));
-  REQUIRE(dynamic_cast<RTypeIR *>(results[4]));
+  REQUIRE(dynamic_cast<IntegerInstruction *>(results[4]));
   CHECK(results[4]->typed_attribute<SymbolDeclaration>()->entry->name == "c");
   symbol_line(5, "d");
   REQUIRE(dynamic_cast<DotLiteral *>(results[6]));
@@ -743,8 +743,8 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     const auto macro = dynamic_cast<MacroInstantiation *>(results[0]);
     REQUIRE(macro);
     REQUIRE(macro->lines.size() >= 2);
-    const auto slli = dynamic_cast<ITypeIR *>(macro->lines[0]);
-    const auto srai = dynamic_cast<ITypeIR *>(macro->lines[1]);
+    const auto slli = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
+    const auto srai = dynamic_cast<IntegerInstruction *>(macro->lines[1]);
     REQUIRE(slli);
     REQUIRE(srai);
     CHECK(slli->mnemonic.mn == riscv::SLLI);
@@ -762,23 +762,23 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = dynamic_cast<UTypeIR *>(macro->lines[0]);
+      const auto auipc = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
       REQUIRE(auipc);
       CHECK(to_string(auipc->imm) == "%pcrel_hi(msg)");
       return std::pair{auipc, macro->lines[1]};
     };
     // A load's auipc writes its rd, while a store's writes the scratch rt.
     const auto [load_auipc, load_line] = lines(0);
-    const auto lw = dynamic_cast<ITypeIR *>(load_line);
+    const auto lw = dynamic_cast<IntegerInstruction *>(load_line);
     REQUIRE(lw);
     CHECK((load_auipc->rd == 5 && lw->rd == 5 && lw->rs1 == 5 && to_string(lw->imm) == "%pcrel_lo(.Lpcrel_hi0)"));
     const auto [store_auipc, store_line] = lines(1);
-    const auto sw = dynamic_cast<STypeIR *>(store_line);
+    const auto sw = dynamic_cast<IntegerInstruction *>(store_line);
     REQUIRE(sw);
     CHECK((store_auipc->rd == 6 && sw->rs2 == 5 && sw->rs1 == 6 && to_string(sw->imm) == "%pcrel_lo(.Lpcrel_hi1)"));
     // Prefers matching the instruction alternative when possible.
-    CHECK(dynamic_cast<ITypeIR *>(results[2]));
-    CHECK(dynamic_cast<STypeIR *>(results[3]));
+    CHECK(dynamic_cast<IntegerInstruction *>(results[2]));
+    CHECK(dynamic_cast<IntegerInstruction *>(results[3]));
     // Only when we have a limited number of arguments do we choose the macro expansion.
     using RVPE = RISCVParserError;
     DiagnosticTable wrong;
@@ -870,8 +870,8 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = dynamic_cast<UTypeIR *>(macro->lines[0]);
-      const auto addi = dynamic_cast<ITypeIR *>(macro->lines[1]);
+      const auto auipc = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
+      const auto addi = dynamic_cast<IntegerInstruction *>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(addi);
       CHECK((auipc->rd == rd && to_string(auipc->imm) == "%pcrel_hi(msg)"));
@@ -897,8 +897,8 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = dynamic_cast<UTypeIR *>(macro->lines[0]);
-      const auto jalr = dynamic_cast<ITypeIR *>(macro->lines[1]);
+      const auto auipc = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
+      const auto jalr = dynamic_cast<IntegerInstruction *>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(jalr);
       // The auipc's R_RISCV_CALL_PLT relocates both instructions, so the jalr holds 0 and needs no label.

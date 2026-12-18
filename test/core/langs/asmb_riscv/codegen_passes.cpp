@@ -59,7 +59,7 @@ TEST_CASE("RISCV ASM code generator",
     auto &sections = result.grouped_ir;
     auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
     CHECK(addresses.container.size() == 1);
-    auto instr = dynamic_cast<RTypeIR *>(sections[0].second[0]);
+    auto instr = dynamic_cast<IntegerInstruction *>(sections[0].second[0]);
     CHECK(instr != nullptr);
     CHECK(instr->mnemonic.mn == riscv::ADD);
     CHECK(addresses.count(instr) == 1);

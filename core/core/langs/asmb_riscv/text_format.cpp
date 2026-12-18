@@ -97,10 +97,6 @@ std::string operands_of(const IntegerInstruction *line) {
   return out;
 }
 
-std::string format_instruction(const IntegerInstruction *line) {
-  return riscv_format_as_columns(symbol_of(line), std::string{line->mnemonic.name}, operands_of(line),
-                                 comment_of(line));
-}
 } // namespace
 
 namespace pepp::tc {
@@ -109,12 +105,7 @@ struct RISCVSourceVisitor : public RISCVIRVisitor {
   void visit(const EmptyLine *) override;
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
-  void visit(const RTypeIR *) override;
-  void visit(const ITypeIR *) override;
-  void visit(const STypeIR *) override;
-  void visit(const BTypeIR *) override;
-  void visit(const UTypeIR *) override;
-  void visit(const JTypeIR *) override;
+  void visit(const IntegerInstruction *) override;
   void visit(const DotAlign *) override;
   void visit(const DotLiteral *) override;
   void visit(const DotBlock *) override;
@@ -137,13 +128,10 @@ void pepp::tc::RISCVSourceVisitor::visit(const SymbolLine *line) {
   text = riscv_format_as_columns(std::string{line->symbol.entry->name} + ":", "", "", ::comment_of(line));
 }
 
-// Delegate to the MnemonicDescriptor-based formatting.
-void pepp::tc::RISCVSourceVisitor::visit(const RTypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const ITypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const STypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const BTypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const UTypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const JTypeIR *line) { text = ::format_instruction(line); }
+void pepp::tc::RISCVSourceVisitor::visit(const IntegerInstruction *line) {
+  text = riscv_format_as_columns(::symbol_of(line), std::string{line->mnemonic.name}, ::operands_of(line),
+                                 ::comment_of(line));
+}
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotAlign *line) {
   // RISC-V spells the two alignment forms separately rather than inferring from the argument.

@@ -40,55 +40,21 @@ enum class RISCVDotCommands : int {
   SECTION_DATA,
   USER_ERROR,
 };
-enum class RISCVIRType : int { R = static_cast<int>(LinearIRType::FirstUser), I, S, B, U, J };
+enum class RISCVIRType : int { Instruction = static_cast<int>(LinearIRType::FirstUser) };
+
 struct IntegerInstruction : public LinearIR {
-  IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc);
+  static constexpr int TYPE = static_cast<int>(RISCVIRType::Instruction);
+  IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd = 0, u8 rs1 = 0, u8 rs2 = 0,
+                     Operand imm = {});
   const AAttribute *attribute(int type) const override;
+  int type() const override;
   std::optional<u64> object_size(u64 base_address) const override;
 
   RISCVMnemonicAttribute mnemonic;
-  u8 rd, rs1, rs2;
+  u8 rd = 0, rs1 = 0, rs2 = 0;
   Operand imm;
-};
-
-struct RTypeIR : public IntegerInstruction {
-  static constexpr int TYPE = static_cast<int>(RISCVIRType::R);
-  RTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, u8 rs2);
-  int type() const override;
-};
-
-struct ITypeIR : public IntegerInstruction {
-  static constexpr int TYPE = static_cast<int>(RISCVIRType::I);
-  ITypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1, Operand imm);
-  int type() const override;
-};
-
-struct STypeIR : public IntegerInstruction {
-  static constexpr int TYPE = static_cast<int>(RISCVIRType::S);
-  STypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm);
-  int type() const override;
-};
-
-struct BTypeIR : public IntegerInstruction {
-  static constexpr int TYPE = static_cast<int>(RISCVIRType::B);
-  BTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rs1, u8 rs2, Operand imm);
-  int type() const override;
-  std::optional<u64> object_size(u64 base_address) const override;
-  // Set by riscv_assign_addresses when the distance to the target is unknown until link time. A far branch is encoded
-  // as the inverted branch over a jal to the target.
+  // riscv_assign_addresses sets far on a conditional branch whose target is undefined or in another section.
   bool far = false;
-};
-
-struct UTypeIR : public IntegerInstruction {
-  static constexpr int TYPE = static_cast<int>(RISCVIRType::U);
-  UTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm);
-  int type() const override;
-};
-
-struct JTypeIR : public IntegerInstruction {
-  static constexpr int TYPE = static_cast<int>(RISCVIRType::J);
-  JTypeIR(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, Operand imm);
-  int type() const override;
 };
 
 // Values of fields as parsed for an instruction. Some duplication w.r.t. riscv::Values, but this representation
@@ -100,7 +66,7 @@ struct ParsedOperands {
   Operand imm;
 };
 
-// Select the correct subclass based on MnemonicDescriptor.
+// Returns nullptr if the descriptor is invalid.
 IntegerInstruction *make_instruction(AsmbContext &ctx, std::string_view name, const riscv::MnemonicDescriptor &desc,
                                      const ParsedOperands &operands);
 
@@ -115,11 +81,5 @@ struct DotSymbol : public LinearIR {
 };
 
 static_assert(std::is_trivially_destructible_v<IntegerInstruction>);
-static_assert(std::is_trivially_destructible_v<RTypeIR>);
-static_assert(std::is_trivially_destructible_v<ITypeIR>);
-static_assert(std::is_trivially_destructible_v<STypeIR>);
-static_assert(std::is_trivially_destructible_v<BTypeIR>);
-static_assert(std::is_trivially_destructible_v<UTypeIR>);
-static_assert(std::is_trivially_destructible_v<JTypeIR>);
 static_assert(std::is_trivially_destructible_v<DotSymbol>);
 } // namespace pepp::tc
