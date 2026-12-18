@@ -21,23 +21,25 @@
 #include <variant>
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
-#include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
-// Returns the class of the value of an integer expression, or Unimplemented for any other type.
-std::expected<ssa::ValueClass, Unimplemented> integer_class_of(const FunctionState &state, const Expression &expression,
-                                                               std::string_view construct) {
+// Returns the value class of an integer or pointer expression, or Unimplemented for any other type.
+std::expected<ssa::ValueClass, Unimplemented> value_class_or_unimplemented(const FunctionState &state,
+                                                                            const Expression &expression,
+                                                                            std::string_view construct) {
   const auto cls = value_class_of(expression.type.type, state.module.layout);
-  if (!cls || !is_integer(expression.type.type)) return std::unexpected(Unimplemented{expression.site, construct});
+  if (!cls) return std::unexpected(Unimplemented{expression.site, construct});
   return *cls;
 }
 
-// Ends the current block with a Brif on the value of an integer expression. Returns Unimplemented for any other type.
+// Ends the current block with a Brif on the value of an integer or pointer expression. Returns Unimplemented for any
+// other type.
 std::expected<void, Unimplemented> branch_on_value(FunctionState &state, const Expression &condition,
                                                    const ssa::BlockCall &on_true, const ssa::BlockCall &on_false) {
-  if (const auto cls = integer_class_of(state, condition, "this condition"); !cls) return std::unexpected(cls.error());
+  if (const auto cls = value_class_or_unimplemented(state, condition, "this condition"); !cls)
+    return std::unexpected(cls.error());
   const auto value = lower_operand(state, condition);
   if (!value) return std::unexpected(value.error());
   state.builder.place_jump({ssa::JumpOp::Brif, *value, {on_true, on_false}});
@@ -108,7 +110,7 @@ std::expected<void, Unimplemented> lower_condition(FunctionState &state, const E
 }
 
 std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &state, const Expression &expression) {
-  const auto cls = integer_class_of(state, expression, "this expression");
+  const auto cls = value_class_or_unimplemented(state, expression, "this expression");
   if (!cls) return std::unexpected(cls.error());
   ssa::Block *join = state.builder.new_block({});
   const ssa::Ref result = state.builder.append_block_param(join, *cls);
@@ -122,7 +124,7 @@ std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &sta
 
 std::expected<ssa::Ref, Unimplemented> lower_conditional_operator(FunctionState &state, const Expression &expression,
                                                                   const ConditionalExpression &conditional) {
-  const auto cls = integer_class_of(state, expression, "this expression");
+  const auto cls = value_class_or_unimplemented(state, expression, "this expression");
   if (!cls) return std::unexpected(cls.error());
   ssa::Block *join = state.builder.new_block({});
   const ssa::Ref result = state.builder.append_block_param(join, *cls);

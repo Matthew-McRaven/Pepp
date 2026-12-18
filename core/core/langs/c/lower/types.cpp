@@ -37,6 +37,13 @@ std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &la
   else return ssa::integer_class(static_cast<u8>(size->size));
 }
 
+std::optional<IntegerTraits> integer_or_pointer_traits(TypeRef type, const DataLayout &layout) noexcept {
+  if (!is_pointer(type)) return integer_traits(type);
+  const auto size = object_layout(type, layout);
+  if (!size) return std::nullopt;
+  return IntegerTraits{static_cast<u16>(8 * size->size), false};
+}
+
 ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept {
   return {is_signed ? ssa::Encoding::Signed : ssa::Encoding::Unsigned, bits};
 }

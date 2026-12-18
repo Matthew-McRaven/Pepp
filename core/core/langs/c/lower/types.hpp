@@ -21,6 +21,7 @@
 #include "core/compile/ssa/data_type.hpp"
 #include "core/compile/ssa/value_class.hpp"
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
@@ -29,6 +30,10 @@ namespace pepp::tc::c {
 // for any other type (e.g., double). _Bool, the character types and any other integer of rank at most int (e.g., short)
 // take the class of int. A _BitInt narrower than int or with padding bits has no class.
 std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept;
+
+// Returns the width and signedness of an integer or pointer type, or nullopt if the type is neither. A pointer is
+// unsigned.
+std::optional<IntegerTraits> integer_or_pointer_traits(TypeRef type, const DataLayout &layout) noexcept;
 
 // Returns the signed or unsigned data type of the given width (e.g., s8, u16).
 ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept;

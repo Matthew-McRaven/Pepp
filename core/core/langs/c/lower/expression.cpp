@@ -114,30 +114,33 @@ struct BinOpInfo {
   TypeRef result_type;
 };
 
-// Returns the Ref of a binary operator applied to two integer operands.
+// Returns the Ref of a binary operator applied to two integer or pointer operands.
 std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &state, const Expression &expression,
                                                               const BinOpInfo &info) {
   const auto row = std::ranges::find(binary_operations, info.op, &BinaryOperation::op);
   const auto cls = value_class_of(info.result_type, state.module.layout);
   const auto operand_class = value_class_of(info.lhs_type, state.module.layout);
-  const auto traits = integer_traits(info.lhs_type);
+  const auto traits = integer_or_pointer_traits(info.lhs_type, state.module.layout);
   if (row == binary_operations.end() || !cls || !operand_class || !traits) return unimplemented(expression);
+  // Pointer arithmetic needs the element size, so only a comparison accepts a pointer.
+  else if (row->signed_op != ssa::Op::Cmp && (is_pointer(info.lhs_type) || is_pointer(info.result_type)))
+    return unimplemented(expression);
   const ssa::Op op = traits->is_signed ? row->signed_op : row->unsigned_op;
   const ssa::Predicate predicate = traits->is_signed ? row->signed_predicate : row->unsigned_predicate;
   const ssa::DataType data_type = op == ssa::Op::Cmp ? ssa::data_type_of(*operand_class) : ssa::DataType{};
   return state.builder.place(ssa::Operation{op, predicate, data_type}, *cls, {info.lhs, info.rhs});
 }
 
-// Returns the Ref of applying a binary operator to integers. An arithmetic or bitwise operator converts both operands
-// to the usual arithmetic type, which is also its result type (C23 6.5.5p4, 6.5.6p5, 6.5.10p3 to 6.5.12p3). A shift
-// promotes each operand separately, and its result has the promoted type of the left operand (C23 6.5.7p3). A
-// comparison converts its operands like an arithmetic operator and yields an int (C23 6.5.8p4, 6.5.8p7, 6.5.9p4,
-// 6.5.9p5). '&&' and '||' go to lower_logical_operator.
+// Returns the Ref of applying a binary operator to integers, or of comparing pointers. An arithmetic or bitwise
+// operator converts both operands to the usual arithmetic type, which is also its result type (C23 6.5.5p4, 6.5.6p5,
+// 6.5.10p3 to 6.5.12p3). A shift promotes each operand separately, and its result has the promoted type of the left
+// operand (C23 6.5.7p3). A comparison converts integer operands like an arithmetic operator and yields an int (C23
+// 6.5.8p4, 6.5.8p7, 6.5.9p4, 6.5.9p5). '&&' and '||' go to lower_logical_operator.
 std::expected<ssa::Ref, Unimplemented> lower_binary(FunctionState &state, const Expression &expression,
                                                     const BinaryExpression &binary) {
   if (binary.op == expr::BinaryOp::LogicalAnd || binary.op == expr::BinaryOp::LogicalOr)
     return lower_logical_operator(state, expression);
-  else if (!is_integer(binary.rhs->type.type)) return unimplemented(expression);
+  else if (!value_class_of(binary.rhs->type.type, state.module.layout)) return unimplemented(expression);
   const auto lhs = lower_expression(state, *binary.lhs);
   if (!lhs) return lhs;
   const auto rhs = lower_right_operand(state, binary.op, *binary.rhs);
@@ -146,12 +149,13 @@ std::expected<ssa::Ref, Unimplemented> lower_binary(FunctionState &state, const 
   return place_binary_operation(state, expression, info);
 }
 
-// Returns the Ref of '!' applied to an integer, as 0 == E with type int (C23 6.5.3.3p5). The operand keeps its class.
+// Returns the Ref of '!' applied to an integer or pointer, as 0 == E with type int (C23 6.5.3.3p5). The operand keeps
+// its class.
 std::expected<ssa::Ref, Unimplemented> lower_logical_not(FunctionState &state, const Expression &expression,
                                                          const UnaryExpression &unary) {
   const auto cls = value_class_of(expression.type.type, state.module.layout);
   const auto operand_class = value_class_of(unary.operand->type.type, state.module.layout);
-  if (!cls || !operand_class || !is_integer(unary.operand->type.type)) return unimplemented(expression);
+  if (!cls || !operand_class) return unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (!operand) return operand;
   return compare_with_zero(state, ssa::Predicate::Eq, *operand, *operand_class, *cls);
@@ -210,16 +214,17 @@ ssa::Ref place_load(FunctionState &state, const LValue &lvalue) {
   return state.builder.place(load, lvalue.access.cls, {lvalue.address});
 }
 
-// Returns the Ref of a value converted from the source integer type to the destination type. If a sub-word destination
-// cannot hold every source value, extend again from its width, which wraps an unsigned value modulo 2^N (C23
-// 6.3.1.3p2). C23 6.3.1.3p3 leaves the signed result implementation-defined, and GCC wraps it the same way. A
-// conversion to bool compares with zero (C23 6.3.1.2p1).
+// Returns the Ref of a value converted between integer and pointer types. If a sub-word destination cannot hold every
+// source value, extend again from its width, which wraps an unsigned value modulo 2^N (C23 6.3.1.3p2). C23 6.3.1.3p3
+// leaves the signed result implementation-defined, and GCC wraps it the same way. A pointer converts to or from
+// an integer as an unsigned integer of the pointer's width, which C23 6.3.2.3p5 and 6.3.2.3p6 leave
+// implementation-defined. A conversion to bool compares with zero (C23 6.3.1.2p1).
 std::expected<ssa::Ref, Unimplemented> lower_scalar_conversion(FunctionState &state, const Expression &expression,
                                                                ssa::Ref value, TypeRef from_type, TypeRef to_type) {
   const auto from = value_class_of(from_type, state.module.layout);
   const auto to = object_access(to_type, state.module.layout);
-  const auto from_traits = integer_traits(from_type);
-  const auto to_traits = integer_traits(to_type);
+  const auto from_traits = integer_or_pointer_traits(from_type, state.module.layout);
+  const auto to_traits = integer_or_pointer_traits(to_type, state.module.layout);
   if (!from || !to || !from_traits || !to_traits) return unimplemented(expression);
   else if (is_bool(to_type)) return compare_with_zero(state, ssa::Predicate::Ne, value, *from, to->cls);
   const ssa::Ref converted = change_class(state, value, *from, to->cls, from_traits->is_signed);
