@@ -40,13 +40,13 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name,
   return slot;
 }
 
-// Declare the slot of a local array, which has no scalar to store. Reject an initializer until compound literals exist
-// (item 15).
-std::expected<void, Unimplemented> lower_local_array(FunctionState &state, const Declaration &declaration) {
+// Declare the slot of a local array or record. Reject an initializer until local initializers are lowered (items 13c
+// and 15).
+std::expected<void, Unimplemented> lower_local_alloca(FunctionState &state, const Declaration &declaration) {
   const auto layout = object_layout(declaration.type.type, state.layout());
-  if (!layout) return std::unexpected(Unimplemented{declaration.name_site, "an array of a type with no layout"});
+  if (!layout) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no layout"});
   else if (declaration.initializer)
-    return std::unexpected(Unimplemented{declaration.name_site, "an array initializer"});
+    return std::unexpected(Unimplemented{declaration.name_site, "an array or record initializer"});
   declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name), *layout,
                declaration.alignment);
   return {};
@@ -69,7 +69,8 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
   if (is_function(declaration.type.type)) return {};
   else if (declaration.duration != StorageDuration::Automatic)
     return std::unexpected(Unimplemented{declaration.name_site, "a declaration with static storage duration"});
-  else if (is_array(declaration.type.type)) return lower_local_array(state, declaration);
+  else if (is_array(declaration.type.type) || is_record(declaration.type.type))
+    return lower_local_alloca(state, declaration);
   const auto access = object_access(declaration.type.type, state.layout());
   if (!access) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no value class"});
   const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),

@@ -286,8 +286,16 @@ ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
   return state.builder.get_con({ssa::SymbolAddress{symbol}});
 }
 
+// Returns the Ref of the address of a member, given the address of its record. A member at offset 0 adds nothing.
+ssa::Ref place_member_address(FunctionState &state, ssa::Ref record, const Member &member) {
+  if (member.offset == 0) return record;
+  const ssa::Ref offset = state.builder.get_con({static_cast<i64>(member.offset)});
+  return state.builder.place(ssa::Op::Add, ssa::pointer_class(state.layout()).value(), {record, offset});
+}
+
 // Returns the address of an lvalue of any object type, or Unimplemented unless the lvalue is an identifier with a slot
-// or static storage duration, the result of '*' (C23 6.5.3.2p4), or a string literal (C23 6.5.1p4).
+// or static storage duration, the result of '*' (C23 6.5.3.2p4), a string literal (C23 6.5.1p4), or a member of such an
+// lvalue that is not a bit-field (C23 6.5.2.3p3).
 std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
@@ -302,7 +310,11 @@ std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state
     return lower_operand(state, *indirection->operand);
   else if (const auto *literal = std::get_if<StringLiteral>(&inner.node))
     return symbol_address(state, get_or_create_string_symbol(state.module_state, *literal));
-  else return unimplemented(inner);
+  else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node)) {
+    if (access->member->width) return std::unexpected(Unimplemented{inner.site, "a bit-field member"});
+    const auto record = lower_lvalue_address(state, *access->operand);
+    return record ? place_member_address(state, *record, *access->member) : record;
+  } else return unimplemented(inner);
 }
 
 // Returns the address, access and flags of a scalar lvalue, or Unimplemented if the lvalue is not scalar or
