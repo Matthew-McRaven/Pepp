@@ -18,6 +18,8 @@
 #include <catch/catch.hpp>
 #include <string>
 #include "core/compile/ssa/verifier.hpp"
+#include "core/langs/c/lower/record_type.hpp"
+#include "core/math/bitmanip/log2.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 
@@ -62,5 +64,54 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
     };
     CHECK(copy.contains(blit("%0", "a")));
     CHECK(copy.contains(blit("%a", "c")));
+  }
+}
+
+TEST_CASE("C lowering defines an IL type for each record", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CompileContext ctx(layout);
+    const TranslationUnit unit = parse_source(ctx,
+                                              "struct In { char c; short s; };\n"
+                                              "struct S { char c; int i; struct In n; int a[2]; } s;\n"
+                                              "union U { char c; int i; long l; char b[7]; } u;\n"
+                                              "struct G { char c; _Alignas(2) char d; } g;\n"
+                                              "struct B { int x : 3; } b;\n"
+                                              "struct F { int n; char tail[]; } f;\n"
+                                              "struct D { double d; } d;\n");
+    ssa::Module module;
+    module.layout = ctx.layout();
+    ModuleState state(ctx, module);
+    const auto type_of = [&](std::string_view name) {
+      const Declaration &declaration = find_declaration(ctx, unit, name);
+      return get_or_create_record_type(state, *std::get<const RecordType *>(declaration.type.type),
+                                       declaration.name_site);
+    };
+    const auto structure = type_of("s");
+    const auto union_type = type_of("u");
+    REQUIRE(structure);
+    REQUIRE(union_type);
+    // S holds In, so In is defined first.
+    CHECK(structure->value == 2);
+    CHECK(union_type->value == 3);
+    CHECK(*type_of("s") == *structure);
+    // Neither a bit-field, a flexible array nor a floating member has a field.
+    for (const std::string_view name : {"b", "f", "d"}) CHECK(!type_of(name));
+    REQUIRE(type_of("g"));
+    CHECK(module.types.size() == 5);
+
+    const u64 int_size = layout.int_spec(IntKind::Int).size;
+    const u64 long_size = layout.long_t.size;
+    const u64 union_size = bits::align_up<u64>(7, layout.long_t.align);
+    const auto bytes = [](u64 count) { return count == 1 ? std::string("i8") : fmt::format("[{} x i8]", count); };
+    const std::string text = module_text(module);
+    // Each member lands at its natural offset, so no padding precedes it.
+    CHECK(text.contains("!struct.In = { i8, i16 } {align = 2}\n"));
+    CHECK(text.contains(fmt::format("!struct.S = {{ i8, i{0}, !struct.In, [2 x i{0}] }} {{align = {1}}}\n",
+                                    8 * int_size, int_size)));
+    // The _Alignas member d leaves a gap that its natural alignment would not.
+    CHECK(text.contains("!struct.G = { i8, i8, i8 } {align = 2}\n"));
+    // Padding fills the union out to its size after its most aligned member.
+    CHECK(text.contains(fmt::format("!union.U = {{ i{}, {} }} {{align = {}}}\n", 8 * long_size,
+                                    bytes(union_size - long_size), layout.long_t.align)));
   }
 }

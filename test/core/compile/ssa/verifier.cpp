@@ -237,3 +237,21 @@ TEST_CASE("IL verifier checks the cases of a switch", "[scope:core][scope:core.c
   jump.case_values.pop_back();
   CHECK(codes() == std::vector{Operand_Count});
 }
+
+TEST_CASE("IL verifier checks the fields of an aggregate type", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::ssa;
+  Module module;
+  std::array<Field, 1> leaf{Field{DataType{Encoding::Bits, 8}}};
+  module.types.push_back({.name = module.names.intern("leaf"), .fields = leaf});
+  // A field needs a Bits or Float data type, an earlier type and at least one element.
+  std::array<Field, 4> fields{Field{DataType{Encoding::Bits, 9}}, Field{TypeID{1}},
+                              Field{DataType{Encoding::Bits, 8}, 0}, Field{TypeID{2}}};
+  module.types.push_back({.name = module.names.intern("malformed"), .fields = fields});
+  CHECK(verify(TypeID{1}, module).empty());
+  const auto errors = verify(TypeID{2}, module);
+  REQUIRE(errors.size() == 3);
+  CHECK(errors[0].code == VerifierErrorCode::DataType_Invalid);
+  CHECK(errors[1].code == VerifierErrorCode::FieldCount_Invalid);
+  CHECK(errors[2].code == VerifierErrorCode::FieldType_Invalid);
+  CHECK(std::get<FieldSite>(errors[2].subject).index == 3);
+}

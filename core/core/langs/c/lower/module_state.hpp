@@ -78,6 +78,8 @@ struct ModuleState {
   // Maps the interned bytes and alignment of a string literal to the symbol of its data object. The alignment is part
   // of the key because equal bytes can come from different code unit types.
   std::map<std::pair<bts::StringID, u32>, bts::StringID> string_symbols;
+  // Maps each RecordType to its IL type, so two definitions with one tag get separate types.
+  std::unordered_map<const RecordType *, ssa::TypeID> record_types;
   // The first declaration of each file-scope entity. An initializer refers only to an earlier entity, so the base of an
   // address constant is found here.
   std::unordered_map<EntityID, const Declaration *, pepp::handle_hash<EntityID>> declarations;

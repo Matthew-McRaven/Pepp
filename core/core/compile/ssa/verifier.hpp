@@ -52,8 +52,11 @@ enum class VerifierErrorCode : u8 {
   CallArgument_Mismatch,
   // A Call's result class differs from the promoted_class() of its signature type.
   CallResult_Mismatch,
-  DataType_Invalid,  // Argument is the type's text form.
+  DataType_Invalid,  // Argument is the type's text form. The subject is a FieldSite for a field.
   DataType_Mismatch, // Argument is the symbol's name without its sigil.
+  // For the next two, the subject is a FieldSite and the argument is the field's index.
+  FieldType_Invalid,  // A field uses a type that is absent or does not precede the aggregate type.
+  FieldCount_Invalid, // A field has no elements.
   // For the next three, the argument is the operation's name.
   Operation_Invalid,
   Operand_Count,
@@ -87,8 +90,13 @@ struct DataItemSite {
   u32 index = 0;
 };
 
+struct FieldSite {
+  // An index into AggregateType::fields.
+  u32 index = 0;
+};
+
 // What breaks a rule. A Block stands for its parameters, and std::monostate for the function or its signature.
-using VerifierErrorSubject = std::variant<std::monostate, const Block *, InsSite, DataItemSite>;
+using VerifierErrorSubject = std::variant<std::monostate, const Block *, InsSite, DataItemSite, FieldSite>;
 
 // Where a function or data definition breaks a rule.
 struct VerifierError {
@@ -98,7 +106,7 @@ struct VerifierError {
   std::string argument = {};
 };
 
-// Returns the block of a Block or InsSite subject. Returns null for std::monostate and DataItemSite.
+// Returns the block of a Block or InsSite subject. Returns null for any other subject.
 const Block *block_of(const VerifierErrorSubject &subject);
 
 // Returns the function's errors in block order, after those of its signature. The Module must hold the function's
@@ -106,6 +114,8 @@ const Block *block_of(const VerifierErrorSubject &subject);
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
 // Returns the definition's errors in item order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
+// Returns the errors of an entry of Module::types in field order. A field may use only the types before the entry.
+std::vector<VerifierError> verify(TypeID type, const Module &module);
 // Returns the SSA errors in TmpID order. Reports a temporary defined more than once at its last definition, and each
 // use error at the use. Reports no dominance error for a use in an unreachable block. The function must pass verify(),
 // and the Module must hold its names.

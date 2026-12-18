@@ -40,8 +40,11 @@
 #include "core/compile/ssa/verifier.hpp"
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <unordered_set>
+#include <utility>
 #include "core/compile/ssa/analysis/cfg.hpp"
 #include "core/compile/ssa/analysis/dominators.hpp"
 #include "core/compile/ssa/analysis/use_def_lists.hpp"
@@ -292,6 +295,24 @@ std::vector<VerifierError> verify(const DataDefinition &data, const Module &modu
   return ret;
 }
 
+std::vector<VerifierError> verify(TypeID type, const Module &module) {
+  std::vector<VerifierError> ret;
+  if (!type || type.value >= module.types.size()) throw std::logic_error("verify: the type is not in the module");
+  const std::span<const Field> fields = module.types[type.value].fields;
+  for (u32 i = 0; i < fields.size(); ++i) {
+    const auto report = [&](VerifierErrorCode code, std::string argument) {
+      ret.push_back({.code = code, .subject = FieldSite{i}, .argument = std::move(argument)});
+    };
+    if (const auto *data = std::get_if<DataType>(&fields[i].type)) {
+      if (!is_valid(*data) || (data->encoding != Encoding::Bits && data->encoding != Encoding::Float))
+        report(VerifierErrorCode::DataType_Invalid, to_string(*data));
+    } else if (const TypeID used = std::get<TypeID>(fields[i].type); !used || used.value >= type.value)
+      report(VerifierErrorCode::FieldType_Invalid, std::to_string(i));
+    if (fields[i].count == 0) report(VerifierErrorCode::FieldCount_Invalid, std::to_string(i));
+  }
+  return ret;
+}
+
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);
@@ -338,9 +359,12 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return fmt::format("The class of argument %{} does not match the signature", argument);
   case VerifierErrorCode::CallResult_Mismatch: return "The class of a call's result does not match the signature";
   case VerifierErrorCode::DataType_Invalid:
-    return fmt::format("A data item, parameter or result has the invalid type {}", argument);
+    return fmt::format("A data item, parameter, result or field has the invalid type {}", argument);
   case VerifierErrorCode::DataType_Mismatch:
     return fmt::format("The address of @{} needs the i type as wide as a pointer", argument);
+  case VerifierErrorCode::FieldType_Invalid:
+    return fmt::format("Field {} uses a type that is absent or does not precede the aggregate type", argument);
+  case VerifierErrorCode::FieldCount_Invalid: return fmt::format("Field {} has no elements", argument);
   case VerifierErrorCode::Operation_Invalid: return fmt::format("Wrong class or data type for {}", argument);
   case VerifierErrorCode::Operand_Count: return fmt::format("Wrong number of operands for {}", argument);
   case VerifierErrorCode::Result_Count: return fmt::format("Wrong number of results for {}", argument);
