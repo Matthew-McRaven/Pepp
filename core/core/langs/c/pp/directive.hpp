@@ -47,6 +47,7 @@ namespace pepp::tc::c {
 enum class Directive : u8 {
   Include,
   IncludeNext,
+  Embed,
   Define,
   Undef,
   If,

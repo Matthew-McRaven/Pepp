@@ -46,15 +46,10 @@ namespace pepp::tc::c {
 
 using lex::TokenCategory;
 
-namespace {
-
-// Returns a view of the copy, valid until arena reset or destruction.
 std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
   const auto copy = arena.copy_array(std::span(text.data(), text.size()));
   return {copy.data(), copy.size()};
 }
-
-} // namespace
 
 const Token &eof_token() {
   static const Token eof = [] {
@@ -96,6 +91,15 @@ Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 va
   auto *tok = arena.make<Token>();
   tok->category = lex::category_of(CCategory::PPNum);
   tok->text = copy_to_arena(arena, fmt::to_string(value));
+  set_replacement_site(*tok, replaced, replaced.expansion);
+  return tok;
+}
+
+Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punct punct) {
+  auto *tok = arena.make<Token>();
+  tok->category = TokenCategory::Punct;
+  tok->set_subcategory(punct);
+  tok->text = to_string(punct);
   set_replacement_site(*tok, replaced, replaced.expansion);
   return tok;
 }

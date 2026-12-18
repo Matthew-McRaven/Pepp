@@ -161,6 +161,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_directive_line(const Tok
   case Directive::IncludeNext:
     run_include(hash, cursor, kind == Directive::IncludeNext);
     break;
+  case Directive::Embed: return run_embed(hash, cursor);
   case Directive::Define:
     run_define(cursor);
     break;
@@ -240,10 +241,13 @@ void DirectiveProcessor::run_endif(const Token &hash) {
 }
 
 bool DirectiveProcessor::eval_const_expr(const SpanCursor &cursor) {
-  const auto &last = cursor.line().back().location;
-  const support::SourceLocation line_end{last.file, support::LocationInterval(last.span.upper())};
-  const auto tokens = _expand(cursor.rest(), ExpansionMode::Conditional);
-  return evaluate_if(_ctx, tokens, line_end) != 0;
+  return evaluate_operands(cursor.rest(), cursor.line().back()) != 0;
+}
+
+i64 DirectiveProcessor::evaluate_operands(std::span<Token> operands, const Token &last) {
+  const support::SourceLocation line_end{last.location.file, support::LocationInterval(last.location.span.upper())};
+  const auto tokens = _expand(operands, ExpansionMode::Conditional);
+  return evaluate_if(_ctx, tokens, line_end);
 }
 
 void DirectiveProcessor::run_define(SpanCursor &cursor) {
@@ -265,6 +269,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_pragma(const Token &hash
   // Keep any other pragma for later stages and -E output.
   std::vector<Token> kept{hash};
   for (const Token &t : cursor.line()) kept.push_back(t);
+  for (Token &t : kept) t.set_flag(CTokenFlag::Pragma);
   return _ctx.short_arena().copy_array(std::span<const Token>(kept));
 }
 

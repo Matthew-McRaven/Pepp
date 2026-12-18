@@ -97,6 +97,11 @@ private:
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(Builtin builtin, Token *tok);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
+  Token *has_embed(Token *name, std::span<Token> call);
+  // Returns the value of a has_embed expression from the tokens between its parentheses.
+  EmbedResult evaluate_has_embed(const Token &name, std::span<Token> operands);
+  // Returns the header found for a has_include or has_embed operand, or nothing if the search fails.
+  std::optional<ResolvedHeader> resolve_operand(const Token &name, const HeaderName &header, bool is_next);
 
   // Return the ID of a file at a normalized path, reading it on first use. Return the invalid ID if it cannot be read.
   support::SourceFileID load_file(const std::string &normalized);

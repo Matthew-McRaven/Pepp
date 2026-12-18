@@ -54,6 +54,9 @@ enum class CCategory : u8 {
   Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
   Float,
   PPNum,
+  // decoded_str views the bytes of an #embed resource, which the context's SourceFileTable owns. The token stands for
+  // their comma-separated values (C23 6.10.3.1p7).
+  Embed,
 };
 
 enum class Punct : u16 {
@@ -180,6 +183,10 @@ enum class LiteralEncoding : u8 {
 enum class CTokenFlag : u8 {
   // Suppress expansion after reading the name of an active macro.
   DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
+  // The preprocessor reported an error and kept the token for recovery.
+  Diagnosed = static_cast<u8>(lex::TokenFlag::FirstUser) << 1,
+  // The preprocessor kept the token as part of a #pragma directive, and the parser skips it.
+  Pragma = static_cast<u8>(lex::TokenFlag::FirstUser) << 2,
 };
 
 // Returns the non-digraph text of a punctuator, or an empty view for Punct::Other.

@@ -41,6 +41,7 @@
 #include <bit>
 #include <utility>
 #include "core/langs/c/pp/macro.hpp"
+#include "core/math/bitmanip/enums.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
@@ -73,6 +74,9 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   define("__STDC_HOSTED__", "0");
   define("__STDC_UTF_16__", "1");
   define("__STDC_UTF_32__", "1");
+  define("__STDC_EMBED_NOT_FOUND__", fmt::to_string(bits::to_underlying(EmbedResult::NotFound)));
+  define("__STDC_EMBED_FOUND__", fmt::to_string(bits::to_underlying(EmbedResult::Found)));
+  define("__STDC_EMBED_EMPTY__", fmt::to_string(bits::to_underlying(EmbedResult::Empty)));
   define("__STDC_NO_COMPLEX__", "1");
   define("__STDC_NO_THREADS__", "1");
   if (!layout.has_atomics) define("__STDC_NO_ATOMICS__", "1");
@@ -124,6 +128,7 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
       {"__TIME__", Builtin::Time},
       {"__has_include", Builtin::HasInclude},
       {"__has_include_next", Builtin::HasIncludeNext},
+      {"__has_embed", Builtin::HasEmbed},
       {"__has_attribute", Builtin::HasFeature},
       {"__has_c_attribute", Builtin::HasFeature},
       {"__has_builtin", Builtin::HasFeature},

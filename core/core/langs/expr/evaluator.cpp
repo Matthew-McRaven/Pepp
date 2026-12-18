@@ -64,11 +64,6 @@ bool needs_sign(BinaryOp op) {
   }
 }
 
-bool is_comparison(BinaryOp op) {
-  using enum BinaryOp;
-  return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || op == Equal || op == NotEqual;
-}
-
 struct OperationTypes {
   // The type of the input operand(s) and the type of the result.
   Type operand, result;
@@ -86,7 +81,7 @@ OperationTypes operation_types(UnaryOp op, Type t, Type default_type) {
 OperationTypes operation_types(BinaryOp op, Type a, Type b, Type default_type) {
   using enum BinaryOp;
   // Comparisons against 0, so we can just work on ints.
-  if (op == LogicalAnd || op == LogicalOr) return {int_type(default_type), int_type(default_type)};
+  if (is_logical_op(op)) return {int_type(default_type), int_type(default_type)};
   if (op == ShiftLeft || op == ShiftRight) {
     // Promote shift amount to be the same as the value's type. Shifts are < 64 bits, which would fit even in an i8!
     const auto lhs = op == ShiftLeft && a.bits >= default_type.bits ? a : promote(a, a, default_type);
@@ -96,7 +91,7 @@ OperationTypes operation_types(BinaryOp op, Type a, Type b, Type default_type) {
   // are the same size, and when the operator doesn't care about it's inputs' signedness.
   const bool sign_agnostic = a == b && a.sign == Bits && a.bits >= default_type.bits && !needs_sign(op);
   const auto common = sign_agnostic ? a : usual(promote(a, b, default_type), promote(b, a, default_type));
-  return {common, is_comparison(op) ? int_type(default_type) : common};
+  return {common, is_comparison_op(op) ? int_type(default_type) : common};
 }
 
 // Widen or truncate v to the destination type with the appropriate masking or sign/0 extension.
@@ -110,11 +105,6 @@ Value convert(Value v, Type to) {
 Value make(u64 value, Type type) { return {value & bits::mask(type.bits / 8), type}; }
 
 using Result = std::expected<Value, EvaluationError>;
-
-// If this returns true, do not evaluate the RHS.
-bool short_circuits(BinaryOp op, Value lhs) {
-  return (op == BinaryOp::LogicalAnd && lhs.bits == 0) || (op == BinaryOp::LogicalOr && lhs.bits != 0);
-}
 
 // A symbol's value via value_of or nullopt if none.
 std::optional<Value> value_in(const ValueOf &value_of, const Identifier &id) {
@@ -166,7 +156,10 @@ Result evaluate(const Tree &tree, NodeId id, Type default_type, const ValueOf &v
       else return fail(ret.error());
     } else {
       if (const auto lhs = evaluate(tree, n.lhs, default_type, value_of); !lhs) return lhs;
-      else if (const auto rhs = short_circuits(n.op, *lhs) ? lhs : evaluate(tree, n.rhs, default_type, value_of); !rhs) return rhs;
+      else if (const auto rhs =
+                   short_circuits(n.op, lhs->bits != 0) ? lhs : evaluate(tree, n.rhs, default_type, value_of);
+               !rhs)
+        return rhs;
       else if (auto ret = apply(n.op, *lhs, *rhs, default_type); ret) return *ret;
       else return fail(ret.error());
     }

@@ -57,17 +57,6 @@
 namespace pepp::tc::c {
 namespace {
 
-u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  switch (enc) {
-  case LiteralEncoding::None:
-  case LiteralEncoding::Utf8: return 1;
-  case LiteralEncoding::Utf16: return 2;
-  case LiteralEncoding::Utf32: return 4;
-  case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
-  }
-  return 1;
-}
-
 // The packing rules for one character constant encoding.
 struct CharRules {
   // Largest value of each kind of character.
@@ -211,6 +200,17 @@ void decode_string(std::string_view body, u8 size, bits::Order order, std::span<
 
 } // namespace
 
+u8 code_unit_size(LiteralEncoding enc, const DataLayout &layout) noexcept {
+  switch (enc) {
+  case LiteralEncoding::None:
+  case LiteralEncoding::Utf8: return 1;
+  case LiteralEncoding::Utf16: return 2;
+  case LiteralEncoding::Utf32: return 4;
+  case LiteralEncoding::Wide: return layout.int_spec(layout.wchar_type).size;
+  }
+  return 1;
+}
+
 std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEncoding enc,
                                             const DataLayout &layout) noexcept {
   if (body.starts_with('\n')) return std::unexpected(LexError::EmptyChar);
@@ -237,8 +237,7 @@ std::expected<std::string_view, LexError> read_string_value(std::string_view &bo
   if (*bytes == 0) return std::string_view{};
 
   auto *decoded = static_cast<u8 *>(arena.allocate(*bytes, 1));
-  const auto order = layout.byte_order == std::endian::big ? bits::Order::BigEndian : bits::Order::LittleEndian;
-  decode_string(text, size, order, {decoded, *bytes});
+  decode_string(text, size, byte_order_of(layout), {decoded, *bytes});
   return bits::as_string_view({decoded, *bytes});
 }
 

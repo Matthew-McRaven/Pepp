@@ -1,0 +1,37 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+#include <expected>
+#include "core/langs/c/ast/expression.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
+#include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/scope.hpp"
+
+namespace pepp::tc::c {
+
+// Return the object or function pointed to by the operand (C23 6.5.3.2p4), sited at the operator. Return InvalidOperand
+// at the operator unless the operand has pointer type after decay (C23 6.5.3.2p2).
+std::expected<Expression, ParseError> apply_indirection(const Token &op, const Expression &operand,
+                                                        CompileContext &ctx);
+
+// <unary-expression> ::= ('&' | '*') <cast-expression> (C23 6.5.3.2)
+// Returns an address-of or indirection expression, sited at the operator. The next token must be the '&' or '*'.
+std::expected<Expression, ParseError> read_address_expression(ParserState &parser);
+
+} // namespace pepp::tc::c

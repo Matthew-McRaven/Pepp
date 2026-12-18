@@ -38,6 +38,7 @@
  * SOFTWARE.
  */
 #include "core/langs/c/pp/output.hpp"
+#include <string>
 #include <string_view>
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/pp_number.hpp"
@@ -55,8 +56,11 @@ constexpr bool continues_word(char c) noexcept {
   return is_ident_char(c) || c == '\\' || static_cast<unsigned char>(c) >= 0x80;
 }
 
-// Returns true if printing a token right after the previous one would lex differently (e.g., + then + as ++).
+// Returns true if printing a token right after the previous one would lex differently (e.g., + then + as ++), or if
+// either token is an Embed token.
 bool would_paste(const Token &prev, const Token &tok) {
+  // Embed prints a comma-separated list of values rather than its path text, so it takes a space on both sides.
+  if (prev.is_category(CCategory::Embed) || tok.is_category(CCategory::Embed)) return true;
   const std::string_view prev_text = prev.text, tok_text = tok.text;
   if (prev_text.empty() || tok_text.empty()) return false;
   const char last_char = prev_text.back(), first_char = tok_text.front();
@@ -75,6 +79,14 @@ bool would_paste(const Token &prev, const Token &tok) {
   return match && match->second > prev_text.size();
 }
 
+// Appends the bytes as the comma-separated list that C23 6.10.3.1p7 expands #embed to.
+void append_embed_list(std::string &out, std::string_view bytes) {
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    if (i != 0) out.push_back(',');
+    out.append(std::to_string(static_cast<u8>(bytes[i])));
+  }
+}
+
 } // namespace
 
 std::string quote_string(std::string_view text) {
@@ -89,11 +101,14 @@ std::string quote_string(std::string_view text) {
   return out;
 }
 
-void report_if_invalid(const Token &tok, CompileContext &ctx) {
+bool report_if_invalid(const Token &tok, CompileContext &ctx) {
+  if (tok.has_flag(CTokenFlag::Diagnosed)) return true;
   if (tok.category == TokenCategory::Invalid)
     report_error(ctx, {tok, tok.lex_error()});
   else if (tok.is_punct(Punct::Other))
     report_error(ctx, {tok, PPUnaryError::StrayCharacter, tok.text});
+  else return false;
+  return true;
 }
 
 void PreprocessedWriter::add(const Token &tok) {
@@ -114,7 +129,8 @@ void PreprocessedWriter::add(const Token &tok) {
   }
   if (tok.has_space() || (!_at_line_start && would_paste(*_prev, tok))) _out.push_back(' ');
 
-  _out.append(tok.text);
+  if (tok.is_category(CCategory::Embed)) append_embed_list(_out, tok.decoded_str);
+  else _out.append(tok.text);
   _at_line_start = false;
   _prev = tok;
 }

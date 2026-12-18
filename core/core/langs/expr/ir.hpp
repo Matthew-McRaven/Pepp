@@ -226,10 +226,21 @@ std::string_view to_string(UnaryOp op);
 std::string_view to_string(BinaryOp op);
 // std::nullopt if text is not a valid operator
 std::optional<BinaryOp> binary_op(std::string_view text);
+// std::nullopt if text is not a valid unary operator
+std::optional<UnaryOp> unary_op(std::string_view text);
 
 // Return the relative precendence of the operator, with higher numbers binding more tightly. Matches C precendence, and
 // assumes left-associativity.
 int precedence(BinaryOp op);
+// Returns true for '==' and '!='.
+bool is_equality_op(BinaryOp op) noexcept;
+// Returns true for a relational or equality operator.
+bool is_comparison_op(BinaryOp op) noexcept;
+// Returns true for '&&' and '||'.
+bool is_logical_op(BinaryOp op) noexcept;
+// Returns true if the left operand of '&&' or '||' decides the result, so the right operand is not evaluated (C23
+// 6.5.13p4, 6.5.14p4).
+bool short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept;
 
 // Serialize the tree in postfix notation, e.g. 1 + 2 * -x is "1 2 x u- * +". Unary plus and minus are written u+ and u-
 // to tell them from their binary forms. Parens are omitted.

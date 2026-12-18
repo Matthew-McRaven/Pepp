@@ -46,6 +46,7 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "core/integers.h"
 #include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 
@@ -54,6 +55,8 @@ namespace pepp::tc::c {
 class CompileContext;
 class MacroTable;
 class SourceStack;
+struct EmbedParameters;
+struct HeaderName;
 struct ResolvedHeader;
 
 enum class ExpansionMode {
@@ -76,13 +79,20 @@ public:
   std::optional<std::span<Token>> run_directive(const Token &hash);
   // Execute the supplied tokens after the hash.
   // The processor copies a macro's replacement tokens. Token text and decoded string bytes must outlive the definition.
-  // Any retained pragma lives in the short arena.
+  // The short arena holds any retained pragma and any #embed token.
   std::optional<std::span<Token>> run_directive_line(const Token &hash, std::span<Token> line);
+  // Returns the value of a limit clause, or nothing after an error, reporting a negative value as one.
+  std::optional<std::size_t> evaluate_embed_limit(std::span<Token> clause);
+  // Returns the header name that starts the operands, or that starts their macro expansion, or nothing if neither does.
+  // On success, moves the read position past the name, into the expansion when the name came from it.
+  std::optional<HeaderName> read_header_operand(SpanCursor &cursor);
 
 private:
   void run_define(SpanCursor &cursor);
   void run_undef(const Token &hash, SpanCursor &cursor);
   void run_include(const Token &hash, SpanCursor &cursor, bool is_next);
+  // Returns the tokens replacing the directive, or nothing if it expands to no tokens or is invalid.
+  std::optional<std::span<Token>> run_embed(const Token &hash, SpanCursor &cursor);
   std::optional<std::span<Token>> run_pragma(const Token &hash, SpanCursor &cursor);
   void run_if(SpanCursor &cursor);
   void run_ifdef(const Token &hash, SpanCursor &cursor, bool negated);
@@ -91,7 +101,15 @@ private:
   void run_endif(const Token &hash);
   void skip_untaken_groups();
   bool eval_const_expr(const SpanCursor &cursor);
+  // Expand the operands as in #if, then evaluate them. Diagnostics at the end point past the given token.
+  i64 evaluate_operands(std::span<Token> operands, const Token &last);
+  // Returns the tokens inside a clause after macro replacement, or an empty vector if the parameter is absent.
+  std::vector<Token> expand_clause(std::optional<std::span<Token>> clause);
+  // Returns the tokens expanded from the bytes of a resource under the parameters of its #embed.
+  std::vector<Token> expand_embed(const Token &hash, std::string_view path, std::string_view bytes,
+                                  const EmbedParameters &parameters);
   void enter_include(const Token &hash, const ResolvedHeader &header);
+  std::optional<ResolvedHeader> resolve_directive_header(const Token &hash, const HeaderName &header, bool is_next);
 
   CompileContext &_ctx;
   MacroTable &_macros;

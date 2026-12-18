@@ -1,0 +1,313 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <cstddef>
+#include <expected>
+#include <optional>
+#include <span>
+#include <unordered_map>
+#include <variant>
+#include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/options.hpp"
+#include "core/langs/c/pp_ident.hpp"
+
+namespace pepp::bts {
+class ObjectArena;
+}
+
+namespace pepp::tc::c {
+
+struct ArrayType;
+struct BitIntType;
+struct BuiltinType;
+enum class BuiltinKind : u8;
+class EnumType;
+struct FunctionType;
+enum class LayoutError : u8;
+struct PointerType;
+class RecordType;
+
+using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *,
+                             const FunctionType *, const RecordType *, const EnumType *>;
+
+struct TypeQualifiers {
+  bool is_const = false;
+  bool is_volatile = false;
+  bool is_restrict = false;
+
+  bool operator==(const TypeQualifiers &) const = default;
+
+  // Returns true if every qualifier set in the argument is also set in this.
+  bool includes(const TypeQualifiers &other) const noexcept {
+    return (is_const || !other.is_const) && (is_volatile || !other.is_volatile) && (is_restrict || !other.is_restrict);
+  }
+};
+
+// A predicate selecting qualifiers.
+using QualifierTest = bool (*)(const TypeQualifiers &) noexcept;
+
+// A type reference with qualifiers on its outermost level.
+struct QualifiedType {
+  TypeRef type;
+  TypeQualifiers qualifiers;
+
+  bool operator==(const QualifiedType &) const = default;
+};
+
+struct PointerType {
+  QualifiedType pointee;
+  TypeSpec spec;
+};
+
+struct ArrayType {
+  // The element carries the array's qualifiers (C23 6.2.5p31).
+  QualifiedType element;
+  // Unset for an incomplete array.
+  std::optional<u64> count;
+
+  bool operator==(const ArrayType &) const = default;
+};
+
+// A function type's prototype form. None is () before C23.
+enum class Prototype : u8 { None, Fixed, Variadic };
+
+struct FunctionType {
+  // Unqualified (C23 6.7.6.3p4).
+  TypeRef result;
+  // Parameter types after adjustment and without qualifiers, as compared by C23 6.7.6.3p14. The long arena owns the
+  // array.
+  std::span<const TypeRef> parameters;
+  Prototype prototype;
+
+  bool operator==(const FunctionType &other) const noexcept;
+};
+
+// The size in bytes and the alignment of a complete object type.
+struct ObjectLayout {
+  u64 size;
+  u8 align;
+  bool operator==(const ObjectLayout &) const = default;
+};
+
+// The keyword of a structure or union specifier (C23 6.7.2.1p1).
+enum class StructOrUnion : u8 { Struct, Union };
+
+// A member of a structure or union.
+struct Member {
+  // Falsey for an anonymous member and for an unnamed bit-field.
+  IdentID name;
+  QualifiedType type;
+  // The width in bits of a bit-field, absent for any other member.
+  std::optional<u16> width = std::nullopt;
+  // The strictest alignment specified by the member's declaration, in bytes, or 0 (C23 6.7.5p7).
+  u8 alignment = 0;
+  // In bytes from the start of the record. For a bit-field, the offset of its storage unit, which is aligned for the
+  // declared type. TypeInfo::complete_record sets it.
+  u64 offset = 0;
+  // The bit-field's distance in bits from the least significant bit of its storage unit. Big-endian targets allocate
+  // from the most significant bit down. TypeInfo::complete_record sets it and leaves 0 for any other member.
+  u16 bit_position = 0;
+
+  // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
+  bool is_anonymous() const noexcept { return !name && !width; }
+  // Returns true for an unnamed bit-field, which has a width and no name.
+  bool is_unnamed_bit_field() const noexcept { return !name && width; }
+};
+
+// A structure or union type. Compare by address, since each new tag or untagged specifier creates a distinct type.
+class RecordType {
+public:
+  RecordType(const RecordType &) = delete;
+  RecordType &operator=(const RecordType &) = delete;
+
+  StructOrUnion kind() const noexcept { return _kind; }
+  // Falsey for an untagged record.
+  IdentID tag() const noexcept { return _tag; }
+  bool is_complete() const noexcept { return !_members.empty(); }
+  std::span<const Member> members() const noexcept { return _members; }
+  // Callers must check that the record is complete.
+  ObjectLayout layout() const noexcept { return _object_layout; }
+
+private:
+  // TypeInfo creates these.
+  friend class TypeInfo;
+
+  RecordType(StructOrUnion kind, IdentID tag) noexcept : _kind(kind), _tag(tag) {}
+
+  StructOrUnion _kind;
+  IdentID _tag;
+  // The long arena owns the array.
+  std::span<const Member> _members;
+  ObjectLayout _object_layout{};
+};
+
+struct Enumerator {
+  IdentID name;
+  // The value's bits in the underlying type. Bits above that type's width are zero.
+  u64 value;
+  bool operator==(const Enumerator &) const = default;
+};
+
+// An enumerated type. Compare by address, since each new tag or untagged specifier creates a distinct type.
+class EnumType {
+public:
+  EnumType(const EnumType &) = delete;
+  EnumType &operator=(const EnumType &) = delete;
+
+  // Falsey for an untagged enumeration.
+  IdentID tag() const noexcept { return _tag; }
+  // Without a fixed underlying type, an enumeration is incomplete until the '}' closing its enumerator list (C23
+  // 6.7.2.3p5, p6).
+  bool is_complete() const noexcept { return _underlying_type != nullptr; }
+  bool has_fixed_underlying_type() const noexcept { return _has_fixed_underlying_type; }
+  // Null until the enumeration is complete.
+  const BuiltinType *underlying_type() const noexcept { return _underlying_type; }
+  // False until define_enum adds the enumerators. A fixed underlying type completes the enumeration before then.
+  bool is_defined() const noexcept { return !_enumerators.empty(); }
+  // Returns the enumerators in declaration order.
+  std::span<const Enumerator> enumerators() const noexcept { return _enumerators; }
+
+private:
+  // TypeInfo creates these.
+  friend class TypeInfo;
+
+  EnumType(IdentID tag, const BuiltinType *fixed_underlying_type) noexcept
+      : _tag(tag), _underlying_type(fixed_underlying_type),
+        _has_fixed_underlying_type(fixed_underlying_type != nullptr) {}
+
+  IdentID _tag;
+  const BuiltinType *_underlying_type;
+  bool _has_fixed_underlying_type;
+  std::span<const Enumerator> _enumerators{};
+};
+
+enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction };
+enum class ArrayTypeError : u8 { IncompleteElement, FunctionElement, FlexibleArrayMemberElement };
+enum class FunctionTypeError : u8 { ArrayOrFunctionResult };
+
+// Returns false for TypeRef{}, the absent type.
+bool is_builtin(TypeRef type, BuiltinKind kind) noexcept;
+bool is_void(TypeRef type) noexcept;
+bool is_bool(TypeRef type) noexcept;
+bool is_nullptr_t(TypeRef type) noexcept;
+bool is_function(TypeRef type) noexcept;
+bool is_pointer(TypeRef type) noexcept;
+bool is_array(TypeRef type) noexcept;
+bool is_incomplete_array(TypeRef type) noexcept;
+bool is_record(TypeRef type) noexcept;
+bool is_union(TypeRef type) noexcept;
+// Returns true for a character type (C23 6.2.5p19): char, signed char or unsigned char.
+bool is_character(TypeRef type) noexcept;
+// Returns the innermost element type of an array, or a non-array type unchanged.
+QualifiedType strip_array_types(QualifiedType type) noexcept;
+// Returns true if the type, or the innermost element type of an array, is const or has a const member (C23 6.3.2.1p1).
+bool has_const_element_or_member(QualifiedType type) noexcept;
+// Returns true if the test accepts the qualifiers of the type, of its innermost array element, or of any member at any
+// depth.
+bool has_qualified_element_or_member(QualifiedType type, QualifierTest test) noexcept;
+// Returns true for a structure ending in a flexible array member, and for a union containing such a structure,
+// directly or through nested unions (C23 6.7.2.1p3).
+bool has_flexible_array_member(TypeRef type) noexcept;
+// Returns the direct member with the name, searching into anonymous members, or null if there is none.
+const Member *find_member(const RecordType &record, IdentID name) noexcept;
+// Returns the position of the member in the record's members().
+u64 member_index(const RecordType &record, const Member &member) noexcept;
+// Returns the index of the first initializable member at or after the given index, or none if there is none. An unnamed
+// bit-field takes no initializer (C23 6.7.10p10).
+std::optional<u64> next_initializable_member(std::span<const Member> members, u64 from) noexcept;
+// Returns the index of the first subobject initialized by a list in an array, structure or union (C23 6.7.10p18). A
+// complete record has a named member (C23 6.7.2.1p10), which takes an initializer, so the search always finds one.
+u64 first_subobject(TypeRef object) noexcept;
+// Returns the qualified type a pointer points to, or null for any other type.
+const QualifiedType *pointee_of(TypeRef type) noexcept;
+// Returns true if the type is a pointer to void, qualified or not.
+bool is_void_pointer(TypeRef type) noexcept;
+// Returns true if the type is a pointer to an object type, which includes void (C23 6.2.5p23).
+bool is_object_pointer(TypeRef type) noexcept;
+// Returns true unless the type is void, a function, an array of unknown size, or an incomplete structure, union or
+// enumeration.
+bool is_complete_object(TypeRef type) noexcept;
+// Returns true for void or a complete object type, as required of a called or defined function's result (C23
+// 6.5.2.2p1, 6.9.1p3). An array passes, so function_of rejects an array result.
+bool is_void_or_complete_object(TypeRef type) noexcept;
+
+// Returns the narrowest of int, long and long long wide enough for a range of values. If no value is negative, the type
+// is unsigned (GCC's rule). The first width is in bits of the most negative value, sign bit included, or 0 if no value
+// is negative. The second is in bits of the largest nonnegative value. Returns nullopt if no type is wide enough.
+std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept;
+
+class TypeInfo {
+public:
+  TypeInfo(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena);
+  TypeInfo(const TypeInfo &) = delete;
+  TypeInfo &operator=(const TypeInfo &) = delete;
+
+  const CompileOptions &options() const noexcept { return _options; }
+  // Intern a pointer to a type from this compilation. The descriptor lives until arena reset.
+  const PointerType *pointer_to(QualifiedType pointee);
+  // Intern an array type. Pass nullopt if its size is unknown. The descriptor lives until arena reset.
+  std::expected<const ArrayType *, ArrayTypeError> array_of(QualifiedType element, std::optional<u64> count);
+  // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
+  std::expected<const FunctionType *, FunctionTypeError>
+  function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
+  // Make an incomplete record, which lives until arena reset.
+  RecordType *make_record(StructOrUnion kind, IdentID tag);
+  // Lay out a copy of the members and complete the record. On a layout error, the record stays incomplete. Callers must
+  // pass at least one member and an incomplete record. Callers must pass an array of unknown size only as the last
+  // member of a structure (C23 6.7.2.1p3). A nonzero cap on field alignment lowers each member's alignment (see
+  // record_layout).
+  std::expected<void, LayoutError> complete_record(RecordType &record, std::span<const Member> members,
+                                                   u8 maximum_field_alignment = 0);
+  // Make an enumeration, which lives until arena reset. A null fixed underlying type leaves it incomplete.
+  EnumType *make_enum(IdentID tag, const BuiltinType *fixed_underlying_type);
+  // Returns how many struct, union and enum types were made. Compare two counts to detect a new one.
+  std::size_t tag_type_count() const noexcept { return _tag_type_count; }
+  // Complete and define the enumeration with an underlying type and a copy of the enumerators. For a fixed underlying
+  // type, callers must pass that type. Callers must pass an undefined enumeration and at least one enumerator.
+  void define_enum(EnumType &enumeration, const BuiltinType *underlying, std::span<const Enumerator> enumerators);
+  // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
+  std::optional<TypeRef> decayed_type(TypeRef type);
+  // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
+  QualifiedType adjust_parameter(QualifiedType type);
+  // For an array, qualify the element (C23 6.7.3p10).
+  std::expected<QualifiedType, TypeQualifierError> qualify(QualifiedType type, TypeQualifiers added);
+  // Returns the type with its qualifiers removed. For an array, remove the element's qualifiers (C23 6.2.5p31).
+  QualifiedType unqualified(QualifiedType type);
+
+private:
+  struct QualifiedTypeHash {
+    std::size_t operator()(const QualifiedType &type) const noexcept;
+  };
+  struct ArrayHash {
+    std::size_t operator()(const ArrayType &array) const noexcept;
+  };
+  struct FunctionHash {
+    std::size_t operator()(const FunctionType &function) const noexcept;
+  };
+
+  // Owned by the compile context, which must outlive this TypeInfo.
+  const DataLayout &_layout;
+  const CompileOptions &_options;
+  bts::ObjectArena &_arena;
+  std::unordered_map<QualifiedType, const PointerType *, QualifiedTypeHash> _pointers;
+  std::unordered_map<ArrayType, const ArrayType *, ArrayHash> _arrays;
+  std::unordered_map<FunctionType, const FunctionType *, FunctionHash> _functions;
+  std::size_t _tag_type_count = 0;
+};
+
+} // namespace pepp::tc::c

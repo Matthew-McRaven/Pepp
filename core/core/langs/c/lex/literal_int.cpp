@@ -43,6 +43,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include "core/langs/c/lex/literal_digits.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/radix.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -56,10 +57,6 @@ bool IntLiteral::is_unsigned() const noexcept {
 
 namespace {
 
-bool has_prefix(std::string_view text, char letter) noexcept {
-  return text.size() >= 2 && text[0] == '0' && (text[1] == letter || text[1] == letter - 'a' + 'A');
-}
-
 // Remove the radix from the start of text
 bits::Radix read_radix_prefix(std::string_view &text, bool allow_separators) noexcept {
   struct Prefix {
@@ -70,9 +67,7 @@ bits::Radix read_radix_prefix(std::string_view &text, bool allow_separators) noe
   constexpr Prefix prefixes[] = {
       {'x', bits::Radix::Hexadecimal}, {'b', bits::Radix::Binary}, {'o', bits::Radix::Octal}};
   for (const auto &[letter, radix] : prefixes) {
-    if (!has_prefix(text, letter)) continue;
-    text.remove_prefix(2);
-    return radix;
+    if (take_radix_prefix(text, letter)) return radix;
   }
   // Leave the leading 0 in place so it counts as the first octal digit (e.g., 0'17).
   const bool octal = text.size() >= 2 && text[0] == '0' &&
@@ -86,28 +81,21 @@ bool has_float_marker(std::string_view text, bits::Radix radix) noexcept {
   return text.find('.') != std::string_view::npos || text.find_first_of(exponent) != std::string_view::npos;
 }
 
-// Read the digits and C23 separators at the front of the text, consuming them.
+// Consume the digits and C23 separators at the front of the text, and return their value. Returns InvalidDigits if
+// there are no digits or a digit outside the radix follows, and TooLarge if the value needs more than 64 bits.
 std::expected<u64, IntLiteralError> read_value(std::string_view &text, bits::Radix radix,
                                                bool allow_separators) noexcept {
+  const auto run = take_digit_run(text, radix, allow_separators);
+  if (!run || run->empty() || (!text.empty() && bits::is_ascii_digit(text.front())))
+    return std::unexpected(IntLiteralError::InvalidDigits);
   const auto base = bits::base_of(radix);
   u64 value = 0;
-  bool has_digits = false;
-  bool after_separator = false;
-  for (; !text.empty(); text.remove_prefix(1)) {
-    if (allow_separators && text.front() == '\'') {
-      if (!has_digits || after_separator) return std::unexpected(IntLiteralError::InvalidDigits);
-      after_separator = true;
-      continue;
-    }
-    const auto digit = bits::from_hex(text.front());
-    if (!digit || *digit >= base) break;
-    if (value > (std::numeric_limits<u64>::max() - *digit) / base) return std::unexpected(IntLiteralError::TooLarge);
-    value = value * base + *digit;
-    has_digits = true;
-    after_separator = false;
+  for (const char c : *run) {
+    if (c == '\'') continue;
+    const auto digit = *bits::from_hex(c);
+    if (value > (std::numeric_limits<u64>::max() - digit) / base) return std::unexpected(IntLiteralError::TooLarge);
+    value = value * base + digit;
   }
-  if (!has_digits || after_separator || (!text.empty() && bits::is_ascii_digit(text.front())))
-    return std::unexpected(IntLiteralError::InvalidDigits);
   return value;
 }
 
@@ -139,12 +127,16 @@ std::optional<IntSuffix> read_suffix(std::string_view text) noexcept {
   return suffix;
 }
 
-// Returns a bit-precise literal of the narrowest width able to hold the value, plus a sign bit if signed.
-// A signed _BitInt needs at least 2 bits.
-IntLiteral bit_precise_literal(u64 value, bool is_unsigned) noexcept {
+// Returns a bit-precise literal of the narrowest width for the value, including a sign bit if signed. A signed _BitInt
+// needs at least 2 bits. Returns TooLarge if the width exceeds max_bit_int_width (C23 5.2.4.2.1p1). No extended integer
+// type holds the value either, so the constant would have no type (C23 6.4.4.1p7), which C23 forbids (6.4.4p2).
+std::expected<IntLiteral, IntLiteralError> bit_precise_literal(u64 value, bool is_unsigned) noexcept {
   const auto magnitude = static_cast<u16>(std::bit_width(value));
   const u16 width = is_unsigned ? std::max<u16>(magnitude, 1) : std::max<u16>(magnitude + 1, 2);
-  return {value, BitIntType{width, is_unsigned}};
+  // The width meets the minimum for its signedness, so any error from make_bit_int is TooWide.
+  const auto type = make_bit_int(width, is_unsigned);
+  if (!type) return std::unexpected(IntLiteralError::TooLarge);
+  else return IntLiteral{value, *type};
 }
 
 // Candidate types in the order C23 6.4.4.1 tries them, with C89 also trying unsigned long for decimals.

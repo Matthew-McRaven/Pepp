@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/pp/error.hpp"
-#include <algorithm>
 #include "core/macros.hpp"
 #include "fmt/format.h"
 
@@ -43,6 +42,9 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedLineNumber: return "expected line number in #line directive";
   case PPNullaryError::InvalidLineNumber: return "invalid line number in #line directive";
   case PPNullaryError::PragmaOperand: return "_Pragma takes a parenthesized string literal";
+  case PPNullaryError::ExpectedEmbedFilename: return "expected filename in #embed";
+  case PPNullaryError::DefinedInEmbedParameter: return "'defined' in '#embed' parameter";
+  case PPNullaryError::NegativeEmbedOperand: return "negative embed parameter operand";
   }
   PEPP_UNREACHABLE();
 }
@@ -51,6 +53,9 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   switch (err) {
   case PPUnaryError::InvalidDirective: return fmt::format("invalid preprocessing directive '#{}'", arg);
   case PPUnaryError::HeaderNotFound: return fmt::format("header '{}' not found", arg);
+  case PPUnaryError::ResourceNotFound: return fmt::format("resource '{}' not found", arg);
+  case PPUnaryError::UnknownEmbedParameter: return fmt::format("unknown embed parameter '{}'", arg);
+  case PPUnaryError::DuplicateEmbedParameter: return fmt::format("duplicate embed parameter '{}'", arg);
   case PPUnaryError::CannotOpenSource: return fmt::format("cannot open source file '{}'", arg);
   case PPUnaryError::SourceAlreadyRead: return fmt::format("source '{}' was already read", arg);
   case PPUnaryError::DuplicateParameter: return fmt::format("duplicate macro parameter '{}'", arg);
@@ -79,53 +84,18 @@ std::string to_string(const PPErrorCode &code, std::string_view arg, std::string
   return std::string(to_string(std::get<LexError>(code)));
 }
 
-PPError::PPError(ErrorSite site, PPNullaryError err) : site(site), code(err) {}
+PPError::PPError(SourceSite site, PPNullaryError err) : site(site), code(err) {}
 
-PPError::PPError(ErrorSite site, PPUnaryError err, std::string_view arg)
+PPError::PPError(SourceSite site, PPUnaryError err, std::string_view arg)
     : site(site), code(err), argument(arg) {}
 
-PPError::PPError(ErrorSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs)
+PPError::PPError(SourceSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs)
     : site(site), code(err), argument(lhs), second_argument(rhs) {}
 
-PPError::PPError(ErrorSite site, LexError err) : site(site), code(err) {}
-
-namespace {
-
-// Returns the note for an argument, at the parameter that received it.
-DiagnosticNote argument_note(const CompileContext &ctx, const ArgumentExpansion &argument) {
-  const auto parameter = ctx.idents().text(argument.parameter);
-  const auto &parent = std::get<MacroExpansion>(ctx.locations().expansion(argument.parent));
-  const auto macro = ctx.idents().text(parent.macro_name);
-  return {argument.parameter_site, fmt::format("in argument '{}' of macro '{}'", parameter, macro)};
-}
-
-// Append a note for each expansion in a chain, innermost first, and skip expansions already noted. An argument's note
-// comes first, followed by the chain of the expansion that produced the argument's tokens.
-void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<ExpansionID> &seen,
-                         std::vector<DiagnosticNote> &notes) {
-  while (id && std::ranges::find(seen, id) == seen.end()) {
-    seen.push_back(id);
-    const auto &expansion = ctx.locations().expansion(id);
-    if (const auto *macro = std::get_if<MacroExpansion>(&expansion)) {
-      const auto name = ctx.idents().text(macro->macro_name);
-      notes.push_back({macro->call_site, fmt::format("in expansion of macro '{}'", name)});
-      id = macro->parent;
-    } else {
-      const auto &argument = std::get<ArgumentExpansion>(expansion);
-      notes.push_back(argument_note(ctx, argument));
-      add_expansion_notes(ctx, argument.prior_expansion, seen, notes);
-      id = argument.parent;
-    }
-  }
-}
-
-} // namespace
+PPError::PPError(SourceSite site, LexError err) : site(site), code(err) {}
 
 void report_error(CompileContext &ctx, const PPError &error, Severity severity) {
-  std::vector<DiagnosticNote> notes;
-  std::vector<ExpansionID> seen;
-  add_expansion_notes(ctx, error.site.expansion, seen, notes);
-  ctx.report(error.site.location, severity, error.message(), std::move(notes));
+  report_diagnostic(ctx, error.site, severity, error.message());
 }
 
 } // namespace pepp::tc::c

@@ -79,9 +79,10 @@ std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = rv3
 TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   SECTION("Pep/10 IP16L32 big-endian target without atomics") {
-    const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__",
+    const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__"
+                                " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__",
                                 pep10());
-    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1"});
+    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1", "0", "1", "2"});
   }
 
   SECTION("RV32 ILP32 little-endian target with atomics") {
@@ -430,6 +431,111 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK_FALSE(ctx.has_errors());
   }
 
+  SECTION("#embed yields one token per non-empty resource that holds its bytes") {
+    CompileOptions opts;
+    opts.include_dirs.push_back({"/sys"});
+    CompileContext ctx(rv32(), opts);
+    const std::string bytes("A\0\xff", 3);
+    ctx.vfs().add_file("/sys/r.bin", bytes);
+    ctx.vfs().add_file("/proj/empty.bin", "");
+    ctx.vfs().add_file("/proj/main.c", "int a[] = {\n#embed <r.bin>\n};\n"
+                                       "#define R \"/sys/r.bin\"\n#embed R\n#embed \"empty.bin\"\n"
+                                       "#if 0\n#embed\n#embed 5 \"x\"\n#endif\n"
+                                       "#embed <missing.bin>\n#embed\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/proj/main.c");
+
+    std::vector<Token> embeds;
+    for (const auto &tok : list)
+      if (tok.is_category(CCategory::Embed)) embeds.push_back(tok);
+    // The empty resource adds no token, and the second #embed of /sys/r.bin reuses the registered bytes.
+    REQUIRE(embeds.size() == 2);
+    CHECK(embeds[0].decoded_str == bytes);
+    CHECK(embeds[0].text == "/sys/r.bin");
+    CHECK(embeds[1].decoded_str.data() == embeds[0].decoded_str.data());
+    PreprocessedWriter writer(ctx, false);
+    for (const auto &tok : list) writer.add(tok);
+    CHECK(writer.finish() == "int a[] = {\n65,0,255\n};\n65,0,255\n");
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 2);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::ResourceNotFound, "missing.bin"));
+    CHECK(diagnostics[1].message == to_string(PPNullaryError::ExpectedEmbedFilename));
+  }
+
+  SECTION("#embed limit truncates the resource and a bad parameter embeds nothing") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
+    ctx.vfs().add_file("/proj/limit.c", "#define N 2\n#define R \"abc.bin\"\n"
+                                        "#embed \"abc.bin\" limit(3)\n#embed \"abc.bin\" __limit__(N)\n"
+                                        "#embed \"abc.bin\" limit(100)\n#embed \"abc.bin\" limit(0)\n"
+                                        "#embed R limit(1)\n#embed \"abc.bin\" limit(1) limit(2)\n"
+                                        "#embed \"abc.bin\" frobnicate\n#embed \"abc.bin\" gnu::frob(1)\n"
+                                        "#embed \"abc.bin\" limit(defined N)\n#embed \"abc.bin\" limit(-1)\n"
+                                        "#embed \"abc.bin\" limit[1]\n#embed \"abc.bin\" limit(1\n"
+                                        "#embed \"abc.bin\" limit()\n");
+    Preprocessor pp(ctx);
+    std::vector<std::string_view> embedded;
+    for (const auto &tok : preprocess_file(pp, "/proj/limit.c"))
+      if (tok.is_category(CCategory::Embed)) embedded.push_back(tok.decoded_str);
+    CHECK(embedded == std::vector<std::string_view>{"ABC", "AB", "ABCDEF", "A"});
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 8);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::DuplicateEmbedParameter, "limit"));
+    CHECK(diagnostics[1].message == to_string(PPUnaryError::UnknownEmbedParameter, "frobnicate"));
+    CHECK(diagnostics[2].message == to_string(PPUnaryError::UnknownEmbedParameter, "gnu::frob"));
+    CHECK(diagnostics[3].message == to_string(PPNullaryError::DefinedInEmbedParameter));
+    CHECK(diagnostics[4].message == to_string(PPNullaryError::NegativeEmbedOperand));
+    CHECK(diagnostics[5].message == to_string(PPUnaryError::ExpectedLParenAfter, "limit"));
+    CHECK(diagnostics[6].message == to_string(PPUnaryError::ExpectedRParenAfterOperand, "limit"));
+    // limit() reaches the #if evaluator, which reports the missing expression.
+    CHECK(diagnostics[7].message == "expected expression in #if");
+  }
+
+  SECTION("#embed prefix and suffix wrap the bytes and if_empty replaces an empty resource") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
+    ctx.vfs().add_file("/proj/empty.bin", "");
+    ctx.vfs().add_file("/proj/wrap.c", "#define P 1, 2,\n"
+                                       "#embed \"abc.bin\" limit(2) prefix(0, ) suffix(, 9)\n"
+                                       "#embed \"empty.bin\" prefix(0, ) suffix(, 9) if_empty(42)\n"
+                                       "#embed \"abc.bin\" if_empty(42) limit(0)\n"
+                                       "#embed \"abc.bin\" __prefix__(P) limit(1)\n"
+                                       "#embed \"abc.bin\" limit(1) prefix() suffix() if_empty()\n"
+                                       "#embed \"empty.bin\" prefix(1) suffix(2)\n"
+                                       "#embed \"abc.bin\" prefix\n#embed \"abc.bin\" prefix(1) prefix(2)\n"
+                                       "#embed \"abc.bin\" __suffix__[1]\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/proj/wrap.c");
+    PreprocessedWriter writer(ctx, false);
+    for (const auto &tok : list) writer.add(tok);
+    CHECK(writer.finish() == "0, 65,66 , 9\n42\n42\n1, 2, 65\n65\n");
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 3);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::ExpectedLParenAfter, "prefix"));
+    CHECK(diagnostics[1].message == to_string(PPUnaryError::DuplicateEmbedParameter, "prefix"));
+    CHECK(diagnostics[2].message == to_string(PPUnaryError::ExpectedLParenAfter, "suffix"));
+  }
+
+  SECTION("__has_embed gives 0, 1 or 2, and an unknown parameter gives 0 without a diagnostic") {
+    CompileContext ctx(rv32());
+    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
+    ctx.vfs().add_file("/proj/empty.bin", "");
+    ctx.vfs().add_file("/proj/probe.c", "#define R \"abc.bin\"\n"
+                                        "__has_embed(\"abc.bin\") __has_embed(\"empty.bin\")\n"
+                                        "__has_embed(\"nope.bin\")\n"
+                                        "__has_embed(\"abc.bin\" limit(0)) __has_embed(R limit(1))\n"
+                                        "__has_embed(\"abc.bin\" gnu::frob) __has_embed(\"abc.bin\" frobnicate)\n"
+                                        "#if 0\n__has_embed(<<<)\n#endif\n"
+                                        "__has_embed(\"abc.bin\" limit(1) limit(2))\n"
+                                        "#if __has_embed(\"abc.bin\") == __STDC_EMBED_FOUND__\nok\n#endif\n");
+    Preprocessor pp(ctx);
+    const auto list = preprocess_file(pp, "/proj/probe.c");
+    CHECK(token_texts(list) == std::vector<std::string>{"1", "2", "0", "2", "1", "0", "0", "0", "ok"});
+    const auto diagnostics = diagnostics_of(ctx);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics[0].message == to_string(PPUnaryError::DuplicateEmbedParameter, "limit"));
+  }
+
   SECTION("an unterminated computed __has_include operand leaves the next line pending") {
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
@@ -518,6 +624,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CompileContext ctx(rv32());
     Preprocessor pp(ctx);
     auto list = preprocess_string(pp, "paste.c",
+                                  "#pragma pack(1)\n"
                                   "#define P +\n"
                                   "#define E\n"
                                   "#define N 1e\n"
@@ -528,7 +635,8 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     PreprocessedWriter writer(ctx, false);
     for (const auto &tok : list) writer.add(tok);
     const auto written = writer.finish();
-    CHECK(written == "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n"
+    CHECK(written == "#pragma pack(1)\n"
+                     "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n"
                      "1e + / * . 1 foo bar < : : >\n");
     const auto relexed = lex_text(ctx, written, ctx.short_arena());
     REQUIRE(relexed.size() == list.size());

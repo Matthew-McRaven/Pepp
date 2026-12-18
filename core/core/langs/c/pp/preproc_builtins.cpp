@@ -93,6 +93,10 @@ Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
     auto call = collect_operand(_sources, *tok);
     return has_include(tok, call, builtin == Builtin::HasIncludeNext);
   }
+  case Builtin::HasEmbed: {
+    auto call = collect_operand(_sources, *tok);
+    return has_embed(tok, call);
+  }
   case Builtin::HasFeature:
     collect_operand(_sources, *tok);
     // Feature probes report zero until the compiler supports attributes or built-in functions.

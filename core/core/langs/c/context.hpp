@@ -25,12 +25,16 @@
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
+#include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/source_manager.hpp"
 #include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {
+
+class BuiltinTypes;
+class TypeInfo;
 
 // The state and resources of one compilation run.
 class CompileContext {
@@ -42,6 +46,9 @@ public:
   CompileContext &operator=(CompileContext &&) = delete;
 
   const DataLayout &layout() const noexcept;
+  // Return the run's canonical types, valid until reset().
+  BuiltinTypes &builtin_types();
+  TypeInfo &types();
   const CompileOptions &options() const noexcept;
   CompileOptions &options() noexcept;
   // Memory that lives until reset(), such as macro definitions and source text.
@@ -70,6 +77,8 @@ public:
 
   // Return a monotonically increasing value for __COUNTER__ within the current translation unit.
   u32 next_counter() noexcept;
+  // Return a nonzero ID, unique until reset().
+  EntityID next_entity_id() noexcept;
 
   // Discard per-run allocations, sources, diagnostics, and counters while keeping layout, options, and virtual files.
   // A preprocessor must be rebuilt afterward, because its macros and interned names are gone.
@@ -83,6 +92,9 @@ private:
   DataLayout _layout;
   CompileOptions _options;
   bts::ObjectArena _long_arena;
+  // Allocated in _long_arena on first reference.
+  BuiltinTypes *_builtin_types = nullptr;
+  TypeInfo *_types = nullptr;
   bts::ObjectArena _short_arena;
   support::SourceFileTable _sources;
   VirtualFS _vfs;
@@ -91,6 +103,7 @@ private:
   KeywordTable _keywords{_idents};
   DiagnosticTable _diagnostics;
   u32 _counter = 0;
+  u32 _entity_count = 0;
 };
 
 } // namespace pepp::tc::c

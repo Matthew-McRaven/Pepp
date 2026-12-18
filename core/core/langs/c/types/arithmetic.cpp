@@ -1,0 +1,394 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <compare>
+#include <utility>
+#include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/composite.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+
+struct IntegerOperand {
+  IntegerTraits traits;
+  TypeRef type;
+  StandardIntRank rank;
+
+  u16 value_bits() const noexcept { return static_cast<u16>(traits.width - traits.is_signed); }
+};
+
+// Get the width and rank of a standard integer without counting bool padding.
+IntegerOperand standard_integer(const BuiltinType *type) noexcept {
+  const auto width = static_cast<u16>(type->kind == BuiltinKind::Bool ? 1 : type->spec.size * 8);
+  return {{width, type->is_signed_integer}, type, type->rank};
+}
+
+// Get the integer conversion properties if the type is integral.
+std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
+  if (const auto *bit_int = std::get_if<const BitIntType *>(&type); bit_int && *bit_int)
+    return IntegerOperand{{(*bit_int)->width, !(*bit_int)->is_unsigned}, type, StandardIntRank::None};
+  else if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
+           builtin && *builtin && (*builtin)->rank != StandardIntRank::None)
+    return standard_integer(*builtin);
+  // An enumeration has the rank and representation of its underlying type (C23 6.3.1.1p1, 6.7.2.2p2).
+  else if (const auto *enumeration = std::get_if<const EnumType *>(&type); enumeration && (*enumeration)->is_complete())
+    return standard_integer((*enumeration)->underlying_type());
+  else return std::nullopt;
+}
+
+// Select the real floating type if the operand has one.
+const BuiltinType *floating_type(TypeRef type) noexcept {
+  if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
+      builtin && *builtin && (*builtin)->kind >= BuiltinKind::Float && (*builtin)->kind <= BuiltinKind::LongDouble)
+    return *builtin;
+  else return nullptr;
+}
+
+// Apply the integer promotions (C23 6.3.1.1p2). Callers must pass a bit-field's width in place of its type's.
+IntegerOperand promote(IntegerOperand operand, const BuiltinTypes &builtins) noexcept {
+  if (operand.rank == StandardIntRank::None || operand.rank > StandardIntRank::Int) return operand;
+  else if (const auto int_type = standard_integer(builtins.get(IntKind::Int));
+           int_type.value_bits() >= operand.value_bits())
+    return int_type;
+  else return standard_integer(builtins.get(IntKind::UInt));
+}
+
+// Standard integers outrank bit-precise integers of the same width (C23 6.3.1.1).
+std::strong_ordering compare_rank(IntegerOperand lhs, IntegerOperand rhs) noexcept {
+  if (lhs.rank == StandardIntRank::None || rhs.rank == StandardIntRank::None) {
+    if (const auto width_order = lhs.traits.width <=> rhs.traits.width; width_order != 0) return width_order;
+  }
+  return lhs.rank <=> rhs.rank;
+}
+
+// Select the unsigned counterpart when the higher-ranked signed type has too few value bits.
+const BuiltinType *unsigned_counterpart(StandardIntRank rank, const BuiltinTypes &builtins) noexcept {
+  switch (rank) {
+  case StandardIntRank::Int: return builtins.get(IntKind::UInt);
+  case StandardIntRank::Long: return builtins.get(IntKind::ULong);
+  case StandardIntRank::LongLong: return builtins.get(IntKind::ULLong);
+  // A signed bit-precise type with higher rank has a wider width and can represent the unsigned range.
+  default: std::unreachable();
+  }
+}
+
+// Apply the signedness and rank rules of C23 6.3.1.8 to promoted integers.
+TypeRef common_integer_type(IntegerOperand lhs, IntegerOperand rhs, const BuiltinTypes &builtins) noexcept {
+  const auto &signed_operand = lhs.traits.is_signed ? lhs : rhs;
+  const auto &unsigned_operand = lhs.traits.is_signed ? rhs : lhs;
+
+  if (lhs.traits.is_signed == rhs.traits.is_signed) return compare_rank(lhs, rhs) >= 0 ? lhs.type : rhs.type;
+  else if (compare_rank(unsigned_operand, signed_operand) >= 0) return unsigned_operand.type;
+  else if (signed_operand.value_bits() >= unsigned_operand.value_bits()) return signed_operand.type;
+  else return unsigned_counterpart(signed_operand.rank, builtins);
+}
+
+bool points_to_complete_object(TypeRef type) noexcept {
+  const auto *pointee = pointee_of(type);
+  return pointee && is_complete_object(pointee->type);
+}
+
+// Returns true if both operands point to compatible complete object types, ignoring qualifiers (C23 6.5.6p3).
+bool are_subtractable(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinTypes &builtins) {
+  if (!points_to_complete_object(lhs) || !points_to_complete_object(rhs)) return false;
+  return are_compatible(pointee_of(lhs)->type, pointee_of(rhs)->type, types, builtins);
+}
+
+// Returns the converted operand types and result type of '+' or '-' with a pointer operand, or an empty result for any
+// other operand types. '+' takes an integer on either side and '-' only on the right (C23 6.5.6p2, p3). The integer
+// promotes and the result has the pointer type (C23 6.5.6p9). '-' also takes two pointers and yields ptrdiff_t (C23
+// 6.5.6p10).
+std::optional<BinaryOperandTypes> pointer_additive_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                         const BuiltinTypes &builtins) {
+  using enum expr::BinaryOp;
+  const auto promoted_lhs = integer_promotion(lhs, builtins);
+  const auto promoted_rhs = integer_promotion(rhs, builtins);
+  // A pointer operand of '+' or '-' must point to a complete object type (C23 6.5.6p2, p3).
+  if ((op == Add || op == Subtract) && points_to_complete_object(lhs) && promoted_rhs)
+    return BinaryOperandTypes{lhs, *promoted_rhs, lhs};
+  else if (op == Add && promoted_lhs && points_to_complete_object(rhs))
+    return BinaryOperandTypes{*promoted_lhs, rhs, rhs};
+  else if (op == Subtract && are_subtractable(lhs, rhs, types, builtins))
+    return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.ptrdiff_type()}};
+  else return std::nullopt;
+}
+
+// Returns true if one type points to void and the other to an object type, which includes void (C23 6.5.9p2,
+// 6.5.15p3, 6.5.16.1p1).
+bool points_to_void_and_object(TypeRef lhs, TypeRef rhs) noexcept {
+  return (is_void_pointer(lhs) && is_object_pointer(rhs)) || (is_void_pointer(rhs) && is_object_pointer(lhs));
+}
+
+// Returns the converted operand types and the result type (int) of a relational or equality operator with a pointer or
+// nullptr_t operand, or an empty result if its constraints (C23 6.5.8p2, 6.5.9p2) reject the operands.
+std::optional<BinaryOperandTypes> pointer_comparison_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                           const BuiltinTypes &builtins) {
+  const TypeRef result{builtins.get(IntKind::Int)};
+  const auto *lhs_pointee = pointee_of(lhs);
+  const auto *rhs_pointee = pointee_of(rhs);
+  const bool is_equality = expr::is_equality_op(op);
+  // '==' and '!=' take two nullptr_t operands (C23 6.5.9p2).
+  if (is_equality && is_nullptr_t(lhs) && is_nullptr_t(rhs)) return BinaryOperandTypes{lhs, rhs, result};
+  else if (!lhs_pointee || !rhs_pointee) return std::nullopt;
+  // Accept compatible pointees, except function types for a relational operator (C23 6.5.8p2, 6.5.9p2).
+  else if (are_compatible(lhs_pointee->type, rhs_pointee->type, types, builtins) &&
+           (is_equality || !is_function(lhs_pointee->type)))
+    return BinaryOperandTypes{lhs, rhs, result};
+  // For '==' and '!=', convert an object pointer to the type of the void pointer opposite it (C23 6.5.9p2, p6).
+  else if (is_equality && points_to_void_and_object(lhs, rhs)) {
+    const TypeRef void_pointer = is_void_pointer(lhs) ? lhs : rhs;
+    return BinaryOperandTypes{void_pointer, void_pointer, result};
+  } else return std::nullopt;
+}
+
+// Returns void if one pointer points to void and the other to an object type, otherwise the composite type of the
+// pointees, or nullopt if they are incompatible (C23 6.5.15p3, p7). Both arguments must be pointers.
+std::optional<TypeRef> conditional_pointee(TypeRef when_true, TypeRef when_false, TypeInfo &types,
+                                           const BuiltinTypes &builtins) {
+  const auto true_pointee = pointee_of(when_true)->type;
+  const auto false_pointee = pointee_of(when_false)->type;
+  if (points_to_void_and_object(when_true, when_false)) return is_void(true_pointee) ? true_pointee : false_pointee;
+  else if (const auto composite = composite_type({true_pointee, {}}, {false_pointee, {}}, types, builtins))
+    return composite->type;
+  else return std::nullopt;
+}
+
+// For a pointer opposite a nullptr_t operand, returns the pointer type. For two pointers, returns a pointer to the
+// composite of the pointee types, or to void, with the qualifiers of both pointees (C23 6.5.15p7). Returns nullopt for
+// other operands, and for incompatible pointees unless one is void and the other an object type.
+std::optional<TypeRef> conditional_pointer_type(TypeRef when_true, TypeRef when_false, TypeInfo &types,
+                                                const BuiltinTypes &builtins) {
+  const auto *true_pointee = pointee_of(when_true);
+  const auto *false_pointee = pointee_of(when_false);
+  if (true_pointee && is_nullptr_t(when_false)) return when_true;
+  else if (false_pointee && is_nullptr_t(when_true)) return when_false;
+  else if (!true_pointee || !false_pointee) return std::nullopt;
+  const auto pointee = conditional_pointee(when_true, when_false, types, builtins);
+  if (!pointee) return std::nullopt;
+  const auto qualified = types.qualify({*pointee, true_pointee->qualifiers}, false_pointee->qualifiers);
+  if (!qualified) return std::nullopt;
+  else return TypeRef{types.pointer_to(*qualified)};
+}
+
+// Returns true if nullptr_t converts to the target type by a cast or assignment (C23 6.3.2.4p2, 6.5.4p4, 6.5.16.1p1).
+bool can_convert_nullptr_t(TypeRef target) noexcept {
+  return is_nullptr_t(target) || is_pointer(target) || is_bool(target);
+}
+
+// Returns true if the target points to a type with every qualifier of the source's pointee, and both point to
+// compatible types or to void and an object type (C23 6.5.16.1p1). Both arguments must be pointers.
+bool can_assign_pointer(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins) {
+  const auto &target_pointee = *pointee_of(target);
+  const auto &source_pointee = *pointee_of(source);
+  return target_pointee.qualifiers.includes(source_pointee.qualifiers) &&
+         (points_to_void_and_object(target, source) ||
+          are_compatible(target_pointee.type, source_pointee.type, types, builtins));
+}
+
+// Returns the converted operand types and result type of a binary operator with a pointer or nullptr_t operand, or an
+// empty result if the operator rejects the operand types. Only '+', '-', the comparisons, '&&' and '||' accept a
+// pointer, and only '==', '!=', '&&' and '||' accept nullptr_t.
+std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                        const BuiltinTypes &builtins) {
+  using enum expr::BinaryOp;
+  switch (op) {
+  case Add: [[fallthrough]];
+  case Subtract: return pointer_additive_types(op, lhs, rhs, types, builtins);
+  case Less: [[fallthrough]];
+  case LessEqual: [[fallthrough]];
+  case Greater: [[fallthrough]];
+  case GreaterEqual: [[fallthrough]];
+  case Equal: [[fallthrough]];
+  case NotEqual: return pointer_comparison_types(op, lhs, rhs, types, builtins);
+  case LogicalAnd: [[fallthrough]];
+  case LogicalOr:
+    // '&&' and '||' take any scalar operands (C23 6.5.13p2, 6.5.14p2).
+    if (is_scalar(lhs) && is_scalar(rhs)) return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
+    else return std::nullopt;
+  case Multiply: [[fallthrough]];
+  case Divide: [[fallthrough]];
+  case Modulo: [[fallthrough]];
+  case BitAnd: [[fallthrough]];
+  case BitXor: [[fallthrough]];
+  case BitOr: [[fallthrough]];
+  case ShiftLeft: [[fallthrough]];
+  case ShiftRight: return std::nullopt;
+  }
+  std::unreachable();
+}
+
+} // namespace
+
+std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {
+  if (const auto operand = integer_operand(type); !operand) return std::nullopt;
+  else return promote(*operand, builtins).type;
+}
+
+TypeRef bit_field_promotion(TypeRef type, u16 width, const BuiltinTypes &builtins) noexcept {
+  if (const auto operand = integer_operand(type))
+    return promote({{width, operand->traits.is_signed}, type, operand->rank}, builtins).type;
+  else return type;
+}
+
+TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {
+  if (const auto promoted = integer_promotion(type, builtins)) return *promoted;
+  else if (is_builtin(type, BuiltinKind::Float)) return TypeRef{builtins.get(BuiltinKind::Double)};
+  else return type;
+}
+
+std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept {
+  const auto lhs_integer = integer_operand(lhs);
+  const auto rhs_integer = integer_operand(rhs);
+  const auto *lhs_float = floating_type(lhs);
+  const auto *rhs_float = floating_type(rhs);
+  if ((!lhs_integer && !lhs_float) || (!rhs_integer && !rhs_float)) return std::nullopt;
+  else if (lhs_float && (!rhs_float || lhs_float->kind > rhs_float->kind)) return TypeRef{lhs_float};
+  else if (rhs_float) return TypeRef{rhs_float};
+  else return common_integer_type(promote(*lhs_integer, builtins), promote(*rhs_integer, builtins), builtins);
+}
+
+std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
+  if (const auto operand = integer_operand(type)) return operand->traits;
+  else return std::nullopt;
+}
+
+bool is_integer(TypeRef type) noexcept { return integer_operand(type).has_value(); }
+
+bool is_arithmetic(TypeRef type) noexcept { return is_integer(type) || floating_type(type); }
+
+bool is_scalar(TypeRef type) noexcept { return is_arithmetic(type) || is_pointer(type) || is_nullptr_t(type); }
+
+std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef operand,
+                                                     const BuiltinTypes &builtins) noexcept {
+  using enum expr::UnaryOp;
+  const auto promoted = integer_promotion(operand, builtins);
+  switch (op) {
+  case Plus: [[fallthrough]];
+  case Minus:
+    if (promoted) return UnaryOperandTypes{*promoted, *promoted};
+    else if (floating_type(operand)) return UnaryOperandTypes{operand, operand};
+    else return std::nullopt;
+  case BitNot:
+    if (promoted) return UnaryOperandTypes{*promoted, *promoted};
+    else return std::nullopt;
+  case LogicalNot:
+    if (is_scalar(operand)) return UnaryOperandTypes{operand, TypeRef{builtins.get(IntKind::Int)}};
+    else return std::nullopt;
+  }
+  std::unreachable();
+}
+
+std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+                                                       const BuiltinTypes &builtins) {
+  using enum expr::BinaryOp;
+  if (is_pointer(lhs) || is_pointer(rhs) || is_nullptr_t(lhs) || is_nullptr_t(rhs))
+    return pointer_operand_types(op, lhs, rhs, types, builtins);
+  // '*', '/', '%', '+', '-', '&', '^', '|' and the comparisons convert both operands to their usual arithmetic type
+  // (C23 6.5.5p4, 6.5.6p5, 6.5.8p4, 6.5.9p5, 6.5.10p3 to 6.5.12p3). All but the comparisons also yield that type (C23
+  // 6.3.1.8p1).
+  const auto common = usual_arithmetic_type(lhs, rhs, builtins);
+  if (!common) return std::nullopt;
+  const bool are_integers = is_integer(lhs) && is_integer(rhs);
+  switch (op) {
+  case Multiply: [[fallthrough]];
+  case Divide: [[fallthrough]];
+  case Add: [[fallthrough]];
+  case Subtract: return BinaryOperandTypes{*common, *common, *common};
+  case Modulo: [[fallthrough]];
+  case BitAnd: [[fallthrough]];
+  case BitXor: [[fallthrough]];
+  case BitOr:
+    // '%', '&', '^' and '|' reject floating operands (C23 6.5.5p2, 6.5.10p2 to 6.5.12p2).
+    if (are_integers) return BinaryOperandTypes{*common, *common, *common};
+    else return std::nullopt;
+  case ShiftLeft: [[fallthrough]];
+  case ShiftRight: {
+    // A shift takes integers, promotes each and yields the promoted left operand (C23 6.5.7p2, p3).
+    const auto promoted_lhs = integer_promotion(lhs, builtins);
+    const auto promoted_rhs = integer_promotion(rhs, builtins);
+    if (promoted_lhs && promoted_rhs) return BinaryOperandTypes{*promoted_lhs, *promoted_rhs, *promoted_lhs};
+    else return std::nullopt;
+  }
+  // A comparison yields int (C23 6.5.8p7, 6.5.9p4).
+  case Less: [[fallthrough]];
+  case LessEqual: [[fallthrough]];
+  case Greater: [[fallthrough]];
+  case GreaterEqual: [[fallthrough]];
+  case Equal: [[fallthrough]];
+  case NotEqual: return BinaryOperandTypes{*common, *common, TypeRef{builtins.get(IntKind::Int)}};
+  // A logical operator yields int (C23 6.5.13p3, 6.5.14p3). It converts neither operand.
+  case LogicalAnd: [[fallthrough]];
+  case LogicalOr: return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
+  }
+  std::unreachable();
+}
+
+std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
+                                                            TypeInfo &types, const BuiltinTypes &builtins) {
+  const auto operand_types = binary_operand_types(op, lhs, rhs, types, builtins);
+  if (!operand_types) return std::nullopt;
+  else if (is_pointer(lhs))
+    return operand_types->result == lhs ? operand_types : std::nullopt;
+  else if (is_arithmetic(lhs) && is_arithmetic(rhs)) return operand_types;
+  else return std::nullopt;
+}
+
+bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins) {
+  if (is_pointer(target) && is_pointer(source)) return can_assign_pointer(target, source, types, builtins);
+  // Of the non-pointer types, a pointer converts only to _Bool (C23 6.5.16.1p1).
+  else if (is_pointer(source)) return is_bool(target);
+  // nullptr_t converts to itself, a pointer or _Bool (C23 6.5.16.1p1).
+  else if (is_nullptr_t(source)) return can_convert_nullptr_t(target);
+  // Only a source of compatible type converts to a structure or union (C23 6.5.16.1p1).
+  else if (is_record(target)) return are_compatible(target, source, types, builtins);
+  // Otherwise only an arithmetic source converts, and only to an arithmetic target (C23 6.5.16.1p1).
+  else return is_arithmetic(target) && is_arithmetic(source);
+}
+
+bool can_cast(TypeRef target, TypeRef operand) noexcept {
+  // Any operand converts to void, and an arithmetic operand to an arithmetic target (C23 6.5.4p2).
+  if (is_void(target) || (is_arithmetic(target) && is_arithmetic(operand))) return true;
+  // Otherwise nullptr_t converts only to _Bool, a pointer or itself (C23 6.5.4p4, 6.3.2.4p2).
+  else if (is_nullptr_t(operand)) return can_convert_nullptr_t(target);
+  // A pointer or integer operand converts to a pointer, and a floating operand never does (C23 6.3.2.3p5 to p7,
+  // 6.5.4p4).
+  else if (is_pointer(target)) return is_pointer(operand) || is_integer(operand);
+  // A pointer converts to an integer and never to a floating type (C23 6.3.2.3p6, 6.5.4p4).
+  else if (is_pointer(operand)) return is_integer(target);
+  // Reject every remaining pair, including a cast to nullptr_t from another type (C23 6.5.4p4).
+  else return false;
+}
+
+std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
+                                                                 TypeRef when_false, TypeInfo &types,
+                                                                 const BuiltinTypes &builtins) {
+  // The condition must have scalar type (C23 6.5.15p2).
+  if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
+  // Arithmetic operands take their usual arithmetic type (C23 6.5.15p6).
+  else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
+  // Two void or two nullptr_t operands keep their type (C23 6.5.15p6, p7).
+  else if (is_void(when_true) && is_void(when_false)) return when_true;
+  else if (is_nullptr_t(when_true) && is_nullptr_t(when_false)) return when_true;
+  // Two operands of the same structure or union type keep it (C23 6.5.15p3, p6).
+  else if (is_record(when_true) && when_true == when_false) return when_true;
+  else if (const auto pointer = conditional_pointer_type(when_true, when_false, types, builtins)) return *pointer;
+  else return std::unexpected(ConditionalError::Operands);
+}
+
+} // namespace pepp::tc::c

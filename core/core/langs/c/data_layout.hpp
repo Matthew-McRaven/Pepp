@@ -21,6 +21,7 @@
 #include <string_view>
 #include "core/architectures.hpp"
 #include "core/integers.h"
+#include "core/math/bitmanip/order.hpp"
 
 namespace pepp::tc::c {
 
@@ -73,6 +74,9 @@ struct DataLayout {
   TypeSpec int_spec(IntKind kind) const noexcept;
   static bool is_signed(IntKind kind) noexcept;
 };
+
+// Returns the layout's byte order for bits::memcpy_endian.
+bits::Order byte_order_of(const DataLayout &layout) noexcept;
 
 DataLayout pep10() noexcept;
 DataLayout rv32() noexcept;

@@ -99,6 +99,15 @@ std::optional<pepp::tc::expr::BinaryOp> pepp::tc::expr::binary_op(std::string_vi
   return std::nullopt;
 }
 
+std::optional<pepp::tc::expr::UnaryOp> pepp::tc::expr::unary_op(std::string_view text) {
+  using enum UnaryOp;
+  if (text == "+") return Plus;
+  else if (text == "-") return Minus;
+  else if (text == "~") return BitNot;
+  else if (text == "!") return LogicalNot;
+  return std::nullopt;
+}
+
 int pepp::tc::expr::precedence(BinaryOp op) {
   switch (op) {
   case BinaryOp::LogicalOr: return 1;
@@ -121,6 +130,21 @@ int pepp::tc::expr::precedence(BinaryOp op) {
   case BinaryOp::Modulo: return 10;
   }
   return 0;
+}
+
+bool pepp::tc::expr::is_equality_op(BinaryOp op) noexcept { return op == BinaryOp::Equal || op == BinaryOp::NotEqual; }
+
+bool pepp::tc::expr::is_comparison_op(BinaryOp op) noexcept {
+  using enum BinaryOp;
+  return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || is_equality_op(op);
+}
+
+bool pepp::tc::expr::is_logical_op(BinaryOp op) noexcept {
+  return op == BinaryOp::LogicalAnd || op == BinaryOp::LogicalOr;
+}
+
+bool pepp::tc::expr::short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept {
+  return (op == BinaryOp::LogicalAnd && !lhs_is_nonzero) || (op == BinaryOp::LogicalOr && lhs_is_nonzero);
 }
 
 pepp::tc::expr::Kind pepp::tc::expr::kind(const Node &node) {
