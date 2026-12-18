@@ -40,6 +40,8 @@ public:
   void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
   Ref get_con(const Con &con);
+  // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
+  const Con &con_of(Ref con) const { return _fn.cons[con.index]; }
   // Appends the call site to Function::calls and returns its Ref, the second operand of a Call. Copies the arguments
   // and parameter types into the function's arena, so the caller may discard its arrays.
   Ref new_call_site(const CallSite &site);

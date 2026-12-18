@@ -23,6 +23,8 @@
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/integer_value.hpp"
+#include "core/langs/c/types/layout.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 
@@ -104,15 +106,108 @@ std::expected<ssa::Ref, Unimplemented> lower_right_operand(FunctionState &state,
   return is_shift ? lower_shift_amount(state, operand) : lower_expression(state, operand);
 }
 
+// Returns the Ref of a value converted to another class. Extends by the source signedness when the class widens,
+// truncates when it narrows, and returns the value unchanged at equal size.
+ssa::Ref change_class(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to,
+                      bool is_signed) {
+  if (ssa::size_of(to) > ssa::size_of(from))
+    return place_extension(state, value, integer_data_type(is_signed, static_cast<u8>(8 * ssa::size_of(from))), to);
+  else if (ssa::size_of(to) < ssa::size_of(from)) return place_truncation(state, value, from, to);
+  else return value;
+}
+
 // A binary operation whose operands are already lowered.
 struct BinOpInfo {
   expr::BinaryOp op;
   ssa::Ref lhs;
   ssa::Ref rhs;
-  // Selects the signedness of the operation and the data type of a comparison.
+  // Selects the signedness of the operation and the data type of a comparison. For 'I + P', it also selects the
+  // signedness of the index.
   TypeRef lhs_type;
+  // Selects the signedness of the index of 'P + I' or 'P - I'. Empty for the constant 1 of an increment.
+  TypeRef rhs_type;
   TypeRef result_type;
 };
+
+// Returns the size of the pointee of a pointer type, or Unimplemented if the pointee has no size (e.g., void).
+std::expected<u64, Unimplemented> pointee_size(const FunctionState &state, const Expression &expression,
+                                               TypeRef pointer_type) {
+  const auto *pointee = pointee_of(pointer_type);
+  if (!pointee) return unimplemented(expression);
+  const auto layout = object_layout(pointee->type, state.module.layout);
+  if (!layout) return unimplemented(expression);
+  return layout->size;
+}
+
+// Returns the Ref of an index converted to the class of the pointer it offsets. The conversion extends by the
+// signedness of the index. A constant has no class, so it stays a constant, zero-extended if its type is unsigned.
+std::expected<ssa::Ref, Unimplemented> convert_index(FunctionState &state, const Expression &expression,
+                                                     ssa::Ref index, TypeRef index_type,
+                                                     ssa::ValueClass pointer_class) {
+  const auto traits = integer_traits(index_type);
+  if (index.kind == ssa::RefKind::Con) {
+    const auto *value = std::get_if<i64>(&state.builder.con_of(index).value);
+    if (!value || !traits || traits->is_signed) return index;
+    return state.builder.get_con({static_cast<i64>(static_cast<u64>(*value) & bits::mask_bits(traits->width))});
+  }
+  const auto from = value_class_of(index_type, state.module.layout);
+  if (!from || !traits) return unimplemented(expression);
+  return change_class(state, index, *from, pointer_class, traits->is_signed);
+}
+
+// Returns the Ref of an index multiplied by the element size, in the class of the pointer it offsets (C23 6.5.6p9,
+// footnote 118). The product of a constant index folds.
+ssa::Ref place_scaled_index(FunctionState &state, ssa::Ref index, u64 element_size, ssa::ValueClass pointer_class) {
+  if (index.kind == ssa::RefKind::Con) {
+    if (const auto *value = std::get_if<i64>(&state.builder.con_of(index).value))
+      return state.builder.get_con({static_cast<i64>(static_cast<u64>(*value) * element_size)});
+  }
+  if (element_size == 1) return index;
+  const ssa::Ref size = state.builder.get_con({static_cast<i64>(element_size)});
+  return state.builder.place(ssa::Op::Mul, pointer_class, {index, size});
+}
+
+// Returns the Ref of 'P + I', 'I + P' or 'P - I' (C23 6.5.6p9).
+std::expected<ssa::Ref, Unimplemented> place_pointer_offset(FunctionState &state, const Expression &expression,
+                                                            const BinOpInfo &info) {
+  const bool is_pointer_first = is_pointer(info.lhs_type);
+  const ssa::Ref pointer = is_pointer_first ? info.lhs : info.rhs;
+  const ssa::Ref index = is_pointer_first ? info.rhs : info.lhs;
+  const TypeRef index_type = is_pointer_first ? info.rhs_type : info.lhs_type;
+  const auto cls = value_class_of(info.result_type, state.module.layout);
+  const auto element_size = pointee_size(state, expression, info.result_type);
+  if (!cls) return unimplemented(expression);
+  else if (!element_size) return std::unexpected(element_size.error());
+  const auto converted = convert_index(state, expression, index, index_type, *cls);
+  if (!converted) return converted;
+  const ssa::Ref offset = place_scaled_index(state, *converted, *element_size, *cls);
+  const ssa::Op op = info.op == expr::BinaryOp::Add ? ssa::Op::Add : ssa::Op::Sub;
+  return state.builder.place(op, *cls, {pointer, offset});
+}
+
+// Returns the Ref of 'P - Q', the number of elements between two pointers, in the class of ptrdiff_t (C23 6.5.6p10).
+std::expected<ssa::Ref, Unimplemented> place_pointer_difference(FunctionState &state, const Expression &expression,
+                                                                const BinOpInfo &info) {
+  const auto cls = value_class_of(info.result_type, state.module.layout);
+  const auto pointer_class = value_class_of(info.lhs_type, state.module.layout);
+  const auto element_size = pointee_size(state, expression, info.lhs_type);
+  if (!cls || !pointer_class) return unimplemented(expression);
+  else if (!element_size) return std::unexpected(element_size.error());
+  // A pointer extends as an unsigned value.
+  const ssa::Ref lhs = change_class(state, info.lhs, *pointer_class, *cls, false);
+  const ssa::Ref rhs = change_class(state, info.rhs, *pointer_class, *cls, false);
+  const ssa::Ref bytes = state.builder.place(ssa::Op::Sub, *cls, {lhs, rhs});
+  if (*element_size == 1) return bytes;
+  const ssa::Ref size = state.builder.get_con({static_cast<i64>(*element_size)});
+  return state.builder.place(ssa::Op::Div, *cls, {bytes, size});
+}
+
+// Returns the Ref of '+' or '-' with a pointer operand (C23 6.5.6p2, p3).
+std::expected<ssa::Ref, Unimplemented> place_pointer_arithmetic(FunctionState &state, const Expression &expression,
+                                                                const BinOpInfo &info) {
+  if (is_pointer(info.lhs_type) && is_pointer(info.rhs_type)) return place_pointer_difference(state, expression, info);
+  else return place_pointer_offset(state, expression, info);
+}
 
 // Returns the Ref of a binary operator applied to two integer or pointer operands.
 std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &state, const Expression &expression,
@@ -121,8 +216,11 @@ std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &sta
   const auto cls = value_class_of(info.result_type, state.module.layout);
   const auto operand_class = value_class_of(info.lhs_type, state.module.layout);
   const auto traits = integer_or_pointer_traits(info.lhs_type, state.module.layout);
+  const bool is_additive = info.op == expr::BinaryOp::Add || info.op == expr::BinaryOp::Subtract;
   if (row == binary_operations.end() || !cls || !operand_class || !traits) return unimplemented(expression);
-  // Pointer arithmetic needs the element size, so only a comparison accepts a pointer.
+  else if (is_additive && (is_pointer(info.lhs_type) || is_pointer(info.rhs_type)))
+    return place_pointer_arithmetic(state, expression, info);
+  // Besides '+' and '-', only a comparison accepts a pointer.
   else if (row->signed_op != ssa::Op::Cmp && (is_pointer(info.lhs_type) || is_pointer(info.result_type)))
     return unimplemented(expression);
   const ssa::Op op = traits->is_signed ? row->signed_op : row->unsigned_op;
@@ -145,7 +243,7 @@ std::expected<ssa::Ref, Unimplemented> lower_binary(FunctionState &state, const 
   if (!lhs) return lhs;
   const auto rhs = lower_right_operand(state, binary.op, *binary.rhs);
   if (!rhs) return rhs;
-  const BinOpInfo info{binary.op, *lhs, *rhs, binary.lhs->type.type, expression.type.type};
+  const BinOpInfo info{binary.op, *lhs, *rhs, binary.lhs->type.type, binary.rhs->type.type, expression.type.type};
   return place_binary_operation(state, expression, info);
 }
 
@@ -179,16 +277,6 @@ std::expected<ssa::Ref, Unimplemented> lower_unary(FunctionState &state, const E
 bool represents_all_values(IntegerTraits from, IntegerTraits to) noexcept {
   if (from.is_signed == to.is_signed) return from.width <= to.width;
   else return !from.is_signed && from.width < to.width;
-}
-
-// Returns the Ref of a value converted to another class. Extends by the source signedness when the class widens,
-// truncates when it narrows, and returns the value unchanged at equal size.
-ssa::Ref change_class(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to,
-                      bool is_signed) {
-  if (ssa::size_of(to) > ssa::size_of(from))
-    return place_extension(state, value, integer_data_type(is_signed, static_cast<u8>(8 * ssa::size_of(from))), to);
-  else if (ssa::size_of(to) < ssa::size_of(from)) return place_truncation(state, value, from, to);
-  else return value;
 }
 
 // The object designated by an lvalue (C23 6.3.2.1p1), as an address and an access.
@@ -272,13 +360,15 @@ struct Update {
 // computed once.
 std::expected<Update, Unimplemented> lower_update(FunctionState &state, const Expression &expression,
                                                   const Expression &target, expr::BinaryOp op, ssa::Ref rhs,
-                                                  TypeRef computation_lhs, TypeRef computation_result) {
+                                                  TypeRef rhs_type, TypeRef computation_lhs,
+                                                  TypeRef computation_result) {
   const auto lvalue = lower_lvalue(state, target);
   if (!lvalue) return std::unexpected(lvalue.error());
   const ssa::Ref loaded = place_load(state, *lvalue);
   const auto lhs = lower_scalar_conversion(state, expression, loaded, target.type.type, computation_lhs);
   if (!lhs) return std::unexpected(lhs.error());
-  const auto result = place_binary_operation(state, expression, {op, *lhs, rhs, computation_lhs, computation_result});
+  const BinOpInfo info{op, *lhs, rhs, computation_lhs, rhs_type, computation_result};
+  const auto result = place_binary_operation(state, expression, info);
   if (!result) return std::unexpected(result.error());
   const auto stored = lower_scalar_conversion(state, expression, *result, computation_result, target.type.type);
   if (!stored) return std::unexpected(stored.error());
@@ -293,7 +383,8 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_assignment(FunctionState &
   const auto value = lower_right_operand(state, *assignment.op, *assignment.value);
   if (!value) return value;
   const auto update = lower_update(state, expression, *assignment.target, *assignment.op, *value,
-                                   assignment.computation_lhs, assignment.computation_result);
+                                   assignment.value->type.type, assignment.computation_lhs,
+                                   assignment.computation_result);
   if (!update) return std::unexpected(update.error());
   return update->stored;
 }
@@ -315,7 +406,8 @@ std::expected<ssa::Ref, Unimplemented> lower_assignment(FunctionState &state, co
 std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, const Expression &expression,
                                                        const IncrementExpression &increment) {
   const ssa::Ref one = state.builder.get_con({i64{1}});
-  const auto update = lower_update(state, expression, *increment.operand, binary_op(increment.op), one,
+  // The constant 1 has no type to convert, so the right operand type is empty.
+  const auto update = lower_update(state, expression, *increment.operand, binary_op(increment.op), one, {},
                                    increment.computation_lhs, increment.computation_result);
   if (!update) return std::unexpected(update.error());
   const auto op = increment.op;
