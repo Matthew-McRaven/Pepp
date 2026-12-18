@@ -83,7 +83,7 @@ data-def        ::= symbol-ref-id `=` linkage? (`global` | `constant`) `<{` data
 data-item       ::= data-type constant
                   | `[` decimal-literal `x` `i8` `]` (`zeroinitializer` | `c` string-literal)
 
-// Attributes. Only thread_local has no value.
+// Attributes. Only thread_local and volatile have no value.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
 attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | type-alias | bare-id
@@ -102,7 +102,8 @@ instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute
 // predicate_name(). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
 // operand_class()). A predicate must apply to that type. A temporary passed to a call has its parameter's class. Any
 // other temporary operand of an instruction has the class returned by operand_class(). `store`, `vastart` and `nop`
-// have no result, and only `nop` has no operands. Only `call` may discard a result.
+// have no result, and only `nop` has no operands. Only `call` may discard a result. Only `alloc` has `align`, and only
+// `load` and `store` have `volatile`.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant

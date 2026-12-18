@@ -152,10 +152,12 @@ enum class OperationFormat : u8 {
   // A predicate and a data type.
   Compare,
   Alignment,
+  // A data type and memory flags.
+  Memory,
 };
 
 constexpr bool has_type(OperationFormat format) noexcept {
-  return format == OperationFormat::Type || format == OperationFormat::Compare;
+  return format == OperationFormat::Type || format == OperationFormat::Compare || format == OperationFormat::Memory;
 }
 
 struct OpInfo {

@@ -92,4 +92,17 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   const auto [errors, unchanged] = rewrite(never_stored);
   CHECK(errors == std::vector{to_string(VerifierErrorCode::Slot_NeverStored, "s")});
   CHECK(unchanged == never_stored);
+
+  // A volatile store leaves its slot, and the load from it, in memory.
+  const std::string_view volatile_slot = R"(define @h() -> i16 {
+^start:
+  %v = alloc 2 {align = 2} : (i16) -> i16
+  store 1, %v {volatile} : (i16, i16) -> ()
+  %a = load %v : (i16) -> i16
+  ret %a
+}
+)";
+  const auto [volatile_errors, volatile_text] = rewrite(volatile_slot);
+  CHECK(volatile_errors.empty());
+  CHECK(volatile_text == volatile_slot);
 }

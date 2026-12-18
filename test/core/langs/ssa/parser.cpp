@@ -172,7 +172,7 @@ declare @printf(i32, ...) -> i32
 
 define @f(%p: i32) -> i32 {
 ^start:
-  %v = load @g : (i32) -> i32
+  %v = load @g {volatile} : (i32) -> i32
   store %v, %p : (i32, i32) -> ()
   %r = call @puts(@g) : (i32) -> i32
   switch %r, ^done(%v), [1: ^done(%r), -5: ^done(%v), 7: ^bad]
@@ -309,6 +309,8 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  add 1, 2 : (i16, i16) -> i16\n}", nullary(NullaryError::Result_Mismatch), 2, 27},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Constant_Class, "2"), 2, 14},
       {"define @f() {\n^a:\n  %x = alloc 8 : (i16) -> i16\n}", nullary(NullaryError::Alignment_Expected), 2, 7},
+      {"define @f() {\n^a:\n  %x = add 1, 2 {volatile} : (i16, i16) -> i16\n}",
+       unary(UnaryError::Attribute_Unknown, "volatile"), 2, 17},
       {"define @f() {\n^a:\n  %x = copy 1 {loc = [\"a.c\", 0, 1]} : (i16) -> i16\n}",
        nullary(NullaryError::LineColumn_Expected), 2, 29},
       {"define @f() {\n^a:\n  %y = copy %x : (i32) -> i32\n  %x = copy 1 : (i16) -> i16\n}",

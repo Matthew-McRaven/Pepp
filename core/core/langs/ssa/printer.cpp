@@ -119,6 +119,7 @@ std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
   if (op_info(ins.op.op).format == OperationFormat::Alignment)
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
+  if (is_volatile(ins.op)) entries.push_back("volatile");
   if (const SourceLocationID id = ins.location(); id.value >= printer.fn.locations.size())
     entries.push_back(fmt::format("loc = {}", null_value));
   else if (id) {

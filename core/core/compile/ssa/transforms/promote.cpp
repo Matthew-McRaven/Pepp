@@ -64,7 +64,8 @@ u32 load_store_size(const Ins &ins) {
 // Returns true if the Load has a data type, since a typed Load always widens.
 bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
-// Returns the stored class and first load of a slot, or nullopt if the slot must stay in memory.
+// Returns the stored class and first load of a slot, or nullopt if the slot must stay in memory. A slot with a volatile
+// access must stay in memory.
 std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, const c::DataLayout &layout, TmpID slot) {
   if (lists.def_count(slot) != 1) return std::nullopt;
   const Ref address = Ref::tmp(slot);
@@ -74,7 +75,8 @@ std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, const c::DataLayo
   for (const Use &use : lists.uses(slot)) {
     if (use.kind != UseKind::Ins) return std::nullopt;
     const Ins &ins = use.site.block->ins[use.site.index];
-    if (ins.op.op == Op::Load) {
+    if (is_volatile(ins.op)) return std::nullopt;
+    else if (ins.op.op == Op::Load) {
       if (!ret.load) ret.load = use.site;
       extended = extended || is_extending(ins);
     } else if (ins.op.op == Op::Store && ins.args[1] == address && ins.args[0] != address) {

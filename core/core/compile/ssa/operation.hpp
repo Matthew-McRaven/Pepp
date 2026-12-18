@@ -26,6 +26,10 @@
 
 namespace pepp::tc::ssa {
 
+// Stored in the third property byte of an Operation.
+enum class MemFlags : u8 { Volatile = 1 << 0 };
+consteval void is_bitflags(MemFlags);
+
 // An Op with the data required by its OperationFormat.
 struct Operation {
   Op op;
@@ -38,6 +42,11 @@ struct Operation {
     properties = {bytes[0], bytes[1], std::to_underlying(predicate)};
   }
   constexpr Operation(Op op, DataType type) noexcept : Operation(op, Predicate::None, type) {}
+  static constexpr Operation memory(Op op, DataType type, MemFlags flags) noexcept {
+    Operation ret{op, type};
+    ret.properties[2] = std::to_underlying(flags);
+    return ret;
+  }
   // The alignment is in bytes.
   static constexpr Operation alloc(u32 alignment) {
     if (!std::has_single_bit(alignment)) throw std::logic_error("Operation: the alignment is not a power of two");
@@ -67,6 +76,13 @@ struct Operation {
     }
     return u32{1} << properties[0];
   }
+  constexpr MemFlags flags() const {
+    if !consteval {
+      if (op_info(op).format != OperationFormat::Memory)
+        throw std::logic_error("Operation: the Op has no memory flags");
+    }
+    return static_cast<MemFlags>(properties[2]);
+  }
   // Returns the data type without checking the OperationFormat. accepts_type() uses it to reject a data type on an
   // operation such as Add.
   constexpr DataType unchecked_type() const noexcept {
@@ -75,6 +91,9 @@ struct Operation {
 
   bool operator==(const Operation &) const = default;
 };
+
+// Returns true for a volatile load or store, and false for any other operation.
+bool is_volatile(const Operation &operation) noexcept;
 
 // Returns true if the operation's text form needs a data type suffix. If the data type is Bits or Float and as wide as
 // a value class, returns false, since the operand classes already show it.

@@ -59,7 +59,7 @@ inline bool starts_function(const Token &tok) noexcept {
 inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || tok.is_keyword(Keyword::Target); }
 
 // A key accepted in an attribute dictionary.
-enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, ThreadLocal };
+enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, ThreadLocal, Volatile };
 
 struct AttributeInfo {
   std::string_view name;
@@ -110,6 +110,7 @@ struct Operand {
 struct Attributes {
   // In bytes.
   std::optional<u32> alignment;
+  MemFlags memory_flags{};
   support::SourceLocation location;
 };
 
@@ -187,7 +188,7 @@ private:
   // Defines the result, if there is one, then places the instruction with the source location.
   void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
              std::array<Ref, 2> args, const support::SourceLocation &location);
-  // Reads the attribute dictionary, if present. Only alloc accepts align.
+  // Reads the attribute dictionary, if present. Only alloc accepts align, and only a load or store accepts volatile.
   Attributes instruction_attributes(Op op);
   u32 alignment();
   // '[' <string-literal> , <integer-literal> , <integer-literal> ']'

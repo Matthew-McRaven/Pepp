@@ -26,15 +26,16 @@
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ssa/verifier.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa::detail {
 
 namespace {
 // Returns the Operation for an op and its suffix, or nullopt if the suffix is wrong or a required one is missing. If
-// the suffix gives no data type, takes one from the class of the first operand. Reads the alignment, which must be a
-// power of two, only for alloc.
+// the suffix gives no data type, takes one from the class of the first operand. Takes the alignment (a power of two)
+// only for alloc, and the memory flags only for a load or store.
 std::optional<Operation> make_operation(Op op, std::optional<std::string_view> suffix, ValueClass first,
-                                        u32 alignment) {
+                                        const Attributes &attributes) {
   const OpInfo &info = op_info(op);
   if (info.format == OperationFormat::Compare) {
     const auto predicate = suffix ? find_predicate(*suffix) : std::nullopt;
@@ -43,10 +44,11 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
     return Operation{op, *predicate, type};
   } else if (info.format == OperationFormat::Alignment) {
     if (suffix) return std::nullopt;
-    return Operation::alloc(alignment);
+    return Operation::alloc(attributes.alignment.value_or(1));
   }
   const std::optional<DataType> type = suffix ? parse_data_type(*suffix) : unsuffixed_type(op, first);
   if (!type || !accepts_type({op, *type})) return std::nullopt;
+  else if (info.format == OperationFormat::Memory) return Operation::memory(op, *type, attributes.memory_flags);
   return Operation{op, *type};
 }
 } // namespace
@@ -194,8 +196,7 @@ void Parser::operation_instruction(Body &body, const std::optional<Token> &resul
   std::optional<std::string_view> suffix;
   // Skip the period.
   if (name.text.size() > info.name.size()) suffix = name.text.substr(info.name.size() + 1);
-  const auto operation = make_operation(op, suffix, classes.empty() ? ValueClass::I16 : classes.front(),
-                                        attributes.alignment.value_or(1));
+  const auto operation = make_operation(op, suffix, classes.empty() ? ValueClass::I16 : classes.front(), attributes);
   if (!operation) throw ParserError(UnaryError::Suffix_Invalid, name.text, name.location);
 
   std::array<Ref, 2> args;
@@ -217,10 +218,13 @@ void Parser::place(Body &body, const std::optional<Token> &result, Operation ope
 }
 
 Attributes Parser::instruction_attributes(Op op) {
+  using namespace bits;
   Attributes ret;
   if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
   dictionary([&](AttributeKey key) {
     if (key == AttributeKey::Align && op_info(op).format == OperationFormat::Alignment) ret.alignment = alignment();
+    else if (key == AttributeKey::Volatile && op_info(op).format == OperationFormat::Memory)
+      ret.memory_flags |= MemFlags::Volatile;
     else if (key == AttributeKey::Loc) ret.location = source_location();
     else return false;
     return true;

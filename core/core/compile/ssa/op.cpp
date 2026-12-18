@@ -77,11 +77,11 @@ constexpr std::array table{
     OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int},
     OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int},
     // A load omits the data type to read a whole value (e.g., a float). A typed load always extends.
-    OpInfo{Op::Load, "load", all_classes, Pointer, None, OperationFormat::Type, Encoding::Signed | Encoding::Unsigned,
+    OpInfo{Op::Load, "load", all_classes, Pointer, None, OperationFormat::Memory, Encoding::Signed | Encoding::Unsigned,
            ResultConstraint::Wider, ResultCount::OneResult, true},
     OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None},
     OpInfo{Op::Cmp, "cmp", integer_classes, Typed, Typed, OperationFormat::Compare, Encoding::Bits | Encoding::Float},
-    OpInfo{Op::Store, "store", i16_only, Promoted, Pointer, OperationFormat::Type, Encoding::Bits | Encoding::Float,
+    OpInfo{Op::Store, "store", i16_only, Promoted, Pointer, OperationFormat::Memory, Encoding::Bits | Encoding::Float,
            ResultConstraint::Any, ResultCount::ZeroResults},
     OpInfo{Op::Ext, "ext", all_but_f32, Promoted, None, OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned | Encoding::Float, ResultConstraint::Wider},

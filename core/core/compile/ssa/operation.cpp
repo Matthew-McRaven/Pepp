@@ -17,8 +17,14 @@
 
 #include "core/compile/ssa/operation.hpp"
 #include "core/macros.hpp"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa {
+
+bool is_volatile(const Operation &operation) noexcept {
+  using namespace bits;
+  return op_info(operation.op).format == OperationFormat::Memory && any(operation.flags() & MemFlags::Volatile);
+}
 
 bool has_type_suffix(const Operation &operation) noexcept {
   if (!has_type(op_info(operation.op).format)) return false;

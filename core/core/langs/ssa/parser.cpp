@@ -40,6 +40,7 @@ constexpr AttributeInfo attributes[] = {
     {"section", AttributeKey::Section},
     {"section_flags", AttributeKey::SectionFlags},
     {.name = "thread_local", .key = AttributeKey::ThreadLocal, .takes_value = false},
+    {.name = "volatile", .key = AttributeKey::Volatile, .takes_value = false},
 };
 } // namespace
 
