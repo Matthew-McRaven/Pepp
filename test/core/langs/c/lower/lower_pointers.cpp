@@ -16,13 +16,16 @@
  */
 
 #include <catch/catch.hpp>
+#include "core/compile/ssa/transforms/build_ssa.hpp"
+#include "core/compile/ssa/transforms/promote.hpp"
 #include "core/compile/ssa/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 
 using namespace c_lower_test;
 
-TEST_CASE("C lowering converts and compares pointers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
   struct Target {
     DataLayout layout;
     std::string_view pointer_class;
@@ -37,9 +40,13 @@ TEST_CASE("C lowering converts and compares pointers", "[scope:core][scope:core.
     lower_source(ctx,
                  "int *z(void) { return 0; }\n"
                  "long l(int *p) { return (long)p; }\n"
-                 "int c(int *p, int *q) { return p ? p < q : !q; }\n",
+                 "int c(int *p, int *q) { return p ? p < q : !q; }\n"
+                 "int r(int *p) { *p = *p + 1; return *p; }\n"
+                 "int e(void) { int x = 1; int *p = &x; *p = 2; return x; }\n"
+                 "int *n(void) { return nullptr; }\n"
+                 "int *a(int *p) { return &*p; }\n",
                  module);
-    REQUIRE(module.functions.size() == 3);
+    REQUIRE(module.functions.size() == 7);
     for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
     // A null pointer constant needs no conversion instruction.
     CHECK(function_text(module, 0) == fmt::format("define @z() -> {0} {{\n^bb0:\n  ret 0\n}}\n", pointer_class));
@@ -80,5 +87,53 @@ TEST_CASE("C lowering converts and compares pointers", "[scope:core][scope:core.
 }}
 )",
                                                   pointer_class, bytes));
+    // Each *p reloads p from its slot, then accesses memory through that value.
+    CHECK(function_text(module, 3) == fmt::format(R"(define @r(%0: {0}) -> {0} {{
+^bb0:
+  %1 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store %0, %1 : ({0}, {0}) -> ()
+  %2 = load %1 : ({0}) -> {0}
+  %3 = load %2 : ({0}) -> {0}
+  %4 = add %3, 1 : ({0}, {0}) -> {0}
+  %5 = load %1 : ({0}) -> {0}
+  store %4, %5 : ({0}, {0}) -> ()
+  %6 = load %1 : ({0}) -> {0}
+  %7 = load %6 : ({0}) -> {0}
+  ret %7
+}}
+)",
+                                                  pointer_class, bytes));
+    // &x stores the address of x in p. The pointer is stored, so p's alloc is the one promote removes. nullptr needs no
+    // conversion, and &*p yields p without a load through it.
+    CHECK(function_text(module, 4) == fmt::format(R"(define @e() -> {0} {{
+^bb0:
+  %0 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  %1 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store 1, %0 : ({0}, {0}) -> ()
+  store %0, %1 : ({0}, {0}) -> ()
+  %2 = load %1 : ({0}) -> {0}
+  store 2, %2 : ({0}, {0}) -> ()
+  %3 = load %0 : ({0}) -> {0}
+  ret %3
+}}
+)",
+                                                  pointer_class, bytes));
+    CHECK(function_text(module, 5) == fmt::format("define @n() -> {0} {{\n^bb0:\n  ret 0\n}}\n", pointer_class));
+    CHECK(function_text(module, 6) == fmt::format(R"(define @a(%0: {0}) -> {0} {{
+^bb0:
+  %1 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store %0, %1 : ({0}, {0}) -> ()
+  %2 = load %1 : ({0}) -> {0}
+  ret %2
+}}
+)",
+                                                  pointer_class, bytes));
+    // x's address is stored, so promote keeps x's alloc and turns p's alloc into a Nop.
+    ssa::Function &e = *module.functions[4];
+    CHECK(ssa::promote(e, module).empty());
+    ssa::build_ssa(e);
+    CHECK(ssa::verify_ssa(e, module).empty());
+    CHECK(e.start()->ins[0].op.op == ssa::Op::Alloc);
+    CHECK(e.start()->ins[1].op.op == ssa::Op::Nop);
   }
 }

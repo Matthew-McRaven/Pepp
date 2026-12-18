@@ -22,7 +22,8 @@
 namespace pepp::tc::c {
 
 std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept {
-  if (is_pointer(type)) return ssa::pointer_class(layout);
+  // nullptr_t has the size and alignment of a pointer to a character type (C23 7.21.2p3).
+  if (is_pointer(type) || is_nullptr_t(type)) return ssa::pointer_class(layout);
   const auto traits = integer_traits(type);
   const auto size = object_layout(type, layout);
   if (!traits || !size) return std::nullopt;
@@ -38,7 +39,7 @@ std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &la
 }
 
 std::optional<IntegerTraits> integer_or_pointer_traits(TypeRef type, const DataLayout &layout) noexcept {
-  if (!is_pointer(type)) return integer_traits(type);
+  if (!is_pointer(type) && !is_nullptr_t(type)) return integer_traits(type);
   const auto size = object_layout(type, layout);
   if (!size) return std::nullopt;
   return IntegerTraits{static_cast<u16>(8 * size->size), false};

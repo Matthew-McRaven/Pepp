@@ -197,15 +197,32 @@ struct LValue {
   ObjectAccess access;
 };
 
-// Returns the address and access of the object designated by an lvalue, or Unimplemented for an lvalue that is not an
-// identifier with a slot.
+// Returns the address and access of the object designated by an lvalue, or Unimplemented for any other lvalue. An
+// identifier with a slot and the result of '*' (C23 6.5.3.2p4) are the only ones lowered.
 std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
-  const auto *reference = std::get_if<IdentifierReference>(&inner.node);
-  const auto slot = reference ? state.slots.find(reference->entity) : state.slots.end();
   const auto access = object_access(inner.type.type, state.module.layout);
-  if (slot == state.slots.end() || !access) return unimplemented(inner);
-  return LValue{slot->second, *access};
+  if (!access) return unimplemented(inner);
+  else if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
+    const auto slot = state.slots.find(reference->entity);
+    if (slot == state.slots.end()) return unimplemented(inner);
+    return LValue{slot->second, *access};
+  } else if (const auto *indirection = std::get_if<IndirectionExpression>(&inner.node)) {
+    const auto address = lower_operand(state, *indirection->operand);
+    if (!address) return std::unexpected(address.error());
+    return LValue{*address, *access};
+  } else return unimplemented(inner);
+}
+
+// Returns the Ref of the address that '&' yields (C23 6.5.3.2p3). For '&*E', neither operator is evaluated, so the
+// result is the value of E even if E is null.
+std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, const AddressOfExpression &address_of) {
+  const Expression &operand = ignore_parens(*address_of.operand);
+  if (const auto *indirection = std::get_if<IndirectionExpression>(&operand.node))
+    return lower_operand(state, *indirection->operand);
+  const auto lvalue = lower_lvalue(state, operand);
+  if (!lvalue) return std::unexpected(lvalue.error());
+  return lvalue->address;
 }
 
 // Returns the Ref of a load from the object designated by an lvalue.
@@ -324,6 +341,10 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_increment(state, expression, *increment);
   else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return lower_conditional_operator(state, expression, *conditional);
+  else if (const auto *address_of = std::get_if<AddressOfExpression>(&expression.node))
+    return lower_address_of(state, *address_of);
+  // nullptr has the object representation of a null void * (C23 7.21.2p3). That is all bits zero on our targets.
+  else if (std::holds_alternative<NullptrConstant>(expression.node)) return ssa::zero_con;
   else return unimplemented(expression);
 }
 
