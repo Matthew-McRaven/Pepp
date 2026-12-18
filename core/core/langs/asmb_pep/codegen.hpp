@@ -32,7 +32,6 @@ namespace pepp::tc {
 
 class DiagnosticTable;
 
-static const SectionDescriptor default_descriptor = {.name = ".text", .flags = SectionFlags(true, true, true, false)};
 static constexpr u64 pep_address_space_size =
     u64(1) << bts::address_bits(bts::ElfMachineType::EM_PEP10, bts::ElfBits::b32);
 

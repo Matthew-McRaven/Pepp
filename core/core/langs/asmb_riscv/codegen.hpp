@@ -37,8 +37,6 @@ namespace pepp::tc {
 
 class DiagnosticTable;
 
-static const SectionDescriptor default_descriptor = {.name = ".text", .flags = SectionFlags(true, true, true, false)};
-
 struct RISCVSectionAnalysisResults {
   std::vector<std::pair<SectionDescriptor, IRProgram>> grouped_ir;
 };

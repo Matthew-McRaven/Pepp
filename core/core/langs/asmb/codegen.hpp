@@ -35,6 +35,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/packed_storage.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
@@ -83,20 +84,6 @@ inline void link_symbol_lines(IRProgram &section) {
 }
 
 using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::LinearIR *);
-
-struct SectionDescriptor {
-  std::string name;
-  pepp::tc::SectionFlags flags;
-  u16 alignment = 1;
-  // The section's size. A Z section writes none of these bytes to the ELF file.
-  u32 byte_count = 0;
-  // Symbols need to know which section they are going to be relocated against.
-  // Rather than wait until the elf file has been generated, we can verify (through source code inspection!) the number
-  // that will be assigned to the first non-ELF-plumbing section.
-  // Then, splitting to sections can increment this counter AND update the symbol declaration's links.
-  static constexpr u16 section_base_index = 2; // After the null section and .shstrtab.
-  u16 section_index = section_base_index;
-};
 
 inline void suppress_object_code(LinearIR &line) {
   using namespace bits;
