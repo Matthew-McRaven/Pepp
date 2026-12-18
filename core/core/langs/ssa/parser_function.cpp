@@ -39,7 +39,7 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
   if (info.format == OperationFormat::Compare) {
     const auto predicate = suffix ? find_predicate(*suffix) : std::nullopt;
     const DataType type = unsuffixed_type(op, first);
-    if (!predicate || !compare_flags(*predicate, type)) return std::nullopt;
+    if (!predicate || !applies_to(*predicate, type)) return std::nullopt;
     return Operation{op, *predicate, type};
   } else if (info.format == OperationFormat::Alignment) {
     if (suffix) return std::nullopt;

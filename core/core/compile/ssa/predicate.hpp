@@ -41,7 +41,6 @@
 #include <optional>
 #include <string_view>
 #include "core/compile/ssa/data_type.hpp"
-#include "core/compile/ssa/op.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::ssa {
@@ -56,7 +55,7 @@ std::string_view predicate_name(Predicate predicate) noexcept;
 // Returns the predicate with the given text form, or nullopt if there is none.
 std::optional<Predicate> find_predicate(std::string_view name) noexcept;
 
-// Returns the flags of a comparison, or nullopt if the predicate does not apply to the data type.
-std::optional<OpFlags> compare_flags(Predicate predicate, DataType type) noexcept;
+// Returns true if the data type has a value class and the predicate compares its encoding.
+bool applies_to(Predicate predicate, DataType type) noexcept;
 
 } // namespace pepp::tc::ssa

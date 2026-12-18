@@ -76,10 +76,6 @@ struct Operation {
   bool operator==(const Operation &) const = default;
 };
 
-// Returns the flags of an operation. For Cmp they come from the predicate and data type, and are empty if the predicate
-// does not apply to the data type. Use this instead of op_info(...).flags, which holds none for Cmp.
-OpFlags flags(const Operation &operation) noexcept;
-
 // Returns true if the operation's text form needs a data type suffix. If the data type is Bits or Float and as wide as
 // a value class, returns false, since the operand classes already show it.
 bool has_type_suffix(const Operation &operation) noexcept;

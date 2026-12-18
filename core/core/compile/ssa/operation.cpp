@@ -20,13 +20,6 @@
 
 namespace pepp::tc::ssa {
 
-OpFlags flags(const Operation &operation) noexcept {
-  const auto &info = op_info(operation.op);
-  if (info.format == OperationFormat::Compare)
-    return compare_flags(operation.predicate(), operation.type()).value_or(OpFlags{});
-  return info.flags;
-}
-
 bool has_type_suffix(const Operation &operation) noexcept {
   if (!has_type(op_info(operation.op).format)) return false;
   const DataType type = operation.type();

@@ -122,19 +122,6 @@ enum class OperandConstraint : u8 {
   Int,
 };
 
-struct OpFlags {
-  bool can_fold = false;
-  // Set if the second operand can be a value (0, or 1 if identity_is_one) that leaves the first unchanged.
-  bool has_identity = false;
-  // Selects 1 instead of 0 as the identity.
-  bool identity_is_one = false;
-  bool commutative = false;
-  bool associative = false;
-  bool idempotent = false;
-  // Global code motion must leave the operation in its block.
-  bool pinned = false;
-};
-
 // How the instruction's class compares with the pointer class of the layout or with the width of the operation's data
 // type. Every constraint but Any and Pointer also requires the class and type to be both integer or both
 // floating-point. If the operation has no data type, every constraint but Pointer accepts any class in
@@ -178,7 +165,6 @@ struct OpInfo {
   ClassSet result_classes;
   OperandConstraint first_operand;
   OperandConstraint second_operand;
-  OpFlags flags;
   OperationFormat format = OperationFormat::None;
   // The encodings accepted by the operation. Empty if it takes no data type.
   Encoding encodings = Encoding{};

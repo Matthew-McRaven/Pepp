@@ -27,8 +27,6 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
 
   const auto &add = op_info(Op::Add);
   CHECK(add.name == "add");
-  CHECK(add.flags.has_identity);
-  CHECK(!add.flags.identity_is_one);
   CHECK(add.second_operand == OperandConstraint::SameAsResult);
 
   CHECK(!accepts_class(Operation{Op::Rem}, ValueClass::F64, pep));
@@ -42,7 +40,6 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(promoted_class({Encoding::Signed, 16}, c::rv32()) == ValueClass::I32);
 
   const auto &load = op_info(Op::Load);
-  CHECK(load.flags.pinned);
   CHECK(load.second_operand == OperandConstraint::None);
   CHECK(operand_class(load.first_operand, ValueClass::F64, pep, {}) == ValueClass::I16);
 
@@ -51,26 +48,19 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(accepts_class(Operation{Op::Call}, ValueClass::F32, pep));
   CHECK(operand_class(op_info(Op::Call).first_operand, ValueClass::F32, pep, {}) == ValueClass::I16);
 
-  // The predicate and data type select the flags of Cmp, and the data type selects the operand class.
+  // The data type of Cmp selects the operand class, and a predicate may reject a data type.
   const auto i32 = DataType{Encoding::Bits, 32};
   CHECK(op_info(Op::Cmp).first_operand == OperandConstraint::Typed);
   CHECK(operand_class(OperandConstraint::Typed, ValueClass::I16, pep, i32) == ValueClass::I32);
   CHECK(predicate_name(Predicate::Slt) == "slt");
-  const auto cmp = [&](Predicate predicate, DataType type) { return flags(Operation{Op::Cmp, predicate, type}); };
-  const auto eq = cmp(Predicate::Eq, i32);
-  CHECK(eq.commutative);
-  CHECK(eq.has_identity);
-  CHECK(!cmp(Predicate::Eq, {Encoding::Bits, 64}).has_identity);
-  CHECK(!cmp(Predicate::Slt, {Encoding::Bits, 16}).commutative);
-  CHECK(!compare_flags(Predicate::Slt, {Encoding::Float, 64}));
-  CHECK(!compare_flags(Predicate::Eq, {Encoding::Bits, 8}));
+  CHECK(applies_to(Predicate::Eq, {Encoding::Float, 64}));
+  CHECK(!applies_to(Predicate::Slt, {Encoding::Float, 64}));
+  CHECK(!applies_to(Predicate::Eq, {Encoding::Bits, 8}));
   const auto slt = Operation{Op::Cmp, Predicate::Slt, i32};
   CHECK(slt.predicate() == Predicate::Slt);
   CHECK(slt.type() == i32);
-  CHECK(flags(Operation{Op::Add}).commutative);
 
   const auto &store = op_info(Op::Store);
-  CHECK(store.flags.pinned);
   CHECK(store.second_operand == OperandConstraint::Pointer);
   CHECK(operand_class(store.first_operand, ValueClass::I16, pep, {Encoding::Bits, 8}) == ValueClass::I16);
   CHECK(operand_class(store.first_operand, ValueClass::I16, pep, {Encoding::Float, 64}) == ValueClass::F64);

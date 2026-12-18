@@ -121,7 +121,7 @@ void verify_ins(const Function &fn, const Module &module, NameState &names, cons
 
   // operand_class() relies on accepts_class() to check the instruction's class.
   if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout) ||
-      (info.format == OperationFormat::Compare && !compare_flags(ins.op.predicate(), ins.op.type())))
+      (info.format == OperationFormat::Compare && !applies_to(ins.op.predicate(), ins.op.type())))
     return report(VerifierErrorCode::Operation_Invalid, info.name);
   const auto constraints = info.operand_constraints();
   for (std::size_t i = 0; i < ins.args.size(); ++i) {
