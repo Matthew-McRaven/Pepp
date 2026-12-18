@@ -23,9 +23,8 @@
 namespace pepp::tc::c {
 
 // Appends a temporary for the parameter to the start block, which must be the current block. If the parameter is named,
-// gives it a slot and stores the received value there. Returns the signature type of the parameter, or Unimplemented if
-// its type has no value class.
-std::expected<ssa::AbiParam, Unimplemented> lower_parameter(FunctionState &state, const Parameter &parameter);
+// gives it a slot and stores the received value there. Throws std::logic_error if its type has no value class.
+void lower_parameter(FunctionState &state, const Parameter &parameter);
 
 // Gives each object declared in a block a slot, and stores its initializer, or undef if it has none (C23 6.7.10p11).
 // Skips a function declaration. Returns Unimplemented for an object with static or thread storage duration, for a

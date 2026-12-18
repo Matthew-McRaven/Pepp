@@ -17,6 +17,7 @@
 
 #include "core/langs/c/lower/declaration.hpp"
 #include <algorithm>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include "core/langs/c/lower/expression.hpp"
@@ -47,16 +48,15 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name,
 }
 } // namespace
 
-std::expected<ssa::AbiParam, Unimplemented> lower_parameter(FunctionState &state, const Parameter &parameter) {
+void lower_parameter(FunctionState &state, const Parameter &parameter) {
   const auto access = object_access(parameter.type.type, state.layout());
-  if (!access) return std::unexpected(Unimplemented{parameter.site, "a parameter of a type with no value class"});
+  if (!access) throw std::logic_error("lower_parameter: the parameter has no value class");
   const ssa::Ref value =
       state.builder.append_block_param(state.start, access->cls, intern_name(state.module_state, parameter.name));
   if (parameter.entity) {
     const bts::StringID slot_name = intern_name(state.module_state, parameter.name, ".addr");
     place_store(state, value, declare_slot(state, parameter.entity, slot_name, *access, 0), *access);
   }
-  return ssa::AbiParam{abi_type(*access)};
 }
 
 std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state, const Declaration &declaration) {

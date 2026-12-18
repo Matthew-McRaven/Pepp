@@ -25,8 +25,8 @@
 
 namespace pepp::tc::c {
 
-// Places the instructions computing an rvalue of integer or pointer type, and returns the Ref holding the result.
-// Returns Unimplemented for a construct not lowered yet.
+// Places the instructions computing an rvalue of integer, pointer or void type, and returns the Ref holding the result,
+// or the null Ref for void. Returns Unimplemented for a construct not lowered yet.
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of an expression's value, placing the instructions that compute it. Loads an unconverted identifier

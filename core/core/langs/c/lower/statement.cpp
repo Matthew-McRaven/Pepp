@@ -25,9 +25,13 @@
 namespace pepp::tc::c {
 
 namespace {
-std::expected<void, Unimplemented> lower_return(FunctionState &state, const Statement &statement,
-                                                const ReturnStatement &returned) {
-  if (!returned.value) return std::unexpected(Unimplemented{statement.site, "a return without a value"});
+// Places a ret, with a value unless the statement is 'return;', which the parser rejects outside a void function
+// (C23 6.8.6.4p1).
+std::expected<void, Unimplemented> lower_return(FunctionState &state, const ReturnStatement &returned) {
+  if (!returned.value) {
+    state.builder.place_jump({ssa::JumpOp::Ret});
+    return {};
+  }
   const auto value = lower_expression(state, *returned.value);
   if (!value) return std::unexpected(value.error());
   state.builder.place_jump({ssa::JumpOp::Ret, *value});
@@ -169,7 +173,7 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
   // later.
   if (!state.builder.current()) state.builder.switch_to_block(state.builder.new_block({}));
   if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
-    return lower_return(state, statement, *returned);
+    return lower_return(state, *returned);
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
     return lower_compound_statement(state, *compound);
   else if (const auto *declarations = std::get_if<DeclarationStatement>(&statement.node))

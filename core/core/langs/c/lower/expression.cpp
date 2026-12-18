@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <variant>
+#include "core/langs/c/lower/call.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -435,6 +436,8 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_conditional_operator(state, expression, *conditional);
   else if (const auto *address_of = std::get_if<AddressOfExpression>(&expression.node))
     return lower_address_of(state, *address_of);
+  else if (const auto *call = std::get_if<CallExpression>(&expression.node))
+    return lower_call(state, expression, *call);
   // nullptr has the object representation of a null void * (C23 7.21.2p3). That is all bits zero on our targets.
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return ssa::zero_con;
   else return unimplemented(expression);

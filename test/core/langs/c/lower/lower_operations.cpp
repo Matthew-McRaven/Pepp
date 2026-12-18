@@ -151,7 +151,7 @@ define @c() -> {1} {{
     ssa::Module unlowered;
     lower_to_ssa(ctx, parse_source(ctx, "int u(double x) { return 1; }\n"), unlowered);
     const std::array<std::string, 1> messages{
-        "sorry, unimplemented: lowering a parameter of a type with no value class"};
+        "sorry, unimplemented: lowering a function type with no value class"};
     check_messages(ctx, messages);
     CHECK(unlowered.functions.empty());
   }
