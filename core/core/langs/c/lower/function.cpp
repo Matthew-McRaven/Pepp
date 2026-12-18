@@ -17,14 +17,24 @@
 
 #include "core/langs/c/lower/function.hpp"
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include "core/compile/ssa/verifier.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/statement.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
+
+namespace {
+// Returns the result placed at the } that ends a function: 0 in main (C23 5.1.2.2.3p1), otherwise undef, because using
+// the result has undefined behavior (C23 6.9.1p12).
+ssa::Ref end_value(std::string_view name, TypeRef result) {
+  return name == "main" && is_builtin(result, BuiltinKind::Int) ? ssa::zero_con : ssa::undef;
+}
+} // namespace
 
 std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
 lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration &declaration) {
@@ -50,7 +60,7 @@ lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration
     return std::unexpected(lowered.error());
   // Control reaches the closing brace if a block is still current.
   else if (state.builder.current())
-    return std::unexpected(Unimplemented{declaration.name_site, "a function that can end without a return"});
+    state.builder.place_jump({ssa::JumpOp::Ret, end_value(ctx.idents().text(declaration.name), type.result)});
 
   // A verifier error means lowering built a malformed function.
   if (const auto errors = ssa::verify(*fn, module); !errors.empty())

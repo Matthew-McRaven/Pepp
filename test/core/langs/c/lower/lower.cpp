@@ -222,10 +222,12 @@ TEST_CASE("C lowering stores each object in a slot",
     lower_to_ssa(ctx,
                  parse_source(ctx, "int f(int a, char c) { int x; int y = a + c; return (x) + y; }\n"
                                    "int g(void) { int x; return x; }\n"
-                                   "int h(int c) { int a; int b; a = b = c; return a; }\n"),
+                                   "int h(int c) { int a; int b; a = b = c; return a; }\n"
+                                   "int main(void) { int x; return 1; x = 2; }\n"
+                                   "int m(void) { }\n"),
                  module);
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(module.functions.size() == 3);
+    REQUIRE(module.functions.size() == 5);
     ctx.reset();
     const support::SourceFileTable sources;
     CHECK(ssa::to_string(*module.functions[0], module, sources) == f);
@@ -247,6 +249,27 @@ TEST_CASE("C lowering stores each object in a slot",
 }}
 )",
                                                                                  int_class, bytes, 8 * bytes));
+
+    // A statement after a return goes in an unreachable block. main ends that block with ret 0. A function whose } is
+    // reachable (m) ends with ret undef.
+    CHECK(ssa::to_string(*module.functions[3], module, sources) == fmt::format(R"(define @main() -> {0} {{
+^bb0:
+  %0 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store undef, %0 : ({0}, {0}) -> ()
+  ret 1
+
+^bb1:
+  store 2, %0 : ({0}, {0}) -> ()
+  ret 0
+}}
+)",
+                                                                                 int_class, bytes));
+    CHECK(ssa::to_string(*module.functions[4], module, sources) == fmt::format(R"(define @m() -> {0} {{
+^bb0:
+  ret undef
+}}
+)",
+                                                                                 int_class));
 
     // g stores undef to its slot, so promote has a store to rewrite as a copy.
     ssa::Function &g = *module.functions[1];

@@ -50,9 +50,10 @@ std::expected<void, Unimplemented> lower_expression_statement(FunctionState &sta
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
-  // Only a label makes code after a jump reachable, and lowering rejects labels for now.
-  if (!state.builder.current()) return std::unexpected(Unimplemented{statement.site, "a statement after a jump"});
-  else if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
+  // Code after a jump is unreachable unless a label targets it, so open a block that remove_unreachable_blocks drops
+  // later.
+  if (!state.builder.current()) state.builder.switch_to_block(state.builder.new_block({}));
+  if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
     return lower_return(state, statement, *returned);
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
     return lower_compound_statement(state, *compound);
