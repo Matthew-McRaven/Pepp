@@ -34,7 +34,6 @@
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb/streamer.hpp"
-#include "core/langs/asmb_pep/ir_lines.hpp"
 
 /*
  * N= { <argument>, <expr_arg>, <expression>, <instruction>, <line>, <pseudo>, <statement> }
@@ -66,7 +65,7 @@ struct PepParser {
   PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
             support::SourceFileID file = {});
 
-  // Returns the lines appended to the context by this call. Appending more lines to the context invalidates the view.
+  // Returns the lines this call appends to the context. A later append invalidates the view.
   std::span<LinearIR *const> parse(DiagnosticTable &);
 
 private:
@@ -109,7 +108,7 @@ private:
   ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   AsmbContext &_ctx;
-  Streamer<PepInstruction> _streamer;
+  StreamerBase _streamer;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;
 

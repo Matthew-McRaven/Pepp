@@ -70,9 +70,6 @@ public:
   class Checkpoint;
   bool in_trial() const noexcept;
 
-protected:
-  ~StreamerBase() = default;
-
 private:
   AsmbContext &_ctx;
   support::SourceLocation _current_location;

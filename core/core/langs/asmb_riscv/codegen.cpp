@@ -35,7 +35,8 @@
 #include "ir_visitor.hpp"
 #include "spdlog/spdlog.h"
 
-pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
+pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(DiagnosticTable &diag,
+                                                                        std::span<LinearIR *const> prog,
                                                                         SectionDescriptor initial_section) {
   RISCVSectionAnalysisResults ret;
   auto &grouped_ir = ret.grouped_ir;
@@ -54,7 +55,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
     active = &grouped_ir.back();
   };
 
-  for (auto &line : prog) {
+  for (auto *line : prog) {
     if (!active && contributes_nothing(line)) {
       pending.emplace_back(line);
       continue;

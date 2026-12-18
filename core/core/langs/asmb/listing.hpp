@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <expected>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,8 +67,9 @@ using ListingFormatter = std::function<std::string(const LinearIR &)>;
 
 // Lay out a listing of source_order
 template <typename Address>
-Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, const IRProgram &source_order,
-                       const IRMemoryAddressTable<Address> &addresses, const ListingFormatter &format) {
+Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
+                       std::span<LinearIR *const> source_order, const IRMemoryAddressTable<Address> &addresses,
+                       const ListingFormatter &format) {
   const bool source = kind == ListingKind::Assembler;
   Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
   u32 row = 1; // 0 is invalid, so start at 1.

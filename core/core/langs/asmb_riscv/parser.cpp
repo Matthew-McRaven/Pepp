@@ -164,28 +164,31 @@ pepp::tc::expr::NameLocationCounter resolve_location_counter(pepp::core::symbol:
 } // namespace
 
 pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file)
-    : _root_lexer(std::make_shared<langs::RISCVLexer>(std::move(data), file)), _symtab(ctx.symbol_table()), _ctx(ctx),
-      _macros(ctx.macros()) {
+    : _symtab(ctx.symbol_table()), _ctx(ctx), _streamer(ctx), _macros(ctx.macros()) {
   riscv_insert_pseudo_instructions(*_macros);
-  _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
+  auto root_lexer = std::make_shared<langs::RISCVLexer>(std::move(data), file);
+  _lexer_stack.emplace(root_lexer, std::make_shared<lex::AsmbCursor>(*root_lexer));
 }
 
-pepp::tc::IRProgram pepp::tc::parser::RISCVParser::parse(DiagnosticTable &diag) { return do_parse(diag, std::nullopt); }
+std::span<pepp::tc::LinearIR *const> pepp::tc::parser::RISCVParser::parse(DiagnosticTable &diag) {
+  const auto first = _ctx.lines().size();
+  do_parse(diag, nullptr);
+  return _ctx.lines().subspan(first);
+}
 
-pepp::tc::IRProgram pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &diag,
-                                                           std::optional<support::SourceLocation> root_loc) {
+void pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &diag, Expansion *expansion) {
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
-  IRProgram lines;
   while (input_remains(cursor, lexer)) {
     try {
-      if (auto line = statement(diag); line) lines.emplace_back(line);
+      if (auto *line = statement(diag); line && expansion) expansion->lines.push_back(line);
+      else if (line) _streamer.append_line(line);
     } catch (RISCVParserError &e) {
       synchronize();
-      diag.add_message(root_loc.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(), Severity::Fatal);
+      const auto where = expansion ? expansion->root : support::SourceLocation{lexer.file(), e.loc};
+      diag.add_message(where, e.what(), Severity::Fatal);
     }
   }
-  return lines;
 }
 
 pepp::tc::Operand pepp::tc::parser::RISCVParser::argument() {
@@ -685,8 +688,9 @@ pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag,
   using namespace bits;
   if (!definition->expansion_comments) ret->line_flags |= LineFlag::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
-  const auto lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});
-  ret->lines = _ctx.arena().copy_array<LinearIR *>(lines);
+  Expansion expansion{.root = {file, matched_interval(cursor)}};
+  do_parse(diag, &expansion);
+  ret->lines = _ctx.arena().copy_array<LinearIR *>(expansion.lines);
   _conditional_floor = floor;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)

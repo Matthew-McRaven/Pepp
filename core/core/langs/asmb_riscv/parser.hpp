@@ -32,6 +32,7 @@
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 
@@ -78,9 +79,16 @@ struct RISCVOperand {
 struct RISCVParser {
   RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file = {});
 
-  IRProgram parse(DiagnosticTable &);
+  // Returns the lines this call appends to the context. A later append invalidates the view.
+  std::span<LinearIR *const> parse(DiagnosticTable &);
 
 private:
+  // One macro instantiation being parsed.
+  struct Expansion {
+    // Where errors in the expansion are reported.
+    support::SourceLocation root;
+    IRProgram lines;
+  };
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   Operand argument();
   Operand numeric_argument();
@@ -102,8 +110,9 @@ private:
   pepp::tc::LinearIR *pseudo(OptionalSymbol symbol);
   pepp::tc::LinearIR *line(DiagnosticTable &, OptionalSymbol symbol);
   pepp::tc::LinearIR *statement(DiagnosticTable &);
-  // Parse until the top lexer in _lexer_stack is exhausted. Report errors at the root location if one is given.
-  IRProgram do_parse(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
+  // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
+  // errors at its instantiation. Otherwise, append the lines to the streamer.
+  void do_parse(DiagnosticTable &, Expansion *expansion);
 
   void synchronize();
 
@@ -111,13 +120,13 @@ private:
   lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
   pepp::langs::RISCVLexer &active_lexer() { return *_lexer_stack.top().first; }
   std::stack<std::pair<std::shared_ptr<pepp::langs::RISCVLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
-  std::shared_ptr<pepp::langs::RISCVLexer> _root_lexer;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
   std::deque<std::string> _expansion_text;
   // The expressions read by the statements being parsed, one scope per nested statement.
   ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   AsmbContext &_ctx;
+  StreamerBase _streamer;
   std::shared_ptr<MacroRegistry> _macros;
   MacroCounters _counters;
   MacroCapture _macro_capture;

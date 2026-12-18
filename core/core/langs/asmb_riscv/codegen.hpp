@@ -18,6 +18,7 @@
 #pragma once
 #include <core/compile/symbol/entry.hpp>
 #include <map>
+#include <span>
 #include <zpp_bits.h>
 #include "core/compile/ir_linear/attr_section.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
@@ -46,7 +47,7 @@ struct RISCVSectionAnalysisResults {
 //
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
-RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
+RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, std::span<LinearIR *const> prog,
                                                     SectionDescriptor initial_section = default_descriptor);
 
 // Lay out sections using assign_addresses.

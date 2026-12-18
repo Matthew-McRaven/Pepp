@@ -202,7 +202,7 @@ std::string pepp::tc::riscv_format_source(const LinearIR *line) {
   return v.text;
 }
 
-std::vector<std::string> pepp::tc::riscv_format_source(const IRProgram &program) {
+std::vector<std::string> pepp::tc::riscv_format_source(std::span<LinearIR *const> program) {
   std::vector<std::string> ret;
   using namespace bits;
   for (const auto &line : program)
