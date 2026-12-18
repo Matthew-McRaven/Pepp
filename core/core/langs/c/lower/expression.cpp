@@ -67,6 +67,29 @@ constexpr std::array binary_operations{
     BinaryOperation{expr::BinaryOp::BitOr, ssa::Op::Or, ssa::Op::Or},
 };
 
+// Returns the Ref of a value truncated to a narrower class.
+ssa::Ref place_truncation(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to) {
+  const ssa::Ref result = state.builder.new_tmp(to);
+  state.builder.place({ssa::Operation{ssa::Op::Trunc, ssa::data_type_of(from)}, to, result, {value}});
+  return result;
+}
+
+// Returns the Ref of a value extended from the width of a data type to a wider class.
+ssa::Ref place_extension(FunctionState &state, ssa::Ref value, ssa::DataType type, ssa::ValueClass to) {
+  const ssa::Ref result = state.builder.new_tmp(to);
+  state.builder.place({ssa::Operation{ssa::Op::Ext, type}, to, result, {value}});
+  return result;
+}
+
+// Returns the Ref of the 0 or 1 produced by comparing a value with zero under a predicate, in the result class.
+ssa::Ref compare_with_zero(FunctionState &state, ssa::Predicate predicate, ssa::Ref value, ssa::ValueClass from,
+                           ssa::ValueClass to) {
+  const ssa::Ref result = state.builder.new_tmp(to);
+  const ssa::Operation compare{ssa::Op::Cmp, predicate, ssa::data_type_of(from)};
+  state.builder.place({compare, to, result, {value, ssa::zero_con}});
+  return result;
+}
+
 // Returns the Ref of a shift's right operand as the i16 taken by Shl, Sar and Shr. A constant keeps its Ref, since it
 // has no class. A negative amount, or one at least the width of the promoted left operand, is undefined (C23 6.5.7p3),
 // so the i16 truncation can change only undefined shifts.
@@ -75,10 +98,7 @@ std::expected<ssa::Ref, Unimplemented> lower_shift_amount(FunctionState &state, 
   if (!cls) return unimplemented(amount_expression);
   const auto amount = lower_expression(state, amount_expression);
   if (!amount || amount->kind == ssa::RefKind::Con || *cls == ssa::ValueClass::I16) return amount;
-  const ssa::Ref narrowed = state.builder.new_tmp(ssa::ValueClass::I16);
-  const ssa::Operation truncate{ssa::Op::Trunc, ssa::data_type_of(*cls)};
-  state.builder.place({truncate, ssa::ValueClass::I16, narrowed, {*amount}});
-  return narrowed;
+  return place_truncation(state, *amount, *cls, ssa::ValueClass::I16);
 }
 
 // Returns the Ref of applying a binary operator to integers. An arithmetic or bitwise operator converts both operands
@@ -115,10 +135,7 @@ std::expected<ssa::Ref, Unimplemented> lower_logical_not(FunctionState &state, c
   if (!cls || !operand_class || !is_integer(unary.operand->type.type)) return unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (!operand) return operand;
-  const ssa::Ref result = state.builder.new_tmp(*cls);
-  const ssa::Operation equal{ssa::Op::Cmp, ssa::Predicate::Eq, ssa::data_type_of(*operand_class)};
-  state.builder.place({equal, *cls, result, {*operand, ssa::zero_con}});
-  return result;
+  return compare_with_zero(state, ssa::Predicate::Eq, *operand, *operand_class, *cls);
 }
 
 // Returns the Ref of a unary '+', '-' or '~' applied to an integer. The result has the promoted type of the
@@ -136,14 +153,43 @@ std::expected<ssa::Ref, Unimplemented> lower_unary(FunctionState &state, const E
   return result;
 }
 
-// Returns the operand's Ref, since a conversion between rvalues of one class changes no bits.
+// Returns true if the destination type represents every value of the source type, so a conversion leaves each one
+// unchanged (C23 6.3.1.3p1).
+bool represents_all_values(IntegerTraits from, IntegerTraits to) noexcept {
+  if (from.is_signed == to.is_signed) return from.width <= to.width;
+  else return !from.is_signed && from.width < to.width;
+}
+
+// Returns the Ref of a value converted to another class. Extends by the source signedness when the class widens,
+// truncates when it narrows, and returns the value unchanged at equal size.
+ssa::Ref change_class(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to,
+                      bool is_signed) {
+  if (ssa::size_of(to) > ssa::size_of(from))
+    return place_extension(state, value, integer_data_type(is_signed, static_cast<u8>(8 * ssa::size_of(from))), to);
+  else if (ssa::size_of(to) < ssa::size_of(from)) return place_truncation(state, value, from, to);
+  else return value;
+}
+
+// Returns the Ref of an integer rvalue converted to another integer type. A sub-word destination that cannot hold every
+// source value is extended again from its width, which wraps the value modulo 2^N for an unsigned type (C23 6.3.1.3p2).
+// For a signed type, C23 6.3.1.3p3 leaves the result implementation-defined, and GCC wraps it the same way. A
+// conversion to bool compares with zero (C23 6.3.1.2p1).
 std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
                                                         const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
   const auto from = value_class_of(operand.type.type, state.module.layout);
   const auto to = value_class_of(expression.type.type, state.module.layout);
-  if (operand.category != ValueCategory::RValue || !from || from != to) return unimplemented(expression);
-  return lower_expression(state, operand);
+  const auto from_traits = integer_traits(operand.type.type);
+  const auto to_traits = integer_traits(expression.type.type);
+  if (operand.category != ValueCategory::RValue || !from || !to || !from_traits || !to_traits)
+    return unimplemented(expression);
+  const auto value = lower_expression(state, operand);
+  if (!value) return value;
+  else if (is_bool(expression.type.type)) return compare_with_zero(state, ssa::Predicate::Ne, *value, *from, *to);
+  const ssa::Ref converted = change_class(state, *value, *from, *to, from_traits->is_signed);
+  const auto sub_word = sub_word_type(expression.type.type, state.module.layout);
+  if (!sub_word || represents_all_values(*from_traits, *to_traits)) return converted;
+  else return place_extension(state, converted, *sub_word, *to);
 }
 } // namespace
 

@@ -37,7 +37,8 @@ lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration
   auto fn = std::make_unique<ssa::Function>();
   fn->name = module.names.intern(ctx.idents().text(declaration.name));
   fn->linkage = declaration.storage == StorageClass::Static ? ssa::Linkage::Internal : ssa::Linkage::External;
-  fn->signature.result = ssa::AbiParam{ssa::data_type_of(*result)};
+  const auto result_type = sub_word_type(type.result, module.layout).value_or(ssa::data_type_of(*result));
+  fn->signature.result = ssa::AbiParam{result_type};
   FunctionState state(module, *fn);
   if (const auto lowered = lower_compound_statement(state, *declaration.body); !lowered)
     return std::unexpected(lowered.error());

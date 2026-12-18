@@ -25,9 +25,26 @@ std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &la
   if (is_pointer(type)) return ssa::pointer_class(layout);
   const auto traits = integer_traits(type);
   const auto size = object_layout(type, layout);
-  // Reject _Bool and _BitInt types with padding bits, since each operation would need an extension.
-  if (!traits || !size || traits->width != 8 * size->size) return std::nullopt;
-  return ssa::integer_class(static_cast<u8>(size->size));
+  if (!traits || !size) return std::nullopt;
+  // bool and the character types use i16 and hold a value extended from their width. Integer promotion widens them
+  // before any arithmetic (C23 6.3.1.1p2).
+  else if (is_bool(type) || is_character(type)) return ssa::ValueClass::I16;
+  // Reject a _BitInt with padding bits, since each operation would need an extension.
+  else if (traits->width != 8 * size->size) return std::nullopt;
+  // integer_class() rejects _BitInt(8), which has no class, since C23 does not promote it.
+  else return ssa::integer_class(static_cast<u8>(size->size));
+}
+
+ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept {
+  return {is_signed ? ssa::Encoding::Signed : ssa::Encoding::Unsigned, bits};
+}
+
+std::optional<ssa::DataType> sub_word_type(TypeRef type, const DataLayout &layout) noexcept {
+  const auto cls = value_class_of(type, layout);
+  const auto traits = integer_traits(type);
+  const auto size = object_layout(type, layout);
+  if (!cls || !traits || !size || size->size >= ssa::size_of(*cls)) return std::nullopt;
+  return integer_data_type(traits->is_signed, static_cast<u8>(8 * size->size));
 }
 
 } // namespace pepp::tc::c
