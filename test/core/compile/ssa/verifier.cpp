@@ -31,7 +31,8 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Builder builder(fn);
   Block *start = builder.new_block(module.names.intern("start"));
   Block *unplaced = builder.new_block(module.names.intern("lost"));
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{unplaced}}});
+  builder.switch_to_block(start);
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{unplaced}}});
   const auto errors = verify(fn, module);
   REQUIRE(errors.size() == 1);
   CHECK(errors[0].code == VerifierErrorCode::Block_Invalid);
@@ -66,7 +67,8 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Builder malformed_builder(malformed);
   Block *entry = malformed_builder.new_block({});
   malformed_builder.append_block_param(entry, ValueClass::I32);
-  malformed_builder.place_jump(entry, {});
+  malformed_builder.switch_to_block(entry);
+  malformed_builder.place_jump({});
   CHECK(codes(malformed) == std::vector{Parameter_Mismatch, Jump_Expected});
   // An unnamed block quotes the printer's label, bb0.
   CHECK(verify(malformed, module)[1].argument == "bb0");
@@ -84,12 +86,13 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Block *body = caller_builder.new_block(module.names.intern("start"));
   const Ref result = caller_builder.new_tmp(ValueClass::I16);
   const Ref site = caller_builder.new_call_site({{}, {params, {}}});
+  caller_builder.switch_to_block(body);
   caller_builder.place({Op::Call, ValueClass::I16, {}, {undef}});
   caller_builder.place({Op::Call, ValueClass::I16, result, {undef, site}});
   caller_builder.place({Op::Add, ValueClass::I32, result, {undef}});
   caller_builder.place({{Op::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
   caller_builder.place({Op::Add, ValueClass::I16, result, {site, undef}});
-  caller_builder.place_jump(body, {JumpOp::Trap});
+  caller_builder.place_jump({JumpOp::Trap});
   CHECK(codes(caller) == std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
                                      Operand_Count, Operation_Invalid, Value_Invalid});
   // An unnamed temporary quotes the printer's number, 0.
@@ -108,11 +111,13 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const Ref dangling_site = dangling_builder.new_call_site({missing_args, {params, {}}});
   Ins copy{Op::Copy, ValueClass::I16, undef, {undef}};
   copy.set_location(SourceLocationID{9});
+  dangling_builder.switch_to_block(first);
   dangling_builder.place(copy);
   dangling_builder.place({Op::Call, ValueClass::I16, {}, {undef, dangling_site}});
-  dangling_builder.place_jump(first, {JumpOp::Jump, {}, {BlockCall{second, {undef}}}});
+  dangling_builder.place_jump({JumpOp::Jump, {}, {BlockCall{second, {undef}}}});
   dangling_builder.append_block_param(second, missing);
-  dangling_builder.place_jump(second, {JumpOp::Ret, missing});
+  dangling_builder.switch_to_block(second);
+  dangling_builder.place_jump({JumpOp::Ret, missing});
   CHECK(codes(dangling) == std::vector{Value_Invalid, Value_Invalid, Value_Invalid, Value_Invalid});
   const auto text = to_string(dangling, module, sources);
   CHECK(text.contains("^next(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
@@ -153,7 +158,8 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   undefined_use.signature.result = params[0];
   Builder use_builder(undefined_use);
   Block *use_start = use_builder.new_block(module.names.intern("start"));
-  use_builder.place_jump(use_start, {JumpOp::Ret, use_builder.new_tmp(ValueClass::I16)});
+  use_builder.switch_to_block(use_start);
+  use_builder.place_jump({JumpOp::Ret, use_builder.new_tmp(ValueClass::I16)});
   const auto use_errors = verify_ssa(undefined_use, module);
   REQUIRE(use_errors.size() == 1);
   CHECK(use_errors[0].code == Value_Undefined);

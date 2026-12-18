@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/c/lower/function.hpp"
-#include <ranges>
 #include <stdexcept>
 #include <vector>
 #include "core/compile/ssa/verifier.hpp"
@@ -26,16 +25,6 @@
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {
-
-namespace {
-// Places the allocs before the other instructions of the start block, where promote looks for them. idup reverses the
-// placed order, so both loops place the last instruction first.
-void place_allocations(FunctionState &state, ssa::Block &start) {
-  for (const ssa::Ins &ins : std::views::reverse(start.ins)) state.builder.place(ins);
-  for (const ssa::Ins &ins : std::views::reverse(state.allocations)) state.builder.place(ins);
-  state.builder.idup(&start);
-}
-} // namespace
 
 std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
 lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration &declaration) {
@@ -59,10 +48,9 @@ lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration
   fn->signature.params = fn->arena.copy_array<ssa::AbiParam>(params);
   if (const auto lowered = lower_compound_statement(state, *declaration.body); !lowered)
     return std::unexpected(lowered.error());
-  // A non-null current block means control can reach the closing brace.
-  else if (state.current)
+  // Control reaches the closing brace if a block is still current.
+  else if (state.builder.current())
     return std::unexpected(Unimplemented{declaration.name_site, "a function that can end without a return"});
-  place_allocations(state, *fn->start());
 
   // A verifier error means lowering built a malformed function.
   if (const auto errors = ssa::verify(*fn, module); !errors.empty())

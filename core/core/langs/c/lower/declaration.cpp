@@ -23,14 +23,16 @@
 namespace pepp::tc::c {
 
 namespace {
-// Returns the address of the slot of the entity's object. The alloc waits in FunctionState::allocations until
-// lower_function moves it to the start block.
+// Returns the address of the slot of the entity's object. Inserts the alloc after the earlier allocs of the start block,
+// where promote looks for allocs.
 ssa::Ref declare_slot(FunctionState &state, EntityID entity, const ObjectAccess &access, u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.module.layout).value();
   const ssa::Ref slot = state.builder.new_tmp(pointer);
   const ssa::Ref size = state.builder.get_con({static_cast<i64>(access.layout.size)});
   const ssa::Operation alloc = ssa::Operation::alloc(std::max(access.layout.align, alignment));
-  state.allocations.push_back({alloc, pointer, slot, {size}});
+  auto &ins = state.start->ins;
+  ins.insert(ins.begin() + state.allocations, ssa::Ins{alloc, pointer, slot, {size}});
+  ++state.allocations;
   state.slots.emplace(entity, slot);
   return slot;
 }
@@ -39,7 +41,7 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, const ObjectAccess 
 std::expected<ssa::AbiParam, Unimplemented> lower_parameter(FunctionState &state, const Parameter &parameter) {
   const auto access = object_access(parameter.type.type, state.module.layout);
   if (!access) return std::unexpected(Unimplemented{parameter.site, "a parameter of a type with no value class"});
-  const ssa::Ref value = state.builder.append_block_param(state.current, access->cls);
+  const ssa::Ref value = state.builder.append_block_param(state.start, access->cls);
   if (parameter.entity) place_store(state, value, declare_slot(state, parameter.entity, *access, 0), *access);
   return ssa::AbiParam{abi_type(*access)};
 }

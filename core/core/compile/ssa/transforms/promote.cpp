@@ -39,10 +39,8 @@
 
 #include "core/compile/ssa/transforms/promote.hpp"
 #include <optional>
-#include <ranges>
 #include <utility>
 #include "core/compile/ssa/analysis/use_def_lists.hpp"
-#include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/names.hpp"
 
 namespace pepp::tc::ssa {
@@ -116,7 +114,8 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
   for (const auto &[alloc, info] : slots) {
     const Ref tmp = alloc->to;
     for (const Use &use : lists.uses(tmp.tmp_id())) {
-      Ins &ins = use.site.block->ins[use.site.index];
+      // InsSite::block is const, so reach the mutable block through the function.
+      Ins &ins = fn.blocks[use.site.block->id]->ins[use.site.index];
       if (ins.op.op == Op::Store) {
         ins.op = Op::Copy;
         ins.cls = *info.cls;
@@ -130,11 +129,8 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
     // Mark the alloc for removal.
     alloc->to = {};
   }
-  // The IL has no nop, so rebuild the start block without the marked allocs.
-  Builder builder(fn);
-  for (const Ins &ins : start->ins | std::views::reverse)
-    if (ins.op.op != Op::Alloc || ins.to) builder.place(ins);
-  builder.idup(start);
+  // The IL has no nop, so erase the marked allocs.
+  std::erase_if(start->ins, [](const Ins &ins) { return ins.op.op == Op::Alloc && !ins.to; });
   return {};
 }
 

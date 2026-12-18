@@ -35,15 +35,18 @@ TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:
   const Ref unused = builder.new_tmp(ValueClass::I16);
 
   // Break SSA form on purpose to count two definitions of x.
+  builder.switch_to_block(start);
   builder.place({Op::Copy, ValueClass::I16, x, {zero_con}});
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, {x}}}});
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{loop, {x}}}});
+  builder.switch_to_block(loop);
   builder.place({Op::Add, ValueClass::I16, x, {x, x}});
   std::array passed{p, x};
   std::array params{AbiParam{{Encoding::Bits, 16}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref site = builder.new_call_site({.args = passed, .signature = {.params = params}});
   builder.place({Op::Call, ValueClass::I16, {}, {zero_con, site}});
-  builder.place_jump(loop, {JumpOp::Brif, p, {BlockCall{loop, {x}}, BlockCall{done}}});
-  builder.place_jump(done, {JumpOp::Ret, p});
+  builder.place_jump({JumpOp::Brif, p, {BlockCall{loop, {x}}, BlockCall{done}}});
+  builder.switch_to_block(done);
+  builder.place_jump({JumpOp::Ret, p});
 
   const UseDefLists lists(fn);
   CHECK(lists.def_count(x.tmp_id()) == 2);

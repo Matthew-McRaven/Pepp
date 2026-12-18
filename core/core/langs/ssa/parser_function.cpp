@@ -121,7 +121,8 @@ void Parser::block(Body &body) {
 }
 
 void Parser::block_body(Body &body, Block *block, const support::SourceLocation &label_location) {
-  // The reader places blocks in text order, so the new element's index is the block's id.
+  body.builder.switch_to_block(block);
+  // The reader enters blocks in text order, so the locations of a block sit at its id.
   auto &locations = body.locations.emplace_back();
   locations.push_back(label_location);
   while (at_instruction()) {
@@ -288,7 +289,7 @@ void Parser::terminator(Body &body, Block *block) {
     if (i > 0) expect_punct(Punct::Comma);
     successor(body, block, i, jump.targets[i]);
   }
-  body.builder.place_jump(block, jump);
+  body.builder.place_jump(jump);
 }
 
 void Parser::successor(Body &body, Block *from, std::size_t target, BlockCall &call) {

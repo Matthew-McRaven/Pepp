@@ -19,11 +19,11 @@
 
 #include <string_view>
 #include <unordered_map>
-#include <vector>
 #include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/function.hpp"
 #include "core/compile/ssa/module.hpp"
 #include "core/ds/opaque_handle.hpp"
+#include "core/integers.h"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/source_site.hpp"
 
@@ -37,17 +37,18 @@ struct Unimplemented {
 };
 
 struct FunctionState {
-  FunctionState(ssa::Module &module, ssa::Function &fn) : module(module), builder(fn), current(builder.new_block({})) {}
+  FunctionState(ssa::Module &module, ssa::Function &fn) : module(module), builder(fn), start(builder.new_block({})) {
+    builder.switch_to_block(start);
+  }
 
   ssa::Module &module;
   ssa::Builder builder;
-  // The block receiving instructions. A jump ending the block sets it to null.
-  ssa::Block *current;
+  // Receives the alloc of every slot.
+  ssa::Block *start;
   // The address of the stack slot of each automatic object, by entity.
   std::unordered_map<EntityID, ssa::Ref, pepp::handle_hash<EntityID>> slots;
-  // The alloc of each slot, in declaration order. Promote scans only the start block, so lower_function moves the
-  // allocs there after lowering the body.
-  std::vector<ssa::Ins> allocations;
+  // The number of allocs at the front of the start block, where promote looks for them.
+  u32 allocations = 0;
 };
 
 } // namespace pepp::tc::c

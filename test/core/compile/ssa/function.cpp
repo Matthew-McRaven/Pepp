@@ -32,11 +32,18 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     auto *start = builder.new_block(unit.names.intern("start"));
     auto *done = builder.new_block(unit.names.intern("done"));
     x = builder.new_tmp(ValueClass::I16);
+    CHECK_THROWS_AS(builder.place({Op::Copy, ValueClass::I16}), std::logic_error);
+    CHECK_THROWS_AS(builder.place_jump({}), std::logic_error);
+    CHECK_THROWS_AS(builder.switch_to_block(nullptr), std::logic_error);
+    builder.switch_to_block(start);
+    CHECK(builder.current() == start);
     builder.set_current_location(where);
     builder.place({Op::Copy, ValueClass::I16, x, {builder.get_con({i64{5}})}});
-    builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{done, {x}}}});
+    builder.place_jump({JumpOp::Jump, {}, {BlockCall{done, {x}}}});
+    CHECK(builder.current() == nullptr);
     y = builder.append_block_param(done, ValueClass::I16);
-    builder.place_jump(done, {JumpOp::Ret, y});
+    builder.switch_to_block(done);
+    builder.place_jump({JumpOp::Ret, y});
   };
 
   {
@@ -61,12 +68,13 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     CHECK(builder.get_con({i64{5}}) == fn.start()->ins[0].args[0]);
     CHECK(builder.get_con({-0.0}) != builder.get_con({0.0}));
 
-    // Place the last instruction first, since idup() reverses the order.
+    // Re-entering a placed block appends to it without adding it to the layout again.
+    builder.switch_to_block(fn.blocks[1]);
     builder.place({Op::Add, ValueClass::I16, y, {y, y}});
     builder.place({Op::Copy, ValueClass::I16, y, {x}});
-    builder.idup(fn.blocks[1]);
     REQUIRE(fn.blocks[1]->ins.size() == 2);
-    CHECK(fn.blocks[1]->ins[0].op.op == Op::Copy);
+    CHECK(fn.blocks[1]->ins[0].op.op == Op::Add);
+    CHECK(fn.blocks.size() == 2);
 
     // Appending must succeed after place_jump() ends a block.
     const Ref z = builder.append_block_param(fn.blocks[1], ValueClass::I16);

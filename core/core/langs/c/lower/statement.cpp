@@ -28,8 +28,7 @@ std::expected<void, Unimplemented> lower_return(FunctionState &state, const Stat
   if (!returned.value) return std::unexpected(Unimplemented{statement.site, "a return without a value"});
   const auto value = lower_expression(state, *returned.value);
   if (!value) return std::unexpected(value.error());
-  state.builder.place_jump(state.current, {ssa::JumpOp::Ret, *value});
-  state.current = nullptr;
+  state.builder.place_jump({ssa::JumpOp::Ret, *value});
   return {};
 }
 
@@ -52,7 +51,7 @@ std::expected<void, Unimplemented> lower_expression_statement(FunctionState &sta
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
   // Only a label makes code after a jump reachable, and lowering rejects labels for now.
-  if (!state.current) return std::unexpected(Unimplemented{statement.site, "a statement after a jump"});
+  if (!state.builder.current()) return std::unexpected(Unimplemented{statement.site, "a statement after a jump"});
   else if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
     return lower_return(state, statement, *returned);
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))

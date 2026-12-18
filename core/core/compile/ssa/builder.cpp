@@ -83,23 +83,25 @@ void Builder::set_current_location(const support::SourceLocation &location) {
   _current_location = SourceLocationID{find_or_add(_fn.locations, location)};
 }
 
+void Builder::switch_to_block(Block *block) {
+  if (!block) throw std::logic_error("switch_to_block: null block");
+  if (!_fn.is_valid(block)) {
+    block->id = static_cast<u32>(_fn.blocks.size());
+    _fn.blocks.push_back(block);
+  }
+  _current = block;
+}
+
 void Builder::place(const Ins &ins) {
-  Ins &placed = _ins.emplace_back(ins);
+  if (!_current) throw std::logic_error("place: no current block");
+  Ins &placed = _current->ins.emplace_back(ins);
   if (!placed.location()) placed.set_location(_current_location);
 }
 
-void Builder::place_jump(Block *block, const Jump &jump) {
-  block->id = static_cast<u32>(_fn.blocks.size());
-  block->ins = _fn.arena.copy_array<Ins>(_ins);
-  block->jump = jump;
-  _fn.blocks.push_back(block);
-  _ins.clear();
-}
-
-void Builder::idup(Block *block) {
-  std::ranges::reverse(_ins);
-  block->ins = _fn.arena.copy_array<Ins>(_ins);
-  _ins.clear();
+void Builder::place_jump(const Jump &jump) {
+  if (!_current) throw std::logic_error("place_jump: no current block");
+  _current->jump = jump;
+  _current = nullptr;
 }
 
 } // namespace pepp::tc::ssa
