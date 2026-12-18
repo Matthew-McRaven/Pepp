@@ -41,13 +41,18 @@ std::expected<void, Unimplemented> lower_declaration_statement(FunctionState &st
   return {};
 }
 
+// Lower an expression evaluated for its side effects (C23 6.8.3p2, 6.8.5.3p1). The parser leaves a discarded lvalue
+// unconverted, so lower_operand loads it.
+std::expected<void, Unimplemented> lower_discarded_expression(FunctionState &state, const Expression &expression) {
+  const auto value = lower_operand(state, expression);
+  if (!value) return std::unexpected(value.error());
+  return {};
+}
+
 std::expected<void, Unimplemented> lower_expression_statement(FunctionState &state,
                                                               const ExpressionStatement &statement) {
   if (!statement.expression) return {};
-  // A discarded lvalue reaches here unconverted, so lower_operand loads it (C23 6.8.3p2).
-  const auto value = lower_operand(state, *statement.expression);
-  if (!value) return std::unexpected(value.error());
-  return {};
+  return lower_discarded_expression(state, *statement.expression);
 }
 
 // Jump from the current block to a block. Does nothing if no block is current.
@@ -61,15 +66,18 @@ void enter_block(FunctionState &state, ssa::Block *block) {
   state.builder.switch_to_block(block);
 }
 
+// Lower a condition that jumps to one of two blocks.
+std::expected<void, Unimplemented> branch_on(FunctionState &state, const Expression &condition, ssa::Block *on_true,
+                                             ssa::Block *on_false) {
+  return lower_condition(state, condition, ssa::BlockCall{on_true}, ssa::BlockCall{on_false});
+}
+
 // Without an 'else', the false target is the end block (C23 6.8.4.1p2).
 std::expected<void, Unimplemented> lower_if(FunctionState &state, const IfStatement &statement) {
   ssa::Block *then_block = state.builder.new_block({});
   ssa::Block *end_block = state.builder.new_block({});
   ssa::Block *else_block = statement.when_false ? state.builder.new_block({}) : end_block;
-  if (const auto lowered = lower_condition(state, statement.condition, ssa::BlockCall{then_block},
-                                           ssa::BlockCall{else_block});
-      !lowered)
-    return lowered;
+  if (const auto lowered = branch_on(state, statement.condition, then_block, else_block); !lowered) return lowered;
   enter_block(state, then_block);
   if (const auto lowered = lower_statement(state, *statement.when_true); !lowered) return lowered;
   branch_to(state, end_block);
@@ -82,6 +90,15 @@ std::expected<void, Unimplemented> lower_if(FunctionState &state, const IfStatem
   return {};
 }
 
+// Lower a loop body with 'break' and 'continue' jumping to the blocks of that loop.
+std::expected<void, Unimplemented> lower_loop_body(FunctionState &state, const Statement &body,
+                                                   const BreakContinue &targets) {
+  state.break_continue_stack.push_back(targets);
+  const auto lowered = lower_statement(state, body);
+  state.break_continue_stack.pop_back();
+  return lowered;
+}
+
 // 'continue' and the end of the body jump to the header block, which tests the controlling expression (C23 6.8.5.1p1,
 // 6.8.6.2p2).
 std::expected<void, Unimplemented> lower_while(FunctionState &state, const WhileStatement &statement) {
@@ -89,15 +106,50 @@ std::expected<void, Unimplemented> lower_while(FunctionState &state, const While
   ssa::Block *end_block = state.builder.new_block({});
   ssa::Block *body_block = state.builder.new_block({});
   enter_block(state, header_block);
-  if (const auto lowered =
-          lower_condition(state, statement.condition, ssa::BlockCall{body_block}, ssa::BlockCall{end_block});
-      !lowered)
-    return lowered;
+  if (const auto lowered = branch_on(state, statement.condition, body_block, end_block); !lowered) return lowered;
   enter_block(state, body_block);
-  state.break_continue_stack.push_back({end_block, header_block});
-  const auto lowered = lower_statement(state, *statement.body);
-  state.break_continue_stack.pop_back();
-  if (!lowered) return lowered;
+  if (const auto lowered = lower_loop_body(state, *statement.body, {end_block, header_block}); !lowered) return lowered;
+  branch_to(state, header_block);
+  enter_block(state, end_block);
+  return {};
+}
+
+// 'continue' jumps to the condition block, which tests the controlling expression after the body (C23 6.8.5.2p1,
+// 6.8.6.2p2).
+std::expected<void, Unimplemented> lower_do(FunctionState &state, const DoStatement &statement) {
+  ssa::Block *body_block = state.builder.new_block({});
+  ssa::Block *condition_block = state.builder.new_block({});
+  ssa::Block *end_block = state.builder.new_block({});
+  enter_block(state, body_block);
+  if (const auto lowered = lower_loop_body(state, *statement.body, {end_block, condition_block}); !lowered)
+    return lowered;
+  enter_block(state, condition_block);
+  if (const auto lowered = branch_on(state, statement.condition, body_block, end_block); !lowered) return lowered;
+  enter_block(state, end_block);
+  return {};
+}
+
+// 'continue' jumps to the increment block (C23 6.8.6.2p2, 6.8.5.3p1), or to the header block without an increment.
+// Without a condition, the body starts in the header block (C23 6.8.5.3p2).
+std::expected<void, Unimplemented> lower_for(FunctionState &state, const ForStatement &statement) {
+  if (statement.init) {
+    if (const auto lowered = lower_statement(state, *statement.init); !lowered) return lowered;
+  }
+  ssa::Block *header_block = state.builder.new_block({});
+  ssa::Block *end_block = state.builder.new_block({});
+  ssa::Block *increment_block = statement.increment ? state.builder.new_block({}) : nullptr;
+  enter_block(state, header_block);
+  if (statement.condition) {
+    ssa::Block *body_block = state.builder.new_block({});
+    if (const auto lowered = branch_on(state, *statement.condition, body_block, end_block); !lowered) return lowered;
+    enter_block(state, body_block);
+  }
+  const BreakContinue targets{end_block, increment_block ? increment_block : header_block};
+  if (const auto lowered = lower_loop_body(state, *statement.body, targets); !lowered) return lowered;
+  if (increment_block) {
+    enter_block(state, increment_block);
+    if (const auto lowered = lower_discarded_expression(state, *statement.increment); !lowered) return lowered;
+  }
   branch_to(state, header_block);
   enter_block(state, end_block);
   return {};
@@ -127,6 +179,9 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
   else if (const auto *if_statement = std::get_if<IfStatement>(&statement.node)) return lower_if(state, *if_statement);
   else if (const auto *while_statement = std::get_if<WhileStatement>(&statement.node))
     return lower_while(state, *while_statement);
+  else if (const auto *do_statement = std::get_if<DoStatement>(&statement.node)) return lower_do(state, *do_statement);
+  else if (const auto *for_statement = std::get_if<ForStatement>(&statement.node))
+    return lower_for(state, *for_statement);
   else if (std::holds_alternative<BreakStatement>(statement.node)) {
     branch_to(state, innermost_loop(state).break_block);
     return {};
