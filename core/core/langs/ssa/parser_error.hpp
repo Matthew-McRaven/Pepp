@@ -39,6 +39,7 @@ public:
     Type_Count,
     Result_Mismatch,
     Alignment_Expected,
+    Size_Expected,
     LineColumn_Expected,
     Target_Misplaced,
     Global_Expected,

@@ -90,6 +90,9 @@ enum class Op : u8 {
   // Allocates the number of bytes of stack memory given by the operand, at the Operation's alignment, and yields the
   // address.
   Alloc,
+  // Copies the Operation's size in bytes from the address in the first operand to the address in the second. The
+  // regions are disjoint or equal.
+  Blit,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,
   // Initializes the argument list pointed to by the operand.
@@ -152,6 +155,8 @@ enum class OperationFormat : u8 {
   // A predicate and a data type.
   Compare,
   Alignment,
+  // A byte count.
+  Size,
   // A data type and memory flags.
   Memory,
 };

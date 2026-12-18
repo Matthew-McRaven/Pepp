@@ -33,7 +33,7 @@ namespace pepp::tc::ssa::detail {
 namespace {
 // Returns the Operation for an op and its suffix, or nullopt if the suffix is wrong or a required one is missing. If
 // the suffix gives no data type, takes one from the class of the first operand. Takes the alignment (a power of two)
-// only for alloc, and the memory flags only for a load or store.
+// only for alloc, the size only for blit, and the memory flags only for a load or store.
 std::optional<Operation> make_operation(Op op, std::optional<std::string_view> suffix, ValueClass first,
                                         const Attributes &attributes) {
   const OpInfo &info = op_info(op);
@@ -45,6 +45,9 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
   } else if (info.format == OperationFormat::Alignment) {
     if (suffix) return std::nullopt;
     return Operation::alloc(attributes.alignment.value_or(1));
+  } else if (info.format == OperationFormat::Size) {
+    if (suffix) return std::nullopt;
+    return Operation::blit(attributes.size.value_or(0));
   }
   const std::optional<DataType> type = suffix ? parse_data_type(*suffix) : unsuffixed_type(op, first);
   if (!type || !accepts_type({op, *type})) return std::nullopt;
@@ -193,6 +196,8 @@ void Parser::operation_instruction(Body &body, const std::optional<Token> &resul
   else if (classes.size() != arity) throw ParserError(NullaryError::Type_Count, name.location);
   else if (info.format == OperationFormat::Alignment && !attributes.alignment)
     throw ParserError(NullaryError::Alignment_Expected, name.location);
+  else if (info.format == OperationFormat::Size && !attributes.size)
+    throw ParserError(NullaryError::Size_Expected, name.location);
   std::optional<std::string_view> suffix;
   // Skip the period.
   if (name.text.size() > info.name.size()) suffix = name.text.substr(info.name.size() + 1);
@@ -223,6 +228,7 @@ Attributes Parser::instruction_attributes(Op op) {
   if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
   dictionary([&](AttributeKey key) {
     if (key == AttributeKey::Align && op_info(op).format == OperationFormat::Alignment) ret.alignment = alignment();
+    else if (key == AttributeKey::Size && op_info(op).format == OperationFormat::Size) ret.size = size();
     else if (key == AttributeKey::Volatile && op_info(op).format == OperationFormat::Memory)
       ret.memory_flags |= MemFlags::Volatile;
     else if (key == AttributeKey::Loc) ret.location = source_location();
@@ -237,6 +243,12 @@ u32 Parser::alignment() {
   if (next.category != TokenCategory::Int || !std::has_single_bit(next.value) ||
       next.value > std::numeric_limits<u32>::max())
     throw missing(NullaryError::Alignment_Expected);
+  return static_cast<u32>(_cursor.advance().value);
+}
+
+u32 Parser::size() {
+  const Token &next = _cursor.peek();
+  if (next.category != TokenCategory::Int || next.value >= u64{1} << 24) throw missing(NullaryError::Size_Expected);
   return static_cast<u32>(_cursor.advance().value);
 }
 

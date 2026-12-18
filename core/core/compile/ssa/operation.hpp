@@ -54,6 +54,13 @@ struct Operation {
     ret.properties[0] = static_cast<u8>(std::countr_zero(alignment));
     return ret;
   }
+  // The size is in bytes.
+  static constexpr Operation blit(u32 size) {
+    if (size >= u32{1} << 24) throw std::logic_error("Operation: the size does not fit in three bytes");
+    Operation ret{Op::Blit};
+    ret.properties = {static_cast<u8>(size), static_cast<u8>(size >> 8), static_cast<u8>(size >> 16)};
+    return ret;
+  }
 
   // Constant evaluation skips the format checks, since op_info() is not constexpr.
   constexpr Predicate predicate() const {
@@ -75,6 +82,13 @@ struct Operation {
         throw std::logic_error("Operation: the Op has no alignment");
     }
     return u32{1} << properties[0];
+  }
+  // Returns the size in bytes.
+  constexpr u32 size() const {
+    if !consteval {
+      if (op_info(op).format != OperationFormat::Size) throw std::logic_error("Operation: the Op has no size");
+    }
+    return u32{properties[0]} | u32{properties[1]} << 8 | u32{properties[2]} << 16;
   }
   constexpr MemFlags flags() const {
     if !consteval {

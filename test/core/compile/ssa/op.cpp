@@ -16,11 +16,12 @@
  */
 
 #include <catch/catch.hpp>
+#include <stdexcept>
 #include "core/compile/ssa/op.hpp"
 #include "core/compile/ssa/operation.hpp"
 #include "core/compile/ssa/predicate.hpp"
 
-TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
   using namespace pepp::tc::ssa;
   const auto pep = c::pep10();
@@ -61,6 +62,8 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
 
   CHECK(Operation::alloc(16).alignment() == 16);
   CHECK(Operation::alloc(4) != Operation::alloc(16));
+  CHECK(Operation::blit(0xabcdef).size() == 0xabcdef);
+  CHECK_THROWS_AS(Operation::blit(1u << 24), std::logic_error);
 
   const auto volatile_load = Operation::memory(Op::Load, i32, MemFlags::Volatile);
   CHECK(is_volatile(volatile_load));

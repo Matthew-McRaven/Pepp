@@ -59,6 +59,8 @@ bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayo
 bool accepts_type(const Operation &operation) noexcept {
   using namespace bits;
   const auto &info = op_info(operation.op);
+  // The Alignment and Size formats hold no data type in properties, so accept without reading one.
+  if (info.format == OperationFormat::Alignment || info.format == OperationFormat::Size) return true;
   const auto type = operation.unchecked_type();
   if (type.bits == 0) return none(info.encodings) || info.type_optional;
   return is_valid(type) && any(info.encodings & type.encoding);

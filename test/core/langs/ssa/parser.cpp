@@ -73,6 +73,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   %0 = copy 0.1 : (f64) -> f64
   %1 = trunc %0 : (f64) -> f32
   store -3, @a+2 : (i16, i16) -> ()
+  blit %x, @a {size = 12} : (i16, i16) -> ()
   %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
   call %r() : () -> ()
   call @h() : () -> s16
@@ -309,6 +310,7 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  add 1, 2 : (i16, i16) -> i16\n}", nullary(NullaryError::Result_Mismatch), 2, 27},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Constant_Class, "2"), 2, 14},
       {"define @f() {\n^a:\n  %x = alloc 8 : (i16) -> i16\n}", nullary(NullaryError::Alignment_Expected), 2, 7},
+      {"define @f() {\n^a:\n  blit 1, 2 : (i16, i16) -> ()\n}", nullary(NullaryError::Size_Expected), 2, 2},
       {"define @f() {\n^a:\n  %x = add 1, 2 {volatile} : (i16, i16) -> i16\n}",
        unary(UnaryError::Attribute_Unknown, "volatile"), 2, 17},
       {"define @f() {\n^a:\n  %x = copy 1 {loc = [\"a.c\", 0, 1]} : (i16) -> i16\n}",

@@ -39,6 +39,7 @@ constexpr AttributeInfo attributes[] = {
     {"loc", AttributeKey::Loc},
     {"section", AttributeKey::Section},
     {"section_flags", AttributeKey::SectionFlags},
+    {"size", AttributeKey::Size},
     {.name = "thread_local", .key = AttributeKey::ThreadLocal, .takes_value = false},
     {.name = "volatile", .key = AttributeKey::Volatile, .takes_value = false},
 };

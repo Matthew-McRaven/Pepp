@@ -35,6 +35,7 @@ std::string ParserError::to_string(NullaryError err) {
   case NullaryError::Type_Count: return "Expected one type for each operand";
   case NullaryError::Result_Mismatch: return "The result type does not match the result";
   case NullaryError::Alignment_Expected: return "Expected an alignment that is a power of two";
+  case NullaryError::Size_Expected: return "Expected a size below 2^24";
   case NullaryError::LineColumn_Expected: return "Expected a line or column counting from one";
   case NullaryError::Target_Misplaced: return "Only the first item may be a target";
   case NullaryError::Global_Expected: return "Expected global or constant";

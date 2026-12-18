@@ -92,9 +92,14 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   caller_builder.place({Op::Add, ValueClass::I32, result, {undef}});
   caller_builder.place({{Op::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
   caller_builder.place({Op::Add, ValueClass::I16, result, {site, undef}});
+  // The verifier rejects a blit of size 0 and a blit with a non-pointer operand.
+  const Ref i32_tmp = caller_builder.new_tmp(ValueClass::I32);
+  caller_builder.place({Operation::blit(0), ValueClass::I16, {}, {undef, undef}});
+  caller_builder.place({Operation::blit(4), ValueClass::I16, {}, {i32_tmp, undef}});
   caller_builder.place_jump({JumpOp::Trap});
   CHECK(codes(caller) == std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
-                                     Operand_Count, Operation_Invalid, Value_Invalid});
+                                     Operand_Count, Operation_Invalid, Value_Invalid, Operation_Invalid,
+                                     Operand_Mismatch});
   // An unnamed temporary quotes the printer's number, 0.
   CHECK(verify(caller, module)[3].argument == "0");
   CHECK(to_string(caller, module, sources).contains("call undef : (<<UNKNOWN SSA VALUE>>) -> ()\n"));

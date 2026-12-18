@@ -93,6 +93,8 @@ constexpr std::array table{
     OpInfo{Op::Bitcast, "bitcast", all_but_i16, SameSizeAsResult, None},
     OpInfo{Op::Alloc, "alloc", all_classes, Pointer, None, OperationFormat::Alignment, Encoding{},
            ResultConstraint::Pointer},
+    OpInfo{Op::Blit, "blit", i16_only, Pointer, Pointer, OperationFormat::Size, Encoding{}, ResultConstraint::Any,
+           ResultCount::ZeroResults},
     OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None},
     OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, OperationFormat::None, Encoding{}, ResultConstraint::Any,
            ResultCount::ZeroResults},

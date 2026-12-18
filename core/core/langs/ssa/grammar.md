@@ -10,6 +10,7 @@ define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_
   %less = cmp.slt %x.1, undef : (i16, i16) -> i16
   %0 = copy 0.1 : (f64) -> f64
   store -3, @a+2 : (i16, i16) -> ()
+  blit %x, @a {size = 12} : (i16, i16) -> ()
   %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
   jump ^loop(%r)
 
@@ -101,9 +102,9 @@ instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute
 // An operation lexes as one bare-id. An op-name is any OpInfo::name except `call`, and a predicate is any result of
 // predicate_name(). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
 // operand_class()). A predicate must apply to that type. A temporary passed to a call has its parameter's class. Any
-// other temporary operand of an instruction has the class returned by operand_class(). `store`, `vastart` and `nop`
-// have no result, and only `nop` has no operands. Only `call` may discard a result. Only `alloc` has `align`, and only
-// `load` and `store` have `volatile`.
+// other temporary operand of an instruction has the class returned by operand_class(). `store`, `blit`, `vastart` and
+// `nop` have no result, and only `nop` has no operands. Only `call` may discard a result. Only `alloc` has `align`,
+// only `blit` has `size`, and only `load` and `store` have `volatile`.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant
