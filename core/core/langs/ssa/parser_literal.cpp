@@ -15,13 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <bit>
-#include <cmath>
 #include <concepts>
 #include <limits>
-#include <locale>
 #include <optional>
-#include <sstream>
-#include <string>
 #include <string_view>
 #include "core/compile/ssa/constant.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
@@ -30,19 +26,6 @@
 namespace pepp::tc::ssa::detail {
 
 namespace {
-// Converts a decimal literal in the classic locale. Returns nullopt for a value too large for T. Uses a stream, since
-// floating-point std::from_chars needs macOS 26 and strtod follows the locale set by Qt. A stream applies strtof to a
-// float ([facet.num.get.virtuals]p3), which rounds once.
-template <std::floating_point T> std::optional<T> decimal_value(std::string_view text) {
-  std::istringstream in{std::string{text}};
-  in.imbue(std::locale::classic());
-  T value{};
-  in >> value;
-  // libc++ also sets failbit on underflow. The value is then a subnormal or zero, which we accept.
-  if (in.fail() && !(std::fabs(value) < std::numeric_limits<T>::min())) return std::nullopt;
-  return value;
-}
-
 // Converts an infinity or NaN literal, inverting the printer's float_text(). Returns nullopt if the payload reaches the
 // quiet bit.
 template <std::floating_point T> std::optional<T> nonfinite_value(std::string_view text) {
@@ -63,10 +46,10 @@ template <std::floating_point T> std::optional<T> nonfinite_value(std::string_vi
 
 // Returns the literal as a T. Rejects one out of range.
 template <std::floating_point T> T float_value(const Token &tok) {
-  const bool is_decimal = tok.text.find_first_of("IN") == std::string_view::npos;
-  const auto value = is_decimal ? decimal_value<T>(tok.text) : nonfinite_value<T>(tok.text);
-  if (!value) throw ParserError(UnaryError::Literal_OutOfRange, tok.text, tok.location);
-  return *value;
+  if (tok.text.find_first_of("IN") == std::string_view::npos) {
+    if (const auto value = bits::from_chars_exact<T>(tok.text)) return *value;
+  } else if (const auto value = nonfinite_value<T>(tok.text)) return *value;
+  throw ParserError(UnaryError::Literal_OutOfRange, tok.text, tok.location);
 }
 } // namespace
 

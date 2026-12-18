@@ -56,6 +56,13 @@ TEST_CASE("Saturating integer parse", "[scope:core][scope:core.math][kind:unit][
   CHECK(bits::saturating_u64("10000000000000000", 16) == max);
 }
 
+TEST_CASE("Floating-point parse", "[scope:core][scope:core.math][kind:unit][arch:*]") {
+  CHECK(bits::from_chars_exact<double>("1.5e2") == 150.0);
+  CHECK(bits::from_chars_exact<double>("1e-400") == 0.0);
+  CHECK(bits::from_chars_exact<float>("1e999").error() == std::errc::result_out_of_range);
+  CHECK(bits::from_chars_exact<double>("1.5z").error() == std::errc::invalid_argument);
+}
+
 TEST_CASE("Integer literals", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   SECTION("C") {
     CHECK(bits::c_integer("42") == bits::ParsedInteger{42, bits::Radix::Decimal});
