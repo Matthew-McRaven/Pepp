@@ -27,12 +27,19 @@
 namespace pepp::tc::c {
 
 // Places the instructions computing an rvalue of integer, pointer or void type, and returns the Ref holding the result,
-// or the null Ref for void. Returns Unimplemented for a construct not lowered yet.
+// or the null Ref for void. For a record assignment, the Ref holds the address of the assigned record. Returns
+// Unimplemented for a construct not lowered yet.
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of an expression's value, placing the instructions that compute it. Loads an unconverted identifier
 // lvalue from its slot (C23 6.3.2.1p2). Returns Unimplemented for any other lvalue.
 std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand);
+
+// Places a copy of a record expression into the object at an address, after EmitAggExpr in Clang. Returns Unimplemented
+// for a record expression other than an lvalue or an assignment, for a volatile record, and for a record with no layout
+// or a size of 2^24 bytes or more.
+std::expected<void, Unimplemented> lower_record_initializer(FunctionState &state, const Expression &initializer,
+                                                            ssa::Ref destination, QualifiedType type);
 
 // The object designated by an lvalue (C23 6.3.2.1p1).
 struct LValue {

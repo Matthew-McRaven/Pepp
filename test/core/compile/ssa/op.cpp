@@ -63,7 +63,7 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(Operation::alloc(16).alignment() == 16);
   CHECK(Operation::alloc(4) != Operation::alloc(16));
   CHECK(Operation::blit(0xabcdef).size() == 0xabcdef);
-  CHECK_THROWS_AS(Operation::blit(1u << 24), std::logic_error);
+  CHECK_THROWS_AS(Operation::blit(Operation::max_size + 1), std::logic_error);
 
   const auto volatile_load = Operation::memory(Op::Load, i32, MemFlags::Volatile);
   CHECK(is_volatile(volatile_load));

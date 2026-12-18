@@ -18,6 +18,7 @@
 #include "core/langs/c/lower/declaration.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <variant>
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/layout.hpp"
@@ -40,16 +41,18 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name,
   return slot;
 }
 
-// Declare the slot of a local array or record. Reject an initializer until local initializers are lowered (items 13c
-// and 15).
+// Declare the slot of a local array or record, and copy the initializer expression of a record into it. Reject any
+// other initializer until item 15 lowers local initializers.
 std::expected<void, Unimplemented> lower_local_alloca(FunctionState &state, const Declaration &declaration) {
   const auto layout = object_layout(declaration.type.type, state.layout());
   if (!layout) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no layout"});
-  else if (declaration.initializer)
-    return std::unexpected(Unimplemented{declaration.name_site, "an array or record initializer"});
-  declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name), *layout,
-               declaration.alignment);
-  return {};
+  const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
+                                     *layout, declaration.alignment);
+  if (!declaration.initializer) return {};
+  const auto *initializer = std::get_if<Expression>(&*declaration.initializer);
+  if (!initializer || !is_record(declaration.type.type))
+    return std::unexpected(Unimplemented{declaration.name_site, "an array or braced initializer"});
+  return lower_record_initializer(state, *initializer, slot, declaration.type);
 }
 } // namespace
 

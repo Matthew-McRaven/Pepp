@@ -429,10 +429,53 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_assignment(FunctionState &
   return update->stored;
 }
 
+// Returns the address of the record yielded by an expression, as RValue::getAggregate holds it in Clang. An lvalue
+// yields its own address, and a record assignment the address of its left operand (C23 6.5.16p3). Returns Unimplemented
+// for any other record expression (e.g., a call) and for a volatile record.
+std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, const Expression &expression) {
+  const Expression *value = &ignore_parens(expression);
+  const auto *conversion = std::get_if<Conversion>(&value->node);
+  if (conversion && conversion->kind == ConversionKind::Implicit) value = &ignore_parens(*conversion->operand);
+  if (value->category == ValueCategory::LValue) {
+    if (value->type.qualifiers.is_volatile) return std::unexpected(Unimplemented{value->site, "a volatile record"});
+    return lower_lvalue_address(state, *value);
+  } else if (std::holds_alternative<AssignmentExpression>(value->node)) return lower_expression(state, *value);
+  else return unimplemented(*value);
+}
+
+// Places a blit copying a record, after EmitAggregateCopy in Clang. Returns Unimplemented for a volatile record, since
+// a blit has no flags, and for a record with no layout or of 2^24 bytes or more.
+std::expected<void, Unimplemented> place_record_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,
+                                                     QualifiedType type, SourceSite site) {
+  if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, "a volatile record"});
+  const auto layout = object_layout(type.type, state.layout());
+  if (!layout || layout->size > ssa::Operation::max_size)
+    return std::unexpected(Unimplemented{site, "a record with no layout or a size of 2^24 bytes or more"});
+  // A blit has no result, so its class is I16, the only class its OpInfo allows.
+  state.builder.place({ssa::Operation::blit(static_cast<u32>(layout->size)), ssa::ValueClass::I16, {},
+                       {source, destination}});
+  return {};
+}
+
+// Returns the address of the assigned record, since a record has no scalar value. Lowers the right operand before the
+// left, as lower_assignment does for a scalar.
+std::expected<ssa::Ref, Unimplemented> lower_record_assignment(FunctionState &state,
+                                                               const AssignmentExpression &assignment) {
+  const auto source = lower_record_value(state, *assignment.value);
+  if (!source) return source;
+  const auto destination = lower_lvalue_address(state, *assignment.target);
+  if (!destination) return destination;
+  const Expression &target = *assignment.target;
+  const auto copied = place_record_copy(state, *source, *destination, target.type, target.site);
+  if (!copied) return std::unexpected(copied.error());
+  return *destination;
+}
+
 // Returns the Ref stored by an assignment, which is the value of the expression (C23 6.5.16p3).
 std::expected<ssa::Ref, Unimplemented> lower_assignment(FunctionState &state, const Expression &expression,
                                                         const AssignmentExpression &assignment) {
   if (assignment.op) return lower_compound_assignment(state, expression, assignment);
+  else if (is_record(expression.type.type)) return lower_record_assignment(state, assignment);
   const auto value = lower_expression(state, *assignment.value);
   if (!value) return value;
   const auto target = lower_lvalue(state, *assignment.target);
@@ -480,6 +523,13 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
   // nullptr has the object representation of a null void * (C23 7.21.2p3). That is all bits zero on our targets.
   else if (std::holds_alternative<NullptrConstant>(expression.node)) return ssa::zero_con;
   else return unimplemented(expression);
+}
+
+std::expected<void, Unimplemented> lower_record_initializer(FunctionState &state, const Expression &initializer,
+                                                            ssa::Ref destination, QualifiedType type) {
+  const auto source = lower_record_value(state, initializer);
+  if (!source) return std::unexpected(source.error());
+  return place_record_copy(state, *source, destination, type, initializer.site);
 }
 
 std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand) {

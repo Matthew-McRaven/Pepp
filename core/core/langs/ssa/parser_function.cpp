@@ -248,7 +248,8 @@ u32 Parser::alignment() {
 
 u32 Parser::size() {
   const Token &next = _cursor.peek();
-  if (next.category != TokenCategory::Int || next.value >= u64{1} << 24) throw missing(NullaryError::Size_Expected);
+  if (next.category != TokenCategory::Int || next.value > Operation::max_size)
+    throw missing(NullaryError::Size_Expected);
   return static_cast<u32>(_cursor.advance().value);
 }
 

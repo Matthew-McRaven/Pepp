@@ -32,9 +32,10 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
                  "struct S { char c; int i; }; union U { int i; char c; };\n"
                  "int get(struct S *p) { return p->i; }\n"
                  "void set(void) { struct S s; s.i = 3; }\n"
-                 "int first(union U *u) { return u->c; }\n",
+                 "int first(union U *u) { return u->c; }\n"
+                 "void copy(struct S *p) { struct S a; a = *p; struct S c = a; }\n",
                  module);
-    REQUIRE(module.functions.size() == 3);
+    REQUIRE(module.functions.size() == 4);
     for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
     // The char pads to the alignment of int, so i sits one int from the start.
     const u64 int_size = layout.int_spec(IntKind::Int).size;
@@ -52,5 +53,14 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
                                                   int_size, 2 * int_size, int_bits));
     // A union member is at offset zero, so the access adds nothing.
     CHECK_FALSE(function_text(module, 2).contains(" = add "));
+    // The assignment copies the record loaded through the parameter into the first local. The initializer copies that
+    // local into the second.
+    const std::string copy = function_text(module, 3);
+    const auto blit = [&](std::string_view source, std::string_view destination) {
+      return fmt::format("blit {0}, %{1} {{size = {2}}} : (i{3}, i{3}) -> ()", source, destination, 2 * int_size,
+                         int_bits);
+    };
+    CHECK(copy.contains(blit("%0", "a")));
+    CHECK(copy.contains(blit("%a", "c")));
   }
 }

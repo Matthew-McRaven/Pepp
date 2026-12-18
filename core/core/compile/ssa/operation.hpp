@@ -56,7 +56,7 @@ struct Operation {
   }
   // The size is in bytes.
   static constexpr Operation blit(u32 size) {
-    if (size >= u32{1} << 24) throw std::logic_error("Operation: the size does not fit in three bytes");
+    if (size > max_size) throw std::logic_error("Operation: the size does not fit in three bytes");
     Operation ret{Op::Blit};
     ret.properties = {static_cast<u8>(size), static_cast<u8>(size >> 8), static_cast<u8>(size >> 16)};
     return ret;
@@ -83,6 +83,8 @@ struct Operation {
     }
     return u32{1} << properties[0];
   }
+  // The largest size in bytes that a blit encodes.
+  static constexpr u32 max_size = (u32{1} << 24) - 1;
   // Returns the size in bytes.
   constexpr u32 size() const {
     if !consteval {
