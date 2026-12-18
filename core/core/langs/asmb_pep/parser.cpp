@@ -42,12 +42,16 @@
 
 pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, pepp::tc::support::SeekableData &&data,
                                        const pep::Dialect &dialect, support::SourceFileID file)
-    : _root_lexer(std::make_shared<lex::PepLexer>(std::move(data), file)), _symtab(ctx.symbol_table()), _ctx(ctx),
-      _macros(ctx.macros()), _dialect(&dialect) {
-  _lexer_stack.emplace(_root_lexer, std::make_shared<lex::AsmbCursor>(*_root_lexer));
+    : _symtab(ctx.symbol_table()), _ctx(ctx), _streamer(ctx), _macros(ctx.macros()), _dialect(&dialect) {
+  auto root_lexer = std::make_shared<lex::PepLexer>(std::move(data), file);
+  _lexer_stack.emplace(root_lexer, std::make_shared<lex::AsmbCursor>(*root_lexer));
 }
 
-pepp::tc::IRProgram pepp::tc::parser::PepParser::parse(DiagnosticTable &diag) { return do_parse(diag, std::nullopt); }
+std::span<pepp::tc::LinearIR *const> pepp::tc::parser::PepParser::parse(DiagnosticTable &diag) {
+  const auto first = _ctx.lines().size();
+  do_parse(diag, nullptr);
+  return _ctx.lines().subspan(first);
+}
 
 namespace {
 using pepp::tc::expr::Options;
@@ -139,8 +143,8 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
 } // namespace
 
 static const u8 MAX_PARSE_DEPTH = 4;
-pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
-                                                          std::optional<support::SourceLocation> root_loc) {
+void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, Expansion *expansion) {
+  const auto root_loc = expansion ? std::optional(expansion->root) : std::nullopt;
   // Prevent infinite recursion of macro expansions by arbitrarily bounding parse depth.
   if (_lexer_stack.size() > MAX_PARSE_DEPTH) {
     // We've only entered the loop n-1 times, but we need to pop n lexers.
@@ -150,12 +154,10 @@ pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
   }
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
-  IRProgram lines;
   while (input_remains(cursor, lexer)) {
     try {
-      if (auto line = statement(diag, root_loc); line) {
-        lines.emplace_back(line);
-      }
+      if (auto *line = statement(diag, root_loc); line && expansion) expansion->lines.push_back(line);
+      else if (line) _streamer.append_line(line);
     } catch (PepRecursionError &e) {
       if (_lexer_stack.size() == 2) {
         // About to re-enter the root context, convert to a normal parser error so we can use the normal logging
@@ -174,7 +176,6 @@ pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
   // Pop the lexer for this context before returning to caller.
   // Don't pop root context, we probably want it for later.
   if (_lexer_stack.size() > 1) _lexer_stack.pop();
-  return lines;
 }
 
 pepp::tc::LinearIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
@@ -198,8 +199,9 @@ pepp::tc::LinearIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, c
   if (!definition->expansion_comments) ret->line_flags |= LineFlag::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   // do_parse pops the expansion's lexer.
-  const auto lines = do_parse(diag, support::SourceLocation{file, matched_interval(cursor)});
-  ret->lines = _ctx.arena().copy_array<LinearIR *>(lines);
+  Expansion expansion{.root = {file, matched_interval(cursor)}};
+  do_parse(diag, &expansion);
+  ret->lines = _ctx.arena().copy_array<LinearIR *>(expansion.lines);
   _conditional_floor = floor;
   return ret;
 }
@@ -651,8 +653,8 @@ void pepp::tc::parser::PepParser::synchronize() {
   }
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, const IRProgram &program, bool macro_comments,
-                                                     bool definitions) {
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<LinearIR *const> program,
+                                                     bool macro_comments, bool definitions) {
   const auto comments =
       macro_comments ? std::optional(MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
   return flatten_macros(ctx, program, comments);

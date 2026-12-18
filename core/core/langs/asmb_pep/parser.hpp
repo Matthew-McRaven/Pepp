@@ -33,6 +33,8 @@
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/streamer.hpp"
+#include "core/langs/asmb_pep/ir_lines.hpp"
 
 /*
  * N= { <argument>, <expr_arg>, <expression>, <instruction>, <line>, <pseudo>, <statement> }
@@ -64,9 +66,16 @@ struct PepParser {
   PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
             support::SourceFileID file = {});
 
-  IRProgram parse(DiagnosticTable &);
+  // Returns the lines appended to the context by this call. Appending more lines to the context invalidates the view.
+  std::span<LinearIR *const> parse(DiagnosticTable &);
 
 private:
+  // One macro instantiation being parsed.
+  struct Expansion {
+    // Where errors in the expansion are reported.
+    support::SourceLocation root;
+    IRProgram lines;
+  };
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   Operand argument();
   Operand numeric_argument();
@@ -85,21 +94,22 @@ private:
   LinearIR *line(DiagnosticTable &, OptionalSymbol symbol);
   // Reports warnings at the root location if one is given, otherwise at the symbol.
   LinearIR *statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
-  // Parse until the top lexer in _lexer_stack is exhausted. Report errors at the root location if one is given.
-  IRProgram do_parse(DiagnosticTable &diag, std::optional<support::SourceLocation> root_loc);
+  // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
+  // errors at its instantiation. Otherwise, append the lines to the streamer.
+  void do_parse(DiagnosticTable &diag, Expansion *expansion);
 
   void synchronize();
 
   lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
   lex::PepLexer &active_lexer() { return *_lexer_stack.top().first; }
   std::stack<std::pair<std::shared_ptr<lex::PepLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
-  std::shared_ptr<lex::PepLexer> _root_lexer;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
   std::deque<std::string> _expansion_text;
   // The expressions read by the statements being parsed, one scope per nested statement.
   ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   AsmbContext &_ctx;
+  Streamer<PepInstruction> _streamer;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;
 
@@ -113,7 +123,8 @@ private:
 };
 
 // If macro_comments and definitions, list each .MACRO definition as comment lines.
-IRProgram flatten_macros(AsmbContext &ctx, IRProgram const &program, bool macro_comments, bool definitions = false);
+IRProgram flatten_macros(AsmbContext &ctx, std::span<LinearIR *const> program, bool macro_comments,
+                         bool definitions = false);
 } // namespace parser
 } // namespace tc
 } // namespace pepp

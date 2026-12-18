@@ -219,7 +219,7 @@ std::string pepp::tc::format_source(const pep::Dialect &dialect, const LinearIR 
   return r.text;
 }
 
-std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, const IRProgram &program) {
+std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, std::span<LinearIR *const> program) {
   std::vector<std::string> ret;
   ret.reserve(program.size());
   using namespace bits;

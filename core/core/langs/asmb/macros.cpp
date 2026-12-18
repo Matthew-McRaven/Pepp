@@ -97,7 +97,7 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, AsmbContext &ctx)
   return {};
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, const IRProgram &program,
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<LinearIR *const> program,
                                                      std::optional<MacroComments> comments) {
   IRProgram ret;
   // Nested expansions are pushed to the front of the queue so they can be recursively flattened.
@@ -160,7 +160,8 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, const IRP
   return ret;
 }
 
-std::vector<const pepp::tc::InlineMacroDefinition *> pepp::tc::parser::defined_macros(const IRProgram &program) {
+std::vector<const pepp::tc::InlineMacroDefinition *>
+pepp::tc::parser::defined_macros(std::span<LinearIR *const> program) {
   std::vector<const InlineMacroDefinition *> ret;
   for_each_line(program, [&](LinearIR *line) {
     if (line->type() == InlineMacroDefinition::TYPE) ret.emplace_back(static_cast<const InlineMacroDefinition *>(line));
