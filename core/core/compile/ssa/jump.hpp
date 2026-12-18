@@ -59,6 +59,7 @@ struct Jump {
   std::array<BlockCall, 2> targets{};
 
   std::span<const BlockCall> successors() const noexcept;
+  std::span<BlockCall> successors() noexcept;
 };
 
 } // namespace pepp::tc::ssa

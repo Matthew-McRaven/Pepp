@@ -164,3 +164,30 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   REQUIRE(use_errors.size() == 1);
   CHECK(use_errors[0].code == Value_Undefined);
 }
+
+TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::ssa;
+  using enum VerifierErrorCode;
+
+  // The reader sets only the fields a jump's op uses, so only a Builder can set an unused field.
+  Module module;
+  Function function;
+  Builder builder(function);
+  Block *source = builder.new_block({});
+  Block *target = builder.new_block({});
+  builder.switch_to_block(source);
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{target}}});
+  builder.switch_to_block(target);
+  builder.place_jump({JumpOp::Trap});
+  const auto codes = [&] {
+    std::vector<VerifierErrorCode> ret;
+    for (const VerifierError &error : verify(function, module)) ret.push_back(error.code);
+    return ret;
+  };
+  CHECK(codes().empty());
+  source->jump.arg = undef;
+  CHECK(codes() == std::vector{Operand_Count});
+  source->jump.arg = {};
+  source->jump.targets[1].block = target;
+  CHECK(codes() == std::vector{Operand_Count});
+}

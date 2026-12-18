@@ -94,6 +94,14 @@ bool has_valid_refs(const Function &fn, const Jump &jump) {
          std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
 }
 
+// Returns true if the jump sets an arg only when its op uses one, and sets no target past the op's target count.
+bool has_only_used_fields(const Jump &jump) {
+  const bool uses_arg = jump.op == JumpOp::Ret || jump.op == JumpOp::Brif;
+  const auto unused = std::span<const BlockCall>{jump.targets}.subspan(jump_info(jump.op).target_count);
+  return (uses_arg || !jump.arg) &&
+         std::ranges::all_of(unused, [](const BlockCall &target) { return !target.block && target.args.empty(); });
+}
+
 // Returns the subject of the instruction or jump at the index, or of the block when there is no index.
 VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
   if (ins) return InsSite{block, *ins};
@@ -217,6 +225,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, names.tmp(jump.arg.tmp_id()));
     else if (jump.op == JumpOp::Brif && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
+    else if (!has_only_used_fields(jump)) report(VerifierErrorCode::Operand_Count, jump_ins, jump_info(jump.op).name);
     for (const BlockCall &target : jump.successors()) {
       const Block *to = target.block;
       if (!fn.is_valid(to)) report(VerifierErrorCode::Block_Invalid, jump_ins);

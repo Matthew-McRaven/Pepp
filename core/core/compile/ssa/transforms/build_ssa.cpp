@@ -200,11 +200,12 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
     rename_def(renaming, ins.to, block);
   }
   rename_use(renaming, block.jump.arg, block);
-  for (BlockCall &target : block.jump.targets)
+  const std::span<BlockCall> successors = block.jump.successors();
+  for (BlockCall &target : successors)
     for (Ref &arg : target.args) rename_use(renaming, arg, block);
   // Each target takes its own arguments, even if a brif lists one block twice.
-  for (std::size_t i = 0; i < block.jump.successors().size(); ++i) {
-    const Block *to = block.jump.targets[i].block;
+  for (std::size_t i = 0; i < successors.size(); ++i) {
+    const Block *to = successors[i].block;
     for (const TmpID param : std::span(to->params).subspan(input_param_counts[to->id])) {
       const TmpID original = renaming.original_of(Ref::tmp(param));
       renaming.builder.append_argument(&block, i, reaching_def(renaming, original, block));

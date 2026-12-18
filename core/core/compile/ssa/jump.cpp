@@ -47,4 +47,8 @@ std::span<const BlockCall> Jump::successors() const noexcept {
   return std::span<const BlockCall>{targets}.first(jump_info(op).target_count);
 }
 
+std::span<BlockCall> Jump::successors() noexcept {
+  return std::span<BlockCall>{targets}.first(jump_info(op).target_count);
+}
+
 } // namespace pepp::tc::ssa
