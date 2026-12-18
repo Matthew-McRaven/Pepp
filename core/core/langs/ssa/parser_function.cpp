@@ -87,7 +87,7 @@ std::vector<Parameter> Parser::signature(Function &fn) {
     const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
     expect_punct(Punct::Colon);
     const AbiParam param = abi_param();
-    ret.push_back({name, *promoted_class(param.type)});
+    ret.push_back({name, *promoted_class(param.type, _module.layout)});
     params.push_back(param);
   });
   const AbiParam result = signature_result();
@@ -163,10 +163,10 @@ void Parser::call_instruction(Body &body, const std::optional<Token> &result, co
   const Ref target = operand_ref(body, callee, std::nullopt);
   std::vector<Ref> refs;
   for (std::size_t i = 0; i < args.size(); ++i)
-    refs.push_back(operand_ref(body, args[i], promoted_class(params[i].type)));
+    refs.push_back(operand_ref(body, args[i], promoted_class(params[i].type, _module.layout)));
   const Ref site = body.builder.new_call_site({refs, {params, returned, false}});
   // A call may discard a result listed in its function type.
-  const ValueClass cls = result ? *promoted_class(returned.type) : ValueClass::I16;
+  const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::I16;
   place(body, result, Op::Call, cls, {target, site}, attributes.location);
 }
 
@@ -284,7 +284,7 @@ void Parser::terminator(Body &body, Block *block) {
   } else if (*op == JumpOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
              !_cursor.peek().is_category(Category::CaretId)) {
     // Only the closing brace or a block can follow a ret without an operand.
-    jump.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type));
+    jump.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
   }
   for (std::size_t i = 0; i < jump_info(*op).target_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);

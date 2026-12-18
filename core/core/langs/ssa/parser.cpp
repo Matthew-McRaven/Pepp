@@ -277,7 +277,7 @@ std::pair<DataType, ValueClass> Parser::data_type() {
   const auto type = parse_data_type(next.text);
   if (next.category != TokenCategory::Ident || !type) throw missing(NullaryError::Type_Expected);
   _cursor.advance();
-  return {*type, promoted_class(*type).value()};
+  return {*type, promoted_class(*type, _module.layout).value()};
 }
 
 ValueClass Parser::value_class_name() {

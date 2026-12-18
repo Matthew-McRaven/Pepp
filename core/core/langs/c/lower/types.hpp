@@ -26,8 +26,8 @@
 namespace pepp::tc::c {
 
 // Returns the class of a temporary holding a pointer or an integer type with no padding bits (e.g., int), or nullopt
-// for any other type (e.g., double). _Bool and the character types use i16. A _BitInt of 8 bits or with padding bits
-// has no class.
+// for any other type (e.g., double). _Bool, the character types and any other integer of rank at most int (e.g., short)
+// take the class of int. A _BitInt narrower than int or with padding bits has no class.
 std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept;
 
 // Returns the signed or unsigned data type of the given width (e.g., s8, u16).

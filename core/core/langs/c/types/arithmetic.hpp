@@ -51,6 +51,10 @@ std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept;
 
 bool is_integer(TypeRef type) noexcept;
 
+// Return true if the type is an integer, other than a bit-precise integer, that the integer promotions convert to int
+// or unsigned int (C23 6.3.1.1p2).
+bool has_rank_at_most_int(TypeRef type) noexcept;
+
 // Return true if the type is an integer or real floating type.
 bool is_arithmetic(TypeRef type) noexcept;
 

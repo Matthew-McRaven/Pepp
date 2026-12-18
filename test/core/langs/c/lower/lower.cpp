@@ -60,20 +60,14 @@ define @t() -> i16 {
 )";
   constexpr std::string_view rv32_conversions = R"(define @n() -> s8 {
 ^bb0:
-  %0 = trunc 300 : (i32) -> i16
-  %1 = ext.s8 %0 : (i16) -> i16
-  %2 = ext.s16 %1 : (i16) -> i32
-  %3 = neg 1 : (i32) -> i32
-  %4 = trunc %3 : (i32) -> i16
-  %5 = ext.u8 %4 : (i16) -> i16
-  %6 = ext.u16 %5 : (i16) -> i32
-  %7 = add %2, %6 : (i32, i32) -> i32
-  %8 = cmp.ne 2, 0 : (i32, i32) -> i16
-  %9 = ext.u16 %8 : (i16) -> i32
-  %10 = add %7, %9 : (i32, i32) -> i32
-  %11 = trunc %10 : (i32) -> i16
-  %12 = ext.s8 %11 : (i16) -> i16
-  ret %12
+  %0 = ext.s8 300 : (i32) -> i32
+  %1 = neg 1 : (i32) -> i32
+  %2 = ext.u8 %1 : (i32) -> i32
+  %3 = add %0, %2 : (i32, i32) -> i32
+  %4 = cmp.ne 2, 0 : (i32, i32) -> i32
+  %5 = add %3, %4 : (i32, i32) -> i32
+  %6 = ext.s8 %5 : (i32) -> i32
+  ret %6
 }
 
 define @t() -> i32 {
@@ -91,7 +85,7 @@ define @t() -> i32 {
                  parse_source(ctx, "int main(void) { return 2 + 3; }\n"
                                    "int m(void) { return +(-8 >> 1) % 3 * 2 / 2 - 1 & 6 ^ 5 | 4; }\n"
                                    "unsigned r(void) { return ~7u / 2u % 4u >> 1; }\n"
-                                   "long h(void) { return 1L << (2L + 1L); }\n"
+                                   "long long h(void) { return 1LL << (2LL + 1LL); }\n"
                                    "int c(void) { return (1 < 2) + (3u >= 4u) + !5 + (1L == 2L) + !5L; }\n"
                                    "signed char n(void) { return (signed char)300 + (unsigned char)-1 +\n"
                                    "                             (unsigned char)(_Bool)2; }\n"
@@ -100,9 +94,9 @@ define @t() -> i32 {
     REQUIRE_FALSE(ctx.has_errors());
     ctx.reset();
     const support::SourceFileTable sources;
-    // Both targets classify long as i32. h narrows its shift amount to the i16 Shl takes. c's comparisons yield an int,
-    // which is i16 on pep10. The (unsigned char)(_Bool)2 in n gets no extension after its cast, since u8 holds every
-    // _Bool.
+    // Both targets classify long as i32 and long long as i64. h narrows its shift amount to the class of int that Shl
+    // takes. c's comparisons yield an int. The (unsigned char)(_Bool)2 in n gets no extension after its cast, since u8
+    // holds every _Bool. Promoting a sub-word value to int places no instruction, since both have the class of int.
     const auto expected = fmt::format(R"(target {0}
 
 define @main() -> {1} {{
@@ -114,7 +108,7 @@ define @main() -> {1} {{
 define @m() -> {1} {{
 ^bb0:
   %0 = neg 8 : ({1}) -> {1}
-  %1 = sar %0, 1 : ({1}, i16) -> {1}
+  %1 = sar %0, 1 : ({1}, {1}) -> {1}
   %2 = rem %1, 3 : ({1}, {1}) -> {1}
   %3 = mul %2, 2 : ({1}, {1}) -> {1}
   %4 = div %3, 2 : ({1}, {1}) -> {1}
@@ -130,15 +124,15 @@ define @r() -> {1} {{
   %0 = xor 7, -1 : ({1}, {1}) -> {1}
   %1 = udiv %0, 2 : ({1}, {1}) -> {1}
   %2 = urem %1, 4 : ({1}, {1}) -> {1}
-  %3 = shr %2, 1 : ({1}, i16) -> {1}
+  %3 = shr %2, 1 : ({1}, {1}) -> {1}
   ret %3
 }}
 
-define @h() -> i32 {{
+define @h() -> i64 {{
 ^bb0:
-  %0 = add 2, 1 : (i32, i32) -> i32
-  %1 = trunc %0 : (i32) -> i16
-  %2 = shl 1, %1 : (i32, i16) -> i32
+  %0 = add 2, 1 : (i64, i64) -> i64
+  %1 = trunc %0 : (i64) -> {1}
+  %2 = shl 1, %1 : (i64, {1}) -> i64
   ret %2
 }}
 
@@ -202,17 +196,16 @@ TEST_CASE("C lowering stores each object in a slot",
   %4 = alloc 4 {align = 4} : (i32) -> i32
   %5 = alloc 4 {align = 4} : (i32) -> i32
   store %0, %2 : (i32, i32) -> ()
-  store.i8 %1, %3 : (i16, i32) -> ()
+  store.i8 %1, %3 : (i32, i32) -> ()
   store undef, %4 : (i32, i32) -> ()
   %6 = load %2 : (i32) -> i32
-  %7 = load.u8 %3 : (i32) -> i16
-  %8 = ext.u16 %7 : (i16) -> i32
-  %9 = add %6, %8 : (i32, i32) -> i32
-  store %9, %5 : (i32, i32) -> ()
-  %10 = load %4 : (i32) -> i32
-  %11 = load %5 : (i32) -> i32
-  %12 = add %10, %11 : (i32, i32) -> i32
-  ret %12
+  %7 = load.u8 %3 : (i32) -> i32
+  %8 = add %6, %7 : (i32, i32) -> i32
+  store %8, %5 : (i32, i32) -> ()
+  %9 = load %4 : (i32) -> i32
+  %10 = load %5 : (i32) -> i32
+  %11 = add %9, %10 : (i32, i32) -> i32
+  ret %11
 }
 )";
   for (const auto &[layout, int_class, f] :
@@ -327,31 +320,31 @@ TEST_CASE("C lowering applies compound assignment and increment in the computati
     ssa::Module module;
     lower_to_ssa(ctx,
                  parse_source(ctx, "int k(char c, int i) { c += 300; int j = i++; return c + j + --i; }\n"
-                                   "int s(int x, long n) { x <<= n; return x; }\n"),
+                                   "int s(int x, long long n) { x <<= n; return x; }\n"),
                  module);
     REQUIRE_FALSE(ctx.has_errors());
     REQUIRE(module.functions.size() == 2);
     ctx.reset();
     const support::SourceFileTable sources;
     if (!k.empty()) CHECK(ssa::to_string(*module.functions[0], module, sources) == k);
-    // A long shift amount narrows to the i16 that Shl takes.
+    // A long long shift amount narrows to the class of int that Shl takes.
     const unsigned bytes = layout.int_t.size;
-    CHECK(ssa::to_string(*module.functions[1], module, sources) == fmt::format(R"(define @s(%0: {0}, %1: i32) -> {0} {{
+    CHECK(ssa::to_string(*module.functions[1], module, sources) == fmt::format(R"(define @s(%0: {0}, %1: i64) -> {0} {{
 ^bb0:
   %2 = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  %3 = alloc 4 {{align = {2}}} : ({0}) -> {0}
+  %3 = alloc 8 {{align = {2}}} : ({0}) -> {0}
   store %0, %2 : ({0}, {0}) -> ()
-  store %1, %3 : (i32, {0}) -> ()
-  %4 = load %3 : ({0}) -> i32
-  %5 = trunc %4 : (i32) -> i16
+  store %1, %3 : (i64, {0}) -> ()
+  %4 = load %3 : ({0}) -> i64
+  %5 = trunc %4 : (i64) -> {0}
   %6 = load %2 : ({0}) -> {0}
-  %7 = shl %6, %5 : ({0}, i16) -> {0}
+  %7 = shl %6, %5 : ({0}, {0}) -> {0}
   store %7, %2 : ({0}, {0}) -> ()
   %8 = load %2 : ({0}) -> {0}
   ret %8
 }}
 )",
                                                                                  int_class, bytes,
-                                                                                 unsigned{layout.long_t.align}));
+                                                                                 unsigned{layout.llong_t.align}));
   }
 }

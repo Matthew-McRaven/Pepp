@@ -26,12 +26,14 @@ std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &la
   const auto traits = integer_traits(type);
   const auto size = object_layout(type, layout);
   if (!traits || !size) return std::nullopt;
-  // bool and the character types use i16 and hold a value extended from their width. Integer promotion widens them
-  // before any arithmetic (C23 6.3.1.1p2).
-  else if (is_bool(type) || is_character(type)) return ssa::ValueClass::I16;
+  // A type of rank at most int holds a value extended to the class of int, since the integer promotions widen it before
+  // any arithmetic (C23 6.3.1.1p2).
+  else if (has_rank_at_most_int(type)) return ssa::integer_class(layout, IntKind::Int);
   // Reject a _BitInt with padding bits, since each operation would need an extension.
   else if (traits->width != 8 * size->size) return std::nullopt;
-  // integer_class() rejects _BitInt(8), which has no class, since C23 does not promote it.
+  // Reject a _BitInt narrower than int (e.g., _BitInt(8)). C23 does not promote it, and the IL holds every value
+  // narrower than int in the class of int.
+  else if (size->size < layout.int_t.size) return std::nullopt;
   else return ssa::integer_class(static_cast<u8>(size->size));
 }
 

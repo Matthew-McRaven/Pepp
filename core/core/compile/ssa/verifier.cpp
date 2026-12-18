@@ -142,7 +142,8 @@ template <typename Report> void verify_signature(const Signature &signature, Rep
 
 // Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class. The
 // instruction must pass has_valid_refs().
-template <typename Report> void verify_call(const Function &fn, NameState &names, const Ins &ins, Report &&report) {
+template <typename Report>
+void verify_call(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const Ref target = ins.args[1];
   if (!target) return report(VerifierErrorCode::CallSite_Invalid);
   const CallSite &site = fn.calls[target.index];
@@ -152,11 +153,12 @@ template <typename Report> void verify_call(const Function &fn, NameState &names
   else
     for (std::size_t i = 0; i < params.size(); ++i) {
       const Ref arg = site.args[i];
-      if (!accepts_use(fn, arg, promoted_class(params[i].type)))
+      if (!accepts_use(fn, arg, promoted_class(params[i].type, module.layout)))
         report(VerifierErrorCode::CallArgument_Mismatch, names.tmp(arg.tmp_id()));
     }
   // For a signature without a result, promoted_class() returns nullopt, which differs from every class.
-  if (ins.to && ins.cls != promoted_class(site.signature.result.type)) report(VerifierErrorCode::CallResult_Mismatch);
+  if (ins.to && ins.cls != promoted_class(site.signature.result.type, module.layout))
+    report(VerifierErrorCode::CallResult_Mismatch);
 }
 } // namespace
 
@@ -188,7 +190,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       else
         for (std::size_t i = 0; i < params.size(); ++i)
           if (fn.is_valid(Ref::tmp(block->params[i])) &&
-              fn.tmps[block->params[i].value].cls != promoted_class(params[i].type))
+              fn.tmps[block->params[i].value].cls != promoted_class(params[i].type, module.layout))
             report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, names.tmp(block->params[i]));
     }
 
@@ -199,7 +201,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       if (!has_valid_refs(fn, block->ins[i])) report_ins(VerifierErrorCode::Value_Invalid);
       else {
         verify_ins(fn, module, names, block->ins[i], report_ins);
-        if (block->ins[i].op.op == Op::Call) verify_call(fn, names, block->ins[i], report_ins);
+        if (block->ins[i].op.op == Op::Call) verify_call(fn, module, names, block->ins[i], report_ins);
       }
     }
 
@@ -210,7 +212,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     if (!valid_jump) report(VerifierErrorCode::Value_Invalid, jump_ins);
     else if (jump.op == JumpOp::Ret && static_cast<bool>(jump.arg) != (fn.signature.result.type.bits != 0))
       report(VerifierErrorCode::Return_Mismatch, jump_ins);
-    else if (jump.op == JumpOp::Ret && jump.arg && !accepts_use(fn, jump.arg, promoted_class(fn.signature.result.type)))
+    else if (jump.op == JumpOp::Ret && jump.arg &&
+             !accepts_use(fn, jump.arg, promoted_class(fn.signature.result.type, module.layout)))
       report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, names.tmp(jump.arg.tmp_id()));
     else if (jump.op == JumpOp::Brif && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);

@@ -112,13 +112,14 @@ enum class OperandConstraint : u8 {
   Pointer,
   // The class of the data type of the operation.
   Typed,
-  // The class of the data type of the operation, promoted to I16 if narrower.
+  // The class of the data type of the operation. An integer type narrower than int takes the class of int.
   Promoted,
   // The class of the instruction.
   SameAsResult,
   // The class as wide as the instruction's, in the other of integer and floating-point.
   SameSizeAsResult,
-  I16,
+  // The class of int.
+  Int,
 };
 
 struct OpFlags {

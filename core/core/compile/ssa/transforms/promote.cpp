@@ -65,7 +65,7 @@ u32 load_store_size(const Ins &ins) {
 bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
 // Returns the stored class and first load of a slot, or nullopt if the slot must stay in memory.
-std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, TmpID slot) {
+std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, const c::DataLayout &layout, TmpID slot) {
   if (lists.def_count(slot) != 1) return std::nullopt;
   const Ref address = Ref::tmp(slot);
   SlotInfo ret;
@@ -78,7 +78,7 @@ std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, TmpID slot) {
       if (!ret.load) ret.load = use.site;
       extended = extended || is_extending(ins);
     } else if (ins.op.op == Op::Store && ins.args[1] == address && ins.args[0] != address) {
-      const auto cls = promoted_class(ins.op.type());
+      const auto cls = promoted_class(ins.op.type(), layout);
       if (ret.cls && ret.cls != cls) return std::nullopt;
       ret.cls = cls;
     } else return std::nullopt;
@@ -101,7 +101,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
   for (Ins &ins : start->ins) {
     if (ins.op.op != Op::Alloc) continue;
     const TmpID slot = ins.to.tmp_id();
-    const auto info = analyze_slot(lists, slot);
+    const auto info = analyze_slot(lists, module.layout, slot);
     if (!info) continue;
     else if (info->load && !info->cls)
       errors.push_back({.code = VerifierErrorCode::Slot_NeverStored,

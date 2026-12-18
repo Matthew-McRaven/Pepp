@@ -40,6 +40,12 @@ TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:c
     const auto *bit_int = builtins.get(BitIntType{3, false});
     CHECK(integer_promotion(bit_int, builtins) == TypeRef{bit_int});
     CHECK_FALSE(integer_promotion(builtins.get(BuiltinKind::Float), builtins));
+
+    CHECK(has_rank_at_most_int(builtins.get(BuiltinKind::Bool)));
+    CHECK(has_rank_at_most_int(builtins.get(IntKind::Short)));
+    CHECK(has_rank_at_most_int(builtins.get(IntKind::UInt)));
+    CHECK_FALSE(has_rank_at_most_int(builtins.get(IntKind::Long)));
+    CHECK_FALSE(has_rank_at_most_int(bit_int));
     CHECK_FALSE(integer_promotion(TypeRef{}, builtins));
 
     // A complete enumeration promotes like its underlying type. An incomplete enumeration is not an integer.

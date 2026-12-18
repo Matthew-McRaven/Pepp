@@ -108,9 +108,9 @@ constexpr std::array table{
            SameAsResult,
            SameAsResult,
            {.can_fold = true, .has_identity = true, .commutative = true, .associative = true}},
-    OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
-    OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
-    OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
+    OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, Int, {.can_fold = true, .has_identity = true}},
+    OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int, {.can_fold = true, .has_identity = true}},
+    OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int, {.can_fold = true, .has_identity = true}},
     // A load omits the data type to read a whole value (e.g., a float). A typed load always extends.
     OpInfo{Op::Load,
            "load",
@@ -250,11 +250,11 @@ std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass
   case OperandConstraint::CallSite: return std::nullopt;
   case OperandConstraint::Pointer: return pointer_class(layout);
   case OperandConstraint::Typed: return value_class(type);
-  case OperandConstraint::Promoted: return promoted_class(type);
+  case OperandConstraint::Promoted: return promoted_class(type, layout);
   case OperandConstraint::SameAsResult: return cls;
   case OperandConstraint::SameSizeAsResult:
     return value_class({is_integer(cls) ? Encoding::Float : Encoding::Bits, static_cast<u8>(8 * size_of(cls))});
-  case OperandConstraint::I16: return ValueClass::I16;
+  case OperandConstraint::Int: return integer_class(layout, c::IntKind::Int);
   }
   PEPP_UNREACHABLE();
 }

@@ -84,18 +84,19 @@ ssa::Ref compare_with_zero(FunctionState &state, ssa::Predicate predicate, ssa::
   return state.builder.place(compare, to, {value, ssa::zero_con});
 }
 
-// Returns the Ref of a shift's right operand as the i16 taken by Shl, Sar and Shr. A constant keeps its Ref, since it
-// has no class. A negative amount, or one at least the width of the promoted left operand, is undefined (C23 6.5.7p3),
-// so the i16 truncation can change only undefined shifts.
+// Returns the Ref of a shift's right operand, truncated to the class of int that Shl, Sar and Shr take. A constant
+// keeps its Ref, since it has no class. A negative amount, or one at least the width of the promoted left operand, is
+// undefined (C23 6.5.7p3), so truncation changes only undefined shifts.
 std::expected<ssa::Ref, Unimplemented> lower_shift_amount(FunctionState &state, const Expression &amount_expression) {
   const auto cls = value_class_of(amount_expression.type.type, state.module.layout);
   if (!cls) return unimplemented(amount_expression);
   const auto amount = lower_expression(state, amount_expression);
-  if (!amount || amount->kind == ssa::RefKind::Con || *cls == ssa::ValueClass::I16) return amount;
-  return place_truncation(state, *amount, *cls, ssa::ValueClass::I16);
+  const ssa::ValueClass int_class = ssa::integer_class(state.module.layout, IntKind::Int).value();
+  if (!amount || amount->kind == ssa::RefKind::Con || *cls == int_class) return amount;
+  return place_truncation(state, *amount, *cls, int_class);
 }
 
-// Returns the Ref of the right operand of a binary operator, narrowed to an i16 amount for a shift.
+// Returns the Ref of the right operand of a binary operator, narrowed to the class of int for a shift.
 std::expected<ssa::Ref, Unimplemented> lower_right_operand(FunctionState &state, expr::BinaryOp op,
                                                            const Expression &operand) {
   const bool is_shift = op == expr::BinaryOp::ShiftLeft || op == expr::BinaryOp::ShiftRight;

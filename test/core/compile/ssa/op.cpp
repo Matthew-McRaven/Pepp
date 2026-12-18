@@ -35,6 +35,11 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
 
   const auto &shl = op_info(Op::Shl);
   CHECK(operand_class(shl.second_operand, ValueClass::I64, pep, {}) == ValueClass::I16);
+  CHECK(operand_class(shl.second_operand, ValueClass::I64, c::rv32(), {}) == ValueClass::I32);
+
+  // A type narrower than int takes the class of int.
+  CHECK(promoted_class({Encoding::Signed, 8}, pep) == ValueClass::I16);
+  CHECK(promoted_class({Encoding::Signed, 16}, c::rv32()) == ValueClass::I32);
 
   const auto &load = op_info(Op::Load);
   CHECK(load.flags.pinned);
