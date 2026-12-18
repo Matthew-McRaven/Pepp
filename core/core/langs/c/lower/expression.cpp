@@ -24,6 +24,7 @@
 #include "core/langs/c/lower/call.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/data.hpp"
+#include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -286,16 +287,9 @@ ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
   return state.builder.get_con({ssa::SymbolAddress{symbol}});
 }
 
-// Returns the Ref of the address of a member, given the address of its record. A member at offset 0 adds nothing.
-ssa::Ref place_member_address(FunctionState &state, ssa::Ref record, const Member &member) {
-  if (member.offset == 0) return record;
-  const ssa::Ref offset = state.builder.get_con({static_cast<i64>(member.offset)});
-  return state.builder.place(ssa::Op::Add, ssa::pointer_class(state.layout()).value(), {record, offset});
-}
-
 // Returns the address of an lvalue of any object type, or Unimplemented unless the lvalue is an identifier with a slot
-// or static storage duration, the result of '*' (C23 6.5.3.2p4), a string literal (C23 6.5.1p4), or a member of such an
-// lvalue that is not a bit-field (C23 6.5.2.3p3).
+// or static storage duration, the result of '*' (C23 6.5.3.2p4), a string literal (C23 6.5.1p4), a compound literal
+// (C23 6.5.2.5p6), or a member of such an lvalue that is not a bit-field (C23 6.5.2.3p3).
 std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
@@ -313,8 +307,9 @@ std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state
   else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node)) {
     if (access->member->width) return std::unexpected(Unimplemented{inner.site, "a bit-field member"});
     const auto record = lower_lvalue_address(state, *access->operand);
-    return record ? place_member_address(state, *record, *access->member) : record;
-  } else return unimplemented(inner);
+    return record ? place_offset_address(state, *record, access->member->offset) : record;
+  } else if (std::holds_alternative<CompoundLiteral>(inner.node)) return lower_compound_literal(state, inner);
+  else return unimplemented(inner);
 }
 
 // Returns the address, access and flags of a scalar lvalue, or Unimplemented if the lvalue is not scalar or
@@ -438,22 +433,8 @@ std::expected<ssa::Ref, Unimplemented> lower_rvalue_member(FunctionState &state,
   else if (!object) return unimplemented(expression);
   const auto record = lower_record_value(state, *access.operand);
   if (!record) return record;
-  const LValue member{place_member_address(state, *record, *access.member), *object, {}};
+  const LValue member{place_offset_address(state, *record, access.member->offset), *object, {}};
   return place_load(state, member);
-}
-
-// Places a blit copying a record, after EmitAggregateCopy in Clang. Returns Unimplemented for a volatile record, since
-// a blit has no flags, and for a record with no layout or of 2^24 bytes or more.
-std::expected<void, Unimplemented> place_record_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,
-                                                     QualifiedType type, SourceSite site) {
-  if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, "a volatile record"});
-  const auto layout = object_layout(type.type, state.layout());
-  if (!layout || layout->size > ssa::Operation::max_size)
-    return std::unexpected(Unimplemented{site, "a record with no layout or a size of 2^24 bytes or more"});
-  // A blit has no result, so its class is I16, the only class its OpInfo allows.
-  state.builder.place({ssa::Operation::blit(static_cast<u32>(layout->size)), ssa::ValueClass::I16, {},
-                       {source, destination}});
-  return {};
 }
 
 // Returns the address of the assigned record, since a record has no scalar value. Lowers the right operand before the
@@ -465,7 +446,7 @@ std::expected<ssa::Ref, Unimplemented> lower_record_assignment(FunctionState &st
   const auto destination = lower_lvalue_address(state, *assignment.target);
   if (!destination) return destination;
   const Expression &target = *assignment.target;
-  const auto copied = place_record_copy(state, *source, *destination, target.type, target.site);
+  const auto copied = place_aggregate_copy(state, *source, *destination, target.type, target.site);
   if (!copied) return std::unexpected(copied.error());
   return *destination;
 }
@@ -497,6 +478,24 @@ std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, con
   return is_postfix ? update->loaded : update->stored;
 }
 } // namespace
+
+ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset) {
+  if (offset == 0) return base;
+  const ssa::Ref constant = state.builder.get_con({static_cast<i64>(offset)});
+  return state.builder.place(ssa::Op::Add, ssa::pointer_class(state.layout()).value(), {base, constant});
+}
+
+std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,
+                                                        QualifiedType type, SourceSite site) {
+  if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, "a volatile aggregate"});
+  const auto layout = object_layout(type.type, state.layout());
+  if (!layout || layout->size > ssa::Operation::max_size)
+    return std::unexpected(Unimplemented{site, "a type with no layout or a size of 2^24 bytes or more"});
+  // A blit has no result, so its class is I16, the only class its OpInfo allows.
+  state.builder.place({ssa::Operation::blit(static_cast<u32>(layout->size)), ssa::ValueClass::I16, {},
+                       {source, destination}});
+  return {};
+}
 
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression) {
   if (const auto *constant = std::get_if<IntegerConstant>(&expression.node))
@@ -538,7 +537,7 @@ std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, 
     return lower_expression(state, *value);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&value->node)) {
     const auto record = lower_record_value(state, *access->operand);
-    return record ? place_member_address(state, *record, *access->member) : record;
+    return record ? place_offset_address(state, *record, access->member->offset) : record;
   } else return unimplemented(*value);
 }
 
@@ -546,7 +545,7 @@ std::expected<void, Unimplemented> lower_record_initializer(FunctionState &state
                                                             ssa::Ref destination, QualifiedType type) {
   const auto source = lower_record_value(state, initializer);
   if (!source) return std::unexpected(source.error());
-  return place_record_copy(state, *source, destination, type, initializer.site);
+  return place_aggregate_copy(state, *source, destination, type, initializer.site);
 }
 
 std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand) {

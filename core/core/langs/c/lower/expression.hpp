@@ -41,6 +41,14 @@ std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const
 // Unimplemented for any other record expression and for a volatile record.
 std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, const Expression &expression);
 
+// Places an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 places nothing.
+ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset);
+
+// Places a blit copying a record or array, after EmitAggregateCopy in Clang. Returns Unimplemented for a volatile type,
+// since a blit has no flags, and for a type with no layout or of 2^24 bytes or more.
+std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,
+                                                        QualifiedType type, SourceSite site);
+
 // Places a copy of a record expression into the object at an address, after EmitAggExpr in Clang. Returns Unimplemented
 // for a record expression other than an lvalue or an assignment, for a volatile record, and for a record with no layout
 // or a size of 2^24 bytes or more.

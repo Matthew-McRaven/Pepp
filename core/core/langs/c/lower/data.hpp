@@ -18,6 +18,7 @@
 #pragma once
 
 #include <expected>
+#include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 #include "core/langs/c/lower/module_state.hpp"
@@ -28,6 +29,36 @@ namespace pepp::tc::c {
 // lowered yet. Callers must pass a Declaration with DefinitionKind::Definition. Subobjects without an initializer and
 // padding are zeros (C23 6.7.10p20), and so is an object without an initializer (C23 6.7.10p11, 6.9.2p2).
 std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration);
+
+// An element of an initializer list with a non-constant expression, stored at run time.
+struct NonConstantElement {
+  // In bytes from the start of the object.
+  u64 offset;
+  // Never null. Owned by the AST.
+  const Expression *value;
+  QualifiedType type;
+};
+
+// The internal data object holding the constant part of an initializer.
+struct InitializerImage {
+  // Starts with a period (e.g., ".const.4"), so no C identifier matches it.
+  bts::StringID symbol;
+  // Listed in the order of the initializer list.
+  std::vector<NonConstantElement> non_constant_elements;
+};
+
+// Defines the data object of an initializer for an automatic object, after createUnnamedGlobalForMemcpyFrom in Clang.
+// Each call defines its own object. Returns Unimplemented for a construct rejected by a file-scope initializer (e.g.,
+// a floating element), and for a non-constant element of a type with no value class.
+std::expected<InitializerImage, Unimplemented> create_initializer_image(ModuleState &module_state, QualifiedType type,
+                                                                        const Initializer &initializer,
+                                                                        SourceSite site);
+
+// Returns the symbol of the data object of a compound literal of static or thread storage duration, defining it at the
+// first use. The name (e.g., ".compoundliteral.2") is not a C identifier. Callers must pass a CompoundLiteral
+// expression. Returns Unimplemented for a construct rejected by a file-scope initializer.
+std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbol(ModuleState &module_state,
+                                                                                  const Expression &expression);
 
 // Returns the symbol of the data object holding a string literal, defining it at the first use. Literals with equal
 // bytes and alignment share one object (C23 6.4.5p7). The object is constant and internal, and its name (e.g., ".str",
