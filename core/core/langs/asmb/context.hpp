@@ -16,8 +16,10 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -74,8 +76,20 @@ public:
   }
   // Defines and returns the first free `.L<N>` at or after the next local number.
   core::symbol::Entry *local_symbol();
-  std::vector<std::pair<SectionDescriptor, IRProgram>> &sections() noexcept;
-  const std::vector<std::pair<SectionDescriptor, IRProgram>> &sections() const noexcept;
+
+  // Returns the top-level lines in source order.
+  std::span<LinearIR *const> lines() const noexcept;
+  void append_line(LinearIR *line);
+
+  // The line count and arena position restored by release().
+  struct Mark {
+    bts::ObjectArena::Mark arena;
+    std::size_t line_count;
+  };
+  Mark mark() const noexcept;
+  // Remove the lines and arena objects added after the mark. Throws std::logic_error if an earlier release() or arena
+  // reset freed the marked position.
+  void release(const Mark &mark);
 
 private:
   // Must precede _sources, which may bind to this table.
@@ -87,7 +101,7 @@ private:
   std::shared_ptr<MacroRegistry> _macros = std::make_shared<MacroRegistry>();
   bts::ObjectArena _arena;
   u32 _next_local_number = 0;
-  std::vector<std::pair<SectionDescriptor, IRProgram>> _sections;
+  IRProgram _lines;
 };
 
 // Returns true if the symbol has Local binding and a ".L" prefix.

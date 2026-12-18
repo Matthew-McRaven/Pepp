@@ -16,7 +16,9 @@
  */
 
 #include "core/langs/asmb/context.hpp"
+#include <cstddef>
 #include <fmt/format.h>
+#include <stdexcept>
 #include <string>
 #include "core/compile/symbol/entry.hpp"
 
@@ -42,9 +44,16 @@ core::symbol::Entry *AsmbContext::local_symbol() {
   return _symtab->define(name).get();
 }
 
-std::vector<std::pair<SectionDescriptor, IRProgram>> &AsmbContext::sections() noexcept { return _sections; }
-const std::vector<std::pair<SectionDescriptor, IRProgram>> &AsmbContext::sections() const noexcept {
-  return _sections;
+std::span<LinearIR *const> AsmbContext::lines() const noexcept { return _lines; }
+void AsmbContext::append_line(LinearIR *line) { _lines.push_back(line); }
+
+AsmbContext::Mark AsmbContext::mark() const noexcept { return {.arena = _arena.mark(), .line_count = _lines.size()}; }
+
+void AsmbContext::release(const Mark &mark) {
+  if (_arena.mark() < mark.arena || _lines.size() < mark.line_count)
+    throw std::logic_error("AsmbContext::release: the mark was already freed");
+  _lines.erase(_lines.begin() + static_cast<std::ptrdiff_t>(mark.line_count), _lines.end());
+  _arena.release(mark.arena);
 }
 
 bool is_local_label(const core::symbol::Entry &entry) noexcept {
