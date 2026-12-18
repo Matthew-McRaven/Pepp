@@ -25,7 +25,7 @@
 
 using namespace c_parser_test;
 
-TEST_CASE("C lowering returns an unfolded sum and survives a context reset",
+TEST_CASE("C lowering selects operations by signedness and survives a context reset",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   struct Target {
     DataLayout layout;
@@ -35,19 +35,62 @@ TEST_CASE("C lowering returns an unfolded sum and survives a context reset",
   for (const auto &[layout, name, int_class] : {Target{pep10(), "pep10", "i16"}, Target{rv32(), "rv32", "i32"}}) {
     CompileContext ctx(layout);
     ssa::Module module;
-    lower_to_ssa(ctx, parse_source(ctx, "int main(void) { return 2 + 3; }"), module);
+    lower_to_ssa(ctx,
+                 parse_source(ctx, "int main(void) { return 2 + 3; }\n"
+                                   "int m(void) { return +(-8 >> 1) % 3 * 2 / 2 - 1 & 6 ^ 5 | 4; }\n"
+                                   "unsigned r(void) { return ~7u / 2u % 4u >> 1; }\n"
+                                   "long h(void) { return 1L << (2L + 1L); }\n"),
+                 module);
     REQUIRE_FALSE(ctx.has_errors());
     ctx.reset();
     const support::SourceFileTable sources;
-    const auto expected = fmt::format(
-        "target {0}\n\ndefine @main() -> {1} {{\n^bb0:\n  %0 = add 2, 3 : ({1}, {1}) -> {1}\n  ret %0\n}}\n", name,
-        int_class);
+    // Both targets classify long as i32, so the shift in h narrows its i32 amount to the i16 Shl takes.
+    const auto expected = fmt::format(R"(target {0}
+
+define @main() -> {1} {{
+^bb0:
+  %0 = add 2, 3 : ({1}, {1}) -> {1}
+  ret %0
+}}
+
+define @m() -> {1} {{
+^bb0:
+  %0 = neg 8 : ({1}) -> {1}
+  %1 = sar %0, 1 : ({1}, i16) -> {1}
+  %2 = rem %1, 3 : ({1}, {1}) -> {1}
+  %3 = mul %2, 2 : ({1}, {1}) -> {1}
+  %4 = div %3, 2 : ({1}, {1}) -> {1}
+  %5 = sub %4, 1 : ({1}, {1}) -> {1}
+  %6 = and %5, 6 : ({1}, {1}) -> {1}
+  %7 = xor %6, 5 : ({1}, {1}) -> {1}
+  %8 = or %7, 4 : ({1}, {1}) -> {1}
+  ret %8
+}}
+
+define @r() -> {1} {{
+^bb0:
+  %0 = xor 7, -1 : ({1}, {1}) -> {1}
+  %1 = udiv %0, 2 : ({1}, {1}) -> {1}
+  %2 = urem %1, 4 : ({1}, {1}) -> {1}
+  %3 = shr %2, 1 : ({1}, i16) -> {1}
+  ret %3
+}}
+
+define @h() -> i32 {{
+^bb0:
+  %0 = add 2, 1 : (i32, i32) -> i32
+  %1 = trunc %0 : (i32) -> i16
+  %2 = shl 1, %1 : (i32, i16) -> i32
+  ret %2
+}}
+)",
+                                     name, int_class);
     CHECK(ssa::to_string(module, sources) == expected);
 
-    ssa::Module skipped;
-    lower_to_ssa(ctx, parse_source(ctx, "int main(void) { return 2 * 3; }"), skipped);
+    ssa::Module unlowered;
+    lower_to_ssa(ctx, parse_source(ctx, "int main(void) { return 2 < 3; }\n"), unlowered);
     const std::array<std::string, 1> messages{"sorry, unimplemented: lowering this expression"};
     check_messages(ctx, messages);
-    CHECK(skipped.functions.empty());
+    CHECK(unlowered.functions.empty());
   }
 }
