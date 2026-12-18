@@ -17,8 +17,10 @@
 
 #include "core/langs/c/lower/data.hpp"
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -74,8 +76,8 @@ std::optional<bts::StringID> entity_symbol(ModuleState &state, EntityID entity) 
   else return state.get_or_create_object_symbol(entity, declaration.name);
 }
 
-// Returns the value of a pointer or nullptr_t object: the address of the base entity's symbol plus the constant's
-// offset, or the offset alone if the constant has no base.
+// Returns the value of a pointer or nullptr_t object: the address of the symbol of the base entity or string literal
+// plus the constant's offset, or the offset alone if the constant has no base.
 std::expected<ssa::DataValue, Unimplemented> pointer_value(ModuleState &state, const Expression &expression,
                                                            ssa::DataType type) {
   const auto address = evaluate_address_constant(expression, state.ctx.layout());
@@ -86,7 +88,11 @@ std::expected<ssa::DataValue, Unimplemented> pointer_value(ModuleState &state, c
     const auto symbol = entity_symbol(state, *entity);
     if (!symbol) return std::unexpected(Unimplemented{expression.site, "the address of an undeclared entity"});
     return ssa::DataValue{type, {ssa::SymbolAddress{*symbol, offset}}};
-  } else return std::unexpected(Unimplemented{expression.site, "the address of a literal"});
+  } else if (const auto *base = std::get_if<const Expression *>(&address->base)) {
+    const auto *literal = std::get_if<StringLiteral>(&(*base)->node);
+    if (!literal) return std::unexpected(Unimplemented{expression.site, "the address of a compound literal"});
+    return ssa::DataValue{type, {ssa::SymbolAddress{get_or_create_string_symbol(state, *literal), offset}}};
+  } else return std::unexpected(Unimplemented{expression.site, "an address constant with an unknown base"});
 }
 
 // Returns the value of an integer object, or Unimplemented for a floating one.
@@ -188,7 +194,35 @@ std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &d
   return {};
 }
 
+// Appends the definition to the module. Throws std::logic_error if it fails verification, since lowering built a
+// malformed definition.
+void push_definition(ssa::Module &module, const ssa::DataDefinition &definition) {
+  if (const auto errors = ssa::verify(definition, module); !errors.empty())
+    throw std::logic_error("push_definition: " + ssa::to_string(errors.front().code, errors.front().argument));
+  module.data.push_back(definition);
+}
+
 } // namespace
+
+bts::StringID get_or_create_string_symbol(ModuleState &module_state, const StringLiteral &literal) {
+  ssa::Module &module = module_state.module;
+  const auto unit_layout = object_layout(literal.unit, module_state.ctx.layout());
+  if (!unit_layout) throw std::logic_error("get_or_create_string_symbol: the code unit has no layout");
+  const u32 alignment = unit_layout->align;
+  const bts::StringID bytes = module.names.intern(literal.bytes);
+  const auto [entry, inserted] = module_state.string_symbols.try_emplace(std::pair{bytes, alignment});
+  if (!inserted) return entry->second;
+  // The new entry is already counted, so the first literal gets index 0.
+  const std::size_t index = module_state.string_symbols.size() - 1;
+  entry->second = module.names.intern(index == 0 ? ".str" : ".str." + std::to_string(index));
+  const std::array items{ssa::DataItem{ssa::DataString{bytes}}};
+  push_definition(module, {.name = entry->second,
+                           .linkage = ssa::Linkage::Internal,
+                           .constant = true,
+                           .alignment = alignment,
+                           .items = module.arena.copy_array<ssa::DataItem>(items)});
+  return entry->second;
+}
 
 std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration) {
   const auto layout = object_layout(declaration.type.type, module_state.ctx.layout());
@@ -209,10 +243,7 @@ std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_sta
       .constant = declaration.type.qualifiers.is_const,
       .alignment = std::max<u32>(layout->align, declaration.alignment),
       .items = module.arena.copy_array<ssa::DataItem>(data.items)};
-  // A verifier error means lowering built a malformed definition.
-  if (const auto errors = ssa::verify(definition, module); !errors.empty())
-    throw std::logic_error("lower_data_definition: " + ssa::to_string(errors.front().code, errors.front().argument));
-  module.data.push_back(definition);
+  push_definition(module, definition);
   return {};
 }
 

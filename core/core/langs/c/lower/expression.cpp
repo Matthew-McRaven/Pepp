@@ -23,6 +23,7 @@
 #include "core/compile/ssa/constant.hpp"
 #include "core/langs/c/lower/call.hpp"
 #include "core/langs/c/lower/condition.hpp"
+#include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -286,7 +287,7 @@ ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
 }
 
 // Returns the address of an lvalue of any object type, or Unimplemented unless the lvalue is an identifier with a slot
-// or static storage duration, or the result of '*' (C23 6.5.3.2p4).
+// or static storage duration, the result of '*' (C23 6.5.3.2p4), or a string literal (C23 6.5.1p4).
 std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
@@ -299,6 +300,8 @@ std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state
     else return unimplemented(inner);
   } else if (const auto *indirection = std::get_if<IndirectionExpression>(&inner.node))
     return lower_operand(state, *indirection->operand);
+  else if (const auto *literal = std::get_if<StringLiteral>(&inner.node))
+    return symbol_address(state, get_or_create_string_symbol(state.module_state, *literal));
   else return unimplemented(inner);
 }
 

@@ -29,4 +29,9 @@ namespace pepp::tc::c {
 // padding are zeros (C23 6.7.10p20), and so is an object without an initializer (C23 6.7.10p11, 6.9.2p2).
 std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration);
 
+// Returns the symbol of the data object holding a string literal, defining it at the first use. Literals with equal
+// bytes and alignment share one object (C23 6.4.5p7). The object is constant and internal, and its name (e.g., ".str",
+// ".str.1") is not a C identifier.
+bts::StringID get_or_create_string_symbol(ModuleState &module_state, const StringLiteral &literal);
+
 } // namespace pepp::tc::c

@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -74,6 +75,9 @@ struct ModuleState {
   const CompileContext &ctx;
   ssa::Module &module;
   std::unordered_map<EntityID, bts::StringID, pepp::handle_hash<EntityID>> symbols;
+  // Maps the interned bytes and alignment of a string literal to the symbol of its data object. The alignment is part
+  // of the key because equal bytes can come from different code unit types.
+  std::map<std::pair<bts::StringID, u32>, bts::StringID> string_symbols;
   // The first declaration of each file-scope entity. An initializer refers only to an earlier entity, so the base of an
   // address constant is found here.
   std::unordered_map<EntityID, const Declaration *, pepp::handle_hash<EntityID>> declarations;
