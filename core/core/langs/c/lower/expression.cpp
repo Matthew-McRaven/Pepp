@@ -170,18 +170,21 @@ ssa::Ref change_class(FunctionState &state, ssa::Ref value, ssa::ValueClass from
   else return value;
 }
 
-// Returns the Ref of an operand's value, loaded from the slot of its object if the operand is an identifier lvalue (C23
-// 6.3.2.1p2). Any other lvalue is Unimplemented.
-std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand) {
-  const Expression &inner = ignore_parens(operand);
-  if (inner.category == ValueCategory::RValue) return lower_expression(state, inner);
+// The object designated by an lvalue (C23 6.3.2.1p1), as an address and an access.
+struct LValue {
+  ssa::Ref address;
+  ObjectAccess access;
+};
+
+// Returns the address and access of the object designated by an lvalue, or Unimplemented for an lvalue that is not an
+// identifier with a slot.
+std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Expression &lvalue) {
+  const Expression &inner = ignore_parens(lvalue);
   const auto *reference = std::get_if<IdentifierReference>(&inner.node);
   const auto slot = reference ? state.slots.find(reference->entity) : state.slots.end();
   const auto access = object_access(inner.type.type, state.module.layout);
   if (slot == state.slots.end() || !access) return unimplemented(inner);
-  const ssa::Ref value = state.builder.new_tmp(access->cls);
-  state.builder.place({ssa::Operation{ssa::Op::Load, access->load}, access->cls, value, {slot->second}});
-  return value;
+  return LValue{slot->second, *access};
 }
 
 // Returns the Ref of an integer operand converted to another integer type. A sub-word destination that cannot hold
@@ -204,6 +207,19 @@ std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, co
   if (!sub_word || represents_all_values(*from_traits, *to_traits)) return converted;
   else return place_extension(state, converted, *sub_word, to->cls);
 }
+
+// Returns the Ref stored by a simple assignment, which is also the value of the assignment (C23 6.5.16p3). Returns
+// Unimplemented for a compound assignment.
+std::expected<ssa::Ref, Unimplemented> lower_assignment(FunctionState &state, const Expression &expression,
+                                                        const AssignmentExpression &assignment) {
+  if (assignment.op) return unimplemented(expression);
+  const auto value = lower_expression(state, *assignment.value);
+  if (!value) return value;
+  const auto target = lower_lvalue(state, *assignment.target);
+  if (!target) return std::unexpected(target.error());
+  place_store(state, *value, target->address, target->access);
+  return value;
+}
 } // namespace
 
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression) {
@@ -217,7 +233,26 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_unary(state, expression, *unary);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node))
     return lower_conversion(state, expression, *conversion);
+  else if (const auto *assignment = std::get_if<AssignmentExpression>(&expression.node))
+    return lower_assignment(state, expression, *assignment);
   else return unimplemented(expression);
+}
+
+std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand) {
+  const Expression &inner = ignore_parens(operand);
+  if (inner.category == ValueCategory::RValue) return lower_expression(state, inner);
+  const auto lvalue = lower_lvalue(state, inner);
+  if (!lvalue) return std::unexpected(lvalue.error());
+  const ssa::Ref value = state.builder.new_tmp(lvalue->access.cls);
+  const ssa::Operation load{ssa::Op::Load, lvalue->access.load};
+  state.builder.place({load, lvalue->access.cls, value, {lvalue->address}});
+  return value;
+}
+
+void place_store(FunctionState &state, ssa::Ref value, ssa::Ref address, const ObjectAccess &access) {
+  const ssa::DataType type{ssa::Encoding::Bits, access.load.bits};
+  // A Store has no result, so it carries I16, the only class its row allows.
+  state.builder.place({ssa::Operation{ssa::Op::Store, type}, ssa::ValueClass::I16, {}, {value, address}});
 }
 
 } // namespace pepp::tc::c

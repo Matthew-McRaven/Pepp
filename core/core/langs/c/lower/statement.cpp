@@ -39,6 +39,15 @@ std::expected<void, Unimplemented> lower_declaration_statement(FunctionState &st
     if (const auto lowered = lower_local_declaration(state, declaration); !lowered) return lowered;
   return {};
 }
+
+std::expected<void, Unimplemented> lower_expression_statement(FunctionState &state,
+                                                              const ExpressionStatement &statement) {
+  if (!statement.expression) return {};
+  // A discarded lvalue reaches here unconverted, so lower_operand loads it (C23 6.8.3p2).
+  const auto value = lower_operand(state, *statement.expression);
+  if (!value) return std::unexpected(value.error());
+  return {};
+}
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
@@ -50,6 +59,8 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
     return lower_compound_statement(state, *compound);
   else if (const auto *declarations = std::get_if<DeclarationStatement>(&statement.node))
     return lower_declaration_statement(state, *declarations);
+  else if (const auto *expression = std::get_if<ExpressionStatement>(&statement.node))
+    return lower_expression_statement(state, *expression);
   else return std::unexpected(Unimplemented{statement.site, "this statement"});
 }
 

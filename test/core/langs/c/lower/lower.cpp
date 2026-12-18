@@ -221,13 +221,32 @@ TEST_CASE("C lowering stores each object in a slot",
     ssa::Module module;
     lower_to_ssa(ctx,
                  parse_source(ctx, "int f(int a, char c) { int x; int y = a + c; return (x) + y; }\n"
-                                   "int g(void) { int x; return x; }\n"),
+                                   "int g(void) { int x; return x; }\n"
+                                   "int h(int c) { int a; int b; a = b = c; return a; }\n"),
                  module);
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(module.functions.size() == 2);
+    REQUIRE(module.functions.size() == 3);
     ctx.reset();
     const support::SourceFileTable sources;
     CHECK(ssa::to_string(*module.functions[0], module, sources) == f);
+    // a = b = c reads c once and stores it to b, then to a.
+    const unsigned bytes = layout.int_t.size;
+    CHECK(ssa::to_string(*module.functions[2], module, sources) == fmt::format(R"(define @h(%0: {0}) -> {0} {{
+^bb0:
+  %1 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  %2 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  %3 = alloc {1} {{align = {1}}} : ({0}) -> {0}
+  store %0, %1 : ({0}, {0}) -> ()
+  store undef, %2 : ({0}, {0}) -> ()
+  store undef, %3 : ({0}, {0}) -> ()
+  %4 = load.s{2} %1 : ({0}) -> {0}
+  store %4, %3 : ({0}, {0}) -> ()
+  store %4, %2 : ({0}, {0}) -> ()
+  %5 = load.s{2} %2 : ({0}) -> {0}
+  ret %5
+}}
+)",
+                                                                                 int_class, bytes, 8 * bytes));
 
     // g stores undef to its slot, so promote has a store to rewrite as a copy.
     ssa::Function &g = *module.functions[1];

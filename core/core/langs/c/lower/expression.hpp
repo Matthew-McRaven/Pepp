@@ -21,11 +21,19 @@
 #include "core/compile/ssa/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/lower/function_state.hpp"
+#include "core/langs/c/lower/types.hpp"
 
 namespace pepp::tc::c {
 
 // Places the instructions computing an rvalue of integer or pointer type, and returns the Ref holding the result.
 // Returns Unimplemented for a construct not lowered yet.
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression);
+
+// Returns the Ref of an expression's value, placing the instructions that compute it. Loads an unconverted identifier
+// lvalue from its slot (C23 6.3.2.1p2). Returns Unimplemented for any other lvalue.
+std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand);
+
+// Places a Store of a value to an address, at the size of the object accessed.
+void place_store(FunctionState &state, ssa::Ref value, ssa::Ref address, const ObjectAccess &access);
 
 } // namespace pepp::tc::c

@@ -34,12 +34,6 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, const ObjectAccess 
   state.slots.emplace(entity, slot);
   return slot;
 }
-
-void place_store(FunctionState &state, ssa::Ref value, ssa::Ref slot, const ObjectAccess &access) {
-  const ssa::DataType type{ssa::Encoding::Bits, access.load.bits};
-  // A Store has no result, so it carries I16, the only class its row allows.
-  state.builder.place({ssa::Operation{ssa::Op::Store, type}, ssa::ValueClass::I16, {}, {value, slot}});
-}
 } // namespace
 
 std::expected<ssa::AbiParam, Unimplemented> lower_parameter(FunctionState &state, const Parameter &parameter) {
