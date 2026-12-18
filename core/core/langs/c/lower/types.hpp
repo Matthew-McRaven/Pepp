@@ -37,7 +37,8 @@ ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept;
 struct ObjectAccess {
   ssa::ValueClass cls;
   ObjectLayout layout;
-  // The type of a Load, which extends by the signedness of the object. A pointer is unsigned.
+  // The type of the object in memory, signed or unsigned like the object. A pointer is unsigned. A Load uses it only
+  // when narrower than the class.
   ssa::DataType load;
 };
 

@@ -185,12 +185,12 @@ TEST_CASE("C lowering stores each object in a slot",
   store %0, %2 : (i16, i16) -> ()
   store.i8 %1, %3 : (i16, i16) -> ()
   store undef, %4 : (i16, i16) -> ()
-  %6 = load.s16 %2 : (i16) -> i16
+  %6 = load %2 : (i16) -> i16
   %7 = load.s8 %3 : (i16) -> i16
   %8 = add %6, %7 : (i16, i16) -> i16
   store %8, %5 : (i16, i16) -> ()
-  %9 = load.s16 %4 : (i16) -> i16
-  %10 = load.s16 %5 : (i16) -> i16
+  %9 = load %4 : (i16) -> i16
+  %10 = load %5 : (i16) -> i16
   %11 = add %9, %10 : (i16, i16) -> i16
   ret %11
 }
@@ -204,13 +204,13 @@ TEST_CASE("C lowering stores each object in a slot",
   store %0, %2 : (i32, i32) -> ()
   store.i8 %1, %3 : (i16, i32) -> ()
   store undef, %4 : (i32, i32) -> ()
-  %6 = load.s32 %2 : (i32) -> i32
+  %6 = load %2 : (i32) -> i32
   %7 = load.u8 %3 : (i32) -> i16
   %8 = ext.u16 %7 : (i16) -> i32
   %9 = add %6, %8 : (i32, i32) -> i32
   store %9, %5 : (i32, i32) -> ()
-  %10 = load.s32 %4 : (i32) -> i32
-  %11 = load.s32 %5 : (i32) -> i32
+  %10 = load %4 : (i32) -> i32
+  %11 = load %5 : (i32) -> i32
   %12 = add %10, %11 : (i32, i32) -> i32
   ret %12
 }
@@ -241,14 +241,14 @@ TEST_CASE("C lowering stores each object in a slot",
   store %0, %1 : ({0}, {0}) -> ()
   store undef, %2 : ({0}, {0}) -> ()
   store undef, %3 : ({0}, {0}) -> ()
-  %4 = load.s{2} %1 : ({0}) -> {0}
+  %4 = load %1 : ({0}) -> {0}
   store %4, %3 : ({0}, {0}) -> ()
   store %4, %2 : ({0}, {0}) -> ()
-  %5 = load.s{2} %2 : ({0}) -> {0}
+  %5 = load %2 : ({0}) -> {0}
   ret %5
 }}
 )",
-                                                                                 int_class, bytes, 8 * bytes));
+                                                                                 int_class, bytes));
 
     // A statement after a return goes in an unreachable block. main ends that block with ret 0. A function whose } is
     // reachable (m) ends with ret undef.
@@ -308,14 +308,14 @@ TEST_CASE("C lowering applies compound assignment and increment in the computati
   %6 = add %5, 300 : (i16, i16) -> i16
   %7 = ext.s8 %6 : (i16) -> i16
   store.i8 %7, %2 : (i16, i16) -> ()
-  %8 = load.s16 %3 : (i16) -> i16
+  %8 = load %3 : (i16) -> i16
   %9 = add %8, 1 : (i16, i16) -> i16
   store %9, %3 : (i16, i16) -> ()
   store %8, %4 : (i16, i16) -> ()
   %10 = load.s8 %2 : (i16) -> i16
-  %11 = load.s16 %4 : (i16) -> i16
+  %11 = load %4 : (i16) -> i16
   %12 = add %10, %11 : (i16, i16) -> i16
-  %13 = load.s16 %3 : (i16) -> i16
+  %13 = load %3 : (i16) -> i16
   %14 = sub %13, 1 : (i16, i16) -> i16
   store %14, %3 : (i16, i16) -> ()
   %15 = add %12, %14 : (i16, i16) -> i16
@@ -339,19 +339,19 @@ TEST_CASE("C lowering applies compound assignment and increment in the computati
     CHECK(ssa::to_string(*module.functions[1], module, sources) == fmt::format(R"(define @s(%0: {0}, %1: i32) -> {0} {{
 ^bb0:
   %2 = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  %3 = alloc 4 {{align = {3}}} : ({0}) -> {0}
+  %3 = alloc 4 {{align = {2}}} : ({0}) -> {0}
   store %0, %2 : ({0}, {0}) -> ()
   store %1, %3 : (i32, {0}) -> ()
-  %4 = load.s32 %3 : ({0}) -> i32
+  %4 = load %3 : ({0}) -> i32
   %5 = trunc %4 : (i32) -> i16
-  %6 = load.s{2} %2 : ({0}) -> {0}
+  %6 = load %2 : ({0}) -> {0}
   %7 = shl %6, %5 : ({0}, i16) -> {0}
   store %7, %2 : ({0}, {0}) -> ()
-  %8 = load.s{2} %2 : ({0}) -> {0}
+  %8 = load %2 : ({0}) -> {0}
   ret %8
 }}
 )",
-                                                                                 int_class, bytes, 8 * bytes,
+                                                                                 int_class, bytes,
                                                                                  unsigned{layout.long_t.align}));
   }
 }

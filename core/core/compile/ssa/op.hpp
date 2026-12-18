@@ -64,6 +64,8 @@ enum class Op : u8 {
   Sar,
   Shr,
   Shl,
+  // Reads memory. The data type is the size of the memory location, and the load extends the value by its signedness.
+  // An untyped load reads a whole value of its class.
   Load,
   Copy,
   // Compares two values using the predicate and data type of the Operation.
@@ -139,8 +141,6 @@ struct OpFlags {
 enum class ResultConstraint : u8 {
   // No comparison.
   Any,
-  // The class is at least as wide as the type.
-  WiderOrEqual,
   // The class is wider than the type.
   Wider,
   // The class is narrower than the type.

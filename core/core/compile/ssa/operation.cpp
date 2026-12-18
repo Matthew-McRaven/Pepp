@@ -49,7 +49,6 @@ bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayo
   else if (info.result_constraint == ResultConstraint::Any || type.bits == 0) return true;
   else if (is_integer(cls) != (type.encoding != Encoding::Float)) return false;
   switch (info.result_constraint) {
-  case ResultConstraint::WiderOrEqual: return type.bits <= class_bits;
   case ResultConstraint::Wider: return type.bits < class_bits;
   case ResultConstraint::Narrower: return type.bits > class_bits;
   case ResultConstraint::Any:

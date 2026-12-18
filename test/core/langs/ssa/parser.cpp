@@ -123,7 +123,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   %n0l = trunc %n0 : (i32) -> i16
   %idx0 = mul %n0l, 4 : (i16, i16) -> i16
   %loc0 = add %idx0, %mem : (i16, i16) -> i16
-  %cn0 = load.s32 %loc0 : (i16) -> i32
+  %cn0 = load %loc0 : (i16) -> i32
   %c2 = add %c0, %cn0 : (i32, i32) -> i32
   jump ^endcl(%c2)
 
@@ -316,6 +316,8 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       // The reader reports each error found by verify() at its label, instruction, jump or data item.
       {"define @f() {\n^a:\n  %x = rem 1.0, 2.0 : (f64, f64) -> f64\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "rem"), 2, 2},
+      {"define @f() {\n^a:\n  %x = load.s16 undef : (i16) -> i16\n  ret\n}",
+       to_string(VerifierErrorCode::Operation_Invalid, "load"), 2, 2},
       {"define @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  %y = itof.s8 %x : (i16) -> f32\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "itof"), 3, 2},
       {"define @f() {\n^a:\n  %x = store undef, undef : (i16, i16) -> i16\n  ret\n}",

@@ -111,7 +111,7 @@ constexpr std::array table{
     OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
     OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
     OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, I16, {.can_fold = true, .has_identity = true}},
-    // A float load omits the data type.
+    // A load omits the data type to read a whole value (e.g., a float). A typed load always extends.
     OpInfo{Op::Load,
            "load",
            all_classes,
@@ -120,7 +120,7 @@ constexpr std::array table{
            {.pinned = true},
            OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned,
-           ResultConstraint::WiderOrEqual,
+           ResultConstraint::Wider,
            ResultCount::OneResult,
            true},
     OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None, {}},

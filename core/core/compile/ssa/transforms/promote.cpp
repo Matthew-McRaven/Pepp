@@ -61,8 +61,8 @@ u32 load_store_size(const Ins &ins) {
   return width ? width / 8 : size_of(ins.cls);
 }
 
-// Returns true if a Load widens the value it reads.
-bool is_extending(const Ins &load) { return load_store_size(load) < size_of(load.cls); }
+// Returns true if the Load has a data type, since a typed Load always widens.
+bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
 // Returns the stored class and first load of a slot, or nullopt if the slot must stay in memory.
 std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, TmpID slot) {

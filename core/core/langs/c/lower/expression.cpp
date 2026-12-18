@@ -202,7 +202,7 @@ std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Ex
 
 // Returns the Ref of a load from the object designated by an lvalue.
 ssa::Ref place_load(FunctionState &state, const LValue &lvalue) {
-  const ssa::Operation load{ssa::Op::Load, lvalue.access.load};
+  const ssa::Operation load{ssa::Op::Load, sub_word_type(lvalue.access).value_or(ssa::DataType{})};
   return state.builder.place(load, lvalue.access.cls, {lvalue.address});
 }
 
