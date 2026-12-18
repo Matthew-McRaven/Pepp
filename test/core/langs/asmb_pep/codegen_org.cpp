@@ -92,7 +92,7 @@ CPBA '+',i
   const auto bytes = slice.get(0, slice.size());
   const auto immediate = [](std::string_view name) {
     const auto [first, last] = pep::pep10::dialect().alternatives(name);
-    return first->second.encode(pep::AddrMode::I);
+    return pep::encode(*first->second.row, pep::AddrMode::I);
   };
   const std::vector<u8> expected{immediate("LDBA"), 0x00, 'A', immediate("CPBA"), 0x00, '+'};
   CHECK(std::vector<u8>(bytes.begin(), bytes.end()) == expected);

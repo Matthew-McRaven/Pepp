@@ -294,14 +294,14 @@ void pepp::tc::PeppObjectVistitor::visit(const SymbolLine *) {
 }
 
 void pepp::tc::PeppObjectVistitor::visit(const MonadicInstruction *line) {
-  out_bytes[0] = line->mnemonic.mn.encode(line->mnemonic.mn.default_addr);
+  out_bytes[0] = pep::encode(*line->mnemonic.mn.row, line->mnemonic.mn.default_addr);
   ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(1)});
   out_bytes = out_bytes.subspan(1);
 }
 
 void pepp::tc::PeppObjectVistitor::visit(const DyadicInstruction *line) {
   auto addr_info = ir_to_address.at(line);
-  out_bytes[0] = line->mnemonic.mn.encode(line->addr_mode.addr_mode);
+  out_bytes[0] = pep::encode(*line->mnemonic.mn.row, line->addr_mode.addr_mode);
   const u16 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
   const auto &operand = line->argument.operand;
   if (validate_argument(diag, *line, operand, symtab, *pepp_argument_constraint(*line), 16, true) &&
