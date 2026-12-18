@@ -39,12 +39,21 @@ ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept {
   return {is_signed ? ssa::Encoding::Signed : ssa::Encoding::Unsigned, bits};
 }
 
-std::optional<ssa::DataType> sub_word_type(TypeRef type, const DataLayout &layout) noexcept {
+std::optional<ssa::DataType> sub_word_type(const ObjectAccess &access) noexcept {
+  if (access.load.bits >= 8 * ssa::size_of(access.cls)) return std::nullopt;
+  return access.load;
+}
+
+ssa::DataType abi_type(const ObjectAccess &access) noexcept {
+  return sub_word_type(access).value_or(ssa::data_type_of(access.cls));
+}
+
+std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout) noexcept {
   const auto cls = value_class_of(type, layout);
-  const auto traits = integer_traits(type);
   const auto size = object_layout(type, layout);
-  if (!cls || !traits || !size || size->size >= ssa::size_of(*cls)) return std::nullopt;
-  return integer_data_type(traits->is_signed, static_cast<u8>(8 * size->size));
+  if (!cls || !size) return std::nullopt;
+  const auto traits = integer_traits(type);
+  return ObjectAccess{*cls, *size, integer_data_type(traits && traits->is_signed, static_cast<u8>(8 * size->size))};
 }
 
 } // namespace pepp::tc::c

@@ -33,8 +33,23 @@ std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &la
 // Returns the signed or unsigned data type of the given width (e.g., s8, u16).
 ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept;
 
-// Returns the sub-word type of an integer narrower than its class (e.g., s8 for signed char, u8 for _Bool), or nullopt
-// for any other type.
-std::optional<ssa::DataType> sub_word_type(TypeRef type, const DataLayout &layout) noexcept;
+// The value class and memory layout of an access to a scalar object (C23 3.1).
+struct ObjectAccess {
+  ssa::ValueClass cls;
+  ObjectLayout layout;
+  // The type of a Load, which extends by the signedness of the object. A pointer is unsigned.
+  ssa::DataType load;
+};
+
+// Returns the load type of an object narrower than its class (e.g., s8 for signed char), or nullopt otherwise.
+std::optional<ssa::DataType> sub_word_type(const ObjectAccess &access) noexcept;
+
+// Returns the type of a parameter or result in a signature: the load type of a sub-word object, otherwise the type of
+// its class.
+ssa::DataType abi_type(const ObjectAccess &access) noexcept;
+
+// Returns the access of an object whose type is a pointer or an integer with a value class, or nullopt for any other
+// type.
+std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc::c

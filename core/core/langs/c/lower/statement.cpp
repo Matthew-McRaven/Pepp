@@ -17,6 +17,7 @@
 
 #include "core/langs/c/lower/statement.hpp"
 #include <variant>
+#include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/expression.hpp"
 
 namespace pepp::tc::c {
@@ -31,6 +32,13 @@ std::expected<void, Unimplemented> lower_return(FunctionState &state, const Stat
   state.current = nullptr;
   return {};
 }
+
+std::expected<void, Unimplemented> lower_declaration_statement(FunctionState &state,
+                                                               const DeclarationStatement &statement) {
+  for (const Declaration &declaration : statement.declarations)
+    if (const auto lowered = lower_local_declaration(state, declaration); !lowered) return lowered;
+  return {};
+}
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
@@ -40,6 +48,8 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
     return lower_return(state, statement, *returned);
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
     return lower_compound_statement(state, *compound);
+  else if (const auto *declarations = std::get_if<DeclarationStatement>(&statement.node))
+    return lower_declaration_statement(state, *declarations);
   else return std::unexpected(Unimplemented{statement.site, "this statement"});
 }
 

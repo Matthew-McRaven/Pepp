@@ -18,9 +18,13 @@
 #pragma once
 
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 #include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/function.hpp"
 #include "core/compile/ssa/module.hpp"
+#include "core/ds/opaque_handle.hpp"
+#include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
@@ -39,6 +43,11 @@ struct FunctionState {
   ssa::Builder builder;
   // The block receiving instructions. A jump ending the block sets it to null.
   ssa::Block *current;
+  // The address of the stack slot of each automatic object, by entity.
+  std::unordered_map<EntityID, ssa::Ref, pepp::handle_hash<EntityID>> slots;
+  // The alloc of each slot, in declaration order. Promote scans only the start block, so lower_function moves the
+  // allocs there after lowering the body.
+  std::vector<ssa::Ins> allocations;
 };
 
 } // namespace pepp::tc::c

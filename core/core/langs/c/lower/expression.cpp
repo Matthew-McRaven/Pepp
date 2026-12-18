@@ -170,26 +170,39 @@ ssa::Ref change_class(FunctionState &state, ssa::Ref value, ssa::ValueClass from
   else return value;
 }
 
-// Returns the Ref of an integer rvalue converted to another integer type. A sub-word destination that cannot hold every
-// source value is extended again from its width, which wraps the value modulo 2^N for an unsigned type (C23 6.3.1.3p2).
-// For a signed type, C23 6.3.1.3p3 leaves the result implementation-defined, and GCC wraps it the same way. A
-// conversion to bool compares with zero (C23 6.3.1.2p1).
+// Returns the Ref of an operand's value, loaded from the slot of its object if the operand is an identifier lvalue (C23
+// 6.3.2.1p2). Any other lvalue is Unimplemented.
+std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand) {
+  const Expression &inner = ignore_parens(operand);
+  if (inner.category == ValueCategory::RValue) return lower_expression(state, inner);
+  const auto *reference = std::get_if<IdentifierReference>(&inner.node);
+  const auto slot = reference ? state.slots.find(reference->entity) : state.slots.end();
+  const auto access = object_access(inner.type.type, state.module.layout);
+  if (slot == state.slots.end() || !access) return unimplemented(inner);
+  const ssa::Ref value = state.builder.new_tmp(access->cls);
+  state.builder.place({ssa::Operation{ssa::Op::Load, access->load}, access->cls, value, {slot->second}});
+  return value;
+}
+
+// Returns the Ref of an integer operand converted to another integer type. A sub-word destination that cannot hold
+// every source value is extended again from its width, which wraps the value modulo 2^N for an unsigned type (C23
+// 6.3.1.3p2). For a signed type, C23 6.3.1.3p3 leaves the result implementation-defined, and GCC wraps it the same way.
+// A conversion to bool compares with zero (C23 6.3.1.2p1). Converting an lvalue loads it first.
 std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
                                                         const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
   const auto from = value_class_of(operand.type.type, state.module.layout);
-  const auto to = value_class_of(expression.type.type, state.module.layout);
+  const auto to = object_access(expression.type.type, state.module.layout);
   const auto from_traits = integer_traits(operand.type.type);
   const auto to_traits = integer_traits(expression.type.type);
-  if (operand.category != ValueCategory::RValue || !from || !to || !from_traits || !to_traits)
-    return unimplemented(expression);
-  const auto value = lower_expression(state, operand);
+  if (!from || !to || !from_traits || !to_traits) return unimplemented(expression);
+  const auto value = lower_operand(state, operand);
   if (!value) return value;
-  else if (is_bool(expression.type.type)) return compare_with_zero(state, ssa::Predicate::Ne, *value, *from, *to);
-  const ssa::Ref converted = change_class(state, *value, *from, *to, from_traits->is_signed);
-  const auto sub_word = sub_word_type(expression.type.type, state.module.layout);
+  else if (is_bool(expression.type.type)) return compare_with_zero(state, ssa::Predicate::Ne, *value, *from, to->cls);
+  const ssa::Ref converted = change_class(state, *value, *from, to->cls, from_traits->is_signed);
+  const auto sub_word = sub_word_type(*to);
   if (!sub_word || represents_all_values(*from_traits, *to_traits)) return converted;
-  else return place_extension(state, converted, *sub_word, *to);
+  else return place_extension(state, converted, *sub_word, to->cls);
 }
 } // namespace
 

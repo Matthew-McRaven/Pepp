@@ -20,6 +20,9 @@
 #include <catch/catch.hpp>
 #include <string>
 #include "../parse/parser.hpp"
+#include "core/compile/ssa/transforms/build_ssa.hpp"
+#include "core/compile/ssa/transforms/promote.hpp"
+#include "core/compile/ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "fmt/format.h"
 
@@ -162,5 +165,83 @@ define @c() -> {1} {{
     const std::array<std::string, 1> messages{"sorry, unimplemented: lowering this expression"};
     check_messages(ctx, messages);
     CHECK(unlowered.functions.empty());
+  }
+}
+
+TEST_CASE("C lowering stores each object in a slot",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  struct Target {
+    DataLayout layout;
+    std::string_view int_class;
+    // The expected text of f. Plain char is signed on pep10 and unsigned on rv32.
+    std::string_view f;
+  };
+  constexpr std::string_view pep10_f = R"(define @f(%0: i16, %1: s8) -> i16 {
+^bb0:
+  %2 = alloc 2 {align = 2} : (i16) -> i16
+  %3 = alloc 1 {align = 1} : (i16) -> i16
+  %4 = alloc 2 {align = 2} : (i16) -> i16
+  %5 = alloc 2 {align = 2} : (i16) -> i16
+  store %0, %2 : (i16, i16) -> ()
+  store.i8 %1, %3 : (i16, i16) -> ()
+  store undef, %4 : (i16, i16) -> ()
+  %6 = load.s16 %2 : (i16) -> i16
+  %7 = load.s8 %3 : (i16) -> i16
+  %8 = add %6, %7 : (i16, i16) -> i16
+  store %8, %5 : (i16, i16) -> ()
+  %9 = load.s16 %4 : (i16) -> i16
+  %10 = load.s16 %5 : (i16) -> i16
+  %11 = add %9, %10 : (i16, i16) -> i16
+  ret %11
+}
+)";
+  constexpr std::string_view rv32_f = R"(define @f(%0: i32, %1: u8) -> i32 {
+^bb0:
+  %2 = alloc 4 {align = 4} : (i32) -> i32
+  %3 = alloc 1 {align = 1} : (i32) -> i32
+  %4 = alloc 4 {align = 4} : (i32) -> i32
+  %5 = alloc 4 {align = 4} : (i32) -> i32
+  store %0, %2 : (i32, i32) -> ()
+  store.i8 %1, %3 : (i16, i32) -> ()
+  store undef, %4 : (i32, i32) -> ()
+  %6 = load.s32 %2 : (i32) -> i32
+  %7 = load.u8 %3 : (i32) -> i16
+  %8 = ext.u16 %7 : (i16) -> i32
+  %9 = add %6, %8 : (i32, i32) -> i32
+  store %9, %5 : (i32, i32) -> ()
+  %10 = load.s32 %4 : (i32) -> i32
+  %11 = load.s32 %5 : (i32) -> i32
+  %12 = add %10, %11 : (i32, i32) -> i32
+  ret %12
+}
+)";
+  for (const auto &[layout, int_class, f] :
+       {Target{pep10(), "i16", pep10_f}, Target{rv32(), "i32", rv32_f}}) {
+    CompileContext ctx(layout);
+    ssa::Module module;
+    lower_to_ssa(ctx,
+                 parse_source(ctx, "int f(int a, char c) { int x; int y = a + c; return (x) + y; }\n"
+                                   "int g(void) { int x; return x; }\n"),
+                 module);
+    REQUIRE_FALSE(ctx.has_errors());
+    REQUIRE(module.functions.size() == 2);
+    ctx.reset();
+    const support::SourceFileTable sources;
+    CHECK(ssa::to_string(*module.functions[0], module, sources) == f);
+
+    // g stores undef to its slot, so promote has a store to rewrite as a copy.
+    ssa::Function &g = *module.functions[1];
+    CHECK(ssa::promote(g, module).empty());
+    ssa::build_ssa(g);
+    CHECK(ssa::verify(g, module).empty());
+    CHECK(ssa::verify_ssa(g, module).empty());
+    CHECK(ssa::to_string(g, module, sources) == fmt::format(R"(define @g() -> {0} {{
+^bb0:
+  %0 = copy undef : ({0}) -> {0}
+  %1 = copy %0 : ({0}) -> {0}
+  ret %1
+}}
+)",
+                                                            int_class));
   }
 }
