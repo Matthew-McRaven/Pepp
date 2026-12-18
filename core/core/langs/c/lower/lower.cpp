@@ -20,7 +20,6 @@
 #include <initializer_list>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/function.hpp"
@@ -45,10 +44,8 @@ std::expected<void, Unimplemented> lower_declaration(ModuleState &module_state, 
 // Interns the name of each declared function, so a body may call a function defined later in the unit.
 void record_function_symbols(ModuleState &module_state, std::span<const Declaration> declarations) {
   for (const Declaration &declaration : declarations)
-    if (is_function(declaration.type.type)) {
-      const std::string_view name = module_state.ctx.idents().text(declaration.name);
-      module_state.symbols.try_emplace(declaration.entity, module_state.module.names.intern(name));
-    }
+    if (is_function(declaration.type.type))
+      module_state.symbols.try_emplace(declaration.entity, module_state.intern_name(declaration.name));
 }
 } // namespace
 

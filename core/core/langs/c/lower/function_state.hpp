@@ -27,6 +27,7 @@
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/lower/module_state.hpp"
+#include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
@@ -60,6 +61,8 @@ struct FunctionState {
   std::unordered_map<EntityID, ssa::Ref, pepp::handle_hash<EntityID>> slots;
   // The number of allocs at the front of the start block, where promote looks for them.
   u32 allocations = 0;
+  // The block of each label, by identifier. A goto before its label creates the block.
+  std::unordered_map<IdentID, ssa::Block *, pepp::handle_hash<IdentID>> labels;
   // The jump targets of the loops enclosing the statement being lowered. The innermost loop is last.
   std::vector<BreakContinue> break_continue_stack;
 };

@@ -17,18 +17,27 @@
 
 #pragma once
 
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include "core/compile/ssa/module.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/entity_id.hpp"
+#include "core/langs/c/pp_ident.hpp"
 
 namespace pepp::tc::c {
 
 // The state shared by every function lowered into one Module.
 struct ModuleState {
   ModuleState(const CompileContext &ctx, ssa::Module &module) : ctx(ctx), module(module) {}
+
+  // Interns the identifier's text plus a suffix in the module. Returns the zero ID if the identifier is absent.
+  bts::StringID intern_name(IdentID ident, std::string_view suffix = {}) {
+    if (!ident) return {};
+    return module.names.intern(std::string(ctx.idents().text(ident)).append(suffix));
+  }
 
   const CompileContext &ctx;
   ssa::Module &module;

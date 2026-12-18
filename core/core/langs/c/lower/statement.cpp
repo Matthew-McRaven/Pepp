@@ -159,6 +159,24 @@ std::expected<void, Unimplemented> lower_for(FunctionState &state, const ForStat
   return {};
 }
 
+// Returns the block of a label. The first goto or label to use it creates the block.
+ssa::Block *label_block(FunctionState &state, IdentID label) {
+  const auto [entry, inserted] = state.labels.try_emplace(label);
+  if (inserted) entry->second = state.builder.new_block(state.module_state.intern_name(label));
+  return entry->second;
+}
+
+// Enters the block of an identifier label, then lowers the statement the label prefixes, since control continues across
+// a label (C23 6.8.1p4). Returns Unimplemented for a case or default label until switch is lowered.
+std::expected<void, Unimplemented> lower_labeled_statement(FunctionState &state, const SourceSite &site,
+                                                           const LabeledStatement &labeled) {
+  const auto *label = std::get_if<IdentID>(&labeled.label);
+  if (!label) return std::unexpected(Unimplemented{site, "a case or default label"});
+  enter_block(state, label_block(state, *label));
+  if (!labeled.substatement) return {};
+  return lower_statement(state, *labeled.substatement);
+}
+
 // Returns the targets of the innermost loop. The parser rejects a 'continue' outside a loop and a 'break' outside a
 // loop or switch.
 const BreakContinue &innermost_loop(const FunctionState &state) {
@@ -169,8 +187,10 @@ const BreakContinue &innermost_loop(const FunctionState &state) {
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
-  // Code after a jump is unreachable unless a label targets it, so open a block that remove_unreachable_blocks drops
-  // later.
+  // Enter a label's block before the guard below, which opens a fresh block after a jump.
+  if (const auto *labeled = std::get_if<LabeledStatement>(&statement.node))
+    return lower_labeled_statement(state, statement.site, *labeled);
+  // Code after a jump is unreachable, so open a block that remove_unreachable_blocks drops later.
   if (!state.builder.current()) state.builder.switch_to_block(state.builder.new_block({}));
   if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
     return lower_return(state, *returned);
@@ -191,6 +211,10 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
     return {};
   } else if (std::holds_alternative<ContinueStatement>(statement.node)) {
     branch_to(state, innermost_loop(state).continue_block);
+    return {};
+  } else if (const auto *go_to = std::get_if<GotoStatement>(&statement.node)) {
+    // A goto jumps to the statement prefixed by its label (C23 6.8.6.1p2).
+    branch_to(state, label_block(state, go_to->label));
     return {};
   } else return std::unexpected(Unimplemented{statement.site, "this statement"});
 }

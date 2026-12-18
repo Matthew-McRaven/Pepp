@@ -33,9 +33,11 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
                "int s(int n) { int t = 0; for (int i = 0; i < n; i = i + 1) { if (i > 2) continue; t = t + i; }\n"
                "  return t; }\n"
                "int f(int c) { for (;;) { if (c) break; c = c + 1; } return c; }\n"
-               "int d(int c) { do { if (c > 2) continue; c = c - 1; } while (c); return c; }\n",
+               "int d(int c) { do { if (c > 2) continue; c = c - 1; } while (c); return c; }\n"
+               "int l(int n) { int s = 0; top: if (n <= 0) goto done; s += n; n -= 1; goto top;\n"
+               "  done: return s; }\n",
                module);
-  REQUIRE(module.functions.size() == 6);
+  REQUIRE(module.functions.size() == 7);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // 'continue' and the end of the body jump to the header, and 'break' jumps to the end block, which is entered last.
   // Only verify_ssa checks the 'else' in g and the 'for' without a condition or increment in f.
@@ -150,6 +152,39 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 ^bb5:
   %5 = load %c.addr : (i16) -> i16
   ret %5
+}
+)");
+
+  // Each label names its block. The goto to done jumps forward, and the goto to top jumps back to form a loop.
+  CHECK(function_text(module, 6) == R"(define @l(%n: i16) -> i16 {
+^bb0:
+  %n.addr = alloc 2 {align = 2} : (i16) -> i16
+  %s = alloc 2 {align = 2} : (i16) -> i16
+  store %n, %n.addr : (i16, i16) -> ()
+  store 0, %s : (i16, i16) -> ()
+  jump ^top
+
+^top:
+  %0 = load %n.addr : (i16) -> i16
+  %1 = cmp.sle %0, 0 : (i16, i16) -> i16
+  brif %1, ^bb1, ^bb2
+
+^bb1:
+  jump ^done
+
+^bb2:
+  %2 = load %n.addr : (i16) -> i16
+  %3 = load %s : (i16) -> i16
+  %4 = add %3, %2 : (i16, i16) -> i16
+  store %4, %s : (i16, i16) -> ()
+  %5 = load %n.addr : (i16) -> i16
+  %6 = sub %5, 1 : (i16, i16) -> i16
+  store %6, %n.addr : (i16, i16) -> ()
+  jump ^top
+
+^done:
+  %7 = load %s : (i16) -> i16
+  ret %7
 }
 )");
 

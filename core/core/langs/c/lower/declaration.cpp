@@ -18,20 +18,12 @@
 #include "core/langs/c/lower/declaration.hpp"
 #include <algorithm>
 #include <stdexcept>
-#include <string>
-#include <string_view>
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
-// Interns the identifier's text followed by a suffix in the module, or returns the zero ID for no identifier.
-bts::StringID intern_name(ModuleState &module_state, IdentID ident, std::string_view suffix = {}) {
-  if (!ident) return {};
-  return module_state.module.names.intern(std::string(module_state.ctx.idents().text(ident)).append(suffix));
-}
-
 // Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the start block,
 // where promote looks for allocs.
 ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectAccess &access,
@@ -52,9 +44,9 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
   const auto access = object_access(parameter.type.type, state.layout());
   if (!access) throw std::logic_error("lower_parameter: the parameter has no value class");
   const ssa::Ref value =
-      state.builder.append_block_param(state.start, access->cls, intern_name(state.module_state, parameter.name));
+      state.builder.append_block_param(state.start, access->cls, state.module_state.intern_name(parameter.name));
   if (parameter.entity) {
-    const bts::StringID slot_name = intern_name(state.module_state, parameter.name, ".addr");
+    const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
     place_store(state, value, declare_slot(state, parameter.entity, slot_name, *access, 0), *access);
   }
 }
@@ -65,7 +57,7 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
     return std::unexpected(Unimplemented{declaration.name_site, "a declaration with static storage duration"});
   const auto access = object_access(declaration.type.type, state.layout());
   if (!access) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no value class"});
-  const ssa::Ref slot = declare_slot(state, declaration.entity, intern_name(state.module_state, declaration.name),
+  const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
                                      *access, declaration.alignment);
   if (!declaration.initializer) place_store(state, ssa::undef, slot, *access);
   else if (const auto *initializer = std::get_if<Expression>(&*declaration.initializer)) {
