@@ -91,10 +91,10 @@ ssa::Ref compare_with_zero(FunctionState &state, ssa::Predicate predicate, ssa::
 // keeps its Ref, since it has no class. A negative amount, or one at least the width of the promoted left operand, is
 // undefined (C23 6.5.7p3), so truncation changes only undefined shifts.
 std::expected<ssa::Ref, Unimplemented> lower_shift_amount(FunctionState &state, const Expression &amount_expression) {
-  const auto cls = value_class_of(amount_expression.type.type, state.module.layout);
+  const auto cls = value_class_of(amount_expression.type.type, state.layout());
   if (!cls) return unimplemented(amount_expression);
   const auto amount = lower_expression(state, amount_expression);
-  const ssa::ValueClass int_class = ssa::integer_class(state.module.layout, IntKind::Int).value();
+  const ssa::ValueClass int_class = ssa::integer_class(state.layout(), IntKind::Int).value();
   if (!amount || amount->kind == ssa::RefKind::Con || *cls == int_class) return amount;
   return place_truncation(state, *amount, *cls, int_class);
 }
@@ -134,7 +134,7 @@ std::expected<u64, Unimplemented> pointee_size(const FunctionState &state, const
                                                TypeRef pointer_type) {
   const auto *pointee = pointee_of(pointer_type);
   if (!pointee) return unimplemented(expression);
-  const auto layout = object_layout(pointee->type, state.module.layout);
+  const auto layout = object_layout(pointee->type, state.layout());
   if (!layout) return unimplemented(expression);
   return layout->size;
 }
@@ -150,7 +150,7 @@ std::expected<ssa::Ref, Unimplemented> convert_index(FunctionState &state, const
     if (!value || !traits || traits->is_signed) return index;
     return state.builder.get_con({static_cast<i64>(static_cast<u64>(*value) & bits::mask_bits(traits->width))});
   }
-  const auto from = value_class_of(index_type, state.module.layout);
+  const auto from = value_class_of(index_type, state.layout());
   if (!from || !traits) return unimplemented(expression);
   return change_class(state, index, *from, pointer_class, traits->is_signed);
 }
@@ -174,7 +174,7 @@ std::expected<ssa::Ref, Unimplemented> place_pointer_offset(FunctionState &state
   const ssa::Ref pointer = is_pointer_first ? info.lhs : info.rhs;
   const ssa::Ref index = is_pointer_first ? info.rhs : info.lhs;
   const TypeRef index_type = is_pointer_first ? info.rhs_type : info.lhs_type;
-  const auto cls = value_class_of(info.result_type, state.module.layout);
+  const auto cls = value_class_of(info.result_type, state.layout());
   const auto element_size = pointee_size(state, expression, info.result_type);
   if (!cls) return unimplemented(expression);
   else if (!element_size) return std::unexpected(element_size.error());
@@ -188,8 +188,8 @@ std::expected<ssa::Ref, Unimplemented> place_pointer_offset(FunctionState &state
 // Returns the Ref of 'P - Q', the number of elements between two pointers, in the class of ptrdiff_t (C23 6.5.6p10).
 std::expected<ssa::Ref, Unimplemented> place_pointer_difference(FunctionState &state, const Expression &expression,
                                                                 const BinOpInfo &info) {
-  const auto cls = value_class_of(info.result_type, state.module.layout);
-  const auto pointer_class = value_class_of(info.lhs_type, state.module.layout);
+  const auto cls = value_class_of(info.result_type, state.layout());
+  const auto pointer_class = value_class_of(info.lhs_type, state.layout());
   const auto element_size = pointee_size(state, expression, info.lhs_type);
   if (!cls || !pointer_class) return unimplemented(expression);
   else if (!element_size) return std::unexpected(element_size.error());
@@ -213,9 +213,9 @@ std::expected<ssa::Ref, Unimplemented> place_pointer_arithmetic(FunctionState &s
 std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &state, const Expression &expression,
                                                               const BinOpInfo &info) {
   const auto row = std::ranges::find(binary_operations, info.op, &BinaryOperation::op);
-  const auto cls = value_class_of(info.result_type, state.module.layout);
-  const auto operand_class = value_class_of(info.lhs_type, state.module.layout);
-  const auto traits = integer_or_pointer_traits(info.lhs_type, state.module.layout);
+  const auto cls = value_class_of(info.result_type, state.layout());
+  const auto operand_class = value_class_of(info.lhs_type, state.layout());
+  const auto traits = integer_or_pointer_traits(info.lhs_type, state.layout());
   const bool is_additive = info.op == expr::BinaryOp::Add || info.op == expr::BinaryOp::Subtract;
   if (row == binary_operations.end() || !cls || !operand_class || !traits) return unimplemented(expression);
   else if (is_additive && (is_pointer(info.lhs_type) || is_pointer(info.rhs_type)))
@@ -238,7 +238,7 @@ std::expected<ssa::Ref, Unimplemented> lower_binary(FunctionState &state, const 
                                                     const BinaryExpression &binary) {
   if (binary.op == expr::BinaryOp::LogicalAnd || binary.op == expr::BinaryOp::LogicalOr)
     return lower_logical_operator(state, expression);
-  else if (!value_class_of(binary.rhs->type.type, state.module.layout)) return unimplemented(expression);
+  else if (!value_class_of(binary.rhs->type.type, state.layout())) return unimplemented(expression);
   const auto lhs = lower_expression(state, *binary.lhs);
   if (!lhs) return lhs;
   const auto rhs = lower_right_operand(state, binary.op, *binary.rhs);
@@ -251,8 +251,8 @@ std::expected<ssa::Ref, Unimplemented> lower_binary(FunctionState &state, const 
 // its class.
 std::expected<ssa::Ref, Unimplemented> lower_logical_not(FunctionState &state, const Expression &expression,
                                                          const UnaryExpression &unary) {
-  const auto cls = value_class_of(expression.type.type, state.module.layout);
-  const auto operand_class = value_class_of(unary.operand->type.type, state.module.layout);
+  const auto cls = value_class_of(expression.type.type, state.layout());
+  const auto operand_class = value_class_of(unary.operand->type.type, state.layout());
   if (!cls || !operand_class) return unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (!operand) return operand;
@@ -264,7 +264,7 @@ std::expected<ssa::Ref, Unimplemented> lower_logical_not(FunctionState &state, c
 std::expected<ssa::Ref, Unimplemented> lower_unary(FunctionState &state, const Expression &expression,
                                                    const UnaryExpression &unary) {
   if (unary.op == expr::UnaryOp::LogicalNot) return lower_logical_not(state, expression, unary);
-  const auto cls = value_class_of(expression.type.type, state.module.layout);
+  const auto cls = value_class_of(expression.type.type, state.layout());
   if (!cls || !is_integer(expression.type.type)) return unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (!operand || unary.op == expr::UnaryOp::Plus) return operand;
@@ -289,7 +289,7 @@ struct LValue {
 // identifier with a slot and the result of '*' (C23 6.5.3.2p4) are the only ones lowered.
 std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
-  const auto access = object_access(inner.type.type, state.module.layout);
+  const auto access = object_access(inner.type.type, state.layout());
   if (!access) return unimplemented(inner);
   else if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
     const auto slot = state.slots.find(reference->entity);
@@ -326,10 +326,10 @@ ssa::Ref place_load(FunctionState &state, const LValue &lvalue) {
 // implementation-defined. A conversion to bool compares with zero (C23 6.3.1.2p1).
 std::expected<ssa::Ref, Unimplemented> lower_scalar_conversion(FunctionState &state, const Expression &expression,
                                                                ssa::Ref value, TypeRef from_type, TypeRef to_type) {
-  const auto from = value_class_of(from_type, state.module.layout);
-  const auto to = object_access(to_type, state.module.layout);
-  const auto from_traits = integer_or_pointer_traits(from_type, state.module.layout);
-  const auto to_traits = integer_or_pointer_traits(to_type, state.module.layout);
+  const auto from = value_class_of(from_type, state.layout());
+  const auto to = object_access(to_type, state.layout());
+  const auto from_traits = integer_or_pointer_traits(from_type, state.layout());
+  const auto to_traits = integer_or_pointer_traits(to_type, state.layout());
   if (!from || !to || !from_traits || !to_traits) return unimplemented(expression);
   else if (is_bool(to_type)) return compare_with_zero(state, ssa::Predicate::Ne, value, *from, to->cls);
   const ssa::Ref converted = change_class(state, value, *from, to->cls, from_traits->is_signed);

@@ -22,10 +22,11 @@
 #include <vector>
 #include "core/compile/ssa/builder.hpp"
 #include "core/compile/ssa/function.hpp"
-#include "core/compile/ssa/module.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
+#include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/entity_id.hpp"
+#include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
@@ -44,11 +45,14 @@ struct BreakContinue {
 };
 
 struct FunctionState {
-  FunctionState(ssa::Module &module, ssa::Function &fn) : module(module), builder(fn), start(builder.new_block({})) {
+  FunctionState(ModuleState &module_state, ssa::Function &fn)
+      : module_state(module_state), builder(fn), start(builder.new_block({})) {
     builder.switch_to_block(start);
   }
 
-  ssa::Module &module;
+  const DataLayout &layout() const { return module_state.module.layout; }
+
+  ModuleState &module_state;
   ssa::Builder builder;
   // Receives the alloc of every slot.
   ssa::Block *start;

@@ -29,7 +29,7 @@ namespace {
 std::expected<ssa::ValueClass, Unimplemented> value_class_or_unimplemented(const FunctionState &state,
                                                                             const Expression &expression,
                                                                             std::string_view construct) {
-  const auto cls = value_class_of(expression.type.type, state.module.layout);
+  const auto cls = value_class_of(expression.type.type, state.layout());
   if (!cls) return std::unexpected(Unimplemented{expression.site, construct});
   return *cls;
 }

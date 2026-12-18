@@ -37,7 +37,8 @@ ssa::Ref end_value(std::string_view name, TypeRef result) {
 } // namespace
 
 std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
-lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration &declaration) {
+lower_function(ModuleState &module_state, const Declaration &declaration) {
+  ssa::Module &module = module_state.module;
   const FunctionType &type = *std::get<const FunctionType *>(declaration.type.type);
   const auto result = object_access(type.result, module.layout);
   if (!result)
@@ -45,10 +46,10 @@ lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration
         Unimplemented{declaration.name_site, "a function result of a type with no value class"});
 
   auto fn = std::make_unique<ssa::Function>();
-  fn->name = module.names.intern(ctx.idents().text(declaration.name));
+  fn->name = module_state.symbols.at(declaration.entity);
   fn->linkage = declaration.storage == StorageClass::Static ? ssa::Linkage::Internal : ssa::Linkage::External;
   fn->signature.result = ssa::AbiParam{abi_type(*result)};
-  FunctionState state(module, *fn);
+  FunctionState state(module_state, *fn);
   std::vector<ssa::AbiParam> params;
   for (const Parameter &parameter : declaration.parameters) {
     const auto param = lower_parameter(state, parameter);
@@ -60,7 +61,7 @@ lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration
     return std::unexpected(lowered.error());
   // Control reaches the closing brace if a block is still current.
   else if (state.builder.current())
-    state.builder.place_jump({ssa::JumpOp::Ret, end_value(ctx.idents().text(declaration.name), type.result)});
+    state.builder.place_jump({ssa::JumpOp::Ret, end_value(module.names.text(fn->name), type.result)});
 
   // A verifier error means lowering built a malformed function.
   if (const auto errors = ssa::verify(*fn, module); !errors.empty())

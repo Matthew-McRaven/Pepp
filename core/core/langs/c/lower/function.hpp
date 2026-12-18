@@ -20,17 +20,16 @@
 #include <expected>
 #include <memory>
 #include "core/compile/ssa/function.hpp"
-#include "core/compile/ssa/module.hpp"
 #include "core/langs/c/ast/translation_unit.hpp"
-#include "core/langs/c/context.hpp"
 #include "core/langs/c/lower/function_state.hpp"
+#include "core/langs/c/lower/module_state.hpp"
 
 namespace pepp::tc::c {
 
 // Returns the IL for a function definition, or Unimplemented for a construct not lowered yet. Callers must pass a
-// function Declaration with a body. Interns the function's name in the Module. Throws std::logic_error if the function
-// fails ssa::verify().
+// function Declaration with a body, and must record its symbol in the ModuleState first. Throws std::logic_error if
+// the function fails ssa::verify().
 std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
-lower_function(const CompileContext &ctx, ssa::Module &module, const Declaration &declaration);
+lower_function(ModuleState &module_state, const Declaration &declaration);
 
 } // namespace pepp::tc::c
