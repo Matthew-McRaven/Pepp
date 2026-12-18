@@ -28,8 +28,11 @@
 namespace pepp::tc {
 enum class PepIRType : int { Instruction = static_cast<int>(LinearIRType::FirstUser), DotAnnotate };
 
+struct PepInstructionLine;
+
 // One Pep instruction. The ISA row it points at must outlive the instruction.
 struct PepInstruction {
+  using Line = PepInstructionLine;
   const pep::InstructionDefinition *row = nullptr;
   pep::AddrMode mode = pep::AddrMode::INVALID;
   // Mask bits (from pep::mask_of) of the registers and flags dead after the instruction. Zero means unknown.

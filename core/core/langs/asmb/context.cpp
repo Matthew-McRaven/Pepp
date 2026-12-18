@@ -41,4 +41,9 @@ core::symbol::Entry *AsmbContext::local_symbol() {
   return _symtab->define(name).get();
 }
 
+std::vector<std::pair<SectionDescriptor, IRProgram>> &AsmbContext::sections() noexcept { return _sections; }
+const std::vector<std::pair<SectionDescriptor, IRProgram>> &AsmbContext::sections() const noexcept {
+  return _sections;
+}
+
 } // namespace pepp::tc

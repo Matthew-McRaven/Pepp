@@ -74,6 +74,8 @@ public:
   }
   // Defines and returns the first free `.L<N>` at or after the next local number.
   core::symbol::Entry *local_symbol();
+  std::vector<std::pair<SectionDescriptor, IRProgram>> &sections() noexcept;
+  const std::vector<std::pair<SectionDescriptor, IRProgram>> &sections() const noexcept;
 
 private:
   // Must precede _sources, which may bind to this table.
@@ -85,6 +87,7 @@ private:
   std::shared_ptr<MacroRegistry> _macros = std::make_shared<MacroRegistry>();
   bts::ObjectArena _arena;
   u32 _next_local_number = 0;
+  std::vector<std::pair<SectionDescriptor, IRProgram>> _sections;
 };
 
 } // namespace pepp::tc
