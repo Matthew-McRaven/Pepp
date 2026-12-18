@@ -280,17 +280,27 @@ bool represents_all_values(IntegerTraits from, IntegerTraits to) noexcept {
   else return !from.is_signed && from.width < to.width;
 }
 
-// Returns the object designated by an lvalue, or Unimplemented for any other lvalue. An identifier with a slot and the
-// result of '*' (C23 6.5.3.2p4) are the only ones lowered.
+// Returns the Ref of the address of a symbol.
+ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
+  return state.builder.get_con({ssa::SymbolAddress{symbol}});
+}
+
+// Returns the object designated by an lvalue, or Unimplemented for any other lvalue. Lowers only an identifier with a
+// slot or static storage duration, and the result of '*' (C23 6.5.3.2p4).
 std::expected<LValue, Unimplemented> lower_lvalue(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   const auto access = object_access(inner.type.type, state.layout());
   if (!access) return unimplemented(inner);
   const ssa::MemFlags flags = memory_flags(inner.type.qualifiers);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
+    // lower_local_declaration rejects static locals (item 17), so a static reference without a slot designates a
+    // file-scope object, or a block-scope 'extern' declaration of one.
     const auto slot = state.slots.find(reference->entity);
-    if (slot == state.slots.end()) return unimplemented(inner);
-    return LValue{slot->second, *access, flags};
+    if (slot != state.slots.end()) return LValue{slot->second, *access, flags};
+    else if (reference->duration == StorageDuration::Static) {
+      const auto symbol = state.module_state.get_or_create_object_symbol(reference->entity, reference->name);
+      return LValue{symbol_address(state, symbol), *access, flags};
+    } else return unimplemented(inner);
   } else if (const auto *indirection = std::get_if<IndirectionExpression>(&inner.node)) {
     const auto address = lower_operand(state, *indirection->operand);
     if (!address) return std::unexpected(address.error());
@@ -306,7 +316,7 @@ std::optional<ssa::Ref> function_address(FunctionState &state, const Expression 
   const auto *type = std::get_if<const FunctionType *>(&inner.type.type);
   if (!reference || !type) return std::nullopt;
   const auto symbol = state.module_state.get_or_create_function_symbol(reference->entity, reference->name, **type);
-  return state.builder.get_con({ssa::SymbolAddress{symbol}});
+  return symbol_address(state, symbol);
 }
 
 // Returns the Ref of the address that '&' yields (C23 6.5.3.2p3). For '&*E', neither operator is evaluated, so the

@@ -141,3 +141,40 @@ TEST_CASE("C lowering stores each object in a slot",
                                                   int_class));
   }
 }
+
+TEST_CASE("C lowering accesses a file-scope object by its symbol",
+          "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+  CompileContext ctx(pep10());
+  ssa::Module module;
+  lower_source(ctx,
+               "extern int g; extern volatile int out;\n"
+               "int get(void) { return g; }\n"
+               "void set(int v) { g = v; out = v; }\n"
+               "int *addr(void) { return &g; }\n",
+               module);
+  REQUIRE(module.functions.size() == 3);
+  for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+  CHECK(function_text(module, 0) == R"(define @get() -> i16 {
+^bb0:
+  %0 = load @g : (i16) -> i16
+  ret %0
+}
+)");
+  // Only the store to out carries {volatile}.
+  CHECK(function_text(module, 1) == R"(define @set(%v: i16) {
+^bb0:
+  %v.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %v, %v.addr : (i16, i16) -> ()
+  %0 = load %v.addr : (i16) -> i16
+  store %0, @g : (i16, i16) -> ()
+  %1 = load %v.addr : (i16) -> i16
+  store %1, @out {volatile} : (i16, i16) -> ()
+  ret
+}
+)");
+  CHECK(function_text(module, 2) == R"(define @addr() -> i16 {
+^bb0:
+  ret @g
+}
+)");
+}

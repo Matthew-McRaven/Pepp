@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include "core/compile/ssa/module.hpp"
 #include "core/ds/hashed_string_pool.hpp"
@@ -48,15 +49,24 @@ struct ModuleState {
     return module.names.intern(std::string(ctx.idents().text(ident)).append(suffix));
   }
 
-  // Returns the symbol of a function, interning it at the first use. Needed because a call may precede its callee's
-  // definition, and a block-scope declaration may be the only declaration of a function.
-  bts::StringID get_or_create_function_symbol(EntityID entity, IdentID name, const FunctionType &type) {
+  // Returns the symbol of an entity and whether this call interned it. Needed because a function or object may be used
+  // before it is defined, and a block-scope declaration may be its only declaration.
+  std::pair<bts::StringID, bool> get_or_create_symbol(EntityID entity, IdentID name) {
     const auto [entry, inserted] = symbols.try_emplace(entity);
-    if (inserted) {
-      entry->second = intern_name(name);
-      used_functions.push_back({entry->second, &type});
-    }
-    return entry->second;
+    if (inserted) entry->second = intern_name(name);
+    return {entry->second, inserted};
+  }
+
+  // Returns the symbol of a function. Records the function at its first use, so lowering can declare it.
+  bts::StringID get_or_create_function_symbol(EntityID entity, IdentID name, const FunctionType &type) {
+    const auto [symbol, inserted] = get_or_create_symbol(entity, name);
+    if (inserted) used_functions.push_back({symbol, &type});
+    return symbol;
+  }
+
+  // Returns the symbol of an object. Unlike a function, it is not recorded for declaration.
+  bts::StringID get_or_create_object_symbol(EntityID entity, IdentID name) {
+    return get_or_create_symbol(entity, name).first;
   }
 
   const CompileContext &ctx;
