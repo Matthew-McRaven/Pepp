@@ -18,11 +18,13 @@
 #include "core/langs/asmb_pep/text_format.hpp"
 #include <catch.hpp>
 #include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/arch/pepx/isa/pep10.hpp"
 #include <fmt/format.h>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "spdlog/spdlog.h"
@@ -77,6 +79,21 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
     CHECK(diag.count() == 0);
     REQUIRE(r.size() == 1);
     CHECK(format_source(pep::pep10::dialect(), r[0]) == expected);
+  }
+  SECTION("row_of returns the expected instruction and formats as expected") {
+    using pepp::tc::PepInstructionLine, pepp::tc::PepInstruction, pepp::tc::SymbolReference;
+    const auto *ldwa = pep::row_of(pep::pep10::instructions, "LDWA");
+    const auto *br = pep::row_of(pep::pep10::instructions, "BR");
+    const auto reference_to = [&](std::string_view name, i64 addend) {
+      const auto *entry = ctx.symbol_table()->reference(name).get();
+      return SymbolReference{.target = {.symbol = entry, .addend = addend}, .size = 2};
+    };
+    const auto *with_offset = ctx.make_line<PepInstructionLine>(
+        PepInstruction{.row = ldwa, .mode = pep::AddrMode::S, .operand = reference_to(".L3", 2)});
+    CHECK(format_source(pep::pep10::dialect(), with_offset) == "         LDWA    .L3+2,s");
+    const auto *elided = ctx.make_line<PepInstructionLine>(
+        PepInstruction{.row = br, .mode = pep::AddrMode::I, .operand = reference_to("x", 0)});
+    CHECK(format_source(pep::pep10::dialect(), elided) == "         BR      x");
   }
   SECTION("Macro Definition") {
     // Bodies are not formatted; they are reproduced as written.

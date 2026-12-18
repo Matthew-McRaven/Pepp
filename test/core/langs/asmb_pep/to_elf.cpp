@@ -475,7 +475,7 @@ TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][
   // Give the equate a value, as a parsed .EQUATE does.
   equate->value = std::make_shared<pepp::core::symbol::ConstantValue>(8, 2);
   const auto operand_of = [&](std::size_t index) -> Operand & {
-    return static_cast<DyadicInstruction &>(*code[index]).argument.operand;
+    return static_cast<PepInstructionLine &>(*code[index]).instruction.operand;
   };
   // Operand 3 sits on a line erased below.
   operand_of(0) = reference(forward);

@@ -70,13 +70,10 @@ struct SourceVisitor : public PepIRVisitor {
   explicit SourceVisitor(const pep::Dialect &dialect) : dialect(dialect) {}
   const pep::Dialect &dialect;
   std::string text;
-  // Format an instruction, respecting the order of operands from the line's MnemonicDescriptor
-  void instruction(const LinearIR *line, const PepMnemonic &mnemonic, const Operand &value, pep::AddrMode mode);
   void visit(const EmptyLine *);
   void visit(const CommentLine *);
   void visit(const SymbolLine *);
-  void visit(const MonadicInstruction *);
-  void visit(const DyadicInstruction *);
+  void visit(const PepInstructionLine *);
   void visit(const DotAlign *);
   void visit(const DotLiteral *);
   void visit(const DotBlock *);
@@ -102,29 +99,19 @@ void pepp::tc::SourceVisitor::visit(const SymbolLine *line) {
   text = format_as_columns(std::string{line->symbol.entry->name} + ":", "", "", comment);
 }
 
-void pepp::tc::SourceVisitor::instruction(const LinearIR *line, const PepMnemonic &mnemonic, const Operand &value,
-                                          pep::AddrMode mode) {
-  using OT = pep::MnemonicDescriptor::OperandType;
+void pepp::tc::SourceVisitor::visit(const PepInstructionLine *line) {
+  const auto &instruction = line->instruction;
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   std::vector<std::string> operands;
-  for (const auto operand : mnemonic.mn.operands()) {
-    switch (operand) {
-    case OT::Value: operands.emplace_back(to_string(value)); break;
-    case OT::AddressingMode: operands.emplace_back(dialect.name(mode)); break;
-    case OT::None: break;
-    }
+  if (!pep::is_unary(*instruction.row)) {
+    operands.emplace_back(to_string(instruction.operand));
+    if (instruction.mode != pep::default_addr(instruction.row->low_bits))
+      operands.emplace_back(dialect.name(instruction.mode));
   }
-  text = format_as_columns(symbol, std::string{mnemonic.name}, fmt::format("{}", fmt::join(operands, ",")), comment);
-}
-
-void pepp::tc::SourceVisitor::visit(const MonadicInstruction *line) {
-  instruction(line, line->mnemonic, Operand{}, line->mnemonic.mn.default_addr);
-}
-
-void pepp::tc::SourceVisitor::visit(const DyadicInstruction *line) {
-  instruction(line, line->mnemonic, line->argument.operand, line->addr_mode.addr_mode);
+  text = format_as_columns(symbol, std::string{instruction.row->mnemonic}, fmt::format("{}", fmt::join(operands, ",")),
+                           comment);
 }
 
 void pepp::tc::SourceVisitor::visit(const DotAlign *line) {

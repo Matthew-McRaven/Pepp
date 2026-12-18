@@ -29,8 +29,7 @@ void pepp::tc::accept(PepIRVisitor &visitor, const LinearIR *line) {
   case EmptyLine::TYPE: visitor.visit(static_cast<const EmptyLine *>(line)); break;
   case CommentLine::TYPE: visitor.visit(static_cast<const CommentLine *>(line)); break;
   case SymbolLine::TYPE: visitor.visit(static_cast<const SymbolLine *>(line)); break;
-  case MonadicInstruction::TYPE: visitor.visit(static_cast<const MonadicInstruction *>(line)); break;
-  case DyadicInstruction::TYPE: visitor.visit(static_cast<const DyadicInstruction *>(line)); break;
+  case PepInstructionLine::TYPE: visitor.visit(static_cast<const PepInstructionLine *>(line)); break;
   case DotAlign::TYPE: visitor.visit(static_cast<const DotAlign *>(line)); break;
   case DotLiteral::TYPE: visitor.visit(static_cast<const DotLiteral *>(line)); break;
   case DotBlock::TYPE: visitor.visit(static_cast<const DotBlock *>(line)); break;

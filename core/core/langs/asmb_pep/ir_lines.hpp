@@ -16,48 +16,35 @@
  */
 
 #pragma once
-#include <memory>
 #include <optional>
-#include <string_view>
 #include <type_traits>
+#include "core/arch/pepx/isa/pep_instructions.hpp"
 #include "core/compile/ir_linear/attr_argument.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
-#include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb_pep/ir_attributes.hpp"
+#include "core/integers.h"
+#include "core/langs/asmb/instruction.hpp"
 
 namespace pepp::tc {
-enum class PepIRType : int { Monadic = static_cast<int>(LinearIRType::FirstUser), Dyadic, DotAnnotate };
+enum class PepIRType : int { Instruction = static_cast<int>(LinearIRType::FirstUser), DotAnnotate };
 
-struct MonadicInstruction : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::Monadic);
-  explicit MonadicInstruction(PepMnemonic m) : mnemonic(m) {}
-  const AAttribute *attribute(int type) const override;
-  std::optional<u64> object_size(u64 base_address) const override;
-  int type() const override;
-  PepMnemonic mnemonic;
-};
-
-struct DyadicInstruction : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::Dyadic);
-  DyadicInstruction(PepMnemonic m, PepAddrMode am, Argument arg) : mnemonic(m), addr_mode(am), argument(arg) {}
-  const AAttribute *attribute(int type) const override;
-  std::optional<u64> object_size(u64 base_address) const override;
-  int type() const override;
-  PepMnemonic mnemonic;
-  PepAddrMode addr_mode;
-  Argument argument;
-};
-
-// Values of an instruction's operands as parsed.
-struct PepParsedOperands {
-  Operand value;
+// One Pep instruction. The ISA row it points at must outlive the instruction.
+struct PepInstruction {
+  const pep::InstructionDefinition *row = nullptr;
   pep::AddrMode mode = pep::AddrMode::INVALID;
+  // Mask bits (from pep::mask_of) of the registers and flags dead after the instruction. Zero means unknown.
+  u8 dead = 0;
+  // The operand. Stays std::monostate for a unary row.
+  Operand operand;
 };
 
-// Select the subclass based on the descriptor.
-LinearIR *make_instruction(AsmbContext &ctx, std::string_view name, const pep::MnemonicDescriptor &mn,
-                           const PepParsedOperands &operands);
+struct PepInstructionLine : public LinearIR {
+  static constexpr int TYPE = static_cast<int>(PepIRType::Instruction);
+  explicit PepInstructionLine(PepInstruction instruction) : instruction(instruction) {}
+  std::optional<u64> object_size(u64 base_address) const override;
+  int type() const override;
+  PepInstruction instruction;
+};
 
 struct DotAnnotate : public LinearIR {
   static constexpr int TYPE = static_cast<int>(PepIRType::DotAnnotate);
@@ -71,7 +58,6 @@ struct DotAnnotate : public LinearIR {
 
 bool defines_symbol(const LinearIR &line);
 
-static_assert(std::is_trivially_destructible_v<MonadicInstruction>);
-static_assert(std::is_trivially_destructible_v<DyadicInstruction>);
+static_assert(std::is_trivially_destructible_v<PepInstructionLine>);
 static_assert(std::is_trivially_destructible_v<DotAnnotate>);
 } // namespace pepp::tc

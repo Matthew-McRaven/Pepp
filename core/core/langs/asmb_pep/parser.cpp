@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/asmb_pep/parser.hpp"
-#include <algorithm>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -247,20 +246,6 @@ std::optional<PepParserError> mismatch(const pep::Dialect &dialect, const pep::M
   if (ops.size() > operands.size()) return PepParserError(NE::Token_MissingNewline, location);
   return std::nullopt;
 }
-
-// Is there an alternative with is equivalent to the match operands that only differs by an implicit/default addressing
-// mode? If so, prefer that shorter alternative.
-template <typename It>
-It canonicalize(const pep::Dialect &dialect, It first, It last, It matched,
-                std::span<const pepp::tc::parser::ExpressionResult> ops) {
-  const auto operands = matched->second.operands();
-  const auto at = std::ranges::find(operands, OT::AddressingMode);
-  if (at == operands.end()) return matched;
-  const auto mode = dialect.parse_addressing_mode(*identifier_of(ops[at - operands.begin()]));
-  for (auto it = first; it != last; ++it)
-    if (it->second.operands().size() < operands.size() && it->second.default_addr == mode) return it;
-  return matched;
-}
 } // namespace
 
 std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::mnemonic_operands() {
@@ -280,8 +265,8 @@ std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::mne
 
 pepp::tc::LinearIR *pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_type &entry,
                                                                    std::span<const ExpressionResult> ops) {
-  const auto &[name, mn] = entry;
-  PepParsedOperands values{.mode = mn.default_addr};
+  const auto &mn = entry.second;
+  PepInstruction instruction{.row = mn.row, .mode = mn.default_addr};
   std::size_t next = 0;
   for (const auto operand : mn.operands()) {
     const auto &op = ops[next++];
@@ -289,13 +274,13 @@ pepp::tc::LinearIR *pepp::tc::parser::PepParser::match_alternative(const pep::Mn
     case OT::Value:
       if (auto value = lower(_ctx.arena(), *op, *_symtab, expression_options.default_type, 2); !value)
         throw expression_error(value.error());
-      else values.value = *value;
+      else instruction.operand = *value;
       break;
-    case OT::AddressingMode: values.mode = *_dialect->parse_addressing_mode(*identifier_of(op)); break;
+    case OT::AddressingMode: instruction.mode = *_dialect->parse_addressing_mode(*identifier_of(op)); break;
     case OT::None: break;
     }
   }
-  return make_instruction(_ctx, name, mn, values);
+  return _ctx.make_line<PepInstructionLine>(instruction);
 }
 
 pepp::tc::LinearIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag) {
@@ -324,7 +309,7 @@ pepp::tc::LinearIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag)
     for (auto candidate = first; candidate != last; ++candidate) {
       const auto arity = candidate->second.operands().size();
       if (auto why = mismatch(*_dialect, candidate->second, ops, matched_interval(cursor)); !why)
-        return match_alternative(*canonicalize(*_dialect, first, last, candidate, ops), ops);
+        return match_alternative(*candidate, ops);
       else if (!mismatch_error || arity >= problem_arity)
         mismatch_error.emplace(std::move(*why)), problem_arity = arity;
     }

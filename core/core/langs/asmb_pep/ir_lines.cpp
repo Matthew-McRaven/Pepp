@@ -21,31 +21,11 @@
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/macros.hpp"
 
-const pepp::tc::AAttribute *pepp::tc::MonadicInstruction::attribute(int type) const {
-  if (type == PepMnemonic::TYPE) return &mnemonic;
-  else return LinearIR::attribute(type);
+std::optional<u64> pepp::tc::PepInstructionLine::object_size(u64) const {
+  return pep::is_unary(*instruction.row) ? 1 : 3;
 }
 
-std::optional<u64> pepp::tc::MonadicInstruction::object_size(u64 base_address) const { return 1; }
-
-int pepp::tc::MonadicInstruction::type() const { return TYPE; }
-
-const pepp::tc::AAttribute *pepp::tc::DyadicInstruction::attribute(int type) const {
-  if (type == PepMnemonic::TYPE) return &mnemonic;
-  else if (type == PepAddrMode::TYPE) return &addr_mode;
-  else if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
-}
-
-std::optional<u64> pepp::tc::DyadicInstruction::object_size(u64) const { return 3; }
-
-int pepp::tc::DyadicInstruction::type() const { return TYPE; }
-
-pepp::tc::LinearIR *pepp::tc::make_instruction(AsmbContext &ctx, std::string_view name,
-                                               const pep::MnemonicDescriptor &mn, const PepParsedOperands &operands) {
-  if (mn.operands().empty()) return ctx.make_line<MonadicInstruction>(PepMnemonic(name, mn));
-  return ctx.make_line<DyadicInstruction>(PepMnemonic(name, mn), PepAddrMode(operands.mode), Argument(operands.value));
-}
+int pepp::tc::PepInstructionLine::type() const { return TYPE; }
 
 pepp::tc::DotAnnotate::DotAnnotate(Which which, Argument arg) : which(which), argument(arg) {}
 

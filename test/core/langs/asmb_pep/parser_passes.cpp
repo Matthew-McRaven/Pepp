@@ -65,9 +65,9 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<MonadicInstruction *>(results[0]);
+    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
-    CHECK(r0->mnemonic.name == "NOTA");
+    CHECK(r0->instruction.row->mnemonic == "NOTA");
   }
   SECTION("Monadic instructions declaring symbols") {
     pepp::tc::DiagnosticTable diag;
@@ -75,9 +75,9 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<MonadicInstruction *>(results[0]);
+    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
-    CHECK(r0->mnemonic.name == "NOTA");
+    CHECK(r0->instruction.row->mnemonic == "NOTA");
     auto attr = r0->attribute(SymbolDeclaration::TYPE);
     REQUIRE(attr);
     auto sym = (SymbolDeclaration *)attr;
@@ -113,11 +113,11 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<DyadicInstruction *>(results[0]);
+    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
-    CHECK(r0->mnemonic.name == "ADDA");
-    CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->argument.operand));
+    CHECK(r0->instruction.row->mnemonic == "ADDA");
+    CHECK(r0->instruction.mode == pep::AddrMode::I);
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->instruction.operand));
   }
   SECTION("Dyadic instructions with optional addressing modes") {
     pepp::tc::DiagnosticTable diag;
@@ -125,11 +125,11 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<DyadicInstruction *>(results[0]);
+    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
-    CHECK(r0->mnemonic.name == "BR");
-    CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->argument.operand));
+    CHECK(r0->instruction.row->mnemonic == "BR");
+    CHECK(r0->instruction.mode == pep::AddrMode::I);
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->instruction.operand));
   }
   SECTION("Expression operands") {
     pepp::tc::DiagnosticTable diag;
@@ -139,9 +139,9 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 7);
     const auto arg = [&](size_t index) {
-      auto line = dynamic_cast<DyadicInstruction *>(results[index]);
+      auto line = dynamic_cast<PepInstructionLine *>(results[index]);
       REQUIRE(line);
-      return line->argument.operand;
+      return line->instruction.operand;
     };
     const auto expression = [&](size_t index) {
       auto ret = arg(index);
@@ -175,12 +175,12 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
     auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir); // Gives x its address and k its value.
-    const auto line = dynamic_cast<DyadicInstruction *>(results[2]);
+    const auto line = dynamic_cast<PepInstructionLine *>(results[2]);
     REQUIRE(line);
-    const auto *expression = std::get_if<pepp::tc::Expression>(&line->argument.operand);
+    const auto *expression = std::get_if<pepp::tc::Expression>(&line->instruction.operand);
     REQUIRE(expression);
     // x is at 0, so x + 2 * 3 is 6.
-    CHECK(evaluate(line->argument.operand, *ctx.symbol_table()).value().bits == 6);
+    CHECK(evaluate(line->instruction.operand, *ctx.symbol_table()).value().bits == 6);
     // x is relocatable and must not be constant folded.
     const auto folded =
         pepp::tc::expr::fold_constants(*expression->tree, expression->default_type,
@@ -193,11 +193,11 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<DyadicInstruction *>(results[0]);
+    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
-    CHECK(r0->mnemonic.name == "BR");
-    CHECK(r0->addr_mode.addr_mode == pep::AddrMode::I);
-    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->argument.operand));
+    CHECK(r0->instruction.row->mnemonic == "BR");
+    CHECK(r0->instruction.mode == pep::AddrMode::I);
+    CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->instruction.operand));
   }
   SECTION("Dyadic instructions with symbolic argument") {
     pepp::tc::DiagnosticTable diag;
@@ -217,11 +217,11 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     // statement() sets the location of empty, comment, and other lines in separate branches.
     for (const auto &line : results) CHECK(line->location.file == file);
     CHECK(dynamic_cast<DotLiteral *>(results[5]));
-    auto r0 = dynamic_cast<DyadicInstruction *>(results[0]);
+    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
-    CHECK(r0->mnemonic.name == "BR");
-    CHECK(r0->addr_mode.addr_mode == pep::AddrMode::X);
-    CHECK(std::holds_alternative<pepp::tc::SymbolReference>(r0->argument.operand));
+    CHECK(r0->instruction.row->mnemonic == "BR");
+    CHECK(r0->instruction.mode == pep::AddrMode::X);
+    CHECK(std::holds_alternative<pepp::tc::SymbolReference>(r0->instruction.operand));
   }
 }
 
@@ -650,7 +650,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 2);
     // The instruction is preferred when the operands fit it.
-    CHECK(dynamic_cast<MonadicInstruction *>(results[0]));
+    CHECK(dynamic_cast<PepInstructionLine *>(results[0]));
     CHECK(dynamic_cast<MacroInstantiation *>(results[1]));
   }
   SECTION("prefer instructions over macros when reporting errors") {
@@ -809,7 +809,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   CHECK(dynamic_cast<CommentLine *>(lines[4]));
   CHECK(dynamic_cast<EmptyLine *>(lines[5]));
   symbol_line(7, "c");
-  CHECK(dynamic_cast<DyadicInstruction *>(lines[8]));
+  CHECK(dynamic_cast<PepInstructionLine *>(lines[8]));
   CHECK(lines[8]->typed_attribute<SymbolDeclaration>()->entry->name == "d");
   symbol_line(9, "f");
   symbol_line(10, "g");
