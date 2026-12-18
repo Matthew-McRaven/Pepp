@@ -39,12 +39,14 @@ TEST_CASE("C lowering selects operations by signedness and survives a context re
                  parse_source(ctx, "int main(void) { return 2 + 3; }\n"
                                    "int m(void) { return +(-8 >> 1) % 3 * 2 / 2 - 1 & 6 ^ 5 | 4; }\n"
                                    "unsigned r(void) { return ~7u / 2u % 4u >> 1; }\n"
-                                   "long h(void) { return 1L << (2L + 1L); }\n"),
+                                   "long h(void) { return 1L << (2L + 1L); }\n"
+                                   "int c(void) { return (1 < 2) + (3u >= 4u) + !5 + (1L == 2L) + !5L; }\n"),
                  module);
     REQUIRE_FALSE(ctx.has_errors());
     ctx.reset();
     const support::SourceFileTable sources;
-    // Both targets classify long as i32, so the shift in h narrows its i32 amount to the i16 Shl takes.
+    // Both targets classify long as i32. h narrows its shift amount to the i16 Shl takes. c's comparisons yield an int,
+    // which is i16 on pep10.
     const auto expected = fmt::format(R"(target {0}
 
 define @main() -> {1} {{
@@ -83,12 +85,26 @@ define @h() -> i32 {{
   %2 = shl 1, %1 : (i32, i16) -> i32
   ret %2
 }}
+
+define @c() -> {1} {{
+^bb0:
+  %0 = cmp.slt 1, 2 : ({1}, {1}) -> {1}
+  %1 = cmp.uge 3, 4 : ({1}, {1}) -> {1}
+  %2 = add %0, %1 : ({1}, {1}) -> {1}
+  %3 = cmp.eq 5, 0 : ({1}, {1}) -> {1}
+  %4 = add %2, %3 : ({1}, {1}) -> {1}
+  %5 = cmp.eq 1, 2 : (i32, i32) -> {1}
+  %6 = add %4, %5 : ({1}, {1}) -> {1}
+  %7 = cmp.eq 5, 0 : (i32, i32) -> {1}
+  %8 = add %6, %7 : ({1}, {1}) -> {1}
+  ret %8
+}}
 )",
                                      name, int_class);
     CHECK(ssa::to_string(module, sources) == expected);
 
     ssa::Module unlowered;
-    lower_to_ssa(ctx, parse_source(ctx, "int main(void) { return 2 < 3; }\n"), unlowered);
+    lower_to_ssa(ctx, parse_source(ctx, "int main(void) { return 2 && 3; }\n"), unlowered);
     const std::array<std::string, 1> messages{"sorry, unimplemented: lowering this expression"};
     check_messages(ctx, messages);
     CHECK(unlowered.functions.empty());
