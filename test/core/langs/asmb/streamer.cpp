@@ -15,100 +15,100 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/streamer.hpp"
+#include <algorithm>
 #include <catch.hpp>
 #include <stdexcept>
-#include <variant>
 #include "core/arch/pepx/isa/pep10.hpp"
+#include "core/compile/ir_linear/attr_symbol.hpp"
 #include "core/compile/ir_linear/line_comment.hpp"
 #include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
-TEST_CASE("Streamer places lines", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
+TEST_CASE("Streamer trial checkpoints", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
   AsmbContext ctx;
   Streamer<PepInstruction> writer(ctx);
+  const auto source = ctx.sources().find_or_add("trial.c");
+  const support::SourceLocation initial_loc{source, {support::Location{1, 0}, support::Location{1, 4}}};
+  const support::SourceLocation trial_loc{source, {support::Location{9, 0}, support::Location{9, 4}}};
+  const auto *br = pep::row_of(pep::pep10::instructions, "BR");
+  const auto *ret = pep::row_of(pep::pep10::instructions, "RET");
 
-  SECTION("places a label and instructions with two source locations into default .text") {
-    const auto header = ctx.sources().find_or_add("main.h");
-    const auto source = ctx.sources().find_or_add("main.c");
-    const support::SourceLocation first_loc{header, {support::Location{0, 0}, support::Location{0, 4}}};
-    const support::SourceLocation second_loc{source, {support::Location{3, 2}, support::Location{3, 9}}};
+  SECTION("rollback restores lines and location, and leaves created local labels") {
+    writer.set_current_location(initial_loc);
+    LinearIR *leading = writer.append_comment("lead");
+    auto *first = ctx.local_symbol();
 
-    auto *main_sym = ctx.symbol_table()->define("main").get();
-    const auto *ldwa = pep::row_of(pep::pep10::instructions, "LDWA");
-    const auto *ret = pep::row_of(pep::pep10::instructions, "RET");
-
-    writer.set_current_location(first_loc);
-    writer.place_label(main_sym);
-    writer.place_instruction(PepInstruction{
-        .row = ldwa,
+    StreamerBase::Checkpoint trial(writer);
+    CHECK(writer.in_trial());
+    writer.set_current_location(trial_loc);
+    writer.append_section(".data", SectionFlags(true, true, false, false));
+    writer.append_instruction(PepInstruction{
+        .row = br,
         .mode = pep::AddrMode::I,
-        .operand = Immediate{.value = 5, .size = 2, .radix = Radix::SignedDecimal},
+        .operand = SymbolReference{.target = {.symbol = first}, .size = 2},
     });
-    writer.set_current_location(second_loc);
-    writer.place_instruction(PepInstruction{.row = ret, .mode = pep::AddrMode::Unary});
+    auto *second = ctx.local_symbol();
+    writer.append_label(second);
+    trial.rollback();
 
-    REQUIRE(ctx.sections().size() == 1);
-    const auto &[desc, lines] = ctx.sections()[0];
-    CHECK(desc.name == ".text");
-    CHECK(desc.flags == SectionFlags(true, true, true, false));
-    CHECK(desc.section_index == SectionDescriptor::section_base_index);
-    REQUIRE(lines.size() == 3);
+    CHECK(!writer.in_trial());
+    CHECK(writer.current_location() == initial_loc);
+    CHECK(std::ranges::equal(ctx.lines(), IRProgram{leading}));
+    CHECK_THROWS_AS(trial.commit(), std::logic_error);
+    CHECK_THROWS_AS(trial.rollback(), std::logic_error);
 
-    const auto *label_line = dynamic_cast<SymbolLine *>(lines[0]);
-    const auto *ldwa_line = dynamic_cast<PepInstructionLine *>(lines[1]);
-    const auto *ret_line = dynamic_cast<PepInstructionLine *>(lines[2]);
-    REQUIRE((label_line && ldwa_line && ret_line));
-    CHECK(label_line->symbol.entry == main_sym);
-    CHECK(label_line->location == first_loc);
-    CHECK(ldwa_line->instruction.row == ldwa);
-    CHECK(ldwa_line->instruction.mode == pep::AddrMode::I);
-    CHECK(std::get<Immediate>(ldwa_line->instruction.operand).value == 5);
-    CHECK(ldwa_line->location == first_loc);
-    CHECK(ret_line->instruction.row == ret);
-    CHECK(ret_line->instruction.mode == pep::AddrMode::Unary);
-    CHECK(ret_line->location == second_loc);
+    auto *equate = writer.append_equate(first, Immediate{.value = 10, .size = 2, .radix = Radix::UnsignedDecimal});
+    auto *built = ctx.make_line<EmptyLine>();
+    built->location = trial_loc;
+    writer.append_line(built);
+    CHECK(std::ranges::equal(ctx.lines(), IRProgram{leading, equate, built}));
+    CHECK(equate->location == initial_loc);
+    CHECK(built->location == trial_loc);
+    CHECK(ctx.symbol_table()->get(second->name).value().get() == second);
   }
 
-  SECTION("switches sections, places directives and comments, and rejects mismatched flags") {
-    const SectionFlags rw(true, true, false, false);
-    const SectionFlags ro(true, false, false, false);
-    writer.switch_section(".data", rw);
-    writer.place_data(DotLiteral::Which::Byte2,
-                      Immediate{.value = 42, .size = 2, .radix = Radix::UnsignedDecimal});
-    auto *k = ctx.symbol_table()->define("k").get();
-    writer.place_equate(k, Immediate{.value = 7, .size = 2, .radix = Radix::UnsignedDecimal});
-    writer.switch_section(".rodata", ro);
-    writer.place_comment("read only");
-    writer.switch_section(".data", rw);
-    writer.place_comment("back in data");
+  SECTION("commit keeps changes on explicit close and on scope exit") {
+    auto *global_sym = ctx.symbol_table()->define("global").get();
+    global_sym->binding = pepp::core::symbol::Binding::Global;
 
-    REQUIRE(ctx.sections().size() == 2);
-    CHECK(ctx.sections()[0].first.name == ".data");
-    CHECK(ctx.sections()[0].first.section_index == SectionDescriptor::section_base_index);
-    CHECK(ctx.sections()[1].first.name == ".rodata");
-    CHECK(ctx.sections()[1].first.section_index == SectionDescriptor::section_base_index + 1);
+    StreamerBase::Checkpoint committed(writer);
+    writer.append_instruction(PepInstruction{.row = ret, .mode = pep::AddrMode::Unary});
+    committed.commit();
+    CHECK(!writer.in_trial());
+    CHECK_THROWS_AS(committed.rollback(), std::logic_error);
+    writer.append_label(global_sym);
 
-    REQUIRE(ctx.sections()[0].second.size() == 3);
-    const auto *data_line = dynamic_cast<DotLiteral *>(ctx.sections()[0].second[0]);
-    const auto *equate_line = dynamic_cast<DotEquate *>(ctx.sections()[0].second[1]);
-    const auto *data_comment = dynamic_cast<CommentLine *>(ctx.sections()[0].second[2]);
-    REQUIRE((data_line && equate_line && data_comment));
-    CHECK(data_line->which == DotLiteral::Which::Byte2);
-    CHECK(data_line->argument.immediate_value() == 42);
-    CHECK(equate_line->symbol.entry == k);
-    CHECK(equate_line->argument.immediate_value() == 7);
-    CHECK(data_comment->comment.value == "back in data");
+    {
+      StreamerBase::Checkpoint scoped(writer);
+      writer.append_instruction(PepInstruction{.row = ret, .mode = pep::AddrMode::Unary});
+    }
+    CHECK(!writer.in_trial());
+    CHECK(ctx.lines().size() == 3);
+  }
 
-    REQUIRE(ctx.sections()[1].second.size() == 1);
-    const auto *ro_comment = dynamic_cast<CommentLine *>(ctx.sections()[1].second[0]);
-    REQUIRE(ro_comment);
-    CHECK(ro_comment->comment.value == "read only");
+  SECTION("trials reject nesting, non-local symbols, and stale-arena rollback") {
+    auto *global_sym = ctx.symbol_table()->define("global").get();
+    global_sym->binding = pepp::core::symbol::Binding::Global;
+    auto *static_local = ctx.symbol_table()->define("main.0").get();
+    auto *bad_line = ctx.make_line<EmptyLine>();
+    bad_line->insert<SymbolDeclaration>(ctx.arena(), global_sym);
 
-    CHECK_THROWS_AS(writer.switch_section(".data", ro), std::logic_error);
-    CHECK_THROWS_AS(writer.place_label(nullptr), std::logic_error);
-    CHECK_THROWS_AS(writer.place_equate(nullptr, Operand{}), std::logic_error);
+    writer.append_comment("anchor");
+    {
+      StreamerBase::Checkpoint trial(writer);
+      CHECK_THROWS_AS(StreamerBase::Checkpoint(writer), std::logic_error);
+      CHECK_THROWS_AS(writer.append_label(global_sym), std::logic_error);
+      CHECK_THROWS_AS(writer.append_equate(global_sym, Operand{}), std::logic_error);
+      CHECK_THROWS_AS(writer.append_label(static_local), std::logic_error);
+      CHECK_THROWS_AS(writer.append_equate(static_local, Operand{}), std::logic_error);
+      CHECK_THROWS_AS(writer.append_line(bad_line), std::logic_error);
+      ctx.arena().reset();
+      CHECK_THROWS_AS(trial.rollback(), std::logic_error);
+      CHECK(writer.in_trial());
+    }
+    CHECK(!writer.in_trial());
   }
 }

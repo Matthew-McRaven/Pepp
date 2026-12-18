@@ -16,9 +16,8 @@
  */
 
 #include "core/langs/asmb/streamer.hpp"
-#include <algorithm>
 #include <stdexcept>
-#include <string>
+#include <utility>
 #include "core/compile/ir_linear/attr_argument.hpp"
 #include "core/compile/ir_linear/attr_comment.hpp"
 #include "core/compile/ir_linear/attr_symbol.hpp"
@@ -35,43 +34,61 @@ const AsmbContext &StreamerBase::context() const noexcept { return _ctx; }
 void StreamerBase::set_current_location(support::SourceLocation location) noexcept { _current_location = location; }
 support::SourceLocation StreamerBase::current_location() const noexcept { return _current_location; }
 
-void StreamerBase::switch_section(std::string_view name, SectionFlags flags) {
-  auto &sections = _ctx.sections();
-  const auto it = std::ranges::find_if(sections, [name](const auto &section) { return section.first.name == name; });
-  if (it != sections.end()) {
-    if (it->first.flags != flags) throw std::logic_error("Streamer::switch_section: section flags mismatch");
-    _active_section = static_cast<std::size_t>(it - sections.begin());
-    return;
+SymbolLine *StreamerBase::append_label(core::symbol::Entry *symbol) {
+  if (!symbol) throw std::logic_error("Streamer::append_label: null symbol");
+  return allocate_line<SymbolLine>(SymbolDeclaration{symbol});
+}
+
+DotEquate *StreamerBase::append_equate(core::symbol::Entry *symbol, Operand operand) {
+  if (!symbol) throw std::logic_error("Streamer::append_equate: null symbol");
+  return allocate_line<DotEquate>(SymbolDeclaration{symbol}, Argument{operand});
+}
+
+DotSection *StreamerBase::append_section(std::string_view name, SectionFlags flags) {
+  return allocate_line<DotSection>(Identifier(_ctx.arena().copy_text(name)), flags);
+}
+
+DotLiteral *StreamerBase::append_data(DotLiteral::Which which, Operand operand) {
+  return allocate_line<DotLiteral>(which, Argument{operand});
+}
+
+CommentLine *StreamerBase::append_comment(std::string_view text) {
+  return allocate_line<CommentLine>(Comment(_ctx.arena().copy_text(text)));
+}
+
+LinearIR *StreamerBase::append_line(LinearIR *line) {
+  if (!line) throw std::logic_error("Streamer::append_line: null line");
+  if (in_trial()) {
+    if (const auto *sym = line->typed_attribute<SymbolDeclaration>();
+        sym && (!sym->entry || !is_local_label(*sym->entry)))
+      throw std::logic_error("Streamer::append_line: symbol is not a local label during trial");
   }
-  const auto section_index = static_cast<u16>(SectionDescriptor::section_base_index + sections.size());
-  sections.emplace_back(SectionDescriptor{.name = std::string(name), .flags = flags, .section_index = section_index},
-                        IRProgram{});
-  _active_section = sections.size() - 1;
+  _ctx.append_line(line);
+  return line;
 }
 
-void StreamerBase::place_label(core::symbol::Entry *symbol) {
-  if (!symbol) throw std::logic_error("Streamer::place_label: null symbol");
-  append_line(_ctx.make_line<SymbolLine>(SymbolDeclaration{symbol}));
+StreamerBase::Checkpoint::Checkpoint(StreamerBase &streamer)
+    : _streamer(&streamer), _mark(streamer._ctx.mark()), _location(streamer._current_location) {
+  if (streamer._in_trial) throw std::logic_error("Streamer::Checkpoint: trial already active");
+  streamer._in_trial = true;
 }
 
-void StreamerBase::place_data(DotLiteral::Which which, Operand operand) {
-  append_line(_ctx.make_line<DotLiteral>(which, Argument{operand}));
+StreamerBase::Checkpoint::~Checkpoint() noexcept {
+  if (_streamer) _streamer->_in_trial = false;
 }
 
-void StreamerBase::place_equate(core::symbol::Entry *symbol, Operand operand) {
-  if (!symbol) throw std::logic_error("Streamer::place_equate: null symbol");
-  append_line(_ctx.make_line<DotEquate>(SymbolDeclaration{symbol}, Argument{operand}));
+void StreamerBase::Checkpoint::commit() {
+  if (!_streamer) throw std::logic_error("Streamer::Checkpoint::commit: checkpoint already closed");
+  std::exchange(_streamer, nullptr)->_in_trial = false;
 }
 
-void StreamerBase::place_comment(std::string_view text) {
-  const auto copied = _ctx.arena().copy_text(text);
-  append_line(_ctx.make_line<CommentLine>(Comment(copied)));
+void StreamerBase::Checkpoint::rollback() {
+  if (!_streamer) throw std::logic_error("Streamer::Checkpoint::rollback: checkpoint already closed");
+  _streamer->_ctx.release(_mark);
+  _streamer->_current_location = _location;
+  std::exchange(_streamer, nullptr)->_in_trial = false;
 }
 
-void StreamerBase::append_line(LinearIR *line) {
-  if (!_active_section) switch_section(default_descriptor.name, default_descriptor.flags);
-  line->location = _current_location;
-  _ctx.sections()[*_active_section].second.push_back(line);
-}
+bool StreamerBase::in_trial() const noexcept { return _in_trial; }
 
 } // namespace pepp::tc
