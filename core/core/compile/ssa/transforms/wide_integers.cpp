@@ -354,9 +354,10 @@ Ref Expansion::less(const Words &lhs, const Words &rhs, bool is_signed) {
 void Expansion::compare(const Ins &ins) {
   using P = Predicate;
   const P predicate = ins.op.predicate();
-  const u8 count = word_count(ins.cls);
+  // The operands have the width of the compared type, which need not be the width of the 0 or 1 result.
+  const u8 count = ins.op.type().bits / word_bits;
   const Words lhs = words(ins.args[0], count), rhs = words(ins.args[1], count);
-  const Words &dst = destination(ins);
+  const Words dst = is_wide(ins.cls) ? destination(ins) : Words{ins.to};
   Ref bit;
   switch (predicate) {
   case P::Eq:
@@ -376,9 +377,9 @@ void Expansion::compare(const Ins &ins) {
   case P::Uge: bit = binary(Op::Xor, less(lhs, rhs, false), word_con(1)); break;
   default: unsupported("a floating-point comparison");
   }
-  // The comparison yields 0 or 1 in a value of its operands' width.
-  for (u8 i = 0; i + 1 < count; ++i) define(Operation{Op::Copy}, dst[i], {word_con(0), Ref{}});
-  define(Operation{Op::Copy}, dst[count - 1], {bit, Ref{}});
+  // The result is 0 or 1, so every word above the lowest is 0.
+  for (std::size_t i = 0; i + 1 < dst.size(); ++i) define(Operation{Op::Copy}, dst[i], {word_con(0), Ref{}});
+  define(Operation{Op::Copy}, dst.back(), {bit, Ref{}});
 }
 
 void Expansion::extend(const Ins &ins) {
@@ -425,6 +426,7 @@ void Expansion::load(const Ins &ins) {
 
 void Expansion::store(const Ins &ins) {
   const u8 count = ins.op.type().bits / word_bits;
+  if (!count) throw std::logic_error("wide integers: a store has no wide type");
   const Words source = words(ins.args[0], count);
   const Operation op = Operation::memory(Op::Store, data_type_of(ValueClass::I16), ins.op.flags());
   for (u8 i = 0; i < count; ++i) place(Ins{op, ValueClass::I16, Ref{}, {source[i], address(ins.args[1], word_bits / 8 * i)}});

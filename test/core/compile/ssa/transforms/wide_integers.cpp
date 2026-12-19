@@ -90,7 +90,7 @@ define @f(%a: i32, %b: i64, %p: i16) -> i32 {
   %left = shl %and, 3 : (i32, i16) -> i32
   %right = sar %left, 20 : (i32, i16) -> i32
   %logical = shr %right, 16 : (i32, i16) -> i32
-  %lt = cmp.slt %a, %logical : (i32, i32) -> i32
+  %lt = cmp.slt %a, %logical : (i32, i32) -> i16
   %ule = cmp.ule %a, %logical : (i32, i32) -> i32
   %eq = cmp.eq %a, 100000 : (i32, i32) -> i32
   %small = trunc %b : (i64) -> i32
