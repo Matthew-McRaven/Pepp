@@ -69,6 +69,9 @@ constexpr bool is_integer(ValueClass cls) noexcept {
 
 constexpr bool is_floating(ValueClass cls) noexcept { return !is_integer(cls); }
 
+// Returns true for an integer class wider than one 16-bit word.
+constexpr bool is_wide(ValueClass cls) noexcept { return cls == ValueClass::I32 || cls == ValueClass::I64; }
+
 // Returns the text form of the class (e.g., i16, f64).
 std::string to_string(ValueClass cls);
 // Returns the class with the given text form, or nullopt if there is none.

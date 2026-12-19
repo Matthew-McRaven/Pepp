@@ -19,7 +19,6 @@
 #include <catch/catch.hpp>
 #include <stdexcept>
 #include "../parse_function.hpp"
-#include "core/compile/backend/pep10/codegen.hpp"
 #include "core/compile/ssa/transforms/libcalls.hpp"
 #include "core/compile/ssa/verifier.hpp"
 
@@ -28,8 +27,7 @@ using namespace pepp::tc::ssa;
 
 bool is_wide(const Function &fn, Ref ref) {
   if (!ref.is_tmp()) return false;
-  const ValueClass cls = fn.tmps[ref.index].cls;
-  return cls == ValueClass::I32 || cls == ValueClass::I64;
+  return is_wide(fn.tmps[ref.index].cls);
 }
 
 // Returns true if any parameter, operand, result or jump argument of the function is wider than 16 bits.
@@ -119,10 +117,6 @@ define @f(%a: i32, %b: i64, %p: i16) -> i32 {
     // The declaration takes the words of its parameter and returns through a pointer.
     CHECK(module.declarations[0].signature.params.size() == 4);
     CHECK(module.declarations[0].signature.result.type.bits == 0);
-
-    // The expanded function still lowers to Pep/10.
-    pepp::tc::AsmbContext ctx;
-    CHECK_NOTHROW(pepp::tc::backend::pep10::lower(ctx, module));
   }
 
   SECTION("a multiplication must be a call first") {

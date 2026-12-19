@@ -27,21 +27,14 @@
 
 namespace pepp::tc::ssa {
 namespace {
-// The words of a wide value. Index 0 is the most significant.
-using Words = std::vector<Ref>;
-
 constexpr i64 word_bits = 16;
 
-bool is_wide(ValueClass cls) { return cls == ValueClass::I32 || cls == ValueClass::I64; }
-
-// Returns the number of 16-bit words in an integer class.
 u8 word_count(ValueClass cls) { return size_of(cls) / 2; }
 
 [[noreturn]] void unsupported(std::string_view what) {
   throw std::runtime_error("wide integers: " + std::string(what) + " is not supported");
 }
 
-// Returns true if the type is an integer type wider than one word.
 bool is_wide_type(DataType type) { return type.encoding != Encoding::Float && type.bits > word_bits; }
 
 // Returns the signature with each wide parameter replaced by its words, and a wide result replaced by a leading pointer
@@ -63,34 +56,33 @@ Signature widen_signature(const Signature &signature, const c::DataLayout &layou
   return Signature{.params = arena.copy_array<AbiParam>(params), .result = result, .variadic = signature.variadic};
 }
 
-// Splits the wide temporaries of one function.
+// Splits the wide temporaries of one function. The words of a temporary run from the most significant.
 class Expansion {
 public:
   Expansion(Module &module, Function &fn) : _module(module), _fn(fn), _builder(fn) {}
   void run();
 
 private:
-  // Placing instructions in the current block.
   void place(Ins ins);
-  Ref emit(Operation op, std::array<Ref, 2> args);
+  Ref record(Operation op, std::array<Ref, 2> args);
   void define(Operation op, Ref to, std::array<Ref, 2> args = {});
-  Ref binary(Op op, Ref lhs, Ref rhs) { return emit(Operation{op}, {lhs, rhs}); }
+  Ref binary(Op op, Ref lhs, Ref rhs) { return record(Operation{op}, {lhs, rhs}); }
   Ref compare(Predicate predicate, Ref lhs, Ref rhs) {
-    return emit(Operation{Op::Cmp, predicate, data_type_of(ValueClass::I16)}, {lhs, rhs});
+    return record(Operation{Op::Cmp, predicate, data_type_of(ValueClass::I16)}, {lhs, rhs});
   }
   // Returns the value shifted by the constant count, or the value itself for a count of 0.
   Ref shifted(Op op, Ref value, i64 count) { return count ? binary(op, value, word_con(count)) : value; }
   Ref word_con(i64 value) { return _builder.get_con(Con{value}); }
-  // Returns the address a number of bytes past the base.
+  // Returns the address that many bytes past the base.
   Ref address(Ref base, u32 offset);
-  Ref reduce_or(const Words &words);
-  // Returns the slot that holds a wide result of at least the given bytes.
+  Ref reduce_or(const std::vector<Ref> &words);
+  // Returns a slot for a wide result of that many bytes, growing the slot shared by every call if needed.
   Ref result_slot(u32 bytes);
 
   const c::DataLayout &layout() const { return _module.layout; }
-  // Returns the words of a value of the given number of words.
-  Words words(Ref ref, u8 count);
-  const Words &destination(const Ins &ins) const { return _words[ins.to.index]; }
+  // Returns the words of a temporary or constant that is that many words wide.
+  std::vector<Ref> words(Ref ref, u8 count);
+  const std::vector<Ref> &destination(const Ins &ins) const { return _words[ins.to.index]; }
 
   void rewrite(Block &block);
   void lower(const Ins &ins);
@@ -99,12 +91,13 @@ private:
   void expand_arguments(BlockCall &target);
 
   void copy(const Ins &ins);
-  void add_sub(Op op, const Words &lhs, const Words &rhs, const Words &dst);
+  void add_sub(Op op, const std::vector<Ref> &lhs, const std::vector<Ref> &rhs, const std::vector<Ref> &dst);
   void negate(const Ins &ins);
   void bitwise(const Ins &ins);
   void shift(const Ins &ins);
   void compare(const Ins &ins);
-  Ref less(const Words &lhs, const Words &rhs, bool is_signed);
+  Ref less(const std::vector<Ref> &lhs, const std::vector<Ref> &rhs, Predicate top);
+  void store_words(const std::vector<Ref> &source, Ref base, MemFlags flags);
   void extend(const Ins &ins);
   void truncate(const Ins &ins);
   void load(const Ins &ins);
@@ -115,19 +108,22 @@ private:
   Function &_fn;
   Builder _builder;
   // Indexed by TmpID. Empty for a temporary that is not wide.
-  std::vector<Words> _words;
+  std::vector<std::vector<Ref>> _words;
   SourceLocationID _location;
-  // The pointer parameter of a function that returns a wide integer, otherwise null.
+  // The pointer parameter of a function that returns a wide integer. Null for any other function.
   Ref _out;
   u8 _out_words = 0;
-  // The slot that holds the wide results of calls.
+  // The slot receiving the wide results of calls.
   Ref _slot;
   u32 _slot_bytes = 0;
 };
 
 void Expansion::run() {
   const auto result_cls = promoted_class(_fn.signature.result.type, layout());
-  if (result_cls && is_wide(*result_cls)) _out = _builder.new_tmp(ValueClass::I16), _out_words = word_count(*result_cls);
+  if (result_cls && is_wide(*result_cls)) {
+    _out = _builder.new_tmp(ValueClass::I16);
+    _out_words = word_count(*result_cls);
+  }
 
   // Create every word first, because a value may be used in a block before the block that defines it.
   _words.assign(_fn.tmps.size(), {});
@@ -137,7 +133,8 @@ void Expansion::run() {
     if (!is_wide(tmp.cls)) continue;
     for (u8 word = 0; word < word_count(tmp.cls); ++word) {
       bts::StringID name;
-      if (tmp.name) name = _module.names.intern(std::string(_module.names.text(tmp.name)) + ".w" + std::to_string(word));
+      if (tmp.name)
+        name = _module.names.intern(std::string(_module.names.text(tmp.name)) + ".w" + std::to_string(word));
       _words[i].push_back(_builder.new_tmp(ValueClass::I16, name));
     }
   }
@@ -212,7 +209,7 @@ void Expansion::place(Ins ins) {
   _builder.place(ins);
 }
 
-Ref Expansion::emit(Operation op, std::array<Ref, 2> args) {
+Ref Expansion::record(Operation op, std::array<Ref, 2> args) {
   const Ref result = _builder.new_tmp(ValueClass::I16);
   define(op, result, args);
   return result;
@@ -222,17 +219,17 @@ void Expansion::define(Operation op, Ref to, std::array<Ref, 2> args) {
   place(Ins{op, ValueClass::I16, to, args});
 }
 
-Words Expansion::words(Ref ref, u8 count) {
+std::vector<Ref> Expansion::words(Ref ref, u8 count) {
   if (ref.is_tmp()) {
     if (_words[ref.index].size() != count) throw std::logic_error("wide integers: a value has the wrong width");
     return _words[ref.index];
   }
   if (ref.kind != RefKind::Con) throw std::logic_error("wide integers: a call site is not a value");
   const Con con = _fn.cons[ref.index];
-  if (std::holds_alternative<Undefined>(con.value)) return Words(count, undef);
+  if (std::holds_alternative<Undefined>(con.value)) return std::vector<Ref>(count, undef);
   const auto *number = std::get_if<i64>(&con.value);
   if (!number) unsupported("a constant that is not an integer");
-  Words ret;
+  std::vector<Ref> ret;
   for (u8 word = 0; word < count; ++word) {
     const i64 shift = word_bits * (count - 1 - word);
     ret.push_back(word_con(static_cast<i16>((static_cast<u64>(*number) >> shift) & 0xFFFF)));
@@ -250,7 +247,7 @@ Ref Expansion::address(Ref base, u32 offset) {
   unsupported("an address that is not a symbol or a number");
 }
 
-Ref Expansion::reduce_or(const Words &words) {
+Ref Expansion::reduce_or(const std::vector<Ref> &words) {
   Ref acc = words[0];
   for (std::size_t i = 1; i < words.size(); ++i) acc = binary(Op::Or, acc, words[i]);
   return acc;
@@ -263,14 +260,14 @@ Ref Expansion::result_slot(u32 bytes) {
 }
 
 void Expansion::copy(const Ins &ins) {
-  const Words source = words(ins.args[0], word_count(ins.cls));
-  const Words &dst = destination(ins);
+  const std::vector<Ref> source = words(ins.args[0], word_count(ins.cls));
+  const std::vector<Ref> &dst = destination(ins);
   for (std::size_t i = 0; i < dst.size(); ++i) define(Operation{Op::Copy}, dst[i], {source[i], Ref{}});
 }
 
-// Works from the least significant word up. A carry or borrow is 1 if the word operation, or the carry or borrow added
-// to its result, wrapped around.
-void Expansion::add_sub(Op op, const Words &lhs, const Words &rhs, const Words &dst) {
+// Works from the least significant word up. The carry (borrow) out of a word is 1 if the word's operation wrapped, or
+// if adding the carry in (borrow in) wrapped its result.
+void Expansion::add_sub(Op op, const std::vector<Ref> &lhs, const std::vector<Ref> &rhs, const std::vector<Ref> &dst) {
   const bool is_add = op == Op::Add;
   Ref carry;
   for (std::size_t i = dst.size(); i-- > 0;) {
@@ -290,17 +287,17 @@ void Expansion::add_sub(Op op, const Words &lhs, const Words &rhs, const Words &
 
 void Expansion::negate(const Ins &ins) {
   const u8 count = word_count(ins.cls);
-  add_sub(Op::Sub, Words(count, word_con(0)), words(ins.args[0], count), destination(ins));
+  add_sub(Op::Sub, std::vector<Ref>(count, word_con(0)), words(ins.args[0], count), destination(ins));
 }
 
 void Expansion::bitwise(const Ins &ins) {
   const u8 count = word_count(ins.cls);
-  const Words lhs = words(ins.args[0], count), rhs = words(ins.args[1], count);
-  const Words &dst = destination(ins);
+  const std::vector<Ref> lhs = words(ins.args[0], count), rhs = words(ins.args[1], count);
+  const std::vector<Ref> &dst = destination(ins);
   for (std::size_t i = 0; i < dst.size(); ++i) define(Operation{ins.op.op}, dst[i], {lhs[i], rhs[i]});
 }
 
-// Each result word combines the part of one source word and the part of the next that the shift moves into it.
+// Each result word ORs a source word shifted by the bit count with the bits shifted in from its neighbor.
 void Expansion::shift(const Ins &ins) {
   const Op op = ins.op.op;
   const Con count_con = ins.args[1].kind == RefKind::Con ? _fn.cons[ins.args[1].index] : Con{};
@@ -309,10 +306,9 @@ void Expansion::shift(const Ins &ins) {
   const u8 count = word_count(ins.cls);
   const i64 total = std::clamp<i64>(*requested, 0, word_bits * count);
   const i64 skip = total / word_bits, bits = total % word_bits;
-  const Words source = words(ins.args[0], count);
-  const Words &dst = destination(ins);
-  const i64 n = count;
-  // The word filling a vacated position of a right shift: zero, or the sign for an arithmetic shift.
+  const std::vector<Ref> source = words(ins.args[0], count);
+  const std::vector<Ref> &dst = destination(ins);
+  // The word filling a vacated position of a right shift is zero, or the sign for an arithmetic shift.
   std::optional<Ref> sign;
   const auto fill = [&] {
     if (op != Op::Sar) return word_con(0);
@@ -320,31 +316,32 @@ void Expansion::shift(const Ins &ins) {
     return *sign;
   };
 
-  for (i64 i = 0; i < n; ++i) {
-    // The word taking the bits that stay in this position, and the neighbor that supplies the rest.
-    Ref main, spill;
+  for (i64 i = 0; i < count; ++i) {
+    // The word keeping the bits that stay in this position, and the neighbor supplying the rest.
+    Ref kept, neighbor;
     if (op == Op::Shl) {
-      if (i + skip < n) main = shifted(Op::Shl, source[i + skip], bits);
-      if (bits && i + skip + 1 < n) spill = binary(Op::Shr, source[i + skip + 1], word_con(word_bits - bits));
+      if (i + skip < count) kept = shifted(Op::Shl, source[i + skip], bits);
+      if (bits && i + skip + 1 < count) neighbor = binary(Op::Shr, source[i + skip + 1], word_con(word_bits - bits));
     } else {
       const i64 from = i - skip;
-      if (from < 0) main = fill();
-      else main = shifted(from == 0 ? op : Op::Shr, source[from], bits);
-      if (bits && from - 1 >= 0) spill = binary(Op::Shl, source[from - 1], word_con(word_bits - bits));
+      if (from < 0) kept = fill();
+      else kept = shifted(from == 0 ? op : Op::Shr, source[from], bits);
+      if (bits && from - 1 >= 0) neighbor = binary(Op::Shl, source[from - 1], word_con(word_bits - bits));
     }
-    if (!main && !spill) define(Operation{Op::Copy}, dst[i], {word_con(0), Ref{}});
-    else if (main && spill) define(Operation{Op::Or}, dst[i], {main, spill});
-    else define(Operation{Op::Copy}, dst[i], {main ? main : spill, Ref{}});
+    if (!kept && !neighbor) define(Operation{Op::Copy}, dst[i], {word_con(0), Ref{}});
+    else if (kept && neighbor) define(Operation{Op::Or}, dst[i], {kept, neighbor});
+    else define(Operation{Op::Copy}, dst[i], {kept ? kept : neighbor, Ref{}});
   }
 }
 
-// Returns a 0 or 1 that tells whether the first value is less than the second. A word is compared unsigned, except
-// the top word of a signed comparison, and a lower word decides only if every higher word is equal.
-Ref Expansion::less(const Words &lhs, const Words &rhs, bool is_signed) {
+// Returns 1 if the first value is less than the second, otherwise 0. The words compare unsigned, except that the top
+// word compares by the given predicate, and a lower word decides only if every higher word is equal.
+Ref Expansion::less(const std::vector<Ref> &lhs, const std::vector<Ref> &rhs, Predicate top) {
   const std::size_t last = lhs.size() - 1;
-  Ref result = compare(last == 0 && is_signed ? Predicate::Slt : Predicate::Ult, lhs[last], rhs[last]);
+  const auto order = [&](std::size_t i) { return i == 0 ? top : Predicate::Ult; };
+  Ref result = compare(order(last), lhs[last], rhs[last]);
   for (std::size_t i = last; i-- > 0;) {
-    const Ref below = compare(i == 0 && is_signed ? Predicate::Slt : Predicate::Ult, lhs[i], rhs[i]);
+    const Ref below = compare(order(i), lhs[i], rhs[i]);
     const Ref equal = compare(Predicate::Eq, lhs[i], rhs[i]);
     result = binary(Op::Or, below, binary(Op::And, equal, result));
   }
@@ -356,8 +353,8 @@ void Expansion::compare(const Ins &ins) {
   const P predicate = ins.op.predicate();
   // The operands have the width of the compared type, which need not be the width of the 0 or 1 result.
   const u8 count = ins.op.type().bits / word_bits;
-  const Words lhs = words(ins.args[0], count), rhs = words(ins.args[1], count);
-  const Words dst = is_wide(ins.cls) ? destination(ins) : Words{ins.to};
+  const std::vector<Ref> lhs = words(ins.args[0], count), rhs = words(ins.args[1], count);
+  const std::vector<Ref> dst = is_wide(ins.cls) ? destination(ins) : std::vector<Ref>{ins.to};
   Ref bit;
   switch (predicate) {
   case P::Eq:
@@ -367,14 +364,14 @@ void Expansion::compare(const Ins &ins) {
     bit = compare(predicate, difference, word_con(0));
     break;
   }
-  case P::Slt: bit = less(lhs, rhs, true); break;
-  case P::Ult: bit = less(lhs, rhs, false); break;
-  case P::Sgt: bit = less(rhs, lhs, true); break;
-  case P::Ugt: bit = less(rhs, lhs, false); break;
-  case P::Sle: bit = binary(Op::Xor, less(rhs, lhs, true), word_con(1)); break;
-  case P::Ule: bit = binary(Op::Xor, less(rhs, lhs, false), word_con(1)); break;
-  case P::Sge: bit = binary(Op::Xor, less(lhs, rhs, true), word_con(1)); break;
-  case P::Uge: bit = binary(Op::Xor, less(lhs, rhs, false), word_con(1)); break;
+  case P::Slt: bit = less(lhs, rhs, P::Slt); break;
+  case P::Ult: bit = less(lhs, rhs, P::Ult); break;
+  case P::Sgt: bit = less(rhs, lhs, P::Slt); break;
+  case P::Ugt: bit = less(rhs, lhs, P::Ult); break;
+  case P::Sle: bit = binary(Op::Xor, less(rhs, lhs, P::Slt), word_con(1)); break;
+  case P::Ule: bit = binary(Op::Xor, less(rhs, lhs, P::Ult), word_con(1)); break;
+  case P::Sge: bit = binary(Op::Xor, less(lhs, rhs, P::Slt), word_con(1)); break;
+  case P::Uge: bit = binary(Op::Xor, less(lhs, rhs, P::Ult), word_con(1)); break;
   default: unsupported("a floating-point comparison");
   }
   // The result is 0 or 1, so every word above the lowest is 0.
@@ -386,29 +383,30 @@ void Expansion::extend(const Ins &ins) {
   const DataType type = ins.op.type();
   if (type.encoding == Encoding::Float) unsupported("a floating-point extension");
   const u8 count = word_count(ins.cls);
-  const Words &dst = destination(ins);
-  Words source;
-  if (type.bits < word_bits) source = {emit(Operation{Op::Ext, Predicate::None, type}, {ins.args[0], Ref{}})};
+  const std::vector<Ref> &dst = destination(ins);
+  std::vector<Ref> source;
+  if (type.bits < word_bits) source = {record(Operation{Op::Ext, Predicate::None, type}, {ins.args[0], Ref{}})};
   else if (type.bits == word_bits) source = {ins.args[0]};
   else source = words(ins.args[0], type.bits / word_bits);
-  const Ref fill = type.encoding == Encoding::Signed ? binary(Op::Sar, source[0], word_con(word_bits - 1)) : word_con(0);
+  const bool is_signed = type.encoding == Encoding::Signed;
+  const Ref fill = is_signed ? binary(Op::Sar, source[0], word_con(word_bits - 1)) : word_con(0);
   const std::size_t padding = count - source.size();
   for (std::size_t i = 0; i < count; ++i)
     define(Operation{Op::Copy}, dst[i], {i < padding ? fill : source[i - padding], Ref{}});
 }
 
 void Expansion::truncate(const Ins &ins) {
-  const Words source = words(ins.args[0], ins.op.type().bits / word_bits);
-  const Words dst = is_wide(ins.cls) ? destination(ins) : Words{ins.to};
+  const std::vector<Ref> source = words(ins.args[0], ins.op.type().bits / word_bits);
+  const std::vector<Ref> dst = is_wide(ins.cls) ? destination(ins) : std::vector<Ref>{ins.to};
   const std::size_t skipped = source.size() - dst.size();
   for (std::size_t i = 0; i < dst.size(); ++i) define(Operation{Op::Copy}, dst[i], {source[skipped + i], Ref{}});
 }
 
-// A typed load of a narrow value, or of one word, fills the words above it with copies of its sign or with zeros.
+// A load narrower than the result fills the words above it with the sign of the loaded value if signed, else zeros.
 void Expansion::load(const Ins &ins) {
   const DataType type = ins.op.type();
   const u8 count = word_count(ins.cls);
-  const Words &dst = destination(ins);
+  const std::vector<Ref> &dst = destination(ins);
   const u8 loaded = type.bits == 0 ? count : std::max<u8>(1, type.bits / word_bits);
   const std::size_t padding = count - loaded;
   const MemFlags flags = ins.op.flags();
@@ -427,9 +425,14 @@ void Expansion::load(const Ins &ins) {
 void Expansion::store(const Ins &ins) {
   const u8 count = ins.op.type().bits / word_bits;
   if (!count) throw std::logic_error("wide integers: a store has no wide type");
-  const Words source = words(ins.args[0], count);
-  const Operation op = Operation::memory(Op::Store, data_type_of(ValueClass::I16), ins.op.flags());
-  for (u8 i = 0; i < count; ++i) place(Ins{op, ValueClass::I16, Ref{}, {source[i], address(ins.args[1], word_bits / 8 * i)}});
+  const std::vector<Ref> source = words(ins.args[0], count);
+  store_words(source, ins.args[1], ins.op.flags());
+}
+
+void Expansion::store_words(const std::vector<Ref> &source, Ref base, MemFlags flags) {
+  const Operation op = Operation::memory(Op::Store, data_type_of(ValueClass::I16), flags);
+  for (std::size_t i = 0; i < source.size(); ++i)
+    place(Ins{op, ValueClass::I16, Ref{}, {source[i], address(base, word_bits / 8 * static_cast<u32>(i))}});
 }
 
 void Expansion::call(const Ins &ins) {
@@ -445,7 +448,7 @@ void Expansion::call(const Ins &ins) {
     const AbiParam &param = site.signature.params[i];
     const auto cls = promoted_class(param.type, layout());
     if (cls && is_wide(*cls) && param.purpose == ArgumentPurpose::Normal && !param.aggregate) {
-      const Words split = words(site.args[i], word_count(*cls));
+      const std::vector<Ref> split = words(site.args[i], word_count(*cls));
       arguments.insert(arguments.end(), split.begin(), split.end());
     } else arguments.push_back(site.args[i]);
   }
@@ -455,7 +458,7 @@ void Expansion::call(const Ins &ins) {
   place(Ins{ins.op, ValueClass::I16, Ref{}, {ins.args[0], widened_site}});
   if (!ins.to) return;
   // The callee wrote the words at the slot, high word first.
-  const Words &dst = destination(ins);
+  const std::vector<Ref> &dst = destination(ins);
   for (std::size_t i = 0; i < dst.size(); ++i)
     define(Operation{Op::Load}, dst[i], {address(_slot, word_bits / 8 * static_cast<u32>(i)), Ref{}});
 }
@@ -463,9 +466,7 @@ void Expansion::call(const Ins &ins) {
 void Expansion::rewrite_jump(Block &block) {
   Jump &jump = block.jump;
   if (jump.op == JumpOp::Ret && _out && jump.arg) {
-    const Words source = words(jump.arg, _out_words);
-    const Operation op = Operation::memory(Op::Store, data_type_of(ValueClass::I16), MemFlags{});
-    for (u8 i = 0; i < _out_words; ++i) place(Ins{op, ValueClass::I16, Ref{}, {source[i], address(_out, word_bits / 8 * i)}});
+    store_words(words(jump.arg, _out_words), _out, MemFlags{});
     jump.arg = Ref{};
   } else if (jump.op == JumpOp::Brif && jump.arg.is_tmp() && is_wide(_fn.tmps[jump.arg.index].cls)) {
     jump.arg = reduce_or(_words[jump.arg.index]);
@@ -480,7 +481,7 @@ void Expansion::expand_arguments(BlockCall &target) {
     const ValueClass cls = _fn.tmps[target.block->params[i].value].cls;
     if (!is_wide(cls)) arguments.push_back(target.args[i]);
     else {
-      const Words split = words(target.args[i], word_count(cls));
+      const std::vector<Ref> split = words(target.args[i], word_count(cls));
       arguments.insert(arguments.end(), split.begin(), split.end());
     }
   }
