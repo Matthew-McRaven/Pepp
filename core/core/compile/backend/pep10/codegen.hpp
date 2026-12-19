@@ -32,8 +32,9 @@ struct Options {
 // each instruction reloads its operands, so the code is slow and large. Arguments go on the stack, the caller pops
 // them, and a result returns in A.
 //
-// Throws std::runtime_error for input it cannot lower: values wider than 16 bits, floating-point, multiplication,
-// division, blit, variadic arguments, aggregates and data definitions.
+// Throws std::runtime_error for input it cannot lower: values wider than 16 bits, floating-point, blit, variadic
+// arguments, aggregates and data definitions. It also rejects multiplication, division, remainder and a shift by a
+// variable, which ssa::expand_libcalls must turn into calls first.
 void lower(AsmbContext &ctx, const ssa::Module &module, const Options &options = {});
 
 } // namespace pepp::tc::backend::pep10

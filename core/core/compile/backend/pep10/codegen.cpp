@@ -44,7 +44,6 @@ constexpr const auto &BRLT = *pep::row_of(pep::pep10::instructions, "BRLT");
 constexpr const auto &BRNE = *pep::row_of(pep::pep10::instructions, "BRNE");
 constexpr const auto &CALL = *pep::row_of(pep::pep10::instructions, "CALL");
 constexpr const auto &CPWA = *pep::row_of(pep::pep10::instructions, "CPWA");
-constexpr const auto &CPWX = *pep::row_of(pep::pep10::instructions, "CPWX");
 constexpr const auto &LDBA = *pep::row_of(pep::pep10::instructions, "LDBA");
 constexpr const auto &LDWA = *pep::row_of(pep::pep10::instructions, "LDWA");
 constexpr const auto &LDWX = *pep::row_of(pep::pep10::instructions, "LDWX");
@@ -56,7 +55,6 @@ constexpr const auto &STBA = *pep::row_of(pep::pep10::instructions, "STBA");
 constexpr const auto &STWA = *pep::row_of(pep::pep10::instructions, "STWA");
 constexpr const auto &SUBA = *pep::row_of(pep::pep10::instructions, "SUBA");
 constexpr const auto &SUBSP = *pep::row_of(pep::pep10::instructions, "SUBSP");
-constexpr const auto &SUBX = *pep::row_of(pep::pep10::instructions, "SUBX");
 constexpr const auto &XORA = *pep::row_of(pep::pep10::instructions, "XORA");
 
 constexpr u32 word = 2;
@@ -337,21 +335,11 @@ void Lowering::shift(const ssa::Ins &ins) {
     place(op == ssa::Op::Shl ? ASLA : ASRA);
     if (op == ssa::Op::Shr) place(ANDA, pep::AddrMode::I, hex_word(0x7FFF));
   };
+  // A shift by a variable is a call to compiler-rt (ssa::expand_libcalls).
+  const auto count = integer_of(ins.args[1]);
+  if (!count) unsupported("a shift by a variable");
   load_a(ins.args[0]);
-  if (const auto count = integer_of(ins.args[1])) {
-    for (i64 i = 0; i < std::min<i64>(*count, 16); ++i) step();
-  } else {
-    auto *top = _ctx.local_symbol();
-    auto *done = _ctx.local_symbol();
-    place(LDWX, read(ins.args[1]));
-    _out.append_label(top);
-    place(CPWX, pep::AddrMode::I, signed_word(0));
-    place_branch(BRLE, done);
-    step();
-    place(SUBX, pep::AddrMode::I, signed_word(1));
-    place_branch(BR, top);
-    _out.append_label(done);
-  }
+  for (i64 i = 0; i < std::min<i64>(*count, 16); ++i) step();
   store_a(ins.to);
 }
 

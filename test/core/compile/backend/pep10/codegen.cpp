@@ -88,7 +88,7 @@ one:
 }
 
 TEST_CASE("Pep/10 lowering assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // Covers memory, calls, signed and unsigned compares, both shift kinds, edge copies that swap block parameters, and
+  // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, edge copies that swap block parameters, and
   // a switch.
   const auto source = assembly_of(R"(define @double(%x: i16) -> i16 {
 ^start:
@@ -111,7 +111,7 @@ define @main() -> i16 {
 
 ^body:
   %acc1 = add %acc, 1 : (i16, i16) -> i16
-  %sh = sar %n, %acc1 : (i16, i16) -> i16
+  %sh = sar %n, 3 : (i16, i16) -> i16
   %odd = cmp.slt %sh, 0 : (i16, i16) -> i16
   %next = shr %sh, 1 : (i16, i16) -> i16
   brif %odd, ^loop(%acc1, %sh), ^loop(%next, %acc1)
@@ -144,6 +144,13 @@ TEST_CASE("Pep/10 lowering rejects what it cannot lower", "[scope:core][scope:co
   CHECK_THROWS_AS(lower(R"(define @f(%a: i16) -> i16 {
 ^start:
   %r = mul %a, %a : (i16, i16) -> i16
+  ret %r
+}
+)"),
+                  std::runtime_error);
+  CHECK_THROWS_AS(lower(R"(define @f(%a: i16, %n: i16) -> i16 {
+^start:
+  %r = shl %a, %n : (i16, i16) -> i16
   ret %r
 }
 )"),
