@@ -66,8 +66,8 @@ constexpr u32 word = 2;
   throw std::runtime_error("pep10 backend: " + std::string(what) + " is not supported");
 }
 
-// Returns the name with every character that a Pep/10 symbol cannot hold replaced by '_'. A leading '.' would read as a
-// pseudo-operation, so the name loses it too.
+// Returns the name with each character outside [A-Za-z0-9_] replaced by '_', and prefixed with '_' if it is empty or
+// starts with a digit.
 std::string symbol_text(std::string_view name) {
   std::string text(name);
   for (auto &c : text)
@@ -76,13 +76,12 @@ std::string symbol_text(std::string_view name) {
   return text;
 }
 
-// Returns a 16-bit immediate printed in signed decimal.
 Operand signed_word(i64 value) {
   return Immediate{.value = static_cast<u64>(static_cast<i64>(static_cast<i16>(value))),
                    .size = word,
                    .radix = Radix::SignedDecimal};
 }
-// Returns a 16-bit immediate printed in decimal, for a stack offset or a byte count.
+// Returns a 16-bit immediate in unsigned decimal.
 Operand unsigned_word(u32 value) {
   return Immediate{.value = value & 0xFFFF, .size = word, .radix = Radix::UnsignedDecimal};
 }
@@ -96,6 +95,11 @@ struct Access {
   pep::AddrMode mode;
   Operand operand;
 };
+
+// Returns true if the type is an untyped whole value or an integer of 8 or 16 bits.
+bool is_byte_or_word(ssa::DataType type) {
+  return (type.bits == 8 || type.bits == 0 || type.bits == 16) && type.encoding != ssa::Encoding::Float;
+}
 
 // Returns the row of the conditional branch that follows a comparison with the predicate.
 const pep::InstructionDefinition &branch_of(ssa::Predicate predicate) {
@@ -117,8 +121,8 @@ bool is_unsigned_order(ssa::Predicate predicate) {
   return predicate == P::Ult || predicate == P::Ule || predicate == P::Ugt || predicate == P::Uge;
 }
 
-// Lowers one function at a time. A function's frame holds, from the lowest address: scratch words for edge copies and
-// comparisons, a word for each temporary other than a parameter, and the memory of each alloc.
+// Lowers a module one function at a time. A frame holds scratch words for edge copies and comparisons at the lowest
+// addresses, then a word for each temporary other than a parameter, then the memory of each alloc.
 class Lowering {
 public:
   Lowering(AsmbContext &ctx, const ssa::Module &module) : _out(ctx), _ctx(ctx), _module(module) {}
@@ -126,11 +130,11 @@ public:
 
 private:
   void startup(std::string_view entry);
-  // Defines the label of a function or data definition, exporting it if other object files may refer to it.
+  // Places the label of a function or data definition, and exports it unless its linkage is internal.
   void define_label(core::symbol::Entry *symbol, ssa::Linkage linkage);
   void data(const ssa::DataDefinition &definition);
   void data_value(const ssa::DataValue &item);
-  void data_integer(u64 bits, u8 size);
+  void data_integer(u64 value, u8 size);
   void function(const ssa::Function &fn);
   void layout();
   void block(const ssa::Block &block);
@@ -147,16 +151,14 @@ private:
   void edge(const ssa::BlockCall &target);
   void copy_arguments(const ssa::BlockCall &target);
 
-  // Placing lines.
   void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
   void place(const pep::InstructionDefinition &row, const Access &access) { place(row, access.mode, access.operand); }
   void place_branch(const pep::InstructionDefinition &row, const core::symbol::Entry *target);
   void load_a(ssa::Ref ref) { place(LDWA, read(ref)); }
   void store_a(ssa::Ref tmp) { place(STWA, pep::AddrMode::S, stack(slot(tmp))); }
-  // Replaces the low byte's meaning in A with the value of an 8-bit type, so that its high byte matches.
+  // Extends the 8-bit value in the low byte of A to 16 bits, by sign for a signed type and by zeros otherwise.
   void extend_a(ssa::DataType type);
 
-  // Operands.
   Operand stack(u32 offset) const { return unsigned_word(offset); }
   u32 slot(ssa::Ref tmp) const;
   Access read(ssa::Ref ref) const;
@@ -182,7 +184,7 @@ private:
 };
 
 void Lowering::run(const Options &options) {
-  // Define every symbol first, so that a reference may precede its definition.
+  // A function may reference a later one, so define every symbol first.
   for (const auto &fn : _module.functions) _ctx.symbol_table()->define(symbol_text(_module.names.text(fn->name)));
   for (const auto &definition : _module.data)
     _ctx.symbol_table()->define(symbol_text(_module.names.text(definition.name)));
@@ -219,12 +221,12 @@ void Lowering::data_value(const ssa::DataValue &item) {
 }
 
 // Places a big-endian integer of 1, 2, 4 or 8 bytes as a byte or as words, high word first.
-void Lowering::data_integer(u64 bits, u8 size) {
-  if (size == 1) _out.append_data(DotLiteral::Which::Byte1, Immediate{.value = bits & 0xFF, .size = 1});
+void Lowering::data_integer(u64 value, u8 size) {
+  if (size == 1) _out.append_data(DotLiteral::Which::Byte1, Immediate{.value = value & 0xFF, .size = 1});
   else if (size != 2 && size != 4 && size != 8) unsupported("a data item of this size");
   else
     for (int shift = 8 * size - 16; shift >= 0; shift -= 16)
-      _out.append_data(DotLiteral::Which::Byte2, unsigned_word(static_cast<u32>((bits >> shift) & 0xFFFF)));
+      _out.append_data(DotLiteral::Which::Byte2, unsigned_word(static_cast<u32>((value >> shift) & 0xFFFF)));
 }
 
 void Lowering::define_label(core::symbol::Entry *symbol, ssa::Linkage linkage) {
@@ -269,7 +271,10 @@ void Lowering::layout() {
   u32 offset = word * static_cast<u32>(scratch);
   _slot.assign(fn.tmps.size(), 0);
   for (std::size_t i = 1; i < fn.tmps.size(); ++i)
-    if (!is_parameter[i]) _slot[i] = offset, offset += word;
+    if (!is_parameter[i]) {
+      _slot[i] = offset;
+      offset += word;
+    }
 
   _region.clear();
   for (const auto *b : fn.blocks)
@@ -283,7 +288,6 @@ void Lowering::layout() {
   if (offset > 0x7FFF) unsupported("a frame larger than 32 KiB");
   _frame = offset;
 
-  // Parameters sit above the frame and the return address.
   u32 position = _frame + word;
   for (const auto id : fn.start()->params) _slot[id.value] = position, position += word;
 }
@@ -416,7 +420,7 @@ void Lowering::compare(const ssa::Ins &ins) {
     place(CPWA, read(b));
   }
 
-  // The branch skips to the instruction loading the value it selects.
+  // The branch jumps to the load of the taken value, and the fallthrough loads the other.
   const bool carry_is_true = predicate == P::Uge || predicate == P::Ule;
   const auto &branch = unsigned_order ? BRC : branch_of(predicate);
   const i64 taken = unsigned_order ? carry_is_true : 1;
@@ -434,8 +438,7 @@ void Lowering::compare(const ssa::Ins &ins) {
 void Lowering::load(const ssa::Ins &ins) {
   const auto type = ins.op.type();
   const bool byte = type.bits == 8;
-  if (!(byte || type.bits == 0 || type.bits == 16) || type.encoding == ssa::Encoding::Float)
-    unsupported("a load of this type");
+  if (!is_byte_or_word(type)) unsupported("a load of this type");
   place(byte ? LDBA : LDWA, pointee(ins.args[0]));
   if (byte && type.encoding == ssa::Encoding::Signed) extend_a(type);
   store_a(ins.to);
@@ -444,8 +447,7 @@ void Lowering::load(const ssa::Ins &ins) {
 void Lowering::store(const ssa::Ins &ins) {
   const auto type = ins.op.type();
   const bool byte = type.bits == 8;
-  if (!(byte || type.bits == 0 || type.bits == 16) || type.encoding == ssa::Encoding::Float)
-    unsupported("a store of this type");
+  if (!is_byte_or_word(type)) unsupported("a store of this type");
   load_a(ins.args[0]);
   place(byte ? STBA : STWA, pointee(ins.args[1]));
 }
@@ -460,10 +462,14 @@ void Lowering::call(const ssa::Ins &ins) {
   const auto &site = _fn->calls[ins.args[1].index];
   if (site.signature.result.aggregate) unsupported("an aggregate result");
   for (const auto &param : site.signature.params)
-    if (param.purpose != ssa::ArgumentPurpose::Normal || param.aggregate) unsupported("an aggregate argument");
+    if (param.purpose != ssa::ArgumentPurpose::Normal || param.aggregate)
+      unsupported("a special or aggregate argument");
 
   const u32 bytes = word * static_cast<u32>(site.args.size());
-  if (bytes) place(SUBSP, pep::AddrMode::I, unsigned_word(bytes)), _pushed += bytes;
+  if (bytes) {
+    place(SUBSP, pep::AddrMode::I, unsigned_word(bytes));
+    _pushed += bytes;
+  }
   // The first argument sits at the new stack pointer.
   for (std::size_t i = 0; i < site.args.size(); ++i) {
     load_a(site.args[i]);
@@ -475,7 +481,10 @@ void Lowering::call(const ssa::Ins &ins) {
     place(LDWX, read(callee));
     place(CALL, pep::AddrMode::X, unsigned_word(0));
   } else place(CALL, pep::AddrMode::I, read(callee).operand);
-  if (bytes) place(ADDSP, pep::AddrMode::I, unsigned_word(bytes)), _pushed -= bytes;
+  if (bytes) {
+    place(ADDSP, pep::AddrMode::I, unsigned_word(bytes));
+    _pushed -= bytes;
+  }
   if (ins.to) store_a(ins.to);
 }
 

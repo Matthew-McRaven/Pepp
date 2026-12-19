@@ -23,8 +23,8 @@
 namespace pepp::tc::backend::pep10 {
 
 struct Options {
-  // If not empty, the first lines call the function with this name and store its result in the return-value slot of
-  // the OS, so that address 0 runs it.
+  // The function that address 0 calls, whose result goes to the return-value slot of the OS. If empty, no startup code
+  // is placed.
   std::string_view entry;
 };
 
@@ -33,9 +33,9 @@ struct Options {
 // each instruction reloads its operands, so the code is slow and large. Arguments go on the stack, the caller pops
 // them, and a result returns in A.
 //
-// Throws std::runtime_error for input it cannot lower: values wider than 16 bits, floating-point, blit, variadic
-// arguments, aggregates and thread-local data. It also rejects multiplication, division, remainder and a shift by a
-// variable, which ssa::expand_libcalls must turn into calls first.
+// Throws std::runtime_error for values wider than 16 bits, floating-point, blit, variadic arguments, aggregates,
+// thread-local data, and multiplication, division, remainder or a shift by a variable, which ssa::expand_libcalls must
+// turn into calls first.
 void lower(AsmbContext &ctx, const ssa::Module &module, const Options &options = {});
 
 } // namespace pepp::tc::backend::pep10

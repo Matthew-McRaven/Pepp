@@ -53,13 +53,14 @@ std::string diagnostics_of(std::string source) {
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   std::string messages;
-  result.for_each_diagnostic([&](const SourceDiagnostic &d) { messages += fmt::format("{}: {}\n", d.line, d.message); });
+  result.for_each_diagnostic(
+      [&](const SourceDiagnostic &d) { messages += fmt::format("{}: {}\n", d.line, d.message); });
   return messages;
 }
 } // namespace
 
 TEST_CASE("Pep/10 lowering of an addition", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  // The frame holds one scratch word and the result. The parameters sit above it and the return address.
+  // The frame holds one scratch word and the result. The parameters sit above the frame and the return address.
   CHECK(assembly_of(R"(define @add(%a: i16, %b: i16) -> i16 {
 ^start:
   %r = add %a, %b : (i16, i16) -> i16
@@ -107,8 +108,8 @@ g:
 }
 
 TEST_CASE("Pep/10 lowering assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, edge copies that swap block parameters, and
-  // a switch.
+  // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, edge copies that swap block
+  // parameters, and a switch.
   const auto source = assembly_of(R"(@table = global <{ i16 7, i16 @main }>
 
 define @double(%x: i16) -> i16 {
@@ -190,7 +191,8 @@ define @main() -> i16 {
   CHECK(diagnostics_of(source) == "");
 }
 
-TEST_CASE("Pep/10 lowering rejects what it cannot lower", "[scope:core][scope:core.compile][kind:unit][arch:pep10][!throws]") {
+TEST_CASE("Pep/10 lowering rejects what it cannot lower",
+          "[scope:core][scope:core.compile][kind:unit][arch:pep10][!throws]") {
   const auto lower = [](std::string_view il) {
     ssa::Module module;
     support::SourceFileTable sources;
