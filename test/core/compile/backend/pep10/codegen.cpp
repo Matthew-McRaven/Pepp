@@ -65,7 +65,8 @@ TEST_CASE("Pep/10 lowering of an addition", "[scope:core][scope:core.compile][ki
   %r = add %a, %b : (i16, i16) -> i16
   ret %r
 }
-)") == R"(add:
+)") == R"(         .EXPORT add
+add:
          SUBSP   4,i
          LDWA    6,s
          ADDA    8,s
@@ -83,6 +84,7 @@ TEST_CASE("Pep/10 lowering of an addition", "[scope:core][scope:core.compile][ki
   CHECK(stub == R"(         CALL    one
          STWA    2,s
          RET
+         .EXPORT one
 one:
          SUBSP   2,i
          LDWA    1,i
@@ -93,7 +95,8 @@ one:
 TEST_CASE("Pep/10 lowering of data", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
   // A 32-bit item is two words, high word first, and an address is a word holding the symbol.
   CHECK(assembly_of(R"(@g = global <{ i16 5, [2 x i8] zeroinitializer, i8 65, i32 65537, [2 x i8] c"hi", i16 @g }>
-)") == R"(g:
+)") == R"(         .EXPORT g
+g:
          .WORD   5
          .BLOCK  2
          .BYTE   65
