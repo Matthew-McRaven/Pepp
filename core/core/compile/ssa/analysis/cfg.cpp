@@ -51,11 +51,13 @@ Block *target_block(const Function &fn, const BlockCall &target) {
   return target.block;
 }
 
-// Returns Jump::successors(). If both targets of a brif are the same block, drops the second target.
-std::span<const BlockCall> unique_successors(const Jump &jump) {
-  const std::span<const BlockCall> ret = jump.successors();
-  const bool repeated = ret.size() == 2 && ret[0].block == ret[1].block;
-  return ret.first(repeated ? 1 : ret.size());
+// Returns the blocks targeted by a jump, each once.
+std::vector<Block *> unique_successors(const Function &fn, const Jump &jump) {
+  std::vector<Block *> ret;
+  for (const BlockCall &target : jump.successors()) ret.push_back(target_block(fn, target));
+  std::ranges::sort(ret);
+  ret.erase(std::ranges::unique(ret).begin(), ret.end());
+  return ret;
 }
 } // namespace
 
@@ -87,8 +89,7 @@ ControlFlowGraph::ControlFlowGraph(const Function &fn) : rpo(post_order(fn)), _r
   // preds() returns layout order, so add the edges in it.
   std::vector<std::pair<u32, Block *>> edges;
   for (Block *block : fn.blocks)
-    for (const BlockCall &target : unique_successors(block->jump))
-      edges.emplace_back(target_block(fn, target)->id, block);
+    for (const Block *to : unique_successors(fn, block->jump)) edges.emplace_back(to->id, block);
   _preds = VecGraph<Block *>(fn.blocks.size(), edges);
 }
 

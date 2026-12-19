@@ -52,8 +52,15 @@ enum class VerifierErrorCode : u8 {
   CallArgument_Mismatch,
   // A Call's result class differs from the promoted_class() of its signature type.
   CallResult_Mismatch,
-  DataType_Invalid,  // Argument is the type's text form.
+  DataType_Invalid,  // Argument is the type's text form. The subject is a FieldSite for a field.
   DataType_Mismatch, // Argument is the symbol's name without its sigil.
+  // The next three codes report a rule broken by the aggregate type of a parameter or result in a signature.
+  Aggregate_Expected, // A StructArgument has no aggregate.
+  Aggregate_Invalid,  // The aggregate is not a type of the module. Argument is its index.
+  Aggregate_Mismatch, // The data type is not the i type as wide as a pointer. Argument is the type's text form.
+  // For the next two, the subject is a FieldSite and the argument is the field's index.
+  FieldType_Invalid,  // A field uses a type that is absent or does not precede the aggregate type.
+  FieldCount_Invalid, // A field has no elements.
   // For the next three, the argument is the operation's name.
   Operation_Invalid,
   Operand_Count,
@@ -68,6 +75,12 @@ enum class VerifierErrorCode : u8 {
   ReturnValue_Mismatch,
   // verify() also reports this code for a brif without a condition.
   Condition_Mismatch,
+  // A switch's value is not an integer temporary.
+  SwitchValue_Mismatch,
+  // A switch case value does not fit the class of the switched value.
+  CaseValue_Invalid,
+  // Two case values of a switch are equal in the class of the switched value.
+  CaseValue_Repeated,
   // Only verify_ssa() reports the three codes below. Each argument is the temporary's name without its sigil.
   Definition_Repeated,
   Value_Undefined,
@@ -81,27 +94,32 @@ struct DataItemSite {
   u32 index = 0;
 };
 
+struct FieldSite {
+  // An index into AggregateType::fields.
+  u32 index = 0;
+};
+
 // What breaks a rule. A Block stands for its parameters, and std::monostate for the function or its signature.
-using VerifierErrorSubject = std::variant<std::monostate, const Block *, InsSite, DataItemSite>;
+using VerifierErrorSubject = std::variant<std::monostate, const Block *, InsSite, DataItemSite, FieldSite>;
 
 // Where a function or data definition breaks a rule.
 struct VerifierError {
   VerifierErrorCode code;
   VerifierErrorSubject subject = {};
-  // The name or type quoted by the message, or empty.
+  // The name or type quoted by the message, without a sigil, or empty.
   std::string argument = {};
 };
 
-// Returns the block of a Block or InsSite subject. Returns null for std::monostate and DataItemSite.
+// Returns the block of a Block or InsSite subject. Returns null for any other subject.
 const Block *block_of(const VerifierErrorSubject &subject);
-// Returns the temporary's name, or an empty view for an unnamed one.
-std::string_view tmp_name(const Function &fn, const Module &module, TmpID tmp);
 
 // Returns the function's errors in block order, after those of its signature. The Module must hold the function's
 // names.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
 // Returns the definition's errors in item order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
+// Returns the errors of an entry of Module::types in field order. A field may use only the types before the entry.
+std::vector<VerifierError> verify(TypeID type, const Module &module);
 // Returns the SSA errors in TmpID order. Reports a temporary defined more than once at its last definition, and each
 // use error at the use. Reports no dominance error for a use in an unreachable block. The function must pass verify(),
 // and the Module must hold its names.

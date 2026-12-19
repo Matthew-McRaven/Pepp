@@ -32,11 +32,17 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   Block *left = builder.new_block({});
   Block *right = builder.new_block({});
   Block *join = builder.new_block({});
-  builder.place_jump(start, {JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
-  builder.place_jump(dead, {JumpOp::Jump, {}, {BlockCall{join}}});
-  builder.place_jump(left, {JumpOp::Jump, {}, {BlockCall{join}}});
-  builder.place_jump(right, {JumpOp::Brif, zero_con, {BlockCall{join}, BlockCall{join}}});
-  builder.place_jump(join, {JumpOp::Ret});
+  builder.switch_to_block(start);
+  builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
+  builder.switch_to_block(dead);
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
+  // preds() reports join once for left, which switches to it three times, and once for right, which branches twice.
+  builder.switch_to_block(left);
+  builder.place_jump({JumpOp::Switch, zero_con, {BlockCall{join}, BlockCall{join}, BlockCall{join}}, {1, 2}});
+  builder.switch_to_block(right);
+  builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{join}, BlockCall{join}}});
+  builder.switch_to_block(join);
+  builder.place_jump({JumpOp::Ret});
 
   const ControlFlowGraph cfg(fn);
   CHECK(cfg.rpo == std::vector{start, right, left, join});
@@ -55,6 +61,7 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   Builder dangling_builder(dangling);
   Block *entry = dangling_builder.new_block({});
   Block *unplaced = dangling_builder.new_block({});
-  dangling_builder.place_jump(entry, {JumpOp::Jump, {}, {BlockCall{unplaced}}});
+  dangling_builder.switch_to_block(entry);
+  dangling_builder.place_jump({JumpOp::Jump, {}, {BlockCall{unplaced}}});
   CHECK_THROWS_AS(ControlFlowGraph{dangling}, std::logic_error);
 }

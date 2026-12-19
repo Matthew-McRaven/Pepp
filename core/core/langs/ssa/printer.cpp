@@ -23,8 +23,8 @@
 #include <concepts>
 #include <ranges>
 #include <span>
-#include <unordered_set>
 #include <vector>
+#include "core/compile/ssa/names.hpp"
 #include "core/langs/ssa/lexer.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -38,6 +38,7 @@ constexpr const char *null_value = "<<NULL VALUE>>";
 constexpr const char *null_type = "<<NULL TYPE>>";
 constexpr const char *unknown_value = "<<UNKNOWN SSA VALUE>>";
 constexpr const char *unlinked_block = "<<UNLINKED BLOCK>>";
+constexpr const char *missing_case_value = "<<NO VALUE>>";
 
 // The context for printing one function.
 struct Printer {
@@ -49,45 +50,6 @@ struct Printer {
   // Indexed by Block::id.
   std::vector<std::string> block_names;
 };
-
-// Returns a unique name and records it as taken. Appends a period and the first unused number to a repeated name.
-// Replaces an empty name with the next unused number, prefixed for blocks (e.g., bb0).
-std::string unique_name(std::string_view name, std::string_view prefix, u32 &next_number,
-                        std::unordered_set<std::string> &taken) {
-  std::string ret{name};
-  for (u32 suffix = 1; ret.empty() || !taken.insert(ret).second;)
-    ret = name.empty() ? fmt::format("{}{}", prefix, next_number++) : fmt::format("{}.{}", name, suffix++);
-  return ret;
-}
-
-// Returns a unique name for each temporary, indexed by TmpID. Numbers unnamed parameters and results in printed order,
-// then temporaries without a definition.
-std::vector<std::string> tmp_names(const Function &fn, const Module &module) {
-  std::vector<std::string> ret(fn.tmps.size());
-  std::unordered_set<std::string> taken;
-  u32 next_number = 0;
-  const auto add = [&](TmpID id) {
-    if (fn.is_valid(Ref::tmp(id)) && ret[id.value].empty())
-      ret[id.value] = unique_name(module.names.text(fn.tmps[id.value].name), "", next_number, taken);
-  };
-  for (const Block *block : fn.blocks) {
-    for (const TmpID param : block->params) add(param);
-    for (const Ins &ins : block->ins)
-      if (ins.to) add(ins.to.tmp_id());
-  }
-  for (u32 id = 1; id < fn.tmps.size(); ++id) add(TmpID{id});
-  return ret;
-}
-
-// Returns a unique label for each block, indexed by Block::id. Unnamed blocks become bbN.
-std::vector<std::string> block_names(const Function &fn, const Module &module) {
-  std::vector<std::string> ret;
-  std::unordered_set<std::string> taken;
-  u32 next_number = 0;
-  for (const Block *block : fn.blocks)
-    ret.push_back(unique_name(module.names.text(block->name), "bb", next_number, taken));
-  return ret;
-}
 
 // Returns the symbol after an '@'. Quotes and escapes a symbol holding any character other than an ASCII letter,
 // digit, '_', '.' or '$'.
@@ -155,8 +117,10 @@ std::string dictionary(std::span<const std::string> entries) {
 // string.
 std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
-  if (op_info(ins.op.op).format == OperationFormat::Alignment)
+  if (const auto format = op_info(ins.op.op).format; format == OperationFormat::Alignment)
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
+  else if (format == OperationFormat::Size) entries.push_back(fmt::format("size = {}", ins.op.size()));
+  if (is_volatile(ins.op)) entries.push_back("volatile");
   if (const SourceLocationID id = ins.location(); id.value >= printer.fn.locations.size())
     entries.push_back(fmt::format("loc = {}", null_value));
   else if (id) {
@@ -256,11 +220,26 @@ std::string to_string(const Printer &printer, const BlockCall &target) {
   return block_label(printer, target.block) + args;
 }
 
+// Returns the cases of a jump (e.g., [1: ^a, -5: ^b(%y)]), with a marker in place of a missing case value or target.
+std::string case_list(const Printer &printer, const Jump &jump) {
+  const std::size_t first_case = std::min<std::size_t>(jump_info(jump.op).target_count, jump.targets.size());
+  const std::span<const BlockCall> cases = std::span{jump.targets}.subspan(first_case);
+  std::vector<std::string> items;
+  for (std::size_t i = 0; i < std::max(cases.size(), jump.case_values.size()); ++i) {
+    const auto value = i < jump.case_values.size() ? std::to_string(jump.case_values[i]) : missing_case_value;
+    items.push_back(fmt::format("{}: {}", value, i < cases.size() ? to_string(printer, cases[i]) : unlinked_block));
+  }
+  return fmt::format("[{}]", fmt::join(items, ", "));
+}
+
 std::string to_string(const Printer &printer, const Jump &jump) {
+  const JumpInfo &info = jump_info(jump.op);
   std::vector<std::string> operands;
   if (jump.arg) operands.push_back(to_string(printer, jump.arg));
-  for (const BlockCall &target : jump.successors()) operands.push_back(to_string(printer, target));
-  return fmt::format("  {}{}\n", jump_info(jump.op).name, operand_list(operands));
+  for (const BlockCall &target : jump.successors().first(std::min<std::size_t>(info.target_count, jump.targets.size())))
+    operands.push_back(to_string(printer, target));
+  if (info.has_cases) operands.push_back(case_list(printer, jump));
+  return fmt::format("  {}{}\n", info.name, operand_list(operands));
 }
 
 // Returns a parameter and its type (e.g., %i: i16).

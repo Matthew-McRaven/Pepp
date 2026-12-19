@@ -53,9 +53,9 @@ DataType data_type_of(ValueClass cls) noexcept;
 // Returns the i data type as wide as a pointer.
 DataType pointer_type(const c::DataLayout &layout);
 
-// Returns the class of a temporary that holds a value of the type, or nullopt if there is none. Integers of 16 bits or
-// fewer are promoted to I16, the narrowest class. Wider integers and floats must have the width of a class. A type with
-// 0 bits is no type and has no class.
-std::optional<ValueClass> promoted_class(DataType type) noexcept;
+// Returns the class of a temporary that holds a value of the type, or nullopt if there is none. An integer narrower
+// than int takes the class of int under the layout. Any other type must have the width of a class. A type with 0 bits
+// is no type and has no class.
+std::optional<ValueClass> promoted_class(DataType type, const c::DataLayout &layout) noexcept;
 
 } // namespace pepp::tc::ssa

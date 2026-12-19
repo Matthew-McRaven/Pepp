@@ -24,14 +24,22 @@ struct DiamondLoop {
     using namespace pepp::tc::ssa;
     Builder builder(fn);
     for (Block **block : {&start, &left, &right, &join, &header, &body, &done, &dead}) *block = builder.new_block({});
-    builder.place_jump(start, {JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
-    builder.place_jump(left, {JumpOp::Jump, {}, {BlockCall{join}}});
-    builder.place_jump(right, {JumpOp::Jump, {}, {BlockCall{join}}});
-    builder.place_jump(join, {JumpOp::Jump, {}, {BlockCall{header}}});
-    builder.place_jump(header, {JumpOp::Brif, zero_con, {BlockCall{body}, BlockCall{done}}});
-    builder.place_jump(body, {JumpOp::Jump, {}, {BlockCall{header}}});
-    builder.place_jump(done, {JumpOp::Ret});
-    builder.place_jump(dead, {JumpOp::Jump, {}, {BlockCall{join}}});
+    builder.switch_to_block(start);
+    builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
+    builder.switch_to_block(left);
+    builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
+    builder.switch_to_block(right);
+    builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
+    builder.switch_to_block(join);
+    builder.place_jump({JumpOp::Jump, {}, {BlockCall{header}}});
+    builder.switch_to_block(header);
+    builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{body}, BlockCall{done}}});
+    builder.switch_to_block(body);
+    builder.place_jump({JumpOp::Jump, {}, {BlockCall{header}}});
+    builder.switch_to_block(done);
+    builder.place_jump({JumpOp::Ret});
+    builder.switch_to_block(dead);
+    builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
   }
 
   pepp::tc::ssa::Function fn;

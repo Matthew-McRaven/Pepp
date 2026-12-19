@@ -41,19 +41,23 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     builder.place({Op::Add, fn.tmps[to.index].cls, to, {lhs, rhs}});
   };
 
+  builder.switch_to_block(start);
   add(killed, zero_con, zero_con);
   add(limit, zero_con, zero_con);
   add(scale, undef, undef);
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{header, {killed}}}});
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{header, {killed}}}});
+  builder.switch_to_block(header);
   add(cond, i, limit);
-  builder.place_jump(header, {JumpOp::Brif, cond, {BlockCall{body}, BlockCall{done}}});
+  builder.place_jump({JumpOp::Brif, cond, {BlockCall{body}, BlockCall{done}}});
+  builder.switch_to_block(body);
   add(next, i, i);
-  builder.place_jump(body, {JumpOp::Jump, {}, {BlockCall{header, {next}}}});
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{header, {next}}}});
   std::array<Ref, 2> passed{scale, i};
   std::array params{AbiParam{{Encoding::Float, 64}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref call = builder.new_call_site({.args = passed, .signature = {.params = params}});
+  builder.switch_to_block(done);
   builder.place({Op::Call, ValueClass::I16, {}, {zero_con, call}});
-  builder.place_jump(done, {JumpOp::Ret});
+  builder.place_jump({JumpOp::Ret});
 
   const Liveness liveness(fn, ControlFlowGraph(fn));
   const auto set_of = [&](std::initializer_list<Ref> refs) {

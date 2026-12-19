@@ -19,12 +19,18 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <concepts>
+#include <expected>
 #include <iostream>
 #include <limits>
+#include <locale>
 #include <optional>
+#include <sstream>
+#include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 #include "../../integers.h"
 #include "core/math/bitmanip/radix.hpp"
@@ -235,6 +241,22 @@ template <std::integral T> std::optional<T> from_chars_exact(std::string_view te
   const auto *end = text.data() + text.size();
   const auto [ptr, ec] = std::from_chars(text.data(), end, value, base);
   if (text.empty() || ec != std::errc{} || ptr != end) return std::nullopt;
+  return value;
+}
+
+// Reads the whole text as a float in the classic locale, unlike std::strtof and std::strtod. Returns invalid_argument
+// for empty text, leading whitespace or leftover text, and result_out_of_range for an overflow. It returns a subnormal
+// or zero on underflow. libc++ also reads hexadecimal text (e.g., 0x1.8p1), which the C lexer relies on.
+template <std::floating_point T> std::expected<T, std::errc> from_chars_exact(std::string_view text) {
+  std::istringstream in{std::string{text}};
+  in.imbue(std::locale::classic());
+  T value{};
+  in >> std::noskipws >> value;
+  if (text.empty() || !in.eof()) return std::unexpected(std::errc::invalid_argument);
+  // libc++ stores infinity on overflow and libstdc++ stores the maximum, so compare the magnitude. libc++ also sets
+  // failbit on underflow, which is a valid result.
+  else if (in.fail() && std::fabs(value) >= std::numeric_limits<T>::max())
+    return std::unexpected(std::errc::result_out_of_range);
   return value;
 }
 

@@ -59,7 +59,7 @@ inline bool starts_function(const Token &tok) noexcept {
 inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || tok.is_keyword(Keyword::Target); }
 
 // A key accepted in an attribute dictionary.
-enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, ThreadLocal };
+enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, Size, ThreadLocal, Volatile };
 
 struct AttributeInfo {
   std::string_view name;
@@ -110,6 +110,9 @@ struct Operand {
 struct Attributes {
   // In bytes.
   std::optional<u32> alignment;
+  // In bytes.
+  std::optional<u32> size;
+  MemFlags memory_flags{};
   support::SourceLocation location;
 };
 
@@ -187,9 +190,12 @@ private:
   // Defines the result, if there is one, then places the instruction with the source location.
   void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
              std::array<Ref, 2> args, const support::SourceLocation &location);
-  // Reads the attribute dictionary, if present. Only alloc accepts align.
+  // Reads the attribute dictionary, if present. Only alloc accepts align, only blit accepts size, and only a load or
+  // store accepts volatile.
   Attributes instruction_attributes(Op op);
   u32 alignment();
+  // Reads a byte count below 2^24.
+  u32 size();
   // '[' <string-literal> , <integer-literal> , <integer-literal> ']'
   support::SourceLocation source_location();
   // Reads a one-based line or column.
@@ -202,6 +208,9 @@ private:
   void terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?
   void successor(Body &body, Block *from, std::size_t target, BlockCall &call);
+  // Reads ',' and a bracketed list of <integer> ':' <successor> cases, and appends each case value and target to the
+  // jump.
+  void cases(Body &body, Block *block, Jump &jump);
   // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
   Operand read_operand();
   // Returns the operand's Ref, without giving a value a class. Converts a literal in the class, if there is one.
@@ -248,6 +257,8 @@ private:
   template <typename Item> void parenthesized(Item &&item);
   // '(' (<item> (, <item>)*)? ')'
   template <typename Item> void parenthesized_or_empty(Item &&item);
+  // '[' (<item> (, <item>)*)? ']'
+  template <typename Item> void bracketed_or_empty(Item &&item);
   // '(' (<item> (, <item>)* (, ...)? | ...)? ')'. Returns true if the list ends with '...'.
   template <typename Item> bool param_list(Item &&item);
   // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false to reject the key.
@@ -281,6 +292,13 @@ template <typename Item> void Parser::parenthesized_or_empty(Item &&item) {
   if (match_punct(Punct::RParen)) return;
   comma_list(item);
   expect_punct(Punct::RParen);
+}
+
+template <typename Item> void Parser::bracketed_or_empty(Item &&item) {
+  expect_punct(Punct::LBrack);
+  if (match_punct(Punct::RBrack)) return;
+  comma_list(item);
+  expect_punct(Punct::RBrack);
 }
 
 template <typename Item> bool Parser::param_list(Item &&item) {

@@ -15,13 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/lex/literal_float.hpp"
-#include <cerrno>
 #include <charconv>
-#include <cmath>
-#include <cstdlib>
 #include <optional>
 #include <string>
-#include <type_traits>
 #include "core/langs/c/lex/literal_digits.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -164,8 +160,8 @@ bool is_at_least_one(const Parts &parts) {
 }
 #endif
 
-// Returns the Float value nearest to the digits (C23 6.4.4.2p4). An underflow rounds to zero, and an overflow returns
-// OutOfRange (C23 6.4.4p2).
+// Returns the Float value nearest to the digits (C23 6.4.4.2p4). An underflow rounds to a subnormal or zero, and an
+// overflow returns OutOfRange (C23 6.4.4p2).
 template <typename Float> std::expected<Float, FloatLiteralErrorKind> convert(const Parts &parts) {
   Float value{};
 #if PEPP_HAS_DOUBLE_FROM_CHARS
@@ -177,13 +173,10 @@ template <typename Float> std::expected<Float, FloatLiteralErrorKind> convert(co
     else return Float{0};
   } else if (error != std::errc() || end != last) return std::unexpected(InvalidDigits);
 #else
-  const std::string text = parts.is_hex ? "0x" + parts.digits : parts.digits;
-  char *end = nullptr;
-  errno = 0;
-  if constexpr (std::is_same_v<Float, float>) value = std::strtof(text.c_str(), &end);
-  else value = std::strtod(text.c_str(), &end);
-  if (errno == ERANGE && std::isinf(value)) return std::unexpected(OutOfRange);
-  else if (end != text.c_str() + text.size()) return std::unexpected(InvalidDigits);
+  const auto converted = bits::from_chars_exact<Float>(parts.is_hex ? "0x" + parts.digits : parts.digits);
+  if (!converted)
+    return std::unexpected(converted.error() == std::errc::result_out_of_range ? OutOfRange : InvalidDigits);
+  value = *converted;
 #endif
   return value;
 }

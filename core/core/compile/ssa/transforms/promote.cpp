@@ -39,10 +39,9 @@
 
 #include "core/compile/ssa/transforms/promote.hpp"
 #include <optional>
-#include <ranges>
 #include <utility>
 #include "core/compile/ssa/analysis/use_def_lists.hpp"
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ssa/names.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -62,11 +61,12 @@ u32 load_store_size(const Ins &ins) {
   return width ? width / 8 : size_of(ins.cls);
 }
 
-// Returns true if a Load widens the value it reads.
-bool is_extending(const Ins &load) { return load_store_size(load) < size_of(load.cls); }
+// Returns true if the Load has a data type, since a typed Load always widens.
+bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
-// Returns the stored class and first load of a slot, or nullopt if the slot must stay in memory.
-std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, TmpID slot) {
+// Returns the stored class and first load of a slot, or nullopt if the slot must stay in memory. A slot with a volatile
+// access must stay in memory.
+std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, const c::DataLayout &layout, TmpID slot) {
   if (lists.def_count(slot) != 1) return std::nullopt;
   const Ref address = Ref::tmp(slot);
   SlotInfo ret;
@@ -75,11 +75,12 @@ std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, TmpID slot) {
   for (const Use &use : lists.uses(slot)) {
     if (use.kind != UseKind::Ins) return std::nullopt;
     const Ins &ins = use.site.block->ins[use.site.index];
-    if (ins.op.op == Op::Load) {
+    if (is_volatile(ins.op)) return std::nullopt;
+    else if (ins.op.op == Op::Load) {
       if (!ret.load) ret.load = use.site;
       extended = extended || is_extending(ins);
     } else if (ins.op.op == Op::Store && ins.args[1] == address && ins.args[0] != address) {
-      const auto cls = promoted_class(ins.op.type());
+      const auto cls = promoted_class(ins.op.type(), layout);
       if (ret.cls && ret.cls != cls) return std::nullopt;
       ret.cls = cls;
     } else return std::nullopt;
@@ -98,15 +99,16 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
   std::vector<VerifierError> errors;
+  NameState names(fn, module);
   for (Ins &ins : start->ins) {
     if (ins.op.op != Op::Alloc) continue;
     const TmpID slot = ins.to.tmp_id();
-    const auto info = analyze_slot(lists, slot);
+    const auto info = analyze_slot(lists, module.layout, slot);
     if (!info) continue;
     else if (info->load && !info->cls)
       errors.push_back({.code = VerifierErrorCode::Slot_NeverStored,
                         .subject = *info->load,
-                        .argument = std::string(tmp_name(fn, module, slot))});
+                        .argument = std::string(names.tmp(slot))});
     else slots.emplace_back(&ins, *info);
   }
   if (!errors.empty()) return errors;
@@ -114,7 +116,8 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
   for (const auto &[alloc, info] : slots) {
     const Ref tmp = alloc->to;
     for (const Use &use : lists.uses(tmp.tmp_id())) {
-      Ins &ins = use.site.block->ins[use.site.index];
+      // InsSite::block is const, so reach the mutable block through the function.
+      Ins &ins = fn.blocks[use.site.block->id]->ins[use.site.index];
       if (ins.op.op == Op::Store) {
         ins.op = Op::Copy;
         ins.cls = *info.cls;
@@ -125,14 +128,8 @@ std::vector<VerifierError> promote(Function &fn, const Module &module) {
     }
     // The temporary held the slot's address and now holds the stored values, so give it their class.
     if (info.cls) fn.tmps[tmp.index].cls = *info.cls;
-    // Mark the alloc for removal.
-    alloc->to = {};
+    *alloc = {Op::Nop, ValueClass::I16};
   }
-  // The IL has no nop, so rebuild the start block without the marked allocs.
-  Builder builder(fn);
-  for (const Ins &ins : start->ins | std::views::reverse)
-    if (ins.op.op != Op::Alloc || ins.to) builder.place(ins);
-  builder.idup(start);
   return {};
 }
 

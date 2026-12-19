@@ -78,9 +78,10 @@ DataType data_type_of(ValueClass cls) noexcept {
 
 DataType pointer_type(const c::DataLayout &layout) { return data_type_of(pointer_class(layout).value()); }
 
-std::optional<ValueClass> promoted_class(DataType type) noexcept {
+std::optional<ValueClass> promoted_class(DataType type, const c::DataLayout &layout) noexcept {
   if (type.bits == 0) return std::nullopt;
-  else if (type.encoding != Encoding::Float && type.bits <= 8 * size_of(ValueClass::I16)) return ValueClass::I16;
+  const auto int_class = integer_class(layout, c::IntKind::Int);
+  if (type.encoding != Encoding::Float && int_class && type.bits < 8 * size_of(*int_class)) return int_class;
   return value_class(type);
 }
 

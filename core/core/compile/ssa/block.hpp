@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <span>
 #include <vector>
 #include "core/compile/ssa/ins.hpp"
 #include "core/compile/ssa/jump.hpp"
@@ -33,7 +32,7 @@ struct Block {
   u32 id = 0;
   // A jump to the block assigns its arguments to these temporaries, in order.
   std::vector<TmpID> params;
-  std::span<Ins> ins;
+  std::vector<Ins> ins;
   Jump jump;
 };
 

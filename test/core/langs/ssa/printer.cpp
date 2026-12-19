@@ -47,6 +47,7 @@ TEST_CASE("IL text form", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   const Ref single = builder.new_tmp(ValueClass::F32);
   const Ref r = builder.new_tmp(ValueClass::I16, unit.names.intern("r"));
 
+  builder.switch_to_block(start);
   builder.set_current_location({file, pepp::tc::support::Location{2, 4}});
   builder.place({Operation::alloc(2), ValueClass::I16, x, {builder.get_con({i64{8}})}});
   builder.set_current_location({});
@@ -61,12 +62,15 @@ TEST_CASE("IL text form", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   std::array call_args{c, builder.get_con({i64{2}})};
   std::array call_params{AbiParam{byte}, AbiParam{word}};
   builder.place({Op::Call, ValueClass::I16, r, {callee, builder.new_call_site({call_args, {call_params, {word}}})}});
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{loop, {r}}}});
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{loop, {r}}}});
 
   const Ref i = builder.append_block_param(loop, ValueClass::I16, unit.names.intern("i"));
-  builder.place_jump(loop, {JumpOp::Brif, less, {BlockCall{loop, {i}}, BlockCall{done}}});
-  builder.place_jump(done, {JumpOp::Jump, {}, {BlockCall{end}}});
-  builder.place_jump(end, {JumpOp::Ret, r});
+  builder.switch_to_block(loop);
+  builder.place_jump({JumpOp::Brif, less, {BlockCall{loop, {i}}, BlockCall{done}}});
+  builder.switch_to_block(done);
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{end}}});
+  builder.switch_to_block(end);
+  builder.place_jump({JumpOp::Ret, r});
 
   const std::string_view expected =
       R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {

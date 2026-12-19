@@ -34,7 +34,7 @@ define @test() {
   %n0l = trunc %n0 : (i32) -> i16
   %idx0 = mul %n0l, 4 : (i16, i16) -> i16
   %loc0 = add %idx0, %mem : (i16, i16) -> i16
-  %cn0 = load.s32 %loc0 : (i16) -> i32
+  %cn0 = load %loc0 : (i16) -> i32
   %c2 = add %c0, %cn0 : (i32, i32) -> i32
   jump ^endcl(%c2)
 

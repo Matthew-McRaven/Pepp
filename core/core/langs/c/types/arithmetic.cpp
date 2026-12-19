@@ -60,9 +60,14 @@ const BuiltinType *floating_type(TypeRef type) noexcept {
   else return nullptr;
 }
 
+// Return true if the integer promotions convert the operand to int or unsigned int (C23 6.3.1.1p2).
+bool has_rank_at_most_int(IntegerOperand operand) noexcept {
+  return operand.rank != StandardIntRank::None && operand.rank <= StandardIntRank::Int;
+}
+
 // Apply the integer promotions (C23 6.3.1.1p2). Callers must pass a bit-field's width in place of its type's.
 IntegerOperand promote(IntegerOperand operand, const BuiltinTypes &builtins) noexcept {
-  if (operand.rank == StandardIntRank::None || operand.rank > StandardIntRank::Int) return operand;
+  if (!has_rank_at_most_int(operand)) return operand;
   else if (const auto int_type = standard_integer(builtins.get(IntKind::Int));
            int_type.value_bits() >= operand.value_bits())
     return int_type;
@@ -269,6 +274,11 @@ std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
 }
 
 bool is_integer(TypeRef type) noexcept { return integer_operand(type).has_value(); }
+
+bool has_rank_at_most_int(TypeRef type) noexcept {
+  const auto operand = integer_operand(type);
+  return operand && has_rank_at_most_int(*operand);
+}
 
 bool is_arithmetic(TypeRef type) noexcept { return is_integer(type) || floating_type(type); }
 

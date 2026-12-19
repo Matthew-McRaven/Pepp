@@ -64,7 +64,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
 }
 )");
 
-  // The example of grammar.md, with a narrowing conversion and two calls without results.
+  // The example of grammar.md, with a narrowing conversion, two calls without results and a nop.
   check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
@@ -73,9 +73,11 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   %0 = copy 0.1 : (f64) -> f64
   %1 = trunc %0 : (f64) -> f32
   store -3, @a+2 : (i16, i16) -> ()
+  blit %x, @a {size = 12} : (i16, i16) -> ()
   %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
   call %r() : () -> ()
   call @h() : () -> s16
+  nop : () -> ()
   jump ^loop(%r)
 
 ^loop(%i: i16):
@@ -122,7 +124,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   %n0l = trunc %n0 : (i32) -> i16
   %idx0 = mul %n0l, 4 : (i16, i16) -> i16
   %loc0 = add %idx0, %mem : (i16, i16) -> i16
-  %cn0 = load.s32 %loc0 : (i16) -> i32
+  %cn0 = load %loc0 : (i16) -> i32
   %c2 = add %c0, %cn0 : (i32, i32) -> i32
   jump ^endcl(%c2)
 
@@ -171,10 +173,16 @@ declare @printf(i32, ...) -> i32
 
 define @f(%p: i32) -> i32 {
 ^start:
-  %v = load @g : (i32) -> i32
+  %v = load @g {volatile} : (i32) -> i32
   store %v, %p : (i32, i32) -> ()
   %r = call @puts(@g) : (i32) -> i32
-  ret %r
+  switch %r, ^done(%v), [1: ^done(%r), -5: ^done(%v), 7: ^bad]
+
+^bad:
+  trap
+
+^done(%x: i32):
+  ret %x
 }
 
 define internal @g() {
@@ -302,6 +310,9 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  add 1, 2 : (i16, i16) -> i16\n}", nullary(NullaryError::Result_Mismatch), 2, 27},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Constant_Class, "2"), 2, 14},
       {"define @f() {\n^a:\n  %x = alloc 8 : (i16) -> i16\n}", nullary(NullaryError::Alignment_Expected), 2, 7},
+      {"define @f() {\n^a:\n  blit 1, 2 : (i16, i16) -> ()\n}", nullary(NullaryError::Size_Expected), 2, 2},
+      {"define @f() {\n^a:\n  %x = add 1, 2 {volatile} : (i16, i16) -> i16\n}",
+       unary(UnaryError::Attribute_Unknown, "volatile"), 2, 17},
       {"define @f() {\n^a:\n  %x = copy 1 {loc = [\"a.c\", 0, 1]} : (i16) -> i16\n}",
        nullary(NullaryError::LineColumn_Expected), 2, 29},
       {"define @f() {\n^a:\n  %y = copy %x : (i32) -> i32\n  %x = copy 1 : (i16) -> i16\n}",
@@ -315,6 +326,8 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       // The reader reports each error found by verify() at its label, instruction, jump or data item.
       {"define @f() {\n^a:\n  %x = rem 1.0, 2.0 : (f64, f64) -> f64\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "rem"), 2, 2},
+      {"define @f() {\n^a:\n  %x = load.s16 undef : (i16) -> i16\n  ret\n}",
+       to_string(VerifierErrorCode::Operation_Invalid, "load"), 2, 2},
       {"define @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  %y = itof.s8 %x : (i16) -> f32\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "itof"), 3, 2},
       {"define @f() {\n^a:\n  %x = store undef, undef : (i16, i16) -> i16\n  ret\n}",

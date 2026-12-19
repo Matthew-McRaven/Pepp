@@ -16,13 +16,13 @@
  */
 #pragma once
 
-#include <vector>
+#include <array>
 #include "core/compile/ssa/function.hpp"
 
 namespace pepp::tc::ssa {
 
-// The construction state of a Function. place() queues an instruction, and place_jump() or idup() moves it into a
-// block.
+// The construction state of a Function. switch_to_block() selects the block receiving place() calls, and place_jump()
+// ends that block.
 class Builder {
 public:
   explicit Builder(Function &fn) : _fn(fn) {}
@@ -40,6 +40,8 @@ public:
   void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
   Ref get_con(const Con &con);
+  // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
+  const Con &con_of(Ref con) const { return _fn.cons[con.index]; }
   // Appends the call site to Function::calls and returns its Ref, the second operand of a Call. Copies the arguments
   // and parameter types into the function's arena, so the caller may discard its arrays.
   Ref new_call_site(const CallSite &site);
@@ -47,18 +49,23 @@ public:
   // Sets the location for later place() calls, like IRBuilder::SetCurrentDebugLocation in LLVM. Appends the location to
   // Function::locations only if no entry equals it. A default SourceLocation clears the current location.
   void set_current_location(const support::SourceLocation &location);
-  // Gives the instruction the current location if it has none.
+  // Makes the block current. On first entry, appends the block to Function::blocks and assigns its id, so layout follows
+  // entry order and the first block entered is the start block. Throws std::logic_error if the block is null.
+  void switch_to_block(Block *block);
+  // Returns the block receiving instructions, or null before the first switch_to_block() and after place_jump().
+  Block *current() const noexcept { return _current; }
+  // Appends an instruction writing a new temporary of the given class, and returns the temporary. Throws
+  // std::logic_error if no block is current.
+  Ref place(Operation op, ValueClass cls, std::array<Ref, 2> args = {});
+  // Appends the instruction to the current block, giving it the current location if it has none. Throws
+  // std::logic_error if no block is current.
   void place(const Ins &ins);
-  // Moves the placed instructions into the block, ends it with the jump, and appends it to Function::blocks. Call
-  // place_jump() for blocks in layout order, the start block first.
-  void place_jump(Block *block, const Jump &jump);
-  // Replaces the instructions of a block that has a jump. Reverses the placed sequence first, so a pass that walks
-  // backward can place the last instruction first.
-  void idup(Block *block);
+  // Ends the current block with the jump, leaving no block current. Throws std::logic_error if no block is current.
+  void place_jump(const Jump &jump);
 
 private:
   Function &_fn;
-  std::vector<Ins> _ins;
+  Block *_current = nullptr;
   SourceLocationID _current_location;
 };
 

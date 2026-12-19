@@ -45,41 +45,37 @@
 
 namespace pepp::tc::ssa {
 
+using namespace bits;
 namespace {
 struct PredicateInfo {
   Predicate predicate;
   std::string_view name;
-  // Empty if the predicate rejects integer operands.
-  std::optional<OpFlags> integer;
-  // Empty if the predicate rejects floating-point operands.
-  std::optional<OpFlags> floating;
+  // Encodings the predicate compares.
+  Encoding encodings;
 };
 
-constexpr OpFlags foldable{.can_fold = true};
-constexpr OpFlags commutative{.can_fold = true, .commutative = true};
+constexpr Encoding integers = Encoding::Bits;
+constexpr Encoding floats = Encoding::Float;
 
 // Indexed by Predicate.
 constexpr std::array table{
-    PredicateInfo{Predicate::None, "", std::nullopt, std::nullopt},
-    PredicateInfo{Predicate::Eq, "eq",
-                  OpFlags{.can_fold = true, .has_identity = true, .identity_is_one = true, .commutative = true},
-                  commutative},
-    PredicateInfo{Predicate::Ne, "ne", OpFlags{.can_fold = true, .has_identity = true, .commutative = true},
-                  commutative},
-    PredicateInfo{Predicate::Sge, "sge", foldable, std::nullopt},
-    PredicateInfo{Predicate::Sgt, "sgt", foldable, std::nullopt},
-    PredicateInfo{Predicate::Sle, "sle", foldable, std::nullopt},
-    PredicateInfo{Predicate::Slt, "slt", foldable, std::nullopt},
-    PredicateInfo{Predicate::Uge, "uge", foldable, std::nullopt},
-    PredicateInfo{Predicate::Ugt, "ugt", foldable, std::nullopt},
-    PredicateInfo{Predicate::Ule, "ule", foldable, std::nullopt},
-    PredicateInfo{Predicate::Ult, "ult", foldable, std::nullopt},
-    PredicateInfo{Predicate::Ge, "ge", std::nullopt, foldable},
-    PredicateInfo{Predicate::Gt, "gt", std::nullopt, foldable},
-    PredicateInfo{Predicate::Le, "le", std::nullopt, foldable},
-    PredicateInfo{Predicate::Lt, "lt", std::nullopt, foldable},
-    PredicateInfo{Predicate::O, "o", std::nullopt, commutative},
-    PredicateInfo{Predicate::Uo, "uo", std::nullopt, commutative},
+    PredicateInfo{Predicate::None, "", Encoding{}},
+    PredicateInfo{Predicate::Eq, "eq", integers | floats},
+    PredicateInfo{Predicate::Ne, "ne", integers | floats},
+    PredicateInfo{Predicate::Sge, "sge", integers},
+    PredicateInfo{Predicate::Sgt, "sgt", integers},
+    PredicateInfo{Predicate::Sle, "sle", integers},
+    PredicateInfo{Predicate::Slt, "slt", integers},
+    PredicateInfo{Predicate::Uge, "uge", integers},
+    PredicateInfo{Predicate::Ugt, "ugt", integers},
+    PredicateInfo{Predicate::Ule, "ule", integers},
+    PredicateInfo{Predicate::Ult, "ult", integers},
+    PredicateInfo{Predicate::Ge, "ge", floats},
+    PredicateInfo{Predicate::Gt, "gt", floats},
+    PredicateInfo{Predicate::Le, "le", floats},
+    PredicateInfo{Predicate::Lt, "lt", floats},
+    PredicateInfo{Predicate::O, "o", floats},
+    PredicateInfo{Predicate::Uo, "uo", floats},
 };
 
 static_assert(bits::in_enum_order(table, &PredicateInfo::predicate));
@@ -95,17 +91,8 @@ std::optional<Predicate> find_predicate(std::string_view name) noexcept {
   return it->predicate;
 }
 
-std::optional<OpFlags> compare_flags(Predicate predicate, DataType type) noexcept {
-  const auto &info = table[std::to_underlying(predicate)];
-  if (!value_class(type)) return std::nullopt;
-  else if (type.encoding == Encoding::Float) return info.floating;
-  else if (type.encoding != Encoding::Bits || !info.integer) return std::nullopt;
-  auto result = *info.integer;
-  if (value_class(type) == ValueClass::I64) {
-    result.has_identity = false;
-    result.identity_is_one = false;
-  }
-  return result;
+bool applies_to(Predicate predicate, DataType type) noexcept {
+  return value_class(type) && bits::any(table[std::to_underlying(predicate)].encodings & type.encoding);
 }
 
 } // namespace pepp::tc::ssa

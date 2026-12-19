@@ -17,14 +17,13 @@
 
 #include "core/compile/ssa/operation.hpp"
 #include "core/macros.hpp"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa {
 
-OpFlags flags(const Operation &operation) noexcept {
-  const auto &info = op_info(operation.op);
-  if (info.format == OperationFormat::Compare)
-    return compare_flags(operation.predicate(), operation.type()).value_or(OpFlags{});
-  return info.flags;
+bool is_volatile(const Operation &operation) noexcept {
+  using namespace bits;
+  return op_info(operation.op).format == OperationFormat::Memory && any(operation.flags() & MemFlags::Volatile);
 }
 
 bool has_type_suffix(const Operation &operation) noexcept {
@@ -49,7 +48,6 @@ bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayo
   else if (info.result_constraint == ResultConstraint::Any || type.bits == 0) return true;
   else if (is_integer(cls) != (type.encoding != Encoding::Float)) return false;
   switch (info.result_constraint) {
-  case ResultConstraint::WiderOrEqual: return type.bits <= class_bits;
   case ResultConstraint::Wider: return type.bits < class_bits;
   case ResultConstraint::Narrower: return type.bits > class_bits;
   case ResultConstraint::Any:
@@ -61,6 +59,8 @@ bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayo
 bool accepts_type(const Operation &operation) noexcept {
   using namespace bits;
   const auto &info = op_info(operation.op);
+  // The Alignment and Size formats hold no data type in properties, so accept without reading one.
+  if (info.format == OperationFormat::Alignment || info.format == OperationFormat::Size) return true;
   const auto type = operation.unchecked_type();
   if (type.bits == 0) return none(info.encodings) || info.type_optional;
   return is_valid(type) && any(info.encodings & type.encoding);

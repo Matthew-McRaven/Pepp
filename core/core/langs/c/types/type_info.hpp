@@ -235,6 +235,8 @@ std::optional<u64> next_initializable_member(std::span<const Member> members, u6
 u64 first_subobject(TypeRef object) noexcept;
 // Returns the qualified type a pointer points to, or null for any other type.
 const QualifiedType *pointee_of(TypeRef type) noexcept;
+// Returns the function type pointed to by a pointer, or null for any other type.
+const FunctionType *pointee_function_of(TypeRef type) noexcept;
 // Returns true if the type is a pointer to void, qualified or not.
 bool is_void_pointer(TypeRef type) noexcept;
 // Returns true if the type is a pointer to an object type, which includes void (C23 6.2.5p23).

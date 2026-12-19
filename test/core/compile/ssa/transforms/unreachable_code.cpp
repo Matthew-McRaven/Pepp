@@ -28,9 +28,12 @@ TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind
   Block *start = builder.new_block({});
   Block *dead = builder.new_block({});
   Block *done = builder.new_block({});
-  builder.place_jump(start, {JumpOp::Jump, {}, {BlockCall{done}}});
-  builder.place_jump(dead, {JumpOp::Jump, {}, {BlockCall{done}}});
-  builder.place_jump(done, {JumpOp::Ret});
+  builder.switch_to_block(start);
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{done}}});
+  builder.switch_to_block(dead);
+  builder.place_jump({JumpOp::Jump, {}, {BlockCall{done}}});
+  builder.switch_to_block(done);
+  builder.place_jump({JumpOp::Ret});
 
   remove_unreachable_blocks(fn);
   CHECK(fn.blocks == std::vector{start, done});

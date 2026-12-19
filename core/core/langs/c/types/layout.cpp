@@ -94,6 +94,14 @@ std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataL
   return std::visit([&](const auto *alternative) { return layout_of(*alternative, layout); }, type);
 }
 
+std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) noexcept {
+  const auto *pointee = pointee_of(pointer_type);
+  if (!pointee) return std::nullopt;
+  const auto pointee_layout = object_layout(pointee->type, layout);
+  if (pointee_layout) return pointee_layout->size;
+  else return std::nullopt;
+}
+
 u8 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
   const auto object = member_layout(type, layout);
   return object ? object->align : 0;

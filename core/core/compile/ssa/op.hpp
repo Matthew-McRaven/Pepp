@@ -64,6 +64,8 @@ enum class Op : u8 {
   Sar,
   Shr,
   Shl,
+  // Reads memory. The data type is the size of the memory location, and the load extends the value by its signedness.
+  // An untyped load reads a whole value of its class.
   Load,
   Copy,
   // Compares two values using the predicate and data type of the Operation.
@@ -88,6 +90,9 @@ enum class Op : u8 {
   // Allocates the number of bytes of stack memory given by the operand, at the Operation's alignment, and yields the
   // address.
   Alloc,
+  // Copies the Operation's size in bytes from the address in the first operand to the address in the second. The
+  // regions are disjoint or equal.
+  Blit,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,
   // Initializes the argument list pointed to by the operand.
@@ -95,6 +100,9 @@ enum class Op : u8 {
   // Calls the function pointed to by the first operand. The second operand is a call site, which lists the arguments
   // and the callee's signature. If the callee returns an aggregate, the result points to it.
   Call,
+  // Does nothing. A pass that deletes an instruction overwrites it with a Nop, because erasing shifts the InsSite of
+  // every later instruction.
+  Nop,
 };
 
 // The constraint on the class of one operand.
@@ -107,26 +115,14 @@ enum class OperandConstraint : u8 {
   Pointer,
   // The class of the data type of the operation.
   Typed,
-  // The class of the data type of the operation, promoted to I16 if narrower.
+  // The class of the data type of the operation. An integer type narrower than int takes the class of int.
   Promoted,
   // The class of the instruction.
   SameAsResult,
   // The class as wide as the instruction's, in the other of integer and floating-point.
   SameSizeAsResult,
-  I16,
-};
-
-struct OpFlags {
-  bool can_fold = false;
-  // Set if the second operand can be a value (0, or 1 if identity_is_one) that leaves the first unchanged.
-  bool has_identity = false;
-  // Selects 1 instead of 0 as the identity.
-  bool identity_is_one = false;
-  bool commutative = false;
-  bool associative = false;
-  bool idempotent = false;
-  // Global code motion must leave the operation in its block.
-  bool pinned = false;
+  // The class of int.
+  Int,
 };
 
 // How the instruction's class compares with the pointer class of the layout or with the width of the operation's data
@@ -136,8 +132,6 @@ struct OpFlags {
 enum class ResultConstraint : u8 {
   // No comparison.
   Any,
-  // The class is at least as wide as the type.
-  WiderOrEqual,
   // The class is wider than the type.
   Wider,
   // The class is narrower than the type.
@@ -161,10 +155,14 @@ enum class OperationFormat : u8 {
   // A predicate and a data type.
   Compare,
   Alignment,
+  // A byte count.
+  Size,
+  // A data type and memory flags.
+  Memory,
 };
 
 constexpr bool has_type(OperationFormat format) noexcept {
-  return format == OperationFormat::Type || format == OperationFormat::Compare;
+  return format == OperationFormat::Type || format == OperationFormat::Compare || format == OperationFormat::Memory;
 }
 
 struct OpInfo {
@@ -174,7 +172,6 @@ struct OpInfo {
   ClassSet result_classes;
   OperandConstraint first_operand;
   OperandConstraint second_operand;
-  OpFlags flags;
   OperationFormat format = OperationFormat::None;
   // The encodings accepted by the operation. Empty if it takes no data type.
   Encoding encodings = Encoding{};
