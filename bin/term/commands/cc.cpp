@@ -16,12 +16,20 @@
  */
 #include "cc.hpp"
 #include <expected>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <iostream>
 #include <iterator>
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
+#include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/compile/backend/pep10/codegen.hpp"
 #include "core/compile/ssa/module.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
@@ -42,6 +50,17 @@ std::optional<CStd> parse_std(std::string_view name) {
   if (name == "c17" || name == "c18") return CStd::C17;
   if (name == "c23") return CStd::C23;
   return std::nullopt;
+}
+
+// Returns the Pep/10 assembly of the module, which starts at main if the module defines one.
+std::string assembly_of(const ssa::Module &module) {
+  AsmbContext asm_ctx;
+  backend::pep10::Options options;
+  for (const auto &fn : module.functions)
+    if (module.names.text(fn->name) == "main") options.entry = "main";
+  backend::pep10::lower(asm_ctx, module, options);
+  std::string text = fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), asm_ctx.lines()), "\n"));
+  return text + "\n";
 }
 
 } // namespace
@@ -87,19 +106,37 @@ void CcTask::run() {
   term::print_diagnostics(ctx.diagnostics(), ctx.sources());
   if (ctx.has_errors()) return emit finished(1);
 
-  if (!term::write_output(_opts.output_file, ssa::to_string(module, ctx.sources()))) return emit finished(1);
+  // With no output requested, print the IL.
+  const std::string il_file = _opts.il_file.empty() && _opts.asm_file.empty() ? "-" : _opts.il_file;
+  std::string assembly;
+  if (!_opts.asm_file.empty()) {
+    if (_opts.march != "pep10") {
+      std::cerr << "error: assembly output supports only -march pep10\n";
+      return emit finished(1);
+    }
+    try {
+      assembly = assembly_of(module);
+    } catch (const std::runtime_error &error) {
+      std::cerr << "error: " << error.what() << '\n';
+      return emit finished(1);
+    }
+  }
+
+  if (!il_file.empty() && !term::write_output(il_file, ssa::to_string(module, ctx.sources()))) return emit finished(1);
+  if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return emit finished(1);
   return emit finished(0);
 }
 
-void registerCc(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {
+void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flags) {
   static CcTask::Options opts;
-  static auto *cmd = app.add_subcommand("cc", "Compile a C source file to SSA text");
+  static auto *cmd = app.add_subcommand("cc", "Compile a C source file to SSA IL or Pep/10 assembly");
   cmd->alias("pcc");
   cmd->allow_non_standard_option_names();
 
   cmd->add_option("file", opts.input_file, "C source file to compile ('-' for stdin)")->required();
-  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout)")
-      ->default_val("-")
+  cmd->add_option("-o,--output,--emit-il", opts.il_file, "Write SSA IL to the file ('-' for stdout, the default)")
+      ->option_text("<file>");
+  cmd->add_option("-S,--emit-asm", opts.asm_file, "Write Pep/10 assembly to the file ('-' for stdout)")
       ->option_text("<file>");
   cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
       ->default_val("pep10")
@@ -115,7 +152,7 @@ void registerCc(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags)
       ->allow_extra_args(false);
 
   cmd->callback([&]() {
-    flags.kind = detail::SharedFlags::Kind::TERM;
+    flags.kind = ::detail::SharedFlags::Kind::TERM;
     task = [&](QObject *parent) { return new CcTask(opts, parent); };
   });
 }

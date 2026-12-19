@@ -27,7 +27,10 @@ class CcTask : public Task {
 public:
   struct Options {
     std::string input_file;
-    std::string output_file = "-";
+    // Where to write the SSA IL and the Pep/10 assembly. Empty means not requested, and "-" means stdout. If neither
+    // is requested, the IL goes to stdout.
+    std::string il_file;
+    std::string asm_file;
     std::string march = "pep10";
     std::string std_name = "c23";
     std::vector<std::string> include_dirs;
