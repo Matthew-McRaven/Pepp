@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "cc.hpp"
+#include <algorithm>
 #include <expected>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -29,6 +30,7 @@
 #include "core/compile/backend/pep10/codegen.hpp"
 #include "core/compile/ssa/module.hpp"
 #include "core/compile/ssa/transforms/libcalls.hpp"
+#include "core/compile/ssa/transforms/wide_integers.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
@@ -53,17 +55,17 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-// Returns the Pep/10 assembly of the module, which starts at main if the module defines one. Replaces the module's
-// multiplications, divisions and remainders with calls.
+// Returns the Pep/10 assembly of the module, entered at main if it defines one. Mutates the module: replaces its
+// multiplications, divisions, remainders and variable shifts with calls, and splits its wide integers into words.
 std::string assembly_of(ssa::Module &module) {
   ssa::expand_libcalls(module);
+  ssa::expand_wide_integers(module);
   AsmbContext asm_ctx;
   backend::pep10::Options options;
-  for (const auto &fn : module.functions)
-    if (module.names.text(fn->name) == "main") options.entry = "main";
+  const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
+  if (std::ranges::any_of(module.functions, is_main)) options.entry = "main";
   backend::pep10::lower(asm_ctx, module, options);
-  std::string text = fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), asm_ctx.lines()), "\n"));
-  return text + "\n";
+  return fmt::format("{}\n", fmt::join(format_source(pep::pep10::dialect(), asm_ctx.lines()), "\n"));
 }
 
 } // namespace
@@ -111,7 +113,7 @@ void CcTask::run() {
 
   // With no output requested, print the IL.
   const std::string il_file = _opts.il_file.empty() && _opts.asm_file.empty() ? "-" : _opts.il_file;
-  // Print the IL before the assembly's libcalls replace its operations.
+  // Render the IL before assembly_of rewrites the module.
   const std::string il = il_file.empty() ? std::string{} : ssa::to_string(module, ctx.sources());
   std::string assembly;
   if (!_opts.asm_file.empty()) {
@@ -121,7 +123,7 @@ void CcTask::run() {
     }
     try {
       assembly = assembly_of(module);
-    } catch (const std::runtime_error &error) {
+    } catch (const std::exception &error) {
       std::cerr << "error: " << error.what() << '\n';
       return emit finished(1);
     }

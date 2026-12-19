@@ -23,6 +23,8 @@
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/source/source_table.hpp"
+#include "core/compile/ssa/transforms/libcalls.hpp"
+#include "core/compile/ssa/transforms/wide_integers.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/ssa/parser.hpp"
@@ -144,6 +146,43 @@ define @main() -> i16 {
 }
 )",
                                   {.entry = "main"});
+  INFO(source);
+  CHECK(diagnostics_of(source) == "");
+}
+
+TEST_CASE("Pep/10 lowering of 32-bit integers assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  ssa::Module module;
+  support::SourceFileTable sources;
+  DiagnosticTable diag;
+  ssa::parse(diag, module, sources, R"(define @twice(%x: i32) -> i32 {
+^start:
+  %r = add %x, %x : (i32, i32) -> i32
+  ret %r
+}
+
+define @main() -> i16 {
+^start:
+  %v = call @twice(100000) : (i32) -> i32
+  %big = cmp.ugt %v, 65535 : (i32, i32) -> i32
+  %lo = trunc %v : (i32) -> i16
+  %s = shl %v, 4 : (i32, i16) -> i32
+  %n = sar %s, 20 : (i32, i16) -> i32
+  brif %big, ^yes, ^no
+
+^yes:
+  ret 0
+
+^no:
+  ret 1
+}
+)");
+  for (const auto &entry : diag) UNSCOPED_INFO(entry.second.message);
+  REQUIRE(diag.count() == 0);
+  ssa::expand_libcalls(module);
+  ssa::expand_wide_integers(module);
+  AsmbContext ctx;
+  backend::pep10::lower(ctx, module, {.entry = "main"});
+  const auto source = fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
   INFO(source);
   CHECK(diagnostics_of(source) == "");
 }
