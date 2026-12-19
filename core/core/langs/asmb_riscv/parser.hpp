@@ -16,21 +16,23 @@
  */
 
 #pragma once
+#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stack>
-#include <unordered_set>
+#include <string>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/lex/buffer.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/langs/asmb/conditionals.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 
@@ -75,49 +77,56 @@ struct RISCVOperand {
 };
 
 struct RISCVParser {
-  explicit RISCVParser(support::SeekableData &&data, std::shared_ptr<MacroRegistry> macros = nullptr);
+  RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file = {});
 
-  IRProgram parse(DiagnosticTable &);
-  std::shared_ptr<pepp::core::symbol::LeafTable> symbol_table() const;
-
-  void debug_print_tokens(bool debug);
+  // Returns the lines this call appends to the context. A later append invalidates the view.
+  std::span<LinearIR *const> parse(DiagnosticTable &);
 
 private:
+  // One macro instantiation being parsed.
+  struct Expansion {
+    // Where errors in the expansion are reported.
+    support::SourceLocation root;
+    IRProgram lines;
+  };
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  std::shared_ptr<pepp::ast::IRValue> argument();
-  std::shared_ptr<pepp::ast::IRValue> numeric_argument();
-  std::shared_ptr<pepp::ast::IRValue> hex_argument();
-  std::shared_ptr<pepp::ast::Symbolic> identifier_argument();
+  Operand argument();
+  Operand numeric_argument();
+  // A number, symbol or expression, as .byte, .half and .word accept.
+  Operand literal_argument();
+  Operand hex_argument();
+  Operand identifier_argument();
   // Every operand written after a mnemonic, each parsed as an expression.
   std::vector<RISCVOperand> mnemonic_operands();
   // Match the parsed operands to one of the valid instruction patterns for that mnemonic.
-  std::shared_ptr<pepp::tc::IntegerInstruction> match_alternative(const riscv::Mnemonic &entry,
-                                                                  std::span<const RISCVOperand> ops);
+  pepp::tc::IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const RISCVOperand> ops);
   // The name at the start of a line may be an instruction, a macro, or both (e.g., `lw rd, offset(rs)` is an
   // instruction, while `lw rd, symbol` is a macro). First try to match a valid operand pattern. Failing that, match a
   // macro. If at least one instruction uses the mnemonic, report the instruction's errors. Returns nullptr if the name
   // is neither.
-  std::shared_ptr<pepp::tc::LinearIR> mnemonic(DiagnosticTable &);
+  pepp::tc::LinearIR *mnemonic(DiagnosticTable &);
   // Recursively parse the body of a macro after replacing arguments.
-  std::shared_ptr<pepp::tc::LinearIR> expand(DiagnosticTable &, std::shared_ptr<const MacroDefinition> definition,
-                                             std::vector<std::string> args);
-  std::shared_ptr<pepp::tc::LinearIR> pseudo(OptionalSymbol symbol);
-  std::shared_ptr<pepp::tc::LinearIR> line(DiagnosticTable &, OptionalSymbol symbol);
-  std::shared_ptr<pepp::tc::LinearIR> statement(DiagnosticTable &);
-  // Body which actually does the parsing until the top lexer in _lexer_stack is exhausted.
-  // If root_loc is nullopt, the location from the PepParserError and underlying IR will be left untouched.
-  // Otherwise, all "source" locations will be updated to point to root_loc.
-  IRProgram do_parse(DiagnosticTable &, std::optional<support::LocationInterval> root_loc);
+  pepp::tc::LinearIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
+  pepp::tc::LinearIR *pseudo(OptionalSymbol symbol);
+  pepp::tc::LinearIR *line(DiagnosticTable &, OptionalSymbol symbol);
+  pepp::tc::LinearIR *statement(DiagnosticTable &);
+  // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
+  // errors at its instantiation. Otherwise, append the lines to the streamer.
+  void do_parse(DiagnosticTable &, Expansion *expansion);
 
   void synchronize();
 
-  std::shared_ptr<std::unordered_set<std::string>> _pool;
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
-  lex::Buffer *active_buffer() { return _lexer_stack.top().second.get(); }
-  pepp::langs::RISCVLexer *active_lexer() { return _lexer_stack.top().first.get(); }
-  std::stack<std::pair<std::shared_ptr<pepp::langs::RISCVLexer>, std::shared_ptr<lex::Buffer>>> _lexer_stack;
-  std::shared_ptr<pepp::langs::RISCVLexer> _root_lexer;
+  lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
+  pepp::langs::RISCVLexer &active_lexer() { return *_lexer_stack.top().first; }
+  std::stack<std::pair<std::shared_ptr<pepp::langs::RISCVLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
+  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
+  std::deque<std::string> _expansion_text;
+  // The expressions read by the statements being parsed, one scope per nested statement.
+  ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
+  AsmbContext &_ctx;
+  StreamerBase _streamer;
   std::shared_ptr<MacroRegistry> _macros;
   MacroCounters _counters;
   MacroCapture _macro_capture;

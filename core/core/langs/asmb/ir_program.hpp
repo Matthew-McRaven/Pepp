@@ -20,7 +20,7 @@
 #include "flat/flat_map.hpp"
 
 namespace pepp::tc {
-using IRProgram = std::vector<std::shared_ptr<tc::LinearIR>>;
+using IRProgram = std::vector<tc::LinearIR *>;
 
 // Assigning addresses should be O(1) and incur O(1) memory allocations.
 // A pre-sized vector (essentially an arena allocator) is a natural container.

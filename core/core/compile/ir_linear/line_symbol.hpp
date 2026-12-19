@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include "core/compile/ir_linear/attr_symbol.hpp"
 #include "core/compile/ir_linear/line_base.hpp"
 
@@ -9,7 +10,6 @@ struct SymbolLine : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::Symbol);
   SymbolLine(SymbolDeclaration symbol);
   const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
   int type() const override;
   SymbolDeclaration symbol;
   // When non-nullptr, this line's symbol declaration should mirror the address+type+size of the pointed-to line. When
@@ -18,4 +18,5 @@ struct SymbolLine : public LinearIR {
   const LinearIR *target = nullptr;
 };
 
+static_assert(std::is_trivially_destructible_v<SymbolLine>);
 } // namespace pepp::tc

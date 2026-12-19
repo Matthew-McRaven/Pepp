@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "frontend.hpp"
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <system_error>
+
+namespace {
+
+using namespace pepp::tc;
+
+std::string_view severity_label(Severity sev) noexcept {
+  switch (sev) {
+  case Severity::Note: return "note";
+  case Severity::Warning: return "warning";
+  case Severity::Error: return "error";
+  case Severity::Fatal: return "fatal error";
+  }
+  return "error";
+}
+
+void print_message(const support::SourceFileTable &sources, const support::SourceLocation &where,
+                   std::string_view label, std::string_view message) {
+  if (where.file) {
+    std::cerr << sources.name(where.file);
+    if (where.span.valid()) {
+      const auto pos = where.span.lower();
+      std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
+    }
+    std::cerr << ": ";
+  }
+  std::cerr << label << ": " << message << '\n';
+}
+
+} // namespace
+
+std::optional<pepp::tc::c::DataLayout> term::parse_march(std::string_view march) {
+  auto ret = pepp::tc::c::find_data_layout(march);
+  if (!ret) std::cerr << "error: unsupported target architecture '" << march << "' (expected rv32 or pep10)\n";
+  return ret;
+}
+
+std::optional<std::string> term::read_text(std::string_view path) {
+  const std::filesystem::path host_path(path);
+  // Opening a directory succeeds and reads as an empty file, so reject it here.
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(host_path, error)) return std::nullopt;
+  std::ifstream in(host_path, std::ios::binary);
+  if (!in.is_open()) return std::nullopt;
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources) {
+  for (const auto &[where, diag] : diagnostics) {
+    print_message(sources, where, severity_label(diag.severity), diag.message);
+    for (const auto &note : diag.notes)
+      print_message(sources, note.where, severity_label(Severity::Note), note.message);
+  }
+}
+
+bool term::write_output(const std::string &path, std::string_view text) {
+  if (path == "-") std::cout << text;
+  else {
+    std::ofstream out(path, std::ios::binary);
+    if (!out.is_open()) {
+      std::cerr << "error: cannot open output file '" << path << "'\n";
+      return false;
+    }
+    out << text;
+  }
+  return true;
+}

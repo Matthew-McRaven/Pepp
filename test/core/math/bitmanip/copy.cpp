@@ -15,6 +15,7 @@
  */
 
 #include "core/math/bitmanip/copy.hpp"
+#include <array>
 #include <catch/catch.hpp>
 #include <vector>
 #include "core/integers.h"
@@ -93,4 +94,13 @@ TEST_CASE("Endian-aware memcpy", "[scope:core][scope:core.math][kind:unit][arch:
     memcpy_endian({dest, destLen}, destOrder, {src, srcLen}, srcOrder);
     for (int it = 0; it < destLen; it++) verify(dest, it, destGolden[it]);
   }
+}
+
+TEST_CASE("Endian-aware memcpy truncates an integral source", "[scope:core][scope:core.math][kind:unit][arch:*]") {
+  const u32 value = 0x12345678;
+  std::array<u8, 2> big{}, little{};
+  memcpy_endian(big, Order::BigEndian, value);
+  memcpy_endian(little, Order::LittleEndian, value);
+  CHECK(big == (std::array<u8, 2>{0x56, 0x78}));
+  CHECK(little == (std::array<u8, 2>{0x78, 0x56}));
 }

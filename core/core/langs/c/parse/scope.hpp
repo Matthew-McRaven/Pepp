@@ -1,0 +1,163 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <span>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <variant>
+#include <vector>
+#include "core/ds/scoped_map.hpp"
+#include "core/integers.h"
+#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/parse/ordinary_identifier.hpp"
+#include "core/langs/c/pp_ident.hpp"
+#include "core/langs/c/source_site.hpp"
+#include "core/langs/c/types/type_info.hpp"
+
+namespace pepp::tc::c {
+
+// The type declared by a tag.
+using TagType = std::variant<RecordType *, EnumType *>;
+
+struct TagDecl {
+  TagType type;
+  // Where the tag is defined, or first declared if it has no definition.
+  SourceSite site;
+  // True while the parser reads the tag's member or enumerator list.
+  bool being_defined = false;
+};
+
+// The declarations of one scope, detached from a ScopedSymbolTable.
+struct ScopeDeclarations {
+  std::vector<std::pair<IdentID, OrdinaryIdentifier>> ordinary;
+  std::vector<std::pair<IdentID, TagDecl>> tags;
+};
+
+// A modifiable static object defined in an inline function with external linkage. The object violates C23 6.7.4p3 if
+// the function's definition is still an inline definition at the end of the unit (C23 6.7.4p7).
+struct InlineStatic {
+  IdentID function;
+  // Where the object's name is written.
+  SourceSite site;
+};
+
+// The ordinary identifiers and tags visible at one point of a translation unit, in separate name spaces (C23 6.2.3p1).
+class ScopedSymbolTable {
+public:
+  // Enter a scope in both name spaces.
+  void push_scope();
+  // Enter a scope holding a temporary entry that hides an outer declaration (C23 6.2.1p7). at_file_scope skips it.
+  void push_hiding_scope();
+  // An empty stack ignores the call.
+  void pop();
+  // Must pair with push_hiding_scope, or at_file_scope miscounts.
+  void pop_hiding_scope();
+  // Returns true if the file scope is the innermost scope that is not a hiding scope (C23 6.2.1p4).
+  bool at_file_scope() const;
+  // Returns the identifiers and tags of the innermost scope, in no particular order. Requires a scope.
+  ScopeDeclarations copy_innermost_scope() const;
+  // Declare the copied identifiers and tags in the innermost scope, replacing earlier ones there. Requires a scope.
+  void define(const ScopeDeclarations &declarations);
+
+  // Search from the innermost scope outward. Returns null for an undeclared name.
+  const OrdinaryIdentifier *lookup(IdentID name) const;
+  // Returns the name's declaration in the innermost scope, or null.
+  const OrdinaryIdentifier *lookup_innermost(IdentID name) const;
+  // Declare a name in the innermost scope, replacing an earlier declaration there. Also record a declaration with
+  // linkage for lookup_external_scope. Requires a scope.
+  void define(IdentID name, const OrdinaryIdentifier &identifier);
+  // Returns the name's latest declaration with linkage, even from a closed scope, or null.
+  const OrdinaryIdentifier *lookup_external_scope(IdentID name) const;
+  // Returns each name's latest declaration with linkage, in no particular order.
+  std::vector<std::pair<IdentID, OrdinaryIdentifier>> copy_external_scope() const;
+  // Keep the candidate for report_inline_statics, past the scope of the function's body.
+  void record_inline_static(const InlineStatic &candidate);
+  // Returns the candidates in the order recorded.
+  std::span<const InlineStatic> inline_statics() const;
+
+  // Search from the innermost scope outward. Returns null for an undeclared tag.
+  const TagDecl *lookup_tag(IdentID name) const;
+  // Returns the tag's declaration in the innermost scope, or null.
+  const TagDecl *lookup_innermost_tag(IdentID name) const;
+  // Declare a tag in the innermost scope, replacing an earlier declaration there. Requires a scope.
+  void define_tag(IdentID name, const TagDecl &tag);
+
+private:
+  pepp::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
+  pepp::ScopedMap<IdentID, TagDecl> _tags;
+  // Each name's latest declaration with linkage, kept after the scope closes.
+  std::unordered_map<IdentID, OrdinaryIdentifier, pepp::handle_hash<IdentID>> _external_scope;
+  std::vector<InlineStatic> _inline_statics;
+  // Hiding scopes open now, excluded from the depth that at_file_scope reads.
+  std::size_t _open_hiding_scopes = 0;
+};
+
+// A scope open for the lifetime of this guard (e.g., a block or function prototype scope, C23 6.2.1p4).
+struct ParseScope {
+  explicit ParseScope(ScopedSymbolTable &symbols) : symbols(symbols) { symbols.push_scope(); }
+  ~ParseScope() { symbols.pop(); }
+  ParseScope(const ParseScope &) = delete;
+  ParseScope &operator=(const ParseScope &) = delete;
+
+  ScopedSymbolTable &symbols;
+};
+
+// A hiding scope open for the lifetime of this guard (e.g., an underspecified initializer).
+struct HidingScope {
+  explicit HidingScope(ScopedSymbolTable &symbols) : symbols(symbols) { symbols.push_hiding_scope(); }
+  ~HidingScope() { symbols.pop_hiding_scope(); }
+  HidingScope(const HidingScope &) = delete;
+  HidingScope &operator=(const HidingScope &) = delete;
+
+  ScopedSymbolTable &symbols;
+};
+
+// A 'switch' statement whose body is being read.
+struct SwitchInfo {
+  // The promoted type of the controlling expression (C23 6.8.4.2p5).
+  TypeRef type;
+  // The bits of each case value, converted to `type`.
+  std::unordered_set<u64> case_values = {};
+  bool has_default = false;
+};
+
+// The label names of one function body (C23 6.2.3p1).
+struct LabelNames {
+  std::unordered_set<IdentID, pepp::handle_hash<IdentID>> defined = {};
+  // The label token of each 'goto', in source order.
+  std::vector<Token> goto_labels = {};
+};
+
+// The function, loops and switches enclosing the statements being read.
+struct FunctionScopeInfo {
+  // Unqualified, and void or a complete object type.
+  TypeRef result;
+  // True where a 'break' may appear (C23 6.8.6.3p1).
+  bool break_scope = false;
+  // True where a 'continue' may appear (C23 6.8.6.2p1).
+  bool continue_scope = false;
+  // Null outside a 'switch' body.
+  SwitchInfo *innermost_switch = nullptr;
+  // Shared by every copy of this struct. Never null.
+  LabelNames *label_names = nullptr;
+  // The name of the enclosing 'inline' function with external linkage, else the default ID.
+  IdentID inline_function = {};
+};
+
+} // namespace pepp::tc::c

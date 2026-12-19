@@ -16,3 +16,4 @@ version
 WIP.txt
 WIP.md
 *.qmlls.ini
+/.fuzz/

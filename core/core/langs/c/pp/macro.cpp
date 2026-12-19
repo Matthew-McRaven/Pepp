@@ -1,0 +1,211 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from slimcc under the MIT License.
+ *
+ * Copyright (c) 2019 Rui Ueyama
+ * Copyright (c) 2023-2026 Hsiang-Ying Fu
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+#include "core/langs/c/pp/macro.hpp"
+#include <algorithm>
+#include <expected>
+#include <type_traits>
+#include <utility>
+#include "core/langs/c/lex/identifier.hpp"
+#include "core/langs/c/lex/lexer.hpp"
+#include "core/langs/c/pp/error.hpp"
+#include "core/langs/c/pp/token_util.hpp"
+
+namespace pepp::tc::c {
+namespace {
+
+using lex::TokenCategory;
+
+// The parameter list after a macro's name, empty for an object-like macro.
+struct MacroParams {
+  bool function_like = false;
+  std::vector<IdentID> param_ids;
+  // Unset for a non-variadic macro.
+  IdentID va_args_id;
+};
+
+// Returns an error if a macro's replacement list is malformed.
+std::expected<void, PPError> check_macro_body(const Macro &macro) {
+  for (std::size_t i = 0; i < macro.body.size(); ++i) {
+    const Token &t = macro.body[i];
+    if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
+    const Token &operand = token_at(macro.body, i + 1);
+    const bool is_param = operand.category == TokenCategory::Ident &&
+                          (std::ranges::find(macro.params, operand.ident_id()) != macro.params.end() ||
+                           (macro.is_variadic() && (operand.is_ident(macro.va_args_id) ||
+                                                    operand.is_ident(PPIdent::VaOpt))));
+    if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
+  }
+  if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
+    const Token &at = macro.body.front().is_punct(Punct::Hash2) ? macro.body.front() : macro.body.back();
+    return std::unexpected(PPError(at.location, PPNullaryError::PasteAtEdge));
+  }
+  return {};
+}
+
+// Returns the name token of the macro being defined.
+std::expected<const Token *, PPError> read_macro_name(SpanCursor &cursor) {
+  if (const Token *name = match(cursor, TokenCategory::Ident)) return name;
+  return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedMacroName));
+}
+
+// Returns the parameters after a macro's name. Only a parenthesis adjacent to the name starts a parameter list.
+std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
+  MacroParams params;
+  if (!cursor.peek().is_punct(Punct::LParen) || cursor.peek().has_space()) return params;
+  cursor.advance();
+  params.function_like = true;
+  if (match(cursor, Punct::RParen)) return params;
+  for (;;) {
+    if (match(cursor, Punct::Dot3)) {
+      params.va_args_id = id_of(PPIdent::VaArgs);
+      break;
+    }
+    const Token *param = match(cursor, TokenCategory::Ident);
+    if (!param) return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
+    if (std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
+      return std::unexpected(PPError(param->location, PPUnaryError::DuplicateParameter, param->text));
+    if (match(cursor, Punct::Dot3)) {
+      params.va_args_id = param->ident_id();
+      break;
+    }
+    params.param_ids.push_back(param->ident_id());
+    if (match(cursor, Punct::Comma)) continue;
+    if (cursor.peek().is_punct(Punct::RParen)) break;
+    const auto err =
+        cursor.at_end() ? PPNullaryError::UnterminatedParameterList : PPNullaryError::ExpectedParameterComma;
+    return std::unexpected(PPError(cursor.location(), err));
+  }
+  if (!match(cursor, Punct::RParen))
+    return std::unexpected(PPError(cursor.location(), PPNullaryError::UnterminatedParameterList));
+  return params;
+}
+
+} // namespace
+
+std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
+                                      std::span<const Token> remaining) {
+  std::vector<MacroArg> args;
+  auto stop = BalancedStop::Exhausted;
+
+  for (const IdentID parameter : macro.params) {
+    if (!args.empty()) {
+      if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+      else report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
+    }
+    const auto arg = scan_balanced_prefix(remaining, CommaHandling::Stop);
+    args.push_back({parameter, arg.tokens});
+    remaining = remaining.subspan(arg.tokens.size());
+    stop = arg.stop;
+  }
+
+  if (macro.is_variadic()) {
+    if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+    args.push_back({macro.va_args_id, remaining, std::nullopt, true});
+  } else if (!remaining.empty()) {
+    report_error(ctx, {call, PPUnaryError::TooManyArguments, call.text});
+  }
+  return args;
+}
+
+Macro *MacroTable::find(const Token &name) const {
+  if (name.category != TokenCategory::Ident) return nullptr;
+  const auto it = _macros.find(name.ident_id());
+  return it == _macros.end() ? nullptr : it->second;
+}
+
+bool MacroTable::contains(std::string_view name) const {
+  const auto id = find_id(name);
+  return id && _macros.contains(id);
+}
+
+void MacroTable::add(std::string_view name, const Macro &macro) {
+  set(_idents.intern(name.contains('\\') ? expand_ucns(name) : name), macro);
+}
+
+void MacroTable::add(const Token &name, const Macro &macro) { set(name.ident_id(), macro); }
+
+void MacroTable::set(IdentID id, const Macro &macro) {
+  static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
+  _macros[id] = _arena.make<Macro>(macro);
+}
+
+void MacroTable::remove(const Token &name) {
+  if (name.category == TokenCategory::Ident) _macros.erase(name.ident_id());
+}
+
+void MacroTable::remove(std::string_view name) {
+  if (const auto id = find_id(name)) _macros.erase(id);
+}
+
+IdentID MacroTable::find_id(std::string_view name) const {
+  return _idents.find(name.contains('\\') ? expand_ucns(name) : name);
+}
+
+std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {
+  auto name = read_macro_name(cursor);
+  if (!name) return std::unexpected(name.error());
+  auto params = read_macro_params(cursor);
+  if (!params) return std::unexpected(params.error());
+
+  Macro macro;
+  macro.function_like = params->function_like;
+  macro.params = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
+  macro.va_args_id = params->va_args_id;
+  macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
+  if (auto ok = check_macro_body(macro); !ok) return ok;
+  macros.add(**name, macro);
+  return {};
+}
+
+std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash) {
+  const Token *name = match(cursor, TokenCategory::Ident);
+  if (!name) return std::unexpected(PPError(hash, PPNullaryError::ExpectedMacroNameAfterUndef));
+  macros.remove(*name);
+  return {};
+}
+
+void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {
+  auto &arena = ctx.long_arena();
+  const auto tokens = lex_text(ctx, body, arena);
+  macros.add(name, {.body = arena.copy_array(std::span<const Token>(tokens))});
+}
+
+} // namespace pepp::tc::c

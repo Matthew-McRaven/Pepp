@@ -31,3 +31,9 @@
 [submodule "3rd-party/rapidxml"]
 	path = 3rd-party/rapidxml
 	url = https://github.com/dwd/rapidxml/
+[submodule "3rd-party/slimcc"]
+	path = 3rd-party/slimcc
+	url = https://github.com/matthew-mcraven/slimcc.git
+[submodule "3rd-party/qbe"]
+	path = 3rd-party/qbe
+	url = https://github.com/matthew-mcraven/qbe.git

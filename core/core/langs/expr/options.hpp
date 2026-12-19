@@ -39,7 +39,7 @@ using Argument = std::variant<Value, EvaluatedSymbol, std::optional<Value>>;
 // Functions such as RISC-V's %hi(sym). The category decides when they are evaluated.
 struct Function {
   enum class Parameter : u8 {
-    Value,  // A sub-tree which must be evaluate()'ed befor evaluating the function
+    Value,  // A sub-tree that must be evaluated before the function.
     Symbol, // An identifier argument with special handling and must not be eagerly evaluated()'ed.
     ValueIfConstant, // The sub-tree's value if it is constant, else nullopt rather than an error.
   };
@@ -66,7 +66,8 @@ struct Options {
   enum class Identifiers : u8 {
     Alphabetic, // Start with alphabetic or _, then alphanumeric or _. Dot is disallowed
     LeadingDot, // Alphabetic, allowing a leading dot. Allows for location counter . and local labels .L
-    Dotted,     // Alphabetic with , and $ allowed at any position, such as  __global_pointer$.
+    Dotted,     // Alphabetic with . and $ allowed at any position, such as __global_pointer$.
+    Gas,        // LeadingDot, plus . and $ after the first character (e.g., GCC's main.0).
   } identifiers = Identifiers::Alphabetic;
   // Lex %name as an identifier, which must then name a function (e.g., RISC-V's %hi). Otherwise, % is modulo.
   bool percent_identifiers = false;

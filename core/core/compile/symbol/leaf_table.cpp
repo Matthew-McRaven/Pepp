@@ -23,10 +23,10 @@
 #include "fmt/format.h"
 
 pepp::core::symbol::LeafTable::LeafTable(u16 pointer_size) noexcept
-    : _pointer_size(pointer_size), _pool(std::make_shared<bts::StringPool>()),
+    : _pointer_size(pointer_size), _pool(std::make_shared<bts::PackedStringPool>()),
       _entries(0, bts::PooledString::Hash(_pool.get()), bts::PooledString::Equals(_pool.get())) {}
 
-pepp::core::symbol::LeafTable::LeafTable(u16 pointer_size, std::shared_ptr<bts::StringPool> pool) noexcept
+pepp::core::symbol::LeafTable::LeafTable(u16 pointer_size, std::shared_ptr<bts::PackedStringPool> pool) noexcept
     : _pointer_size(pointer_size), _pool(pool),
       _entries(0, bts::PooledString::Hash(_pool.get()), bts::PooledString::Equals(_pool.get())) {}
 

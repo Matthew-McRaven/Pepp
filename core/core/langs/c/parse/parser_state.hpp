@@ -1,0 +1,35 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/pragma_pack.hpp"
+#include "core/langs/c/parse/scope.hpp"
+
+namespace pepp::tc::c {
+
+class CompileContext;
+
+// The state shared by the readers, like GCC's `c_parser`.
+struct ParserState {
+  ParserTokens &tokens;
+  CompileContext &ctx;
+  ScopedSymbolTable &symbols;
+  const PackState &pack;
+};
+
+} // namespace pepp::tc::c

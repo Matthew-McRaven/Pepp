@@ -44,7 +44,7 @@ std::expected<std::shared_ptr<MacroDefinition>, std::string> parse_define_string
 // macros are written in vector order.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 size_t write_macro_unit(DwarfOutput<B, E> &out, size_t source_unit,
-                        const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros) {
+                        const std::vector<const InlineMacroDefinition *> &macros) {
   // Refer to the source unit, so that DW_MACRO_start_file names the source rather than the listing.
   pepp::bts::MacroUnitWriter<E> unit(out.macro.data, static_cast<u32>(source_unit));
   // Section 6.3.3.1: the primary source file's DW_MACRO_start_file is at line 0. debug_line_header repeats the
@@ -52,7 +52,7 @@ size_t write_macro_unit(DwarfOutput<B, E> &out, size_t source_unit,
   unit.start_file(0, 1);
   for (const auto &macro : macros) {
     if (!macro->macro) throw std::logic_error("write_macro_unit: .MACRO was never registered");
-    unit.define(detail::source_line(*macro), detail::define_string(*macro->macro));
+    unit.define(macro->location.physical_line(), detail::define_string(*macro->macro));
   }
   unit.end_file();
   out.macro.relocations.push_back(

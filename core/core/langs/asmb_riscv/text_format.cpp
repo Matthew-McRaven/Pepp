@@ -49,16 +49,19 @@ using namespace pepp::tc;
 
 // RISC-V comments run to end of line after '#', per the lexer's line_comment_leader.
 std::string comment_of(const LinearIR *line) {
-  if (auto maybe = line->typed_attribute<Comment>(); maybe) return "#" + maybe->value;
+  if (auto maybe = line->typed_attribute<Comment>(); maybe) return fmt::format("#{}", maybe->value);
   return "";
 }
 std::string symbol_of(const LinearIR *line) {
   if (auto maybe = line->typed_attribute<SymbolDeclaration>(); maybe) return std::string{maybe->entry->name} + ":";
   return "";
 }
-std::string imm_of(const IntegerInstruction *line) { return line->imm ? line->imm->string() : std::string{}; }
-// FENCE keeps its two orderings packed into the immediate and needs to access the integer value.
-u32 imm_value_of(const IntegerInstruction *line) { return line->imm ? line->imm->value_as<u32>() : 0; }
+std::string imm_of(const IntegerInstruction *line) { return to_string(line->imm); }
+// A FENCE packs its two orderings into the immediate, so read the immediate as an integer.
+u32 imm_value_of(const IntegerInstruction *line) {
+  const auto *immediate = std::get_if<Immediate>(&line->imm);
+  return immediate ? static_cast<u32>(immediate->value) : 0;
+}
 
 // Architectural names (x0..x31) rather than ABI names.
 // TODO: remember which of the two the user actually wrote.
@@ -94,10 +97,6 @@ std::string operands_of(const IntegerInstruction *line) {
   return out;
 }
 
-std::string format_instruction(const IntegerInstruction *line) {
-  return riscv_format_as_columns(symbol_of(line), std::string{line->mnemonic.name}, operands_of(line),
-                                 comment_of(line));
-}
 } // namespace
 
 namespace pepp::tc {
@@ -106,12 +105,7 @@ struct RISCVSourceVisitor : public RISCVIRVisitor {
   void visit(const EmptyLine *) override;
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
-  void visit(const RTypeIR *) override;
-  void visit(const ITypeIR *) override;
-  void visit(const STypeIR *) override;
-  void visit(const BTypeIR *) override;
-  void visit(const UTypeIR *) override;
-  void visit(const JTypeIR *) override;
+  void visit(const IntegerInstruction *) override;
   void visit(const DotAlign *) override;
   void visit(const DotLiteral *) override;
   void visit(const DotBlock *) override;
@@ -127,25 +121,22 @@ struct RISCVSourceVisitor : public RISCVIRVisitor {
 void pepp::tc::RISCVSourceVisitor::visit(const EmptyLine *) { text = ""; }
 
 void pepp::tc::RISCVSourceVisitor::visit(const CommentLine *line) {
-  text = riscv_format_as_columns("#" + line->comment.value, "", "", "");
+  text = riscv_format_as_columns(fmt::format("#{}", line->comment.value), "", "", "");
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const SymbolLine *line) {
   text = riscv_format_as_columns(std::string{line->symbol.entry->name} + ":", "", "", ::comment_of(line));
 }
 
-// Delegate to the MnemonicDescriptor-based formatting.
-void pepp::tc::RISCVSourceVisitor::visit(const RTypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const ITypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const STypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const BTypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const UTypeIR *line) { text = ::format_instruction(line); }
-void pepp::tc::RISCVSourceVisitor::visit(const JTypeIR *line) { text = ::format_instruction(line); }
+void pepp::tc::RISCVSourceVisitor::visit(const IntegerInstruction *line) {
+  text = riscv_format_as_columns(::symbol_of(line), std::string{line->mnemonic.name}, ::operands_of(line),
+                                 ::comment_of(line));
+}
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotAlign *line) {
   // RISC-V spells the two alignment forms separately rather than inferring from the argument.
   const auto dot = line->which == DotAlign::Which::Pow2 ? ".p2align" : ".balign";
-  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotLiteral *line) {
@@ -158,16 +149,16 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotLiteral *line) {
   case Which::Byte4: dot = ".word"; break;
   case Which::Address2: throw std::invalid_argument("Invalid DotLiteral kind");
   }
-  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotBlock *line) {
-  text = riscv_format_as_columns(::symbol_of(line), ".skip", line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(::symbol_of(line), ".skip", line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotEquate *line) {
-  text = riscv_format_as_columns(std::string{line->symbol.entry->name} + ":", ".equ",
-                                 line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns(std::string{line->symbol.entry->name} + ":", ".equ", line->argument.string(),
+                                 ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotSection *line) {
@@ -177,7 +168,7 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotSection *line) {
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotOrg *line) {
   const auto dot = line->behavior == DotOrg::Behavior::BURN ? ".burn" : ".org";
-  text = riscv_format_as_columns("", dot, line->argument.value->string(), ::comment_of(line));
+  text = riscv_format_as_columns("", dot, line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const DotConditional *line) {
@@ -189,13 +180,14 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotConditional *line) {
   case Behavior::ELSE: dot = ".else"; break;
   case Behavior::ENDIF: dot = ".endif"; break;
   }
-  const auto arg = line->argument.value ? line->argument.value->string() : "";
+  const auto arg = line->argument.string();
   text = riscv_format_as_columns("", dot, arg, ::comment_of(line));
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const InlineMacroDefinition *line) {
   const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
-  text = fmt::format("{}\n{}\n{}", riscv_format_as_columns("", ".macro " + line->name, args, ::comment_of(line)),
+  text = fmt::format("{}\n{}\n{}",
+                     riscv_format_as_columns("", ".macro " + std::string(line->name), args, ::comment_of(line)),
                      bits::rtrimmed_view(line->body), riscv_format_as_columns("", ".endm", "", ""));
 }
 
@@ -210,9 +202,10 @@ std::string pepp::tc::riscv_format_source(const LinearIR *line) {
   return v.text;
 }
 
-std::vector<std::string> pepp::tc::riscv_format_source(const IRProgram &program) {
+std::vector<std::string> pepp::tc::riscv_format_source(std::span<LinearIR *const> program) {
   std::vector<std::string> ret;
+  using namespace bits;
   for (const auto &line : program)
-    if (!hidden_from_source(*line)) ret.emplace_back(riscv_format_source(&*line));
+    if (!any(line->line_flags & LineFlag::HiddenFromSource)) ret.emplace_back(riscv_format_source(&*line));
   return ret;
 }

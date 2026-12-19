@@ -17,8 +17,11 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include "core/compile/ir_value/base.hpp"
+#include <vector>
 #include "core/compile/source/location.hpp"
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/instruction.hpp"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/parser.hpp"
@@ -30,20 +33,59 @@ class LeafTable;
 // Expression operands for the assemblers, which share expression syntax but not their parsers.
 namespace pepp::tc::parser {
 
-// An operand parsed as an expression, but not yet given a meaning. lower() converts it to an IRValue for use in the
-// assembler.
+// An operand parsed as an expression, but not yet given a meaning. lower() converts it to an Operand.
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
 
-// Convert a parsed expression to an IRValue, prefering the most specfic IRValue possible. Only if no specific pattern
-// matches is an Expression IRValue created. Identifiers are referenced into the symbol table at this time. Symbol-free
-// expressions that fail to evaluate raise an error at this time.
-std::expected<std::shared_ptr<ast::IRValue>, expr::Error> lower(const expr::Parsed &operand,
-                                                                std::shared_ptr<core::symbol::LeafTable> symtab,
-                                                                expr::Type default_type, u8 size);
+// The expressions read by one statement, indexed by the value of an ExpressionPlaceholder token.
+using ExpressionCache = std::vector<ExpressionResult>;
+
+// Drops the expressions cached since construction, which frees a statement's expressions and keeps an enclosing
+// statement's (e.g., around a macro expansion).
+class ExpressionScope {
+public:
+  explicit ExpressionScope(ExpressionCache &cache) : _cache(cache), _mark(cache.size()) {}
+  ~ExpressionScope() { _cache.erase(_cache.begin() + _mark, _cache.end()); }
+  ExpressionScope(const ExpressionScope &) = delete;
+  ExpressionScope &operator=(const ExpressionScope &) = delete;
+
+private:
+  ExpressionCache &_cache;
+  std::size_t _mark;
+};
+
+// Parse an expression from lexer's text, which must start at cursor's next token. Returns nullptr if none starts there.
+// Otherwise consumes an ExpressionPlaceholder token to force &lexer to skip over the text lexer by child parser, and
+// stores the expression in the cache. If a rollback replays that token, return the same expression. Errors if cursor
+// holds a lookahead other than the placeholder. Remaining args passed to expression parser.
+std::expected<ExpressionResult, expr::Error> parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer,
+                                                              ExpressionCache &cache, const expr::Options &options,
+                                                              const expr::NameLocationCounter &location_counter = {},
+                                                              const expr::ValueOf &constant_of = {});
+
+// Lower a parsed expression to the most specific Operand. Add each identifier to the symbol table. If no specific
+// pattern matches, make an Expression over a copy of the tree in the arena. Return an error if a symbol-free expression
+// fails to evaluate.
+std::expected<Operand, expr::Error> lower(bts::ObjectArena &arena, const expr::Parsed &operand,
+                                          core::symbol::LeafTable &symtab, expr::Type default_type, u8 size);
+
+// Decode the escape sequences of a string token into bytes in the arena. Throws std::logic_error for an invalid escape.
+String string_operand(bts::ObjectArena &arena, std::string_view text);
+
+// True if the operand is an immediate written in decimal or hexadecimal.
+inline bool is_integer(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  return immediate && immediate->radix != Radix::Character;
+}
+inline bool is_hexadecimal(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  return immediate && immediate->radix == Radix::Hexadecimal;
+}
+inline bool is_symbol(const Operand &operand) { return std::holds_alternative<SymbolReference>(operand); }
 
 // The value of an argument which must be known as it is parsed (e.g., .EQUATE, .IF), or nullopt if it names a symbol
 // which is not yet a constant, or the location counter. consteval could fail because a symbolic argument refers to a
 // program location, or because the symbol has not been defined (e.g., a later equate).
-std::expected<std::optional<u64>, expr::Error> equate_value(ast::IRValue &arg, support::LocationInterval location);
+std::expected<std::optional<u64>, expr::Error> equate_value(const Operand &arg, const core::symbol::LeafTable &symtab,
+                                                            support::LocationInterval location);
 
 } // namespace pepp::tc::parser

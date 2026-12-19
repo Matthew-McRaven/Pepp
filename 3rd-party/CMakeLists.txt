@@ -5,6 +5,11 @@ include(Json.cmake)
 include(zpp_bits.cmake)
 include(Flat.cmake)
 include(cnl.cmake)
+
+if(PEPP_ENABLE_FUZZING)
+  include(FuzzTest.cmake)
+endif()
+
 add_subdirectory(catch)
 set(FMT_INSTALL
     OFF

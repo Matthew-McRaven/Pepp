@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/c/lower/lower.hpp"
+#include <expected>
+#include <initializer_list>
+#include <span>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/lower/data.hpp"
+#include "core/langs/c/lower/function.hpp"
+#include "core/langs/c/lower/module_state.hpp"
+#include "core/langs/c/lower/signature.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+// Appends the IL of a function or object definition.
+std::expected<void, Unimplemented> lower_declaration(ModuleState &module_state, const Declaration &declaration) {
+  module_state.declarations.try_emplace(declaration.entity, &declaration);
+  if (is_function(declaration.type.type)) {
+    if (!declaration.body) return {};
+    auto fn = lower_function(module_state, declaration);
+    if (!fn) return std::unexpected(fn.error());
+    module_state.module.functions.push_back(std::move(*fn));
+  } else if (declaration.definition == DefinitionKind::Definition)
+    return lower_data_definition(module_state, declaration);
+  return {};
+}
+
+// Places a declaration for each used function that no lowered function defines, in order of first use. Skips a function
+// that arrange_free_function_type rejects. A record result defines its IL type, even if the function is skipped.
+void declare_undefined_functions(ModuleState &module_state) {
+  ssa::Module &module = module_state.module;
+  std::unordered_set<bts::StringID, pepp::handle_hash<bts::StringID>> defined;
+  for (const auto &fn : module.functions) defined.insert(fn->name);
+  for (const auto &[symbol, type] : module_state.used_functions) {
+    if (defined.contains(symbol)) continue;
+    const auto info = arrange_free_function_type(module_state, *type, {});
+    if (!info) continue;
+    const std::span<ssa::AbiParam> params = module.arena.copy_array<ssa::AbiParam>(info->params);
+    module.declarations.push_back(
+        {.name = symbol,
+         .signature = {.params = params, .result = info->result, .variadic = type->prototype == Prototype::Variadic}});
+  }
+}
+} // namespace
+
+void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module &module) {
+  module.layout = ctx.layout();
+  ModuleState module_state(ctx, module);
+  for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions})
+    for (const Declaration &declaration : declarations)
+      if (const auto lowered = lower_declaration(module_state, declaration); !lowered)
+        report_diagnostic(ctx, lowered.error().site, Severity::Error,
+                          "sorry, unimplemented: lowering " + std::string(lowered.error().construct));
+  declare_undefined_functions(module_state);
+}
+
+} // namespace pepp::tc::c

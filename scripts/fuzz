@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+#
+# Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+"""Builds, runs, and replays the fuzz tests in the fuzz container.
+
+  fuzz build                             configure and build the fuzz tests
+  fuzz list                              list the tests
+  fuzz run RiscvParser.ParsesAnyText     fuzz one test, then minimize any crashing input
+  fuzz replay FILE --report              print the source text of a saved input, plus the failure
+  fuzz coverage RiscvParser.ParsesAnyText
+  fuzz check                             verify the sanitizers, then run every test briefly
+  fuzz shell
+
+Run it on the host. It restarts itself in a container, with the repository at /pepp and a named volume at /b for the
+build tree and the corpora. Results land in .fuzz/ in the repository. Select the volume with --volume or
+PEPP_FUZZ_VOLUME, and the image with --image or PEPP_FUZZ_IMAGE.
+
+Exit codes are 0 for a clean result, 1 for a bug, and 2 if the harness itself fails.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+RESULTS = REPO / ".fuzz"
+BUILD = Path("/b")
+CORPORA = BUILD / "corpus"
+IN_CONTAINER = "PEPP_FUZZ_IN_CONTAINER"
+DEFAULT_VOLUME = "pepp-fuzz-build"
+# Docker reads any other spelling as a host path or an option.
+VOLUME_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+BUG_MARKER = re.compile(r"BUG FOUND|ERROR: (Address|Leak)Sanitizer|: runtime error: ")
+REPORT_LINE = re.compile(r"SUMMARY: |: runtime error: |==\d+==ERROR: |: Failure$|libc\+\+abi: ")
+# The planted bugs in fuzz-smoke.cpp, with the sanitizer text required for each.
+SMOKE_TESTS = (("Smoke.SignedOverflow", "signed integer overflow"), ("Smoke.HeapOverflow", "heap-buffer-overflow"))
+
+
+class HarnessError(Exception):
+    pass
+
+
+def display_path(path):
+    """Returns a path inside the repository as relative, so that it reads the same on the host and in the container."""
+    return str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
+
+
+def find_file(name):
+    """Returns the file at a path relative to the working directory or to the repository."""
+    for path in (Path(name), REPO / name):
+        if path.is_file():
+            return path.resolve()
+    raise HarnessError(f"no such file: {name}")
+
+
+def default_image():
+    """Returns the tag of the fuzz image listed in the bake file."""
+    bake = (REPO / "config/docker/docker-bake.hcl").read_text()
+    version = re.search(r'variable "VERSION"\s*\{\s*default\s*=\s*"([^"]+)"', bake)
+    tag = re.search(r'target "clang-fuzz"\s*\{[^}]*?tags\s*=\s*\["([^"]+)"', bake.replace("${VERSION}", "@VERSION@"))
+    if not version or not tag:
+        raise HarnessError("docker-bake.hcl lists no image for clang-fuzz; pass --image")
+    return tag[1].replace("@VERSION@", version[1])
+
+
+def run_in_container(args, argv):
+    """Runs this script again inside the fuzz image and returns its exit code."""
+    if not VOLUME_NAME.fullmatch(args.volume):
+        raise HarnessError(f"not a volume name: {args.volume}")
+    image = args.image or default_image()
+    if image.startswith("-"):
+        raise HarnessError(f"not an image name: {image}")
+
+    docker = ["docker", "run", "--rm", "--init", "-v", f"{REPO}:/pepp", "-v", f"{args.volume}:/b", "-w", "/b"]
+    docker += ["-e", f"{IN_CONTAINER}=1"]
+    if args.command == "replay":
+        file = find_file(args.file)
+        if file.is_relative_to(REPO):
+            inner_path = f"/pepp/{file.relative_to(REPO).as_posix()}"
+        else:
+            docker += ["-v", f"{file.parent}:/input:ro"]
+            inner_path = f"/input/{file.name}"
+        argv = [inner_path if arg == args.file else arg for arg in argv]
+
+    if args.command == "shell":
+        docker += ["-it", image, "bash", "-c", 'export PATH="/pepp/scripts:$PATH"; exec bash']
+    else:
+        # Without a TTY, stdout and stderr stay separate, which replay and --json rely on.
+        docker += [image, "python3", "/pepp/scripts/fuzz", *argv]
+
+    try:
+        code = subprocess.run(docker).returncode
+    except FileNotFoundError:
+        raise HarnessError("docker is not installed")
+    # docker run exits with 125 to 127 if the container never ran the command.
+    return 2 if code in (125, 126, 127) else code
+
+
+def discover():
+    """Returns a map from each fuzz test in the build tree to its executable."""
+    tests = {}
+    for binary in sorted((BUILD / "output").glob("fuzz_*")):
+        listing = subprocess.run([binary, "--list_fuzz_tests"], capture_output=True, text=True)
+        if listing.returncode:
+            raise HarnessError(f"{binary.name} cannot list its tests:\n{listing.stderr}")
+        for test in re.findall(r"^\[\*\] Fuzz test: (\S+)$", listing.stdout, re.MULTILINE):
+            tests[test] = binary
+    if not tests:
+        raise HarnessError("no fuzz tests in the build tree; run `fuzz build`")
+    return tests
+
+
+def binary_for(test):
+    """Returns the executable containing a test. Rejects a name which no executable lists."""
+    tests = discover()
+    if test not in tests:
+        raise HarnessError(f"no test {test}; choose from: {', '.join(tests)}")
+    return tests[test]
+
+
+def build(args):
+    configure = ["cmake", "-S", REPO, "-B", BUILD, "-G", "Ninja", "-DPEPP_ENABLE_FUZZING=ON"]
+    configure += ["-DPEPP_FUZZING_MODE=ON", "-DCMAKE_BUILD_TYPE=RelWithDebInfo"]
+    compile_command = ["cmake", "--build", BUILD]
+    if args.targets:
+        compile_command += ["--target", *args.targets]
+    for command in (configure, compile_command):
+        if subprocess.run(command).returncode:
+            raise HarnessError("build failed")
+    return 0
+
+
+def list_tests(args):
+    for test, binary in discover().items():
+        print(f"{test}  {binary.name}")
+    return 0
+
+
+def reproducers(directory):
+    """Returns the saved inputs in a directory, without the .json files beside them."""
+    return {path for path in directory.iterdir() if path.is_file() and path.suffix != ".json"}
+
+
+def record_test(reproducer, test):
+    """Writes the .json file beside a saved input, which replay reads to find the test."""
+    Path(f"{reproducer}.json").write_text(json.dumps({"test": test}) + "\n")
+
+
+def recorded_test(reproducer):
+    """Returns the test recorded beside a saved input, or None."""
+    metadata = Path(f"{reproducer}.json")
+    return json.loads(metadata.read_text())["test"] if metadata.is_file() else None
+
+
+def stream_fuzzer(command, env, log_path, progress):
+    """Runs the fuzzer, logging every line and reporting each gain in edge coverage. Returns the code and output."""
+    lines, last_edges = [], None
+    with open(log_path, "w", errors="replace") as log:
+        process = subprocess.Popen(
+            command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+        )
+        for line in process.stdout:
+            log.write(line)
+            lines.append(line)
+            edges = re.search(r"Edges covered:\s*(\d+) \|", line)
+            if edges and edges[1] != last_edges:
+                last_edges = edges[1]
+                print(line, end="", file=progress, flush=True)
+        return process.wait(), "".join(lines)
+
+
+def last_number(label, output):
+    """Returns the final value of a statistic in the output of FuzzTest, or None."""
+    values = re.findall(rf"{label}:\s*([0-9.]+(?:e\+?\d+)?)", output)
+    return int(float(values[-1])) if values else None
+
+
+def minimize(binary, test, reproducer, out_dir, seconds):
+    """Returns the smallest crashing input found within the time budget, which may be the original."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    smallest, deadline = reproducer, time.monotonic() + seconds
+    # Each minimizer process stops at its first smaller crash, so restart it from the smallest crash.
+    while (remaining := deadline - time.monotonic()) > 0:
+        before = reproducers(out_dir)
+        env = {**os.environ, "FUZZTEST_REPRODUCERS_OUT_DIR": str(out_dir)}
+        env["FUZZTEST_MINIMIZE_REPRODUCER"] = str(smallest)
+        try:
+            discard = subprocess.DEVNULL
+            subprocess.run([binary, f"--fuzz={test}"], env=env, stdout=discard, stderr=discard, timeout=remaining)
+        except subprocess.TimeoutExpired:
+            pass
+        found = reproducers(out_dir) - before
+        if not found:
+            break
+        smallest = min(found, key=lambda path: path.stat().st_size)
+        record_test(smallest, test)
+    return smallest
+
+
+def fuzz(args):
+    binary = binary_for(args.test)
+    out = RESULTS / args.test
+    repro_dir, corpus, log_path = out / "repro", CORPORA / args.test, out / "fuzz.log"
+    repro_dir.mkdir(parents=True, exist_ok=True)
+    corpus.mkdir(parents=True, exist_ok=True)
+    before = reproducers(repro_dir)
+
+    # Loading and saving the corpus in one directory lets a run resume where the last one stopped.
+    env = {
+        **os.environ,
+        "FUZZTEST_REPRODUCERS_OUT_DIR": str(repro_dir),
+        "FUZZTEST_TESTSUITE_IN_DIR": str(corpus),
+        "FUZZTEST_TESTSUITE_OUT_DIR": str(corpus),
+    }
+    command = [binary, f"--fuzz={args.test}", f"--fuzz_for={args.duration}"]
+    command.append(f"--time_limit_per_input={args.input_timeout}")
+    progress = sys.stderr if args.json else sys.stdout
+    code, output = stream_fuzzer(command, env, log_path, progress)
+
+    found = sorted(reproducers(repro_dir) - before)
+    saved = []
+    for path in found:
+        record_test(path, args.test)
+        print(f"minimizing {display_path(path)}", file=progress, flush=True)
+        smallest = minimize(binary, args.test, path, out / "min" / path.name, args.minimize_for)
+        saved.append({"path": display_path(path), "minimized": display_path(smallest)})
+
+    status = "bug" if found or BUG_MARKER.search(output) else "error" if code else "clean"
+    result = {
+        "status": status,
+        "test": args.test,
+        "exit_code": code,
+        "total_runs": last_number("Total runs", output),
+        "edges_covered": last_number("Edges covered", output),
+        "corpus_size": last_number("Corpus size", output),
+        "log": display_path(log_path),
+        "reproducers": saved,
+    }
+    if args.json:
+        print(json.dumps(result))
+    else:
+        print()
+        for key, value in result.items():
+            if key != "reproducers":
+                print(f"{key}: {value}")
+        for entry in saved:
+            print(f"reproducer: {entry['path']}\nminimized: {entry['minimized']}")
+    return {"clean": 0, "bug": 1, "error": 2}[status]
+
+
+def extract_input(stderr):
+    """Returns the source text printed between the input markers of fuzz-asm.hpp, or None."""
+    opening = b"=== Input ===\n"
+    start = stderr.rfind(opening)
+    if start < 0:
+        return None
+    start += len(opening)
+    end = stderr.find(b"\n=== End input ===", start)
+    return stderr[start:end] if end >= 0 else None
+
+
+def report_lines(output):
+    """Returns the lines which state the failure, or the tail of the output if none match."""
+    lines = output.splitlines()
+    picked = []
+    for index, line in enumerate(lines):
+        if REPORT_LINE.search(line):
+            # A gtest "Failure" line puts the reason on the lines after it.
+            picked += lines[index : index + (3 if line.endswith("Failure") else 1)]
+    return list(dict.fromkeys(picked)) or lines[-20:]
+
+
+def replay(args):
+    reproducer = find_file(args.file)
+    test = args.test or recorded_test(reproducer)
+    if test is None:
+        raise HarnessError("no .json file beside the input; pass --test Suite.Test")
+    env = {**os.environ, "FUZZTEST_REPLAY": str(reproducer), "FUZZ_PRINT_INPUT": "1"}
+    done = subprocess.run([binary_for(test), f"--gtest_filter={test}"], env=env, capture_output=True)
+
+    source = extract_input(done.stderr)
+    if source is not None:
+        sys.stdout.buffer.write(source)
+        sys.stdout.buffer.flush()
+    if done.returncode and (args.report or source is None):
+        output = (done.stdout + done.stderr).decode(errors="replace")
+        print("\n".join(["", *report_lines(output)]), file=sys.stderr)
+    if source is None:
+        raise HarnessError(f"{test} printed no input (exit code {done.returncode})")
+    return 1 if done.returncode else 0
+
+
+def llvm_tool(name):
+    """Returns the path of an LLVM tool, which Debian may install only with a version suffix."""
+    path = shutil.which(name) or next(iter(sorted(map(str, Path("/usr/bin").glob(f"{name}-[0-9]*")))), None)
+    if path is None:
+        raise HarnessError(f"{name} is not installed")
+    return path
+
+
+def coverage(args):
+    binary = binary_for(args.test)
+    corpus = CORPORA / args.test
+    if not corpus.is_dir() or not any(corpus.iterdir()):
+        raise HarnessError(f"no corpus for {args.test}; run `fuzz run {args.test}` first")
+    out = RESULTS / args.test
+    out.mkdir(parents=True, exist_ok=True)
+    raw, merged = out / "coverage.profraw", out / "coverage.profdata"
+    raw.unlink(missing_ok=True)
+
+    env = {**os.environ, "FUZZTEST_REPLAY": str(corpus), "LLVM_PROFILE_FILE": str(raw)}
+    discard = subprocess.DEVNULL
+    code = subprocess.run([binary, f"--gtest_filter={args.test}"], env=env, stdout=discard, stderr=discard).returncode
+    if not raw.is_file():
+        raise HarnessError(f"the replay wrote no profile (exit code {code}); a corpus input may crash")
+    merge = [llvm_tool("llvm-profdata"), "merge", "-sparse", raw, "-o", merged]
+    report = [llvm_tool("llvm-cov"), "report", binary, f"-instr-profile={merged}", REPO / args.path]
+    for command in (merge, report):
+        if subprocess.run(command).returncode:
+            raise HarnessError("cannot produce the coverage report")
+    return 0
+
+
+def check(args):
+    build(argparse.Namespace(targets=[]))
+    for test, expected in SMOKE_TESTS:
+        command = [binary_for(test), f"--gtest_filter={test}"]
+        done = subprocess.run(command, capture_output=True, text=True, errors="replace")
+        if not done.returncode or expected not in done.stdout + done.stderr:
+            raise HarnessError(f"{test} did not report '{expected}', so the sanitizers are not working")
+        print(f"{test} failed as planted", flush=True)
+    saved = RESULTS / "check"
+    saved.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "FUZZTEST_REPRODUCERS_OUT_DIR": str(saved)}
+    smoke = {name for name, _ in SMOKE_TESTS}
+    failed = []
+    # With no --fuzz flag, an executable runs each of its tests briefly.
+    for binary in sorted({binary for test, binary in discover().items() if test not in smoke}):
+        if subprocess.run([binary], env=env).returncode:
+            failed.append(binary.name)
+    if failed:
+        print(f"failed: {', '.join(failed)}; reproducers are in {display_path(saved)}")
+    return 1 if failed else 0
+
+
+def shell(args):
+    os.execvp("bash", ["bash"])
+
+
+def make_parser():
+    # SUPPRESS keeps a subcommand's defaults from overwriting options given before the subcommand.
+    common = argparse.ArgumentParser(add_help=False, argument_default=argparse.SUPPRESS)
+    common.add_argument("--volume", help=f"Docker volume for the build tree and corpora (default: {DEFAULT_VOLUME})")
+    common.add_argument("--image", help="fuzz image (default: the clang-fuzz tag in docker-bake.hcl)")
+
+    parser = argparse.ArgumentParser(
+        prog="fuzz", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, parents=[common]
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def add(name, handler, summary):
+        command = commands.add_parser(name, help=summary, description=summary, parents=[common])
+        command.set_defaults(handler=handler)
+        return command
+
+    add("build", build, "Configure and build the fuzz tests.").add_argument("targets", nargs="*")
+    add("list", list_tests, "List the fuzz tests.")
+    run = add("run", fuzz, "Fuzz one test, then minimize any crashing input.")
+    run.add_argument("test", help="Suite.Test")
+    run.add_argument("--for", dest="duration", default="10m", help="fuzzing time (default: 10m)")
+    run.add_argument("--input-timeout", default="25s", help="report a single input running longer (default: 25s)")
+    run.add_argument("--minimize-for", type=int, default=60, help="seconds per crashing input (default: 60)")
+    run.add_argument("--json", action="store_true", help="print one JSON result on stdout")
+    replay_parser = add("replay", replay, "Print the source text of a saved input.")
+    replay_parser.add_argument("file")
+    replay_parser.add_argument("--test", help="Suite.Test, if the input has no .json file beside it")
+    replay_parser.add_argument("--report", action="store_true", help="also print the failure on stderr")
+    coverage_parser = add("coverage", coverage, "Report the lines reached by a test's corpus.")
+    coverage_parser.add_argument("test", help="Suite.Test")
+    coverage_parser.add_argument("--path", default="core/core/langs", help="sources to report (default: %(default)s)")
+    add("check", check, "Build, verify the sanitizers, then run every test briefly.")
+    add("shell", shell, "Open a shell in the fuzz container.")
+    return parser
+
+
+def main(argv):
+    args = make_parser().parse_args(argv)
+    args.volume = getattr(args, "volume", None) or os.environ.get("PEPP_FUZZ_VOLUME") or DEFAULT_VOLUME
+    args.image = getattr(args, "image", None) or os.environ.get("PEPP_FUZZ_IMAGE")
+    try:
+        if IN_CONTAINER not in os.environ:
+            return run_in_container(args, argv)
+        return args.handler(args)
+    except HarnessError as error:
+        if getattr(args, "json", False):
+            print(json.dumps({"status": "error", "message": str(error)}))
+        print(f"fuzz: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

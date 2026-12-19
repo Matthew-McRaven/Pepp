@@ -1,0 +1,136 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from QBE under the MIT License.
+ *
+ * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+#include "core/compile/ssa/transforms/promote.hpp"
+#include <optional>
+#include <utility>
+#include "core/compile/ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ssa/names.hpp"
+
+namespace pepp::tc::ssa {
+
+namespace {
+// The stored class and first load of a stack slot that qualifies for promotion.
+struct SlotInfo {
+  // The class of every stored value, or nullopt if the slot has no store.
+  std::optional<ValueClass> cls;
+  // The first load in layout order, or nullopt if there is none.
+  std::optional<InsSite> load;
+};
+
+// Returns the number of bytes accessed by a Load or Store.
+u32 load_store_size(const Ins &ins) {
+  // A load without a data type reads as many bytes as its result class holds.
+  const u32 width = ins.op.type().bits;
+  return width ? width / 8 : size_of(ins.cls);
+}
+
+// Returns true if the Load has a data type, since a typed Load always widens.
+bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
+
+// Returns the stored class and first load of a slot, or nullopt if the slot must stay in memory. A slot with a volatile
+// access must stay in memory.
+std::optional<SlotInfo> analyze_slot(const UseDefLists &lists, const c::DataLayout &layout, TmpID slot) {
+  if (lists.def_count(slot) != 1) return std::nullopt;
+  const Ref address = Ref::tmp(slot);
+  SlotInfo ret;
+  std::optional<u32> access_size;
+  bool extended = false;
+  for (const Use &use : lists.uses(slot)) {
+    if (use.kind != UseKind::Ins) return std::nullopt;
+    const Ins &ins = use.site.block->ins[use.site.index];
+    if (is_volatile(ins.op)) return std::nullopt;
+    else if (ins.op.op == Op::Load) {
+      if (!ret.load) ret.load = use.site;
+      extended = extended || is_extending(ins);
+    } else if (ins.op.op == Op::Store && ins.args[1] == address && ins.args[0] != address) {
+      const auto cls = promoted_class(ins.op.type(), layout);
+      if (ret.cls && ret.cls != cls) return std::nullopt;
+      ret.cls = cls;
+    } else return std::nullopt;
+    const u32 bytes = load_store_size(ins);
+    if (access_size && access_size != bytes) return std::nullopt;
+    access_size = bytes;
+  }
+  // An extending load becomes an Ext, which accepts only an integer operand.
+  if (extended && ret.cls && !is_integer(*ret.cls)) return std::nullopt;
+  return ret;
+}
+} // namespace
+
+std::vector<VerifierError> promote(Function &fn, const Module &module) {
+  Block *start = fn.start();
+  const UseDefLists lists(fn);
+  std::vector<std::pair<Ins *, SlotInfo>> slots;
+  std::vector<VerifierError> errors;
+  NameState names(fn, module);
+  for (Ins &ins : start->ins) {
+    if (ins.op.op != Op::Alloc) continue;
+    const TmpID slot = ins.to.tmp_id();
+    const auto info = analyze_slot(lists, module.layout, slot);
+    if (!info) continue;
+    else if (info->load && !info->cls)
+      errors.push_back({.code = VerifierErrorCode::Slot_NeverStored,
+                        .subject = *info->load,
+                        .argument = std::string(names.tmp(slot))});
+    else slots.emplace_back(&ins, *info);
+  }
+  if (!errors.empty()) return errors;
+
+  for (const auto &[alloc, info] : slots) {
+    const Ref tmp = alloc->to;
+    for (const Use &use : lists.uses(tmp.tmp_id())) {
+      // InsSite::block is const, so reach the mutable block through the function.
+      Ins &ins = fn.blocks[use.site.block->id]->ins[use.site.index];
+      if (ins.op.op == Op::Store) {
+        ins.op = Op::Copy;
+        ins.cls = *info.cls;
+        ins.to = tmp;
+        ins.args[1] = {};
+      } else if (is_extending(ins)) ins.op = {Op::Ext, ins.op.type()};
+      else ins.op = is_integer(ins.cls) == is_integer(*info.cls) ? Op::Copy : Op::Bitcast;
+    }
+    // The temporary held the slot's address and now holds the stored values, so give it their class.
+    if (info.cls) fn.tmps[tmp.index].cls = *info.cls;
+    *alloc = {Op::Nop, ValueClass::I16};
+  }
+  return {};
+}
+
+} // namespace pepp::tc::ssa

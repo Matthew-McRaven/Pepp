@@ -1,0 +1,70 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <optional>
+#include <string_view>
+#include "core/compile/lex/token_header.hpp"
+#include "core/compile/source/seekable.hpp"
+#include "core/ds/alloc/object_arena.hpp"
+
+namespace pepp::tc::lex {
+
+// The read position in a lexer's input text.
+class LexerBase {
+public:
+  explicit LexerBase(support::SeekableData &&data, support::SourceFileID file = {});
+
+  support::SourceFileID file() const noexcept;
+  bool input_remains() const noexcept;
+  const support::SeekableData &cursor() const noexcept;
+  // Slice the cursor's input using its row and byte-column coordinates.
+  std::string_view view(support::LocationInterval interval) const noexcept;
+  // Returns the location of the first non-whitespace character, counting newlines as whitespace. Block comments are
+  // not skipped.
+  support::Location first_character() const noexcept;
+  // Reposition the cursor after a sub-parser (e.g., expr::parse) consumes input directly.
+  void resume_at(support::SeekableData cursor);
+
+protected:
+  // Advance past horizontal whitespace, and also past \r and \n unless the caller keeps newlines.
+  void skip_whitespace(bool skip_newlines = true);
+  // Advance past a /* ... */ block comment and return its interior text. If it is unclosed, consume to EOF and return
+  // nothing.
+  std::optional<std::string_view> scan_block_comment();
+  support::LocationInterval since(support::Location start) const noexcept;
+  TokenHeader make_header(TokenCategory category, support::Location start, std::string_view text) const noexcept;
+  TokenHeader make_header(TokenCategory category, support::LocationInterval interval,
+                          std::string_view text) const noexcept;
+
+  support::SeekableData _cursor;
+  support::SourceFileID _file;
+};
+
+class LexerWithArena : public LexerBase {
+public:
+  using LexerBase::LexerBase;
+
+  bts::ObjectArena &token_arena() noexcept { return _token_arena; }
+  // The buffer calls this after discarding its token pointers.
+  void release_tokens() noexcept;
+
+private:
+  bts::ObjectArena _token_arena;
+};
+
+} // namespace pepp::tc::lex
