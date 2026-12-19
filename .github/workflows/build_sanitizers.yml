@@ -40,7 +40,7 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build -j6 --output-on-failure
         env:
-          # Failing fuzz tests will write their outputs here. Download this file and use fuzz-test.py to recover the failing input.
+          # Failing fuzz tests save inputs here. To print one, download it and run `scripts/fuzz replay FILE --test Suite.Test`.
           FUZZTEST_REPRODUCERS_OUT_DIR: ${{ github.workspace }}/repro
       - name: Upload fuzz reproducers
         if: failure()

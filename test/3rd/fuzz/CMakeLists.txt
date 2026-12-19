@@ -33,25 +33,4 @@ endforeach()
 add_test(NAME fuzz_smoke COMMAND fuzz_smoke)
 set_tests_properties(fuzz_smoke PROPERTIES WILL_FAIL TRUE)
 
-# Run inside the fuzz container (config/docker/fuzz.sh) from /b, after build-fuzz.sh:
-#   fuzz-test.py output/fuzz_c_lexer CLexer.LexText --for 30m
-#   fuzz-test.py output/fuzz_c_lexer CLexer.LexFragments --for 30m
-#   fuzz-test.py output/fuzz_pep_lexer PepLexer.LexesAnyText --for 30m
-#   fuzz-test.py output/fuzz_pep_lexer PepLexer.LexesFragments --for 30m
-#   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesAnyText --for 30m
-#   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesFragments --for 30m
-#   fuzz-test.py output/fuzz_pep_parser PepParser.ParsesStructuredPrograms --for 30m
-#   fuzz-test.py output/fuzz_rv_lexer RiscvLexer.LexesAnyText --for 30m
-#   fuzz-test.py output/fuzz_rv_lexer RiscvLexer.LexesFragments --for 30m
-#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesAnyText --for 30m
-#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesFragments --for 30m
-#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesStructuredPrograms --for 30m
-# Each run saves crashing inputs under repro/ and replays and minimizes them.
-#
-# To get the source text of a failure, replay its (minimized) reproducer. The
-# fuzzer prints the reproducer path, e.g.:
-#   Reproducer file was dumped at: repro/min/76101ec5cdfe8671/be02d04231567a0a
-# Replaying prints the program between "=== Input ===" and "=== End input ===",
-# followed by the sanitizer report:
-#   fuzz-test.py output/fuzz_rv_parser RiscvParser.ParsesStructuredPrograms \
-#     --replay repro/min/76101ec5cdfe8671/be02d04231567a0a
+# Build and fuzz the targets above with scripts/fuzz, which runs on the host.
