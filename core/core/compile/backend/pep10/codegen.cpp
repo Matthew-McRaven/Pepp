@@ -16,6 +16,7 @@
  */
 #include "core/compile/backend/pep10/codegen.hpp"
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <optional>
 #include <stdexcept>
@@ -37,6 +38,7 @@ constexpr const auto &ANDA = *pep::row_of(pep::pep10::instructions, "ANDA");
 constexpr const auto &ASLA = *pep::row_of(pep::pep10::instructions, "ASLA");
 constexpr const auto &ASRA = *pep::row_of(pep::pep10::instructions, "ASRA");
 constexpr const auto &BR = *pep::row_of(pep::pep10::instructions, "BR");
+constexpr const auto &BRC = *pep::row_of(pep::pep10::instructions, "BRC");
 constexpr const auto &BREQ = *pep::row_of(pep::pep10::instructions, "BREQ");
 constexpr const auto &BRGE = *pep::row_of(pep::pep10::instructions, "BRGE");
 constexpr const auto &BRGT = *pep::row_of(pep::pep10::instructions, "BRGT");
@@ -101,15 +103,11 @@ const pep::InstructionDefinition &branch_of(ssa::Predicate predicate) {
   switch (predicate) {
   case P::Eq: return BREQ;
   case P::Ne: return BRNE;
-  case P::Slt:
-  case P::Ult: return BRLT;
-  case P::Sle:
-  case P::Ule: return BRLE;
-  case P::Sgt:
-  case P::Ugt: return BRGT;
-  case P::Sge:
-  case P::Uge: return BRGE;
-  default: unsupported("a floating-point comparison");
+  case P::Slt: return BRLT;
+  case P::Sle: return BRLE;
+  case P::Sgt: return BRGT;
+  case P::Sge: return BRGE;
+  default: unsupported("a comparison of this kind");
   }
 }
 
@@ -398,34 +396,37 @@ void Lowering::shift(const ssa::Ins &ins) {
 }
 
 void Lowering::compare(const ssa::Ins &ins) {
+  using P = ssa::Predicate;
   const auto predicate = ins.op.predicate();
   const auto type = ins.op.type();
-  const auto &branch = branch_of(predicate);
-  const auto [a, b] = ins.args;
-  // CPWA compares as signed, so an unsigned order flips both sign bits first. Both operands need the scratch word
-  // when either one must be adjusted.
-  const bool flip = is_unsigned_order(predicate);
-  if (flip || type.bits == 8) {
+  // An unsigned order tests C, which CPWA sets if A >= operand. Ugt and Ule swap the operands to reuse Ult and Uge.
+  const bool unsigned_order = is_unsigned_order(predicate);
+  const bool swap = predicate == P::Ugt || predicate == P::Ule;
+  const auto [a, b] = swap ? std::array{ins.args[1], ins.args[0]} : ins.args;
+  if (type.bits == 8) {
+    // An 8-bit operand needs extending, so both go through the scratch word.
     load_a(b);
     extend_a(type);
-    if (flip) place(XORA, pep::AddrMode::I, hex_word(0x8000));
     place(STWA, pep::AddrMode::S, stack(0));
     load_a(a);
     extend_a(type);
-    if (flip) place(XORA, pep::AddrMode::I, hex_word(0x8000));
     place(CPWA, pep::AddrMode::S, stack(0));
   } else {
     load_a(a);
     place(CPWA, read(b));
   }
 
-  auto *yes = _ctx.local_symbol();
+  // The branch skips to the instruction loading the value it selects.
+  const bool carry_is_true = predicate == P::Uge || predicate == P::Ule;
+  const auto &branch = unsigned_order ? BRC : branch_of(predicate);
+  const i64 taken = unsigned_order ? carry_is_true : 1;
+  auto *target = _ctx.local_symbol();
   auto *done = _ctx.local_symbol();
-  place_branch(branch, yes);
-  place(LDWA, pep::AddrMode::I, signed_word(0));
+  place_branch(branch, target);
+  place(LDWA, pep::AddrMode::I, signed_word(1 - taken));
   place_branch(BR, done);
-  _out.append_label(yes);
-  place(LDWA, pep::AddrMode::I, signed_word(1));
+  _out.append_label(target);
+  place(LDWA, pep::AddrMode::I, signed_word(taken));
   _out.append_label(done);
   store_a(ins.to);
 }
