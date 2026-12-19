@@ -64,11 +64,12 @@ constexpr u32 word = 2;
   throw std::runtime_error("pep10 backend: " + std::string(what) + " is not supported");
 }
 
-// Returns the name with every character that a Pep/10 symbol cannot hold replaced by '_'.
+// Returns the name with every character that a Pep/10 symbol cannot hold replaced by '_'. A leading '.' would read as a
+// pseudo-operation, so the name loses it too.
 std::string symbol_text(std::string_view name) {
   std::string text(name);
   for (auto &c : text)
-    if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.')) c = '_';
+    if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) c = '_';
   if (text.empty() || std::isdigit(static_cast<unsigned char>(text.front()))) text.insert(text.begin(), '_');
   return text;
 }
@@ -127,6 +128,8 @@ public:
 
 private:
   void startup(std::string_view entry);
+  // Defines the label of a function or data definition, exporting it if other object files may refer to it.
+  void define_label(core::symbol::Entry *symbol, ssa::Linkage linkage);
   void data(const ssa::DataDefinition &definition);
   void data_value(const ssa::DataValue &item);
   void data_integer(u64 bits, u8 size);
@@ -192,7 +195,7 @@ void Lowering::run(const Options &options) {
 
 void Lowering::data(const ssa::DataDefinition &definition) {
   if (definition.duration != ssa::StorageDuration::Static) unsupported("thread-local storage");
-  _out.append_label(symbol_for(_module.names.text(definition.name)));
+  define_label(symbol_for(_module.names.text(definition.name)), definition.linkage);
   for (const auto &item : definition.items) {
     if (const auto *value = std::get_if<ssa::DataValue>(&item)) data_value(*value);
     else if (const auto *zeros = std::get_if<ssa::DataZeros>(&item)) {
@@ -226,6 +229,14 @@ void Lowering::data_integer(u64 bits, u8 size) {
       _out.append_data(DotLiteral::Which::Byte2, unsigned_word(static_cast<u32>((bits >> shift) & 0xFFFF)));
 }
 
+void Lowering::define_label(core::symbol::Entry *symbol, ssa::Linkage linkage) {
+  if (linkage != ssa::Linkage::Internal) {
+    symbol->binding = core::symbol::Binding::Global;
+    _out.allocate_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{symbol_operand(symbol)});
+  }
+  _out.append_label(symbol);
+}
+
 void Lowering::startup(std::string_view entry) {
   place(CALL, pep::AddrMode::I, symbol_operand(symbol_for(entry)));
   // The OS reserves the return-value slot above the return address.
@@ -242,7 +253,7 @@ void Lowering::function(const ssa::Function &fn) {
   for (const auto *b : fn.blocks)
     if (b->id != 0) _labels[b->id] = _ctx.local_symbol();
 
-  _out.append_label(symbol_for(_module.names.text(fn.name)));
+  define_label(symbol_for(_module.names.text(fn.name)), fn.linkage);
   if (_frame) place(SUBSP, pep::AddrMode::I, unsigned_word(_frame));
   for (const auto *b : fn.blocks) block(*b);
 }
