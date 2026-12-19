@@ -32,6 +32,7 @@
 #include "commands/binutils/emu.hpp"
 #include "commands/binutils/ld.hpp"
 #include "commands/binutils/readelf.hpp"
+#include "commands/cc.hpp"
 #include "commands/cpp.hpp"
 #include "commands/dumpbooks.hpp"
 #include "commands/dumptex.hpp"
@@ -93,6 +94,7 @@ int main(int argc, char **argv) {
   registerGet(app, task, shared_flags);
 
   registerAsm(app, task, shared_flags);
+  registerCc(app, task, shared_flags);
   registerCpp(app, task, shared_flags);
   registerIl(app, task, shared_flags);
   registerMicroAsm(app, task, shared_flags);

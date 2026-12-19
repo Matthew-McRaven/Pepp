@@ -46,6 +46,8 @@ public:
     bool echo_instructions = false;
     // Record the run into a trace buffer and report its footprint afterwards.
     bool trace_stats = false;
+    // Fail after this many system ticks. Zero means no limit.
+    u64 max_steps = 0;
     // Input object code files and the device into which they should be loaded.
     std::vector<DeviceFile> elf_files;
     // Files buffered behind memory-mapped input devices, and the files output devices are written to. File - indicates
@@ -117,6 +119,10 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   pemu->add_flag("--trace-stats", opts.trace_stats,
                  "Record the program into a trace buffer while it runs, then report the trace's size per "
                  "instruction to stderr. Tracing slows the simulation so it is off by default.");
+  pemu->add_option("--max-steps", opts.max_steps,
+                   "Stop with an error if the program has not halted after this many system ticks. The default of 0 "
+                   "never stops it.")
+      ->option_text("<ticks>");
   static std::vector<std::string> file_text;
   pemu->add_option("objects", file_text,
                    "Object file(s) to load into the simulation. Prefix a file with <device>= to choose the device it "

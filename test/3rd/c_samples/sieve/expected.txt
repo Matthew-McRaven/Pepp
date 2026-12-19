@@ -1,0 +1,4 @@
+primes(1)=0
+primes(2)=1
+primes(100)=25
+primes(1000)=168
