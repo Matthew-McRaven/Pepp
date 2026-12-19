@@ -36,6 +36,7 @@ std::string assembly_of(std::string_view il, const backend::pep10::Options &opti
   support::SourceFileTable sources;
   DiagnosticTable diag;
   ssa::parse(diag, module, sources, il);
+  for (const auto &entry : diag) UNSCOPED_INFO(entry.second.message);
   REQUIRE(diag.count() == 0);
   AsmbContext ctx;
   backend::pep10::lower(ctx, module, options);
@@ -87,10 +88,25 @@ one:
          RET)");
 }
 
+TEST_CASE("Pep/10 lowering of data", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+  // A 32-bit item is two words, high word first, and an address is a word holding the symbol.
+  CHECK(assembly_of(R"(@g = global <{ i16 5, [2 x i8] zeroinitializer, i8 65, i32 65537, [2 x i8] c"hi", i16 @g }>
+)") == R"(g:
+         .WORD   5
+         .BLOCK  2
+         .BYTE   65
+         .WORD   1
+         .WORD   1
+         .ASCII  "hi"
+         .WORD   g)");
+}
+
 TEST_CASE("Pep/10 lowering assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, edge copies that swap block parameters, and
   // a switch.
-  const auto source = assembly_of(R"(define @double(%x: i16) -> i16 {
+  const auto source = assembly_of(R"(@table = global <{ i16 7, i16 @main }>
+
+define @double(%x: i16) -> i16 {
 ^start:
   %r = shl %x, 1 : (i16, i16) -> i16
   ret %r
@@ -99,8 +115,9 @@ TEST_CASE("Pep/10 lowering assembles", "[scope:core][scope:core.compile][kind:in
 define @main() -> i16 {
 ^start:
   %buf = alloc 4 {align = 2} : (i16) -> i16
-  store.u8 65, %buf : (i16, i16) -> ()
+  store.i8 65, %buf : (i16, i16) -> ()
   %c = load.s8 %buf : (i16) -> i16
+  %t = load @table+2 : (i16) -> i16
   %e = ext.s8 %c : (i16) -> i16
   %d = call @double(%e) : (i16) -> i16
   jump ^loop(%d, 0)

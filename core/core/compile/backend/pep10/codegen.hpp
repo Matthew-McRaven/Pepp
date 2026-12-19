@@ -28,12 +28,13 @@ struct Options {
   std::string_view entry;
 };
 
-// Appends the module's functions to the context as Pep/10 assembler IR. Every temporary lives in the stack frame and
+// Appends the module's functions, then its data definitions, to the context as Pep/10 assembler IR. A definition is
+// a label followed by .BYTE, .WORD, .BLOCK and .ASCII lines. Every temporary lives in the stack frame and
 // each instruction reloads its operands, so the code is slow and large. Arguments go on the stack, the caller pops
 // them, and a result returns in A.
 //
 // Throws std::runtime_error for input it cannot lower: values wider than 16 bits, floating-point, blit, variadic
-// arguments, aggregates and data definitions. It also rejects multiplication, division, remainder and a shift by a
+// arguments, aggregates and thread-local data. It also rejects multiplication, division, remainder and a shift by a
 // variable, which ssa::expand_libcalls must turn into calls first.
 void lower(AsmbContext &ctx, const ssa::Module &module, const Options &options = {});
 

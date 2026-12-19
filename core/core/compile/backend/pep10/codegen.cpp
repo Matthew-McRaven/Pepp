@@ -24,6 +24,7 @@
 #include <variant>
 #include <vector>
 #include "core/arch/pepx/isa/pep10.hpp"
+#include "core/compile/ir_linear/attr_argument.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -126,6 +127,9 @@ public:
 
 private:
   void startup(std::string_view entry);
+  void data(const ssa::DataDefinition &definition);
+  void data_value(const ssa::DataValue &item);
+  void data_integer(u64 bits, u8 size);
   void function(const ssa::Function &fn);
   void layout();
   void block(const ssa::Block &block);
@@ -157,7 +161,7 @@ private:
   Access read(ssa::Ref ref) const;
   Access pointee(ssa::Ref ref) const;
   std::optional<i64> integer_of(ssa::Ref ref) const;
-  core::symbol::Entry *function_symbol(std::string_view name) const;
+  core::symbol::Entry *symbol_for(std::string_view name) const;
 
   Streamer<PepInstruction> _out;
   AsmbContext &_ctx;
@@ -177,14 +181,53 @@ private:
 };
 
 void Lowering::run(const Options &options) {
-  if (!_module.data.empty()) unsupported("a data definition");
+  // Define every symbol first, so that a reference may precede its definition.
   for (const auto &fn : _module.functions) _ctx.symbol_table()->define(symbol_text(_module.names.text(fn->name)));
+  for (const auto &definition : _module.data)
+    _ctx.symbol_table()->define(symbol_text(_module.names.text(definition.name)));
   if (!options.entry.empty()) startup(options.entry);
   for (const auto &fn : _module.functions) function(*fn);
+  for (const auto &definition : _module.data) data(definition);
+}
+
+void Lowering::data(const ssa::DataDefinition &definition) {
+  if (definition.duration != ssa::StorageDuration::Static) unsupported("thread-local storage");
+  _out.append_label(symbol_for(_module.names.text(definition.name)));
+  for (const auto &item : definition.items) {
+    if (const auto *value = std::get_if<ssa::DataValue>(&item)) data_value(*value);
+    else if (const auto *zeros = std::get_if<ssa::DataZeros>(&item)) {
+      if (zeros->count > 0xFFFF) unsupported("a run of zeros longer than 64 KiB");
+      if (zeros->count) _out.allocate_line<DotBlock>(Argument{unsigned_word(static_cast<u32>(zeros->count))});
+    } else if (const auto *string = std::get_if<ssa::DataString>(&item)) {
+      const auto bytes = _ctx.arena().copy_text(_module.names.text(string->bytes));
+      _out.append_data(DotLiteral::Which::ASCII, String{bytes});
+    }
+  }
+}
+
+void Lowering::data_value(const ssa::DataValue &item) {
+  const u8 size = item.type.bits / 8;
+  if (const auto *address = std::get_if<ssa::SymbolAddress>(&item.value.value)) {
+    if (size != word) unsupported("a symbol address that is not 16 bits");
+    const auto *symbol = symbol_for(_module.names.text(address->symbol));
+    _out.append_data(DotLiteral::Which::Byte2, symbol_operand(symbol, address->offset));
+  } else if (const auto *number = std::get_if<i64>(&item.value.value)) data_integer(static_cast<u64>(*number), size);
+  else if (std::holds_alternative<ssa::Undefined>(item.value.value)) data_integer(0, size);
+  else if (const auto bits = ssa::float_bits(item.value)) data_integer(*bits, size);
+  else unsupported("this data constant");
+}
+
+// Places a big-endian integer of 1, 2, 4 or 8 bytes as a byte or as words, high word first.
+void Lowering::data_integer(u64 bits, u8 size) {
+  if (size == 1) _out.append_data(DotLiteral::Which::Byte1, Immediate{.value = bits & 0xFF, .size = 1});
+  else if (size != 2 && size != 4 && size != 8) unsupported("a data item of this size");
+  else
+    for (int shift = 8 * size - 16; shift >= 0; shift -= 16)
+      _out.append_data(DotLiteral::Which::Byte2, unsigned_word(static_cast<u32>((bits >> shift) & 0xFFFF)));
 }
 
 void Lowering::startup(std::string_view entry) {
-  place(CALL, pep::AddrMode::I, symbol_operand(function_symbol(entry)));
+  place(CALL, pep::AddrMode::I, symbol_operand(symbol_for(entry)));
   // The OS reserves the return-value slot above the return address.
   place(STWA, pep::AddrMode::S, stack(word));
   place(RET);
@@ -199,7 +242,7 @@ void Lowering::function(const ssa::Function &fn) {
   for (const auto *b : fn.blocks)
     if (b->id != 0) _labels[b->id] = _ctx.local_symbol();
 
-  _out.append_label(function_symbol(_module.names.text(fn.name)));
+  _out.append_label(symbol_for(_module.names.text(fn.name)));
   if (_frame) place(SUBSP, pep::AddrMode::I, unsigned_word(_frame));
   for (const auto *b : fn.blocks) block(*b);
 }
@@ -477,7 +520,7 @@ Access Lowering::read(ssa::Ref ref) const {
   if (const auto *number = std::get_if<i64>(&value)) return {pep::AddrMode::I, signed_word(*number)};
   else if (std::holds_alternative<ssa::Undefined>(value)) return {pep::AddrMode::I, signed_word(0)};
   else if (const auto *address = std::get_if<ssa::SymbolAddress>(&value))
-    return {pep::AddrMode::I, symbol_operand(function_symbol(_module.names.text(address->symbol)), address->offset)};
+    return {pep::AddrMode::I, symbol_operand(symbol_for(_module.names.text(address->symbol)), address->offset)};
   unsupported("a floating-point constant");
 }
 
@@ -493,7 +536,7 @@ std::optional<i64> Lowering::integer_of(ssa::Ref ref) const {
   return std::nullopt;
 }
 
-core::symbol::Entry *Lowering::function_symbol(std::string_view name) const {
+core::symbol::Entry *Lowering::symbol_for(std::string_view name) const {
   return _ctx.symbol_table()->reference(symbol_text(name)).get();
 }
 } // namespace
