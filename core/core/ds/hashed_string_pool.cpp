@@ -27,8 +27,7 @@ HashedStringPool::HashedStringPool(ObjectArena &arena)
 StringID HashedStringPool::intern(std::string_view text) {
   if (const auto id = find(text)) return id;
   // Copy the bytes so the caller can discard the input.
-  const auto copy = _arena.copy_array(std::span<const char>(text.data(), text.size()));
-  const std::string_view stored(copy.data(), copy.size());
+  const auto stored = _arena.copy_text(text);
   const StringID id{static_cast<u32>(_text.size() + 1)};
   _text.push_back(stored), _ids.emplace(stored, id);
   return id;
@@ -52,7 +51,8 @@ void HashedStringPool::reset() {
 }
 
 void HashedStringPool::check_generation() const {
-  if (_arena_generation != _arena.generation()) throw std::logic_error("Reset the string pool after its arena resets");
+  if (_arena_generation != _arena.generation())
+    throw std::logic_error("Reset the string pool after resetting or releasing its arena");
 }
 
 } // namespace pepp::bts

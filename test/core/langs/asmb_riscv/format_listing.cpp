@@ -35,22 +35,23 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 std::vector<std::string> listing_of(const std::string &source,
                                     std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr) {
   pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source), macros);
-  auto lines = pepp::tc::parser::flatten_macros(parser.parse(diag));
+  pepp::tc::AsmbContext ctx(std::move(macros));
+  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
+  auto lines = pepp::tc::parser::flatten_macros(ctx, parser.parse(diag));
   CAPTURE(source);
   REQUIRE(diag.count() == 0);
   auto split = pepp::tc::riscv_split_to_sections(diag, lines);
   REQUIRE(diag.count() == 0);
   auto &sections = split.grouped_ir;
   REQUIRE(sections.size() == 1);
-  const auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
-  const auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
+  const auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
+  const auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
   REQUIRE(diag.count() == 0);
   const auto format = [](const pepp::tc::LinearIR &line) { return pepp::tc::riscv_format_source(&line); };
   const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
                                                "listing", lines, addresses, format);
   const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
-  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, listings);
+  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *ctx.symbol_table(), {}, {}, listings);
   auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), layout);
   REQUIRE(listing.has_value());
   return *listing;

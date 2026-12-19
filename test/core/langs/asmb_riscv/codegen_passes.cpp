@@ -17,6 +17,7 @@
 #include <catch.hpp>
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <vector>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
@@ -46,24 +47,25 @@ TEST_CASE("RISCV ASM code generator",
   using Parser = pepp::tc::parser::RISCVParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
   SECTION("R Type: add x1, x2, x3") { // matches sources of samples add.S
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("add x1, x2, x3"));
+    auto p = Parser(ctx, data("add x1, x2, x3"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     auto result = pepp::tc::riscv_split_to_sections(diag, results);
     CHECK(diag.count() == 0);
-    auto symbol_tab = p.symbol_table();
+    auto symbol_tab = ctx.symbol_table();
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
     CHECK(addresses.container.size() == 1);
-    auto instr = std::dynamic_pointer_cast<RTypeIR>(sections[0].second[0]);
+    auto instr = dynamic_cast<IntegerInstruction *>(sections[0].second[0]);
     CHECK(instr != nullptr);
     CHECK(instr->mnemonic.mn == riscv::ADD);
-    CHECK(addresses.count(&*instr) == 1);
+    CHECK(addresses.count(instr) == 1);
     CHECK(addresses.at(&*instr).address == 0);
     CHECK(addresses.at(&*instr).size == 4);
-    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
+    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
     auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *symbol_tab);
     // Read what would actually be written, rather than the in-memory model of it.
     const auto bytes = pepp::tc::elf_bytes(elf_result);
@@ -82,18 +84,19 @@ TEST_CASE("RISCV ASM code generator",
   }
   SECTION("DWARF 5 .debug_line output") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("add x1, x2, x3\nsub x1, x2, x3"));
+    auto p = Parser(ctx, data("add x1, x2, x3\nsub x1, x2, x3"));
     auto results = p.parse(diag);
     auto result = pepp::tc::riscv_split_to_sections(diag, results);
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
-    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
+    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
     const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
     const auto no_text = [](const pepp::tc::LinearIR &) { return std::string(); };
     const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
                                                  "listing", results, addresses, no_text);
     const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
-    auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *p.symbol_table(), files, {}, listings);
+    auto elf_result =
+        pepp::tc::riscv_to_elf(sections, addresses, object_code, *ctx.symbol_table(), files, {}, listings);
     REQUIRE(diag.count() == 0);
     const auto bytes = pepp::tc::elf_bytes(elf_result);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
@@ -179,20 +182,20 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
   using Parser = pepp::tc::parser::RISCVParser;
   using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
-  using Symbols = std::map<std::string, std::shared_ptr<pepp::core::symbol::Entry>>;
+  using Symbols = std::map<std::string, pepp::core::symbol::Entry *>;
   // Assemble, assign addresses, and convert to object code, returning all symbol declarations.
-  auto assemble = [](const char *source, u32 &total_size) {
+  auto assemble = [](pepp::tc::AsmbContext &ctx, const char *source, u32 &total_size) {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(source));
+    auto p = Parser(ctx, data(source));
     auto results = p.parse(diag);
     REQUIRE(diag.count() == 0);
     auto split = pepp::tc::riscv_split_to_sections(diag, results);
     REQUIRE(diag.count() == 0);
     auto &sections = split.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
+    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
     total_size = 0;
     for (const auto &pair : addresses.container) total_size += pair.second.size;
-    (void)pepp::tc::riscv_to_object_code(diag, addresses, sections);
+    (void)pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
     Symbols ret;
     for (const auto &line : results)
       if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) ret[std::string(sym->entry->name)] = sym->entry;
@@ -213,8 +216,10 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
 
   SECTION("symbols inherit their target's location") {
     u32 size = 0;
+    pepp::tc::AsmbContext ctx;
     // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
-    auto symbols = assemble(".SECTION \".text\", \"rwx\"\n"
+    auto symbols = assemble(ctx,
+                            ".SECTION \".text\", \"rwx\"\n"
                             "add x1, x2, x3\n"      // 0x0
                             "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
                             "sub x1, x2, x3\n"      // 0x4
@@ -251,8 +256,9 @@ TEST_CASE("RISCV ASM code generator relocations",
   using enum pepp::bts::RelocationsRISCV;
   struct Assembled {
     DiagnosticTable diag;
-    // Keep the symbol table alive after parsing to prevent dangling pointers in relocations
-    std::shared_ptr<pepp::core::symbol::LeafTable> symbols;
+    // Keep the context alive after parsing: its arena owns the lines' attributes, and relocations point into its symbol
+    // table. Heap-allocated because AsmbContext cannot move.
+    std::unique_ptr<AsmbContext> context = std::make_unique<AsmbContext>();
     IRProgram program;
     RISCVSectionAnalysisResults split;
     IRMemoryAddressTable<RISCVAddress> addresses;
@@ -260,13 +266,12 @@ TEST_CASE("RISCV ASM code generator relocations",
   };
   const auto assemble = [](const char *source) {
     Assembled ret;
-    auto p = Parser(data(source), nullptr);
-    ret.symbols = p.symbol_table();
-    ret.program = parser::flatten_macros(p.parse(ret.diag));
+    auto p = Parser(*ret.context, data(source));
+    ret.program = parser::flatten_macros(*ret.context, p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = riscv_split_to_sections(ret.diag, ret.program);
-    ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir);
-    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir);
+    ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir, *ret.context->symbol_table());
+    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir, *ret.context->symbol_table());
     return ret;
   };
   const auto word = [](const Assembled &assembled, u32 offset) {
@@ -321,7 +326,8 @@ data: .word 0)");
     CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 0)); // S-type imm[11:5], imm[4:0]
   }
   SECTION("Local labels are removed unless they are a target of a relocation") {
-    auto written = riscv_to_elf(result.split.grouped_ir, result.addresses, result.code, *result.symbols);
+    auto written =
+        riscv_to_elf(result.split.grouped_ir, result.addresses, result.code, *result.context->symbol_table());
     const auto bytes = elf_bytes(written);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     ELFIO::elfio elf;

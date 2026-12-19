@@ -24,8 +24,6 @@
 #include "core/compile/ir_linear/line_dot.hpp"
 #include "core/compile/ir_linear/line_empty.hpp"
 #include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -66,9 +64,16 @@ constexpr auto fixup_rules = std::to_array<FixupRule>({
 });
 static_assert(std::ranges::is_sorted(fixup_rules, {}, &FixupRule::format), "Rules must be pre-sorted");
 
+// Returns the line if it is an instruction with an operand specifier, otherwise nullptr.
+const pepp::tc::PepInstructionLine *with_operand_specifier(const pepp::tc::LinearIR &line) {
+  if (line.type() != pepp::tc::PepInstructionLine::TYPE) return nullptr;
+  const auto &pep_line = static_cast<const pepp::tc::PepInstructionLine &>(line);
+  return pep::is_unary(*pep_line.instruction.row) ? nullptr : &pep_line;
+}
+
 std::optional<IRFormat> format_of(const pepp::tc::LinearIR &line) {
   using Which = pepp::tc::DotLiteral::Which;
-  if (line.type() == pepp::tc::DyadicInstruction::TYPE) return IRFormat::OperandSpecifier;
+  if (with_operand_specifier(line)) return IRFormat::OperandSpecifier;
   else if (const auto *literal = dynamic_cast<const pepp::tc::DotLiteral *>(&line)) {
     if (literal->which == Which::Byte1) return IRFormat::Byte;
     else if (literal->which == Which::Byte2 || literal->which == Which::Address2) return IRFormat::Word;
@@ -84,6 +89,7 @@ const FixupRule *find_fixup(const pepp::tc::LinearIR &line, const std::optional<
 } // namespace
 
 pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
+                                                                      const pepp::core::symbol::LeafTable &symtab,
                                                                       SectionDescriptor initial_section) {
   PeppSectionAnalysisResults ret;
   auto &grouped_ir = ret.grouped_ir;
@@ -96,17 +102,17 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
            line->type() == static_cast<int>(LinearIRType::Comment);
   };
   // A symbol which can move must be used in a form which a fixup rule can relocate.
-  const auto check_operand = [&diag](const LinearIR &line, pepp::ast::IRValue &arg) {
-    if (value_needs_relocation(arg) && !find_fixup(line, simplify_operand(arg)))
-      diag.add_message(line.source_interval, "Operands referencing symbols must be of the form symbol [+ constant]",
+  const auto check_operand = [&diag, &symtab](const LinearIR &line, const Operand &arg) {
+    if (value_needs_relocation(arg, symtab) && !find_fixup(line, simplify_operand(arg, symtab)))
+      diag.add_message(line.location, "Operands referencing symbols must be of the form symbol [+ constant]",
                        Severity::Error);
   };
   // Stack adjustments the debugger cannot follow statically.
-  const auto check_sp_increment = [&diag](const DyadicInstruction &line) {
-    const auto name = line.mnemonic.name;
-    if ((name == "ADDSP" || name == "SUBSP") && line.addr_mode.addr_mode != pep::AddrMode::I)
-      diag.add_message(line.source_interval,
-                       fmt::format("Stack trace not possible unless immediate addressing is specified", name),
+  const auto check_sp_increment = [&diag](const PepInstructionLine &line) {
+    const auto behavior = line.instruction.row->behavior;
+    if ((behavior == pep::SharedOpBehavior::ADDSP || behavior == pep::SharedOpBehavior::SUBSP) &&
+        line.instruction.mode != pep::AddrMode::I)
+      diag.add_message(line.location, "Stack trace not possible unless immediate addressing is specified",
                        Severity::Warning);
   };
   int burn_count = 0;
@@ -132,9 +138,9 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     case DotSection::TYPE: {
       // If no existing section has the same name, create a new section with the provided flags.
       // When the section already exists, ensure that the flags match before switching to that section,
-      auto as_section = std::static_pointer_cast<pepp::tc::DotSection>(line);
+      auto *as_section = static_cast<pepp::tc::DotSection *>(line);
       auto flags = as_section->flags;
-      auto name = as_section->name.value;
+      auto name = std::string(as_section->name.value);
       auto existing_sec =
           std::find_if(grouped_ir.begin(), grouped_ir.end(), [&name](auto &i) { return i.first.name == name; });
       if (existing_sec == grouped_ir.end()) {
@@ -145,7 +151,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       } else {
         if (existing_sec->first.flags != flags) {
           const auto message = CodegenError::to_string(CodegenError::UnaryError::Section_FlagsChanged, name);
-          diag.add_message(line->source_interval, message, Severity::Fatal);
+          diag.add_message(line->location, message, Severity::Fatal);
         }
         // Always continue processing the current section to maximimize the number of errors that can be reported in one
         // pass.
@@ -154,14 +160,15 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       break;
     }
     case DotAlign::TYPE: {
-      auto as_align = std::static_pointer_cast<pepp::tc::DotAlign>(line);
-      active->first.alignment = std::max(active->first.alignment, as_align->argument.value->value_as<u16>());
+      auto *as_align = static_cast<pepp::tc::DotAlign *>(line);
+      active->first.alignment =
+          std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
       break;
     }
     case DotAnnotate::TYPE: {
-      auto as_annotate = std::static_pointer_cast<pepp::tc::DotAnnotate>(line);
+      auto *as_annotate = static_cast<pepp::tc::DotAnnotate *>(line);
       if (as_annotate->which == DotAnnotate::Which::END) break;
-      auto arg_str = as_annotate->argument.value->string();
+      auto arg_str = as_annotate->argument.string();
       if (as_annotate->which == DotAnnotate::Which::SCALL) ret.system_calls.emplace_back(arg_str);
       else if (as_annotate->which == DotAnnotate::Which::INPUT)
         ret.mmios.emplace_back(IO{.name = arg_str, .type = IO::Type::kInput});
@@ -170,21 +177,22 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       break;
     }
     case DotOrg::TYPE: {
-      auto as_org = std::static_pointer_cast<pepp::tc::DotOrg>(line);
+      auto *as_org = static_cast<pepp::tc::DotOrg *>(line);
       // A .ORG's padding is never listed.
       if (as_org->behavior == DotOrg::Behavior::ORG) suppress_object_code(*line);
       else if (burn_count++ > 0) {
-        diag.add_message(line->source_interval, "Only one .BURN is allowed", Severity::Fatal);
+        diag.add_message(line->location, "Only one .BURN is allowed", Severity::Fatal);
       }
       break;
     }
-    case DyadicInstruction::TYPE: {
-      const auto &instr = *static_cast<DyadicInstruction *>(line.get());
-      check_operand(*line, *instr.argument.value);
-      check_sp_increment(instr);
+    case PepInstructionLine::TYPE: {
+      if (const auto *instr = with_operand_specifier(*line)) {
+        check_operand(*line, instr->instruction.operand);
+        check_sp_increment(*instr);
+      }
       break;
     }
-    case DotLiteral::TYPE: check_operand(*line, *static_cast<DotLiteral *>(line.get())->argument.value); break;
+    case DotLiteral::TYPE: check_operand(*line, static_cast<DotLiteral *>(line)->argument.operand); break;
     case InlineMacroDefinition::TYPE: [[fallthrough]];
     case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
 
@@ -195,7 +203,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       if (!symbol_attr->entry->is_singly_defined()) {
         const auto symbol = std::string(symbol_attr->entry->name);
         const auto message = CodegenError::to_string(CodegenError::UnaryError::Symbol_MultiplyDefined, symbol);
-        diag.add_message(line->source_interval, message, Severity::Fatal);
+        diag.add_message(line->location, message, Severity::Fatal);
       }
       // Symbols need to know their defining section to enable relocations.
       symbol_attr->entry->section_index = active->first.section_index;
@@ -216,8 +224,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
 pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress>
 pepp::tc::pepp_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
   static const auto f = [](const pepp::tc::LinearIR *line) -> pepp::core::symbol::Type {
-    auto isCode = dynamic_cast<const DyadicInstruction *>(&*line) || dynamic_cast<const MonadicInstruction *>(&*line);
-    return isCode ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
+    return line->type() == PepInstructionLine::TYPE ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
   return assign_addresses<PeppAddress>(diag, prog, f);
 }
@@ -230,16 +237,17 @@ struct PeppObjectVistitor : public PepIRVisitor {
   bits::span<u8> out_bytes;
   std::vector<Relocation> &relocations;
   IR2ObjectCodeMap &ir_to_object_code;
+  const pepp::core::symbol::LeafTable &symtab;
   // Lines by address and the section index are unused, since every Pep relocation is absolute.
   PeppObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<PeppAddress> &, const LinesByAddress &, u16,
-                     bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &);
+                     bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &,
+                     const pepp::core::symbol::LeafTable &);
   // Record a relocation for the argument at offset into the section. False if it can't be relocated.
-  bool relocate(const LinearIR &line, pepp::ast::IRValue &arg, u16 offset);
+  bool relocate(const LinearIR &line, const Operand &arg, u16 offset);
   void visit(const EmptyLine *) override;
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
-  void visit(const MonadicInstruction *) override;
-  void visit(const DyadicInstruction *) override;
+  void visit(const PepInstructionLine *) override;
   void visit(const DotAlign *) override;
   void visit(const DotLiteral *) override;
   void visit(const DotBlock *) override;
@@ -252,11 +260,13 @@ struct PeppObjectVistitor : public PepIRVisitor {
   void visit(const MacroInstantiation *) override;
 };
 
-pepp::tc::PeppObjectVistitor::PeppObjectVistitor(
-    DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &ir_to_address, const LinesByAddress &, u16,
-    bits::span<u8> out_bytes, std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code)
+pepp::tc::PeppObjectVistitor::PeppObjectVistitor(DiagnosticTable &diag,
+                                                 const IRMemoryAddressTable<PeppAddress> &ir_to_address,
+                                                 const LinesByAddress &, u16, bits::span<u8> out_bytes,
+                                                 std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code,
+                                                 const pepp::core::symbol::LeafTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs),
-      ir_to_object_code(ir_to_object_code) {}
+      ir_to_object_code(ir_to_object_code), symtab(symtab) {}
 
 namespace {
 // The linker fills in undefined symbols, and addresses of code/data may shift. Constants cannot move.
@@ -268,12 +278,12 @@ bool needs_relocation(const pepp::core::symbol::Entry &symbol) {
 }
 } // namespace
 
-bool pepp::tc::PeppObjectVistitor::relocate(const LinearIR &line, pepp::ast::IRValue &arg, u16 offset) {
-  const auto operand = simplify_operand(arg);
-  const auto *rule = find_fixup(line, operand);
+bool pepp::tc::PeppObjectVistitor::relocate(const LinearIR &line, const Operand &arg, u16 offset) {
+  const auto simplified = simplify_operand(arg, symtab);
+  const auto *rule = find_fixup(line, simplified);
   // This should be a previously-reported error, but allow the object code to be generated without crashing.
-  if (!rule) return !value_needs_relocation(arg);
-  else if (needs_relocation(*operand->symbols[0])) append_relocations(rule->fixup, *operand, offset, relocations);
+  if (!rule) return !value_needs_relocation(arg, symtab);
+  else if (needs_relocation(*simplified->symbols[0])) append_relocations(rule->fixup, *simplified, offset, relocations);
   return true;
 }
 
@@ -289,23 +299,20 @@ void pepp::tc::PeppObjectVistitor::visit(const SymbolLine *) {
   // Does not generate object code
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const MonadicInstruction *line) {
-  out_bytes[0] = line->mnemonic.mn.encode(line->mnemonic.mn.default_addr);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(1)});
-  out_bytes = out_bytes.subspan(1);
-}
-
-void pepp::tc::PeppObjectVistitor::visit(const DyadicInstruction *line) {
-  auto addr_info = ir_to_address.at(line);
-  out_bytes[0] = line->mnemonic.mn.encode(line->addr_mode.addr_mode);
-  const u16 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
-  auto &value = *line->argument.value;
-  if (validate_argument(diag, *line, value, *pepp_argument_constraint(*line), 16, true) &&
-      relocate(*line, value, offset))
-    (void)value.serialize(out_bytes.subspan(1).first(2), bits::Order::BigEndian);
-  else std::ranges::fill(out_bytes.subspan(1).first(2), 0);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(3)});
-  out_bytes = out_bytes.subspan(3);
+void pepp::tc::PeppObjectVistitor::visit(const PepInstructionLine *line) {
+  const auto &instruction = line->instruction;
+  const auto addr_info = ir_to_address.at(line);
+  out_bytes[0] = pep::encode(*instruction.row, instruction.mode);
+  if (!pep::is_unary(*instruction.row)) {
+    const u16 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
+    const auto &operand = instruction.operand;
+    if (validate_argument(diag, *line, operand, symtab, *pepp_argument_constraint(*line), 16, true) &&
+        relocate(*line, operand, offset))
+      (void)serialize(operand, symtab, out_bytes.subspan(1).first(2), bits::Order::BigEndian);
+    else std::ranges::fill(out_bytes.subspan(1).first(2), 0);
+  }
+  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
+  out_bytes = out_bytes.subspan(addr_info.size);
 }
 
 void pepp::tc::PeppObjectVistitor::visit(const DotAlign *line) {
@@ -317,12 +324,12 @@ void pepp::tc::PeppObjectVistitor::visit(const DotAlign *line) {
 
 void pepp::tc::PeppObjectVistitor::visit(const DotLiteral *line) {
   auto addr_info = ir_to_address.at(line);
-  auto &value = *line->argument.value;
+  const auto &operand = line->argument.operand;
   // R_PEP10_ABS8 truncates an address to a byte, so every Pep argument may hold an address.
   const auto constraint = pepp_argument_constraint(*line);
-  if ((!constraint || validate_argument(diag, *line, value, *constraint, 16, true)) &&
-      relocate(*line, value, addr_info.address))
-    (void)value.serialize(out_bytes.first(addr_info.size), bits::Order::BigEndian);
+  if ((!constraint || validate_argument(diag, *line, operand, symtab, *constraint, 16, true)) &&
+      relocate(*line, operand, addr_info.address))
+    (void)serialize(operand, symtab, out_bytes.first(addr_info.size), bits::Order::BigEndian);
   else std::ranges::fill(out_bytes.first(addr_info.size), 0);
 
   ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
@@ -381,12 +388,13 @@ std::optional<ArgumentConstraint> pepp_argument_constraint(const LinearIR &line)
     case Which::Address2: return ArgumentConstraint{16, Bits};
     case Which::Byte4: return ArgumentConstraint{32, Bits};
     }
-  } else if (line.type() == DyadicInstruction::TYPE) return ArgumentConstraint{16, Bits};
+  } else if (with_operand_specifier(line)) return ArgumentConstraint{16, Bits};
   return std::nullopt;
 }
 
 ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &addresses,
-                                            std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
+                                            std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                            const pepp::core::symbol::LeafTable &symtab) {
   // Every section shares the 16-bit address space, so their sizes are summed, NOBITS included.
   u64 total = 0;
   for (const auto &[desc, ir] : prog) total += desc.byte_count;
@@ -397,7 +405,7 @@ ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemor
                      fmt::format("Object code must fit within {} bytes.", pep_address_space_size), Severity::Fatal);
     return {};
   }
-  return to_object_code<PeppAddress, PeppObjectVistitor>(diag, addresses, prog);
+  return to_object_code<PeppAddress, PeppObjectVistitor>(diag, addresses, prog, symtab);
 }
 
 } // namespace pepp::tc
@@ -407,7 +415,7 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
                                           const ProgramObjectCodeResult &object_code,
                                           const pepp::core::symbol::LeafTable &symbols,
                                           const std::vector<IO> &mmios, const DebugLineFiles &files,
-                                          const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros,
+                                          const std::vector<const InlineMacroDefinition *> &macros,
                                           pepp::bts::ElfMachineType machine,
                                           bits::span<const Listing> listings) {
   using namespace pepp::bts;

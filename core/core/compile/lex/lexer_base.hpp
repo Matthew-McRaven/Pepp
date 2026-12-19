@@ -29,6 +29,7 @@ class LexerBase {
 public:
   explicit LexerBase(support::SeekableData &&data, support::SourceFileID file = {});
 
+  support::SourceFileID file() const noexcept;
   bool input_remains() const noexcept;
   const support::SeekableData &cursor() const noexcept;
   // Slice the cursor's input using its row and byte-column coordinates.

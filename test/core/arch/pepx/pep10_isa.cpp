@@ -73,4 +73,11 @@ TEST_CASE("New Pep/10 architeture definition matches old definitions") {
       if (now.target != pep::Register::INVALID) CHECK(static_cast<u8>(now.target) == old.target);
     }
   }
+  SECTION("Instruction specifiers") {
+    const auto *ldwa = pep::row_of(pep::pep10::instructions, "LDWA");
+    REQUIRE(ldwa != nullptr);
+    CHECK(pep::encode(*ldwa, pep::AddrMode::S) == 0xC3);
+    CHECK(pep::encode(*pep::row_of(pep::pep10::instructions, "ASLA"), pep::AddrMode::Unary) == 0x1A);
+    CHECK(pep::pep10::dialect().mnemonics.find("LDWA")->second.row == ldwa);
+  }
 }

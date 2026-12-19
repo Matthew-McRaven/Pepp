@@ -75,7 +75,6 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
           V{"Symbol(a)", "Symbol(bCd)", "Symbol(b0)", "Symbol(b9)", "Symbol(a_word)", "EoF()"});
     // Only ".L" followed by a colon is a local symbol. .local still parses as a dot command.
     CHECK(reprs(".Lloop: .L1: .local", rv) == V{"Symbol(.Lloop)", "Symbol(.L1)", "DotCommand(local)", "EoF()"});
-    // Disabled for Pep/10.
     CHECK(reprs(".Lloop", p10) == V{"DotCommand(Lloop)", "EoF()"});
   }
   SECTION("Integers") {

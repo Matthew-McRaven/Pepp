@@ -32,7 +32,9 @@ auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{st
 
 TEST_CASE("Argument constraints of RISC-V lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   pepp::tc::DiagnosticTable diag;
-  auto p = pepp::tc::parser::RISCVParser(data(".byte 1\n.half 1\n.word 1\naddi x1, x1, 1\nsw x1, 0(x2)\n"
+  pepp::tc::AsmbContext ctx;
+  auto p =
+      pepp::tc::parser::RISCVParser(ctx, data(".byte 1\n.half 1\n.word 1\naddi x1, x1, 1\nsw x1, 0(x2)\n"
                                               "slli x1, x1, 1\nlui x1, 1\nbeq x1, x2, 0\njal x1, 0\nadd x1, x2, x3"));
   const auto lines = p.parse(diag);
   REQUIRE(diag.count() == 0);

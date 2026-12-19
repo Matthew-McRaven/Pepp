@@ -53,6 +53,10 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     // Only leading, so a lone . is the location counter and .Lx a GNU local label.
     CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
           V{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)", "Identifier(%hi)", "EoF()"});
+    // main.0 is a static local in GCC's output.
+    CHECK(reprs("main.0 .L1 . a.b+1 x$", {.identifiers = Identifiers::Gas}) ==
+          V{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)", "Literal(+)", "Integer(1)",
+            "Identifier(x$)", "EoF()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==

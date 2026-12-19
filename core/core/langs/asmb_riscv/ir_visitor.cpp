@@ -30,12 +30,7 @@ void pepp::tc::accept(RISCVIRVisitor &visitor, const LinearIR *line) {
   case EmptyLine::TYPE: visitor.visit(static_cast<const EmptyLine *>(line)); break;
   case CommentLine::TYPE: visitor.visit(static_cast<const CommentLine *>(line)); break;
   case SymbolLine::TYPE: visitor.visit(static_cast<const SymbolLine *>(line)); break;
-  case RTypeIR::TYPE: visitor.visit(static_cast<const RTypeIR *>(line)); break;
-  case ITypeIR::TYPE: visitor.visit(static_cast<const ITypeIR *>(line)); break;
-  case STypeIR::TYPE: visitor.visit(static_cast<const STypeIR *>(line)); break;
-  case BTypeIR::TYPE: visitor.visit(static_cast<const BTypeIR *>(line)); break;
-  case UTypeIR::TYPE: visitor.visit(static_cast<const UTypeIR *>(line)); break;
-  case JTypeIR::TYPE: visitor.visit(static_cast<const JTypeIR *>(line)); break;
+  case IntegerInstruction::TYPE: visitor.visit(static_cast<const IntegerInstruction *>(line)); break;
   case DotAlign::TYPE: visitor.visit(static_cast<const DotAlign *>(line)); break;
   case DotLiteral::TYPE: visitor.visit(static_cast<const DotLiteral *>(line)); break;
   case DotBlock::TYPE: visitor.visit(static_cast<const DotBlock *>(line)); break;

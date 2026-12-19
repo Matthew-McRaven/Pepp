@@ -16,9 +16,6 @@
 #include "core/langs/asmb/codegen.hpp"
 #include <algorithm>
 #include <array>
-#include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
@@ -30,59 +27,66 @@ using pepp::tc::SymbolOffset;
 
 namespace expr = pepp::tc::expr;
 
-// Simplify first, so that e.g. sym - 1 + 3 becomes the constant + symbol which is eash to match against a relocation.
-expr::Tree simplified(const pepp::ast::Expression &exp) {
-  return expr::simplify(exp.tree(), exp.default_type(), exp.resolve_types_of(), exp.resolve_constants_of());
+// Simplify first, so that e.g. sym - 1 + 3 becomes the constant + symbol which is easy to match against a relocation.
+expr::Tree simplified(const pepp::tc::Expression &exp, const pepp::core::symbol::LeafTable &symtab) {
+  return expr::simplify(*exp.tree, exp.default_type, pepp::tc::types_of(symtab, exp.default_type),
+                        pepp::tc::constants_of(symtab, exp.default_type));
 }
 
 // The value an argument encodes, typed so that its sign can be checked against a constraint.
-std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::ast::IRValue &value) {
+std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::Operand &operand,
+                                                              const pepp::core::symbol::LeafTable &symtab) {
   using pepp::tc::expr::Value;
   using enum pepp::tc::expr::Signedness;
-  if (const auto *expression = dynamic_cast<const pepp::ast::Expression *>(&value)) {
-    if (auto evaluated = expression->evaluate(); evaluated) return *evaluated;
+  if (std::holds_alternative<pepp::tc::Expression>(operand)) {
+    if (auto evaluated = pepp::tc::evaluate(operand, symtab); evaluated) return *evaluated;
     else return std::unexpected(evaluated.error().message());
-  } else if (const auto *number = dynamic_cast<const pepp::ast::SignedDecimal *>(&value))
-    return Value{number->value(), {64, Signed}};
-  else if (const auto *number = dynamic_cast<const pepp::ast::Numeric *>(&value))
-    return Value{number->value(), {64, Bits}};
-  else if (const auto *symbolic = dynamic_cast<const pepp::ast::Symbolic *>(&value)) {
-    const auto &entry = *symbolic->symbol();
+  } else if (const auto *immediate = std::get_if<pepp::tc::Immediate>(&operand))
+    return Value{immediate->value, {64, immediate->radix == pepp::tc::Radix::SignedDecimal ? Signed : Bits}};
+  else if (const auto *reference = std::get_if<pepp::tc::SymbolReference>(&operand)) {
+    const auto &entry = *reference->target.symbol;
     return Value{entry.value ? entry.value->value()() : 0, {64, Bits}};
   }
-  return Value{value.value_as<u64>(), {64, Bits}};
+  return Value{pepp::tc::value_as<u64>(operand, symtab), {64, Bits}};
 }
 } // namespace
 
-bool pepp::tc::validate_argument(DiagnosticTable &diag, const LinearIR &line, pepp::ast::IRValue &value,
-                                 ArgumentConstraint constraint, u8 address_bits, bool narrowing_relocation) {
+bool pepp::tc::validate_argument(DiagnosticTable &diag, const LinearIR &line, const Operand &operand,
+                                 const core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
+                                 bool narrowing_relocation) {
   using E = CodegenError;
-  const auto report = [&](const E &error) { return diag.add_message(error.loc, error.what(), Severity::Error), false; };
+  const auto report = [&](const E &error) {
+    return diag.add_message(support::SourceLocation{line.location.file, error.loc}, error.what(), Severity::Error),
+           false;
+  };
   // A symbol which can move is address-sized, whatever its current value.
-  if (const auto offset = symbol_offset(value); offset && !offset->symbol->is_constant()) {
+  if (const auto offset = symbol_offset(operand, symtab); offset && !offset->symbol->is_constant()) {
     if (narrowing_relocation || address_bits <= constraint.bits) return true;
-    return report(E(E::UnaryError::Argument_AddressDoesNotFit, to_string(constraint), line.source_interval));
+    return report(E(E::UnaryError::Argument_AddressDoesNotFit, to_string(constraint), line.location.span));
   }
-  const auto typed = typed_value(value);
-  if (!typed) return report(E(E::UnaryError::Expression_Invalid, typed.error(), line.source_interval));
+  const auto typed = typed_value(operand, symtab);
+  if (!typed) return report(E(E::UnaryError::Expression_Invalid, typed.error(), line.location.span));
   return validate_value(diag, line, *typed, constraint);
 }
 
 bool pepp::tc::validate_value(DiagnosticTable &diag, const LinearIR &line, expr::Value value,
                               ArgumentConstraint constraint) {
   using E = CodegenError;
-  const auto report = [&](const E &error) { return diag.add_message(error.loc, error.what(), Severity::Error), false; };
-  if (!aligned(value, constraint)) return report(E(E::NullaryError::Argument_OddOffset, line.source_interval));
+  const auto report = [&](const E &error) {
+    return diag.add_message(support::SourceLocation{line.location.file, error.loc}, error.what(), Severity::Error),
+           false;
+  };
+  if (!aligned(value, constraint)) return report(E(E::NullaryError::Argument_OddOffset, line.location.span));
   else if (!satisfies(value, constraint))
-    return report(E(E::UnaryError::Argument_ValueDoesNotFit, to_string(constraint), line.source_interval));
+    return report(E(E::UnaryError::Argument_ValueDoesNotFit, to_string(constraint), line.location.span));
   return true;
 }
 
-bool pepp::tc::value_needs_relocation(pepp::ast::IRValue &value) {
-  if (const auto *symbolic = dynamic_cast<pepp::ast::Symbolic *>(&value)) return !symbolic->symbol()->is_constant();
+bool pepp::tc::value_needs_relocation(const Operand &operand, const core::symbol::LeafTable &symtab) {
+  if (const auto *reference = std::get_if<SymbolReference>(&operand)) return !reference->target.symbol->is_constant();
   // Simplification replaces constant symbols with their values, so all remaining symbols need relocation.
-  else if (const auto *expression = dynamic_cast<pepp::ast::Expression *>(&value))
-    return !expr::is_constant_expression(simplified(*expression));
+  else if (const auto *expression = std::get_if<Expression>(&operand))
+    return !expr::is_constant_expression(simplified(*expression, symtab));
   return false;
 }
 
@@ -98,14 +102,15 @@ bool pepp::tc::SimplifiedOperand::matches(const OperandPattern &pattern) const {
   return call && call->function->name == pattern.function;
 }
 
-std::optional<pepp::tc::SimplifiedOperand> pepp::tc::simplify_operand(pepp::ast::IRValue &value) {
+std::optional<pepp::tc::SimplifiedOperand> pepp::tc::simplify_operand(const Operand &operand,
+                                                                      const core::symbol::LeafTable &symtab) {
   using namespace bits;
-  if (auto *symbolic = dynamic_cast<pepp::ast::Symbolic *>(&value))
-    return SimplifiedOperand{.symbols = {symbolic->symbol()}};
-  const auto *expression = dynamic_cast<pepp::ast::Expression *>(&value);
+  if (const auto *reference = std::get_if<SymbolReference>(&operand))
+    return SimplifiedOperand{.symbols = {reference->target.symbol}};
+  const auto *expression = std::get_if<Expression>(&operand);
   if (!expression) return std::nullopt;
 
-  SimplifiedOperand ret{.tree = simplified(*expression)};
+  SimplifiedOperand ret{.tree = simplified(*expression, symtab)};
   const auto &kinds = ret.tree.kinds();
   auto symbol = ret.symbols.begin();
   std::optional<std::size_t> constant;
@@ -116,18 +121,18 @@ std::optional<pepp::tc::SimplifiedOperand> pepp::tc::simplify_operand(pepp::ast:
       const auto &node = ret.tree[static_cast<expr::NodeId>(it)];
       const auto *identifier = std::get_if<expr::Identifier>(&node);
       const auto &name = identifier ? identifier->name : std::get<expr::LocationCounter>(node).name;
-      *symbol++ = expression->symbol_table()->get(name).value();
+      *symbol++ = symtab.get(name).value().get();
     }
   }
   // Sign extend addend so that ABS16 effectively wraps mod 2^16, which is important for expressions like `sym-2`.
-  if (constant) ret.addend = expr::constant_values(ret.tree, expression->default_type())[*constant]->as_signed();
+  if (constant) ret.addend = expr::constant_values(ret.tree, expression->default_type)[*constant]->as_signed();
   return ret;
 }
 
-std::optional<SymbolOffset> pepp::tc::symbol_offset(pepp::ast::IRValue &value) {
-  const auto operand = simplify_operand(value);
-  if (operand && (operand->matches(symbol_pattern) || operand->matches(constant_plus_symbol_pattern)))
-    return operand->target();
+std::optional<SymbolOffset> pepp::tc::symbol_offset(const Operand &operand, const core::symbol::LeafTable &symtab) {
+  const auto simplified_operand = simplify_operand(operand, symtab);
+  if (simplified_operand &&
+      (simplified_operand->matches(symbol_pattern) || simplified_operand->matches(constant_plus_symbol_pattern)))
+    return simplified_operand->target();
   return std::nullopt;
 }
-

@@ -31,9 +31,11 @@ namespace pepp::tc {
 
 DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
-  auto rv_parser = parser::RISCVParser(support::SeekableData{source}, cfg.macros);
-  auto sy = rv_parser.symbol_table();
-  inject_symdefs(cfg.symdefs, *sy, 4);
+  result.context = std::make_unique<AsmbContext>(cfg.macros);
+  auto &ctx = *result.context;
+  const auto file = ctx.sources().find_or_add(std::string{source_unit_name(cfg.debug_files)});
+  auto rv_parser = parser::RISCVParser(ctx, support::SeekableData{source}, file);
+  inject_symdefs(cfg.symdefs, *ctx.symbol_table(), 4);
 
   auto program = rv_parser.parse(result.diagnostics);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
@@ -43,13 +45,13 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   if (fmtcfg.listings.contains(ListingKind::Assembler))
     comments =
         parser::MacroComments{riscv_format_as_columns, '#', ", ", fmtcfg.listing_config.list_macro_definitions};
-  auto flattened = parser::flatten_macros(program, comments);
+  auto flattened = parser::flatten_macros(ctx, program, comments);
   auto split = riscv_split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
-  auto addresses = riscv_assign_addresses(result.diagnostics, split.grouped_ir);
+  auto addresses = riscv_assign_addresses(result.diagnostics, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir);
+  auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [](const LinearIR &line) { return riscv_format_source(&line); };
   std::vector<Listing> listings;
@@ -62,7 +64,7 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
                                         addresses, format));
   }
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *rv_parser.symbol_table(), cfg.debug_files,
+  result.set_elf(riscv_to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), cfg.debug_files,
                               parser::defined_macros(program), listings));
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;

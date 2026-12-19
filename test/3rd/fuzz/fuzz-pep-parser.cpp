@@ -29,11 +29,10 @@ namespace {
 void ParsesAnyText(const std::string &text, bool pep9) {
   fuzz_asm::print_input(text);
   const auto &dialect = pep9 ? ::pep::pep9::dialect() : ::pep::pep10::dialect();
-  pepp::tc::parser::PepParser parser(pepp::tc::support::SeekableData{text}, std::make_shared<pepp::tc::MacroRegistry>(),
-                                     dialect);
+  pepp::tc::AsmbContext ctx;
+  pepp::tc::parser::PepParser parser(ctx, pepp::tc::support::SeekableData{text}, dialect);
   pepp::tc::DiagnosticTable diag;
   parser.parse(diag);
-  parser.symbol_table();
 }
 
 void ParsesFragments(const std::vector<std::string> &fragments, bool pep9) {

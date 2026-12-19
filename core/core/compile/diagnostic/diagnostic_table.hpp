@@ -47,7 +47,7 @@ public:
   void add_message(support::SourceLocation where, std::string message, Severity severity);
   void add_message(support::SourceLocation where, std::string message, Severity severity,
                    std::vector<DiagnosticNote> notes);
-  // Adds a diagnostic with no file, for inputs that have only one (e.g., an assembly).
+  // Adds a diagnostic with no file.
   void add_message(support::LocationInterval where, std::string message, Severity severity);
   auto begin() { return _raw.cbegin(); }
   auto end() { return _raw.cend(); }

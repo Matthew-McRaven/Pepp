@@ -56,6 +56,15 @@ constexpr AddrMode low_bit_mode(LowBitSpecifiers low_bits, u8 offset) {
   }
 }
 
+// Returns the default addressing mode, or AddrMode::INVALID if the source must give one.
+constexpr AddrMode default_addr(LowBitSpecifiers low_bits) {
+  switch (low_bits) {
+  case LowBitSpecifiers::None: return AddrMode::Unary;
+  case LowBitSpecifiers::A: return AddrMode::I;
+  default: return AddrMode::INVALID;
+  }
+}
+
 // Every defined mnemonic in the same order as rows.
 inline std::vector<std::string_view> mnemonics(std::span<const InstructionDefinition> rows) {
   std::vector<std::string_view> ret;
@@ -88,6 +97,31 @@ constexpr const InstructionDefinition *row_of(std::span<const InstructionDefinit
   for (const auto &row : rows)
     if (opcode >= row.base && opcode - row.base < opcode_count(row.low_bits)) return &row;
   return nullptr;
+}
+
+// Returns the row whose mnemonic equals the text (matching case), or nullptr if there is none.
+constexpr const InstructionDefinition *row_of(std::span<const InstructionDefinition> rows, std::string_view mnemonic) {
+  for (const auto &row : rows)
+    if (row.mnemonic == mnemonic) return &row;
+  return nullptr;
+}
+
+// Returns true if the row has no operand specifier.
+constexpr bool is_unary(const InstructionDefinition &row) {
+  return low_bit_mode(row.low_bits, 0) == AddrMode::Unary;
+}
+
+// Returns the instruction specifier with the mode packed into the low bits, if the row has any. Throws for NNN, which
+// holds no mode.
+constexpr u8 encode(const InstructionDefinition &row, AddrMode mode) {
+  switch (row.low_bits) {
+  case LowBitSpecifiers::None: return row.base;
+  case LowBitSpecifiers::A: return row.base | (mode == AddrMode::X ? 1 : 0);
+  case LowBitSpecifiers::AAA: [[fallthrough]];
+  case LowBitSpecifiers::RAAA: return row.base | (static_cast<u8>(mode) - static_cast<u8>(AddrMode::I));
+  case LowBitSpecifiers::NNN: break;
+  }
+  throw std::logic_error("Low bits do not hold an addressing mode");
 }
 
 // Convert a number of InstructionDefinitions into 8-bit lookup table.

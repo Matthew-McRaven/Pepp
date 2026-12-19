@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <array>
+#include <stdexcept>
 #include "core/architectures.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
 #include "core/integers.h"
@@ -95,6 +96,16 @@ enum class AddrMode : u8 {
 // Bit (1 << mode) for each AddrMode in a set.
 using AddrModeMask = u16;
 constexpr AddrModeMask mask_of(AddrMode mode) { return static_cast<AddrModeMask>(1u << static_cast<u8>(mode)); }
+
+// Bits 0 to 5 of a mask are A, X, N, Z, V and C, in that order. SP, PC, IS and OS have no mask bit.
+constexpr u8 mask_of(Register reg) {
+  if (reg != Register::A && reg != Register::X) throw std::logic_error("Only A and X have a mask bit");
+  return static_cast<u8>(1u << static_cast<u8>(reg));
+}
+constexpr u8 mask_of(StatusBit bit) {
+  if (bit == StatusBit::INVALID) throw std::logic_error("Invalid status bit has no mask bit");
+  return static_cast<u8>(1u << (static_cast<u8>(Register::X) + 1 + static_cast<u8>(bit)));
+}
 
 // How to interpret the low bits of the opcode?
 enum class LowBitSpecifiers {

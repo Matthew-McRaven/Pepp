@@ -32,7 +32,6 @@ namespace pepp::tc {
 
 class DiagnosticTable;
 
-static const SectionDescriptor default_descriptor = {.name = ".text", .flags = SectionFlags(true, true, true, false)};
 static constexpr u64 pep_address_space_size =
     u64(1) << bts::address_bits(bts::ElfMachineType::EM_PEP10, bts::ElfBits::b32);
 
@@ -50,6 +49,7 @@ struct PeppSectionAnalysisResults {
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
 PeppSectionAnalysisResults pepp_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
+                                                  const pepp::core::symbol::LeafTable &symtab,
                                                   SectionDescriptor initial_section = default_descriptor);
 
 // Lay out sections using assign_addresses.
@@ -62,14 +62,15 @@ std::optional<ArgumentConstraint> pepp_argument_constraint(const LinearIR &line)
 // Object code larger than the address space is an error, and produces no object code. Undefined symbols are left as
 // relocations.
 ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &,
-                                            std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+                                            std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                            const pepp::core::symbol::LeafTable &symtab);
 
 // The listing line program is written only if `listing` is non-null.
 ElfResult pepp_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                       const IRMemoryAddressTable<PeppAddress> &addrs, const ProgramObjectCodeResult &object_code,
                       const pepp::core::symbol::LeafTable &symbols, const std::vector<IO> &mmios,
                       const DebugLineFiles &files = {},
-                      const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {},
+                      const std::vector<const InlineMacroDefinition *> &macros = {},
                       pepp::bts::ElfMachineType machine = pepp::bts::ElfMachineType::EM_PEP10,
                       bits::span<const Listing> listings = {});
 } // namespace pepp::tc

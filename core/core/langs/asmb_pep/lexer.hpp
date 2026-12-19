@@ -22,7 +22,7 @@ namespace pepp::tc::lex {
 
 class PepLexer : public AsmbLexer {
 public:
-  explicit PepLexer(support::SeekableData &&data);
+  explicit PepLexer(support::SeekableData &&data, support::SourceFileID file = {});
   static pepp::tc::lex::AsmbOptions options();
 };
 

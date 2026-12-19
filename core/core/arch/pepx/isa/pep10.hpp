@@ -22,7 +22,7 @@
 #include "core/integers.h"
 
 namespace pep::pep10 {
-constexpr auto instructions = [] {
+inline constexpr auto instructions = [] {
   using B = SharedOpBehavior;
   using L = LowBitSpecifiers;
   using R = Register;

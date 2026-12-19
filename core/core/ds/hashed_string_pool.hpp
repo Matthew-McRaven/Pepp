@@ -30,7 +30,7 @@ namespace pepp::bts {
 using StringID = pepp::OpaqueHandle<struct HashedStringTag, u32>;
 
 // A pool of strings interned into a borrowed arena.
-// Call reset() after resetting the arena.
+// Call reset() after resetting or releasing the arena.
 class HashedStringPool {
 public:
   explicit HashedStringPool(ObjectArena &arena);

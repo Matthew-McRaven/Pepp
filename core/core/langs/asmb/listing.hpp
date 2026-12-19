@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <expected>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,20 +67,23 @@ using ListingFormatter = std::function<std::string(const LinearIR &)>;
 
 // Lay out a listing of source_order
 template <typename Address>
-Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, const IRProgram &source_order,
-                       const IRMemoryAddressTable<Address> &addresses, const ListingFormatter &format) {
+Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
+                       std::span<LinearIR *const> source_order, const IRMemoryAddressTable<Address> &addresses,
+                       const ListingFormatter &format) {
   const bool source = kind == ListingKind::Assembler;
   Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
   u32 row = 1; // 0 is invalid, so start at 1.
+  using namespace bits;
   for (const auto &line : source_order) {
-    if (hidden_from_listing(*line)) continue;
+    if (any(line->line_flags & LineFlag::HiddenFromListing)) continue;
     if (!source && line->type() == CommentLine::TYPE) continue;
     const auto *comment = line->template typed_attribute<Comment>();
-    ret.text.emplace_back(source ? format(*line) : comment ? comment->value : std::string());
-    const auto it = addresses.find(line.get());
-    const u64 size = it == addresses.cend() || object_code_suppressed(*line) ? 0 : it->second.size;
+    ret.text.emplace_back(source ? format(*line) : comment ? std::string(comment->value) : std::string());
+    const auto it = addresses.find(line);
+    const u64 size =
+        it == addresses.cend() || any(line->line_flags & LineFlag::ObjectCodeSuppressed) ? 0 : it->second.size;
     // A symbol-only line lists the symbol's value as its address.
-    const auto *symbol = dynamic_cast<const SymbolLine *>(line.get());
+    const auto *symbol = dynamic_cast<const SymbolLine *>(line);
     if (it != addresses.cend()) {
       const u64 start = symbol && symbol->symbol.entry->value ? symbol->symbol.entry->value->value().bitPattern
                                                                : it->second.address;

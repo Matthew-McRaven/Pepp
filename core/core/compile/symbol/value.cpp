@@ -77,6 +77,10 @@ pepp::core::symbol::ConstantValue::ConstantValue() noexcept : _value({}) {}
 
 pepp::core::symbol::ConstantValue::ConstantValue(bits::MaskedBits value) noexcept : _value(value) {}
 
+pepp::core::symbol::ConstantValue::ConstantValue(u64 bitPattern, u8 byteCount) noexcept
+    : _value(
+          {.byteCount = byteCount, .bitPattern = bitPattern & bits::mask(byteCount), .mask = bits::mask(byteCount)}) {}
+
 pepp::core::symbol::ConstantValue::ConstantValue(const ConstantValue &other) noexcept : _value(other._value) {}
 
 pepp::core::symbol::ConstantValue::ConstantValue(ConstantValue &&other) noexcept { swap(*this, other); }
@@ -142,7 +146,7 @@ u64 pepp::core::symbol::LocationValue::effective_address() const noexcept { retu
 
 pepp::core::symbol::AliasValue::AliasValue(u16 ptrSize) noexcept : _ptr_size(ptrSize) {}
 
-pepp::core::symbol::AliasValue::AliasValue(u16 ptr_size, std::shared_ptr<const Entry> ptr) noexcept
+pepp::core::symbol::AliasValue::AliasValue(u16 ptr_size, const Entry *ptr) noexcept
     : _ptr_size(ptr_size), symbol_pointer(ptr) {}
 
 pepp::core::symbol::AliasValue::AliasValue(const AliasValue &other) noexcept

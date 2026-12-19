@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include <span>
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
@@ -43,7 +44,7 @@ std::string riscv_format_as_columns(const std::string &col0, const std::string &
 // Format a single IR line as RISC-V assembly source.
 std::string riscv_format_source(const LinearIR *line);
 // Format every line of a program as source code with one string per line.
-std::vector<std::string> riscv_format_source(const IRProgram &program);
+std::vector<std::string> riscv_format_source(std::span<LinearIR *const> program);
 
 // Directives that generate more bytes continue onto extra rows.
 inline constexpr ListingStyle riscv_listing_style{.address_width = 8, .address_gap = 1, .bytes_per_row = 4};

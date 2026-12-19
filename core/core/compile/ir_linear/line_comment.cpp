@@ -5,9 +5,4 @@ const pepp::tc::AAttribute *pepp::tc::CommentLine::attribute(int type) const {
   else return LinearIR::attribute(type);
 }
 
-void pepp::tc::CommentLine::insert(std::unique_ptr<AAttribute> attr) {
-  if (attr->type() == Comment::TYPE) comment = *(static_cast<Comment *>(attr.release()));
-  else LinearIR::insert(std::move(attr));
-}
-
 int pepp::tc::CommentLine::type() const { return TYPE; }

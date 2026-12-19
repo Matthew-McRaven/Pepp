@@ -28,25 +28,27 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 // Parse one line and format it. Failure to parse terminates test.
 std::string parse_format(const std::string &source) {
   pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source));
+  pepp::tc::AsmbContext ctx;
+  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
   auto lines = parser.parse(diag);
   CAPTURE(source);
   REQUIRE(diag.count() == 0);
   REQUIRE(lines.size() == 1);
-  return pepp::tc::riscv_format_source(lines[0].get());
+  return pepp::tc::riscv_format_source(lines[0]);
 }
 
 // Parse a multi-line program and format every line, joined by '\n'.
 std::string parse_format_all(const std::string &source) {
   pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source));
+  pepp::tc::AsmbContext ctx;
+  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
   auto lines = parser.parse(diag);
   CAPTURE(source);
   REQUIRE(diag.count() == 0);
   std::string ret;
   for (size_t it = 0; it < lines.size(); it++) {
     if (it != 0) ret += '\n';
-    ret += pepp::tc::riscv_format_source(lines[it].get());
+    ret += pepp::tc::riscv_format_source(lines[it]);
   }
   return ret;
 }
