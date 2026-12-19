@@ -356,6 +356,10 @@ void handle_addr(PepISA3CPU *self, Op op, u16 op_val) {
 
 namespace {
 // Carry out iff tmp_ext[16] == 1, except Pep9 clears C when op_val is 0.
+// Returns true if subtracting the operand from the register overflowed. The adder sums the register and ~op_val, and
+// negating 0x8000 gives 0x8000 again, so the sum of the negation would miss the overflow.
+bool sub_overflow(u16 src, u16 op_val, u16 difference) { return (~(src ^ u16(~op_val)) & (src ^ difference)) >> 15; }
+
 template <bool Pep9> bool sub_carry(u32 tmp_ext, u16 op_val) {
   return (tmp_ext & 0x1'0000) && !(Pep9 && op_val == 0);
 }
@@ -372,11 +376,7 @@ template <bool Pep9> void handle_subr(PepISA3CPU *self, Op op, u16 op_val) {
   bool n = tmp & 0x8000;
   // Is zero if all bits are 0's.
   bool z = tmp == 0x0000;
-  // There is a signed overflow iff the high order bits of the register
-  // and operand are the same, and one input & the output differ in sign.
-  // >> Shifts in 0's (unsigned shorts), so after shift, only high order
-  // bit remain.
-  bool v = (~(src ^ (~op_val + 1)) & (src ^ tmp)) >> 15;
+  bool v = sub_overflow(src, op_val, tmp);
   bool c = sub_carry<Pep9>(tmp_ext, op_val);
   self->write_register(reg, tmp);
   self->write_packed_csr(PepCSRBank::pack(n, z, v, c));
@@ -409,16 +409,11 @@ template <bool Pep9> void handle_cpwr(PepISA3CPU *self, Op op, u16 op_val) {
   // Perform arithmetic at u32 so that we can test for carry out directly rather than using multiple < comparisons.
   const u32 tmp_ext = 1_u32 + u32(src) + u16(~op_val);
   const u16 tmp = tmp_ext;
-  const u16 neg = ~op_val + 1;
   // Is negative if high order bit is 1.
   bool n = tmp & 0x8000;
   // Is zero if all bits are 0's.
   bool z = tmp == 0x0000;
-  // There is a signed overflow iff the high order bits of the register
-  // and operand are the same, and one input & the output differ in sign.
-  // >> Shifts in 0's (unsigned shorts), so after shift, only high order
-  // bit remain.
-  bool v = (~(src ^ neg) & (src ^ tmp)) >> 15;
+  bool v = sub_overflow(src, op_val, tmp);
   bool c = sub_carry<Pep9>(tmp_ext, op_val);
   // Invert N bit if there was signed overflow.
   n ^= v;

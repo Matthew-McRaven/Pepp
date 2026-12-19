@@ -93,11 +93,8 @@ void inner_sub(PepISA3CPU::ISA isa, Register target_reg, Register other_reg, Mne
       // Check that target status bits match RTL.
       CHECK(csr(cpu, CSR::N) == (endRegVal & 0x8000 ? 1 : 0));
       CHECK(!!csr(cpu, CSR::Z) == (endRegVal == 0));
-      auto input_sign_match = ~(init_reg ^ (~opspec + 1)) & 0x8000;
-      auto output_sign_match = ~(endRegVal ^ init_reg) & 0x8000;
-      // Explicitly check that if input signs do no match, thatV is always
-      // false.
-      bool signed_overflow = input_sign_match ? input_sign_match != output_sign_match : false;
+      // Subtraction overflows if the inputs' signs differ and the output's sign differs from the register's.
+      bool signed_overflow = (init_reg ^ opspec) & (init_reg ^ endRegVal) & 0x8000;
       CHECK(!!csr(cpu, CSR::V) == signed_overflow);
       // Pep/9 takes C from adding the operand's 16-bit negation.
       const u16 negated = ~opspec + 1;
