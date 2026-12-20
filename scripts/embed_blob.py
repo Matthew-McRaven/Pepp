@@ -103,12 +103,12 @@ def build_c_source(symbol: str, payload: bytes) -> str:
 
 def main() -> int:
   parser = argparse.ArgumentParser(description="Embed a binary file as a contiguous C11 static byte array.")
-  parser.add_argument("--input", required=True, type=pathlib.Path, help="Input binary file")
+  parser.add_argument("--input", type=pathlib.Path, default=None, help="Input binary file (omit for an empty blob)")
   parser.add_argument("--output", required=True, type=pathlib.Path, help="Generated C source file")
   parser.add_argument("--symbol", required=True, help="C symbol prefix for <symbol>_data and <symbol>_size")
   args = parser.parse_args()
 
-  payload = args.input.read_bytes()
+  payload = args.input.read_bytes() if args.input is not None else b""
   encoded = build_c_source(args.symbol, payload).encode("utf-8")
 
   if not args.output.is_file() or args.output.read_bytes() != encoded:

@@ -40,7 +40,6 @@ qt_add_qml_module(
   SOURCES
   ${sources}
   "${CMAKE_CURRENT_BINARY_DIR}/version_gen.cpp"
-  "${CMAKE_SOURCE_DIR}/resource_license.qrc"
   QML_FILES
   ${rel_qml_sources}
   DEPENDENCIES
@@ -190,29 +189,6 @@ qt_add_resources(
   "${PROJECT_DATA_DIR}/themes"
   FILES
   ${themes})
-
-# Include dependency licenses without having to hard-code.
-file(GLOB_RECURSE dependency_licenses CONFIGURE_DEPENDS
-     "${PROJECT_DATA_DIR}/about/dep/*")
-set_source_files_properties(${CMAKE_SOURCE_DIR}/NOTICE
-                            PROPERTIES QT_RESOURCE_ALIAS LICENSE_NOTICE)
-set_source_files_properties(${CMAKE_SOURCE_DIR}/LICENSE
-                            PROPERTIES QT_RESOURCE_ALIAS LICENSE_FULL)
-qt_add_resources(
-  pepp-lib
-  "about"
-  PREFIX
-  "/about"
-  BASE
-  "${PROJECT_DATA_DIR}/about"
-  FILES
-  ${PROJECT_DATA_DIR}/about/contributors.csv
-  ${PROJECT_DATA_DIR}/about/maintainers.csv
-  ${PROJECT_DATA_DIR}/about/repo.url
-  ${PROJECT_DATA_DIR}/about/dependencies.csv
-  ${dependency_licenses}
-  ${CMAKE_SOURCE_DIR}/NOTICE
-  ${CMAKE_SOURCE_DIR}/LICENSE)
 
 if(BUILD_SHARED_LIBS)
   target_compile_definitions(pepp-lib PUBLIC "PEPP_LIB_SHARED_BUILD=1")

@@ -15,19 +15,19 @@
  */
 
 #include "./license.hpp"
-#include <iostream>
 #include <catch.hpp>
-#include "help/about/dependencies.hpp"
+#include <iostream>
+#include "core/resources/about/about.hpp"
 
 LicenseTask::LicenseTask(QObject *parent) : Task(parent) {}
 
 void LicenseTask::run() {
-  for (const auto &dependency : about::dependencies()) {
-    std::cout << dependency.name.toStdString() << "\n";
-    std::cout << "    URL: " << dependency.url.toStdString() << "\n";
-    std::cout << "    License: " << dependency.licenseName.toStdString() << "\n";
+  for (const auto &dependency : pepp::about::dependencies()) {
+    std::cout << dependency.name << "\n";
+    std::cout << "    URL: " << dependency.url << "\n";
+    std::cout << "    License: " << dependency.license_name << "\n";
     std::cout << "    License Text:\n";
-    auto lines = Catch::TextFlow::Column(dependency.licenseText.toStdString());
+    auto lines = Catch::TextFlow::Column(dependency.license_text);
     // License-injected newlines break formatting, so must manually substitute
     // in-place.
     for (const auto &line : lines)

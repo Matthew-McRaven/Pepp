@@ -26,13 +26,7 @@ if(PEPP_ENABLE_FUZZING
     PRIVATE -fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp)
 endif()
 target_include_directories(pepp-core PUBLIC ${CMAKE_CURRENT_LIST_DIR})
-
-if(TARGET pepp-books-data)
-  target_link_libraries(pepp-core PRIVATE pepp-books-data)
-  target_compile_definitions(pepp-core PUBLIC PEPP_HAS_EMBEDDED_BOOKS=1)
-else()
-  target_compile_definitions(pepp-core PUBLIC PEPP_HAS_EMBEDDED_BOOKS=0)
-endif()
+target_link_libraries(pepp-core PRIVATE pepp-books-data pepp-about-data)
 
 if(PEPP_PRECOMPILE_HEADERS)
   # Precompile elements of the standard library.

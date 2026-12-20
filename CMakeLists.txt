@@ -7,8 +7,8 @@ cmake_policy(SET CMP0118 NEW)
 
 include(FetchContent)
 
-# Needed to generate documentation, changelogs
-find_package(Python 3.12 COMPONENTS Interpreter)
+# Needed to generate documentation, changelogs, and embedded resource archives
+find_package(Python 3.12 COMPONENTS Interpreter REQUIRED)
 option(BUILD_SHARED_LIBS
        "Build using shared libraries. May be ignored on some platforms" ON)
 option(PEPP_BUILD_PYTHON "Build only Python bindings" OFF)

@@ -92,7 +92,6 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   CHECK(fig->tests().front()->output == "Hi\n");
 }
 
-#if PEPP_HAS_EMBEDDED_BOOKS
 TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scope:core][scope:core.io][kind:int][arch:*]") {
   const auto compressed = pepp::embedded_books_tar_zst();
   REQUIRE(!compressed.empty());
@@ -131,4 +130,3 @@ TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scop
   CHECK(fig0503->default_os() != nullptr);
   CHECK(!fig0503->tests().empty());
 }
-#endif

@@ -18,18 +18,12 @@
 #include "core/resources/figures/embedded_books.hpp"
 #include <cstddef>
 
-#if PEPP_HAS_EMBEDDED_BOOKS
 extern "C" {
 extern const u8 *const pepp_books_tar_zst_data;
 extern const std::size_t pepp_books_tar_zst_size;
 }
-#endif
 
 bits::span<const u8> pepp::embedded_books_tar_zst() noexcept {
-#if PEPP_HAS_EMBEDDED_BOOKS
   if (pepp_books_tar_zst_data == nullptr || pepp_books_tar_zst_size == 0) return {};
   return {pepp_books_tar_zst_data, pepp_books_tar_zst_size};
-#else
-  return {};
-#endif
 }
