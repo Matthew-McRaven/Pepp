@@ -18,15 +18,17 @@
 #include <iostream>
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "fmt/format.h"
-#include "help/builtins/figure_wrappers.hpp"
 
 GetFigTask::GetFigTask(int ed, std::string ch, std::string fig, std::string type, bool isFigure, QObject *parent)
     : Task(parent), ed(ed), isFigure(isFigure), ch(ch), fig(fig), type(type) {}
 
 void GetFigTask::run() {
 
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return emit finished(1);
   std::shared_ptr<const pepp::Figure> item = nullptr;

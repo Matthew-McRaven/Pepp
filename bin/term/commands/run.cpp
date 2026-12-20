@@ -23,8 +23,8 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
-#include "help/builtins/figure_wrappers.hpp"
 #include "link_os.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"
 #include "sim3/cores/pep/traced_pep10_isa3.hpp"
@@ -66,7 +66,7 @@ bool RunTask::loadToElf() {
     _log.error("run only supports Pep/10 object code (--ed 6)");
     return false;
   }
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(_ed));
   if (book == nullptr) return false;
   using pepp::tc::OSKind;

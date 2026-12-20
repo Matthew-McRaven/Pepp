@@ -45,6 +45,15 @@ void append_raw_entry(std::vector<u8> &out, const PackedTarHeader &header, std::
   const size_t rem = payload.size() % tar_block_size;
   if (rem != 0) out.resize(out.size() + (tar_block_size - rem), 0);
 }
+// Collect every entry from a valid archive.
+std::vector<PackedTarEntry> read_all_entries(const PackedInputTar &tar) {
+  std::vector<PackedTarEntry> entries;
+  for (const auto &entry : tar.entries()) {
+    REQUIRE(entry.has_value());
+    entries.push_back(*entry);
+  }
+  return entries;
+}
 } // namespace
 
 TEST_CASE("PackedGrowableTar and PackedInputTar round-trip", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
@@ -62,24 +71,18 @@ TEST_CASE("PackedGrowableTar and PackedInputTar round-trip", "[scope:core][scope
   REQUIRE(bytes.has_value());
   CHECK(bytes->size() % tar_block_size == 0);
 
-  // Stream writer must produce identical bytes.
   std::ostringstream stream(std::ios::binary);
   REQUIRE(write_tar(writer, stream).has_value());
   const std::string streamed = stream.str();
   CHECK(streamed.size() == bytes->size());
   CHECK(bits::as_string_view(*bytes) == streamed);
 
-  // Verify reading via both BufferSource (to_input_tar) and raw non-owning span.
   const auto input = to_input_tar(writer);
   REQUIRE(input.has_value());
   const auto span_input = PackedInputTar::open(bits::span<const u8>{*bytes});
   REQUIRE(span_input.has_value());
 
-  std::vector<PackedTarEntry> entries;
-  for (const auto &entry : span_input->entries()) {
-    REQUIRE(entry.has_value());
-    entries.push_back(*entry);
-  }
+  const auto entries = read_all_entries(*span_input);
   REQUIRE(entries.size() == 4);
   CHECK(entries[0].type == TarEntryType::Directory);
   CHECK(entries[0].name == "cs6e");
@@ -102,11 +105,7 @@ TEST_CASE("PackedGrowableTar base_dir and long PAX names", "[scope:core][scope:c
   const auto input = to_input_tar(writer);
   REQUIRE(input.has_value());
 
-  std::vector<PackedTarEntry> entries;
-  for (const auto &entry : input->entries()) {
-    REQUIRE(entry.has_value());
-    entries.push_back(*entry);
-  }
+  const auto entries = read_all_entries(*input);
   REQUIRE(entries.size() == 2);
   CHECK(entries[0].name == "repro/short.txt");
   CHECK(bits::as_string_view(input->data(entries[0])) == "hi");
@@ -125,11 +124,7 @@ TEST_CASE("PackedInputTar reads ustar prefix and GNU LongLink", "[scope:core][sc
 
   const auto input = PackedInputTar::open(bits::span<const u8>{raw});
   REQUIRE(input.has_value());
-  std::vector<PackedTarEntry> entries;
-  for (const auto &entry : input->entries()) {
-    REQUIRE(entry.has_value());
-    entries.push_back(*entry);
-  }
+  const auto entries = read_all_entries(*input);
   REQUIRE(entries.size() == 2);
   CHECK(entries[0].name == "cs6e/ch05/fig.pep");
   CHECK(bits::as_string_view(input->data(entries[0])) == "ok");

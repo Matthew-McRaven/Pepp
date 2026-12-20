@@ -14,10 +14,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 #include <catch.hpp>
+#include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "help/builtins/figure_wrappers.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 
 QString toc = "{"
               "\"bookName\" : \"Test\","
@@ -32,13 +35,13 @@ TEST_CASE("Registry using external data", "[scope:help.bi][kind:unit][arch:*]") 
     REQUIRE(toc_file.open(QIODevice::WriteOnly));
     toc_file.write(toc.toUtf8());
     toc_file.close();
-    auto fs = builtins::QtFilesystemProvider::create(dir.path());
+    auto fs = pepp::make_figure_filesystem(dir.path().toStdString());
     auto reg = pepp::BuiltinRegistry(std::move(fs));
 
     REQUIRE(reg.books().size() == 1);
   }
   SECTION("Can load default books") {
-    auto fs = builtins::QtFilesystemProvider::create();
+    auto fs = pepp::TarFilesystemProvider::embedded();
     auto reg = pepp::BuiltinRegistry(std::move(fs));
     REQUIRE(reg.books().size() == 3);
     // TODO: CS4E still has no figures and would fail the next line.
@@ -51,7 +54,7 @@ TEST_CASE("Registry using external data", "[scope:help.bi][kind:unit][arch:*]") 
     REQUIRE(toc_file.open(QIODevice::WriteOnly));
     toc_file.write("{");
     toc_file.close();
-    auto fs = builtins::QtFilesystemProvider::create(dir.path());
+    auto fs = pepp::make_figure_filesystem(dir.path().toStdString());
     auto reg = pepp::BuiltinRegistry(std::move(fs));
     REQUIRE(reg.books().size() == 0);
   }
@@ -67,7 +70,7 @@ TEST_CASE("Registry using external data", "[scope:help.bi][kind:unit][arch:*]") 
     REQUIRE(figure_file.open(QIODevice::WriteOnly));
     figure_file.write("{");
     figure_file.close();
-    auto fs = builtins::QtFilesystemProvider::create(dir.path());
+    auto fs = pepp::make_figure_filesystem(dir.path().toStdString());
     auto reg = pepp::BuiltinRegistry(std::move(fs));
     REQUIRE(reg.books().size() == 1);
     auto book = reg.find_book("Test");

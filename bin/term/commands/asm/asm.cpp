@@ -22,11 +22,11 @@
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "../../basic_lazy_sink.hpp"
 #include "../../shared.hpp"
 #include "../frontend.hpp"
 #include "../link_os.hpp"
-#include "help/builtins/figure_wrappers.hpp"
 #include "spdlog/sinks/stdout_sinks.h"
 
 namespace {
@@ -72,7 +72,7 @@ void AsmTask::run() {
     _log.error("asm only supports Pep/10 (--ed 6). Use as and ld for other architectures.");
     return emit finished(2);
   }
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return emit finished(2);
 
