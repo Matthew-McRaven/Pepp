@@ -17,7 +17,7 @@ SplitView {
     Dialog {
         id: pinEditDialog
         modal: false
-        standardButtons: Dialog.Ok
+        standardButtons: Dialog.Save | Dialog.Cancel
         Bp.BluePrintPopOut {
             anchors.fill: parent
             gateType: root.gateType
