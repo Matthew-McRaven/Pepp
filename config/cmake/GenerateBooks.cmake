@@ -1,4 +1,4 @@
-# Embed a binary file (or empty blob when INPUT is omitted) into a C11 static library exposing <symbol>_data and <symbol>_size.
+# Embed a binary file (or empty blob when INPUT is omitted) into a static C library exposing <symbol>_data and <symbol>_size.
 function(pepp_add_embedded_blob target)
   set(_one_value INPUT SYMBOL)
   set(_multi_value DEPENDS)
@@ -16,6 +16,14 @@ function(pepp_add_embedded_blob target)
     list(APPEND _input_args --input "${ARG_INPUT}")
     list(APPEND _depends "${ARG_INPUT}")
   endif()
+  if(PEPP_HAS_C_EMBED)
+    list(APPEND _input_args --use-embed)
+    set(_c_standard 23)
+    set(_c_standard_required OFF)
+  else()
+    set(_c_standard 11)
+    set(_c_standard_required ON)
+  endif()
 
   add_custom_command(
     OUTPUT "${_gen_c}"
@@ -27,13 +35,17 @@ function(pepp_add_embedded_blob target)
 
   set_source_files_properties(
     "${_gen_c}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_LINTING ON)
+  if(ARG_INPUT)
+    set_source_files_properties("${_gen_c}"
+                                PROPERTIES OBJECT_DEPENDS "${ARG_INPUT}")
+  endif()
 
   add_library(${target} STATIC "${_gen_c}")
   set_target_properties(
     ${target}
     PROPERTIES POSITION_INDEPENDENT_CODE ON
-               C_STANDARD 11
-               C_STANDARD_REQUIRED ON
+               C_STANDARD ${_c_standard}
+               C_STANDARD_REQUIRED ${_c_standard_required}
                SKIP_PRECOMPILE_HEADERS ON
                C_CLANG_TIDY ""
                CXX_CLANG_TIDY "")

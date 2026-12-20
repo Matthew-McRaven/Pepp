@@ -101,15 +101,41 @@ def build_c_source(symbol: str, payload: bytes) -> str:
   )
 
 
+def build_embed_source(symbol: str, input_path: pathlib.Path) -> str:
+  header = "#include <stddef.h>\n#include <stdint.h>\n\n"
+  if input_path.stat().st_size == 0:
+    return (
+        header
+        + f"const uint8_t *const {symbol}_data = NULL;\n"
+        + f"const size_t {symbol}_size = 0u;\n"
+    )
+
+  escaped_path = input_path.resolve().as_posix().replace("\\", "\\\\").replace('"', '\\"')
+  storage_name = f"{symbol}_storage"
+  return (
+      header
+      + f"static const uint8_t {storage_name}[] = {{\n"
+      + f'#embed "{escaped_path}"\n'
+      + "};\n\n"
+      + f"const uint8_t *const {symbol}_data = {storage_name};\n"
+      + f"const size_t {symbol}_size = sizeof({storage_name});\n"
+  )
+
+
 def main() -> int:
-  parser = argparse.ArgumentParser(description="Embed a binary file as a contiguous C11 static byte array.")
+  parser = argparse.ArgumentParser(description="Embed a binary file as a contiguous C static byte array.")
   parser.add_argument("--input", type=pathlib.Path, default=None, help="Input binary file (omit for an empty blob)")
   parser.add_argument("--output", required=True, type=pathlib.Path, help="Generated C source file")
   parser.add_argument("--symbol", required=True, help="C symbol prefix for <symbol>_data and <symbol>_size")
+  parser.add_argument("--use-embed", action="store_true", help="Emit C23 #embed directive instead of string literals")
   args = parser.parse_args()
 
-  payload = args.input.read_bytes() if args.input is not None else b""
-  encoded = build_c_source(args.symbol, payload).encode("utf-8")
+  if args.use_embed and args.input is not None:
+    source = build_embed_source(args.symbol, args.input)
+  else:
+    payload = args.input.read_bytes() if args.input is not None else b""
+    source = build_c_source(args.symbol, payload)
+  encoded = source.encode("utf-8")
 
   if not args.output.is_file() or args.output.read_bytes() != encoded:
     args.output.parent.mkdir(parents=True, exist_ok=True)
