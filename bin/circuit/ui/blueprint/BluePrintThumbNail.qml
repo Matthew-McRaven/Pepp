@@ -7,6 +7,7 @@ import QtQuick.VectorImage
 
 Item {
     id: root
+    property string gateType: "qrc:/and"
 
     Pane {
         spacing: 0
@@ -33,7 +34,7 @@ Item {
             width: root.width
             height: root.height * .75
 
-            source: "qrc:/or"
+            source: root.gateType //"qrc:/or"
             //fillMode: Image.PreserveAspectFit
             preferredRendererType: VectorImage.CurveRenderer
         }

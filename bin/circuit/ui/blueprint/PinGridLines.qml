@@ -1,0 +1,201 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Shapes
+
+Shape {
+    id: root
+    implicitWidth: 100
+    implicitHeight: 100
+
+    //  Pin indicators
+    property bool row1Clicked: false
+    property bool row2Clicked: false
+    property bool row3Clicked: false
+    property bool row4Clicked: false
+    property bool isActive: false
+
+    /*  Pins cannot be set at very top or bottom (corners) of gate. It is ambigious which
+        side the pin relates too. If pins must be in these locations, remove logic related
+        to ignorePin, and add logic to trigger bottom edge line. There is no mouse area for
+        very bottom row since mouse areas are shifted up to be centered on line coordiate.
+    */
+    property bool ignorePin: false
+
+    //  Grid properties
+    property color lineColor: "cornflowerblue" // "gainsboro", "cornflowerblue", "blue"
+    property color subLineColor: "skyblue" // "gainsboro", "cornflowerblue", "blue"
+    property var strokeStyle: ShapePath.SolidLine
+    property var subStrokeStyle: ShapePath.DashLine // ShapePath.SolidLine
+    property var dashPattern: [1, 5] // [ 1, 3 ], [1, 6]
+
+    property int pinWidth: 9
+
+    //  Vertical lines
+    ShapePath {
+        strokeWidth: 1
+        strokeColor: root.lineColor
+        strokeStyle: root.strokeStyle
+        dashPattern: root.dashPattern
+        startX: 0
+        startY: 0
+        PathLine {
+            x: 0
+            y: root.height          // 100
+        }
+    }
+    ShapePath {
+        strokeWidth: 1
+        strokeColor: root.subLineColor
+        strokeStyle: root.subStrokeStyle
+        dashPattern: root.dashPattern
+        startX: root.width / 4      // 25
+        startY: 0
+        PathLine {
+            x: root.width / 4       // 25
+            y: root.height          // 100
+        }
+    }
+    ShapePath {
+        strokeWidth: 1
+        strokeColor: root.subLineColor
+        strokeStyle: root.subStrokeStyle
+        dashPattern: root.dashPattern
+        startX: root.width / 2      // 50
+        startY: 0
+        PathLine {
+            x: root.width / 2       // 50
+            y: root.height          // 100
+        }
+    }
+    ShapePath {
+        strokeWidth: 1
+        strokeColor: root.subLineColor
+        strokeStyle: root.subStrokeStyle
+        dashPattern: root.dashPattern
+        startX: root.width * .75    // 75
+        startY: 0
+        PathLine {
+            x: root.width * .75     // 75
+            y: root.height          // 100
+        }
+    }
+    //  Horizontal lines
+    ShapePath {
+        id: r0
+        strokeWidth: root.row1Clicked ? root.pinWidth : 1
+        strokeColor: root.row1Clicked ? "black" : root.lineColor
+        strokeStyle: root.row1Clicked ? ShapePath.SolidLine : root.strokeStyle
+        capStyle: ShapePath.FlatCap
+        startX: 0
+        startY: 0
+        PathLine {
+            x: root.width       // 100
+            y: 0
+        }
+    }
+    ShapePath {
+        id: r1
+        strokeWidth: root.row2Clicked ? root.pinWidth : 1
+        strokeColor: root.row2Clicked ? "black" : root.subLineColor
+        strokeStyle: root.row2Clicked ? ShapePath.SolidLine : root.subStrokeStyle
+        dashPattern: root.dashPattern
+        capStyle: ShapePath.FlatCap
+        startX: 0
+        startY: root.height / 4 // 25
+        PathLine {
+            x: root.width       // 100
+            y: root.height / 4  // 25
+        }
+    }
+    ShapePath {
+        id: r2
+        strokeWidth: root.row3Clicked ? root.pinWidth : 1
+        strokeColor: root.row3Clicked ? "black" : root.subLineColor
+        strokeStyle: root.row3Clicked ? ShapePath.SolidLine : root.subStrokeStyle
+        dashPattern: root.dashPattern
+        capStyle: ShapePath.FlatCap
+        startX: 0
+        startY: root.height / 2 // 50
+        PathLine {
+            x: root.width       // 100
+            y: root.height / 2  // 50
+        }
+    }
+    ShapePath {
+        id: r3
+        strokeWidth: root.row4Clicked ? root.pinWidth : 1
+        strokeColor: root.row4Clicked ? "black" : root.subLineColor
+        strokeStyle: root.row4Clicked ? ShapePath.SolidLine : root.subStrokeStyle
+        dashPattern: root.dashPattern
+        capStyle: ShapePath.FlatCap
+        startX: 0
+        startY: root.height * .75   // 75
+        PathLine {
+            x: root.width           // 100
+            y: root.height * .75    // 75
+        }
+    }
+
+    //  Mouse areas
+    MouseArea {
+        id: m1
+        enabled: root.isActive && !root.ignorePin
+
+        height: root.height / 4
+
+        y: parent.y - m1.height / 2
+        anchors.left: parent.left
+        anchors.right: parent.right
+
+        onClicked: {
+            root.row1Clicked = !root.row1Clicked;
+            //console.log("Row1 clicked:", root.row1Clicked, m1.height, root.ignorePin);
+            //console.log("Row1 clicked:", root.row1Clicked, "ignorePin:", root.ignorePin);
+        }
+    }
+    MouseArea {
+        id: m2
+        enabled: root.isActive
+
+        height: root.height / 4
+
+        anchors.top: m1.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+
+        onClicked: {
+            root.row2Clicked = !root.row2Clicked;
+            //console.log("Row2 clicked:", root.row2Clicked, m2.height);
+        }
+    }
+    MouseArea {
+        id: m3
+        enabled: root.isActive
+
+        height: root.height / 4
+
+        anchors.top: m2.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+
+        onClicked: {
+            root.row3Clicked = !root.row3Clicked;
+            //console.log("Row3 clicked:", root.row3Clicked, m3.height);
+        }
+    }
+    MouseArea {
+        id: m4
+        enabled: root.isActive
+
+        height: root.height / 4
+
+        anchors.top: m3.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+
+        onClicked: {
+            root.row4Clicked = !root.row4Clicked;
+            //console.log("Row4 clicked:", root.row4Clicked, m4.height);
+        }
+    }
+}

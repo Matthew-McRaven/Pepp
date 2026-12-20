@@ -14,7 +14,6 @@ Window {
     visible: true
     title: qsTr("Circuit Design")
 
-    property int preferredWidth: 200
     //
     TabBar {
         id: bar

@@ -14,6 +14,13 @@ Pane {
 
     property int labelWidth: 75
     property int dataWidth: 100
+    property string gateType: ""
+    property string typeName: ""
+
+    onGateTypeChanged: {
+        const index = gateFamily.find(gateType, Qt.MatchFixedString);
+        gateFamily.currentIndex = index;
+    }
 
     Column {
         id: inputArea
@@ -56,7 +63,8 @@ Pane {
                 }
                 TextEdit {
                     id: t
-                    text: "2 x 1"
+                    padding: 4
+                    text: root.typeName //"2 x 1"
                     width: root.dataWidth
                 }
             }
