@@ -73,15 +73,24 @@ std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
   return exponent < 8 * size_of(cls) ? std::optional{exponent} : std::nullopt;
 }
 
-// Rewrites a multiplication by a power of two as a left shift. Returns false if neither operand is a power of two.
+// Rewrites an unsigned operation by a power of two as an inline one: multiplication as a left shift, division as a
+// right shift, and remainder as a mask. Returns false for any other instruction.
 bool strength_reduce(Builder &builder, const Function &fn, Ins &ins) {
-  for (std::size_t i = 0; i < 2; ++i) {
-    const auto exponent = power_of_two(fn, ins.args[i], ins.cls);
-    if (!exponent) continue;
-    ins.op = Operation{Op::Shl};
-    ins.args = {ins.args[1 - i], builder.get_con(Con{*exponent})};
+  const auto rewrite = [&](Op op, Ref value, i64 operand) {
+    ins.op = Operation{op};
+    ins.args = {value, builder.get_con(Con{operand})};
     return true;
+  };
+  if (ins.op.op == Op::Mul) {
+    for (std::size_t i = 0; i < 2; ++i)
+      if (const auto exponent = power_of_two(fn, ins.args[i], ins.cls))
+        return rewrite(Op::Shl, ins.args[1 - i], *exponent);
+    return false;
   }
+  const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
+  if (!exponent) return false;
+  if (ins.op.op == Op::Udiv) return rewrite(Op::Shr, ins.args[0], *exponent);
+  else if (ins.op.op == Op::Urem) return rewrite(Op::And, ins.args[0], (i64{1} << *exponent) - 1);
   return false;
 }
 
@@ -99,8 +108,8 @@ void expand(Module &module, Function &fn) {
     for (Ins &ins : block->ins) {
       const Libcall *libcall = find_libcall(ins.op.op);
       if (!libcall || !is_integer(ins.cls) || is_constant_shift(fn, ins)) continue;
-      // A multiplication by 2^n becomes a shift by n, which the backend expands inline.
-      if (ins.op.op == Op::Mul && strength_reduce(builder, fn, ins)) continue;
+      // Shifts and masks are inline, so a power of two avoids a call.
+      if (strength_reduce(builder, fn, ins)) continue;
 
       const std::string name = std::string(libcall->prefix) + width_letter(ins.cls) + "i3";
       const bts::StringID symbol = module.names.intern(name);
