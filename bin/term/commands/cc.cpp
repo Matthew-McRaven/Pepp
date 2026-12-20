@@ -31,6 +31,7 @@
 #include "core/compile/ssa/module.hpp"
 #include "core/compile/ssa/transforms/libcalls.hpp"
 #include "core/compile/ssa/transforms/wide_integers.hpp"
+#include "core/compile/ssa/verifier.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
@@ -55,11 +56,21 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
+// Throws std::runtime_error if the pass left a function of the module breaking an IL rule.
+void require_valid(const ssa::Module &module, std::string_view pass) {
+  for (const auto &fn : module.functions)
+    for (const auto &error : ssa::verify(*fn, module))
+      throw std::runtime_error(fmt::format("{} produced invalid IL in @{}: {}", pass, module.names.text(fn->name),
+                                           ssa::to_string(error.code, error.argument)));
+}
+
 // Returns the Pep/10 assembly of the module, entered at main if it defines one. Mutates the module: replaces its
 // multiplications, divisions, remainders and variable shifts with calls, and splits its wide integers into words.
 std::string assembly_of(ssa::Module &module) {
   ssa::expand_libcalls(module);
+  require_valid(module, "expand_libcalls");
   ssa::expand_wide_integers(module);
+  require_valid(module, "expand_wide_integers");
   AsmbContext asm_ctx;
   backend::pep10::Options options;
   const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
