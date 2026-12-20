@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/backend/pep10/codegen.hpp"
+#include <fmt/format.h>
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -66,12 +67,15 @@ constexpr u32 word = 2;
   throw std::runtime_error("pep10 backend: " + std::string(what) + " is not supported");
 }
 
-// Returns the name with each character outside [A-Za-z0-9_] replaced by '_', and prefixed with '_' if it is empty or
-// starts with a digit.
+// Returns the name with each character outside [A-Za-z0-9_] spelled "_X" and two hex digits (e.g., ".str" becomes
+// "_X2estr"), and prefixed with '_' if it is empty or starts with a digit. C reserves "_X" for the implementation,
+// so a user's name cannot collide with a spelled one.
 std::string symbol_text(std::string_view name) {
-  std::string text(name);
-  for (auto &c : text)
-    if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) c = '_';
+  std::string text;
+  for (const char c : name) {
+    if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') text.push_back(c);
+    else text += fmt::format("_X{:02x}", static_cast<unsigned char>(c));
+  }
   if (text.empty() || std::isdigit(static_cast<unsigned char>(text.front()))) text.insert(text.begin(), '_');
   return text;
 }
@@ -121,8 +125,8 @@ bool is_unsigned_order(ssa::Predicate predicate) {
   return predicate == P::Ult || predicate == P::Ule || predicate == P::Ugt || predicate == P::Uge;
 }
 
-// Lowers a module one function at a time. A frame holds scratch words for edge copies and comparisons at the lowest
-// addresses, then a word for each temporary other than a parameter, then the memory of each alloc.
+// Lowers a module one function at a time. A frame holds scratch words for block-argument copies and comparisons at the
+// lowest addresses, then a word for each temporary other than a parameter, then the memory of each alloc.
 class Lowering {
 public:
   Lowering(AsmbContext &ctx, const ssa::Module &module) : _out(ctx), _ctx(ctx), _module(module) {}
@@ -148,7 +152,8 @@ private:
   void store(const ssa::Ins &ins);
   void alloc(const ssa::Ins &ins);
   void call(const ssa::Ins &ins);
-  void edge(const ssa::BlockCall &target);
+  // Copies the arguments of a block call into the parameters of its block, then branches to it.
+  void jump_to(const ssa::BlockCall &target);
   void copy_arguments(const ssa::BlockCall &target);
 
   void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
@@ -260,7 +265,7 @@ void Lowering::function(const ssa::Function &fn) {
 
 void Lowering::layout() {
   const auto &fn = *_fn;
-  // Edge copies go through scratch words, because a parameter may be another edge argument.
+  // Block-argument copies go through scratch words, because a parameter may be another block call's argument.
   std::size_t scratch = 1;
   for (const auto *b : fn.blocks)
     for (const auto &target : b->jump.successors()) scratch = std::max(scratch, target.args.size());
@@ -342,29 +347,29 @@ void Lowering::terminate(const ssa::Jump &jump) {
     if (_frame) place(ADDSP, pep::AddrMode::I, unsigned_word(_frame));
     place(RET);
     break;
-  case JumpOp::Jump: edge(jump.targets[0]); break;
+  case JumpOp::Jump: jump_to(jump.targets[0]); break;
   case JumpOp::Brif: {
     auto *otherwise = _ctx.local_symbol();
     load_a(jump.arg);
     place_branch(BREQ, otherwise);
-    edge(jump.targets[0]);
+    jump_to(jump.targets[0]);
     _out.append_label(otherwise);
-    edge(jump.targets[1]);
+    jump_to(jump.targets[1]);
     break;
   }
   case JumpOp::Switch: {
-    // Each case branches to a stub that copies its edge's arguments, since the copies would clobber A.
-    std::vector<core::symbol::Entry *> stubs;
+    // Each case branches to a label that copies the arguments of its block call, since the copies would clobber A.
+    std::vector<core::symbol::Entry *> case_labels;
     load_a(jump.arg);
     for (const auto value : jump.case_values) {
-      stubs.push_back(_ctx.local_symbol());
+      case_labels.push_back(_ctx.local_symbol());
       place(CPWA, pep::AddrMode::I, signed_word(value));
-      place_branch(BREQ, stubs.back());
+      place_branch(BREQ, case_labels.back());
     }
-    edge(jump.targets[0]);
-    for (std::size_t i = 0; i < stubs.size(); ++i) {
-      _out.append_label(stubs[i]);
-      edge(jump.targets[i + 1]);
+    jump_to(jump.targets[0]);
+    for (std::size_t i = 0; i < case_labels.size(); ++i) {
+      _out.append_label(case_labels[i]);
+      jump_to(jump.targets[i + 1]);
     }
     break;
   }
@@ -488,7 +493,7 @@ void Lowering::call(const ssa::Ins &ins) {
   if (ins.to) store_a(ins.to);
 }
 
-void Lowering::edge(const ssa::BlockCall &target) {
+void Lowering::jump_to(const ssa::BlockCall &target) {
   copy_arguments(target);
   place_branch(BR, _labels[target.block->id]);
 }
