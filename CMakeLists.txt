@@ -202,6 +202,7 @@ enable_testing()
 
 include(config/compile_tests/TryBuildStdRanges.cmake)
 include(config/compile_tests/TryFromCharsDouble.cmake)
+include(config/compile_tests/TryCEmbed.cmake)
 include(config/cmake/FindRISCVToolchain.cmake)
 include(config/cmake/GenerateBooks.cmake)
 
