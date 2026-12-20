@@ -23,10 +23,9 @@
 #include <string>
 #include <vector>
 #include "core/architectures.hpp"
+#include "core/resources/figures/fragment.hpp"
 
 namespace pepp {
-class Fragment;
-class Test;
 class Book;
 class Figure {
 public:
