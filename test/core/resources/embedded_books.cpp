@@ -15,13 +15,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/resources/figures/embedded_books.hpp"
 #include <catch.hpp>
 #include <set>
 #include <string>
 #include <vector>
 #include <zstd.h>
-// #include "core/formats/tar/packed_tar.hpp"
-#include "core/resources/figures/embedded_books.hpp"
+#include "core/formats/tar/packed_tar.hpp"
 
 TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scope:core][scope:core.io][kind:int][arch:*]") {
   const auto compressed = pepp::embedded_books_tar_zst();
@@ -36,7 +36,7 @@ TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scop
   REQUIRE(!ZSTD_isError(decoded));
   REQUIRE(decoded == tar_bytes.size());
 
-  /*const auto tar = pepp::bts::PackedInputTar::open(bits::span<const u8>{tar_bytes});
+  const auto tar = pepp::bts::PackedInputTar::open(bits::span<const u8>{tar_bytes});
   REQUIRE(tar.has_value());
 
   std::set<std::string> files;
@@ -47,5 +47,5 @@ TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scop
   CHECK(files.contains("cs4e/toc.json"));
   CHECK(files.contains("cs5e/toc.json"));
   CHECK(files.contains("cs6e/toc.json"));
-  CHECK(files.contains("cs6e/ch05/fig0503/manifest.json"));*/
+  CHECK(files.contains("cs6e/ch05/fig0503/manifest.json"));
 }
