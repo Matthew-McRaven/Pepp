@@ -57,7 +57,7 @@ const QVariantList builtins::BookWrapper::figures() const {
   if (!_figures.isEmpty()) return _figures;
 
   for (const auto &figure : _wrapper->figures()) {
-    auto qt_figure = new FigureWrapper(std::make_shared<pepp::Figure>(*figure));
+    auto qt_figure = new FigureWrapper(figure);
     // Avoid double free by marking the new object as owned by C++.
     QQmlEngine::setObjectOwnership(qt_figure, QQmlEngine::CppOwnership);
     qt_figure->setParent(const_cast<BookWrapper *>(this));
