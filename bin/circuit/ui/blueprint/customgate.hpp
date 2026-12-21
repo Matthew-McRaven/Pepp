@@ -1,0 +1,39 @@
+#pragma once
+
+#include <QList>
+#include <QObject>
+#include <QtQml/qqmlregistration.h> // Required header for QML_ELEMENT
+
+class CustomGate : public QObject {
+  Q_OBJECT
+  QML_ELEMENT
+
+public:
+  enum class PinSide { invalid = 0, top, bottom, left, right };
+
+private:
+  struct Pin {
+    PinSide side = PinSide::invalid;
+    uint16_t index = 0;
+  };
+
+  QString _sourceGate;
+  QList<Pin> _pins;
+
+  Q_PROPERTY(QString sourceGate READ sourceGate WRITE setSourceGate NOTIFY gateTypeChanged);
+  Q_PROPERTY(bool hasPins READ hasPins NOTIFY pinsChanged);
+  // Q_PROPERTY(QQmlListProperty<Pins> pins READ pin);
+
+public:
+  QString sourceGate() const noexcept;
+  void setSourceGate(const QString &source);
+
+  bool hasPins() const noexcept;
+  Q_INVOKABLE void addPin(const PinSide side, const uint16_t index);
+
+  Q_INVOKABLE bool createCustomGate(const QString &source) const;
+
+signals:
+  void gateTypeChanged();
+  void pinsChanged();
+};

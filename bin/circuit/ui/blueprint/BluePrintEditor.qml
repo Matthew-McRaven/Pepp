@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import "./" as Bp
 import "../pins" as Pins
+import CircuitDesign
 
 SplitView {
     id: root
@@ -13,6 +14,10 @@ SplitView {
     property int preferredWidth: 200
 
     orientation: Qt.Horizontal
+
+    CustomGate {
+        id: customGate
+    }
 
     Dialog {
         id: pinEditDialog
@@ -22,8 +27,15 @@ SplitView {
             anchors.fill: parent
             gateType: root.gateType
         }
+
         width: parent.width * .7
         height: parent.height * 3 / 4
+
+        onAccepted: {
+            //console.log("Gate type:", root.gateType);
+            customGate.sourceGate = root.gateType;
+            customGate.createCustomGate("x:\\test.svg");
+        }
     }
 
     Bp.BluePrintLibrary {
