@@ -22,10 +22,10 @@
 #include <system_error>
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 
-DumpBooksTask::DumpBooksTask(QString dir) : _dir(dir) {}
+DumpBooksTask::DumpBooksTask(std::string dir) : _dir(std::move(dir)) {}
 
 int DumpBooksTask::run() {
-  const std::filesystem::path base_output(_dir.toStdString());
+  const std::filesystem::path base_output(_dir);
   std::error_code ec;
   if (!std::filesystem::exists(base_output, ec) && !std::filesystem::create_directories(base_output, ec)) {
     std::cerr << "Failed to create output directory: " << base_output.string() << "\n";

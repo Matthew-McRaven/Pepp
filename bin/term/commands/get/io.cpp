@@ -15,8 +15,9 @@
  */
 
 #include "io.hpp"
-#include <QtCore>
+#include <fmt/format.h>
 #include <iostream>
+#include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
@@ -27,8 +28,6 @@ GetIOTask::GetIOTask(int ed, std::string ch, std::string fig, bool isFigure, int
     : ed(ed), testIdx(testIdx), isFigure(isFigure), ch(ch), fig(fig) {}
 
 int GetIOTask::run() {
-  using namespace Qt::StringLiterals;
-  static const auto err_noitem = u"%1 %2.%3 does not exist.\n"_s;
   pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return 1;
@@ -36,9 +35,7 @@ int GetIOTask::run() {
   if (isFigure) item = book->find_figure(ch, fig);
   else item = book->find_problem(ch, fig);
   if (item == nullptr) {
-    std::cerr << err_noitem.arg(isFigure ? "Figure" : "Problem")
-                     .arg(QString::fromStdString(ch), QString::fromStdString(fig))
-                     .toStdString();
+    std::cerr << fmt::format("{} {}.{} does not exist.\n", isFigure ? "Figure" : "Problem", ch, fig);
     return 1;
   }
   auto tests = item->tests();
@@ -48,7 +45,7 @@ int GetIOTask::run() {
   }
   auto test = *std::next(tests.begin(), testIdx);
 
-  std::cout << QString::fromStdString(test->input).trimmed().toStdString() << std::endl;
+  std::cout << bits::trimmed_view(test->input) << std::endl;
 
   return 0;
 }

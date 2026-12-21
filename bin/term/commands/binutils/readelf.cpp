@@ -15,12 +15,13 @@
  */
 
 #include "readelf.hpp"
-#include <QtCore>
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <fmt/format.h>
 #include <iostream>
 #include <optional>
+#include <spdlog/spdlog.h>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -41,7 +42,7 @@ int ReadElfTask::run() {
   const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
   const auto file = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
   if (!file) {
-    qWarning() << "Failed to open elf file: " << _opts.elffile;
+    SPDLOG_WARN("Failed to open elf file: {}", _opts.elffile);
     return 1;
   }
   // Keep printing after an error, but exit non-0.
@@ -440,8 +441,9 @@ bool ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
 
 // Must also update format placeholder(s) below
 static constexpr int hex_bytes_per_row = 16;
-QList<bits::SeparatorRule> hex_rules = {{.skipFirst = true, .separator = ' ', .modulus = hex_bytes_per_row / 4}};
-size_t print_one_hex_row(bits::span<const quint8> data, size_t offset) {
+static constexpr std::array<bits::SeparatorRule, 1> hex_rules = {
+    {{.skipFirst = true, .separator = ' ', .modulus = hex_bytes_per_row / 4}}};
+size_t print_one_hex_row(bits::span<const u8> data, size_t offset) {
   if (data.empty()) return 0;
   auto n = std::min<size_t>(hex_bytes_per_row, data.size());
 

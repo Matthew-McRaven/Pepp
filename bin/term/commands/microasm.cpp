@@ -14,30 +14,31 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "microasm.hpp"
-#include <QtCore>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <spdlog/spdlog.h>
+#include <system_error>
 #include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
-MicroAsmTask::MicroAsmTask(int ed, std::string in, int busWidth)
-    : ed(ed), busWidth(busWidth), in(in) {}
+MicroAsmTask::MicroAsmTask(int ed, std::string in, int busWidth) : ed(ed), busWidth(busWidth), in(in) {}
 
 void MicroAsmTask::setErrName(std::string fname) { errOut = fname; }
 
 void MicroAsmTask::setOutCPUName(std::string fname) { pepcpuOut = fname; }
 
 int MicroAsmTask::run() {
-  QString source;
-  {
-    QFile sIn(QString::fromStdString(this->in)); // auto-closes
-    if (!sIn.exists()) {
-      std::cerr << "Source file does not exist.\n";
-      return 3;
-    }
-    (void)sIn.open(QIODevice::ReadOnly | QIODevice::Text);
-    source = sIn.readAll();
-    sIn.close();
+  std::error_code ec;
+  if (!std::filesystem::exists(this->in, ec)) {
+    std::cerr << "Source file does not exist.\n";
+    return 3;
   }
+  std::ifstream sIn(this->in);
+  std::string source{std::istreambuf_iterator<char>(sIn), {}};
 
   const pep::uarch::Description *datapath = nullptr;
   if (busWidth == 1) datapath = &pep::pep9::one_byte_datapath;
@@ -46,7 +47,7 @@ int MicroAsmTask::run() {
     std::cerr << "Invalid bus width :" << busWidth << std::endl;
     return 4;
   }
-  const auto result = pep::ucode::parse(source.toStdString(), *datapath);
+  const auto result = pep::ucode::parse(source, *datapath);
   const auto &errors = result.errors;
   std::vector<std::string> formatted;
   if (errors.empty())
@@ -54,34 +55,24 @@ int MicroAsmTask::run() {
 
   if (!errors.empty()) {
     std::cerr << "Assembly failed, check error log" << std::endl;
-    QString errFName;
-    if (errOut) {
-      errFName = QString::fromStdString(*errOut);
+    std::filesystem::path errFName = errOut ? std::filesystem::path(*errOut)
+                                            : std::filesystem::path(this->in).replace_extension(".err.txt");
+    std::ofstream errF(errFName, std::ios::trunc);
+    if (errF) {
+      for (auto const &[line, message] : errors) errF << line << ": " << bits::trimmed_view(message) << "\n";
     } else {
-      QFileInfo err(QString::fromStdString(this->in));
-      errFName = err.path() + "/" + err.completeBaseName() + ".err.txt";
-    }
-    QFile errF(errFName);
-    if (errF.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-      auto ts = QTextStream(&errF);
-      for (auto const &[line, message] : errors)
-        ts << line << ": " << QString::fromStdString(message).trimmed() << "\n";
-    } else {
-      std::cerr << "Failed to open error log for writing: " << errFName.toStdString() << std::endl;
-      for (auto const &[line, message] : errors)
-        qWarning().noquote().nospace() << line << ": " << QString::fromStdString(message).trimmed();
+      std::cerr << "Failed to open error log for writing: " << errFName.string() << std::endl;
+      for (auto const &[line, message] : errors) SPDLOG_WARN("{}: {}", line, bits::trimmed_view(message));
     }
 
     return 6;
   }
 
-  QString pepcpuFName;
   if (pepcpuOut) {
-    pepcpuFName = QString::fromStdString(*pepcpuOut);
-    QFile pepcpuF(pepcpuFName);
-    if (pepcpuF.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-      for (const auto &line : std::as_const(formatted)) QTextStream(&pepcpuF) << QString::fromStdString(line) << "\n";
-    } else std::cerr << "Failed to open microcode for writing: " << pepcpuFName.toStdString() << std::endl;
+    std::ofstream pepcpuF(*pepcpuOut, std::ios::trunc);
+    if (pepcpuF) {
+      for (const auto &line : formatted) pepcpuF << line << "\n";
+    } else std::cerr << "Failed to open microcode for writing: " << *pepcpuOut << std::endl;
   }
 
   return 0;

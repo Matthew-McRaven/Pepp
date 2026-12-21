@@ -14,8 +14,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "asm.hpp"
-#include <QtCore>
-#include <QFileInfo>
 #include <filesystem>
 #include <fstream>
 #include <utility>
@@ -44,12 +42,11 @@ AsmTask::AsmTask(int ed, std::string userFname) : ed(ed), userIn(userFname) {
   console_sink->set_level(spdlog::level::warn);
   console_sink->set_pattern("%v%");
 
-  QString fname = QString::fromStdString(userFname);
-  if (errOut) fname = QString::fromStdString(*errOut);
-  else if (pepoOut) fname = QString::fromStdString(*pepoOut);
-  QFileInfo base(fname);
-  QString errFName = base.path() + "/" + base.completeBaseName() + ".err.txt";
-  auto file_sink = std::make_shared<spdlog::sinks::basic_lazy_file_sink_mt>(errFName.toStdString(), true);
+  std::filesystem::path base = userFname;
+  if (errOut) base = *errOut;
+  else if (pepoOut) base = *pepoOut;
+  const std::string errFName = base.replace_extension(".err.txt").string();
+  auto file_sink = std::make_shared<spdlog::sinks::basic_lazy_file_sink_mt>(errFName, true);
   file_sink->set_level(spdlog::level::warn);
   file_sink->set_pattern("%v");
   _log.sinks() = {console_sink, file_sink};

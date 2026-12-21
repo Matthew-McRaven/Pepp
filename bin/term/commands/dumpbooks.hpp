@@ -15,17 +15,17 @@
  */
 
 #pragma once
-#include <QtCore>
+#include <string>
 #include "../shared.hpp"
 #include "../task.hpp"
 
 class DumpBooksTask : public Task {
 public:
-  explicit DumpBooksTask(QString dir);
+  explicit DumpBooksTask(std::string dir);
   int run() override;
 
 private:
-  QString _dir;
+  std::string _dir;
 };
 
 void registerDumpBooks(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
@@ -36,6 +36,6 @@ void registerDumpBooks(auto &app, task_factory_t &task, detail::SharedFlags &fla
   books->group("");
   books->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&]() { return std::make_unique<DumpBooksTask>(QString::fromStdString(dirName)); };
+    task = [&]() { return std::make_unique<DumpBooksTask>(dirName); };
   });
 }

@@ -15,8 +15,8 @@
  */
 
 #include "ls.hpp"
-#include <QtCore>
 #include <algorithm>
+#include <fmt/format.h>
 #include <iostream>
 #include <ranges>
 #include "../shared.hpp"
@@ -30,7 +30,6 @@
 ListTask::ListTask(int ed) : ed(ed) {}
 
 int ListTask::run() {
-  using namespace Qt::StringLiterals;
   pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return 1;
@@ -59,9 +58,9 @@ int ListTask::run() {
   if (this->showFigs) {
     std::cout << "Figures: " << std::endl;
     for (auto &figure : figures) {
-      std::cout
-          << u"%1.%2"_s.arg(figure->name_chapter(), figure->name_figure()).leftJustified(maxFigWidth + 2).toStdString();
-      if (this->showTestCount) std::cout << u"%1"_s.arg(figure->tests().size(), -4).toStdString();
+      const auto label = fmt::format("{}.{}", figure->name_chapter(), figure->name_figure());
+      std::cout << fmt::format("{:<{}}", label, maxFigWidth + 2);
+      if (this->showTestCount) std::cout << fmt::format("{:<4}", figure->tests().size());
       std::cout << fmt::format("{}", fmt::join(figure->named_fragments() | std::views::keys, ", "));
       std::cout << std::endl;
     }
@@ -70,10 +69,9 @@ int ListTask::run() {
   if (problems.size() > 0 && this->showProbs) {
     std::cout << "\nProblems: \n";
     for (auto &problem : problems) {
-      std::cout << u"%1.%2"_s.arg(problem->name_chapter(), problem->name_figure())
-                       .leftJustified(maxFigWidth + 2)
-                       .toStdString();
-      if (this->showTestCount) std::cout << u"%1"_s.arg(problem->tests().size(), -4).toStdString();
+      const auto label = fmt::format("{}.{}", problem->name_chapter(), problem->name_figure());
+      std::cout << fmt::format("{:<{}}", label, maxFigWidth + 2);
+      if (this->showTestCount) std::cout << fmt::format("{:<4}", problem->tests().size());
       std::cout << fmt::format("{}", fmt::join(problem->named_fragments() | std::views::keys, ", "));
       std::cout << std::endl;
     }
@@ -82,8 +80,7 @@ int ListTask::run() {
   if (!macros.empty() && this->showMacros) {
     std::cout << "\nMacros: \n";
     for (const auto &macro : macros)
-      std::cout << u"%1"_s.arg(macro->name).leftJustified(maxMacroWidth + 2).toStdString() << macro->arguments.size()
-                << std::endl;
+      std::cout << fmt::format("{:<{}}{}", macro->name, maxMacroWidth + 2, macro->arguments.size()) << std::endl;
   }
   return 0;
 }
