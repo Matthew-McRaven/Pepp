@@ -18,7 +18,6 @@
 #include <fmt/format.h>
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -28,6 +27,7 @@
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/ir_linear/attr_argument.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
@@ -73,10 +73,10 @@ constexpr u32 word = 2;
 std::string symbol_text(std::string_view name) {
   std::string text;
   for (const char c : name) {
-    if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') text.push_back(c);
+    if (bits::is_ascii_ident(c)) text.push_back(c);
     else text += fmt::format("_X{:02x}", static_cast<unsigned char>(c));
   }
-  if (text.empty() || std::isdigit(static_cast<unsigned char>(text.front()))) text.insert(text.begin(), '_');
+  if (text.empty() || bits::is_ascii_digit(text.front())) text.insert(text.begin(), '_');
   return text;
 }
 
