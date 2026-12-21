@@ -15,7 +15,7 @@
  */
 
 #include <CLI11.hpp>
-#ifdef QT_CORE_LIB
+#ifdef PEPP_BUILD_GUI
 #include <QCoreApplication>
 #endif
 #include <algorithm>
@@ -41,19 +41,21 @@
 #include "commands/cpp.hpp"
 #include "commands/dumpbooks.hpp"
 #include "commands/dumptex.hpp"
-#include "commands/get-qrc.hpp"
 #include "commands/get.hpp"
 #include "commands/il.hpp"
 #include "commands/interactive.hpp"
 #include "commands/license.hpp"
-#include "commands/ls-imgfmt.hpp"
-#include "commands/ls-qrc.hpp"
 #include "commands/ls.hpp"
 #include "commands/microasm.hpp"
+#ifdef PEPP_BUILD_GUI
+#include "commands/get-qrc.hpp"
+#include "commands/ls-imgfmt.hpp"
+#include "commands/ls-qrc.hpp"
 #include "commands/microrun.hpp"
 #include "commands/run.hpp"
 #include "commands/rvemu.hpp"
 #include "commands/throughput.hpp"
+#endif
 
 int main(int argc, char **argv) {
   // Set up some useful loggers
@@ -93,9 +95,6 @@ int main(int argc, char **argv) {
   registerAbout(app, task, shared_flags);
 
   registerList(app, task, shared_flags);
-  registerListQRC(app, task, shared_flags);
-  registerGetQRC(app, task, shared_flags);
-  registerListImageFormats(app, task, shared_flags);
   registerGet(app, task, shared_flags);
 
   registerAsm(app, task, shared_flags);
@@ -103,8 +102,6 @@ int main(int argc, char **argv) {
   registerCpp(app, task, shared_flags);
   registerIl(app, task, shared_flags);
   registerMicroAsm(app, task, shared_flags);
-  registerRun(app, task, shared_flags);
-  registerMicroRun(app, task, shared_flags);
   // binutils-like programs
   registerAddr2Line(app, task, shared_flags);
   registerAr(app, task, shared_flags);
@@ -114,14 +111,22 @@ int main(int argc, char **argv) {
   registerReadelf(app, task, shared_flags);
   registerEmu(app, task, shared_flags);
 
-  // qemu-like programs
-  register_rvemu(app, task, shared_flags);
-
   // Hidden commands
-  registerThroughput(app, task, shared_flags);
   registerDumpBooks(app, task, shared_flags);
   registerDumpTex(app, task, shared_flags);
   registerInteractive(app, task, shared_flags);
+
+#ifdef PEPP_BUILD_GUI
+  registerListQRC(app, task, shared_flags);
+  registerGetQRC(app, task, shared_flags);
+  registerListImageFormats(app, task, shared_flags);
+  registerRun(app, task, shared_flags);
+  registerMicroRun(app, task, shared_flags);
+  // qemu-like programs
+  register_rvemu(app, task, shared_flags);
+  // Hidden commands
+  registerThroughput(app, task, shared_flags);
+#endif
 
   auto modified_args = std::vector<const char *>();
   for (int it = 0; it < argc; ++it) modified_args.push_back(argv[it]);
@@ -142,7 +147,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-#ifdef QT_CORE_LIB
+#ifdef PEPP_BUILD_GUI
   QCoreApplication qt_app(argc, argv);
 #endif
   auto taskInstance = task();

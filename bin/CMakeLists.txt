@@ -1,9 +1,10 @@
+# Disable terminal builds on platforms or modes that do not support standalone CLI executables.
+if(NOT (EMSCRIPTEN OR IOS OR PEPP_ENABLE_FUZZING OR PEPP_BUILD_PYTHON))
+  add_subdirectory(term)
+endif()
+
 if(PEPP_BUILD_GUI)
   add_subdirectory(ide)
-  # Disable terminal builds on platforms which do not support it.
-  if(NOT (EMSCRIPTEN OR IOS))
-    add_subdirectory(term)
-  endif()
   add_subdirectory(logisim)
   add_subdirectory(circuit)
 
