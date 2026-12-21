@@ -33,18 +33,19 @@ set(PEPP_TERM_GUI_SOURCES
     commands/rvemu.cpp
     commands/throughput.cpp)
 
-add_executable(pepp-term ${PEPP_TERM_CORE_SOURCES})
-target_link_libraries(pepp-term PRIVATE pepp-core cli catch)
-set_target_properties(pepp-term PROPERTIES FOLDER "qtc_runnable")
-
 if(PEPP_BUILD_GUI)
-  target_sources(pepp-term PRIVATE ${PEPP_TERM_GUI_SOURCES})
-  target_link_libraries(pepp-term PRIVATE Qt6::Core pepp-lib)
+  qt6_add_executable(pepp-term ${PEPP_TERM_CORE_SOURCES}
+                               ${PEPP_TERM_GUI_SOURCES})
+  target_link_libraries(pepp-term PRIVATE cli Qt6::Core catch pepp-lib)
   target_compile_definitions(pepp-term PRIVATE PEPP_BUILD_GUI)
   if(PEPP_PRECOMPILE_HEADERS)
     target_precompile_headers(pepp-term PRIVATE <QtCore>)
   endif()
+else()
+  add_executable(pepp-term ${PEPP_TERM_CORE_SOURCES})
+  target_link_libraries(pepp-term PRIVATE pepp-core cli catch)
 endif()
+set_target_properties(pepp-term PROPERTIES FOLDER "qtc_runnable")
 
 if(WIN32)
   install(
