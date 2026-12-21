@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/compile/ir_linear/attr_identifier.hpp"
+#include "core/compile/ir_machine/attr_identifier.hpp"
 
 namespace pepp::tc {
 struct Comment : public Identifier {

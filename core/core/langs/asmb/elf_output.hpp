@@ -22,8 +22,8 @@
 #include <vector>
 #include <zpp_bits.h>
 #include "codegen.hpp"
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/formats/dwarf/line_table.hpp"

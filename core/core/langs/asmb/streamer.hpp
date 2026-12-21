@@ -18,9 +18,9 @@
 
 #include <string_view>
 #include <utility>
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"

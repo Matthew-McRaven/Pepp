@@ -26,9 +26,9 @@
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
 #include "core/formats/dwarf/die_cu.hpp"

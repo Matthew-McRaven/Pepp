@@ -1,7 +1,7 @@
 #pragma once
 
 #include <string>
-#include "core/compile/ir_linear/attr_base.hpp"
+#include "core/compile/ir_machine/attr_base.hpp"
 #include "core/langs/asmb/instruction.hpp"
 
 namespace pepp::tc {

@@ -20,8 +20,8 @@
 #include <map>
 #include <span>
 #include <zpp_bits.h>
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"

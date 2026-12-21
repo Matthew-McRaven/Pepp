@@ -24,8 +24,8 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/leaf_table.hpp"

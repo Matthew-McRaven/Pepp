@@ -17,7 +17,7 @@
 
 #include "core/langs/asmb/debug_line.hpp"
 #include <filesystem>
-#include "core/compile/ir_linear/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
 
 pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size, std::string_view directory,
                                                                   std::string_view file) {

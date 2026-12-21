@@ -23,7 +23,7 @@
 #include <stdexcept>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/codegen_error.hpp"

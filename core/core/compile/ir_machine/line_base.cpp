@@ -1,6 +1,6 @@
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 #include <utility>
-#include "core/compile/ir_linear/attr_base.hpp"
+#include "core/compile/ir_machine/attr_base.hpp"
 
 const pepp::tc::AAttribute *pepp::tc::LinearIR::attribute(int type) const {
   for (AAttributeListNode *it = extended_attributes; it != nullptr; it = it->next)

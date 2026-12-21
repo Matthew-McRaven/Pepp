@@ -16,12 +16,12 @@
  */
 
 #include "ir_visitor.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 
 void pepp::tc::accept(RISCVIRVisitor &visitor, const LinearIR *line) {

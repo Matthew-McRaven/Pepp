@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/compile/ir_linear/attr_base.hpp"
+#include "core/compile/ir_machine/attr_base.hpp"
 namespace pepp::core::symbol {
 class Entry;
 }

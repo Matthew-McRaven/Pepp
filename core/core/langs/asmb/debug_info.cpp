@@ -22,7 +22,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_linear/attr_symbol.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"

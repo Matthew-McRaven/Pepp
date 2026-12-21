@@ -19,7 +19,7 @@
 #include <fmt/format.h>
 #include <variant>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_linear/attr_section.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb_pep/parser.hpp"

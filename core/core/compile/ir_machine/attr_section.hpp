@@ -1,7 +1,7 @@
 #pragma once
 
 #include <string>
-#include "core/compile/ir_linear/attr_base.hpp"
+#include "core/compile/ir_machine/attr_base.hpp"
 
 namespace pepp::tc {
 struct SectionFlags : public AAttribute {

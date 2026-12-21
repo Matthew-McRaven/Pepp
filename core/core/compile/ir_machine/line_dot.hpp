@@ -1,11 +1,11 @@
 #pragma once
 
 #include <type_traits>
-#include "core/compile/ir_linear/attr_argument.hpp"
-#include "core/compile/ir_linear/attr_identifier.hpp"
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/attr_argument.hpp"
+#include "core/compile/ir_machine/attr_identifier.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 
 namespace pepp::tc {
 enum class DotCommands {

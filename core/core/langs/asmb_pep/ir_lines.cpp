@@ -16,8 +16,8 @@
  */
 
 #include "core/langs/asmb_pep/ir_lines.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/macros.hpp"
 

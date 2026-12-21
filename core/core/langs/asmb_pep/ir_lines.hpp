@@ -19,9 +19,9 @@
 #include <optional>
 #include <type_traits>
 #include "core/arch/pepx/isa/pep_instructions.hpp"
-#include "core/compile/ir_linear/attr_argument.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
+#include "core/compile/ir_machine/attr_argument.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/instruction.hpp"
 

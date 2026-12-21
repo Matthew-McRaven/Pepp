@@ -1,4 +1,4 @@
-#include "core/compile/ir_linear/line_comment.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
 
 const pepp::tc::AAttribute *pepp::tc::CommentLine::attribute(int type) const {
   if (type == Comment::TYPE) return &comment;

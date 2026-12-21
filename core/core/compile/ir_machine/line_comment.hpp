@@ -1,8 +1,8 @@
 #pragma once
 
 #include <type_traits>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 namespace pepp::tc {
 struct CommentLine : public LinearIR {
   static constexpr int TYPE = static_cast<int>(LinearIRType::Comment);

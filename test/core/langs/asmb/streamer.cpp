@@ -19,10 +19,10 @@
 #include <catch.hpp>
 #include <stdexcept>
 #include "core/arch/pepx/isa/pep10.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 

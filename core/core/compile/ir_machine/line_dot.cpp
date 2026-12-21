@@ -1,4 +1,4 @@
-#include "core/compile/ir_linear/line_dot.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/macros.hpp"
 
 pepp::tc::DotAlign::DotAlign(Which kind, Argument arg) : which(kind), argument(arg) {}
