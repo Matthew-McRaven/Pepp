@@ -18,6 +18,7 @@
 
 #include <CLI11.hpp>
 #include <string>
+#include <string_view>
 #include "../shared.hpp"
 #include "../task.hpp"
 #include "pass_options.hpp"
@@ -35,6 +36,7 @@ public:
 
   explicit IlTask(Options opts);
   int run() override;
+  int run_source(std::string_view text);
 
 private:
   Options _opts;

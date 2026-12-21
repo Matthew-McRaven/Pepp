@@ -28,6 +28,16 @@
 IlTask::IlTask(Options opts) : _opts(std::move(opts)) {}
 
 int IlTask::run() {
+  if (!term::check_reproducer_destination(_opts.pass_options.reproducer_file, _opts.input_file)) return 1;
+  const auto text = term::read_text(_opts.input_file);
+  if (!text) {
+    std::cerr << "error: cannot open input file '" << _opts.input_file << "'\n";
+    return 1;
+  }
+  return run_source(*text);
+}
+
+int IlTask::run_source(std::string_view text) {
   using namespace pepp::tc;
 
   const auto &pass_options = _opts.pass_options;
@@ -42,16 +52,10 @@ int IlTask::run() {
     module.layout = *march_layout;
   }
 
-  const auto text = term::read_text(_opts.input_file);
-  if (!text) {
-    std::cerr << "error: cannot open input file '" << _opts.input_file << "'\n";
-    return 1;
-  }
-
   DiagnosticTable diagnostics;
   support::SourceFileTable sources;
   const auto file = sources.find_or_add(_opts.input_file);
-  ssa::parse(diagnostics, module, sources, *text, file);
+  ssa::parse(diagnostics, module, sources, text, file);
   term::print_diagnostics(diagnostics, sources);
   if (diagnostics.count(Severity::Error) > 0) return 1;
   // parse() overwrites the -march layout with the file's target, so a changed name means that the two disagree.
@@ -64,7 +68,7 @@ int IlTask::run() {
   const auto snapshots = pass_options.snapshots(sources);
   observe::PassLog log;
   try {
-    ssa::run_passes(module, pass_options.passes, log, &snapshots);
+    term::run_pass_pipeline(module, pass_options.passes, log, pass_options, snapshots);
   } catch (const std::exception &error) {
     std::cerr << _opts.input_file << ": error: " << error.what() << '\n';
     return 1;

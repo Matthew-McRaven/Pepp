@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -44,10 +45,13 @@ struct PassSnapshotOptions {
   bool selects(std::string_view function) const;
 };
 
+// Receives the pipeline through the pass whose transform or verification threw.
+using PassFailureHandler = std::function<void(std::span<const Pass>)>;
+
 // Run the pipeline, verifying and recording each pass. An empty log starts with the input snapshot.
 // Callers must supply valid IL. The last run in a populated log must describe the incoming module.
-// A failing pass may leave the module partly rewritten.
+// A failing pass may leave the module partly rewritten. The failure handler must return normally.
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
-                const PassSnapshotOptions *snapshots = nullptr);
+                const PassSnapshotOptions *snapshots = nullptr, const PassFailureHandler &on_failure = {});
 
 } // namespace pepp::tc::ssa

@@ -72,6 +72,9 @@ std::string assembly_of(ssa::Module &module) {
 CcTask::CcTask(Options opts) : _opts(std::move(opts)) {}
 
 int CcTask::run() {
+  if (_opts.input_file != "-" &&
+      !term::check_reproducer_destination(_opts.pass_options.reproducer_file, _opts.input_file))
+    return 1;
   const auto layout = term::parse_march(_opts.march);
   if (!layout) return 1;
 
@@ -128,12 +131,12 @@ int CcTask::run() {
   std::string assembly;
   try {
     if (!pass_options.passes.empty() || _opts.asm_file.empty())
-      ssa::run_passes(module, pass_options.passes, log, &snapshots);
+      term::run_pass_pipeline(module, pass_options.passes, log, pass_options, snapshots);
     if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
     if (!_opts.asm_file.empty()) {
       if (pass_options.passes.empty()) {
         constexpr std::array passes{Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
-        ssa::run_passes(module, passes, log, &snapshots);
+        term::run_pass_pipeline(module, passes, log, pass_options, snapshots);
       }
       assembly = assembly_of(module);
     }

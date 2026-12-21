@@ -18,16 +18,21 @@
 #include <CLI11.hpp>
 #include <algorithm>
 #include <cstddef>
+#include <exception>
 #include <filesystem>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <ranges>
 #include <system_error>
 #include <unordered_map>
 #include <utility>
 #include "core/compile/ssa/analysis/il_counters.hpp"
 #include "core/ds/line_diff.hpp"
+#include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
+#include "repro_archive.hpp"
 
 namespace term {
 using namespace pepp::tc;
@@ -45,10 +50,9 @@ std::vector<Pass> parse_passes(std::string_view option, const std::vector<std::s
   return passes;
 }
 
-bool same_destination(std::string_view left, std::string_view right) {
+bool same_path(std::string_view left, std::string_view right) {
   if (left.empty() || right.empty()) return false;
   else if (left == right) return true;
-  else if (left == "-" || right == "-") return false;
   namespace fs = std::filesystem;
   std::error_code error;
   if (fs::equivalent(left, right, error)) return true;
@@ -123,21 +127,30 @@ void print_timings(const observe::PassLog &log) {
   }
 }
 
+std::string pass_log_json_text(const observe::PassLog &log) {
+  const auto counter_name = [](Pass, u32 index) { return ssa::il_counter_name(index); };
+  return observe::pass_log_json(log, counter_name).dump(2) + '\n';
+}
+
 } // namespace
 
 ssa::PassSnapshotOptions PassOptions::snapshots(const support::SourceFileTable &sources) const {
   return {sources, after, functions, capture};
 }
 
-void add_pass_options(CLI::App &command, PassOptions &options) {
-  using ssa::PassCaptureMode;
+void add_pass_list_option(CLI::App &command, std::vector<Pass> &passes) {
   command
       .add_option_function<std::vector<std::string>>(
-          "--passes", [&options](const auto &names) { options.passes = parse_passes("--passes", names); },
+          "--passes", [&passes](const auto &names) { passes = parse_passes("--passes", names); },
           "Run the listed IL passes in order")
       ->delimiter(',')
       ->allow_extra_args(false)
       ->option_text("<names>");
+}
+
+void add_pass_options(CLI::App &command, PassOptions &options) {
+  using ssa::PassCaptureMode;
+  add_pass_list_option(command, options.passes);
   auto *print_after = command
       .add_option_function<std::vector<std::string>>(
           "--print-after", [&options](const auto &names) {
@@ -165,11 +178,46 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_option("--save-log", options.log_file, "Write the pass log as JSON ('-' for stdout)")
       ->option_text("<file>");
+  auto *reproducer = command.add_option("--reproducer", options.reproducer_file,
+                                        "Write a tar.zst archive if a pass fails")->option_text("<file>");
+  command.add_flag("--reproducer-log", options.reproducer_log, "Include the completed pass runs in the reproducer")
+      ->needs(reproducer);
+}
+
+void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
+                       const PassOptions &options, const ssa::PassSnapshotOptions &snapshots) {
+  if (options.reproducer_file.empty() || passes.empty()) {
+    ssa::run_passes(module, passes, log, &snapshots);
+    return;
+  }
+
+  auto input = ssa::to_string(module, snapshots.sources);
+  const auto write_reproducer = [&](std::span<const Pass> attempted) {
+    try {
+      const auto names = attempted | std::views::transform(pass_name);
+      ReproArchive archive;
+      archive.argv = {"pepp-term", "il", "input.ssa", fmt::format("--passes={}", fmt::join(names, ","))};
+      archive.files.emplace("input.ssa", std::move(input));
+      if (options.reproducer_log) archive.files.emplace("pass-log.json", pass_log_json_text(log));
+      write_repro_archive(options.reproducer_file, archive);
+      std::cerr << fmt::format("wrote reproducer '{}'\n", options.reproducer_file);
+    } catch (const std::exception &error) {
+      std::cerr << fmt::format("error: could not write reproducer '{}': {}\n", options.reproducer_file, error.what());
+    }
+  };
+  ssa::run_passes(module, passes, log, &snapshots, write_reproducer);
 }
 
 bool check_log_destination(std::string_view log_file, std::string_view output_file) {
-  if (!same_destination(log_file, output_file)) return true;
+  if (log_file != output_file && (log_file == "-" || output_file == "-")) return true;
+  else if (!same_path(log_file, output_file)) return true;
   std::cerr << fmt::format("error: the pass log and compiler output both use '{}'\n", log_file);
+  return false;
+}
+
+bool check_reproducer_destination(std::string_view reproducer_file, std::string_view input_file) {
+  if (!same_path(reproducer_file, input_file)) return true;
+  std::cerr << fmt::format("error: the reproducer and compiler input both use '{}'\n", reproducer_file);
   return false;
 }
 
@@ -178,8 +226,7 @@ bool write_pass_reports(const observe::PassLog &log, const PassOptions &options,
   print_pass_reports(log, options, snapshots);
   if (options.time_passes) print_timings(log);
   if (options.log_file.empty()) return true;
-  const auto counter_name = [](Pass, u32 index) { return ssa::il_counter_name(index); };
-  return write_output(options.log_file, observe::pass_log_json(log, counter_name).dump(2) + '\n');
+  return write_output(options.log_file, pass_log_json_text(log));
 }
 
 } // namespace term

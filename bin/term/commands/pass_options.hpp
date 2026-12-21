@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,15 +33,22 @@ struct PassOptions {
   std::vector<pepp::tc::Pass> after;
   std::vector<std::string> functions;
   std::string log_file;
+  std::string reproducer_file;
   pepp::tc::ssa::PassCaptureMode capture = pepp::tc::ssa::PassCaptureMode::None;
   bool stats = false;
   bool time_passes = false;
+  bool reproducer_log = false;
 
   pepp::tc::ssa::PassSnapshotOptions snapshots(const pepp::tc::support::SourceFileTable &sources) const;
 };
 
 void add_pass_options(CLI::App &command, PassOptions &options);
+void add_pass_list_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
+void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,
+                       pepp::tc::observe::PassLog &log, const PassOptions &options,
+                       const pepp::tc::ssa::PassSnapshotOptions &snapshots);
 bool check_log_destination(std::string_view log_file, std::string_view output_file);
+bool check_reproducer_destination(std::string_view reproducer_file, std::string_view input_file);
 bool write_pass_reports(const pepp::tc::observe::PassLog &log, const PassOptions &options,
                         const pepp::tc::ssa::PassSnapshotOptions &snapshots);
 

@@ -104,7 +104,7 @@ bool PassSnapshotOptions::selects(std::string_view function) const {
 }
 
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
-                const PassSnapshotOptions *snapshots) {
+                const PassSnapshotOptions *snapshots, const PassFailureHandler &on_failure) {
   // Each run owns its function vector, whose storage survives relocation of the run.
   std::unordered_map<std::string_view, std::string_view> previous;
   if (snapshots && snapshots->capture == PassCaptureMode::ChangedFunctions && !log.runs.empty()) {
@@ -121,13 +121,20 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
     if (snapshots) capture_text(log.runs.back(), module, *snapshots, previous);
   };
   if (log.runs.empty()) record(Pass::Input);
-  for (Pass pass : passes) {
-    const auto start = std::chrono::steady_clock::now();
-    run_pass(module, pass);
-    const auto duration = std::chrono::steady_clock::now() - start;
-    verify_after_pass(module, pass);
+  for (std::size_t i = 0; i < passes.size(); ++i) {
+    const auto pass = passes[i];
+    std::chrono::nanoseconds duration;
+    try {
+      const auto start = std::chrono::steady_clock::now();
+      run_pass(module, pass);
+      duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
+      verify_after_pass(module, pass);
+    } catch (...) {
+      if (on_failure) on_failure(passes.first(i + 1));
+      throw;
+    }
     record(pass);
-    log.runs.back().duration = std::chrono::duration_cast<std::chrono::nanoseconds>(duration);
+    log.runs.back().duration = duration;
   }
 }
 
