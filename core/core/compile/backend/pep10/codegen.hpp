@@ -23,8 +23,7 @@
 namespace pepp::tc::backend::pep10 {
 
 struct Options {
-  // The function that address 0 calls, whose result goes to the return-value slot of the OS. If empty, no startup code
-  // is placed.
+  // The function called from address 0. Its result goes to the OS return-value slot. If empty, place no startup code.
   std::string_view entry;
 };
 

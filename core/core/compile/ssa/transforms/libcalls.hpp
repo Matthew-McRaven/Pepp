@@ -20,11 +20,9 @@
 
 namespace pepp::tc::ssa {
 
-// Replaces each integer multiplication, division, remainder and shift by a non-constant count with a call to the
-// compiler-rt function of its width (e.g., __mulhi3 for i16, __udivsi3 for i32, __ashldi3 for i64), because the inline
-// code is larger than the call. A multiplication by a power of two becomes a left shift by a constant instead. Declares
-// each callee that the module neither declares nor defines, and keeps each instruction's result and location. Callers
-// must not run it on the compiler-rt functions themselves.
+// The compiler includes implementations for integer multiplication, division, remainder, non-constant shifts, etc.
+// On platforms missing these instructions, the compiler will replace an SSA instruction with a call to these functions.
+// Function names are modeled after GCC's runtime methods.
 void expand_libcalls(Module &module);
 
 } // namespace pepp::tc::ssa

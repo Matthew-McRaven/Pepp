@@ -1,4 +1,4 @@
-# Require pepp-term and python, which are required as part of the tests
+# The tests need pepp-term and Python.
 if(NOT TARGET pepp-term
    OR NOT Python_FOUND
    OR IOS
@@ -6,7 +6,7 @@ if(NOT TARGET pepp-term
   return()
 endif()
 
-# A makefile coordinates building and linking these Pep/10 programs
+# A Makefile compiles and links the Pep/10 programs.
 find_program(MAKE_PROGRAM NAMES make gmake)
 if(NOT MAKE_PROGRAM)
   message(STATUS "make not found, so the C sample programs are skipped")
@@ -23,7 +23,7 @@ add_custom_target(
   COMMENT "Building the C sample programs")
 add_dependencies(csample-programs pepp-term)
 
-# Register one test per .d file, run against the program the Makefile builds in the same directory.
+# Register one test per .d file. Each runs against the program the Makefile builds in the same directory.
 file(
   GLOB tests
   RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"

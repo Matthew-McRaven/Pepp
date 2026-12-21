@@ -67,9 +67,9 @@ constexpr u32 word = 2;
   throw std::runtime_error("pep10 backend: " + std::string(what) + " is not supported");
 }
 
-// Returns the name with each character outside [A-Za-z0-9_] spelled "_X" and two hex digits (e.g., ".str" becomes
-// "_X2estr"), and prefixed with '_' if it is empty or starts with a digit. C reserves "_X" for the implementation,
-// so a user's name cannot collide with a spelled one.
+// Returns the name with each character outside [A-Za-z0-9_] replaced by "_X" and two hex digits (e.g., ".str" becomes
+// "_X2estr"), prefixed with '_' if empty or starting with a digit. C reserves "_X" for the implementation, so a user's
+// name cannot collide with a replaced character.
 std::string symbol_text(std::string_view name) {
   std::string text;
   for (const char c : name) {
@@ -85,7 +85,6 @@ Operand signed_word(i64 value) {
                    .size = word,
                    .radix = Radix::SignedDecimal};
 }
-// Returns a 16-bit immediate in unsigned decimal.
 Operand unsigned_word(u32 value) {
   return Immediate{.value = value & 0xFFFF, .size = word, .radix = Radix::UnsignedDecimal};
 }
@@ -100,12 +99,13 @@ struct Access {
   Operand operand;
 };
 
-// Returns true if the type is an untyped whole value or an integer of 8 or 16 bits.
+// Returns true if the type is an untyped whole word (0 bits) or a non-float integer of 8 or 16 bits.
 bool is_byte_or_word(ssa::DataType type) {
   return (type.bits == 8 || type.bits == 0 || type.bits == 16) && type.encoding != ssa::Encoding::Float;
 }
 
-// Returns the row of the conditional branch that follows a comparison with the predicate.
+// Returns the conditional branch taken when a comparison with the predicate holds. Throws for an unsigned order, which
+// compare tests with BRC.
 const pep::InstructionDefinition &branch_of(ssa::Predicate predicate) {
   using P = ssa::Predicate;
   switch (predicate) {
@@ -125,8 +125,9 @@ bool is_unsigned_order(ssa::Predicate predicate) {
   return predicate == P::Ult || predicate == P::Ule || predicate == P::Ugt || predicate == P::Uge;
 }
 
-// Lowers a module one function at a time. A frame holds scratch words for block-argument copies and comparisons at the
-// lowest addresses, then a word for each temporary other than a parameter, then the memory of each alloc.
+// The lowering of a module, one function at a time. A frame holds scratch words for block-argument copies and
+// comparisons at the lowest addresses, then a word for each temporary other than a parameter, then the memory of each
+// alloc.
 class Lowering {
 public:
   Lowering(AsmbContext &ctx, const ssa::Module &module) : _out(ctx), _ctx(ctx), _module(module) {}
@@ -154,7 +155,7 @@ private:
   void store(const ssa::Ins &ins);
   void alloc(const ssa::Ins &ins);
   void call(const ssa::Ins &ins);
-  // Copies the arguments of a block call into the parameters of its block, then branches to it.
+  // Copies the arguments of a block call into the parameters of the callee, then branches to it.
   void jump_to(const ssa::BlockCall &target);
   void copy_arguments(const ssa::BlockCall &target);
 
@@ -191,7 +192,7 @@ private:
 };
 
 void Lowering::run(const Options &options) {
-  // A function may reference a later one, so define every symbol first.
+  // A function may use a later function or data item, so define every symbol first.
   for (const auto &fn : _module.functions) _ctx.symbol_table()->define(symbol_text(_module.names.text(fn->name)));
   for (const auto &definition : _module.data)
     _ctx.symbol_table()->define(symbol_text(_module.names.text(definition.name)));
@@ -277,7 +278,7 @@ void Lowering::require_words(const ssa::Signature &signature) const {
 
 void Lowering::layout() {
   const auto &fn = *_fn;
-  // Instructions and slots check the other temporaries, and a pass leaves the temporaries it replaced unused.
+  // A pass leaves the temporaries it replaced unused, so check only block parameters. Instructions check the rest.
   for (const auto *b : fn.blocks)
     for (const auto id : b->params)
       if (fn.tmps[id.value].cls != ssa::ValueClass::I16) unsupported("a value wider than 16 bits");
@@ -374,7 +375,7 @@ void Lowering::terminate(const ssa::Jump &jump) {
     break;
   }
   case JumpOp::Switch: {
-    // Each case branches to a label that copies the arguments of its block call, since the copies would clobber A.
+    // Copying a case's block arguments clobbers A, so each case branches to a label that copies them.
     std::vector<core::symbol::Entry *> case_labels;
     load_a(jump.arg);
     for (const auto value : jump.case_values) {
@@ -429,7 +430,7 @@ void Lowering::compare(const ssa::Ins &ins) {
   const bool swap = predicate == P::Ugt || predicate == P::Ule;
   const auto [a, b] = swap ? std::array{ins.args[1], ins.args[0]} : ins.args;
   if (type.bits == 8) {
-    // An 8-bit operand needs extending, so both go through the scratch word.
+    // Extending an operand needs A, so the second operand waits in the scratch word.
     load_a(b);
     extend_a(type);
     place(STWA, pep::AddrMode::S, stack(0));

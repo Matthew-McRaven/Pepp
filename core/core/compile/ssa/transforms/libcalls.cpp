@@ -73,8 +73,8 @@ std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
   return exponent < 8 * size_of(cls) ? std::optional{exponent} : std::nullopt;
 }
 
-// Rewrites an unsigned operation by a power of two as an inline one: multiplication as a left shift, division as a
-// right shift, and remainder as a mask. Returns false for any other instruction.
+// Rewrites a multiplication, unsigned division or unsigned remainder by a power of two as a left shift, right shift or
+// mask. Returns false for any other instruction or operand.
 bool strength_reduce(Builder &builder, const Function &fn, Ins &ins) {
   const auto rewrite = [&](Op op, Ref value, i64 operand) {
     ins.op = Operation{op};

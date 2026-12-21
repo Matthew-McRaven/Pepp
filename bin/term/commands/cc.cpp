@@ -56,7 +56,7 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-// Throws std::runtime_error if the pass left a function of the module breaking an IL rule.
+// Throws std::runtime_error if a function of the module breaks an IL rule after the pass.
 void require_valid(const ssa::Module &module, std::string_view pass) {
   for (const auto &fn : module.functions)
     for (const auto &error : ssa::verify(*fn, module))
@@ -64,8 +64,8 @@ void require_valid(const ssa::Module &module, std::string_view pass) {
                                            ssa::to_string(error.code, error.argument)));
 }
 
-// Returns the Pep/10 assembly of the module, entered at main if it defines one. Mutates the module: replaces its
-// multiplications, divisions, remainders and variable shifts with calls, and splits its wide integers into words.
+// Returns the Pep/10 assembly of the module, entered at main if it defines one. Replaces the module's multiplications,
+// divisions, remainders and variable shifts with calls, and splits its wide integers into words.
 std::string assembly_of(ssa::Module &module) {
   ssa::expand_libcalls(module);
   require_valid(module, "expand_libcalls");
@@ -124,7 +124,7 @@ void CcTask::run() {
 
   // With no output requested, print the IL.
   const std::string il_file = _opts.il_file.empty() && _opts.asm_file.empty() ? "-" : _opts.il_file;
-  // Render the IL before assembly_of rewrites the module.
+  // Render the IL first, since assembly_of rewrites the module.
   const std::string il = il_file.empty() ? std::string{} : ssa::to_string(module, ctx.sources());
   std::string assembly;
   if (!_opts.asm_file.empty()) {

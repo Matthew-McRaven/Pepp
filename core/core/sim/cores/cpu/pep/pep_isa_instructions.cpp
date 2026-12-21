@@ -355,11 +355,11 @@ void handle_addr(PepISA3CPU *self, Op op, u16 op_val) {
 }
 
 namespace {
-// Carry out iff tmp_ext[16] == 1, except Pep9 clears C when op_val is 0.
-// Returns true if subtracting the operand from the register overflowed. The adder sums the register and ~op_val, and
-// negating 0x8000 gives 0x8000 again, so the sum of the negation would miss the overflow.
+// Returns true if subtracting the operand from the register overflowed. The adder sums the register and ~op_val, since
+// negating 0x8000 gives 0x8000, which the sign test on the negation would miss.
 bool sub_overflow(u16 src, u16 op_val, u16 difference) { return (~(src ^ u16(~op_val)) & (src ^ difference)) >> 15; }
 
+// Carry out iff tmp_ext[16] == 1, except Pep9 clears C when op_val is 0.
 template <bool Pep9> bool sub_carry(u32 tmp_ext, u16 op_val) {
   return (tmp_ext & 0x1'0000) && !(Pep9 && op_val == 0);
 }
