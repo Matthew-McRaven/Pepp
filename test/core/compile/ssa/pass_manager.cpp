@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/compile/ssa/pass_manager.hpp"
+#include <array>
+#include <catch/catch.hpp>
+#include <utility>
+#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/ssa/analysis/il_counters.hpp"
+#include "parse_function.hpp"
+
+TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {
+  using pepp::tc::Pass;
+  using namespace pepp::tc::ssa;
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  parse_function(R"(define @f(%arg: i16) -> i16 {
+^start:
+  %product = mul %arg, 3 : (i16, i16) -> i16
+  ret %product
+
+^dead:
+  ret 0
+}
+)", module, sources);
+
+  constexpr std::array passes{Pass::RemoveUnreachableBlocks, Pass::ExpandLibcalls};
+  pepp::tc::observe::PassLog log;
+  run_passes(module, passes, log);
+  REQUIRE(log.runs.size() == 3);
+  CHECK(log.runs[0].pass == Pass::Input);
+  CHECK(log.runs[1].pass == passes[0]);
+  CHECK(log.runs[2].pass == passes[1]);
+  CHECK(log.runs[0].counters.at(std::to_underlying(IlCounter::Blocks)) == 2);
+  CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::Blocks)) == 1);
+  CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 0);
+  CHECK(log.runs[2].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 1);
+}

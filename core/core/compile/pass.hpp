@@ -21,7 +21,7 @@
 namespace pepp::tc {
 
 enum class Pass {
-  // The input snapshot before any pass runs.
+  // The log marker for run 0.
   Input,
   AliasAnalysis,
   BuildSSA,
@@ -46,8 +46,8 @@ enum class Pass {
   LoopRotation,
   LoopStrengthReduction,
   MarkColdBlocks,
-  NarrowWidthPropagation,
   NamedReturnValueOptimization,
+  NarrowWidthPropagation,
   OutlineColdPaths,
   Peephole,
   PlaceColdBlocks,

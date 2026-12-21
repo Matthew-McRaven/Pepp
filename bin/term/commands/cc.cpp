@@ -16,22 +16,23 @@
  */
 #include "cc.hpp"
 #include <algorithm>
+#include <array>
+#include <exception>
 #include <expected>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <iostream>
 #include <iterator>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/backend/pep10/codegen.hpp"
+#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/pass.hpp"
 #include "core/compile/ssa/module.hpp"
-#include "core/compile/ssa/transforms/libcalls.hpp"
-#include "core/compile/ssa/transforms/wide_integers.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ssa/pass_manager.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
@@ -56,21 +57,12 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-// Throws std::runtime_error if a function of the module breaks an IL rule after the pass.
-void require_valid(const ssa::Module &module, std::string_view pass) {
-  for (const auto &fn : module.functions)
-    for (const auto &error : ssa::verify(*fn, module))
-      throw std::runtime_error(fmt::format("{} produced invalid IL in @{}: {}", pass, module.names.text(fn->name),
-                                           ssa::to_string(error.code, error.argument)));
-}
-
 // Returns the Pep/10 assembly of the module, entered at main if it defines one. Replaces the module's multiplications,
 // divisions, remainders and variable shifts with calls, and splits its wide integers into words.
 std::string assembly_of(ssa::Module &module) {
-  ssa::expand_libcalls(module);
-  require_valid(module, "expand_libcalls");
-  ssa::expand_wide_integers(module);
-  require_valid(module, "expand_wide_integers");
+  constexpr std::array passes{Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
+  observe::PassLog log;
+  ssa::run_passes(module, passes, log);
   AsmbContext asm_ctx;
   backend::pep10::Options options;
   const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
