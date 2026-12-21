@@ -23,6 +23,7 @@ set(PEPP_TERM_CORE_SOURCES
     commands/link_os.cpp
     commands/ls.cpp
     commands/microasm.cpp
+    commands/pass_diff.cpp
     commands/pass_options.cpp)
 
 set(PEPP_TERM_GUI_SOURCES
