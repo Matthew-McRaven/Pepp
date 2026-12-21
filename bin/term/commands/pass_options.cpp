@@ -17,6 +17,7 @@
 #include "pass_options.hpp"
 #include <CLI11.hpp>
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fmt/format.h>
 #include <iostream>
@@ -115,6 +116,13 @@ void print_pass_reports(const observe::PassLog &log, const PassOptions &options,
   }
 }
 
+void print_timings(const observe::PassLog &log) {
+  for (std::size_t i = 0; i < log.runs.size(); ++i) {
+    const auto &run = log.runs[i];
+    if (run.duration) std::cerr << fmt::format("run {} ({}): {} ns\n", i, pass_name(run.pass), run.duration->count());
+  }
+}
+
 } // namespace
 
 ssa::PassSnapshotOptions PassOptions::snapshots(const support::SourceFileTable &sources) const {
@@ -154,6 +162,7 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->excludes(print_after)
       ->excludes(print_after_all);
   command.add_flag("--stats", options.stats, "Print changes to per-function pass counters");
+  command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_option("--save-log", options.log_file, "Write the pass log as JSON ('-' for stdout)")
       ->option_text("<file>");
 }
@@ -167,6 +176,7 @@ bool check_log_destination(std::string_view log_file, std::string_view output_fi
 bool write_pass_reports(const observe::PassLog &log, const PassOptions &options,
                         const ssa::PassSnapshotOptions &snapshots) {
   print_pass_reports(log, options, snapshots);
+  if (options.time_passes) print_timings(log);
   if (options.log_file.empty()) return true;
   const auto counter_name = [](Pass, u32 index) { return ssa::il_counter_name(index); };
   return write_output(options.log_file, observe::pass_log_json(log, counter_name).dump(2) + '\n');

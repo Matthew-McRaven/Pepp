@@ -16,6 +16,7 @@
  */
 #include "core/compile/ssa/pass_manager.hpp"
 #include <algorithm>
+#include <chrono>
 #include <fmt/format.h>
 #include <stdexcept>
 #include <unordered_map>
@@ -58,7 +59,9 @@ void run_pass(Module &module, Pass pass) {
     break;
   default: throw std::invalid_argument(fmt::format("{} is not an available SSA pass", pass_name(pass)));
   }
+}
 
+void verify_after_pass(const Module &module, Pass pass) {
   for (const auto &fn : module.functions) {
     require_no_errors(pass, module, *fn, verify(*fn, module));
     if (pass == Pass::BuildSSA) require_no_errors(pass, module, *fn, verify_ssa(*fn, module));
@@ -119,8 +122,12 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
   };
   if (log.runs.empty()) record(Pass::Input);
   for (Pass pass : passes) {
+    const auto start = std::chrono::steady_clock::now();
     run_pass(module, pass);
+    const auto duration = std::chrono::steady_clock::now() - start;
+    verify_after_pass(module, pass);
     record(pass);
+    log.runs.back().duration = std::chrono::duration_cast<std::chrono::nanoseconds>(duration);
   }
 }
 

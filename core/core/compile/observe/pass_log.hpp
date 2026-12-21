@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <chrono>
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
@@ -56,6 +57,8 @@ struct PassRun {
   std::vector<FunctionRecord> functions;
   std::vector<u64> counters;
   std::optional<std::string> text;
+  // Elapsed transform time, measured before verification. Run 0 has no duration.
+  std::optional<std::chrono::nanoseconds> duration;
 };
 
 struct PassLog {

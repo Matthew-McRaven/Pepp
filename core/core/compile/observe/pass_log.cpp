@@ -115,6 +115,7 @@ nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name) {
                           {"counters", counters_json(run.counters, run.pass, counter_name)},
                           {"functions", std::move(functions)}};
     if (run.text) json["text"] = *run.text;
+    if (run.duration) json["duration_ns"] = run.duration->count();
     runs.push_back(std::move(json));
   }
   return {{"runs", std::move(runs)}};

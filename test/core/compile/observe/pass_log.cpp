@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <catch/catch.hpp>
+#include <chrono>
 #include <nlohmann/json.hpp>
 #include "core/compile/observe/pass_log.hpp"
 
@@ -33,7 +34,8 @@ TEST_CASE("Pass log writers preserve run order and remarks", "[scope:core][scope
                       .text = "^start:\n  ret 0\n",
                       .changed = true,
                       .remarks = {remark}}},
-       .counters = {1, 1}},
+       .counters = {1, 1},
+       .duration = std::chrono::nanoseconds{42}},
   }};
   const auto counter_name = [](Pass pass, u32 index) -> std::string_view {
     if (index == 0) return "instructions";
@@ -66,6 +68,7 @@ TEST_CASE("Pass log writers preserve run order and remarks", "[scope:core][scope
       },
       {
         "index": 1, "pass": "promote", "counters": {"instructions": 1, "slots_promoted": 1},
+        "duration_ns": 42,
         "functions": [{
           "name": "main", "counters": {"instructions": 1, "slots_promoted": 1}, "changed": true,
           "text": "^start:\n  ret 0\n",
