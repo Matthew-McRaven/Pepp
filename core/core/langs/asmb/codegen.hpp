@@ -87,7 +87,7 @@ using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::MachineIR *);
 
 inline void suppress_object_code(MachineIR &line) {
   using namespace bits;
-  line.line_flags |= LineFlag::ObjectCodeSuppressed;
+  line.line_flags |= MachineIR::Flags::ObjectCodeSuppressed;
 }
 
 // Hide all "Z" sections object code from the listing.

@@ -648,9 +648,9 @@ TEST_CASE("RISCV ASM parser dot commands",
       using namespace bits;
       for (const auto &line : macro->lines) {
         CAPTURE(line->type());
-        if (line->type() == DotConditional::TYPE) CHECK(any(line->line_flags & LineFlag::HiddenFromListing));
-        else CHECK(!any(line->line_flags & LineFlag::HiddenFromListing));
-        CHECK(!any(line->line_flags & LineFlag::HiddenFromSource));
+        if (line->type() == DotConditional::TYPE) CHECK(any(line->line_flags & MachineIR::Flags::HiddenFromListing));
+        else CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromListing));
+        CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromSource));
       }
     }
     {

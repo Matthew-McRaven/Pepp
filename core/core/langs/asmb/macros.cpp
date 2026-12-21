@@ -132,7 +132,7 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span
       if (const auto symbol = macro->typed_attribute<SymbolDeclaration>(); symbol)
         expansion.emplace_back(ctx.make_line<SymbolLine>(SymbolDeclaration{symbol->entry}));
       // Allow individual macros to opt out of start/end comments
-      const bool enable_comments = comments && !any(macro->line_flags & LineFlag::ExpansionCommentsSuppressed);
+      const bool enable_comments = comments && !any(macro->line_flags & MachineIR::Flags::ExpansionCommentsSuppressed);
       if (enable_comments) {
         const auto comment = macro->typed_attribute<Comment>();
         const auto args = fmt::format("{}", fmt::join(macro->arguments, comments->argument_separator));

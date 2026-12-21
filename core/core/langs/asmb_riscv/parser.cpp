@@ -686,7 +686,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag
 
   auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
   using namespace bits;
-  if (!definition->expansion_comments) ret->line_flags |= LineFlag::ExpansionCommentsSuppressed;
+  if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   Expansion expansion{.root = {file, matched_interval(cursor)}};
   do_parse(diag, &expansion);
@@ -694,7 +694,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag
   _conditional_floor = floor;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
-      if (line->type() == DotConditional::TYPE) line->line_flags |= LineFlag::HiddenFromListing;
+      if (line->type() == DotConditional::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
   _lexer_stack.pop();
   return ret;
 }

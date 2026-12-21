@@ -11,16 +11,15 @@
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc {
-enum class LineFlag : u8 {
-  HiddenFromSource = 1u << 0,
-  HiddenFromListing = 1u << 1,
-  // Omit a line's object code from the listing, but keep its address and source.
-  ObjectCodeSuppressed = 1u << 2,
-  ExpansionCommentsSuppressed = 1u << 3,
-};
-consteval void is_bitflags(LineFlag);
 
 struct MachineIR {
+  enum class Flags : u8 {
+    HiddenFromSource = 1u << 0,
+    HiddenFromListing = 1u << 1,
+    // Omit a line's object code from the listing, but keep its address and source.
+    ObjectCodeSuppressed = 1u << 2,
+    ExpansionCommentsSuppressed = 1u << 3,
+  };
   // Every deriving class must have a unique enum entry.
   enum class Type : int {
     Empty,
@@ -89,7 +88,7 @@ struct MachineIR {
     return attribute(Attribute::TYPE) != nullptr;
   }
   support::SourceLocation location;
-  LineFlag line_flags{};
+  Flags line_flags{};
   // Head of linked list of additional attributes
   AAttributeListNode *extended_attributes = nullptr;
 
@@ -101,6 +100,9 @@ private:
   // Insert a node for the attribute, keeping the list sorted by type.
   void insert_node(bts::ObjectArena &arena, AAttribute &attr);
 };
+
+consteval void is_bitflags(MachineIR::Flags);
+
 // Calls f on each line, then on that line's children, depth-first in program order.
 template <typename F> void for_each_line(std::span<MachineIR *const> lines, F &&f) {
   for (auto *line : lines) {

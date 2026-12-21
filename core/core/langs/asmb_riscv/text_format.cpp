@@ -206,6 +206,6 @@ std::vector<std::string> pepp::tc::riscv_format_source(std::span<MachineIR *cons
   std::vector<std::string> ret;
   using namespace bits;
   for (const auto &line : program)
-    if (!any(line->line_flags & LineFlag::HiddenFromSource)) ret.emplace_back(riscv_format_source(&*line));
+    if (!any(line->line_flags & MachineIR::Flags::HiddenFromSource)) ret.emplace_back(riscv_format_source(&*line));
   return ret;
 }

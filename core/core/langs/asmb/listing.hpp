@@ -75,13 +75,13 @@ Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
   u32 row = 1; // 0 is invalid, so start at 1.
   using namespace bits;
   for (const auto &line : source_order) {
-    if (any(line->line_flags & LineFlag::HiddenFromListing)) continue;
+    if (any(line->line_flags & MachineIR::Flags::HiddenFromListing)) continue;
     if (!source && line->type() == CommentLine::TYPE) continue;
     const auto *comment = line->template typed_attribute<Comment>();
     ret.text.emplace_back(source ? format(*line) : comment ? std::string(comment->value) : std::string());
     const auto it = addresses.find(line);
     const u64 size =
-        it == addresses.cend() || any(line->line_flags & LineFlag::ObjectCodeSuppressed) ? 0 : it->second.size;
+        it == addresses.cend() || any(line->line_flags & MachineIR::Flags::ObjectCodeSuppressed) ? 0 : it->second.size;
     // A symbol-only line lists the symbol's value as its address.
     const auto *symbol = dynamic_cast<const SymbolLine *>(line);
     if (it != addresses.cend()) {

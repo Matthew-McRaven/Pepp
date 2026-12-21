@@ -138,9 +138,9 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     (void)pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     REQUIRE(diag.count() == 0);
     using namespace bits;
-    CHECK(any(code[0]->line_flags & pepp::tc::LineFlag::ObjectCodeSuppressed));
-    CHECK(!any(code[1]->line_flags & pepp::tc::LineFlag::ObjectCodeSuppressed));
-    CHECK(!any(code[2]->line_flags & pepp::tc::LineFlag::ObjectCodeSuppressed));
+    CHECK(any(code[0]->line_flags & pepp::tc::MachineIR::Flags::ObjectCodeSuppressed));
+    CHECK(!any(code[1]->line_flags & pepp::tc::MachineIR::Flags::ObjectCodeSuppressed));
+    CHECK(!any(code[2]->line_flags & pepp::tc::MachineIR::Flags::ObjectCodeSuppressed));
     const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
     auto result = pepp::tc::assemble_pep9(pepp::tc::Pep9DriverConfig{}, formatting, src);
     REQUIRE(result.ok());

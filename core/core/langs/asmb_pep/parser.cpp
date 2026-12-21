@@ -196,7 +196,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, 
 
   auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
   using namespace bits;
-  if (!definition->expansion_comments) ret->line_flags |= LineFlag::ExpansionCommentsSuppressed;
+  if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   // do_parse pops the expansion's lexer.
   Expansion expansion{.root = {file, matched_interval(cursor)}};
