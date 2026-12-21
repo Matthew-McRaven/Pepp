@@ -63,7 +63,8 @@ std::optional<std::vector<u8>> decompress_zstd(bits::span<const u8> compressed) 
   std::vector<u8> out;
   std::vector<u8> chunk(ZSTD_DStreamOutSize());
   std::size_t status = 1;
-  while (status != 0 && input.pos < input.size) {
+  while (status != 0) {
+    const std::size_t prev_in = input.pos;
     ZSTD_outBuffer output{chunk.data(), chunk.size(), 0};
     status = ZSTD_decompressStream(dctx, &output, &input);
     if (ZSTD_isError(status)) {
@@ -72,6 +73,11 @@ std::optional<std::vector<u8>> decompress_zstd(bits::span<const u8> compressed) 
       return std::nullopt;
     }
     out.insert(out.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(output.pos));
+    if (status != 0 && input.pos == prev_in && output.pos == 0) {
+      SPDLOG_WARN("Truncated zstd archive");
+      ZSTD_freeDCtx(dctx);
+      return std::nullopt;
+    }
   }
   ZSTD_freeDCtx(dctx);
   return out;

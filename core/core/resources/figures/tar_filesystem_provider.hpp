@@ -46,7 +46,7 @@ public:
 
   // Return a provider backed by the compiled-in zstd-compressed books archive.
   static std::unique_ptr<TarFilesystemProvider> embedded();
-  // Return a provider indexed over an already-opened TAR archive.
+  // Index an open TAR archive. Caller-owned bytes backing the archive must outlive the provider.
   static std::unique_ptr<TarFilesystemProvider> from_tar(bts::PackedInputTar tar, bool external = true);
   // Return a provider by decompressing a zstd-compressed TAR archive in memory.
   static std::unique_ptr<TarFilesystemProvider> from_zstd(bits::span<const u8> compressed, bool external = true);
