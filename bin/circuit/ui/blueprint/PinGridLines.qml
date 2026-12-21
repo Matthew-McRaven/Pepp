@@ -33,6 +33,8 @@ Shape {
     property var dashPattern: [1, 5] // [ 1, 3 ], [1, 6]
 
     property int pinWidth: 9
+    property color selectedlineColor: "black"
+    property color hoverlineColor: "silver"
 
     //  Vertical lines
     ShapePath {
@@ -87,7 +89,7 @@ Shape {
     ShapePath {
         id: r0
         strokeWidth: (root.row1Clicked || root.row1Hovered) ? root.pinWidth : 1
-        strokeColor: (root.row1Clicked && root.row1Hovered) ? root.lineColor : root.row1Hovered ? "silver" : root.row1Clicked ? "black" : root.lineColor
+        strokeColor: (root.row1Clicked && root.row1Hovered) ? root.lineColor : root.row1Hovered ? root.hoverlineColor : root.row1Clicked ? root.selectedlineColor : root.lineColor
         strokeStyle: (root.row1Clicked || root.row1Hovered) ? ShapePath.SolidLine : root.strokeStyle
         capStyle: ShapePath.FlatCap
         startX: 0
@@ -100,7 +102,7 @@ Shape {
     ShapePath {
         id: r1
         strokeWidth: (root.row2Clicked || root.row2Hovered) ? root.pinWidth : 1
-        strokeColor: (root.row2Clicked && root.row2Hovered) ? root.lineColor : root.row2Hovered ? "silver" : root.row2Clicked ? "black" : root.subLineColor
+        strokeColor: (root.row2Clicked && root.row2Hovered) ? root.lineColor : root.row2Hovered ? root.hoverlineColor : root.row2Clicked ? root.selectedlineColor : root.subLineColor
         strokeStyle: (root.row2Clicked || root.row2Hovered) ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
         capStyle: ShapePath.FlatCap
@@ -114,7 +116,7 @@ Shape {
     ShapePath {
         id: r2
         strokeWidth: (root.row3Clicked || root.row3Hovered) ? root.pinWidth : 1
-        strokeColor: (root.row3Clicked && root.row3Hovered) ? root.lineColor : root.row3Hovered ? "silver" : root.row3Clicked ? "black" : root.subLineColor
+        strokeColor: (root.row3Clicked && root.row3Hovered) ? root.lineColor : root.row3Hovered ? root.hoverlineColor : root.row3Clicked ? root.selectedlineColor : root.subLineColor
         strokeStyle: (root.row3Clicked || root.row3Hovered) ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
         capStyle: ShapePath.FlatCap
@@ -128,7 +130,7 @@ Shape {
     ShapePath {
         id: r3
         strokeWidth: (root.row4Clicked || root.row4Hovered) ? root.pinWidth : 1
-        strokeColor: (root.row4Clicked && root.row4Hovered) ? root.lineColor : root.row4Hovered ? "silver" : root.row4Clicked ? "black" : root.subLineColor
+        strokeColor: (root.row4Clicked && root.row4Hovered) ? root.lineColor : root.row4Hovered ? root.hoverlineColor : root.row4Clicked ? root.selectedlineColor : root.subLineColor
         strokeStyle: (root.row4Clicked || root.row4Hovered) ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
         capStyle: ShapePath.FlatCap
