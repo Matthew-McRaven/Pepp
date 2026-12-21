@@ -20,7 +20,6 @@ add_subdirectory(core)
 add_subdirectory(binutils)
 
 if(PEPP_BUILD_GUI)
-  add_subdirectory(builtin-data)
   add_subdirectory(term)
   add_subdirectory(riscv)
   add_subdirectory(svgdom)

@@ -18,13 +18,6 @@
 #include <catch.hpp>
 
 TEST_CASE("About Pepp", "[scope:help.about][kind:unit][arch:*]") {
-  QDirIterator i(":/about", QDirIterator::Subdirectories);
-  while (i.hasNext()) {
-    auto f = QFileInfo(i.next());
-    if (!f.isFile()) continue;
-    qDebug() << f.filePath();
-  }
-
   CHECK_FALSE(about::projectRepoURL().size() == 0);
   CHECK_FALSE(about::maintainers().size() == 0);
   CHECK_FALSE(about::contributors().size() == 0);

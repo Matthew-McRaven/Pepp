@@ -18,6 +18,6 @@
 #include "help/builtins/changelogmodel.hpp"
 
 TEST_CASE("Changelog", "[scope:help.bi][kind:unit][arch:*]") {
-  auto model = new ChangelogModel();
-  CHECK(model->rowCount({}) > 0);
+  ChangelogModel model;
+  CHECK(model.rowCount({}) > 0);
 }
