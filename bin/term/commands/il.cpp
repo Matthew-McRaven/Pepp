@@ -15,23 +15,24 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "il.hpp"
+#include <exception>
 #include <iostream>
 #include <optional>
-#include <span>
-#include <stdexcept>
 #include <utility>
-#include "core/compile/ssa/transforms/build_ssa.hpp"
-#include "core/compile/ssa/transforms/promote.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/ssa/pass_manager.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
-#include "fmt/format.h"
 #include "frontend.hpp"
 
 IlTask::IlTask(Options opts) : _opts(std::move(opts)) {}
 
 int IlTask::run() {
   using namespace pepp::tc;
+
+  const auto &pass_options = _opts.pass_options;
+  const std::string output_file = _opts.output_file.empty() && pass_options.log_file != "-" ? "-" : _opts.output_file;
+  if (!term::check_log_destination(pass_options.log_file, output_file)) return 1;
 
   ssa::Module module;
   std::optional<c::DataLayout> march_layout;
@@ -60,32 +61,17 @@ int IlTask::run() {
     return 1;
   }
 
-  if (_opts.promote || _opts.build_ssa) {
-    // parse() discards the positions in the IL text, so prefix each message with the function and block.
-    DiagnosticTable errors;
-    const auto report = [&](const ssa::Function &fn, std::span<const ssa::VerifierError> fn_errors) {
-      for (const ssa::VerifierError &error : fn_errors) {
-        const ssa::Block *block = ssa::block_of(error.subject);
-        if (!block) throw std::logic_error("IlTask::run: the error's subject has no block");
-        errors.add_message(support::SourceLocation{file, {}},
-                           fmt::format("@{} ^{}: {}", module.names.text(fn.name), module.names.text(block->name),
-                                       ssa::to_string(error.code, error.argument)),
-                           Severity::Error);
-      }
-    };
-    for (const auto &fn : module.functions) {
-      // promote() can leave several definitions of one temporary, so run it before build_ssa().
-      if (_opts.promote) report(*fn, ssa::promote(*fn, module));
-      if (_opts.build_ssa) {
-        ssa::build_ssa(*fn);
-        report(*fn, ssa::verify_ssa(*fn, module));
-      }
-    }
-    term::print_diagnostics(errors, sources);
-    if (errors.count(Severity::Error) > 0) return 1;
+  const auto snapshots = pass_options.snapshots(sources);
+  observe::PassLog log;
+  try {
+    ssa::run_passes(module, pass_options.passes, log, &snapshots);
+  } catch (const std::exception &error) {
+    std::cerr << _opts.input_file << ": error: " << error.what() << '\n';
+    return 1;
   }
 
-  if (!term::write_output(_opts.output_file, ssa::to_string(module, sources))) return 1;
+  if (!term::write_pass_reports(log, pass_options, snapshots)) return 1;
+  if (!output_file.empty() && !term::write_output(output_file, ssa::to_string(module, sources))) return 1;
   return 0;
 }
 
@@ -95,13 +81,11 @@ void registerIl(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags)
   cmd->allow_non_standard_option_names();
 
   cmd->add_option("file", opts.input_file, "SSA IL source file")->required();
-  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout)")
-      ->default_val("-")
+  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout, the default)")
       ->option_text("<file>");
   cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10) for a file that declares no target")
       ->option_text("<arch>");
-  cmd->add_flag("--promote", opts.promote, "Turn stack slots into temporaries before printing");
-  cmd->add_flag("--build-ssa", opts.build_ssa, "Rewrite each function into SSA form and check it before printing");
+  term::add_pass_options(*cmd, opts.pass_options);
 
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;

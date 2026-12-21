@@ -22,6 +22,7 @@
 #include <vector>
 #include "../shared.hpp"
 #include "../task.hpp"
+#include "pass_options.hpp"
 
 class CcTask : public Task {
 public:
@@ -35,6 +36,7 @@ public:
     std::string std_name = "c23";
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
+    term::PassOptions pass_options;
   };
 
   explicit CcTask(Options opts);

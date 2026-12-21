@@ -20,19 +20,17 @@
 #include <string>
 #include "../shared.hpp"
 #include "../task.hpp"
+#include "pass_options.hpp"
 
 // Command that reprints an SSA IL file in the printer's form.
 class IlTask : public Task {
 public:
   struct Options {
     std::string input_file;
-    std::string output_file = "-";
+    std::string output_file;
     // Empty without -march.
     std::string march;
-    // If true, run promote() on each function before printing, ahead of build_ssa().
-    bool promote = false;
-    // If true, run build_ssa() and then verify_ssa() on each function before printing.
-    bool build_ssa = false;
+    term::PassOptions pass_options;
   };
 
   explicit IlTask(Options opts);

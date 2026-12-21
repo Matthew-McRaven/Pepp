@@ -57,12 +57,8 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-// Returns the Pep/10 assembly of the module, entered at main if it defines one. Replaces the module's multiplications,
-// divisions, remainders and variable shifts with calls, and splits its wide integers into words.
+// Returns the Pep/10 assembly of the module, entered at main if it defines one.
 std::string assembly_of(ssa::Module &module) {
-  constexpr std::array passes{Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
-  observe::PassLog log;
-  ssa::run_passes(module, passes, log);
   AsmbContext asm_ctx;
   backend::pep10::Options options;
   const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
@@ -114,24 +110,39 @@ int CcTask::run() {
   term::print_diagnostics(ctx.diagnostics(), ctx.sources());
   if (ctx.has_errors()) return 1;
 
-  // With no output requested, print the IL.
-  const std::string il_file = _opts.il_file.empty() && _opts.asm_file.empty() ? "-" : _opts.il_file;
-  // Render the IL first, since assembly_of rewrites the module.
-  const std::string il = il_file.empty() ? std::string{} : ssa::to_string(module, ctx.sources());
-  std::string assembly;
-  if (!_opts.asm_file.empty()) {
-    if (_opts.march != "pep10") {
-      std::cerr << "error: assembly output supports only -march pep10\n";
-      return 1;
-    }
-    try {
-      assembly = assembly_of(module);
-    } catch (const std::exception &error) {
-      std::cerr << "error: " << error.what() << '\n';
-      return 1;
-    }
+  if (!_opts.asm_file.empty() && _opts.march != "pep10") {
+    std::cerr << "error: assembly output supports only -march pep10\n";
+    return 1;
   }
 
+  const auto &pass_options = _opts.pass_options;
+  const bool default_il = _opts.il_file.empty() && _opts.asm_file.empty() && pass_options.log_file != "-";
+  const std::string il_file = default_il ? "-" : _opts.il_file;
+  if (!term::check_log_destination(pass_options.log_file, il_file) ||
+      !term::check_log_destination(pass_options.log_file, _opts.asm_file))
+    return 1;
+
+  const auto snapshots = pass_options.snapshots(ctx.sources());
+  observe::PassLog log;
+  std::string il;
+  std::string assembly;
+  try {
+    if (!pass_options.passes.empty() || _opts.asm_file.empty())
+      ssa::run_passes(module, pass_options.passes, log, &snapshots);
+    if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
+    if (!_opts.asm_file.empty()) {
+      if (pass_options.passes.empty()) {
+        constexpr std::array passes{Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
+        ssa::run_passes(module, passes, log, &snapshots);
+      }
+      assembly = assembly_of(module);
+    }
+  } catch (const std::exception &error) {
+    std::cerr << "error: " << error.what() << '\n';
+    return 1;
+  }
+
+  if (!term::write_pass_reports(log, pass_options, snapshots)) return 1;
   if (!il_file.empty() && !term::write_output(il_file, il)) return 1;
   if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return 1;
   return 0;
@@ -160,6 +171,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("-D", opts.defines, "Define a macro (NAME or NAME=VALUE)")
       ->option_text("<macro>")
       ->allow_extra_args(false);
+  term::add_pass_options(*cmd, opts.pass_options);
 
   cmd->callback([&]() {
     flags.kind = ::detail::SharedFlags::Kind::TERM;
