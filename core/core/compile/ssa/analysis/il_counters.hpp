@@ -28,7 +28,7 @@ namespace pepp::tc::ssa {
 
 // Counters recorded for every IL pass. A passe's custom counters start at `Count`
 enum class IlCounter : u32 {
-  // Excludes nops.
+  // Excludes nops and block terminators.
   Instructions,
   Blocks,
   // Includes the start block's parameters, which are the function's.

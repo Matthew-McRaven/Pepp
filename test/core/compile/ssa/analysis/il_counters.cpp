@@ -50,6 +50,8 @@ define @g(%a: i16) -> i16 {
   REQUIRE(log.runs.size() == 1);
   const auto &run = log.runs[0];
   CHECK(run.pass == "input");
+  REQUIRE(run.counters.size() == std::to_underlying(IlCounter::Count));
+  CHECK(run.counters[std::to_underlying(IlCounter::Blocks)] == 3);
   REQUIRE(run.functions.size() == 2);
   CHECK(run.functions[1].name == "g");
   CHECK(run.functions[1].counters == count_il(*module.functions[1], module));

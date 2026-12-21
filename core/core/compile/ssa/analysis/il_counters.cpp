@@ -70,9 +70,17 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
 }
 
 void record_run(observe::PassLog &log, std::string_view pass, const Module &module) {
-  observe::PassRun &run = log.runs.emplace_back(observe::PassRun{std::string(pass), {}});
-  for (const auto &fn : module.functions)
-    run.functions.push_back({std::string(module.names.text(fn->name)), count_il(*fn, module)});
+  observe::PassRun run;
+  run.pass = pass;
+  run.counters.resize(std::to_underlying(IlCounter::Count));
+  run.functions.reserve(module.functions.size());
+  for (const auto &fn : module.functions) {
+    auto &function = run.functions.emplace_back();
+    function.name = module.names.text(fn->name);
+    function.counters = count_il(*fn, module);
+    for (u32 i = 0; i < run.counters.size(); ++i) run.counters[i] += function.counters[i];
+  }
+  log.runs.push_back(std::move(run));
 }
 
 } // namespace pepp::tc::ssa

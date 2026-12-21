@@ -16,28 +16,56 @@
  */
 #pragma once
 
+#include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "core/integers.h"
 
 namespace pepp::tc::observe {
 
-// Counters for a single function during a pass
+enum class RemarkType { Applied, Missed, Analysis };
+
+struct RemarkLocation {
+  std::string file;
+  // One-based source line.
+  u32 line;
+};
+
+struct Remark {
+  RemarkType type;
+  std::string name;
+  std::string message;
+  std::optional<RemarkLocation> location;
+};
+
+// A function present after a pass run.
 struct FunctionRecord {
   std::string name;
   std::vector<u64> counters;
+  std::optional<std::string> text;
+  bool changed = false;
+  std::vector<Remark> remarks;
 };
 
-// The collection of counters for all functions which survived a pass
+// A module snapshot at pipeline entry or after a pass.
 struct PassRun {
   std::string pass;
   std::vector<FunctionRecord> functions;
+  std::vector<u64> counters;
+  std::optional<std::string> text;
 };
 
-// Every pass run by the compiler, sorted by execution order.
-// Must copy all data to avoid use-after-frees with the underlying module
 struct PassLog {
+  // Run 0 describes the input to the pass pipeline.
   std::vector<PassRun> runs;
 };
+
+// Returns a unique name within the run, or an empty view for an unknown counter index.
+using CounterName = std::string_view (*)(std::string_view pass, u32 index);
+
+std::string print_pass_log(const PassLog &log, CounterName counter_name);
+nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name);
 
 } // namespace pepp::tc::observe
