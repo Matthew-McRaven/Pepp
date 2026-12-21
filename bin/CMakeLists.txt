@@ -1,5 +1,5 @@
 # Disable terminal builds on platforms or modes that do not support standalone CLI executables.
-if(NOT (EMSCRIPTEN OR IOS OR PEPP_ENABLE_FUZZING OR PEPP_BUILD_PYTHON))
+if(NOT (EMSCRIPTEN OR IOS OR PEPP_BUILD_PYTHON))
   add_subdirectory(term)
 endif()
 
