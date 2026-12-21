@@ -28,8 +28,9 @@
 namespace pepp::tc::ssa {
 namespace {
 constexpr i64 word_bits = 16;
+constexpr u32 word_bytes = 2;
 
-u8 word_count(ValueClass cls) { return size_of(cls) / 2; }
+u8 word_count(ValueClass cls) { return static_cast<u8>(size_of(cls) / word_bytes); }
 
 [[noreturn]] void unsupported(std::string_view what) {
   throw std::runtime_error("wide integers: " + std::string(what) + " is not supported");
@@ -91,6 +92,7 @@ private:
   void expand_arguments(BlockCall &target);
 
   void copy(const Ins &ins);
+  Ref carry_out(Op op, Ref lhs, Ref rhs, Ref result, Ref partial, Ref carry_in);
   void add_sub(Op op, const std::vector<Ref> &lhs, const std::vector<Ref> &rhs, const std::vector<Ref> &dst);
   void negate(const Ins &ins);
   void bitwise(const Ins &ins);
@@ -265,23 +267,26 @@ void Expansion::copy(const Ins &ins) {
   for (std::size_t i = 0; i < dst.size(); ++i) define(Operation{Op::Copy}, dst[i], {source[i], Ref{}});
 }
 
+// Returns the carry (borrow) out of one word, given the word's operands, its result, and the result before adding the
+// carry in (borrow in). The carry in is null for the lowest word.
+Ref Expansion::carry_out(Op op, Ref lhs, Ref rhs, Ref result, Ref partial, Ref carry_in) {
+  const bool is_add = op == Op::Add;
+  const Ref first = is_add ? compare(Predicate::Ult, partial, lhs) : compare(Predicate::Ult, lhs, rhs);
+  if (!carry_in) return first;
+  const Ref second = is_add ? compare(Predicate::Ult, result, partial) : compare(Predicate::Ult, partial, carry_in);
+  return binary(Op::Or, first, second);
+}
+
 // Works from the least significant word up. The carry (borrow) out of a word is 1 if the word's operation wrapped, or
 // if adding the carry in (borrow in) wrapped its result.
 void Expansion::add_sub(Op op, const std::vector<Ref> &lhs, const std::vector<Ref> &rhs, const std::vector<Ref> &dst) {
-  const bool is_add = op == Op::Add;
   Ref carry;
   for (std::size_t i = dst.size(); i-- > 0;) {
-    if (!carry) {
-      define(Operation{op}, dst[i], {lhs[i], rhs[i]});
-      if (i > 0) carry = is_add ? compare(Predicate::Ult, dst[i], lhs[i]) : compare(Predicate::Ult, lhs[i], rhs[i]);
-      continue;
-    }
-    const Ref partial = binary(op, lhs[i], rhs[i]);
-    define(Operation{op}, dst[i], {partial, carry});
-    if (i == 0) break;
-    const Ref first = is_add ? compare(Predicate::Ult, partial, lhs[i]) : compare(Predicate::Ult, lhs[i], rhs[i]);
-    const Ref second = is_add ? compare(Predicate::Ult, dst[i], partial) : compare(Predicate::Ult, partial, carry);
-    carry = binary(Op::Or, first, second);
+    const Ref carry_in = carry;
+    // The lowest word has no carry in, so its result is the word operation itself.
+    const Ref partial = carry_in ? binary(op, lhs[i], rhs[i]) : dst[i];
+    define(Operation{op}, dst[i], carry_in ? std::array{partial, carry_in} : std::array{lhs[i], rhs[i]});
+    if (i > 0) carry = carry_out(op, lhs[i], rhs[i], dst[i], partial, carry_in);
   }
 }
 
@@ -413,7 +418,7 @@ void Expansion::load(const Ins &ins) {
   for (u8 i = 0; i < loaded; ++i) {
     const bool is_partial = type.bits && type.bits < word_bits;
     define(Operation::memory(Op::Load, is_partial ? type : DataType{}, flags), dst[padding + i],
-           {address(ins.args[0], word_bits / 8 * i), Ref{}});
+           {address(ins.args[0], word_bytes * i), Ref{}});
   }
   for (std::size_t i = 0; i < padding; ++i) {
     if (type.encoding == Encoding::Signed)
@@ -432,7 +437,7 @@ void Expansion::store(const Ins &ins) {
 void Expansion::store_words(const std::vector<Ref> &source, Ref base, MemFlags flags) {
   const Operation op = Operation::memory(Op::Store, data_type_of(ValueClass::I16), flags);
   for (std::size_t i = 0; i < source.size(); ++i)
-    place(Ins{op, ValueClass::I16, Ref{}, {source[i], address(base, word_bits / 8 * static_cast<u32>(i))}});
+    place(Ins{op, ValueClass::I16, Ref{}, {source[i], address(base, word_bytes * static_cast<u32>(i))}});
 }
 
 void Expansion::call(const Ins &ins) {
@@ -460,7 +465,7 @@ void Expansion::call(const Ins &ins) {
   // The callee wrote the words at the slot, high word first.
   const std::vector<Ref> &dst = destination(ins);
   for (std::size_t i = 0; i < dst.size(); ++i)
-    define(Operation{Op::Load}, dst[i], {address(_slot, word_bits / 8 * static_cast<u32>(i)), Ref{}});
+    define(Operation{Op::Load}, dst[i], {address(_slot, word_bytes * static_cast<u32>(i)), Ref{}});
 }
 
 void Expansion::rewrite_jump(Block &block) {
