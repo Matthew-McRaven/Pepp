@@ -60,6 +60,8 @@ enum class Pass {
   TailMerge,
   TailRecursionElimination,
   WrapConstantCalls,
+  // A predecessor that no pipeline can satisfy.
+  Impossible,
   Count,
 };
 

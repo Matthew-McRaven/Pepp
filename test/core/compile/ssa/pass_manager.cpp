@@ -18,8 +18,10 @@
 #include <array>
 #include <catch/catch.hpp>
 #include <utility>
+#include <vector>
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/ssa/analysis/il_counters.hpp"
+#include "core/compile/ssa/pass_contracts.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {
@@ -51,4 +53,30 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::Blocks)) == 1);
   CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 0);
   CHECK(log.runs[2].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 1);
+
+  constexpr std::array continuation{Pass::ExpandWideIntegers, Pass::BuildSSA, Pass::RemoveUnreachableBlocks,
+                                    Pass::Promote, Pass::BuildSSA};
+  CHECK(check_pass_pipeline(continuation, log) ==
+        std::vector{IlForm::General, IlForm::SSA, IlForm::SSA, IlForm::General, IlForm::SSA});
+}
+
+TEST_CASE("SSA checks the full pipeline before recording runs",
+          "[scope:core][scope:core.compile][kind:int][arch:*][!throws]") {
+  using pepp::tc::Pass;
+  using namespace pepp::tc::ssa;
+  Module module;
+  pepp::tc::observe::PassLog log;
+
+  constexpr std::array wrong_order{Pass::RemoveUnreachableBlocks, Pass::ExpandWideIntegers, Pass::ExpandLibcalls};
+  CHECK_THROWS_WITH(run_passes(module, wrong_order, log),
+                    "run 2 (expand_wide_integers): requires expand_libcalls to run first");
+  CHECK(log.runs.empty());
+
+  constexpr std::array unimplemented{Pass::BuildSSA, Pass::GlobalValueNumbering};
+  CHECK_THROWS_WITH(run_passes(module, unimplemented, log), "run 2 (gvn): pass is unimplemented");
+  CHECK(log.runs.empty());
+
+  constexpr std::array rebuild{Pass::BuildSSA};
+  CHECK_THROWS_WITH(check_pass_pipeline(rebuild, log, IlForm::SSADominanceBroken),
+                    "run 1 (ssa): expected general IL or SSA, got SSA requiring dominance repair");
 }

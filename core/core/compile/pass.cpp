@@ -66,6 +66,7 @@ constexpr std::array pass_names{
     PassName{Pass::TailMerge, "tail_merge"},
     PassName{Pass::TailRecursionElimination, "tail_recursion_elimination"},
     PassName{Pass::WrapConstantCalls, "wrap_constant_calls"},
+    PassName{Pass::Impossible, "impossible"},
 };
 static_assert(bits::in_enum_order(pass_names, &PassName::pass));
 static_assert(pass_names.size() == std::to_underlying(Pass::Count));
@@ -79,7 +80,7 @@ std::string_view pass_name(Pass pass) noexcept {
 
 std::optional<Pass> find_pass(std::string_view name) noexcept {
   const auto it = std::ranges::find(pass_names, name, &PassName::name);
-  if (it == pass_names.end()) return std::nullopt;
+  if (it == pass_names.end() || it->pass == Pass::Impossible) return std::nullopt;
   return it->pass;
 }
 

@@ -22,6 +22,7 @@
 #include <unordered_map>
 #include <utility>
 #include "core/compile/ssa/analysis/il_counters.hpp"
+#include "core/compile/ssa/pass_contracts.hpp"
 #include "core/compile/ssa/transforms/build_ssa.hpp"
 #include "core/compile/ssa/transforms/libcalls.hpp"
 #include "core/compile/ssa/transforms/promote.hpp"
@@ -57,14 +58,14 @@ void run_pass(Module &module, Pass pass) {
   case Pass::RemoveUnreachableBlocks:
     for (const auto &fn : module.functions) remove_unreachable_blocks(*fn);
     break;
-  default: throw std::invalid_argument(fmt::format("{} is not an available SSA pass", pass_name(pass)));
+  default: throw std::logic_error(fmt::format("validated SSA pass {} has no implementation", pass_name(pass)));
   }
 }
 
-void verify_after_pass(const Module &module, Pass pass) {
+void verify_after_pass(const Module &module, Pass pass, IlForm form) {
   for (const auto &fn : module.functions) {
     require_no_errors(pass, module, *fn, verify(*fn, module));
-    if (pass == Pass::BuildSSA) require_no_errors(pass, module, *fn, verify_ssa(*fn, module));
+    if (form == IlForm::SSA) require_no_errors(pass, module, *fn, verify_ssa(*fn, module));
   }
 }
 
@@ -105,6 +106,7 @@ bool PassSnapshotOptions::selects(std::string_view function) const {
 
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
                 const PassSnapshotOptions *snapshots, const PassFailureHandler &on_failure) {
+  const auto forms = check_pass_pipeline(passes, log);
   // Each run owns its function vector, whose storage survives relocation of the run.
   std::unordered_map<std::string_view, std::string_view> previous;
   if (snapshots && snapshots->capture == PassCaptureMode::ChangedFunctions && !log.runs.empty()) {
@@ -128,7 +130,7 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
       const auto start = std::chrono::steady_clock::now();
       run_pass(module, pass);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
-      verify_after_pass(module, pass);
+      verify_after_pass(module, pass, forms[i]);
     } catch (...) {
       if (on_failure) on_failure(passes.first(i + 1));
       throw;
