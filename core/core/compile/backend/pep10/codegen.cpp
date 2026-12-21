@@ -141,6 +141,8 @@ private:
   void data_integer(u64 value, u8 size);
   void function(const ssa::Function &fn);
   void layout();
+  // Throws if a result or parameter of the signature is not a 16-bit integer.
+  void require_words(const ssa::Signature &signature) const;
   void block(const ssa::Block &block);
   void instruction(const ssa::Ins &ins);
   void terminate(const ssa::Jump &jump);
@@ -252,6 +254,7 @@ void Lowering::startup(std::string_view entry) {
 void Lowering::function(const ssa::Function &fn) {
   _fn = &fn;
   _pushed = 0;
+  require_words(fn.signature);
   layout();
   _labels.assign(fn.blocks.size(), nullptr);
   // Nothing jumps to the start block, so it needs no label.
@@ -263,8 +266,21 @@ void Lowering::function(const ssa::Function &fn) {
   for (const auto *b : fn.blocks) block(*b);
 }
 
+void Lowering::require_words(const ssa::Signature &signature) const {
+  const auto is_word = [&](const ssa::AbiParam &param) {
+    const auto cls = ssa::promoted_class(param.type, _module.layout);
+    return !cls || *cls == ssa::ValueClass::I16;
+  };
+  if (!is_word(signature.result) || !std::ranges::all_of(signature.params, is_word))
+    unsupported("a parameter or result that is not 16 bits");
+}
+
 void Lowering::layout() {
   const auto &fn = *_fn;
+  // Instructions and slots check the other temporaries, and a pass leaves the temporaries it replaced unused.
+  for (const auto *b : fn.blocks)
+    for (const auto id : b->params)
+      if (fn.tmps[id.value].cls != ssa::ValueClass::I16) unsupported("a value wider than 16 bits");
   // Block-argument copies go through scratch words, because a parameter may be another block call's argument.
   std::size_t scratch = 1;
   for (const auto *b : fn.blocks)
@@ -465,6 +481,7 @@ void Lowering::alloc(const ssa::Ins &ins) {
 
 void Lowering::call(const ssa::Ins &ins) {
   const auto &site = _fn->calls[ins.args[1].index];
+  require_words(site.signature);
   if (site.signature.result.aggregate) unsupported("an aggregate result");
   for (const auto &param : site.signature.params)
     if (param.purpose != ssa::ArgumentPurpose::Normal || param.aggregate)

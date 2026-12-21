@@ -218,4 +218,24 @@ TEST_CASE("Pep/10 lowering rejects what it cannot lower",
 }
 )"),
                   std::runtime_error);
+  // A wide value is rejected even if no instruction reads it.
+  CHECK_THROWS_AS(lower(R"(define @f(%a: i32) -> i16 {
+^start:
+  ret 0
+}
+)"),
+                  std::runtime_error);
+  CHECK_THROWS_AS(lower(R"(define @f() -> i32 {
+^start:
+  ret 7
+}
+)"),
+                  std::runtime_error);
+  CHECK_THROWS_AS(lower(R"(define @f() -> i16 {
+^start:
+  %r = call @g(100000) : (i32) -> i16
+  ret %r
+}
+)"),
+                  std::runtime_error);
 }
