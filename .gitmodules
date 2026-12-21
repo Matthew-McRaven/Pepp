@@ -37,3 +37,6 @@
 [submodule "3rd-party/qbe"]
 	path = 3rd-party/qbe
 	url = https://github.com/matthew-mcraven/qbe.git
+[submodule "3rd-party/zstd"]
+	path = 3rd-party/zstd
+	url = https://github.com/meta/zstd

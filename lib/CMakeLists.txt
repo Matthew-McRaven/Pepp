@@ -40,7 +40,6 @@ qt_add_qml_module(
   SOURCES
   ${sources}
   "${CMAKE_CURRENT_BINARY_DIR}/version_gen.cpp"
-  "${CMAKE_SOURCE_DIR}/resource_license.qrc"
   QML_FILES
   ${rel_qml_sources}
   DEPENDENCIES
@@ -191,59 +190,12 @@ qt_add_resources(
   FILES
   ${themes})
 
-# Include dependency licenses without having to hard-code.
-file(GLOB_RECURSE dependency_licenses CONFIGURE_DEPENDS
-     "${PROJECT_DATA_DIR}/about/dep/*")
-set_source_files_properties(${CMAKE_SOURCE_DIR}/NOTICE
-                            PROPERTIES QT_RESOURCE_ALIAS LICENSE_NOTICE)
-set_source_files_properties(${CMAKE_SOURCE_DIR}/LICENSE
-                            PROPERTIES QT_RESOURCE_ALIAS LICENSE_FULL)
-qt_add_resources(
-  pepp-lib
-  "about"
-  PREFIX
-  "/about"
-  BASE
-  "${PROJECT_DATA_DIR}/about"
-  FILES
-  ${PROJECT_DATA_DIR}/about/contributors.csv
-  ${PROJECT_DATA_DIR}/about/maintainers.csv
-  ${PROJECT_DATA_DIR}/about/repo.url
-  ${PROJECT_DATA_DIR}/about/dependencies.csv
-  ${dependency_licenses}
-  ${CMAKE_SOURCE_DIR}/NOTICE
-  ${CMAKE_SOURCE_DIR}/LICENSE)
-
 if(BUILD_SHARED_LIBS)
   target_compile_definitions(pepp-lib PUBLIC "PEPP_LIB_SHARED_BUILD=1")
 else()
   target_compile_definitions(pepp-lib PUBLIC "PEPP_LIB_STATIC_BUILD=1")
 endif()
 
-# Add book resources
-file(GLOB_RECURSE cs-res-abs CONFIGURE_DEPENDS
-     "${PROJECT_DATA_DIR}/books/cs4e/*" "${PROJECT_DATA_DIR}/books/cs5e/*"
-     "${PROJECT_DATA_DIR}/books/cs6e/*")
-# Remove generated / debug files from our book resources
-list(FILTER cs-res-abs EXCLUDE REGEX "\.DS_Store")
-list(FILTER cs-res-abs EXCLUDE REGEX "\.idea")
-list(FILTER cs-res-abs EXCLUDE REGEX "__pycache__")
-list(FILTER cs-res-abs EXCLUDE REGEX "\..*_cache")
-list(FILTER cs-res-abs EXCLUDE REGEX "\.pdf")
-set(ce-res, "")
-foreach(f-abs IN LISTS cs-res-abs)
-  file(RELATIVE_PATH f-rel "${CMAKE_CURRENT_LIST_DIR}" ${f-abs})
-  list(APPEND cs-res "${f-rel}")
-endforeach()
-qt_add_resources(
-  pepp-lib
-  "builtins"
-  PREFIX
-  "/"
-  BASE
-  "${PROJECT_DATA_DIR}/"
-  FILES
-  ${cs-res})
 # Add help resources
 file(GLOB_RECURSE help-res-abs CONFIGURE_DEPENDS "${PROJECT_DATA_DIR}/help/*")
 set(help-res, "")

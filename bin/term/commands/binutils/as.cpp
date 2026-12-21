@@ -6,8 +6,9 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
+#include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "help/builtins/figure_wrappers.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 
 namespace {
 // Writes each line followed by a newline to `path`, or to `default_out` when path == "-".
@@ -134,7 +135,7 @@ std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Op
   using pepp::tc::MacroRegistry;
   std::shared_ptr<MacroRegistry> macros = nullptr;
   if (arch.default_macros) {
-    const pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+    const pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
     if (const auto book = books.find_book(pepp::edition_name(6))) {
       auto book_macros = pepp::tc::pep10_book_macros(*book);
       if (!book_macros) return std::unexpected(book_macros.error());

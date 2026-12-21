@@ -22,14 +22,15 @@
 #include "core/driver/figure_build.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "fmt/ranges.h"
-#include "help/builtins/figure_wrappers.hpp"
 
 ListTask::ListTask(int ed, QObject *parent) : Task(parent), ed(ed) {}
 
 void ListTask::run() {
   using namespace Qt::StringLiterals;
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return emit finished(1);
   auto figures = book->figures();

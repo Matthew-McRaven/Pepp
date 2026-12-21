@@ -20,12 +20,12 @@
 #include "core/driver/figure_build.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "help/builtins/figure_wrappers.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 
 GetMacroTask::GetMacroTask(int ed, std::string name, QObject *parent) : Task(parent), ed(ed), name(name) {}
 
 void GetMacroTask::run() {
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   const auto book = books.find_book(pepp::edition_name(ed));
   if (book == nullptr) return emit finished(1);
   const auto macros = pepp::tc::pep10_book_macros(*book);

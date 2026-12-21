@@ -15,31 +15,26 @@
  */
 
 #include "./about.hpp"
-#include <iostream>
 #include <catch.hpp>
-#include "help/about/dependencies.hpp"
-#include "help/about/pepp.hpp"
+#include <iostream>
+#include "core/resources/about/about.hpp"
 #include "help/about/version.hpp"
 
 AboutTask::AboutTask(QObject *parent) : Task(parent) {}
 
 void AboutTask::run() {
   using namespace Qt::StringLiterals;
-  static const auto build_system = QStringLiteral("%1 %2 %3")
-                                       .arg(about::g_BUILD_SYSTEM_NAME())
-                                       .arg(about::g_BUILD_SYSTEM_VERSION())
-                                       .arg(about::g_BUILD_SYSTEM_PROCESSOR());
-  static const auto compiler_id =
-      QStringLiteral("%1 %2").arg(about::g_CXX_COMPILER_ID()).arg(about::g_CXX_COMPILER_VERSION());
-
-  std::cout << u"Pepp Terminal, Version %1"_s.arg(about::versionString()).toStdString();
+  std::cout << u"Pepp Terminal, Version %1.%2.%3"_s.arg(about::g_MAJOR_VERSION())
+                   .arg(about::g_MINOR_VERSION())
+                   .arg(about::g_PATCH_VERSION())
+                   .toStdString();
   std::cout << "\n\nReport issues or check for updates:\n";
-  std::cout << "\t" << about::projectRepoURL().toStdString() << "\n\n";
+  std::cout << "\t" << pepp::about::project_repo_url() << "\n\n";
   std::cout << "Authors:\n";
-  for (const auto &maintainer : about::maintainers())
-    std::cout << "\t" << maintainer.name.toStdString() << " <" << maintainer.email.toStdString() << "> \n";
+  for (const auto &maintainer : pepp::about::maintainers())
+    std::cout << "\t" << maintainer.name << " <" << maintainer.email << "> \n";
   std::cout << "\nLicensing:\n";
-  auto lines = Catch::TextFlow::Column(about::licenseNotice().toStdString());
+  auto lines = Catch::TextFlow::Column(pepp::about::license_notice());
   lines.width(72);
   for (const auto &line : lines)
     std::cout << "\t" << QString::fromStdString(line).replace("\n", "\n\t").toStdString() << "\n";

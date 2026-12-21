@@ -23,6 +23,7 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "core/resources/figures/fragment.hpp"
 #include "cpu/formats.hpp"
 #include "help/builtins/figure_wrappers.hpp"
@@ -216,8 +217,9 @@ template <typename CPU, typename ISA> FlagModel *flag_model(targets::isa::System
 
 Pep_ISA::Pep_ISA(project::Environment env, QObject *parent, bool initializeSystem)
     : QObject(parent), _env(env), _tb(QSharedPointer<sim::trace2::InfiniteBuffer>::create()), _memory(nullptr),
-      _registers(nullptr), _flags(nullptr), _books(std::make_shared<pepp::BuiltinRegistry>(
-          builtins::QtFilesystemProvider::create(pepp::settings::AppSettings().general()->figureDirectory()))) {
+      _registers(nullptr), _flags(nullptr),
+      _books(std::make_shared<pepp::BuiltinRegistry>(
+          pepp::make_figure_filesystem(pepp::settings::AppSettings().general()->figureDirectory().toStdString()))) {
   _system.clear();
   assert(_system.isNull());
   _dbg = QSharedPointer<pepp::debug::Debugger>::create(this);

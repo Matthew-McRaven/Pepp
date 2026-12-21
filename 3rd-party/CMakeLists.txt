@@ -23,6 +23,9 @@ set(SPDLOG_FMT_EXTERNAL
     ON
     CACHE BOOL "" FORCE)
 add_subdirectory(spdlog)
+set(ZSTD_BUILD_STATIC ON)
+set(ZSTD_BUILD_SHARED OFF)
+add_subdirectory(zstd EXCLUDE_FROM_ALL)
 
 # Do not build tests while building python bindings. Huge slow down. If you
 # remove EMSCRIPTEN from this list of conditions, update /test/CMakeLists.txt
