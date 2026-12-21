@@ -32,22 +32,36 @@
 namespace {
 using namespace pepp::tc;
 
-// The Pep/10 source of the IL text, which must parse without errors. Runs the passes that replace libcalls and wide
-// integers first if requested.
-std::string assembly_of(std::string_view il, const backend::pep10::Options &options = {}, bool run_passes = false) {
-  ssa::Module module;
+// Parses IL text, which must have no errors.
+void parse_module(ssa::Module &module, std::string_view il) {
   support::SourceFileTable sources;
   DiagnosticTable diag;
   ssa::parse(diag, module, sources, il);
   for (const auto &entry : diag) UNSCOPED_INFO(entry.second.message);
   REQUIRE(diag.count() == 0);
-  if (run_passes) {
-    ssa::expand_libcalls(module);
-    ssa::expand_wide_integers(module);
-  }
+}
+
+// Returns the Pep/10 source of the module.
+std::string lower_to_source(const ssa::Module &module, const backend::pep10::Options &options = {}) {
   AsmbContext ctx;
   backend::pep10::lower(ctx, module, options);
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+}
+
+// Returns the Pep/10 source of the IL text.
+std::string assembly_of(std::string_view il, const backend::pep10::Options &options = {}) {
+  ssa::Module module;
+  parse_module(module, il);
+  return lower_to_source(module, options);
+}
+
+// Returns the Pep/10 source of the IL text after the passes that replace libcalls and wide integers.
+std::string assembly_after_passes(std::string_view il, const backend::pep10::Options &options = {}) {
+  ssa::Module module;
+  parse_module(module, il);
+  ssa::expand_libcalls(module);
+  ssa::expand_wide_integers(module);
+  return lower_to_source(module, options);
 }
 
 // Assembles and links the source as a user program, and returns the assembler's and linker's messages.
@@ -160,7 +174,7 @@ define @main() -> i16 {
 }
 
 TEST_CASE("Pep/10 lowering of 32-bit integers assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  const auto source = assembly_of(R"(define @twice(%x: i32) -> i32 {
+  const auto source = assembly_after_passes(R"(define @twice(%x: i32) -> i32 {
 ^start:
   %r = add %x, %x : (i32, i32) -> i32
   ret %r
@@ -182,7 +196,7 @@ define @main() -> i16 {
   ret 1
 }
 )",
-                                  {.entry = "main"}, true);
+                                  {.entry = "main"});
   INFO(source);
   CHECK(diagnostics_of(source) == "");
 }
@@ -191,10 +205,7 @@ TEST_CASE("Pep/10 lowering rejects what it cannot lower",
           "[scope:core][scope:core.compile][kind:unit][arch:pep10][!throws]") {
   const auto lower = [](std::string_view il) {
     ssa::Module module;
-    support::SourceFileTable sources;
-    DiagnosticTable diag;
-    ssa::parse(diag, module, sources, il);
-    REQUIRE(diag.count() == 0);
+    parse_module(module, il);
     AsmbContext ctx;
     backend::pep10::lower(ctx, module);
   };
