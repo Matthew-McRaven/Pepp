@@ -21,6 +21,7 @@ qt_add_qml_module(
   ui/blueprint/BluePrintPopOut.qml
   ui/pins/PinProperties.qml
   ui/blueprint/PinGridLines.qml
+  ui/blueprint/BluePrintEditor.qml
   SOURCES
   ui/blueprintlibrarymodel.hpp
   ui/blueprintlibrarymodel.cpp
@@ -41,13 +42,13 @@ qt_add_qml_module(
   ui/schematic/circuitschematic.cpp
   ui/schematic/orient.cpp
   ui/schematic/circuitproject.cpp
+    ui/blueprint/customgate.hpp
+    ui/blueprint/customgate.cpp
   DEPENDENCIES
-  QtQuick
-  QML_FILES
-  ui/blueprint/BluePrintEditor.qml)
+  QtQuick)
 
 # must include any subdirectories for classes that use QML_ELEMENT
-target_include_directories(CircuitDesign PRIVATE ui/)
+target_include_directories(CircuitDesign PRIVATE ui/ ui/blueprint)
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1. If
 # you are developing for iOS or macOS you should consider setting an explicit,
