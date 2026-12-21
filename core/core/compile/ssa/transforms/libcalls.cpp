@@ -54,20 +54,20 @@ char width_letter(ValueClass cls) {
   }
 }
 
-bool is_integer_constant(const Function &fn, Ref ref) {
-  return ref.kind == RefKind::Con && std::holds_alternative<i64>(fn.cons[ref.index].value);
+// Returns the name of the compiler-rt function for the operation in an integer class (e.g., __mulhi3).
+std::string libcall_name(const Libcall &libcall, ValueClass cls) {
+  return std::string(libcall.prefix) + width_letter(cls) + "i3";
 }
 
 // Returns true for a shift by a constant, which the backend expands inline.
 bool is_constant_shift(const Function &fn, const Ins &ins) {
   const Op op = ins.op.op;
-  return (op == Op::Shl || op == Op::Sar || op == Op::Shr) && is_integer_constant(fn, ins.args[1]);
+  return (op == Op::Shl || op == Op::Sar || op == Op::Shr) && integer_constant(fn, ins.args[1]).has_value();
 }
 
 // Returns the base-2 logarithm of a constant power of two that fits the class's width, or nullopt.
 std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
-  if (ref.kind != RefKind::Con) return std::nullopt;
-  const auto *value = std::get_if<i64>(&fn.cons[ref.index].value);
+  const auto value = integer_constant(fn, ref);
   if (!value || *value <= 0 || !std::has_single_bit(static_cast<u64>(*value))) return std::nullopt;
   const i64 exponent = std::countr_zero(static_cast<u64>(*value));
   return exponent < 8 * size_of(cls) ? std::optional{exponent} : std::nullopt;
@@ -111,8 +111,7 @@ void expand(Module &module, Function &fn) {
       // Shifts and masks are inline, so a power of two avoids a call.
       if (strength_reduce(builder, fn, ins)) continue;
 
-      const std::string name = std::string(libcall->prefix) + width_letter(ins.cls) + "i3";
-      const bts::StringID symbol = module.names.intern(name);
+      const bts::StringID symbol = module.names.intern(libcall_name(*libcall, ins.cls));
       const AbiParam param{.type = data_type_of(ins.cls)};
       const AbiParam count{.type = data_type_of(ValueClass::I16)};
       std::array<AbiParam, 2> params{param, libcall->is_shift ? count : param};
@@ -129,6 +128,13 @@ void expand(Module &module, Function &fn) {
 
 void expand_libcalls(Module &module) {
   for (const auto &fn : module.functions) expand(module, *fn);
+}
+
+bool is_libcall(std::string_view symbol) {
+  constexpr std::array widths{ValueClass::I16, ValueClass::I32, ValueClass::I64};
+  return std::ranges::any_of(libcalls, [&](const Libcall &libcall) {
+    return std::ranges::any_of(widths, [&](ValueClass cls) { return libcall_name(libcall, cls) == symbol; });
+  });
 }
 
 } // namespace pepp::tc::ssa

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <string_view>
 #include "core/compile/ssa/module.hpp"
 
 namespace pepp::tc::ssa {
@@ -24,5 +25,7 @@ namespace pepp::tc::ssa {
 // On platforms missing these instructions, the compiler will replace an SSA instruction with a call to these functions.
 // Function names are modeled after GCC's runtime methods.
 void expand_libcalls(Module &module);
+// Returns true if the symbol is a compiler-rt function called by expand_libcalls() (e.g., __mulhi3).
+bool is_libcall(std::string_view symbol);
 
 } // namespace pepp::tc::ssa

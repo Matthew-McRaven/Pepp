@@ -16,6 +16,8 @@
  */
 #pragma once
 
+#include <optional>
+#include <variant>
 #include <vector>
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/ssa/block.hpp"
@@ -65,5 +67,12 @@ struct Function {
     return block && block->id < blocks.size() && blocks[block->id] == block;
   }
 };
+
+// Returns the value of an integer constant, or nullopt for any other operand.
+inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
+  if (ref.kind != RefKind::Con) return std::nullopt;
+  const auto *value = std::get_if<i64>(&fn.cons[ref.index].value);
+  return value ? std::optional{*value} : std::nullopt;
+}
 
 } // namespace pepp::tc::ssa
