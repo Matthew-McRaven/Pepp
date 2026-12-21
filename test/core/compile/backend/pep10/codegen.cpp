@@ -18,6 +18,7 @@
 #include <catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
+#include <array>
 #include <stdexcept>
 #include <string>
 #include "core/arch/pepx/asmb/pep10.hpp"
@@ -64,6 +65,43 @@ std::string assembly_after_passes(std::string_view il, const backend::pep10::Opt
   return lower_to_source(module, options);
 }
 
+// IL that the backend rejects.
+constexpr std::array<std::string_view, 6> rejected{
+    R"(define @f(%a: i16) -> i16 {
+^start:
+  %r = mul %a, %a : (i16, i16) -> i16
+  ret %r
+}
+)",
+    R"(define @f(%a: i16, %n: i16) -> i16 {
+^start:
+  %r = shl %a, %n : (i16, i16) -> i16
+  ret %r
+}
+)",
+    R"(define @f(%a: i32) -> i32 {
+^start:
+  ret %a
+}
+)",
+    R"(define @f(%a: i32) -> i16 {
+^start:
+  ret 0
+}
+)",
+    R"(define @f() -> i32 {
+^start:
+  ret 7
+}
+)",
+    R"(define @f() -> i16 {
+^start:
+  %r = call @g(100000) : (i32) -> i16
+  ret %r
+}
+)",
+};
+
 // Assembles and links the source as a user program, and returns the assembler's and linker's messages.
 std::string diagnostics_of(std::string source) {
   ExecutableSpec spec;
@@ -78,9 +116,10 @@ std::string diagnostics_of(std::string source) {
 }
 } // namespace
 
-TEST_CASE("Pep/10 lowering of an addition", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  // The frame holds one scratch word and the result. The parameters sit above the frame and the return address.
-  CHECK(assembly_of(R"(define @add(%a: i16, %b: i16) -> i16 {
+TEST_CASE("Lower SSA to Pep/10 code", "[scope:core][scope:core.compile][kind:int][arch:pep10][!throws]") {
+  SECTION("addition") {
+    // The frame holds one scratch word and the result. The parameters sit above the frame and the return address.
+    CHECK(assembly_of(R"(define @add(%a: i16, %b: i16) -> i16 {
 ^start:
   %r = add %a, %b : (i16, i16) -> i16
   ret %r
@@ -95,13 +134,13 @@ add:
          ADDSP   4,i
          RET)");
 
-  const auto stub = assembly_of(R"(define @one() -> i16 {
+    const auto stub = assembly_of(R"(define @one() -> i16 {
 ^start:
   ret 1
 }
 )",
-                                {.entry = "one"});
-  CHECK(stub == R"(         CALL    one
+                                  {.entry = "one"});
+    CHECK(stub == R"(         CALL    one
          STWA    2,s
          RET
          .EXPORT one
@@ -110,11 +149,11 @@ one:
          LDWA    1,i
          ADDSP   2,i
          RET)");
-}
+  }
 
-TEST_CASE("Pep/10 lowering of data", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  // A 32-bit item is two words, high word first, and an address is a word holding the symbol.
-  CHECK(assembly_of(R"(@g = global <{ i16 5, [2 x i8] zeroinitializer, i8 65, i32 65537, [2 x i8] c"hi", i16 @g }>
+  SECTION("data") {
+    // A 32-bit item is two words, high word first, and an address is a word holding the symbol.
+    CHECK(assembly_of(R"(@g = global <{ i16 5, [2 x i8] zeroinitializer, i8 65, i32 65537, [2 x i8] c"hi", i16 @g }>
 )") == R"(         .EXPORT g
 g:
          .WORD   5
@@ -124,12 +163,12 @@ g:
          .WORD   1
          .ASCII  "hi"
          .WORD   g)");
-}
+  }
 
-TEST_CASE("Pep/10 lowering assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, block-argument copies that swap
-  // parameters, and a switch.
-  const auto source = assembly_of(R"(@table = global <{ i16 7, i16 @main }>
+  SECTION("an end-to-end assembly") {
+    // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, block-argument copies that
+    // swap parameters, and a switch.
+    const auto source = assembly_of(R"(@table = global <{ i16 7, i16 @main }>
 
 define @double(%x: i16) -> i16 {
 ^start:
@@ -168,13 +207,13 @@ define @main() -> i16 {
   ret 0
 }
 )",
-                                  {.entry = "main"});
-  INFO(source);
-  CHECK(diagnostics_of(source) == "");
-}
+                                    {.entry = "main"});
+    INFO(source);
+    CHECK(diagnostics_of(source) == "");
+  }
 
-TEST_CASE("Pep/10 lowering of 32-bit integers assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  const auto source = assembly_after_passes(R"(define @twice(%x: i32) -> i32 {
+  SECTION("32-bit program assembles") {
+    const auto source = assembly_after_passes(R"(define @twice(%x: i32) -> i32 {
 ^start:
   %r = add %x, %x : (i32, i32) -> i32
   ret %r
@@ -196,57 +235,18 @@ define @main() -> i16 {
   ret 1
 }
 )",
-                                  {.entry = "main"});
-  INFO(source);
-  CHECK(diagnostics_of(source) == "");
-}
+                                    {.entry = "main"});
+    INFO(source);
+    CHECK(diagnostics_of(source) == "");
+  }
 
-TEST_CASE("Pep/10 lowering rejects what it cannot lower",
-          "[scope:core][scope:core.compile][kind:unit][arch:pep10][!throws]") {
-  const auto lower = [](std::string_view il) {
-    ssa::Module module;
-    parse_module(module, il);
-    AsmbContext ctx;
-    backend::pep10::lower(ctx, module);
-  };
-  CHECK_THROWS_AS(lower(R"(define @f(%a: i16) -> i16 {
-^start:
-  %r = mul %a, %a : (i16, i16) -> i16
-  ret %r
-}
-)"),
-                  std::runtime_error);
-  CHECK_THROWS_AS(lower(R"(define @f(%a: i16, %n: i16) -> i16 {
-^start:
-  %r = shl %a, %n : (i16, i16) -> i16
-  ret %r
-}
-)"),
-                  std::runtime_error);
-  CHECK_THROWS_AS(lower(R"(define @f(%a: i32) -> i32 {
-^start:
-  ret %a
-}
-)"),
-                  std::runtime_error);
-  // A wide value is rejected even if no instruction reads it.
-  CHECK_THROWS_AS(lower(R"(define @f(%a: i32) -> i16 {
-^start:
-  ret 0
-}
-)"),
-                  std::runtime_error);
-  CHECK_THROWS_AS(lower(R"(define @f() -> i32 {
-^start:
-  ret 7
-}
-)"),
-                  std::runtime_error);
-  CHECK_THROWS_AS(lower(R"(define @f() -> i16 {
-^start:
-  %r = call @g(100000) : (i32) -> i16
-  ret %r
-}
-)"),
-                  std::runtime_error);
+  SECTION("rejects unimplemented constructs") {
+    for (const auto il : rejected) {
+      INFO(il);
+      ssa::Module module;
+      parse_module(module, il);
+      AsmbContext ctx;
+      CHECK_THROWS_AS(backend::pep10::lower(ctx, module), std::runtime_error);
+    }
+  }
 }
