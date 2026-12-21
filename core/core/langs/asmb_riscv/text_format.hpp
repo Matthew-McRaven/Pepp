@@ -42,9 +42,9 @@ std::string riscv_format_as_columns(const std::string &col0, const std::string &
                                     const std::string &col3);
 
 // Format a single IR line as RISC-V assembly source.
-std::string riscv_format_source(const LinearIR *line);
+std::string riscv_format_source(const MachineIR *line);
 // Format every line of a program as source code with one string per line.
-std::vector<std::string> riscv_format_source(std::span<LinearIR *const> program);
+std::vector<std::string> riscv_format_source(std::span<MachineIR *const> program);
 
 // Directives that generate more bytes continue onto extra rows.
 inline constexpr ListingStyle riscv_listing_style{.address_width = 8, .address_gap = 1, .bytes_per_row = 4};

@@ -80,7 +80,7 @@ struct RISCVParser {
   RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file = {});
 
   // Returns the lines this call appends to the context. A later append invalidates the view.
-  std::span<LinearIR *const> parse(DiagnosticTable &);
+  std::span<MachineIR *const> parse(DiagnosticTable &);
 
 private:
   // One macro instantiation being parsed.
@@ -104,12 +104,12 @@ private:
   // instruction, while `lw rd, symbol` is a macro). First try to match a valid operand pattern. Failing that, match a
   // macro. If at least one instruction uses the mnemonic, report the instruction's errors. Returns nullptr if the name
   // is neither.
-  pepp::tc::LinearIR *mnemonic(DiagnosticTable &);
+  pepp::tc::MachineIR *mnemonic(DiagnosticTable &);
   // Recursively parse the body of a macro after replacing arguments.
-  pepp::tc::LinearIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
-  pepp::tc::LinearIR *pseudo(OptionalSymbol symbol);
-  pepp::tc::LinearIR *line(DiagnosticTable &, OptionalSymbol symbol);
-  pepp::tc::LinearIR *statement(DiagnosticTable &);
+  pepp::tc::MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
+  pepp::tc::MachineIR *pseudo(OptionalSymbol symbol);
+  pepp::tc::MachineIR *line(DiagnosticTable &, OptionalSymbol symbol);
+  pepp::tc::MachineIR *statement(DiagnosticTable &);
   // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
   // errors at its instantiation. Otherwise, append the lines to the streamer.
   void do_parse(DiagnosticTable &, Expansion *expansion);

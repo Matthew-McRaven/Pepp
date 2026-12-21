@@ -18,7 +18,7 @@
 #pragma once
 
 namespace pepp::tc {
-struct LinearIR;
+struct MachineIR;
 struct EmptyLine;
 struct CommentLine;
 struct SymbolLine;
@@ -46,8 +46,8 @@ struct RISCVIRVisitor {
   virtual void visit(const DotConditional *) = 0;
   virtual void visit(const InlineMacroDefinition *) = 0;
   virtual void visit(const MacroInstantiation *) = 0;
-  void accept(const LinearIR *line);
+  void accept(const MachineIR *line);
 };
-void accept(RISCVIRVisitor &visitor, const LinearIR *line);
+void accept(RISCVIRVisitor &visitor, const MachineIR *line);
 
 } // namespace pepp::tc

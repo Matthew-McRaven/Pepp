@@ -49,7 +49,7 @@ struct SectionOffsets {
 };
 } // namespace detail
 
-inline bool is_org(const LinearIR &line) {
+inline bool is_org(const MachineIR &line) {
   return line.type() == DotOrg::TYPE && static_cast<const DotOrg &>(line).behavior == DotOrg::Behavior::ORG;
 }
 
@@ -62,7 +62,7 @@ inline bool is_org(const LinearIR &line) {
 inline void link_symbol_lines(IRProgram &section) {
   // Symbol-only lines since the last line which generated object code.
   std::vector<SymbolLine *> waiting;
-  const auto resolve = [&](const LinearIR *target) {
+  const auto resolve = [&](const MachineIR *target) {
     // Does the target declare a symbol?
     const auto declared = target ? target->typed_attribute<SymbolDeclaration>() : nullptr;
     for (auto *line : waiting) {
@@ -74,7 +74,7 @@ inline void link_symbol_lines(IRProgram &section) {
     waiting.clear();
   };
   for (const auto &line : section) {
-    using enum LinearIRType;
+    using enum MachineIR::Type;
     if (line->type() == static_cast<int>(Symbol)) waiting.push_back(static_cast<SymbolLine *>(line));
     // Do not target across .ORGs
     else if (is_org(*line)) resolve(nullptr);
@@ -83,9 +83,9 @@ inline void link_symbol_lines(IRProgram &section) {
   resolve(nullptr);
 }
 
-using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::LinearIR *);
+using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::MachineIR *);
 
-inline void suppress_object_code(LinearIR &line) {
+inline void suppress_object_code(MachineIR &line) {
   using namespace bits;
   line.line_flags |= LineFlag::ObjectCodeSuppressed;
 }
@@ -138,7 +138,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       const auto size = maybe_size.value_or(0);
 
       // Perform special handling for non-code-generating dot commands
-      using Type = LinearIRType;
+      using Type = MachineIR::Type;
       switch (line->type()) {
       case (int)Type::DotOrg: {
         if (!is_org(*line)) break;
@@ -192,7 +192,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
     // Track the most recently seen address to handle the case where a symbol-only line is the last line in a section.
     addr_t end = 0;
     for (const auto &line : ir) {
-      if (line->type() == static_cast<int>(LinearIRType::Symbol)) {
+      if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) {
         auto *as_symbol = static_cast<SymbolLine *>(line);
         const bool targeted = as_symbol->target && ret.count(as_symbol->target) != 0;
         const addr_t address = targeted ? ret.at(as_symbol->target).address : end;
@@ -223,11 +223,11 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
 
 // Create a lookup data structure that converts IR pointers back to the generated object code.
 // Since IR no longer know their own address, we need to cache the object code because it cannot easily be regenerated.
-using IR2ObjectPair = std::pair<const LinearIR *, std::span<u8>>;
+using IR2ObjectPair = std::pair<const MachineIR *, std::span<u8>>;
 struct IR2ObjectComparator {
   bool operator()(const IR2ObjectPair &lhs, const IR2ObjectPair &rhs) const { return lhs.first < rhs.first; }
-  bool operator()(LinearIR *const lhs, LinearIR *const rhs) const { return lhs < rhs; }
-  bool operator()(const LinearIR *const lhs, const LinearIR *const rhs) const { return lhs < rhs; }
+  bool operator()(MachineIR *const lhs, MachineIR *const rhs) const { return lhs < rhs; }
+  bool operator()(const MachineIR *const lhs, const MachineIR *const rhs) const { return lhs < rhs; }
 };
 using IR2ObjectCodeMap = fc::flat_map<std::vector<IR2ObjectPair>, IR2ObjectComparator>;
 
@@ -289,11 +289,11 @@ const Rule *find_fixup_rule(std::span<const Rule> rules, IRFormat format, const 
 
 // Report a diagnostic and return false if the operand cannot be encoded under the constraint. If narrowing_relocation
 // is set, a symbol too large for the field passes, since it needs a relocation.
-bool validate_argument(DiagnosticTable &diag, const LinearIR &line, const Operand &operand,
+bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
                        const pepp::core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
                        bool narrowing_relocation = false);
 // As above, for a value computed at codegen, e.g. a branch's offset to its target.
-bool validate_value(DiagnosticTable &diag, const LinearIR &line, expr::Value value, ArgumentConstraint constraint);
+bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
 
 struct ProgramObjectCodeResult {
   IR2ObjectCodeMap ir_to_object_code;
@@ -308,7 +308,7 @@ struct ProgramObjectCodeResult {
 
 // The lines of one section which occupy memory, sorted by address. Zero-sized lines (e.g., labels) share an address
 // with the line after them, so they are omitted.
-using LinesByAddress = fc::vector_map<u32, const LinearIR *>;
+using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
 
 // Values which do not fit their field are reported to diag, and their bytes are left as zeros.
 template <typename Address, typename Visitor, typename... Extra>

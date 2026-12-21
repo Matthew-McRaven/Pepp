@@ -47,7 +47,7 @@ pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, pepp::tc::support::Seek
   _lexer_stack.emplace(root_lexer, std::make_shared<lex::AsmbCursor>(*root_lexer));
 }
 
-std::span<pepp::tc::LinearIR *const> pepp::tc::parser::PepParser::parse(DiagnosticTable &diag) {
+std::span<pepp::tc::MachineIR *const> pepp::tc::parser::PepParser::parse(DiagnosticTable &diag) {
   const auto first = _ctx.lines().size();
   do_parse(diag, nullptr);
   return _ctx.lines().subspan(first);
@@ -178,7 +178,7 @@ void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, Expansion *exp
   if (_lexer_stack.size() > 1) _lexer_stack.pop();
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                         std::span<const std::string> args) {
   auto &cursor = active_cursor();
   const auto file = active_lexer().file();
@@ -201,7 +201,7 @@ pepp::tc::LinearIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, c
   // do_parse pops the expansion's lexer.
   Expansion expansion{.root = {file, matched_interval(cursor)}};
   do_parse(diag, &expansion);
-  ret->lines = _ctx.arena().copy_array<LinearIR *>(expansion.lines);
+  ret->lines = _ctx.arena().copy_array<MachineIR *>(expansion.lines);
   _conditional_floor = floor;
   return ret;
 }
@@ -265,7 +265,7 @@ std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::mne
   return ret;
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_type &entry,
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_type &entry,
                                                                    std::span<const ExpressionResult> ops) {
   const auto &mn = entry.second;
   PepInstruction instruction{.row = mn.row, .mode = mn.default_addr};
@@ -285,7 +285,7 @@ pepp::tc::LinearIR *pepp::tc::parser::PepParser::match_alternative(const pep::Mn
   return _ctx.make_line<PepInstructionLine>(instruction);
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   lex::AsmbCursor::Checkpoint cp(cursor);
@@ -341,7 +341,7 @@ pepp::tc::LinearIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag)
   return ret;
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   auto dot = match(cursor, lex::AsmbCategory::Directive);
@@ -548,11 +548,11 @@ struct Restore {
 };
 } // namespace
 
-pepp::tc::LinearIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
   auto &cursor = active_cursor();
-  pepp::tc::LinearIR *ret = nullptr;
+  pepp::tc::MachineIR *ret = nullptr;
   if (auto dot = pseudo(symbol); dot) ret = dot;
   else if (auto instruction = mnemonic(diag); instruction) ret = instruction;
 
@@ -571,12 +571,12 @@ pepp::tc::LinearIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, Opt
   return ret;
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &diag,
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &diag,
                                                            std::optional<support::SourceLocation> root_loc) {
   const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
-  pepp::tc::LinearIR *ret = nullptr;
+  pepp::tc::MachineIR *ret = nullptr;
 
   {
     // Close the checkpoint before the skip loop so the buffer can release tokens.
@@ -653,7 +653,7 @@ void pepp::tc::parser::PepParser::synchronize() {
   }
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<LinearIR *const> program,
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
                                                      bool macro_comments, bool definitions) {
   const auto comments =
       macro_comments ? std::optional(MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;

@@ -56,7 +56,7 @@ CommentLine *StreamerBase::append_comment(std::string_view text) {
   return allocate_line<CommentLine>(Comment(_ctx.arena().copy_text(text)));
 }
 
-LinearIR *StreamerBase::append_line(LinearIR *line) {
+MachineIR *StreamerBase::append_line(MachineIR *line) {
   if (!line) throw std::logic_error("Streamer::append_line: null line");
   if (in_trial()) {
     if (const auto *sym = line->typed_attribute<SymbolDeclaration>();

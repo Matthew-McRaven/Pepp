@@ -5,7 +5,7 @@ pepp::tc::DotAlign::DotAlign(Which kind, Argument arg) : which(kind), argument(a
 
 const pepp::tc::AAttribute *pepp::tc::DotAlign::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 std::optional<u64> pepp::tc::DotAlign::object_size(u64 base_address) const {
@@ -27,7 +27,7 @@ int pepp::tc::DotAlign::type() const { return TYPE; }
 
 const pepp::tc::AAttribute *pepp::tc::DotLiteral::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 pepp::tc::DotLiteral::DotLiteral(Which kind, Argument arg) : which(kind), argument(arg) {}
@@ -48,7 +48,7 @@ int pepp::tc::DotLiteral::type() const { return TYPE; }
 
 const pepp::tc::AAttribute *pepp::tc::DotBlock::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 pepp::tc::DotBlock::DotBlock(Argument arg) : argument(arg) {}
@@ -62,7 +62,7 @@ pepp::tc::DotEquate::DotEquate(SymbolDeclaration symbol, Argument arg) : symbol(
 const pepp::tc::AAttribute *pepp::tc::DotEquate::attribute(int type) const {
   if (type == SymbolDeclaration::TYPE) return &symbol;
   else if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 int pepp::tc::DotEquate::type() const { return TYPE; }
@@ -72,7 +72,7 @@ pepp::tc::DotSection::DotSection(Identifier name, SectionFlags flags) : name(nam
 const pepp::tc::AAttribute *pepp::tc::DotSection::attribute(int type) const {
   if (type == Identifier::TYPE) return &name;
   else if (type == SectionFlags::TYPE) return &flags;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 int pepp::tc::DotSection::type() const { return TYPE; }
@@ -81,7 +81,7 @@ pepp::tc::DotOrg::DotOrg(Behavior behavior, Argument arg) : behavior(behavior), 
 
 const pepp::tc::AAttribute *pepp::tc::DotOrg::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 int pepp::tc::DotOrg::type() const { return TYPE; }
@@ -94,5 +94,5 @@ int pepp::tc::DotConditional::type() const { return TYPE; }
 
 const pepp::tc::AAttribute *pepp::tc::DotConditional::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }

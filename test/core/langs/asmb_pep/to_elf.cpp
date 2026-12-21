@@ -46,7 +46,7 @@
 
 namespace {
 // Numbering a listing needs no source text.
-std::string no_text(const pepp::tc::LinearIR &) { return {}; }
+std::string no_text(const pepp::tc::MachineIR &) { return {}; }
 
 // Serialize to bytes and re-read via ELFIO
 ELFIO::elfio read_back(pepp::tc::ElfResult &result) {

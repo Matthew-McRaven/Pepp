@@ -38,7 +38,7 @@ TEST_CASE("Streamer trial checkpoints", "[scope:core][scope:core.langs][kind:uni
 
   SECTION("rollback restores lines and location, and leaves created local labels") {
     writer.set_current_location(initial_loc);
-    LinearIR *leading = writer.append_comment("lead");
+    MachineIR *leading = writer.append_comment("lead");
     auto *first = ctx.local_symbol();
 
     StreamerBase::Checkpoint trial(writer);

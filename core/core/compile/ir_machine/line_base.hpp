@@ -20,11 +20,28 @@ enum class LineFlag : u8 {
 };
 consteval void is_bitflags(LineFlag);
 
-struct LinearIR {
-  LinearIR() = default;
+struct MachineIR {
+  // Every deriving class must have a unique enum entry.
+  enum class Type : int {
+    Empty,
+    Comment,
+    Symbol,
+    DotAlign,
+    DotSymbol,
+    DotBlock,
+    DotEquate,
+    DotLiteral,
+    DotOrg,
+    DotSection,
+    DotConditional,
+    MacroInstantiation,
+    MacroDefinition,
+    FirstUser,
+  };
+  MachineIR() = default;
   // A copy would share the attribute list, so an insert into one line would change the other.
-  LinearIR(const LinearIR &) = delete;
-  LinearIR &operator=(const LinearIR &) = delete;
+  MachineIR(const MachineIR &) = delete;
+  MachineIR &operator=(const MachineIR &) = delete;
 
   // Searches the linked list of attributes for one of the given type.
   // Must override if you inline an attribute into future IR lines.
@@ -51,7 +68,7 @@ struct LinearIR {
   virtual std::optional<u64> object_size(u64 base_address) const;
 
   // Lines nested within this one, such as a macro's expansion. Override if a line contains other lines.
-  virtual std::span<LinearIR *const> children() const;
+  virtual std::span<MachineIR *const> children() const;
 
   // We had a pattern of casting base pointers to derived pointers in IR.
   // Derived types have wildly different behaviors even if they have the same API.
@@ -78,35 +95,18 @@ struct LinearIR {
 
 protected:
   // Lines are arena-owned and trivially destructible, so no code deletes one through this base.
-  ~LinearIR() = default;
+  ~MachineIR() = default;
 
 private:
   // Insert a node for the attribute, keeping the list sorted by type.
   void insert_node(bts::ObjectArena &arena, AAttribute &attr);
 };
 // Calls f on each line, then on that line's children, depth-first in program order.
-template <typename F> void for_each_line(std::span<LinearIR *const> lines, F &&f) {
+template <typename F> void for_each_line(std::span<MachineIR *const> lines, F &&f) {
   for (auto *line : lines) {
     f(line);
     for_each_line(line->children(), f);
   }
 }
 
-// Every deriving class must have a unique enum entry.
-enum class LinearIRType : int {
-  Empty,
-  Comment,
-  Symbol,
-  DotAlign,
-  DotSymbol,
-  DotBlock,
-  DotEquate,
-  DotLiteral,
-  DotOrg,
-  DotSection,
-  DotConditional,
-  MacroInstantiation,
-  MacroDefinition,
-  FirstUser,
-};
 } // namespace pepp::tc

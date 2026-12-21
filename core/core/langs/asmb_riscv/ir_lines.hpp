@@ -40,9 +40,9 @@ enum class RISCVDotCommands : int {
   SECTION_DATA,
   USER_ERROR,
 };
-enum class RISCVIRType : int { Instruction = static_cast<int>(LinearIRType::FirstUser) };
+enum class RISCVIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser) };
 
-struct IntegerInstruction : public LinearIR {
+struct IntegerInstruction : public MachineIR {
   static constexpr int TYPE = static_cast<int>(RISCVIRType::Instruction);
   IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd = 0, u8 rs1 = 0, u8 rs2 = 0,
                      Operand imm = {});
@@ -70,8 +70,8 @@ struct ParsedOperands {
 IntegerInstruction *make_instruction(AsmbContext &ctx, std::string_view name, const riscv::MnemonicDescriptor &desc,
                                      const ParsedOperands &operands);
 
-struct DotSymbol : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotSymbol);
+struct DotSymbol : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotSymbol);
   enum class Which { Global, Local, Weak, Hidden } which;
   // Arg must always be an identifier
   DotSymbol(Which which, Argument arg);

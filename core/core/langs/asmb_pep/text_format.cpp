@@ -58,7 +58,7 @@ std::string pepp::tc::format_as_columns(const std::string &col0, const std::stri
 
 namespace {
 // Returns the line's comment prefixed by ';', or an empty string if it has none.
-std::string comment_of(const pepp::tc::LinearIR *line) {
+std::string comment_of(const pepp::tc::MachineIR *line) {
   if (const auto *comment = line->typed_attribute<pepp::tc::Comment>(); comment)
     return fmt::format(";{}", comment->value);
   return "";
@@ -213,13 +213,13 @@ void pepp::tc::SourceVisitor::visit(const MacroInstantiation *line) {
   text = format_as_columns(symbol, line->macro->name, joined_args, comment);
 }
 
-std::string pepp::tc::format_source(const pep::Dialect &dialect, const LinearIR *line) {
+std::string pepp::tc::format_source(const pep::Dialect &dialect, const MachineIR *line) {
   SourceVisitor r(dialect);
   accept(r, line);
   return r.text;
 }
 
-std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, std::span<LinearIR *const> program) {
+std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
   ret.reserve(program.size());
   using namespace bits;

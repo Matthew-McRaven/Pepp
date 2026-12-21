@@ -28,8 +28,8 @@ enum class DotCommands {
   FIRST_USER
 };
 
-struct DotAlign : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotAlign);
+struct DotAlign : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotAlign);
   enum class Which { ByteCount, Pow2 } which;
   explicit DotAlign(Which kind, Argument arg);
   const AAttribute *attribute(int type) const override;
@@ -38,8 +38,8 @@ struct DotAlign : public LinearIR {
   Argument argument;
 };
 
-struct DotLiteral : public LinearIR { // ASCII, byte, word
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotLiteral);
+struct DotLiteral : public MachineIR { // ASCII, byte, word
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotLiteral);
   // Address2 is a 2-byte symbolic address (Pep/9 .ADDRSS).
   enum class Which { ASCII, Byte1, Byte2, Byte4, Address2 } which;
   DotLiteral(Which kind, Argument arg);
@@ -49,8 +49,8 @@ struct DotLiteral : public LinearIR { // ASCII, byte, word
   Argument argument;
 };
 
-struct DotBlock : public LinearIR { // Block
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotBlock);
+struct DotBlock : public MachineIR { // Block
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotBlock);
   explicit DotBlock(Argument arg);
   const AAttribute *attribute(int type) const override;
   std::optional<u64> object_size(u64 base_address) const override;
@@ -58,8 +58,8 @@ struct DotBlock : public LinearIR { // Block
   Argument argument;
 };
 
-struct DotEquate : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotEquate);
+struct DotEquate : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotEquate);
   DotEquate(SymbolDeclaration symbol, Argument arg);
   const AAttribute *attribute(int type) const override;
   int type() const override;
@@ -67,8 +67,8 @@ struct DotEquate : public LinearIR {
   Argument argument;
 };
 
-struct DotSection : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotSection);
+struct DotSection : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotSection);
   DotSection(Identifier name, SectionFlags flags);
   const AAttribute *attribute(int type) const override;
   int type() const override;
@@ -76,8 +76,8 @@ struct DotSection : public LinearIR {
   SectionFlags flags;
 };
 
-struct DotOrg : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotOrg);
+struct DotOrg : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotOrg);
   enum class Behavior { BURN, ORG } behavior = Behavior::ORG;
   // Arg must always be an number
   DotOrg(Behavior behavior, Argument arg);
@@ -86,8 +86,8 @@ struct DotOrg : public LinearIR {
   Argument argument;
 };
 
-struct DotConditional : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::DotConditional);
+struct DotConditional : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotConditional);
   enum class Behavior { IF, ELSEIF, ELSE, ENDIF } behavior = Behavior::IF;
   // Use this ctor for ELSE/ENDIF
   explicit DotConditional(Behavior behavior);

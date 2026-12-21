@@ -48,11 +48,11 @@ namespace {
 using namespace pepp::tc;
 
 // RISC-V comments run to end of line after '#', per the lexer's line_comment_leader.
-std::string comment_of(const LinearIR *line) {
+std::string comment_of(const MachineIR *line) {
   if (auto maybe = line->typed_attribute<Comment>(); maybe) return fmt::format("#{}", maybe->value);
   return "";
 }
-std::string symbol_of(const LinearIR *line) {
+std::string symbol_of(const MachineIR *line) {
   if (auto maybe = line->typed_attribute<SymbolDeclaration>(); maybe) return std::string{maybe->entry->name} + ":";
   return "";
 }
@@ -196,13 +196,13 @@ void pepp::tc::RISCVSourceVisitor::visit(const MacroInstantiation *line) {
   text = riscv_format_as_columns(::symbol_of(line), line->macro->name, args, ::comment_of(line));
 }
 
-std::string pepp::tc::riscv_format_source(const LinearIR *line) {
+std::string pepp::tc::riscv_format_source(const MachineIR *line) {
   RISCVSourceVisitor v;
   accept(v, line);
   return v.text;
 }
 
-std::vector<std::string> pepp::tc::riscv_format_source(std::span<LinearIR *const> program) {
+std::vector<std::string> pepp::tc::riscv_format_source(std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
   using namespace bits;
   for (const auto &line : program)

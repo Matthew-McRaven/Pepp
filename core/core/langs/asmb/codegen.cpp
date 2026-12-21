@@ -51,7 +51,7 @@ std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::Op
 }
 } // namespace
 
-bool pepp::tc::validate_argument(DiagnosticTable &diag, const LinearIR &line, const Operand &operand,
+bool pepp::tc::validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
                                  const core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
                                  bool narrowing_relocation) {
   using E = CodegenError;
@@ -69,7 +69,7 @@ bool pepp::tc::validate_argument(DiagnosticTable &diag, const LinearIR &line, co
   return validate_value(diag, line, *typed, constraint);
 }
 
-bool pepp::tc::validate_value(DiagnosticTable &diag, const LinearIR &line, expr::Value value,
+bool pepp::tc::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,
                               ArgumentConstraint constraint) {
   using E = CodegenError;
   const auto report = [&](const E &error) {

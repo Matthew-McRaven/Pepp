@@ -170,7 +170,7 @@ pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableDa
   _lexer_stack.emplace(root_lexer, std::make_shared<lex::AsmbCursor>(*root_lexer));
 }
 
-std::span<pepp::tc::LinearIR *const> pepp::tc::parser::RISCVParser::parse(DiagnosticTable &diag) {
+std::span<pepp::tc::MachineIR *const> pepp::tc::parser::RISCVParser::parse(DiagnosticTable &diag) {
   const auto first = _ctx.lines().size();
   do_parse(diag, nullptr);
   return _ctx.lines().subspan(first);
@@ -410,7 +410,7 @@ static const auto dot_map = std::map<std::string, int>{
 };
 } // namespace
 
-pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   using RVPE = RISCVParserError;
@@ -605,7 +605,7 @@ pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol)
   return nullptr;
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::mnemonic(DiagnosticTable &diag) {
+pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::mnemonic(DiagnosticTable &diag) {
   using RVPE = RISCVParserError;
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
@@ -664,7 +664,7 @@ pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::mnemonic(DiagnosticTable &dia
   return ret;
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
+pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                           std::span<const std::string> args) {
   using RVPE = RISCVParserError;
   auto &cursor = active_cursor();
@@ -690,7 +690,7 @@ pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag,
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   Expansion expansion{.root = {file, matched_interval(cursor)}};
   do_parse(diag, &expansion);
-  ret->lines = _ctx.arena().copy_array<LinearIR *>(expansion.lines);
+  ret->lines = _ctx.arena().copy_array<MachineIR *>(expansion.lines);
   _conditional_floor = floor;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
@@ -699,11 +699,11 @@ pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag,
   return ret;
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
-  pepp::tc::LinearIR *ret = nullptr;
+  pepp::tc::MachineIR *ret = nullptr;
   // Try both macros and instructions at the same time to avoid complex backtracking.
   if (auto instruction = mnemonic(diag); instruction) ret = instruction;
   else if (auto dot = pseudo(symbol); dot) ret = dot;
@@ -721,11 +721,11 @@ pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::line(DiagnosticTable &diag, O
   return ret;
 }
 
-pepp::tc::LinearIR *pepp::tc::parser::RISCVParser::statement(DiagnosticTable &diag) {
+pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::statement(DiagnosticTable &diag) {
   const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
-  pepp::tc::LinearIR *ret = nullptr;
+  pepp::tc::MachineIR *ret = nullptr;
   {
     // Close the checkpoint before the skip loop so the buffer can release tokens.
     lex::AsmbCursor::Checkpoint cp(cursor);

@@ -53,7 +53,7 @@ DriverResult assemble_riscv(const RISCVDriverConfig &cfg, const FormattingConfig
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   auto object_code = riscv_to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  const auto format = [](const LinearIR &line) { return riscv_format_source(&line); };
+  const auto format = [](const MachineIR &line) { return riscv_format_source(&line); };
   std::vector<Listing> listings;
   for (const auto kind : fmtcfg.listings) {
     if (kind != ListingKind::Assembler)

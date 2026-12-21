@@ -66,7 +66,7 @@ struct PepParser {
             support::SourceFileID file = {});
 
   // Returns the lines this call appends to the context. A later append invalidates the view.
-  std::span<LinearIR *const> parse(DiagnosticTable &);
+  std::span<MachineIR *const> parse(DiagnosticTable &);
 
 private:
   // One macro instantiation being parsed.
@@ -83,16 +83,16 @@ private:
   Operand hex_argument();
   Operand identifier_argument();
   std::vector<ExpressionResult> mnemonic_operands();
-  LinearIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
+  MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
   // An instruction or a macro instantiation. Names containing @ are always treated as macros.
-  LinearIR *mnemonic(DiagnosticTable &);
+  MachineIR *mnemonic(DiagnosticTable &);
   // The name of this line's location counter, created on first use.
   std::string location_counter();
-  LinearIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
-  LinearIR *pseudo(OptionalSymbol symbol);
-  LinearIR *line(DiagnosticTable &, OptionalSymbol symbol);
+  MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
+  MachineIR *pseudo(OptionalSymbol symbol);
+  MachineIR *line(DiagnosticTable &, OptionalSymbol symbol);
   // Reports warnings at the root location if one is given, otherwise at the symbol.
-  LinearIR *statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
+  MachineIR *statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
   // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
   // errors at its instantiation. Otherwise, append the lines to the streamer.
   void do_parse(DiagnosticTable &diag, Expansion *expansion);
@@ -122,7 +122,7 @@ private:
 };
 
 // If macro_comments and definitions, list each .MACRO definition as comment lines.
-IRProgram flatten_macros(AsmbContext &ctx, std::span<LinearIR *const> program, bool macro_comments,
+IRProgram flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program, bool macro_comments,
                          bool definitions = false);
 } // namespace parser
 } // namespace tc

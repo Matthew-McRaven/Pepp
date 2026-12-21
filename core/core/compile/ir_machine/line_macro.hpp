@@ -7,21 +7,21 @@
 
 namespace pepp::tc {
 struct MacroDefinition;
-struct MacroInstantiation : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::MacroInstantiation);
+struct MacroInstantiation : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::MacroInstantiation);
   explicit MacroInstantiation(const MacroDefinition *d, std::span<const std::string_view> args);
   const AAttribute *attribute(int type) const override;
   int type() const override;
-  std::span<LinearIR *const> children() const override;
+  std::span<MachineIR *const> children() const override;
   // Do not expose via attibutes because I do not expect to do any pattern matching against this node.
   // I expoect usage will always check against the macro type and then static_cast.
   const MacroDefinition *macro;
   std::span<const std::string_view> arguments;
-  std::span<LinearIR *const> lines;
+  std::span<MachineIR *const> lines;
 };
 
-struct InlineMacroDefinition : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(LinearIRType::MacroDefinition);
+struct InlineMacroDefinition : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::MacroDefinition);
   explicit InlineMacroDefinition(std::string_view name, std::span<const std::string_view> args);
   const AAttribute *attribute(int type) const override;
   int type() const override;

@@ -63,12 +63,12 @@ struct Listing {
 };
 
 // Formats one line's source column.
-using ListingFormatter = std::function<std::string(const LinearIR &)>;
+using ListingFormatter = std::function<std::string(const MachineIR &)>;
 
 // Lay out a listing of source_order
 template <typename Address>
 Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
-                       std::span<LinearIR *const> source_order, const IRMemoryAddressTable<Address> &addresses,
+                       std::span<MachineIR *const> source_order, const IRMemoryAddressTable<Address> &addresses,
                        const ListingFormatter &format) {
   const bool source = kind == ListingKind::Assembler;
   Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
