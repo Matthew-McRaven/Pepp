@@ -32,14 +32,19 @@
 namespace {
 using namespace pepp::tc;
 
-// The Pep/10 source of the IL text, which must parse without errors.
-std::string assembly_of(std::string_view il, const backend::pep10::Options &options = {}) {
+// The Pep/10 source of the IL text, which must parse without errors. Runs the passes that replace libcalls and wide
+// integers first if requested.
+std::string assembly_of(std::string_view il, const backend::pep10::Options &options = {}, bool run_passes = false) {
   ssa::Module module;
   support::SourceFileTable sources;
   DiagnosticTable diag;
   ssa::parse(diag, module, sources, il);
   for (const auto &entry : diag) UNSCOPED_INFO(entry.second.message);
   REQUIRE(diag.count() == 0);
+  if (run_passes) {
+    ssa::expand_libcalls(module);
+    ssa::expand_wide_integers(module);
+  }
   AsmbContext ctx;
   backend::pep10::lower(ctx, module, options);
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
@@ -108,7 +113,7 @@ g:
 }
 
 TEST_CASE("Pep/10 lowering assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, edge copies that swap block
+  // Covers memory, calls, signed and unsigned compares, both shift kinds by a constant, block-argument copies that swap
   // parameters, and a switch.
   const auto source = assembly_of(R"(@table = global <{ i16 7, i16 @main }>
 
@@ -155,10 +160,7 @@ define @main() -> i16 {
 }
 
 TEST_CASE("Pep/10 lowering of 32-bit integers assembles", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  ssa::Module module;
-  support::SourceFileTable sources;
-  DiagnosticTable diag;
-  ssa::parse(diag, module, sources, R"(define @twice(%x: i32) -> i32 {
+  const auto source = assembly_of(R"(define @twice(%x: i32) -> i32 {
 ^start:
   %r = add %x, %x : (i32, i32) -> i32
   ret %r
@@ -179,14 +181,8 @@ define @main() -> i16 {
 ^no:
   ret 1
 }
-)");
-  for (const auto &entry : diag) UNSCOPED_INFO(entry.second.message);
-  REQUIRE(diag.count() == 0);
-  ssa::expand_libcalls(module);
-  ssa::expand_wide_integers(module);
-  AsmbContext ctx;
-  backend::pep10::lower(ctx, module, {.entry = "main"});
-  const auto source = fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+)",
+                                  {.entry = "main"}, true);
   INFO(source);
   CHECK(diagnostics_of(source) == "");
 }

@@ -40,6 +40,9 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   %shr = shr %a, %b : (i16, i16) -> i16
   %wideshl = shl %wide, %b : (i32, i16) -> i32
   %keep = shl %a, 3 : (i16, i16) -> i16
+  %udiv8 = udiv %a, 8 : (i16, i16) -> i16
+  %urem8 = urem %a, 8 : (i16, i16) -> i16
+  %rem8 = rem %a, 8 : (i16, i16) -> i16
   ret %mul4
 }
 )",
@@ -60,6 +63,9 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   %shr = call @__lshrhi3(%a, %b) : (i16, i16) -> i16
   %wideshl = call @__ashlsi3(%wide, %b) : (i32, i16) -> i32
   %keep = shl %a, 3 : (i16, i16) -> i16
+  %udiv8 = shr %a, 3 : (i16, i16) -> i16
+  %urem8 = and %a, 7 : (i16, i16) -> i16
+  %rem8 = call @__modhi3(%a, 8) : (i16, i16) -> i16
   ret %mul4
 }
 )");
