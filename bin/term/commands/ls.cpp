@@ -15,6 +15,7 @@
  */
 
 #include "ls.hpp"
+#include <QtCore>
 #include <algorithm>
 #include <iostream>
 #include <ranges>
@@ -26,19 +27,19 @@
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "fmt/ranges.h"
 
-ListTask::ListTask(int ed, QObject *parent) : Task(parent), ed(ed) {}
+ListTask::ListTask(int ed) : ed(ed) {}
 
-void ListTask::run() {
+int ListTask::run() {
   using namespace Qt::StringLiterals;
   pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
-  if (book == nullptr) return emit finished(1);
+  if (book == nullptr) return 1;
   auto figures = book->figures();
   auto problems = book->problems();
   const auto root = pepp::tc::pep10_book_macros(*book);
   if (!root) {
     std::cerr << root.error() << std::endl;
-    return emit finished(1);
+    return 1;
   }
   std::vector<std::shared_ptr<const pepp::tc::MacroDefinition>> macros;
   for (const auto &record : (*root)->records()) macros.push_back(record.definition);
@@ -84,5 +85,5 @@ void ListTask::run() {
       std::cout << u"%1"_s.arg(macro->name).leftJustified(maxMacroWidth + 2).toStdString() << macro->arguments.size()
                 << std::endl;
   }
-  return emit finished(0);
+  return 0;
 }

@@ -81,16 +81,16 @@ std::string assembly_of(ssa::Module &module) {
 
 } // namespace
 
-CcTask::CcTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}
+CcTask::CcTask(Options opts) : _opts(std::move(opts)) {}
 
-void CcTask::run() {
+int CcTask::run() {
   const auto layout = term::parse_march(_opts.march);
-  if (!layout) return emit finished(1);
+  if (!layout) return 1;
 
   const auto cstd = parse_std(_opts.std_name);
   if (!cstd) {
     std::cerr << "error: unsupported C standard '" << _opts.std_name << "' (expected c89, c99, c11, c17, or c23)\n";
-    return emit finished(1);
+    return 1;
   }
 
   CompileOptions compile_opts;
@@ -120,7 +120,7 @@ void CcTask::run() {
   }
 
   term::print_diagnostics(ctx.diagnostics(), ctx.sources());
-  if (ctx.has_errors()) return emit finished(1);
+  if (ctx.has_errors()) return 1;
 
   // With no output requested, print the IL.
   const std::string il_file = _opts.il_file.empty() && _opts.asm_file.empty() ? "-" : _opts.il_file;
@@ -130,19 +130,19 @@ void CcTask::run() {
   if (!_opts.asm_file.empty()) {
     if (_opts.march != "pep10") {
       std::cerr << "error: assembly output supports only -march pep10\n";
-      return emit finished(1);
+      return 1;
     }
     try {
       assembly = assembly_of(module);
     } catch (const std::exception &error) {
       std::cerr << "error: " << error.what() << '\n';
-      return emit finished(1);
+      return 1;
     }
   }
 
-  if (!il_file.empty() && !term::write_output(il_file, il)) return emit finished(1);
-  if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return emit finished(1);
-  return emit finished(0);
+  if (!il_file.empty() && !term::write_output(il_file, il)) return 1;
+  if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return 1;
+  return 0;
 }
 
 void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flags) {
@@ -171,6 +171,6 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
 
   cmd->callback([&]() {
     flags.kind = ::detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new CcTask(opts, parent); };
+    task = [&]() { return std::make_unique<CcTask>(opts); };
   });
 }

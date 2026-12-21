@@ -15,7 +15,12 @@
  */
 
 #include <CLI11.hpp>
-#include <QtCore>
+#ifdef QT_CORE_LIB
+#include <QCoreApplication>
+#endif
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <spdlog/sinks/stdout_sinks.h>
@@ -67,11 +72,11 @@ int main(int argc, char **argv) {
 
   // Get the name of the executable, and see if it ends in term.
   // If so, we should present terminal help on being called with no args.
-  QFile execFile(argv[0]);
-  QFileInfo execInfo(execFile);
-  auto name = execInfo.baseName();
-  auto name_as_stdstr = name.toStdString();
-  bool is_pepp_term = name.endsWith("term", Qt::CaseInsensitive);
+  const std::string name_as_stdstr = std::filesystem::path(argv[0]).stem().string();
+  std::string lower_name = name_as_stdstr;
+  std::ranges::transform(lower_name, lower_name.begin(),
+                         [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+  const bool is_pepp_term = lower_name.ends_with("term");
   CLI::App app{"Pepp", "pepp"};
   app.prefix_command(is_pepp_term);
   app.set_help_flag("-h,--help", "Display this help message and exit.");
@@ -137,10 +142,9 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // TODO: Fix arg passing
-  QCoreApplication a(argc, argv);
-  auto taskInstance = task(&a);
-  QObject::connect(taskInstance, &Task::finished, &a, QCoreApplication::exit, Qt::QueuedConnection);
-  QTimer::singleShot(0, taskInstance, &Task::run);
-  return a.exec();
+#ifdef QT_CORE_LIB
+  QCoreApplication qt_app(argc, argv);
+#endif
+  auto taskInstance = task();
+  return taskInstance->run();
 }

@@ -24,26 +24,26 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 
-Addr2LineTask::Addr2LineTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
+Addr2LineTask::Addr2LineTask(Options &opts) : _opts(opts) {}
 
-void Addr2LineTask::run() {
+int Addr2LineTask::run() {
   const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
   const auto elf = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
   if (!elf) {
     std::cerr << "Failed to open elf file: " << _opts.elffile << std::endl;
-    return emit finished(1);
+    return 1;
   }
   const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, *elf);
   if (!tables) {
     std::cerr << "Failed to read line tables: " << tables.error() << std::endl;
-    return emit finished(1);
+    return 1;
   }
   std::vector<const pepp::bts::LineTable *> searched;
   if (!_opts.listing.empty()) {
     const auto [first, last] = tables->equal_range(_opts.listing);
     if (first == last) {
       std::cerr << "No line table for listing: " << _opts.listing << std::endl;
-      return emit finished(1);
+      return 1;
     }
     for (auto it = first; it != last; ++it) searched.push_back(&it->second);
   } else {
@@ -75,5 +75,5 @@ void Addr2LineTask::run() {
     else std::cout << fmt::format("{:04x} => ??", address) << std::endl;
   }
 
-  return emit finished(0);
+  return 0;
 }

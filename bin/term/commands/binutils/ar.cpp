@@ -282,9 +282,9 @@ int execute(const Command &command) {
 }
 } // namespace
 
-ArTask::ArTask(Command &command, QObject *parent) : Task(parent), _command(command) {}
+ArTask::ArTask(Command &command) : _command(command) {}
 
-void ArTask::run() {
-  if (!_command.operation) return emit finished(fail("no operation specified; see ar --help"));
-  return emit finished(execute(_command));
+int ArTask::run() {
+  if (!_command.operation) return fail("no operation specified; see ar --help");
+  return execute(_command);
 }

@@ -27,18 +27,18 @@ void write_lines(const std::string &path, const std::vector<std::string> &lines,
 }
 } // namespace
 
-AsTask::AsTask(Options &opts, ArchOptions arch_opts, QObject *parent)
-    : Task(parent), _opts(opts), _arch_opts(std::move(arch_opts)) {}
+AsTask::AsTask(Options &opts, ArchOptions arch_opts)
+    : _opts(opts), _arch_opts(std::move(arch_opts)) {}
 
-void AsTask::run() {
+int AsTask::run() {
   if (_opts.arch == pepp::Architecture::NO_ARCH) {
     std::cerr << "Error: No architecture specified. Use -march to specify an architecture.\n";
-    return emit finished(1);
+    return 1;
   }
   auto prepared = std::visit([this](const auto &arch_opts) { return prepare(arch_opts); }, _arch_opts);
   if (!prepared) {
     write_lines(_opts.file_errs, {"Error: " + prepared.error()}, std::cerr);
-    return emit finished(1);
+    return 1;
   }
   auto &cfg = *prepared;
   //  Provide names for .debug_line's units after the file parameters when they're not from standard io.
@@ -61,7 +61,7 @@ void AsTask::run() {
       std::ifstream source_file(file_source, std::ios::binary);
       if (!source_file.is_open()) {
         std::cerr << "Error: Could not open source file: " << file_source << "\n";
-        return emit finished(1);
+        return 1;
       }
       // Read the entire file into a string via a single read operation.
       source_file.seekg(0, std::ios::end);
@@ -92,7 +92,7 @@ void AsTask::run() {
     const auto listing = result.listing();
     if (!listing) {
       write_lines(_opts.file_errs, {"Could not list the program: " + listing.error()}, std::cerr);
-      return emit finished(1);
+      return 1;
     }
     write_lines(_opts.file_listing, *listing);
   }
@@ -111,20 +111,20 @@ void AsTask::run() {
     }
     write_lines(_opts.file_errs, diag_lines, std::cerr);
   }
-  if (!result.ok()) return emit finished(1);
+  if (!result.ok()) return 1;
 
   std::ofstream out(_opts.file_elf, std::ios::binary);
   if (!out) {
     write_lines(_opts.file_errs, {"Could not open " + _opts.file_elf + " for writing"}, std::cerr);
-    return emit finished(1);
+    return 1;
   }
   pepp::tc::write_elf(*result.elf(), out);
   if (!out.flush()) {
     write_lines(_opts.file_errs, {"Could not write " + _opts.file_elf}, std::cerr);
-    return emit finished(1);
+    return 1;
   }
 
-  return emit finished(0);
+  return 0;
 }
 
 std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const RISCVOptions &) {

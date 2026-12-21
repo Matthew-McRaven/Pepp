@@ -54,8 +54,8 @@ public:
     // stdin/stdout.
     std::vector<DeviceFile> mmi, mmo;
   };
-  PeppEmulator(Options &opts, QObject *parent = nullptr);
-  void run() override;
+  PeppEmulator(Options &opts);
+  int run() override;
 
 private:
   // Create the loader's trace program as a combination of the input object code, each core's reset program, and
@@ -178,6 +178,6 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     if (system_json_opt->count() > 0) opts.system = system_json;
     else opts.system = system;
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new PeppEmulator(opts, parent); };
+    task = [&]() { return std::make_unique<PeppEmulator>(opts); };
   });
 }

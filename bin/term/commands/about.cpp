@@ -15,14 +15,15 @@
  */
 
 #include "./about.hpp"
+#include <QtCore>
 #include <catch.hpp>
 #include <iostream>
 #include "core/resources/about/about.hpp"
 #include "help/about/version.hpp"
 
-AboutTask::AboutTask(QObject *parent) : Task(parent) {}
+AboutTask::AboutTask() {}
 
-void AboutTask::run() {
+int AboutTask::run() {
   using namespace Qt::StringLiterals;
   std::cout << u"Pepp Terminal, Version %1.%2.%3"_s.arg(about::g_MAJOR_VERSION())
                    .arg(about::g_MINOR_VERSION())
@@ -43,5 +44,5 @@ void AboutTask::run() {
   lines.width(72);
   for (const auto &line : lines)
     std::cout << "\t" << QString::fromStdString(line).replace("\n", "\n\t").toStdString() << "\n";
-  return emit finished(0);
+  return 0;
 }

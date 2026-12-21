@@ -15,6 +15,7 @@
  */
 
 #include "io.hpp"
+#include <QtCore>
 #include <iostream>
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
@@ -22,15 +23,15 @@
 #include "core/resources/figures/fragment.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 
-GetIOTask::GetIOTask(int ed, std::string ch, std::string fig, bool isFigure, int testIdx, QObject *parent)
-    : Task(parent), ed(ed), testIdx(testIdx), isFigure(isFigure), ch(ch), fig(fig) {}
+GetIOTask::GetIOTask(int ed, std::string ch, std::string fig, bool isFigure, int testIdx)
+    : ed(ed), testIdx(testIdx), isFigure(isFigure), ch(ch), fig(fig) {}
 
-void GetIOTask::run() {
+int GetIOTask::run() {
   using namespace Qt::StringLiterals;
   static const auto err_noitem = u"%1 %2.%3 does not exist.\n"_s;
   pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
-  if (book == nullptr) return emit finished(1);
+  if (book == nullptr) return 1;
   std::shared_ptr<const pepp::Figure> item = nullptr;
   if (isFigure) item = book->find_figure(ch, fig);
   else item = book->find_problem(ch, fig);
@@ -38,16 +39,16 @@ void GetIOTask::run() {
     std::cerr << err_noitem.arg(isFigure ? "Figure" : "Problem")
                      .arg(QString::fromStdString(ch), QString::fromStdString(fig))
                      .toStdString();
-    return emit finished(1);
+    return 1;
   }
   auto tests = item->tests();
   if (testIdx < 0 || testIdx >= tests.size()) {
     std::cerr << "Invalid test index: " << testIdx << ". Valid range is 0 to " << (tests.size() - 1) << ".\n";
-    return emit finished(2);
+    return 2;
   }
   auto test = *std::next(tests.begin(), testIdx);
 
   std::cout << QString::fromStdString(test->input).trimmed().toStdString() << std::endl;
 
-  return emit finished(0);
+  return 0;
 }

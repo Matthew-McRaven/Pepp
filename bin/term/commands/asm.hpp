@@ -38,8 +38,8 @@ void registerAsm(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   asmSC->add_option("-s,user", userName)->required()->expected(1);
   asmSC->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) {
-      auto ret = new AsmTask(flags.edValue, userName, parent);
+    task = [&]() {
+      auto ret = std::make_unique<AsmTask>(flags.edValue, userName);
       if (bmAsmOpt && *bmAsmOpt)
         ret->setBm(bm);
       else if (*osOpt)

@@ -19,9 +19,9 @@
 #include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
 
-LdTask::LdTask(pepp::link::LinkConfig &config, QObject *parent) : Task(parent), _config(config) {}
+LdTask::LdTask(pepp::link::LinkConfig &config) : _config(config) {}
 
-void LdTask::run() {
+int LdTask::run() {
   using pepp::link::Severity;
   if (!_config.output) _config.output = "a.out";
   const bool noinhibit_exec = _config.noinhibit_exec;
@@ -31,5 +31,5 @@ void LdTask::run() {
                pepp::link::describe(context, diagnostic));
   // As in GNU ld, --noinhibit-exec exits with 0 if the output was written despite errors.
   const bool written = noinhibit_exec && context.output;
-  return emit finished(context.ok() || written ? 0 : 1);
+  return context.ok() || written ? 0 : 1;
 }

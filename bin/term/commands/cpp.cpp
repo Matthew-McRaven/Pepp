@@ -44,16 +44,16 @@ std::optional<CStd> parse_std(std::string_view name) {
 
 } // namespace
 
-CppTask::CppTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}
+CppTask::CppTask(Options opts) : _opts(std::move(opts)) {}
 
-void CppTask::run() {
+int CppTask::run() {
   const auto layout = term::parse_march(_opts.march);
-  if (!layout) return emit finished(1);
+  if (!layout) return 1;
 
   const auto cstd = parse_std(_opts.std_name);
   if (!cstd) {
     std::cerr << "error: unsupported C standard '" << _opts.std_name << "' (expected c89, c99, c11, c17, or c23)\n";
-    return emit finished(1);
+    return 1;
   }
 
   CompileOptions compile_opts;
@@ -87,12 +87,12 @@ void CppTask::run() {
 
   term::print_diagnostics(ctx.diagnostics(), ctx.sources());
   if (ctx.has_errors()) {
-    return emit finished(1);
+    return 1;
   }
 
-  if (!term::write_output(_opts.output_file, writer.finish())) return emit finished(1);
+  if (!term::write_output(_opts.output_file, writer.finish())) return 1;
 
-  return emit finished(0);
+  return 0;
 }
 
 void registerCpp(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {
@@ -129,6 +129,6 @@ void registerCpp(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags
 
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new CppTask(opts, parent); };
+    task = [&]() { return std::make_unique<CppTask>(opts); };
   });
 }

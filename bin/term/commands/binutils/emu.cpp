@@ -54,7 +54,7 @@ std::optional<RegisterScan::RegisterRef> lookup(RegisterScan &scan, const std::s
 }
 } // namespace
 
-PeppEmulator::PeppEmulator(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
+PeppEmulator::PeppEmulator(Options &opts) : _opts(opts) {}
 
 int PeppEmulator::do_load(System &system) {
   // Which device an unnamed file loads into, and what to suggest when there is more than one candidate.
@@ -213,7 +213,7 @@ int PeppEmulator::do_print(System &system) {
   return 0;
 }
 
-void PeppEmulator::run() {
+int PeppEmulator::run() {
   std::unique_ptr<System> system;
   if (std::holds_alternative<std::string>(_opts.system))
     throw std::runtime_error("Custom system JSON not yet supported");
@@ -235,18 +235,18 @@ void PeppEmulator::run() {
   }
   system->initialize();
 
-  if (const auto code = do_load(*system); code != 0) return emit finished(code);
+  if (const auto code = do_load(*system); code != 0) return code;
 
   // If tracing is enabled, wait to enable tracing until after initialization + loading.
   if (trace_buffer != nullptr)
     for (auto *dev : *system->root()) trace_buffer->trace(dev->id(), true);
 
-  if (const auto code = do_input(*system); code != 0) return emit finished(code);
-  else if (const auto code = do_run(*system); code != 0) return emit finished(code);
-  else if (const auto code = do_output(*system); code != 0) return emit finished(code);
-  else if (const auto code = do_print(*system); code != 0) return emit finished(code);
+  if (const auto code = do_input(*system); code != 0) return code;
+  else if (const auto code = do_run(*system); code != 0) return code;
+  else if (const auto code = do_output(*system); code != 0) return code;
+  else if (const auto code = do_print(*system); code != 0) return code;
 
   if (trace_buffer != nullptr) std::cerr << trace_buffer->buffer().describe("pemu") << '\n';
 
-  return emit finished(0);
+  return 0;
 }

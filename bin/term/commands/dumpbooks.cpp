@@ -22,14 +22,14 @@
 #include <system_error>
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 
-DumpBooksTask::DumpBooksTask(QString dir, QObject *parent) : Task(parent), _dir(dir) {}
+DumpBooksTask::DumpBooksTask(QString dir) : _dir(dir) {}
 
-void DumpBooksTask::run() {
+int DumpBooksTask::run() {
   const std::filesystem::path base_output(_dir.toStdString());
   std::error_code ec;
   if (!std::filesystem::exists(base_output, ec) && !std::filesystem::create_directories(base_output, ec)) {
     std::cerr << "Failed to create output directory: " << base_output.string() << "\n";
-    return emit finished(1);
+    return 1;
   }
 
   const auto fs = pepp::TarFilesystemProvider::embedded();
@@ -45,13 +45,13 @@ void DumpBooksTask::run() {
       if (std::filesystem::exists(dest, ec) && !std::filesystem::is_directory(dest, ec)) {
         if (!std::filesystem::remove(dest, ec)) {
           std::cerr << "Failed to remove conflicting output file: " << dest.string() << "\n";
-          return emit finished(1);
+          return 1;
         }
       }
       std::filesystem::create_directories(dest, ec);
       if (ec) {
         std::cerr << "Failed to create output directory: " << dest.string() << "\n";
-        return emit finished(1);
+        return 1;
       }
       for (auto &child : children) pending.push_back(std::move(child));
     } else {
@@ -63,5 +63,5 @@ void DumpBooksTask::run() {
     }
   }
 
-  return emit finished(0);
+  return 0;
 }

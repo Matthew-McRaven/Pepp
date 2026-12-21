@@ -45,8 +45,8 @@ public:
     std::string archive;
     std::vector<std::string> members;
   };
-  ArTask(Command &command, QObject *parent = nullptr);
-  void run() override;
+  ArTask(Command &command);
+  int run() override;
 
 private:
   Command &_command;
@@ -92,6 +92,6 @@ void registerAr(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     // treat -s as an operation if no other operation was specified.
     if (!command.operation && command.index) command.operation = Index;
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new ArTask(command, parent); };
+    task = [&]() { return std::make_unique<ArTask>(command); };
   });
 }

@@ -14,24 +14,25 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "microasm.hpp"
+#include <QtCore>
 #include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/langs/ucode/pep_parser.hpp"
 #include "core/langs/ucode/pep_str.hpp"
 
-MicroAsmTask::MicroAsmTask(int ed, std::string in, int busWidth, QObject *parent)
-    : Task(parent), ed(ed), busWidth(busWidth), in(in) {}
+MicroAsmTask::MicroAsmTask(int ed, std::string in, int busWidth)
+    : ed(ed), busWidth(busWidth), in(in) {}
 
 void MicroAsmTask::setErrName(std::string fname) { errOut = fname; }
 
 void MicroAsmTask::setOutCPUName(std::string fname) { pepcpuOut = fname; }
 
-void MicroAsmTask::run() {
+int MicroAsmTask::run() {
   QString source;
   {
     QFile sIn(QString::fromStdString(this->in)); // auto-closes
     if (!sIn.exists()) {
       std::cerr << "Source file does not exist.\n";
-      return emit finished(3);
+      return 3;
     }
     (void)sIn.open(QIODevice::ReadOnly | QIODevice::Text);
     source = sIn.readAll();
@@ -43,7 +44,7 @@ void MicroAsmTask::run() {
   else if (busWidth == 2) datapath = &pep::pep9::two_byte_datapath;
   else {
     std::cerr << "Invalid bus width :" << busWidth << std::endl;
-    return emit finished(4);
+    return 4;
   }
   const auto result = pep::ucode::parse(source.toStdString(), *datapath);
   const auto &errors = result.errors;
@@ -71,7 +72,7 @@ void MicroAsmTask::run() {
         qWarning().noquote().nospace() << line << ": " << QString::fromStdString(message).trimmed();
     }
 
-    return emit finished(6);
+    return 6;
   }
 
   QString pepcpuFName;
@@ -83,5 +84,5 @@ void MicroAsmTask::run() {
     } else std::cerr << "Failed to open microcode for writing: " << pepcpuFName.toStdString() << std::endl;
   }
 
-  return emit finished(0);
+  return 0;
 }

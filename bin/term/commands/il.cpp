@@ -28,23 +28,23 @@
 #include "fmt/format.h"
 #include "frontend.hpp"
 
-IlTask::IlTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}
+IlTask::IlTask(Options opts) : _opts(std::move(opts)) {}
 
-void IlTask::run() {
+int IlTask::run() {
   using namespace pepp::tc;
 
   ssa::Module module;
   std::optional<c::DataLayout> march_layout;
   if (!_opts.march.empty()) {
     march_layout = term::parse_march(_opts.march);
-    if (!march_layout) return emit finished(1);
+    if (!march_layout) return 1;
     module.layout = *march_layout;
   }
 
   const auto text = term::read_text(_opts.input_file);
   if (!text) {
     std::cerr << "error: cannot open input file '" << _opts.input_file << "'\n";
-    return emit finished(1);
+    return 1;
   }
 
   DiagnosticTable diagnostics;
@@ -52,12 +52,12 @@ void IlTask::run() {
   const auto file = sources.find_or_add(_opts.input_file);
   ssa::parse(diagnostics, module, sources, *text, file);
   term::print_diagnostics(diagnostics, sources);
-  if (diagnostics.count(Severity::Error) > 0) return emit finished(1);
+  if (diagnostics.count(Severity::Error) > 0) return 1;
   // parse() overwrites the -march layout with the file's target, so a changed name means that the two disagree.
   if (march_layout && c::data_layout_name(module.layout) != c::data_layout_name(*march_layout)) {
     std::cerr << "error: -march " << _opts.march << " disagrees with the file's target "
               << c::data_layout_name(module.layout) << '\n';
-    return emit finished(1);
+    return 1;
   }
 
   if (_opts.promote || _opts.build_ssa) {
@@ -82,11 +82,11 @@ void IlTask::run() {
       }
     }
     term::print_diagnostics(errors, sources);
-    if (errors.count(Severity::Error) > 0) return emit finished(1);
+    if (errors.count(Severity::Error) > 0) return 1;
   }
 
-  if (!term::write_output(_opts.output_file, ssa::to_string(module, sources))) return emit finished(1);
-  return emit finished(0);
+  if (!term::write_output(_opts.output_file, ssa::to_string(module, sources))) return 1;
+  return 0;
 }
 
 void registerIl(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {
@@ -105,6 +105,6 @@ void registerIl(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags)
 
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new IlTask(opts, parent); };
+    task = [&]() { return std::make_unique<IlTask>(opts); };
   });
 }

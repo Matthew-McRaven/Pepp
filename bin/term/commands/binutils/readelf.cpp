@@ -15,6 +15,7 @@
  */
 
 #include "readelf.hpp"
+#include <QtCore>
 #include <algorithm>
 #include <charconv>
 #include <fmt/format.h>
@@ -34,14 +35,14 @@
 #include "core/math/bitmanip/span.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-ReadElfTask::ReadElfTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
+ReadElfTask::ReadElfTask(Options &opts) : _opts(opts) {}
 
-void ReadElfTask::run() {
+int ReadElfTask::run() {
   const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
   const auto file = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
   if (!file) {
     qWarning() << "Failed to open elf file: " << _opts.elffile;
-    return emit finished(1);
+    return 1;
   }
   // Keep printing after an error, but exit non-0.
   bool ok = true;
@@ -54,7 +55,7 @@ void ReadElfTask::run() {
   if (_opts.debug_line) ok &= debug_line(*file);
   if (!_opts.dump_strs.empty()) ok &= dump_strs(*file);
   if (!_opts.dump_hex.empty()) ok &= dump_hex(*file);
-  return emit finished(ok ? 0 : 1);
+  return ok ? 0 : 1;
 }
 
 void ReadElfTask::fileHeader(const pepp::bts::AnyInputElf &file) const {

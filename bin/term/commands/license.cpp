@@ -15,13 +15,14 @@
  */
 
 #include "./license.hpp"
+#include <QtCore>
 #include <catch.hpp>
 #include <iostream>
 #include "core/resources/about/about.hpp"
 
-LicenseTask::LicenseTask(QObject *parent) : Task(parent) {}
+LicenseTask::LicenseTask() {}
 
-void LicenseTask::run() {
+int LicenseTask::run() {
   for (const auto &dependency : pepp::about::dependencies()) {
     std::cout << dependency.name << "\n";
     std::cout << "    URL: " << dependency.url << "\n";
@@ -34,5 +35,5 @@ void LicenseTask::run() {
       std::cout << "        " << QString::fromStdString(line).replace("\n", "\n        ").toStdString() << "\n";
     std::cout << "\n\n";
   }
-  return emit finished(0);
+  return 0;
 }
