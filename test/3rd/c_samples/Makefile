@@ -23,6 +23,8 @@ BUILD    ?= build
 HOST_CC  ?= cc
 CFLAGS   := -march=pep10 -I$(HERE)common
 PROGRAMS := $(basename $(notdir $(wildcard $(HERE)*/*.d)))
+# Programs whose behavior is undefined on the host, so their expected output is written by hand.
+NO_HOST  := div0
 HEADERS  := $(wildcard $(HERE)common/*.h $(RTDIR)/*.h)
 
 COMMON_OBJ := $(BUILD)/obj/common/pep10_io.o
@@ -85,6 +87,7 @@ $(BUILD)/$(1)/expected.txt: $(HERE)$(1)/expected.txt
 	cp $$< $$@
 all: $(BUILD)/$(1)/$(1).elf $(BUILD)/$(1)/os.elf $(BUILD)/$(1)/$(1).d $(BUILD)/$(1)/expected.txt
 
+ifeq ($(filter $(1),$(NO_HOST)),)
 # Run the program built for the host and write its output as the expected output. No other target depends on it, so a
 # normal build never needs the host compiler.
 .PHONY: expected-$(1)
@@ -93,6 +96,7 @@ expected-$(1):
 	$(HOST_CC) -I$(HERE)common $(HERE)$(1)/$(1).c $(HERE)common/host_io.c -o $(BUILD)/host/$(1)
 	$(BUILD)/host/$(1) > $(HERE)$(1)/expected.txt
 expected: expected-$(1)
+endif
 endef
 $(foreach name,$(PROGRAMS),$(eval $(call program,$(name))))
 
