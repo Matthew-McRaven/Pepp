@@ -55,6 +55,13 @@ public:
   // string if the texts have the same lines.
   std::string unified(u32 context = 3) const;
 
+  static constexpr int min_column_width = 3; // The width of "...".
+  static constexpr int default_column_width = 60;
+  // Aligns old and new lines and marks replacements (|), deletions (<) and insertions (>).
+  // The width counts display columns, including any ellipsis. A tab occupies four columns.
+  // A trailing carriage return occupies no column.
+  std::string side_by_side(int width = default_column_width) const;
+
 private:
   std::vector<std::string_view> _old;
   std::vector<std::string_view> _new;

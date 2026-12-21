@@ -31,6 +31,7 @@
 namespace {
 
 using nlohmann::json;
+using pepp::bts::LineDiff;
 
 struct Snapshot {
   std::string label;
@@ -75,6 +76,8 @@ public:
     std::size_t from_index = 0;
     std::size_t to_index = 0;
     std::string function_name;
+    bool side_by_side = false;
+    int column_width = LineDiff::default_column_width;
   };
 
   explicit PassDiffTask(Options options) : _options(std::move(options)) {}
@@ -96,7 +99,8 @@ int PassDiffTask::run() {
     const auto &runs = log.at("runs").get_ref<const json::array_t &>();
     const auto from = read_snapshot(runs, _options.from_index, _options.function_name);
     const auto to = read_snapshot(runs, _options.to_index, _options.function_name);
-    const auto diff = pepp::bts::LineDiff(from.text, to.text).unified();
+    const LineDiff lines(from.text, to.text);
+    const auto diff = _options.side_by_side ? lines.side_by_side(_options.column_width) : lines.unified();
     if (!diff.empty()) std::cout << fmt::format("--- {}\n+++ {}\n{}", from.label, to.label, diff);
   } catch (const json::exception &error) {
     std::cerr << fmt::format("error: invalid pass log '{}': {}\n", _options.log_file, error.what());
@@ -117,6 +121,11 @@ void registerPassDiff(CLI::App &app, task_factory_t &task, detail::SharedFlags &
   cmd->add_option("--from", opts.from_index, "Zero-based run index for the old IL")->required();
   cmd->add_option("--to", opts.to_index, "Zero-based run index for the new IL")->required();
   cmd->add_option("--function", opts.function_name, "Compare only this function by name");
+  auto *side_by_side = cmd->add_flag("--side-by-side", opts.side_by_side, "Show old and new IL in adjacent columns");
+  cmd->add_option("--truncate-at", opts.column_width, "Maximum width of each side-by-side column")
+      ->capture_default_str()
+      ->check(CLI::Range(LineDiff::min_column_width, 1024))
+      ->needs(side_by_side);
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
     task = [&]() { return std::make_unique<PassDiffTask>(opts); };

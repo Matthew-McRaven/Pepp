@@ -41,7 +41,7 @@ TEST_CASE("LineDiff finds a shortest edit script", "[scope:core][scope:core.ds][
   CHECK(LineDiff("", "").opcodes().empty());
 }
 
-TEST_CASE("LineDiff prints unified hunks", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
+TEST_CASE("LineDiff formats edits", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   using namespace pepp::bts;
   CHECK(LineDiff("a\nb\nc\n", "a\nx\nc\n").unified(1) == "@@ -1,3 +1,3 @@\n a\n-b\n+x\n c\n");
   CHECK(LineDiff("", "a\nb\n").unified() == "@@ -0,0 +1,2 @@\n+a\n+b\n");
@@ -52,4 +52,13 @@ TEST_CASE("LineDiff prints unified hunks", "[scope:core][scope:core.ds][kind:uni
   CHECK(two_changes.unified(1) == "@@ -1,3 +1,3 @@\n 1\n-2\n+B\n 3\n"
                                   "@@ -7,3 +7,3 @@\n 7\n-8\n+H\n 9\n");
   CHECK(two_changes.unified(3) == "@@ -1,9 +1,9 @@\n 1\n-2\n+B\n 3\n 4\n 5\n 6\n 7\n-8\n+H\n 9\n");
+
+  const LineDiff diff("keep\nold-long\ngone\nstable\nend\n", "keep\nnew-long\nstable\nadded\nend\n");
+  CHECK(diff.side_by_side(6) == "keep     keep\n"
+                               "old... | new...\n"
+                               "gone   <\n"
+                               "stable   stable\n"
+                               "       > added\n"
+                               "end      end\n");
+  CHECK(LineDiff("界界界界", "\tgo").side_by_side(6) == "界...  |     go\n");
 }

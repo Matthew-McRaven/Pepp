@@ -187,6 +187,34 @@ std::size_t append_hunk(std::string &out, std::span<const DiffOpcode> opcodes, s
   return end;
 }
 
+std::string column_text(std::string_view line, int width) {
+  if (line.ends_with('\r')) line.remove_suffix(1);
+  std::string expanded;
+  if (line.contains('\t')) {
+    for (char ch : line) {
+      if (ch == '\t') expanded += "    ";
+      else expanded += ch;
+    }
+    line = expanded;
+  }
+  if (fmt::formatted_size("{:.{}}", line, width) == line.size()) return std::string(line);
+  return fmt::format("{:.{}}...", line, width - LineDiff::min_column_width);
+}
+
+void append_columns(std::string &out, std::span<const std::string_view> old_lines,
+                    std::span<const std::string_view> new_lines, char paired_marker, int width) {
+  for (std::size_t i = 0; i < std::max(old_lines.size(), new_lines.size()); ++i) {
+    const auto left = i < old_lines.size() ? column_text(old_lines[i], width) : std::string{};
+    const char marker = i >= old_lines.size() ? '>' : i >= new_lines.size() ? '<' : paired_marker;
+    fmt::format_to(std::back_inserter(out), "{:<{}} {}", left, width, marker);
+    if (i < new_lines.size()) {
+      out += ' ';
+      out += column_text(new_lines[i], width);
+    }
+    out += '\n';
+  }
+}
+
 } // namespace
 
 LineDiff::LineDiff(std::string_view old_text, std::string_view new_text)
@@ -201,6 +229,29 @@ std::string LineDiff::unified(u32 context) const {
   while (first < _opcodes.size()) {
     if (_opcodes[first].tag == DiffTag::Equal) ++first;
     else first = append_hunk(out, _opcodes, first, context, _old, _new);
+  }
+  return out;
+}
+
+std::string LineDiff::side_by_side(int width) const {
+  if (width < min_column_width) throw std::invalid_argument("LineDiff: a column needs room for an ellipsis");
+  const std::span<const std::string_view> old_lines = _old;
+  const std::span<const std::string_view> new_lines = _new;
+  std::string out;
+  std::size_t first = 0;
+  while (first < _opcodes.size()) {
+    const auto &opcode = _opcodes[first++];
+    if (opcode.tag == DiffTag::Equal) {
+      append_columns(out, old_lines.subspan(opcode.old_start, opcode.count),
+                     new_lines.subspan(opcode.new_start, opcode.count), ' ', width);
+      continue;
+    }
+    const u32 deleted = opcode.tag == DiffTag::Delete ? opcode.count : 0;
+    u32 inserted = opcode.tag == DiffTag::Insert ? opcode.count : 0;
+    if (deleted && first < _opcodes.size() && _opcodes[first].tag == DiffTag::Insert)
+      inserted = _opcodes[first++].count;
+    append_columns(out, old_lines.subspan(opcode.old_start, deleted), new_lines.subspan(opcode.new_start, inserted),
+                   '|', width);
   }
   return out;
 }
