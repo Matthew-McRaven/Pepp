@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2023-2024 J. Stanley Warford, Matthew McRaven
+ * Copyright (c) 2023-2026 J. Stanley Warford, Matthew McRaven
+ *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -14,28 +15,52 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <QDir>
-#include <QFile>
-#include <QTemporaryDir>
 #include <catch.hpp>
+#include <filesystem>
+#include <fmt/format.h>
+#include <fstream>
+#include <random>
+#include <string_view>
+#include <system_error>
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 
-QString toc = "{"
-              "\"bookName\" : \"Test\","
-              "\"dbVersion\" : \"2\""
-              "}";
+namespace {
+constexpr std::string_view toc = R"({"bookName" : "Test","dbVersion" : "2"})";
 
-TEST_CASE("Registry using external data", "[scope:help.bi][kind:unit][arch:*]") {
+// A unique temporary directory removed on destruction.
+struct TempDir {
+  std::filesystem::path path;
+
+  TempDir() {
+    std::random_device rd;
+    const auto suffix = fmt::format("pepp_test_{:08x}{:08x}", rd(), rd());
+    path = std::filesystem::temp_directory_path() / suffix;
+    std::filesystem::create_directories(path);
+  }
+  ~TempDir() {
+    std::error_code ec;
+    std::filesystem::remove_all(path, ec);
+  }
+  TempDir(const TempDir &) = delete;
+  TempDir &operator=(const TempDir &) = delete;
+};
+
+void write_file(const std::filesystem::path &path, std::string_view content) {
+  std::filesystem::create_directories(path.parent_path());
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  REQUIRE(out.is_open());
+  out.write(content.data(), static_cast<std::streamsize>(content.size()));
+  REQUIRE(out.good());
+}
+} // namespace
+
+TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit][arch:*]") {
   SECTION("Loads manifest from a directory") {
-    QTemporaryDir dir;
-    REQUIRE(QDir(dir.path()).mkdir("csde"));
-    QFile toc_file(dir.filePath("csde/toc.json"));
-    REQUIRE(toc_file.open(QIODevice::WriteOnly));
-    toc_file.write(toc.toUtf8());
-    toc_file.close();
-    auto fs = pepp::make_figure_filesystem(dir.path().toStdString());
+    TempDir dir;
+    write_file(dir.path / "csde" / "toc.json", toc);
+    auto fs = pepp::make_figure_filesystem(dir.path);
     auto reg = pepp::BuiltinRegistry(std::move(fs));
 
     REQUIRE(reg.books().size() == 1);
@@ -48,29 +73,17 @@ TEST_CASE("Registry using external data", "[scope:help.bi][kind:unit][arch:*]") 
     // for (const auto &book : reg.books()) CHECK(!book->figures().empty());
   }
   SECTION("Does not crash on malformed TOC") {
-    QTemporaryDir dir;
-    REQUIRE(QDir(dir.path()).mkdir("csde"));
-    QFile toc_file(dir.filePath("csde/toc.json"));
-    REQUIRE(toc_file.open(QIODevice::WriteOnly));
-    toc_file.write("{");
-    toc_file.close();
-    auto fs = pepp::make_figure_filesystem(dir.path().toStdString());
+    TempDir dir;
+    write_file(dir.path / "csde" / "toc.json", "{");
+    auto fs = pepp::make_figure_filesystem(dir.path);
     auto reg = pepp::BuiltinRegistry(std::move(fs));
     REQUIRE(reg.books().size() == 0);
   }
   SECTION("Does not crash on malformed figure") {
-    QTemporaryDir dir;
-    REQUIRE(QDir(dir.path()).mkdir("csde"));
-    QFile toc_file(dir.filePath("csde/toc.json"));
-    REQUIRE(toc_file.open(QIODevice::WriteOnly));
-    toc_file.write(toc.toUtf8());
-    toc_file.close();
-    REQUIRE(QDir(dir.path()).mkdir("csde/ch01"));
-    QFile figure_file(dir.filePath("csde/ch01/manifest.json"));
-    REQUIRE(figure_file.open(QIODevice::WriteOnly));
-    figure_file.write("{");
-    figure_file.close();
-    auto fs = pepp::make_figure_filesystem(dir.path().toStdString());
+    TempDir dir;
+    write_file(dir.path / "csde" / "toc.json", toc);
+    write_file(dir.path / "csde" / "ch01" / "manifest.json", "{");
+    auto fs = pepp::make_figure_filesystem(dir.path);
     auto reg = pepp::BuiltinRegistry(std::move(fs));
     REQUIRE(reg.books().size() == 1);
     auto book = reg.find_book("Test");
