@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 namespace pepp::tc {
@@ -63,5 +64,6 @@ enum class Pass {
 };
 
 std::string_view pass_name(Pass pass) noexcept;
+std::optional<Pass> find_pass(std::string_view name) noexcept;
 
 } // namespace pepp::tc

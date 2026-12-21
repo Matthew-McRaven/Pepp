@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/pass.hpp"
+#include <algorithm>
 #include <array>
 #include <utility>
 #include "core/math/bitmanip/enums.hpp"
@@ -74,6 +75,12 @@ static_assert(pass_names.size() == std::to_underlying(Pass::Count));
 std::string_view pass_name(Pass pass) noexcept {
   const auto index = static_cast<std::size_t>(pass);
   return index < pass_names.size() ? pass_names[index].name : "<<UNKNOWN PASS>>";
+}
+
+std::optional<Pass> find_pass(std::string_view name) noexcept {
+  const auto it = std::ranges::find(pass_names, name, &PassName::name);
+  if (it == pass_names.end()) return std::nullopt;
+  return it->pass;
 }
 
 } // namespace pepp::tc

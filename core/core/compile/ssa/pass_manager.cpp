@@ -15,8 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ssa/pass_manager.hpp"
+#include <algorithm>
 #include <fmt/format.h>
 #include <stdexcept>
+#include <unordered_map>
+#include <utility>
 #include "core/compile/ssa/analysis/il_counters.hpp"
 #include "core/compile/ssa/transforms/build_ssa.hpp"
 #include "core/compile/ssa/transforms/libcalls.hpp"
@@ -24,6 +27,7 @@
 #include "core/compile/ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ssa/transforms/wide_integers.hpp"
 #include "core/compile/ssa/verifier.hpp"
+#include "core/langs/ssa/printer.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -32,8 +36,10 @@ template <typename Exception = std::logic_error>
 void require_no_errors(Pass pass, const Module &module, const Function &fn, std::span<const VerifierError> errors) {
   if (errors.empty()) return;
   const auto &error = errors.front();
-  throw Exception(fmt::format("{} produced invalid IL in @{}: {}", pass_name(pass), module.names.text(fn.name),
-                              to_string(error.code, error.argument)));
+  const auto *block = block_of(error.subject);
+  const auto block_name = block ? fmt::format(" ^{}", module.names.text(block->name)) : std::string{};
+  throw Exception(fmt::format("@{}{}: {} (after {})", module.names.text(fn.name), block_name,
+                              to_string(error.code, error.argument), pass_name(pass)));
 }
 
 void run_pass(Module &module, Pass pass) {
@@ -59,13 +65,62 @@ void run_pass(Module &module, Pass pass) {
   }
 }
 
+void capture_text(observe::PassRun &run, const Module &module, const PassSnapshotOptions &options,
+                  std::unordered_map<std::string_view, std::string_view> &previous) {
+  const bool keep_snapshot = options.captures_pass_snapshot(run.pass);
+  if (!keep_snapshot && options.capture != PassCaptureMode::ChangedFunctions) return;
+  if (keep_snapshot && options.functions.empty()) run.text = module_preamble(module);
+  std::unordered_map<std::string_view, std::string_view> current;
+  for (std::size_t i = 0; i < run.functions.size(); ++i) {
+    auto &record = run.functions[i];
+    if (!options.selects(record.name)) continue;
+    auto text = to_string(*module.functions[i], module, options.sources);
+    if (keep_snapshot) {
+      record.text = std::move(text);
+      continue;
+    }
+    const auto before = previous.find(record.name);
+    const bool differs = before == previous.end() || before->second != text;
+    record.changed = run.pass != Pass::Input && differs;
+    if (differs) record.text = std::move(text);
+    current.emplace(record.name, record.text ? std::string_view(*record.text) : before->second);
+  }
+  previous = std::move(current);
+}
+
 } // namespace
 
-void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log) {
-  if (log.runs.empty()) record_run(log, Pass::Input, module);
+bool PassSnapshotOptions::captures_pass_snapshot(Pass pass) const {
+  return pass != Pass::Input &&
+         (capture == PassCaptureMode::EveryPass ||
+          (capture == PassCaptureMode::SelectedPasses && std::ranges::contains(after, pass)));
+}
+
+bool PassSnapshotOptions::selects(std::string_view function) const {
+  return functions.empty() || std::ranges::any_of(functions, [function](const auto &name) { return name == function; });
+}
+
+void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
+                const PassSnapshotOptions *snapshots) {
+  // Each run owns its function vector, whose storage survives relocation of the run.
+  std::unordered_map<std::string_view, std::string_view> previous;
+  if (snapshots && snapshots->capture == PassCaptureMode::ChangedFunctions && !log.runs.empty()) {
+    auto &functions = log.runs.back().functions;
+    for (std::size_t i = 0; i < functions.size(); ++i) {
+      auto &record = functions[i];
+      if (!snapshots->selects(record.name)) continue;
+      if (!record.text) record.text = to_string(*module.functions[i], module, snapshots->sources);
+      previous.emplace(record.name, *record.text);
+    }
+  }
+  const auto record = [&](Pass pass) {
+    record_run(log, pass, module);
+    if (snapshots) capture_text(log.runs.back(), module, *snapshots, previous);
+  };
+  if (log.runs.empty()) record(Pass::Input);
   for (Pass pass : passes) {
     run_pass(module, pass);
-    record_run(log, pass, module);
+    record(pass);
   }
 }
 

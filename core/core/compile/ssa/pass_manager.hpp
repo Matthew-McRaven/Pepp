@@ -17,18 +17,37 @@
 #pragma once
 
 #include <span>
+#include <string>
+#include <string_view>
 #include "core/compile/pass.hpp"
 
 namespace pepp::tc::observe {
 struct PassLog;
 }
 
+namespace pepp::tc::support {
+class SourceFileTable;
+}
+
 namespace pepp::tc::ssa {
 struct Module;
+
+enum class PassCaptureMode { None, SelectedPasses, EveryPass, ChangedFunctions };
+
+struct PassSnapshotOptions {
+  const support::SourceFileTable &sources;
+  std::span<const Pass> after;
+  std::span<const std::string> functions;
+  PassCaptureMode capture = PassCaptureMode::None;
+
+  bool captures_pass_snapshot(Pass pass) const;
+  bool selects(std::string_view function) const;
+};
 
 // Run the pipeline, verifying and recording each pass. An empty log starts with the input snapshot.
 // Callers must supply valid IL. The last run in a populated log must describe the incoming module.
 // A failing pass may leave the module partly rewritten.
-void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log);
+void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
+                const PassSnapshotOptions *snapshots = nullptr);
 
 } // namespace pepp::tc::ssa
