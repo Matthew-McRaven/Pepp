@@ -1,7 +1,7 @@
 # Adds one test per .d file under the calling directory, run by run_dump_test.py. For
 # example, ar/read/list.d in test/binutils becomes binutils-ar/read/list.
 function(pepp_add_run_tests prefix)
-  if(IOS OR EMSCRIPTEN OR NOT Python_FOUND)
+  if(IOS OR EMSCRIPTEN OR NOT Python_FOUND OR NOT TARGET pepp-term)
     return()
   endif()
   file(GLOB_RECURSE tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.d")
@@ -17,10 +17,10 @@ function(pepp_add_run_tests prefix)
 endfunction()
 
 add_subdirectory(core)
+add_subdirectory(binutils)
 
 if(PEPP_BUILD_GUI)
   add_subdirectory(builtin-data)
-  add_subdirectory(binutils)
   add_subdirectory(term)
   add_subdirectory(riscv)
   add_subdirectory(svgdom)
