@@ -13,6 +13,10 @@ Shape {
     property bool row3Clicked: false
     property bool row4Clicked: false
     property bool isActive: false
+    property bool row1Hovered: false
+    property bool row2Hovered: false
+    property bool row3Hovered: false
+    property bool row4Hovered: false
 
     /*  Pins cannot be set at very top or bottom (corners) of gate. It is ambigious which
         side the pin relates too. If pins must be in these locations, remove logic related
@@ -82,9 +86,9 @@ Shape {
     //  Horizontal lines
     ShapePath {
         id: r0
-        strokeWidth: root.row1Clicked ? root.pinWidth : 1
-        strokeColor: root.row1Clicked ? "black" : root.lineColor
-        strokeStyle: root.row1Clicked ? ShapePath.SolidLine : root.strokeStyle
+        strokeWidth: (root.row1Clicked || root.row1Hovered) ? root.pinWidth : 1
+        strokeColor: (root.row1Clicked && root.row1Hovered) ? root.lineColor : root.row1Hovered ? "silver" : root.row1Clicked ? "black" : root.lineColor
+        strokeStyle: (root.row1Clicked || root.row1Hovered) ? ShapePath.SolidLine : root.strokeStyle
         capStyle: ShapePath.FlatCap
         startX: 0
         startY: 0
@@ -95,9 +99,9 @@ Shape {
     }
     ShapePath {
         id: r1
-        strokeWidth: root.row2Clicked ? root.pinWidth : 1
-        strokeColor: root.row2Clicked ? "black" : root.subLineColor
-        strokeStyle: root.row2Clicked ? ShapePath.SolidLine : root.subStrokeStyle
+        strokeWidth: (root.row2Clicked || root.row2Hovered) ? root.pinWidth : 1
+        strokeColor: (root.row2Clicked && root.row2Hovered) ? root.lineColor : root.row2Hovered ? "silver" : root.row2Clicked ? "black" : root.subLineColor
+        strokeStyle: (root.row2Clicked || root.row2Hovered) ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
         capStyle: ShapePath.FlatCap
         startX: 0
@@ -109,9 +113,9 @@ Shape {
     }
     ShapePath {
         id: r2
-        strokeWidth: root.row3Clicked ? root.pinWidth : 1
-        strokeColor: root.row3Clicked ? "black" : root.subLineColor
-        strokeStyle: root.row3Clicked ? ShapePath.SolidLine : root.subStrokeStyle
+        strokeWidth: (root.row3Clicked || root.row3Hovered) ? root.pinWidth : 1
+        strokeColor: (root.row3Clicked && root.row3Hovered) ? root.lineColor : root.row3Hovered ? "silver" : root.row3Clicked ? "black" : root.subLineColor
+        strokeStyle: (root.row3Clicked || root.row3Hovered) ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
         capStyle: ShapePath.FlatCap
         startX: 0
@@ -123,9 +127,9 @@ Shape {
     }
     ShapePath {
         id: r3
-        strokeWidth: root.row4Clicked ? root.pinWidth : 1
-        strokeColor: root.row4Clicked ? "black" : root.subLineColor
-        strokeStyle: root.row4Clicked ? ShapePath.SolidLine : root.subStrokeStyle
+        strokeWidth: (root.row4Clicked || root.row4Hovered) ? root.pinWidth : 1
+        strokeColor: (root.row4Clicked && root.row4Hovered) ? root.lineColor : root.row4Hovered ? "silver" : root.row4Clicked ? "black" : root.subLineColor
+        strokeStyle: (root.row4Clicked || root.row4Hovered) ? ShapePath.SolidLine : root.subStrokeStyle
         dashPattern: root.dashPattern
         capStyle: ShapePath.FlatCap
         startX: 0
@@ -147,10 +151,16 @@ Shape {
         anchors.left: parent.left
         anchors.right: parent.right
 
+        hoverEnabled: true
+        onEntered: {
+            root.row1Hovered = true;
+        }
+        onExited: {
+            root.row1Hovered = false;
+        }
+
         onClicked: {
             root.row1Clicked = !root.row1Clicked;
-            //console.log("Row1 clicked:", root.row1Clicked, m1.height, root.ignorePin);
-            //console.log("Row1 clicked:", root.row1Clicked, "ignorePin:", root.ignorePin);
         }
     }
     MouseArea {
@@ -163,9 +173,16 @@ Shape {
         anchors.left: parent.left
         anchors.right: parent.right
 
+        hoverEnabled: true
+        onEntered: {
+            root.row2Hovered = true;
+        }
+        onExited: {
+            root.row2Hovered = false;
+        }
+
         onClicked: {
             root.row2Clicked = !root.row2Clicked;
-            //console.log("Row2 clicked:", root.row2Clicked, m2.height);
         }
     }
     MouseArea {
@@ -178,9 +195,16 @@ Shape {
         anchors.left: parent.left
         anchors.right: parent.right
 
+        hoverEnabled: true
+        onEntered: {
+            root.row3Hovered = true;
+        }
+        onExited: {
+            root.row3Hovered = false;
+        }
+
         onClicked: {
             root.row3Clicked = !root.row3Clicked;
-            //console.log("Row3 clicked:", root.row3Clicked, m3.height);
         }
     }
     MouseArea {
@@ -193,9 +217,16 @@ Shape {
         anchors.left: parent.left
         anchors.right: parent.right
 
+        hoverEnabled: true
+        onEntered: {
+            root.row4Hovered = true;
+        }
+        onExited: {
+            root.row4Hovered = false;
+        }
+
         onClicked: {
             root.row4Clicked = !root.row4Clicked;
-            //console.log("Row4 clicked:", root.row4Clicked, m4.height);
         }
     }
 }
