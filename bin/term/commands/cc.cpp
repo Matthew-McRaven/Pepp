@@ -1,0 +1,176 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "cc.hpp"
+#include <algorithm>
+#include <expected>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/compile/backend/pep10/codegen.hpp"
+#include "core/compile/ssa/module.hpp"
+#include "core/compile/ssa/transforms/libcalls.hpp"
+#include "core/compile/ssa/transforms/wide_integers.hpp"
+#include "core/compile/ssa/verifier.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb_pep/text_format.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/lower/lower.hpp"
+#include "core/langs/c/parse/parser.hpp"
+#include "core/langs/c/pp/error.hpp"
+#include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/ssa/printer.hpp"
+#include "frontend.hpp"
+
+namespace {
+
+using namespace pepp::tc;
+using namespace pepp::tc::c;
+
+std::optional<CStd> parse_std(std::string_view name) {
+  if (name == "c89" || name == "c90") return CStd::C89;
+  if (name == "c99") return CStd::C99;
+  if (name == "c11") return CStd::C11;
+  if (name == "c17" || name == "c18") return CStd::C17;
+  if (name == "c23") return CStd::C23;
+  return std::nullopt;
+}
+
+// Throws std::runtime_error if a function of the module breaks an IL rule after the pass.
+void require_valid(const ssa::Module &module, std::string_view pass) {
+  for (const auto &fn : module.functions)
+    for (const auto &error : ssa::verify(*fn, module))
+      throw std::runtime_error(fmt::format("{} produced invalid IL in @{}: {}", pass, module.names.text(fn->name),
+                                           ssa::to_string(error.code, error.argument)));
+}
+
+// Returns the Pep/10 assembly of the module, entered at main if it defines one. Replaces the module's multiplications,
+// divisions, remainders and variable shifts with calls, and splits its wide integers into words.
+std::string assembly_of(ssa::Module &module) {
+  ssa::expand_libcalls(module);
+  require_valid(module, "expand_libcalls");
+  ssa::expand_wide_integers(module);
+  require_valid(module, "expand_wide_integers");
+  AsmbContext asm_ctx;
+  backend::pep10::Options options;
+  const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
+  if (std::ranges::any_of(module.functions, is_main)) options.entry = "main";
+  backend::pep10::lower(asm_ctx, module, options);
+  return fmt::format("{}\n", fmt::join(format_source(pep::pep10::dialect(), asm_ctx.lines()), "\n"));
+}
+
+} // namespace
+
+CcTask::CcTask(Options opts, QObject *parent) : Task(parent), _opts(std::move(opts)) {}
+
+void CcTask::run() {
+  const auto layout = term::parse_march(_opts.march);
+  if (!layout) return emit finished(1);
+
+  const auto cstd = parse_std(_opts.std_name);
+  if (!cstd) {
+    std::cerr << "error: unsupported C standard '" << _opts.std_name << "' (expected c89, c99, c11, c17, or c23)\n";
+    return emit finished(1);
+  }
+
+  CompileOptions compile_opts;
+  compile_opts.std = *cstd;
+  for (const auto &dir : _opts.include_dirs) compile_opts.include_dirs.push_back({dir});
+
+  CompileContext ctx(*layout, std::move(compile_opts));
+  ctx.vfs().set_fallback(term::read_text);
+
+  Preprocessor pp(ctx);
+  for (const auto &def : _opts.defines) pp.define_cli(def);
+
+  std::expected<void, PPError> opened;
+  if (_opts.input_file == "-") {
+    std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
+    opened = pp.open_string("<stdin>", std::move(stdin_text));
+  } else {
+    opened = pp.open_file(_opts.input_file);
+  }
+
+  ssa::Module module;
+  if (!opened) {
+    report_error(ctx, opened.error());
+  } else {
+    const auto unit = Parser(ctx, pp).parse_translation_unit();
+    if (!ctx.has_errors()) lower_to_ssa(ctx, unit, module);
+  }
+
+  term::print_diagnostics(ctx.diagnostics(), ctx.sources());
+  if (ctx.has_errors()) return emit finished(1);
+
+  // With no output requested, print the IL.
+  const std::string il_file = _opts.il_file.empty() && _opts.asm_file.empty() ? "-" : _opts.il_file;
+  // Render the IL first, since assembly_of rewrites the module.
+  const std::string il = il_file.empty() ? std::string{} : ssa::to_string(module, ctx.sources());
+  std::string assembly;
+  if (!_opts.asm_file.empty()) {
+    if (_opts.march != "pep10") {
+      std::cerr << "error: assembly output supports only -march pep10\n";
+      return emit finished(1);
+    }
+    try {
+      assembly = assembly_of(module);
+    } catch (const std::exception &error) {
+      std::cerr << "error: " << error.what() << '\n';
+      return emit finished(1);
+    }
+  }
+
+  if (!il_file.empty() && !term::write_output(il_file, il)) return emit finished(1);
+  if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return emit finished(1);
+  return emit finished(0);
+}
+
+void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flags) {
+  static CcTask::Options opts;
+  static auto *cmd = app.add_subcommand("cc", "Compile a C source file to SSA IL or Pep/10 assembly");
+  cmd->alias("pcc");
+  cmd->allow_non_standard_option_names();
+
+  cmd->add_option("file", opts.input_file, "C source file to compile ('-' for stdin)")->required();
+  cmd->add_option("-o,--output,--emit-il", opts.il_file, "Write SSA IL to the file ('-' for stdout, the default)")
+      ->option_text("<file>");
+  cmd->add_option("-S,--emit-asm", opts.asm_file, "Write Pep/10 assembly to the file ('-' for stdout)")
+      ->option_text("<file>");
+  cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
+      ->default_val("pep10")
+      ->option_text("<arch>");
+  cmd->add_option("-std", opts.std_name, "C language standard (c89, c99, c11, c17, c23)")
+      ->default_val("c23")
+      ->option_text("<std>");
+  cmd->add_option("-I", opts.include_dirs, "Add directory to include search path")
+      ->option_text("<dir>")
+      ->allow_extra_args(false);
+  cmd->add_option("-D", opts.defines, "Define a macro (NAME or NAME=VALUE)")
+      ->option_text("<macro>")
+      ->allow_extra_args(false);
+
+  cmd->callback([&]() {
+    flags.kind = ::detail::SharedFlags::Kind::TERM;
+    task = [&](QObject *parent) { return new CcTask(opts, parent); };
+  });
+}
