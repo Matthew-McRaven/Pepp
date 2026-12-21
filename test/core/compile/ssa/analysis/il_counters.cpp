@@ -19,6 +19,7 @@
 #include "core/langs/ssa/parser.hpp"
 
 TEST_CASE("IL counters", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using pepp::tc::Pass;
   using namespace pepp::tc::ssa;
   Module module;
   pepp::tc::support::SourceFileTable sources;
@@ -46,10 +47,10 @@ define @g(%a: i16) -> i16 {
   REQUIRE(diag.count() == 0);
 
   pepp::tc::observe::PassLog log;
-  record_run(log, "input", module);
+  record_run(log, Pass::Input, module);
   REQUIRE(log.runs.size() == 1);
   const auto &run = log.runs[0];
-  CHECK(run.pass == "input");
+  CHECK(run.pass == Pass::Input);
   REQUIRE(run.counters.size() == std::to_underlying(IlCounter::Count));
   CHECK(run.counters[std::to_underlying(IlCounter::Blocks)] == 3);
   REQUIRE(run.functions.size() == 2);

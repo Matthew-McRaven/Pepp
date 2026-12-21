@@ -19,14 +19,15 @@
 #include "core/compile/observe/pass_log.hpp"
 
 TEST_CASE("Pass log writers preserve run order and remarks", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using pepp::tc::Pass;
   using namespace pepp::tc::observe;
   const Remark remark{RemarkType::Applied, "SlotPromoted", "Promoted %slot", RemarkLocation{"main.c", 3}};
   const PassLog log{{
-      {.pass = "input",
+      {.pass = Pass::Input,
        .functions = {{.name = "main", .counters = {2}}},
        .counters = {2},
        .text = "declare @helper(i16) -> i16\n"},
-      {.pass = "promote",
+      {.pass = Pass::Promote,
        .functions = {{.name = "main",
                       .counters = {1, 1},
                       .text = "^start:\n  ret 0\n",
@@ -34,9 +35,9 @@ TEST_CASE("Pass log writers preserve run order and remarks", "[scope:core][scope
                       .remarks = {remark}}},
        .counters = {1, 1}},
   }};
-  const auto counter_name = [](std::string_view pass, u32 index) -> std::string_view {
+  const auto counter_name = [](Pass pass, u32 index) -> std::string_view {
     if (index == 0) return "instructions";
-    else if (index == 1 && pass == "promote") return "slots_promoted";
+    else if (index == 1 && pass == Pass::Promote) return "slots_promoted";
     return {};
   };
 

@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 #include "core/compile/observe/pass_log.hpp"
+#include "core/compile/pass.hpp"
 #include "core/compile/ssa/module.hpp"
 #include "core/compile/ssa/op.hpp"
 #include "core/integers.h"
@@ -55,6 +56,6 @@ std::string_view il_counter_name(u32 index) noexcept;
 std::vector<u64> count_il(const Function &fn, const Module &module);
 // Append a new entry to the pass log, filling in module and function shared counters.
 // You will need to mutate the most recent entry to fill in your pass-specific counters.
-void record_run(observe::PassLog &log, std::string_view pass, const Module &module);
+void record_run(observe::PassLog &log, Pass pass, const Module &module);
 
 } // namespace pepp::tc::ssa

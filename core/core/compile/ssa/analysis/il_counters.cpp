@@ -69,7 +69,7 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
   return counters;
 }
 
-void record_run(observe::PassLog &log, std::string_view pass, const Module &module) {
+void record_run(observe::PassLog &log, Pass pass, const Module &module) {
   observe::PassRun run;
   run.pass = pass;
   run.counters.resize(std::to_underlying(IlCounter::Count));

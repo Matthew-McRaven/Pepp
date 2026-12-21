@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/compile/pass.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::observe {
@@ -51,7 +52,7 @@ struct FunctionRecord {
 
 // A module snapshot at pipeline entry or after a pass.
 struct PassRun {
-  std::string pass;
+  Pass pass = Pass::Input;
   std::vector<FunctionRecord> functions;
   std::vector<u64> counters;
   std::optional<std::string> text;
@@ -63,7 +64,7 @@ struct PassLog {
 };
 
 // Returns a unique name within the run, or an empty view for an unknown counter index.
-using CounterName = std::string_view (*)(std::string_view pass, u32 index);
+using CounterName = std::string_view (*)(Pass pass, u32 index);
 
 std::string print_pass_log(const PassLog &log, CounterName counter_name);
 nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name);

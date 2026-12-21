@@ -33,12 +33,12 @@ std::string_view remark_type_name(RemarkType type) {
   return "<<UNKNOWN REMARK TYPE>>";
 }
 
-std::string counter_label(CounterName counter_name, std::string_view pass, u32 index) {
+std::string counter_label(CounterName counter_name, Pass pass, u32 index) {
   const auto name = counter_name(pass, index);
   return name.empty() ? fmt::format("counter[{}]", index) : std::string(name);
 }
 
-void print_counters(std::string &out, std::string_view indent, const std::vector<u64> &counters, std::string_view pass,
+void print_counters(std::string &out, std::string_view indent, const std::vector<u64> &counters, Pass pass,
                     CounterName counter_name) {
   out += indent;
   out += "counters:";
@@ -63,7 +63,7 @@ void print_remark(std::string &out, const Remark &remark) {
   fmt::format_to(std::back_inserter(out), ": {}\n", remark.message);
 }
 
-nlohmann::json counters_json(const std::vector<u64> &counters, std::string_view pass, CounterName counter_name) {
+nlohmann::json counters_json(const std::vector<u64> &counters, Pass pass, CounterName counter_name) {
   auto json = nlohmann::json::object();
   for (u32 i = 0; i < counters.size(); ++i) json[counter_label(counter_name, pass, i)] = counters[i];
   return json;
@@ -75,7 +75,7 @@ nlohmann::json remark_json(const Remark &remark) {
   return json;
 }
 
-nlohmann::json function_json(const FunctionRecord &function, std::string_view pass, CounterName counter_name) {
+nlohmann::json function_json(const FunctionRecord &function, Pass pass, CounterName counter_name) {
   auto remarks = nlohmann::json::array();
   for (const auto &remark : function.remarks) remarks.push_back(remark_json(remark));
   nlohmann::json json = {{"name", function.name},
@@ -92,7 +92,7 @@ std::string print_pass_log(const PassLog &log, CounterName counter_name) {
   std::string out;
   for (std::size_t i = 0; i < log.runs.size(); ++i) {
     const auto &run = log.runs[i];
-    fmt::format_to(std::back_inserter(out), "{} {}\n", i, run.pass);
+    fmt::format_to(std::back_inserter(out), "{} {}\n", i, pass_name(run.pass));
     print_counters(out, "  ", run.counters, run.pass, counter_name);
     if (run.text) print_il(out, "  ", *run.text);
     for (const auto &function : run.functions) {
@@ -111,7 +111,7 @@ nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name) {
     auto functions = nlohmann::json::array();
     for (const auto &function : run.functions) functions.push_back(function_json(function, run.pass, counter_name));
     nlohmann::json json = {{"index", runs.size()},
-                          {"pass", run.pass},
+                          {"pass", pass_name(run.pass)},
                           {"counters", counters_json(run.counters, run.pass, counter_name)},
                           {"functions", std::move(functions)}};
     if (run.text) json["text"] = *run.text;
