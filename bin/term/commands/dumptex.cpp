@@ -15,53 +15,45 @@
  */
 
 #include "dumptex.hpp"
-#include <QDir>
+#include <filesystem>
+#include <fstream>
+#include <spdlog/spdlog.h>
+#include <system_error>
+#include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
 #include "core/resources/figures/registry_toolchains.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 
-DumpTexTask::DumpTexTask(QString dir, QObject *parent) : Task(parent), _dir(dir) {}
+DumpTexTask::DumpTexTask(std::string dir) : _dir(std::move(dir)) {}
 
-// Stupid hack so that trimmed does not clobber leading spacing...
-QString rstrip(const QString &str, const char *skip = " \r\n\t") {
-  int n = str.size() - 1;
-  for (; n >= 0; --n) {
-    if (0 == strchr(skip, str.at(n).toLatin1())) return str.left(n + 1);
-  }
-  return "";
-}
-
-void DumpTexTask::run() {
-  using namespace Qt::StringLiterals;
-
-  auto base_output_path = QDir(_dir);
-  if (!base_output_path.exists()) {
-    qWarning() << "Output directory does not exist: " << base_output_path.path();
-    return emit finished(1);
+int DumpTexTask::run() {
+  const std::filesystem::path base_output_path(_dir);
+  std::error_code ec;
+  if (!std::filesystem::exists(base_output_path, ec)) {
+    SPDLOG_WARN("Output directory does not exist: {}", base_output_path.string());
+    return 1;
   }
   auto books = pepp::registry_with_toolchains(pepp::TarFilesystemProvider::embedded());
   auto book = books->find_book(pepp::edition_name(6));
-  if (book == nullptr) return emit finished(1);
+  if (book == nullptr) return 1;
 
   for (const auto &figure : book->figures()) {
     for (const auto &element : figure->fragments()) {
       if (element->export_path.empty()) continue;
-      auto disk_path = base_output_path.absoluteFilePath(QString::fromStdString(element->export_path));
-      auto contents = rstrip(QString::fromStdString(element->contents())) + "\n";
-      QFile file(disk_path);
-      if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qWarning() << "Failed to open file for writing: " << disk_path;
-        return emit finished(1);
+      const auto disk_path = base_output_path / element->export_path;
+      const auto raw = element->contents();
+      const auto trimmed = bits::rtrimmed_view(raw);
+      std::ofstream file(disk_path, std::ios::trunc);
+      if (!file) {
+        SPDLOG_WARN("Failed to open file for writing: {}", disk_path.string());
+        return 1;
       }
-      qDebug().noquote() << "Writing to file: " << disk_path;
-      QTextStream out(&file);
-      out << contents;
-      out.flush();
-      file.close();
+      SPDLOG_DEBUG("Writing to file: {}", disk_path.string());
+      file << trimmed << "\n";
     }
   }
 
-  return emit finished(0);
+  return 0;
 }

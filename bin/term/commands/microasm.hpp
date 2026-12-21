@@ -23,10 +23,10 @@
 
 class MicroAsmTask : public Task {
 public:
-  MicroAsmTask(int ed, std::string in, int busWidth, QObject *parent = nullptr);
+  MicroAsmTask(int ed, std::string in, int busWidth);
   void setErrName(std::string fname);
   void setOutCPUName(std::string fname);
-  void run() override;
+  int run() override;
 
 private:
   int ed, busWidth = 1;
@@ -48,8 +48,8 @@ void registerMicroAsm(auto &app, task_factory_t &task, detail::SharedFlags &flag
   microasmSC->add_option("-s,source", in, "Microcode input file (pepcpu)")->required()->expected(1);
   microasmSC->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) {
-      auto ret = new MicroAsmTask(flags.edValue, in, busWidth, parent);
+    task = [&]() {
+      auto ret = std::make_unique<MicroAsmTask>(flags.edValue, in, busWidth);
       if (*errOpt) ret->setErrName(errOut);
       if (*pepcpuOpt) ret->setOutCPUName(pepcpuOut);
       return ret;

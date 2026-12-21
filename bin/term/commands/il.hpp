@@ -35,8 +35,8 @@ public:
     bool build_ssa = false;
   };
 
-  explicit IlTask(Options opts, QObject *parent = nullptr);
-  void run() override;
+  explicit IlTask(Options opts);
+  int run() override;
 
 private:
   Options _opts;

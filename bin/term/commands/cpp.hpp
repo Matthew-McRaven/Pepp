@@ -38,8 +38,8 @@ public:
     bool suppress_line_markers = false;
   };
 
-  explicit CppTask(Options opts, QObject *parent = nullptr);
-  void run() override;
+  explicit CppTask(Options opts);
+  int run() override;
 
 private:
   Options _opts;

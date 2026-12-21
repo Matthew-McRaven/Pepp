@@ -1,12 +1,51 @@
-file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp")
+set(PEPP_TERM_CORE_SOURCES
+    main.cpp
+    commands/about.cpp
+    commands/asm/asm.cpp
+    commands/binutils/addr2line.cpp
+    commands/binutils/ar.cpp
+    commands/binutils/ardump.cpp
+    commands/binutils/as.cpp
+    commands/binutils/emu.cpp
+    commands/binutils/ld.cpp
+    commands/binutils/readelf.cpp
+    commands/cc.cpp
+    commands/cpp.cpp
+    commands/dumpbooks.cpp
+    commands/dumptex.cpp
+    commands/frontend.cpp
+    commands/get/fig.cpp
+    commands/get/io.cpp
+    commands/get/macro.cpp
+    commands/il.cpp
+    commands/interactive.cpp
+    commands/license.cpp
+    commands/link_os.cpp
+    commands/ls.cpp
+    commands/microasm.cpp)
 
-qt6_add_executable(pepp-term ${sources})
-target_link_libraries(pepp-term PRIVATE cli Qt6::Core catch pepp-lib)
-set_target_properties(pepp-term PROPERTIES FOLDER "qtc_runnable")
+set(PEPP_TERM_GUI_SOURCES
+    commands/get-qrc.cpp
+    commands/ls-imgfmt.cpp
+    commands/ls-qrc.cpp
+    commands/microrun.cpp
+    commands/run.cpp
+    commands/rvemu.cpp
+    commands/throughput.cpp)
 
-if(PEPP_PRECOMPILE_HEADERS)
-  target_precompile_headers(pepp-term PRIVATE <QtCore>)
+if(PEPP_BUILD_GUI)
+  qt6_add_executable(pepp-term ${PEPP_TERM_CORE_SOURCES}
+                               ${PEPP_TERM_GUI_SOURCES})
+  target_link_libraries(pepp-term PRIVATE cli Qt6::Core catch pepp-lib)
+  target_compile_definitions(pepp-term PRIVATE PEPP_BUILD_GUI)
+  if(PEPP_PRECOMPILE_HEADERS)
+    target_precompile_headers(pepp-term PRIVATE <QtCore>)
+  endif()
+else()
+  add_executable(pepp-term ${PEPP_TERM_CORE_SOURCES})
+  target_link_libraries(pepp-term PRIVATE pepp-core cli catch)
 endif()
+set_target_properties(pepp-term PROPERTIES FOLDER "qtc_runnable")
 
 if(WIN32)
   install(
@@ -14,7 +53,7 @@ if(WIN32)
     COMPONENT Pepp
     RUNTIME DESTINATION bin
     BUNDLE DESTINATION .)
-elseif(APPLE)
+elseif(APPLE AND PEPP_BUILD_GUI)
   set_target_properties(pepp-term PROPERTIES INSTALL_RPATH
                                              "@executable_path/../Frameworks")
   install(
@@ -22,10 +61,15 @@ elseif(APPLE)
     COMPONENT Pepp
     BUNDLE DESTINATION pepp.app/Contents/MacOS
     RUNTIME DESTINATION pepp.app/Contents/MacOS)
+else()
+  install(
+    TARGETS pepp-term
+    COMPONENT Pepp
+    RUNTIME DESTINATION bin)
 endif()
 
 option(ENABLE_TERM_TESTS "Enable shell tests of pepp" ON)
-if(ENABLE_TERM_TESTS AND NOT (EMSCRIPTEN OR IOS))
+if(ENABLE_TERM_TESTS AND PEPP_BUILD_GUI AND NOT (EMSCRIPTEN OR IOS))
   # Needed to find config file.
   qt6_add_executable(
     test-term
@@ -50,7 +94,7 @@ function(add_term_alias alias)
   if(WIN32)
     set(path_prefix "./")
     set(alias_install_dir "bin")
-  elseif(APPLE)
+  elseif(APPLE AND PEPP_BUILD_GUI)
     set(path_prefix "../MacOS/")
     set(alias_install_dir "pepp.app/Contents/bin")
   else()

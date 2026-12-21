@@ -16,9 +16,10 @@
  */
 
 #include "core/formats/ar/packed_archive.hpp"
-#include <QFile>
 #include <algorithm>
 #include <catch.hpp>
+#include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -30,16 +31,24 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
+extern "C" {
+extern const uint8_t *const test_binutils_regular_a_data;
+extern const size_t test_binutils_regular_a_size;
+extern const uint8_t *const test_binutils_thin_a_data;
+extern const size_t test_binutils_thin_a_size;
+}
+
 namespace {
 using namespace pepp::bts;
 using enum ArchiveError::Code;
 
-// Extract the test data from the Qt resource system.
-std::string reference(const QString &name) {
-  QFile file(QStringLiteral(":/ar/") + name);
-  if (!file.open(QIODevice::ReadOnly)) return {};
-  const auto bytes = file.readAll();
-  return {bytes.constData(), static_cast<size_t>(bytes.size())};
+// Return the embedded GNU ar reference archive for a filename.
+std::string reference(std::string_view name) {
+  if (name == "regular.a")
+    return {reinterpret_cast<const char *>(test_binutils_regular_a_data), test_binutils_regular_a_size};
+  else if (name == "thin.a")
+    return {reinterpret_cast<const char *>(test_binutils_thin_a_data), test_binutils_thin_a_size};
+  return {};
 }
 
 std::expected<PackedInputArchive, ArchiveError> open_bytes(std::string_view bytes) {

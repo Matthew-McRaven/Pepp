@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2024 J. Stanley Warford, Matthew McRaven
+ * Copyright (c) 2024 J. Stanley Warford, Matthew McRaven
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -14,10 +14,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "help/about/pepp.hpp"
 #include <catch.hpp>
-#include "help/builtins/changelogmodel.hpp"
 
-TEST_CASE("Changelog", "[scope:help.bi][kind:unit][arch:*]") {
-  auto model = new ChangelogModel();
-  CHECK(model->rowCount({}) > 0);
+TEST_CASE("About Pepp", "[scope:help.about][kind:unit][arch:*]") {
+  CHECK_FALSE(about::projectRepoURL().size() == 0);
+  CHECK_FALSE(about::maintainers().size() == 0);
+  CHECK_FALSE(about::contributors().size() == 0);
+  CHECK_FALSE(about::licenseFull().size() == 0);
+  CHECK_FALSE(about::licenseNotice().size() == 0);
+  CHECK(about::versionString().size() > 1);
 }

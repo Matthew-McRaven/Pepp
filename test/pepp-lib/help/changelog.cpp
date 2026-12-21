@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2026 J. Stanley Warford, Matthew McRaven
+ * Copyright (c) 2023-2024 J. Stanley Warford, Matthew McRaven
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -14,5 +14,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "task.hpp"
-Task::Task(QObject *parent) : QObject(parent) {}
+#include <catch.hpp>
+#include "help/builtins/changelogmodel.hpp"
+
+TEST_CASE("Changelog", "[scope:help.bi][kind:unit][arch:*]") {
+  ChangelogModel model;
+  CHECK(model.rowCount({}) > 0);
+}

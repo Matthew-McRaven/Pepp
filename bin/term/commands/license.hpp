@@ -14,23 +14,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <QtCore>
 #include "../shared.hpp"
 #include "../task.hpp"
 
 class LicenseTask : public Task {
-  Q_OBJECT
 public:
-  LicenseTask(QObject *parent = nullptr);
+  LicenseTask();
   ~LicenseTask() = default;
-  void run();
+  int run() override;
 };
 
 void registerLicense(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static auto license = app.add_subcommand("license", "Display information about licensing, and Qt.");
   license->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) {
-    return new LicenseTask(parent); };
+    task = [&]() { return std::make_unique<LicenseTask>(); };
   });
 }

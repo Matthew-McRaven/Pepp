@@ -22,20 +22,20 @@
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 
-GetMacroTask::GetMacroTask(int ed, std::string name, QObject *parent) : Task(parent), ed(ed), name(name) {}
+GetMacroTask::GetMacroTask(int ed, std::string name) : ed(ed), name(name) {}
 
-void GetMacroTask::run() {
+int GetMacroTask::run() {
   pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   const auto book = books.find_book(pepp::edition_name(ed));
-  if (book == nullptr) return emit finished(1);
+  if (book == nullptr) return 1;
   const auto macros = pepp::tc::pep10_book_macros(*book);
   if (!macros) {
     std::cerr << macros.error() << std::endl;
-    return emit finished(1);
+    return 1;
   }
   const auto target = name.starts_with("@") ? name : "@" + name;
   const auto macro = (*macros)->find(target);
-  if (macro == nullptr) return emit finished(1);
+  if (macro == nullptr) return 1;
   std::cout << pepp::tc::format_macro_definition(*macro);
-  return emit finished(0);
+  return 0;
 }

@@ -14,7 +14,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <QtCore>
 #include <chrono>
 #include "../shared.hpp"
 #include "../task.hpp"
@@ -22,7 +21,6 @@
 #include "core/integers.h"
 
 class ThroughputTask : public Task {
-  Q_OBJECT
 public:
   // The *System variants drive the core through System::tick_while instead of calling clock_tick on it,
   // so the clock tree and scheduler are part of what gets measured.
@@ -31,9 +29,9 @@ public:
     SelfBranch, // self: BR self
     RMW,        // Accumulate a meaningless value into A.
   };
-  ThroughputTask(WhichVersion ver, QObject *parent = nullptr);
+  ThroughputTask(WhichVersion ver);
   ~ThroughputTask() = default;
-  void run();
+  int run() override;
 
   // All should return their "start" time
   std::chrono::high_resolution_clock::time_point do_sim3();
@@ -86,8 +84,8 @@ void registerThroughput(auto &app, task_factory_t &task, detail::SharedFlags &fl
   instrThruSC->group("");
   instrThruSC->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [](QObject *parent) {
-      auto ret = new ThroughputTask(version, parent);
+    task = []() {
+      auto ret = std::make_unique<ThroughputTask>(version);
       ret->maxInstr = maxInstr;
       ret->has_bps = has_bps;
       ret->program = program;

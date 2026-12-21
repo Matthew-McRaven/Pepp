@@ -16,32 +16,40 @@
 
 #include "./about.hpp"
 #include <catch.hpp>
+#include <fmt/format.h>
 #include <iostream>
+#include <string_view>
 #include "core/resources/about/about.hpp"
-#include "help/about/version.hpp"
+#include "core/version.hpp"
 
-AboutTask::AboutTask(QObject *parent) : Task(parent) {}
+namespace {
+void print_indented_lines(std::string_view text, std::string_view indent) {
+  auto lines = Catch::TextFlow::Column(std::string{text});
+  lines.width(72);
+  for (const auto &line : lines) {
+    std::cout << indent;
+    for (char ch : line) {
+      std::cout << ch;
+      if (ch == '\n') std::cout << indent;
+    }
+    std::cout << "\n";
+  }
+}
+} // namespace
 
-void AboutTask::run() {
-  using namespace Qt::StringLiterals;
-  std::cout << u"Pepp Terminal, Version %1.%2.%3"_s.arg(about::g_MAJOR_VERSION())
-                   .arg(about::g_MINOR_VERSION())
-                   .arg(about::g_PATCH_VERSION())
-                   .toStdString();
+AboutTask::AboutTask() {}
+
+int AboutTask::run() {
+  std::cout << fmt::format("Pepp Terminal, Version {}.{}.{}", about::g_MAJOR_VERSION(), about::g_MINOR_VERSION(),
+                           about::g_PATCH_VERSION());
   std::cout << "\n\nReport issues or check for updates:\n";
   std::cout << "\t" << pepp::about::project_repo_url() << "\n\n";
   std::cout << "Authors:\n";
   for (const auto &maintainer : pepp::about::maintainers())
     std::cout << "\t" << maintainer.name << " <" << maintainer.email << "> \n";
   std::cout << "\nLicensing:\n";
-  auto lines = Catch::TextFlow::Column(pepp::about::license_notice());
-  lines.width(72);
-  for (const auto &line : lines)
-    std::cout << "\t" << QString::fromStdString(line).replace("\n", "\n\t").toStdString() << "\n";
+  print_indented_lines(pepp::about::license_notice(), "\t");
   std::cout << "\n";
-  lines = Catch::TextFlow::Column("For further licensing info, execute this program with the `license` subcommand.\n");
-  lines.width(72);
-  for (const auto &line : lines)
-    std::cout << "\t" << QString::fromStdString(line).replace("\n", "\n\t").toStdString() << "\n";
-  return emit finished(0);
+  print_indented_lines("For further licensing info, execute this program with the `license` subcommand.\n", "\t");
+  return 0;
 }

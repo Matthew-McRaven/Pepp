@@ -34,8 +34,8 @@ public:
     std::vector<std::string> dump_strs;
     std::vector<std::string> dump_hex;
   };
-  ReadElfTask(Options &opts, QObject *parent = nullptr);
-  void run() override;
+  ReadElfTask(Options &opts);
+  int run() override;
 
 private:
   void fileHeader(const pepp::bts::AnyInputElf &) const;
@@ -88,6 +88,6 @@ request multiple hex dumps.");
       opts.file_header = opts.program_headers = opts.section_headers = true;
     }
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new ReadElfTask(opts, parent); };
+    task = [&]() { return std::make_unique<ReadElfTask>(opts); };
   });
 }

@@ -15,19 +15,21 @@
  */
 
 #pragma once
+#include <optional>
+#include <string>
 #include "../../task.hpp"
 #include "spdlog/logger.h"
 
 class AsmTask : public Task {
 public:
-  AsmTask(int ed, std::string userFname, QObject *parent = nullptr);
+  AsmTask(int ed, std::string userFname);
   void setBm(bool forceBm);
   void setOsFname(std::string fname);
   void setErrName(std::string fname);
   void setPepoName(std::string fname);
   void setOsListingFname(std::string fname);
   void emitElfTo(std::string fname);
-  void run() override;
+  int run() override;
 
 private:
   int ed;

@@ -37,8 +37,8 @@ public:
     std::vector<std::string> defines;
   };
 
-  explicit CcTask(Options opts, QObject *parent = nullptr);
-  void run() override;
+  explicit CcTask(Options opts);
+  int run() override;
 
 private:
   Options _opts;
