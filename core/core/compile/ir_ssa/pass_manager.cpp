@@ -26,6 +26,7 @@
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
+#include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
@@ -50,6 +51,9 @@ void run_pass(Module &module, Pass pass) {
   switch (pass) {
   case Pass::BuildSSA:
     for (const auto &fn : module.functions) build_ssa(*fn);
+    break;
+  case Pass::BuildTAC:
+    for (const auto &fn : module.functions) build_tac(*fn);
     break;
   case Pass::ExpandLibcalls: expand_libcalls(module); break;
   case Pass::ExpandWideIntegers: expand_wide_integers(module); break;

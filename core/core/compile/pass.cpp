@@ -32,6 +32,7 @@ constexpr std::array pass_names{
     PassName{Pass::Input, "input"},
     PassName{Pass::AliasAnalysis, "alias"},
     PassName{Pass::BuildSSA, "ssa"},
+    PassName{Pass::BuildTAC, "tac"},
     PassName{Pass::CoalesceStackSlots, "coalesce"},
     PassName{Pass::ConstantFolding, "constant_folding"},
     PassName{Pass::CopyPropagation, "copy_propagation"},

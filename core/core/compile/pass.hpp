@@ -26,6 +26,7 @@ enum class Pass {
   Input,
   AliasAnalysis,
   BuildSSA,
+  BuildTAC,
   CoalesceStackSlots,
   ConstantFolding,
   CopyPropagation,
