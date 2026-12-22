@@ -65,8 +65,7 @@ public:
   // Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
   InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer);
 
-  // Places the function's label and code. Throws std::runtime_error for an unsupported result type, instruction, jump
-  // or operand.
+  // Places the function's label and code. Throws std::runtime_error for an unsupported instruction, jump or operand.
   void select_function();
   // Returns the size of the code selected for an instruction or jump, and leaves the context's lines unchanged. Callers
   // may change the assignment between calls. Throws std::runtime_error as select_function() does.
@@ -122,6 +121,9 @@ private:
   // Copies each word of a load or store, overwriting the register. A load whose result has no slot only reads memory.
   // Callers must pass the memory operand of the value's first byte.
   void place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory);
+  // Copies each word of a wide value to memory, overwriting the register. Callers must pass the memory operand of the
+  // value's first byte.
+  void place_word_stores(ssa::Ref value, u32 size, const ValueLocation &memory, ralloc::RegisterID work);
   // Copies a value wider than a word, preserving the registers live after the site. Throws std::runtime_error for a
   // float constant.
   void select_wide_copy(const ssa::Ins &ins, ssa::InsSite site);
@@ -129,8 +131,8 @@ private:
   // must leave every blit whole, so that we can later also call a runtime helper from here.
   void select_blit(const ssa::Ins &ins, ssa::InsSite site);
   // Calls a function at a symbol or integer address, or through a pointer in a register or slot. Preserves the
-  // registers live after the site. The callee stores an aggregate result in the result temporary's memory, or above the
-  // arguments if the call discards it.
+  // registers live after the site. The callee stores an aggregate or 8-byte result in the memory of the call's
+  // temporary, or above the arguments if nothing reads it.
   void select_call(const ssa::Ins &ins, ssa::InsSite site);
   // Copies a byval argument to a stack offset. Overwrites A and X. Callers must reserve the bytes there and, if a
   // register holds the argument's address, store it there first.
@@ -145,6 +147,11 @@ private:
   // Copies the returned record or array to the memory at the caller's hidden pointer. Overwrites A and X. Callers must
   // not hold a live value in either.
   void place_result_copy(ssa::Ref address);
+  // Returns the location of the hidden result pointer in the caller's arguments.
+  ValueLocation hidden_pointer_location() const;
+  // Copies the returned scalar, record or array to where the caller expects it. Overwrites A and X. Callers must not
+  // hold a live value in either.
+  void place_return_value(ssa::Ref value);
   // Computes in A the address a number of bytes above SP.
   void place_stack_address(const Operand &offset);
   // Copies a byte or word between two locations, overwriting the register.

@@ -180,16 +180,9 @@ ssa::ValueClass compared_class(const ssa::Operation &comparison) {
   return *cls;
 }
 
-// Returns true if the type has a class wider than a word. A function with no result has no class.
-bool is_wider_than_word(ssa::DataType type, const c::DataLayout &layout) {
-  const auto cls = ssa::promoted_class(type, layout);
-  return cls && ssa::size_of(*cls) > word_bytes;
-}
-
-// Throws std::runtime_error for a result wider than a word. An aggregate result passes, since its type is as wide as a
-// pointer.
-void reject_wide_result(const ssa::AbiParam &result, const c::DataLayout &layout) {
-  if (is_wider_than_word(result.type, layout)) unsupported("a wide result");
+// Returns the size of the class that a value of the type has in a temporary. Callers must not pass void.
+u32 promoted_size(ssa::DataType type, const c::DataLayout &layout) {
+  return ssa::size_of(ssa::promoted_class(type, layout).value());
 }
 
 bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
@@ -207,6 +200,10 @@ u8 access_bytes(const ssa::Ins &ins) {
 Immediate word_immediate(u64 value, Radix radix = Radix::UnsignedDecimal) {
   return {.value = value, .size = word_bytes, .radix = radix};
 }
+
+// Returns the byte offset of a wide value's word, counting from 0 at the least significant. Memory holds the most
+// significant word first.
+u32 word_offset(u32 size, u32 word) { return size - word_bytes - word * word_bytes; }
 
 // Returns an immediate location for the low 16 bits of the integer.
 ValueLocation immediate_location(i64 integer) {
@@ -282,7 +279,6 @@ InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Strea
 
 void InstructionSelector::select_function() {
   const ssa::Function &fn = _info.fn;
-  reject_wide_result(fn.signature.result, _info.module.layout);
 
   const auto name = _info.module.names.text(fn.name);
   core::symbol::Entry *symbol = _streamer.context().symbol_table()->get(name).value().get();
@@ -581,14 +577,20 @@ void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::InsSite s
 
 void InstructionSelector::place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory) {
   const u32 size = ssa::load_store_size(ins);
+  if (ins.op.op == ssa::Op::Store) return place_word_stores(ins.args[0], size, memory, work);
+
   for (u32 word = 0; word < size / word_bytes; ++word) {
-    // Word 0 is the least significant, so it is last in memory.
-    const ValueLocation piece = with_offset(memory, size - word_bytes - word * word_bytes);
-    if (ins.op.op == ssa::Op::Store) place_move(work, word_location(ins.args[0], word), piece, word_bytes);
+    const ValueLocation piece = with_offset(memory, word_offset(size, word));
     // An unread volatile load has no slot.
-    else if (_info.labels[ins.to.index]) place_move(work, piece, word_location(ins.to, word), word_bytes);
+    if (_info.labels[ins.to.index]) place_move(work, piece, word_location(ins.to, word), word_bytes);
     else place(load_row(work), piece.mode, piece.operand);
   }
+}
+
+void InstructionSelector::place_word_stores(ssa::Ref value, u32 size, const ValueLocation &memory,
+                                            ralloc::RegisterID work) {
+  for (u32 word = 0; word < size / word_bytes; ++word)
+    place_move(work, word_location(value, word), with_offset(memory, word_offset(size, word)), word_bytes);
 }
 
 void InstructionSelector::select_wide_copy(const ssa::Ins &ins, ssa::InsSite site) {
@@ -675,15 +677,11 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const ValueLocation callee = location_of(ins.args[0]);
   if (callee.is_slot_address) unsupported("a call to a stack address");
   const bool is_indirect = callee.mode != pep::AddrMode::I;
-  reject_wide_result(call.signature.result, layout);
-  // A byval parameter is only as wide as a pointer, so this loop accepts it.
-  for (const ssa::AbiParam &param : params)
-    if (is_wider_than_word(param.type, layout)) unsupported("a wide argument");
-
   const ArgumentLocations locations = locate_arguments(call.signature, _info.module);
   const ssa::TypeID result_type = call.signature.result.aggregate;
+  const bool result_in_memory = returns_in_memory(call.signature, layout);
   // True if the code before CALL needs A to copy a byval argument, pass the hidden result pointer, or copy SP to X.
-  const bool uses_a_before_call = is_indirect || result_type || std::ranges::any_of(params, is_byval);
+  const bool uses_a_before_call = is_indirect || result_in_memory || std::ranges::any_of(params, is_byval);
   const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
   const ralloc::RegisterID first_argument_reg = arrives_in_a ? location_of(call.args[0]).reg : ralloc::RegisterID{};
   // The code before CALL may overwrite A and X. If it needs A, push the register holding the first argument, and load A
@@ -699,10 +697,15 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   if (a_pushed) push(register_a);
   if (x_pushed) push(register_x);
 
-  // The callee writes through the hidden pointer even if the call discards an aggregate result, so reserve memory above
-  // the arguments.
-  const u32 discarded_result_bytes =
-      result_type && !ins.to ? bits::align_up(_info.module.types.at(result_type.value).layout.size, word_bytes) : 0;
+  // The callee writes through the hidden pointer even if nothing reads the result, so reserve memory above the
+  // arguments.
+  const bool discards_result = result_in_memory && (!ins.to || !_info.labels[ins.to.index]);
+  u32 discarded_result_bytes = 0;
+  if (discards_result) {
+    const u32 size = result_type ? _info.module.types.at(result_type.value).layout.size
+                                 : promoted_size(call.signature.result.type, layout);
+    discarded_result_bytes = bits::align_up(size, word_bytes);
+  }
   // CALL indexes only by X, and MOVSPA writes only A, so a call through a pointer copies SP to X through a scratch
   // word.
   const u32 scratch_offset = locations.stack_bytes + discarded_result_bytes;
@@ -721,18 +724,26 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const ralloc::RegisterID work = first_argument_reg == register_a && !uses_a_before_call ? register_x : register_a;
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (needs_store(i) && !is_byval(params[i]) && !location_of(call.args[i]).reg) {
-      load(call.args[i], work);
-      store_argument(i, work);
+      const u32 size = promoted_size(params[i].type, layout);
+      if (size <= word_bytes) {
+        load(call.args[i], work);
+        store_argument(i, work);
+      } else {
+        const ValueLocation to{{}, pep::AddrMode::S, word_immediate(locations.arguments[i].stack_offset)};
+        place_word_stores(call.args[i], size, to, work);
+      }
     }
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (is_byval(params[i]) && call.args[i] != ssa::undef) {
       const u32 size = _info.module.types.at(params[i].aggregate.value).layout.size;
       place_byval_copy(call.args[i], size, locations.arguments[i].stack_offset);
     }
-  if (result_type) {
+  if (result_in_memory) {
+    // A record's temporary holds the address of the result, but a wide scalar's slot holds the result itself.
+    if (discards_result) place_stack_address(word_immediate(locations.stack_bytes));
+    else if (result_type) load(ins.to, register_a);
+    else place_stack_address(slot_location(ins.to.tmp_id()).operand);
     // locate_arguments() reserves stack offset 0 for the hidden pointer.
-    if (ins.to) load(ins.to, register_a);
-    else place_stack_address(word_immediate(locations.stack_bytes));
     place(store_row(register_a), pep::AddrMode::S, word_immediate(0));
   }
   if (is_indirect) {
@@ -754,11 +765,16 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
     place(CALL, pep::AddrMode::X, pointer.operand);
   } else place(CALL, callee.mode, callee.operand);
   drop_bytes(reserved_bytes);
-  // Only a scalar result arrives in A. The callee stores an aggregate result through the hidden pointer.
-  if (ins.to && !result_type) {
+  if (ins.to && !result_in_memory) {
     const ssa::TmpID to = ins.to.tmp_id();
     if (const ralloc::RegisterID reg = _info.assignment.registers[to.value]) copy_register(register_a, reg);
-    else if (_info.labels[to.value]) store_to_slot(register_a, to);
+    else if (_info.labels[to.value] && ssa::size_of(ins.cls) <= word_bytes) store_to_slot(register_a, to);
+    else if (_info.labels[to.value]) {
+      // A 4-byte result arrives with its low word in A and its high word in X.
+      const ValueLocation low = word_location(ins.to, 0), high = word_location(ins.to, 1);
+      place(store_row(register_a), low.mode, low.operand);
+      place(store_row(register_x), high.mode, high.operand);
+    }
   }
   if (x_pushed) restore(register_x, site);
   if (a_pushed) restore(register_a, site);
@@ -778,12 +794,32 @@ void InstructionSelector::place_result_copy(ssa::Ref address) {
   const u32 size = _info.module.types.at(_info.fn.signature.result.aggregate.value).layout.size;
   const ralloc::RegisterID reg = location_of(address).reg;
   if (reg) push(reg);
-  // Locate the addresses only now, since a push moves SP. The hidden pointer is above the frame and the return address.
+  // Locate the addresses only now, since a push moves SP.
   const ValueLocation from = reg ? stack_top_location() : location_of(address);
-  const u32 pointer_offset = _info.frame.size + return_address_bytes + _pushed;
-  const ValueLocation to{{}, pep::AddrMode::S, word_immediate(pointer_offset)};
-  place_copy_loop(from, to, size);
+  place_copy_loop(from, hidden_pointer_location(), size);
   if (reg) drop_word();
+}
+
+ValueLocation InstructionSelector::hidden_pointer_location() const {
+  const u32 offset = _info.frame.size + return_address_bytes + _pushed;
+  return {{}, pep::AddrMode::S, word_immediate(offset)};
+}
+
+void InstructionSelector::place_return_value(ssa::Ref value) {
+  const ssa::Signature &signature = _info.fn.signature;
+  if (signature.result.aggregate) return place_result_copy(value);
+
+  const u32 size = promoted_size(signature.result.type, _info.module.layout);
+  if (returns_in_memory(signature, _info.module.layout)) {
+    // No mode addresses memory through A, so hold the hidden pointer in X.
+    const ValueLocation pointer = hidden_pointer_location();
+    place(LDWX, pointer.mode, pointer.operand);
+    place_word_stores(value, size, memory_location({register_x}), register_a);
+  } else if (size > word_bytes) {
+    const ValueLocation high = word_location(value, 1), low = word_location(value, 0);
+    place(LDWX, high.mode, high.operand);
+    place(LDWA, low.mode, low.operand);
+  } else load(value, register_a);
 }
 
 void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
@@ -792,10 +828,7 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
   const ssa::Block *next = next_id < fn.blocks.size() ? fn.blocks[next_id] : nullptr;
   switch (jump.op) {
   case ssa::JumpOp::Ret:
-    if (jump.arg && jump.arg != ssa::undef) {
-      if (fn.signature.result.aggregate) place_result_copy(jump.arg);
-      else load(jump.arg, register_a);
-    }
+    if (jump.arg && jump.arg != ssa::undef) place_return_value(jump.arg);
     if (_info.frame.size != 0) place(ADDSP, pep::AddrMode::I, word_immediate(_info.frame.size));
     return place(RET);
   case ssa::JumpOp::Jump: return place_jump(*jump.targets[0].block, next);
@@ -1001,8 +1034,7 @@ ValueLocation InstructionSelector::word_location(ssa::Ref ref, u32 word) const {
   else if (const ssa::BaseOffset *known = _info.base_offsets.find(ref.tmp_id())) constant = *known;
   else if (_info.assignment.registers[ref.index])
     throw std::logic_error("InstructionSelector: a wide temporary has a register");
-  // The most significant word is at the lowest address.
-  else return slot_location(ref.tmp_id(), ssa::size_of(_info.fn.tmps[ref.index].cls) - word_bytes - word * word_bytes);
+  else return slot_location(ref.tmp_id(), word_offset(ssa::size_of(_info.fn.tmps[ref.index].cls), word));
 
   if (!constant || constant->has_base()) unsupported("a wide constant other than an integer");
   return immediate_location(constant->offset >> (8 * word_bytes * word));

@@ -400,3 +400,166 @@ define @main() -> i16 {
   CHECK(selector.size_in_bytes({fn.start(), 4}) == 6 + 14);
   CHECK(selector.size_in_bytes({fn.start(), 5}) == 3 + 14);
 }
+
+TEST_CASE("Pep/10 wide call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // Only @f is selected, so it calls itself to depth 2 to test both sides of a wide call. @g and @h take a wide first
+  // argument and return it, and we write their assembly by hand. %m and %l are live across the calls, so that some
+  // seeds must save A and X. The recursive call stores its result in one of its arguments. @main gives each word of
+  // @f's result a different weight, so swapped words change A.
+  constexpr std::string_view program = R"(define @f(%n: i16, %x: i32, %y: i64, %k: i16) -> {type} {{
+^start:
+  %t = alloc 8 {{align = 2}} : (i16) -> i16
+  brif cmp.eq %n, 0 : (i16, i16), ^base, ^recurse
+
+^base:
+  ret {constant}
+
+^recurse:
+  %m = sub %n, 1 : (i16, i16) -> i16
+  %l = add %k, %n : (i16, i16) -> i16
+  call @f(0, %x, %y, %k) : (i16, i32, i64, i16) -> {type}
+  %q = call @g(%x) : (i32) -> i32
+  %u = call @h(%y) : (i64) -> i64
+  %v = call @h(%y) : (i64) -> i64
+  %w = call @g(%x) : (i32) -> i32
+  %c = call @g(305419896) : (i32) -> i32
+  %d = call @h(72623859790382856) : (i64) -> i64
+  {result} = call @f(%m, %x, %y, %l) : (i16, i32, i64, i16) -> {type}
+  %a = add %x, %w : (i32, i32) -> i32
+  %z = xor %a, %c : (i32, i32) -> i32
+  store %m, %t : (i16, i16) -> ()
+  %t2 = add %t, 2 : (i16, i16) -> i16
+  store %l, %t2 : (i16, i16) -> ()
+  %t4 = add %t, 4 : (i16, i16) -> i16
+  store.i32 %z, %t4 : (i32, i16) -> ()
+  %e = load %t : (i16) -> i64
+  %s = add %y, %v : (i64, i64) -> i64
+  %o = sub %s, %d : (i64, i64) -> i64
+  %r = add %o, %e : (i64, i64) -> i64
+{ret}
+}}
+define @g(%x: i32) -> i32 {{
+^start:
+  ret %x
+}}
+define @h(%x: i64) -> i64 {{
+^start:
+  ret %x
+}}
+define @main() -> i16 {{
+^start:
+  %b = alloc {size} {{align = 2}} : (i16) -> i16
+  %r = call @f(2, 287454020, 1234605616436508552, 4660) : (i16, i32, i64, i16) -> {type}
+  store.{type} %r, %b : ({type}, i16) -> ()
+  %s = load %b : (i16) -> i16
+  %i = copy 2 : (i16) -> i16
+  jump ^sum
+
+^sum:
+  %p = add %b, %i : (i16, i16) -> i16
+  %v = load %p : (i16) -> i16
+  %t = add %s, %s : (i16, i16) -> i16
+  %s = add %t, %s : (i16, i16) -> i16
+  %s = add %s, %v : (i16, i16) -> i16
+  %i = add %i, 2 : (i16, i16) -> i16
+  brif cmp.ne %i, {size} : (i16, i16), ^sum, ^done
+
+^done:
+  ret %s
+}}
+)";
+  constexpr std::string_view callees = R"(g:       LDWX    2,s
+         LDWA    4,s
+         RET
+h:       LDWX    2,s
+         LDWA    4,s
+         STWA    0,x
+         LDWA    6,s
+         STWA    2,x
+         LDWA    8,s
+         STWA    4,x
+         LDWA    10,s
+         STWA    6,x
+         RET
+)";
+
+  // An i64 result returns through the hidden pointer at 0,s. The caller reserves its 8 bytes above the arguments.
+  constexpr std::string_view i64_caller = R"(main:    SUBSP   24,i
+         LDWA    0x1122,i
+         STWA    2,s
+         LDWA    0x3344,i
+         STWA    4,s
+         LDWA    0x1122,i
+         STWA    6,s
+         LDWA    0x3344,i
+         STWA    8,s
+         LDWA    0x5566,i
+         STWA    10,s
+         LDWA    0x7788,i
+         STWA    12,s
+         LDWA    0x1234,i
+         STWA    14,s
+         MOVSPA
+         ADDA    16,i
+         STWA    0,s
+         LDWA    2,i
+         CALL    f
+         LDWA    16,s
+         STWA    0,s
+         ADDA    0,s
+         ADDA    0,s
+         ADDA    18,s
+         STWA    0,s
+         ADDA    0,s
+         ADDA    0,s
+         ADDA    20,s
+         STWA    0,s
+         ADDA    0,s
+         ADDA    0,s
+         ADDA    22,s
+         ADDSP   24,i
+         RET
+)";
+  const std::string returns_i64 =
+      fmt::format(fmt::runtime(program), fmt::arg("type", "i64"), fmt::arg("constant", "-81985529216486896"),
+                  fmt::arg("result", "%y"), fmt::arg("ret", "  ret %r"), fmt::arg("size", 8));
+  check_random_assignments(returns_i64, std::string(i64_caller) + std::string(callees), 25);
+
+  // An i32 result returns its low word in A and its high word in X.
+  constexpr std::string_view i32_caller = R"(main:    SUBSP   14,i
+         LDWA    0x1122,i
+         STWA    0,s
+         LDWA    0x3344,i
+         STWA    2,s
+         LDWA    0x1122,i
+         STWA    4,s
+         LDWA    0x3344,i
+         STWA    6,s
+         LDWA    0x5566,i
+         STWA    8,s
+         LDWA    0x7788,i
+         STWA    10,s
+         LDWA    0x1234,i
+         STWA    12,s
+         LDWA    2,i
+         CALL    f
+         STWA    2,s
+         STWX    0,s
+         LDWA    0,s
+         ADDA    0,s
+         ADDA    0,s
+         ADDA    2,s
+         ADDSP   14,i
+         RET
+)";
+  // Add the halves of %r, so that all of its words reach the i32 result.
+  constexpr std::string_view add_halves = R"(  store.i64 %r, %t : (i64, i16) -> ()
+  %low = load %t4 : (i16) -> i32
+  %high = load %t : (i16) -> i32
+  %sum = add %high, %low : (i32, i32) -> i32
+  ret %sum)";
+  const std::string returns_i32 =
+      fmt::format(fmt::runtime(program), fmt::arg("type", "i32"), fmt::arg("constant", "305419896"),
+                  fmt::arg("result", "%x"), fmt::arg("ret", add_halves), fmt::arg("size", 4));
+  check_random_assignments(returns_i32, std::string(i32_caller) + std::string(callees), 25);
+}
