@@ -68,6 +68,7 @@ void verify_after_pass(const Module &module, Pass pass, IlForm form) {
   for (const auto &fn : module.functions) {
     require_no_errors(pass, module, *fn, verify(*fn, module));
     if (form == IlForm::SSA) require_no_errors(pass, module, *fn, verify_ssa(*fn, module));
+    else if (form == IlForm::TAC) require_no_errors(pass, module, *fn, verify_tac(*fn, module));
   }
 }
 

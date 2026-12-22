@@ -79,6 +79,11 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
   constexpr std::array rebuild{Pass::BuildSSA};
   CHECK_THROWS_WITH(check_pass_pipeline(rebuild, log, IlForm::SSADominanceBroken),
                     "run 1 (ssa): expected general IL or SSA, got SSA requiring dominance repair");
+
+  // The first pass accepts and preserves TAC, so only the second rejects it.
+  constexpr std::array on_tac{Pass::RemoveUnreachableBlocks, Pass::ExpandLibcalls};
+  CHECK_THROWS_WITH(check_pass_pipeline(on_tac, log, IlForm::TAC),
+                    "run 2 (expand_libcalls): expected general IL or SSA, got TAC");
 }
 
 TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:core.compile][kind:int][arch:*]") {
