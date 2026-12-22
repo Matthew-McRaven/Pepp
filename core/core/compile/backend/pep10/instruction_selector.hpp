@@ -101,7 +101,8 @@ private:
   // Returns a register holding no value live after the site. If A and X both hold live values, pushes A and returns it,
   // and the caller must pop it.
   ScratchRegister scavenge_register(ssa::InsSite site);
-  // Returns a register holding the value, since Pep/10 stores only from a register. Callers must pop a pushed register.
+  // Returns the value's register if it has one, and otherwise scavenges one, since Pep/10 stores only from a register.
+  // Callers must load the value into it and pop a pushed register.
   ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
 
   void load(ssa::Ref ref, ralloc::RegisterID reg);

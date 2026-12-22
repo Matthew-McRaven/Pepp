@@ -42,6 +42,7 @@ constexpr const auto &LDBA = *pep::row_of(pep::pep10::instructions, "LDBA");
 constexpr const auto &LDBX = *pep::row_of(pep::pep10::instructions, "LDBX");
 constexpr const auto &LDWA = *pep::row_of(pep::pep10::instructions, "LDWA");
 constexpr const auto &LDWX = *pep::row_of(pep::pep10::instructions, "LDWX");
+constexpr const auto &MOVSPA = *pep::row_of(pep::pep10::instructions, "MOVSPA");
 constexpr const auto &NEGA = *pep::row_of(pep::pep10::instructions, "NEGA");
 constexpr const auto &NEGX = *pep::row_of(pep::pep10::instructions, "NEGX");
 constexpr const auto &NOTA = *pep::row_of(pep::pep10::instructions, "NOTA");
@@ -115,11 +116,16 @@ ValueLocation immediate_location(i64 integer) {
   return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
 }
 
-// Returns the location of the memory at an address.
+ValueLocation stack_top_location() { return {{}, pep::AddrMode::S, word_immediate(0)}; }
+
+// Returns the location of the memory at an address. No mode addresses memory through A, so callers must first push an
+// address held there.
 ValueLocation memory_location(const ValueLocation &address) {
   if (address.is_slot_address) return {{}, pep::AddrMode::S, address.operand};
+  else if (address.reg == register_x) return {{}, pep::AddrMode::X, word_immediate(0)};
   else if (address.mode == pep::AddrMode::I) return {{}, pep::AddrMode::D, address.operand};
-  else unsupported("an address that is neither a constant nor a slot address");
+  else if (address.mode == pep::AddrMode::S) return {{}, pep::AddrMode::SF, address.operand};
+  else throw std::logic_error("InstructionSelector: no mode addresses memory through A");
 }
 } // namespace
 
@@ -228,16 +234,22 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
 
   const ScratchRegister work = work_register(ins, site);
 
-  // Loading the left operand would overwrite a right operand in the work register, so swap them. A swapped sub computes
-  // a - b as -b + a.
+  // Swap the operands if the right one is a slot address, which no instruction reads, or is in the work register, which
+  // loading the left one overwrites. Keep the order if the left one is a slot address. A swapped sub computes a - b as
+  // -b + a.
   bool negate = false;
-  if (right && location_of(right).reg == work.reg) {
+  if (right && !location_of(left).is_slot_address &&
+      (location_of(right).is_slot_address || location_of(right).reg == work.reg)) {
     std::swap(left, right);
     negate = ins.op.op == ssa::Op::Sub;
   }
+  const ValueLocation right_location = right ? location_of(right) : ValueLocation{};
+  // Both operands are slot addresses if the right one still is, so computing it in the work register overwrites
+  // neither.
+  if (right_location.is_slot_address) load(right, work.reg);
   // No instruction reads two registers, so push a right operand held in one. Both operands may be the same temporary,
   // so push before negating.
-  const ralloc::RegisterID right_reg = right ? location_of(right).reg : ralloc::RegisterID{};
+  const ralloc::RegisterID right_reg = right_location.is_slot_address ? work.reg : right_location.reg;
   if (right_reg) push(right_reg);
   load(left, work.reg);
   if (negate) place(arithmetic_row(ssa::Op::Neg, work.reg));
@@ -246,8 +258,7 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
   else if (!right) place(arithmetic_row(ssa::Op::Neg, work.reg));
   else {
     // Each push changes the offsets from SP, so locate the operand only now.
-    const ValueLocation from = right_reg ? ValueLocation{{}, pep::AddrMode::S, word_immediate(0)} : location_of(right);
-    if (from.is_slot_address) unsupported("a slot address as an operand");
+    const ValueLocation from = right_reg ? stack_top_location() : location_of(right);
     place(arithmetic_row(negate ? ssa::Op::Add : ins.op.op, work.reg), from.mode, from.operand);
   }
 
@@ -259,9 +270,12 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
 void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
   const ssa::TmpID to = ins.to.tmp_id();
   const u8 bytes = access_bytes(ins);
+  const ssa::Ref pointer = ins.args[0];
   const ScratchRegister work = work_register(ins, site);
+  const bool pointer_pushed = location_of(pointer).reg == register_a;
+  if (pointer_pushed) push(register_a);
   // Locate the address only now, since pushes move SP.
-  const ValueLocation from = memory_location(location_of(ins.args[0]));
+  const ValueLocation from = memory_location(pointer_pushed ? stack_top_location() : location_of(pointer));
   place(load_row(work.reg, bytes), from.mode, from.operand);
   // LDBA and LDBX zero-extend, so sign-extend by flipping the sign bit and then subtracting it.
   if (bytes == 1 && ins.op.type().encoding == ssa::Encoding::Signed) {
@@ -271,6 +285,7 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
   }
   // An unread volatile load has no slot.
   if (!_info.assignment.registers[to.value] && _info.labels[to.value]) store_to_slot(work.reg, to);
+  if (pointer_pushed) drop_word();
   if (work.pushed) pop(work.reg);
 }
 
@@ -280,10 +295,17 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
   // Place nothing to store undef, since any value will do. If volatile, the store must still access memory.
   if (value == ssa::undef && !ssa::is_volatile(ins.op)) return;
 
+  const ssa::Ref pointer = ins.args[1];
   const ScratchRegister work = register_for_value(value, site);
+  // Push the pointer if it is in A, or if loading the value would overwrite it.
+  const ralloc::RegisterID pointer_reg = location_of(pointer).reg;
+  const bool pointer_pushed = pointer_reg == register_a || (pointer_reg == work.reg && !location_of(value).reg);
+  if (pointer_pushed) push(pointer_reg);
+  load(value, work.reg);
   // Locate the address only now, since pushes move SP.
-  const ValueLocation to = memory_location(location_of(ins.args[1]));
+  const ValueLocation to = memory_location(pointer_pushed ? stack_top_location() : location_of(pointer));
   place(store_row(work.reg, bytes), to.mode, to.operand);
+  if (pointer_pushed) drop_word();
   if (work.pushed) pop(work.reg);
 }
 
@@ -353,21 +375,29 @@ InstructionSelector::ScratchRegister InstructionSelector::scavenge_register(ssa:
 
 void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);
-  if (from.is_slot_address) unsupported("a slot address as a value");
-  else if (from.reg) copy_register(from.reg, reg);
-  else place(load_row(reg), from.mode, from.operand);
+  if (from.reg) copy_register(from.reg, reg);
+  else if (!from.is_slot_address) place(load_row(reg), from.mode, from.operand);
+  // MOVSPA writes only A, so compute a slot address there.
+  else if (reg == register_a) {
+    place(MOVSPA);
+    place(ADDA, pep::AddrMode::I, from.operand);
+  } else {
+    push(register_a);
+    load(ref, register_a);
+    copy_register(register_a, reg);
+    pop(register_a);
+  }
 }
 
 InstructionSelector::ScratchRegister InstructionSelector::register_for_value(ssa::Ref ref, ssa::InsSite site) {
   if (const ralloc::RegisterID reg = location_of(ref).reg) return {reg};
-  const ScratchRegister ret = scavenge_register(site);
-  load(ref, ret.reg);
-  return ret;
+  else return scavenge_register(site);
 }
 
 void InstructionSelector::store(ssa::Ref ref, ssa::TmpID to, ssa::InsSite site) {
   if (ref == ssa::Ref::tmp(to)) return;
   const ScratchRegister value = register_for_value(ref, site);
+  load(ref, value.reg);
   store_to_slot(value.reg, to);
   if (value.pushed) pop(value.reg);
 }
@@ -386,11 +416,13 @@ void InstructionSelector::copy_register(ralloc::RegisterID from, ralloc::Registe
 void InstructionSelector::push(ralloc::RegisterID reg) {
   place(SUBSP, pep::AddrMode::I, word_immediate(word_bytes));
   _pushed += word_bytes;
-  place(store_row(reg), pep::AddrMode::S, word_immediate(0));
+  const ValueLocation top = stack_top_location();
+  place(store_row(reg), top.mode, top.operand);
 }
 
 void InstructionSelector::pop(ralloc::RegisterID reg) {
-  place(load_row(reg), pep::AddrMode::S, word_immediate(0));
+  const ValueLocation top = stack_top_location();
+  place(load_row(reg), top.mode, top.operand);
   drop_word();
 }
 
