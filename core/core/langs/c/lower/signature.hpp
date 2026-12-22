@@ -19,7 +19,7 @@
 
 #include <expected>
 #include <vector>
-#include "core/compile/ssa/signature.hpp"
+#include "core/compile/ir_ssa/signature.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/source_site.hpp"

@@ -28,9 +28,9 @@
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/lex/token_buffer.hpp"
-#include "core/compile/ssa/builder.hpp"
-#include "core/compile/ssa/function.hpp"
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/ssa/lexer.hpp"
 #include "core/langs/ssa/parser_error.hpp"
 

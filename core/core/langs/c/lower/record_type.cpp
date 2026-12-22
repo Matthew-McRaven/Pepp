@@ -22,8 +22,8 @@
 #include <string>
 #include <variant>
 #include <vector>
-#include "core/compile/ssa/aggregate_type.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/aggregate_type.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/math/bitmanip/log2.hpp"

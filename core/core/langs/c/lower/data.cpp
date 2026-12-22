@@ -26,9 +26,9 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#include "core/compile/ssa/data.hpp"
-#include "core/compile/ssa/data_type.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/data.hpp"
+#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/ast/initializer.hpp"

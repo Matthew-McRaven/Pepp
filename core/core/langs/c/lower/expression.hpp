@@ -18,8 +18,8 @@
 #pragma once
 
 #include <expected>
-#include "core/compile/ssa/operation.hpp"
-#include "core/compile/ssa/ref.hpp"
+#include "core/compile/ir_ssa/operation.hpp"
+#include "core/compile/ir_ssa/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 #include "core/langs/c/lower/types.hpp"

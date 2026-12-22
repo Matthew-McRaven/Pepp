@@ -14,14 +14,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
 #include <array>
 #include <catch/catch.hpp>
 #include <utility>
 #include <vector>
 #include "core/compile/observe/pass_log.hpp"
-#include "core/compile/ssa/analysis/il_counters.hpp"
-#include "core/compile/ssa/pass_contracts.hpp"
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {

@@ -18,7 +18,7 @@
 #include "core/langs/c/lower/function.hpp"
 #include <stdexcept>
 #include <string_view>
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/signature.hpp"
 #include "core/langs/c/lower/statement.hpp"

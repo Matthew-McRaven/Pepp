@@ -20,7 +20,7 @@
 #include <string>
 #include <variant>
 #include <vector>
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/parser_error.hpp"
 #include "core/langs/ssa/printer.hpp"
 

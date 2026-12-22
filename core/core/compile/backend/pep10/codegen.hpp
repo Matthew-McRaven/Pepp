@@ -17,7 +17,7 @@
 #pragma once
 
 #include <string_view>
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/asmb/context.hpp"
 
 namespace pepp::tc::backend::pep10 {

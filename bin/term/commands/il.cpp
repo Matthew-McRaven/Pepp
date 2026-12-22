@@ -20,7 +20,7 @@
 #include <optional>
 #include <utility>
 #include "core/compile/observe/pass_log.hpp"
-#include "core/compile/ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"

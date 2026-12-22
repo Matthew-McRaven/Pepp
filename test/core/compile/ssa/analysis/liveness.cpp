@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/analysis/liveness.hpp"
+#include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include <array>
 #include <catch/catch.hpp>
 #include <initializer_list>
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

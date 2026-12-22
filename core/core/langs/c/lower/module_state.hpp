@@ -23,7 +23,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"

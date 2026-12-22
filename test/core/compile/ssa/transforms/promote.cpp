@@ -14,14 +14,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ssa/transforms/promote.hpp"
+#include "core/compile/ir_ssa/transforms/promote.hpp"
 #include <catch/catch.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 #include "../parse_function.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {

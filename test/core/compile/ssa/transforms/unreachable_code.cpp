@@ -15,10 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/transforms/unreachable_code.hpp"
+#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include <catch/catch.hpp>
 #include <vector>
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

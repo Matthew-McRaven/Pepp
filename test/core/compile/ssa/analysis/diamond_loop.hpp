@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 
 // A function with a diamond followed by a loop. The last block is an unreachable predecessor of the join.
 struct DiamondLoop {

@@ -20,7 +20,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
 
 namespace CLI {
 class App;

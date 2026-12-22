@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
 #include "core/math/bitmanip/enums.hpp"
 

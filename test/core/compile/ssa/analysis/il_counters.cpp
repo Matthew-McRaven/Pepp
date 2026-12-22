@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include <catch/catch.hpp>
 #include "core/langs/ssa/parser.hpp"
 

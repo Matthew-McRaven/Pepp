@@ -1,0 +1,86 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include <algorithm>
+#include <array>
+#include <variant>
+#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+
+namespace pepp::tc::ssa {
+namespace {
+
+// Indexed by IlCounter, up to FirstOp.
+constexpr auto fixed_names = std::to_array<std::string_view>({
+    "instructions", "blocks", "block_params", "tmps", "slot_bytes", "runtime_calls", "missing_locations",
+});
+static_assert(fixed_names.size() == std::to_underlying(IlCounter::FirstOp), "il_counters: name every IlCounter");
+
+// Returns true if the call's callee is a compiler-rt function.
+bool calls_runtime(const Function &fn, const Module &module, const Ins &call) {
+  const Ref callee = call.args[0];
+  if (callee.kind != RefKind::Con) return false;
+  const auto *address = std::get_if<SymbolAddress>(&fn.cons[callee.index].value);
+  return address && is_libcall(module.names.text(address->symbol));
+}
+
+} // namespace
+
+std::string_view il_counter_name(u32 index) noexcept {
+  if (index < fixed_names.size()) return fixed_names[index];
+  else if (index < std::to_underlying(IlCounter::Count))
+    return op_info(static_cast<Op>(index - std::to_underlying(IlCounter::FirstOp))).name;
+  return {};
+}
+
+std::vector<u64> count_il(const Function &fn, const Module &module) {
+  std::vector<u64> counters(std::to_underlying(IlCounter::Count), 0);
+  const auto counter = [&](IlCounter id) -> u64 & { return counters[std::to_underlying(id)]; };
+  counter(IlCounter::Blocks) = fn.blocks.size();
+  counter(IlCounter::Tmps) = fn.tmps.size() - 1;
+  for (const Block *block : fn.blocks) {
+    counter(IlCounter::BlockParams) += block->params.size();
+    for (const Ins &ins : block->ins) {
+      ++counters[op_counter(ins.op.op)];
+      if (ins.op.op == Op::Nop) continue;
+      ++counter(IlCounter::Instructions);
+      if (!ins.location()) ++counter(IlCounter::MissingLocations);
+      if (ins.op.op == Op::Alloc) {
+        const i64 size = integer_constant(fn, ins.args[0]).value_or(0);
+        counter(IlCounter::SlotBytes) += static_cast<u64>(std::max<i64>(size, 0));
+      } else if (ins.op.op == Op::Call && calls_runtime(fn, module, ins)) {
+        ++counter(IlCounter::RuntimeCalls);
+      }
+    }
+  }
+  return counters;
+}
+
+void record_run(observe::PassLog &log, Pass pass, const Module &module) {
+  observe::PassRun run;
+  run.pass = pass;
+  run.counters.resize(std::to_underlying(IlCounter::Count));
+  run.functions.reserve(module.functions.size());
+  for (const auto &fn : module.functions) {
+    auto &function = run.functions.emplace_back();
+    function.name = module.names.text(fn->name);
+    function.counters = count_il(*fn, module);
+    for (u32 i = 0; i < run.counters.size(); ++i) run.counters[i] += function.counters[i];
+  }
+  log.runs.push_back(std::move(run));
+}
+
+} // namespace pepp::tc::ssa

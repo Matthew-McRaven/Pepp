@@ -24,7 +24,7 @@
 #include <ranges>
 #include <span>
 #include <vector>
-#include "core/compile/ssa/names.hpp"
+#include "core/compile/ir_ssa/names.hpp"
 #include "core/langs/ssa/lexer.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"

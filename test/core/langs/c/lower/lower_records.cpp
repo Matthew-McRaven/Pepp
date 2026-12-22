@@ -17,7 +17,7 @@
 
 #include <catch/catch.hpp>
 #include <string>
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/lower/record_type.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "fmt/format.h"

@@ -17,8 +17,8 @@
 #pragma once
 
 #include <string>
-#include "core/compile/ssa/function.hpp"
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 

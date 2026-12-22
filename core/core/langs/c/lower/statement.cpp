@@ -21,7 +21,7 @@
 #include <stdexcept>
 #include <utility>
 #include <variant>
-#include "core/compile/ssa/value_class.hpp"
+#include "core/compile/ir_ssa/value_class.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/expression.hpp"

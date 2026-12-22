@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/analysis/dominators.hpp"
+#include "core/compile/ir_ssa/analysis/dominators.hpp"
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>

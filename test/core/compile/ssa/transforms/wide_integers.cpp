@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/transforms/wide_integers.hpp"
+#include "core/compile/ir_ssa/transforms/wide_integers.hpp"
 #include <catch/catch.hpp>
 #include <stdexcept>
 #include "../parse_function.hpp"
-#include "core/compile/ssa/transforms/libcalls.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 
 namespace {
 using namespace pepp::tc::ssa;

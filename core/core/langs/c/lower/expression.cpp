@@ -20,7 +20,7 @@
 #include <array>
 #include <optional>
 #include <variant>
-#include "core/compile/ssa/constant.hpp"
+#include "core/compile/ir_ssa/constant.hpp"
 #include "core/langs/c/lower/call.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/data.hpp"

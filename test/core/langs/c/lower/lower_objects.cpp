@@ -17,9 +17,9 @@
 
 #include <catch/catch.hpp>
 #include <string>
-#include "core/compile/ssa/transforms/build_ssa.hpp"
-#include "core/compile/ssa/transforms/promote.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
+#include "core/compile/ir_ssa/transforms/promote.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 

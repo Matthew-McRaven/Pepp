@@ -28,7 +28,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <utility>
-#include "core/compile/ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/ds/line_diff.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
