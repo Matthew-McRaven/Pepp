@@ -16,20 +16,24 @@
  */
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 #include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
 
 namespace CLI {
 class App;
-}
+class Option;
+} // namespace CLI
 
 namespace term {
 
 struct PassOptions {
   std::vector<pepp::tc::Pass> passes;
+  std::optional<pepp::tc::ssa::OptimizationLevel> level;
   std::vector<pepp::tc::Pass> after;
   std::vector<std::string> functions;
   std::string log_file;
@@ -39,12 +43,15 @@ struct PassOptions {
   bool time_passes = false;
   bool verify_analyses = false;
   bool reproducer_log = false;
+  bool print_pipeline = false;
 
   pepp::tc::ssa::PassSnapshotOptions snapshots(const pepp::tc::support::SourceFileTable &sources) const;
 };
 
 void add_pass_options(CLI::App &command, PassOptions &options);
-void add_pass_list_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
+CLI::Option *add_pass_list_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
+// Prints the passes to stdout in the form accepted by --passes.
+void print_pass_list(std::span<const pepp::tc::Pass> passes);
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,
                        pepp::tc::observe::PassLog &log, const PassOptions &options,
                        const pepp::tc::ssa::PassSnapshotOptions &snapshots);

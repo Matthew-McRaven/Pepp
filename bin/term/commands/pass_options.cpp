@@ -127,6 +127,11 @@ void print_timings(const observe::PassLog &log) {
   }
 }
 
+// Returns the passes in the form accepted by --passes.
+std::string pass_list_text(std::span<const Pass> passes) {
+  return fmt::format("{}", fmt::join(passes | std::views::transform(pass_name), ","));
+}
+
 std::string pass_log_json_text(const observe::PassLog &log) {
   const auto counter_name = [](Pass, u32 index) { return ssa::il_counter_name(index); };
   return observe::pass_log_json(log, counter_name).dump(2) + '\n';
@@ -138,8 +143,8 @@ ssa::PassSnapshotOptions PassOptions::snapshots(const support::SourceFileTable &
   return {sources, after, functions, capture};
 }
 
-void add_pass_list_option(CLI::App &command, std::vector<Pass> &passes) {
-  command
+CLI::Option *add_pass_list_option(CLI::App &command, std::vector<Pass> &passes) {
+  return command
       .add_option_function<std::vector<std::string>>(
           "--passes", [&passes](const auto &names) { passes = parse_passes("--passes", names); },
           "Run the listed IL passes in order")
@@ -150,7 +155,16 @@ void add_pass_list_option(CLI::App &command, std::vector<Pass> &passes) {
 
 void add_pass_options(CLI::App &command, PassOptions &options) {
   using ssa::PassCaptureMode;
-  add_pass_list_option(command, options.passes);
+  auto *passes = add_pass_list_option(command, options.passes);
+  command
+      .add_option_function<int>(
+          "-O", [&options](int level) { options.level = static_cast<ssa::OptimizationLevel>(level); },
+          "Run the passes of an optimization level (0, 1 or 2)")
+      ->check(CLI::Range(int{std::to_underlying(ssa::OptimizationLevel::O0)},
+                         int{std::to_underlying(ssa::OptimizationLevel::O2)}))
+      ->option_text("<level>")
+      ->excludes(passes);
+  command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
   auto *print_after = command
       .add_option_function<std::vector<std::string>>(
           "--print-after", [&options](const auto &names) {
@@ -186,6 +200,10 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->needs(reproducer);
 }
 
+void print_pass_list(std::span<const Pass> passes) {
+  std::cout << pass_list_text(passes) << '\n';
+}
+
 void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
                        const PassOptions &options, const ssa::PassSnapshotOptions &snapshots) {
   ssa::PassRunOptions run_options{.snapshots = &snapshots, .verify_analyses = options.verify_analyses};
@@ -197,9 +215,8 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
   auto input = ssa::to_string(module, snapshots.sources);
   const auto write_reproducer = [&](std::span<const Pass> attempted) {
     try {
-      const auto names = attempted | std::views::transform(pass_name);
       ReproArchive archive;
-      archive.argv = {"pepp-term", "il", "input.ssa", fmt::format("--passes={}", fmt::join(names, ","))};
+      archive.argv = {"pepp-term", "il", "input.ssa", "--passes=" + pass_list_text(attempted)};
       if (options.verify_analyses) archive.argv.emplace_back("--verify-analyses");
       archive.files.emplace("input.ssa", std::move(input));
       if (options.reproducer_log) archive.files.emplace("pass-log.json", pass_log_json_text(log));

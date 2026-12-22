@@ -21,6 +21,7 @@
 #include <utility>
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
@@ -28,6 +29,10 @@
 IlTask::IlTask(Options opts) : _opts(std::move(opts)) {}
 
 int IlTask::run() {
+  if (_opts.pass_options.print_pipeline) {
+    term::print_pass_list(passes());
+    return 0;
+  }
   if (!term::check_reproducer_destination(_opts.pass_options.reproducer_file, _opts.input_file)) return 1;
   const auto text = term::read_text(_opts.input_file);
   if (!text) {
@@ -35,6 +40,12 @@ int IlTask::run() {
     return 1;
   }
   return run_source(*text);
+}
+
+std::vector<pepp::tc::Pass> IlTask::passes() const {
+  // -O selects only optimization passes, so il applies no target legalization with it.
+  const auto &options = _opts.pass_options;
+  return options.level ? pepp::tc::ssa::optimization_passes(*options.level) : options.passes;
 }
 
 int IlTask::run_source(std::string_view text) {
@@ -68,7 +79,7 @@ int IlTask::run_source(std::string_view text) {
   const auto snapshots = pass_options.snapshots(sources);
   observe::PassLog log;
   try {
-    term::run_pass_pipeline(module, pass_options.passes, log, pass_options, snapshots);
+    term::run_pass_pipeline(module, passes(), log, pass_options, snapshots);
   } catch (const std::exception &error) {
     std::cerr << _opts.input_file << ": error: " << error.what() << '\n';
     return 1;

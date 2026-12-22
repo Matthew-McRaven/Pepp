@@ -16,7 +16,6 @@
  */
 #include "cc.hpp"
 #include <algorithm>
-#include <array>
 #include <exception>
 #include <expected>
 #include <fmt/format.h>
@@ -33,6 +32,7 @@
 #include "core/compile/pass.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
@@ -84,6 +84,15 @@ int CcTask::run() {
     return 1;
   }
 
+  const auto &pass_options = _opts.pass_options;
+  const auto passes = pass_options.passes.empty()
+                          ? ssa::default_pipeline(pass_options.level.value_or(ssa::OptimizationLevel::O0), *layout)
+                          : pass_options.passes;
+  if (pass_options.print_pipeline) {
+    term::print_pass_list(passes);
+    return 0;
+  }
+
   CompileOptions compile_opts;
   compile_opts.std = *cstd;
   for (const auto &dir : _opts.include_dirs) compile_opts.include_dirs.push_back({dir});
@@ -118,7 +127,6 @@ int CcTask::run() {
     return 1;
   }
 
-  const auto &pass_options = _opts.pass_options;
   const bool default_il = _opts.il_file.empty() && _opts.asm_file.empty() && pass_options.log_file != "-";
   const std::string il_file = default_il ? "-" : _opts.il_file;
   if (!term::check_log_destination(pass_options.log_file, il_file) ||
@@ -130,16 +138,9 @@ int CcTask::run() {
   std::string il;
   std::string assembly;
   try {
-    if (!pass_options.passes.empty() || _opts.asm_file.empty())
-      term::run_pass_pipeline(module, pass_options.passes, log, pass_options, snapshots);
+    term::run_pass_pipeline(module, passes, log, pass_options, snapshots);
     if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (!_opts.asm_file.empty()) {
-      if (pass_options.passes.empty()) {
-        constexpr std::array passes{Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
-        term::run_pass_pipeline(module, passes, log, pass_options, snapshots);
-      }
-      assembly = assembly_of(module);
-    }
+    if (!_opts.asm_file.empty()) assembly = assembly_of(module);
   } catch (const std::exception &error) {
     std::cerr << "error: " << error.what() << '\n';
     return 1;

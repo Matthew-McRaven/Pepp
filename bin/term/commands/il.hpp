@@ -39,6 +39,8 @@ public:
   int run_source(std::string_view text);
 
 private:
+  std::vector<pepp::tc::Pass> passes() const;
+
   Options _opts;
 };
 
