@@ -26,6 +26,13 @@ bool is_volatile(const Operation &operation) noexcept {
   return op_info(operation.op).format == OperationFormat::Memory && any(operation.flags() & MemFlags::Volatile);
 }
 
+bool is_commutative(const Operation &operation) noexcept {
+  if (operation.op != Op::Cmp) return op_info(operation.op).commutative;
+  const Predicate predicate = operation.predicate();
+  return predicate == Predicate::Eq || predicate == Predicate::Ne || predicate == Predicate::O ||
+         predicate == Predicate::Uo;
+}
+
 bool has_type_suffix(const Operation &operation) noexcept {
   if (!has_type(op_info(operation.op).format)) return false;
   const DataType type = operation.type();

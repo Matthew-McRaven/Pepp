@@ -1,0 +1,215 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from QBE under the MIT License.
+ *
+ * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+#include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/code_motion.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
+#include "core/ds/hash/fnv.hpp"
+
+namespace pepp::tc::ssa {
+namespace {
+
+// Indexed by GlobalValueNumberingCounter minus first_pass_counter.
+constexpr std::array<std::string_view, 3> counter_names{"instructions_merged", "copies_replaced",
+                                                        "block_params_replaced"};
+static_assert(counter_names.size() == std::to_underlying(GlobalValueNumberingCounter::Count) - first_pass_counter,
+              "global_value_numbering: name every GlobalValueNumberingCounter");
+
+struct InsHash {
+  std::size_t operator()(const Ins *ins) const noexcept {
+    u64 ret = fnv_1a(std::bit_cast<u32>(ins->op));
+    ret = fnv_1a(std::to_underlying(ins->cls), ret);
+    for (const Ref arg : ins->args) ret = fnv_1a(arg.index, fnv_1a(std::to_underlying(arg.kind), ret));
+    return ret;
+  }
+};
+
+struct InsEqual {
+  bool operator()(const Ins *lhs, const Ins *rhs) const noexcept {
+    return lhs->op == rhs->op && lhs->cls == rhs->cls && lhs->args == rhs->args;
+  }
+};
+
+// Returns true if the second operand sorts first. Temporaries precede constants, and lower indices precede higher.
+bool is_out_of_order(Ref first, Ref second) {
+  return std::pair{first.kind, first.index} > std::pair{second.kind, second.index};
+}
+
+// Returns the edges into the block from reachable predecessors.
+std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, const Block &block) {
+  std::vector<const BlockCall *> ret;
+  for (const Block *pred : cfg.preds(&block))
+    if (cfg.is_reachable(pred))
+      for (const BlockCall &target : pred->jump.successors())
+        if (target.block == &block) ret.push_back(&target);
+  return ret;
+}
+
+// The state of one walk over a function.
+struct ValueNumbering {
+  Function &fn;
+  // Indexed by TmpID, null for no replacement. We store one resolved value per temporary, so every chain ends.
+  std::vector<Ref> replacements;
+  // The first instruction seen with each operation, class and operands.
+  std::unordered_set<Ins *, InsHash, InsEqual> first_instructions{};
+  u64 instructions_merged = 0;
+  u64 copies_replaced = 0;
+  u64 block_params_replaced = 0;
+
+  // Returns the value at the end of the operand's chain of replacements.
+  Ref resolve(Ref ref) const {
+    while (ref.is_tmp() && replacements[ref.index]) ref = replacements[ref.index];
+    return ref;
+  }
+
+  // Returns the one value passed to the parameter, ignoring edges which pass it back. Returns null if values differ.
+  Ref only_argument(std::span<const BlockCall *const> edges, const Block &block, std::size_t index) const {
+    const Ref param = Ref::tmp(block.params[index]);
+    Ref ret;
+    for (const BlockCall *edge : edges) {
+      const Ref arg = resolve(edge->args[index]);
+      if (arg == param) continue;
+      else if (ret && ret != arg) return {};
+      ret = arg;
+    }
+    return ret;
+  }
+
+  // Returns the value of an earlier parameter with equal arguments on every edge. If none has them, returns null.
+  Ref earlier_param(std::span<const BlockCall *const> edges, const Block &block, std::size_t index) const {
+    for (std::size_t earlier = 0; earlier < index; ++earlier)
+      if (std::ranges::all_of(
+              edges, [&](const BlockCall *edge) { return resolve(edge->args[earlier]) == resolve(edge->args[index]); }))
+        return resolve(Ref::tmp(block.params[earlier]));
+    return {};
+  }
+
+  // Records a replacement for each parameter with one incoming value, or with the arguments of an earlier one.
+  void replace_params(const ControlFlowGraph &cfg, const Block &block) {
+    const std::vector<const BlockCall *> edges = reachable_edges(cfg, block);
+    for (std::size_t i = 0; i < block.params.size(); ++i) {
+      Ref value = only_argument(edges, block, i);
+      // A temporary holds one value, but two reads of undef may differ, so undef cannot replace a parameter.
+      if (!value || value == undef) value = earlier_param(edges, block, i);
+      if (!value) continue;
+      replacements[block.params[i].value] = value;
+      ++block_params_replaced;
+    }
+  }
+
+  // Rewrites the operands, then records a replacement for the result of a copy or of a repeated computation.
+  void number(Ins &ins) {
+    for_each_operand(fn, ins, [&](Ref &arg) { arg = resolve(arg); });
+    if (!ins.to) return;
+    if (is_commutative(ins.op) && is_out_of_order(ins.args[0], ins.args[1])) std::swap(ins.args[0], ins.args[1]);
+    if (ins.op.op == Op::Copy && ins.args[0] != undef) {
+      replacements[ins.to.index] = ins.args[0];
+      ++copies_replaced;
+    } else if (!is_pinned(fn, ins)) {
+      const auto [found, added] = first_instructions.insert(&ins);
+      if (added) return;
+      Ins &kept = **found;
+      if (kept.location() != ins.location()) kept.set_location({});
+      replacements[ins.to.index] = kept.to;
+      ++instructions_merged;
+    }
+  }
+
+  // Returns the operand of the jump after the replacements.
+  Ref jump_value(const Jump &jump) {
+    const Ref value = resolve(jump.arg);
+    if (value == jump.arg) return value;
+    // A switch cannot test a constant, so keep the temporary which holds it.
+    else if (jump.op == JumpOp::Switch && value.kind == RefKind::Con) return jump.arg;
+    const std::optional<i64> constant = integer_constant(fn, value);
+    if (jump.op != JumpOp::Brif || !constant) return value;
+    // A constant has no class, and the Pep/10 backend reads only its low word (0 in an i32 65536), so test 0 or 1.
+    const bool is_nonzero = static_cast<u64>(*constant) & mask_of(fn.tmps[jump.arg.index].cls);
+    return is_nonzero ? Builder(fn).get_con(Con{i64{1}}) : zero_con;
+  }
+
+  // Rewrites every operand and jump, in unreachable blocks too. The walk reaches a loop's parameters before numbering
+  // the arguments passed along its back edge.
+  void rewrite_uses() {
+    const auto rewrite = [&](Ref &arg) { arg = resolve(arg); };
+    for (Block *block : fn.blocks) {
+      for (Ins &ins : block->ins) for_each_operand(fn, ins, rewrite);
+      block->jump.arg = jump_value(block->jump);
+      for (BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, rewrite);
+    }
+  }
+};
+
+} // namespace
+
+std::string_view global_value_numbering_counter_name(u32 index) noexcept {
+  return pass_counter_name(counter_names, index);
+}
+
+void global_value_numbering(Function &fn, PassContext *context) {
+  const ControlFlowGraph cfg(fn);
+  ValueNumbering numbering{fn, std::vector<Ref>(fn.tmps.size())};
+  // Reverse postorder visits each definition before its uses.
+  for (Block *block : cfg.rpo) {
+    if (block != fn.start()) numbering.replace_params(cfg, *block);
+    for (Ins &ins : block->ins) numbering.number(ins);
+  }
+  numbering.rewrite_uses();
+  if (context) {
+    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsMerged),
+                   numbering.instructions_merged);
+    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::CopiesReplaced), numbering.copies_replaced);
+    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::BlockParamsReplaced),
+                   numbering.block_params_replaced);
+  }
+}
+
+} // namespace pepp::tc::ssa

@@ -66,19 +66,25 @@ constexpr OpInfo pinned(OpInfo row) {
   return row;
 }
 
+// Sets OpInfo::commutative without listing the members before it.
+constexpr OpInfo commutative(OpInfo row) {
+  row.commutative = true;
+  return row;
+}
+
 // Indexed by Op.
 constexpr std::array table{
-    OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult},
+    commutative(OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult}),
     OpInfo{Op::Sub, "sub", all_classes, SameAsResult, SameAsResult},
     OpInfo{Op::Neg, "neg", all_classes, SameAsResult, None},
     OpInfo{Op::Div, "div", all_classes, SameAsResult, SameAsResult},
     OpInfo{Op::Rem, "rem", integer_classes, SameAsResult, SameAsResult},
     OpInfo{Op::Udiv, "udiv", integer_classes, SameAsResult, SameAsResult},
     OpInfo{Op::Urem, "urem", integer_classes, SameAsResult, SameAsResult},
-    OpInfo{Op::Mul, "mul", all_classes, SameAsResult, SameAsResult},
-    OpInfo{Op::And, "and", integer_classes, SameAsResult, SameAsResult},
-    OpInfo{Op::Or, "or", integer_classes, SameAsResult, SameAsResult},
-    OpInfo{Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult},
+    commutative(OpInfo{Op::Mul, "mul", all_classes, SameAsResult, SameAsResult}),
+    commutative(OpInfo{Op::And, "and", integer_classes, SameAsResult, SameAsResult}),
+    commutative(OpInfo{Op::Or, "or", integer_classes, SameAsResult, SameAsResult}),
+    commutative(OpInfo{Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult}),
     OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, Int},
     OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int},
     OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int},

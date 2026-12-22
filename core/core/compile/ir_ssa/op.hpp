@@ -183,6 +183,8 @@ struct OpInfo {
   // Code motion must keep every instruction of this operation in its block and in order among pinned instructions.
   // is_pinned() also returns true for a division, remainder or shift that may trap.
   bool pinned = false;
+  // is_commutative() also returns true for an eq, ne, o or uo cmp.
+  bool commutative = false;
 
   // Returns the constraints on the two operands, in order.
   constexpr std::array<OperandConstraint, 2> operand_constraints() const noexcept {

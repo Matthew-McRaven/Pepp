@@ -1,0 +1,94 @@
+; Portions of this file are derived from QBE under the MIT License.
+;
+; (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+
+; The functions of QBE's test/gvn1.ssa and test/gvn2.ssa. Unlike QBE, our gvn keeps branches on known values, so @main
+; only traps if a function returns the wrong result.
+define @gvn1(%p1: i32, %p2: i32) -> i32 {
+^start:
+  jump ^entry
+
+^entry:
+  %t1 = copy 1 : (i32) -> i32
+  brif %t1, ^live, ^dead1
+
+^live:
+  %t2 = add %p1, %p2 : (i32, i32) -> i32
+  ret %t2
+
+^dead1:
+  %t2 = add %p1, %p2 : (i32, i32) -> i32
+  jump ^dead2
+
+^dead2:
+  brif %t1, ^live, ^dead1
+}
+
+define @gvn2(%c: i32) -> i32 {
+^start:
+  brif %c, ^yes, ^no
+
+^yes:
+  %c0 = cmp.ne %c, 0 : (i32, i32) -> i32
+  brif %c0, ^yesyes, ^yesno
+
+^yesyes:
+  %rc = copy 1 : (i32) -> i32
+  jump ^end
+
+^yesno:
+  %rc = copy 111 : (i32) -> i32
+  jump ^end
+
+^no:
+  %c1 = cmp.ne %c, 0 : (i32, i32) -> i32
+  brif %c1, ^noyes, ^nono
+
+^noyes:
+  %rc = copy 222 : (i32) -> i32
+  jump ^end
+
+^nono:
+  %rc = copy 0 : (i32) -> i32
+  jump ^end
+
+^end:
+  ret %rc
+}
+
+define @main() -> i16 {
+^start:
+  %sum = call @gvn1(1, 2) : (i32, i32) -> i32
+  %zero = call @gvn2(0) : (i32) -> i32
+  %one = call @gvn2(5) : (i32) -> i32
+  %bad1 = cmp.ne %sum, 3 : (i32, i32) -> i32
+  %bad2 = cmp.ne %zero, 0 : (i32, i32) -> i32
+  %bad3 = cmp.ne %one, 1 : (i32, i32) -> i32
+  %any2 = or %bad1, %bad2 : (i32, i32) -> i32
+  %any3 = or %any2, %bad3 : (i32, i32) -> i32
+  brif %any3, ^wrong, ^pass
+
+^wrong:
+  trap
+
+^pass:
+  ret 0
+}

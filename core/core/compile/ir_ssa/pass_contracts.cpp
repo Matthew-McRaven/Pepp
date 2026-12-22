@@ -86,7 +86,7 @@ const auto contracts = [] {
   rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, {}, cfg_analyses};
   rows[std::to_underlying(Pass::ExpandWideIntegers)] = {general_output, mask({Pass::ExpandLibcalls}), cfg_analyses};
   rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance, {}};
-  rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance, impossible};
+  rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance, {}, cfg_analyses};
   rows[std::to_underlying(Pass::PlaceBlocks)] = {requires_tac, {}};
   rows[std::to_underlying(Pass::Promote)] = {
       .forms = general_output, .predecessors = {}, .preserved = cfg_analyses, .introduces_undef = true};

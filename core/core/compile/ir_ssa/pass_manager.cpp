@@ -31,6 +31,7 @@
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
+#include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
@@ -75,6 +76,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   case Pass::ExpandWideIntegers: expand_wide_integers(module, &context); break;
   case Pass::GlobalCodeMotion:
     for (const auto &fn : module.functions) global_code_motion(*fn, &context);
+    break;
+  case Pass::GlobalValueNumbering:
+    for (const auto &fn : module.functions) global_value_numbering(*fn, &context);
     break;
   case Pass::Promote:
     for (const auto &fn : module.functions)
@@ -200,6 +204,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   case Pass::ExpandLibcalls: return libcall_counter_name(index);
   case Pass::ExpandWideIntegers: return wide_integer_counter_name(index);
   case Pass::GlobalCodeMotion: return global_code_motion_counter_name(index);
+  case Pass::GlobalValueNumbering: return global_value_numbering_counter_name(index);
   case Pass::Promote: return promote_counter_name(index);
   case Pass::SimplifyCFG: return simplify_cfg_counter_name(index);
   default: return {};
