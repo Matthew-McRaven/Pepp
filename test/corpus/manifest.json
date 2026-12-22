@@ -62,6 +62,11 @@
       "result": 7639
     },
     {
+      "name": "limits",
+      "source": "programs/limits.c",
+      "result": 2949
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
