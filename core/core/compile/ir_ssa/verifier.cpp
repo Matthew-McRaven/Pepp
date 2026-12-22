@@ -356,6 +356,18 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
   return ret;
 }
 
+std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) {
+  NameState names(fn, module);
+  std::vector<VerifierError> ret;
+  for (const Block *block : fn.blocks)
+    if (block != fn.start())
+      for (const TmpID param : block->params)
+        ret.push_back({.code = VerifierErrorCode::Parameter_Unexpected,
+                       .subject = block,
+                       .argument = std::string(names.tmp(param))});
+  return ret;
+}
+
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";
@@ -407,6 +419,8 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
     return fmt::format("The definition of %{} does not dominate a use", argument);
+  case VerifierErrorCode::Parameter_Unexpected:
+    return fmt::format("Parameter %{} is outside the start block", argument);
   case VerifierErrorCode::Slot_NeverStored: return fmt::format("Slot %{} is read but never stored to", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");

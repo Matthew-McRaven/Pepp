@@ -53,31 +53,45 @@ Block *target_block(const Function &fn, const BlockCall &target) {
 
 // Returns the blocks targeted by a jump, each once.
 std::vector<Block *> unique_successors(const Function &fn, const Jump &jump) {
-  std::vector<Block *> ret;
-  for (const BlockCall &target : jump.successors()) ret.push_back(target_block(fn, target));
+  std::vector<Block *> ret = successor_blocks(fn, jump);
   std::ranges::sort(ret);
   ret.erase(std::ranges::unique(ret).begin(), ret.end());
   return ret;
 }
 } // namespace
 
-// Recursion depth would grow with the length of a chain of blocks, so we keep our own stack.
+std::vector<Block *> successor_blocks(const Function &fn, const Jump &jump) {
+  std::vector<Block *> ret;
+  for (const BlockCall &target : jump.successors()) ret.push_back(target_block(fn, target));
+  return ret;
+}
+
 std::vector<Block *> post_order(const Function &fn) {
+  return post_order(fn, [&](const Block &block) { return successor_blocks(fn, block.jump); });
+}
+
+// Recursion depth would grow with the length of a chain of blocks, so we keep our own stack.
+std::vector<Block *> post_order(const Function &fn,
+                                const std::function<std::vector<Block *>(const Block &)> &successors) {
   std::vector<Block *> ret;
   if (fn.blocks.empty()) return ret;
   std::vector<bool> seen(fn.blocks.size());
   seen[0] = true;
-  // The path from the start block, with the index of the next successor to visit at each step.
-  std::vector<std::pair<Block *, std::size_t>> stack{{fn.start(), 0}};
+  struct Step {
+    Block *block;
+    std::vector<Block *> targets;
+    std::size_t next = 0;
+  };
+  // The path from the start block.
+  std::vector<Step> stack{{fn.start(), successors(*fn.start())}};
   while (!stack.empty()) {
-    auto &[block, next] = stack.back();
-    const std::span<const BlockCall> successors = block->jump.successors();
-    if (next == successors.size()) {
+    auto &[block, targets, next] = stack.back();
+    if (next == targets.size()) {
       ret.push_back(block);
       stack.pop_back();
-    } else if (Block *to = target_block(fn, successors[next++]); !seen[to->id]) {
+    } else if (Block *to = targets[next++]; !seen[to->id]) {
       seen[to->id] = true;
-      stack.emplace_back(to, 0);
+      stack.push_back({to, successors(*to)});
     }
   }
   return ret;

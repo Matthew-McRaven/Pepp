@@ -27,8 +27,11 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
+#include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
+#include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/transforms/wide_integers.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
@@ -52,6 +55,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   case Pass::BuildSSA:
     for (const auto &fn : module.functions) build_ssa(*fn, &context);
     break;
+  case Pass::BuildTAC:
+    for (const auto &fn : module.functions) build_tac(*fn);
+    break;
   case Pass::ExpandLibcalls: expand_libcalls(module, &context); break;
   case Pass::ExpandWideIntegers: expand_wide_integers(module, &context); break;
   case Pass::Promote:
@@ -61,6 +67,12 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   case Pass::RemoveUnreachableBlocks:
     for (const auto &fn : module.functions) remove_unreachable_blocks(*fn);
     break;
+  case Pass::SimplifyJumps:
+    for (const auto &fn : module.functions) simplify_jumps(*fn);
+    break;
+  case Pass::PlaceBlocks:
+    for (const auto &fn : module.functions) place_blocks(*fn);
+    break;
   default: throw std::logic_error(fmt::format("validated SSA pass {} has no implementation", pass_name(pass)));
   }
 }
@@ -69,6 +81,7 @@ void verify_after_pass(const Module &module, Pass pass, IlForm form) {
   for (const auto &fn : module.functions) {
     require_no_errors(pass, module, *fn, verify(*fn, module));
     if (form == IlForm::SSA) require_no_errors(pass, module, *fn, verify_ssa(*fn, module));
+    else if (form == IlForm::TAC) require_no_errors(pass, module, *fn, verify_tac(*fn, module));
   }
 }
 

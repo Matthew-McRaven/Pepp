@@ -68,6 +68,11 @@ struct Function {
   }
 };
 
+// Sets each Block::id to the block's position in Function::blocks.
+inline void renumber_blocks(Function &fn) {
+  for (u32 id = 0; id < fn.blocks.size(); ++id) fn.blocks[id]->id = id;
+}
+
 // Returns the value of an integer constant, or nullopt for any other operand.
 inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
   if (ref.kind != RefKind::Con) return std::nullopt;

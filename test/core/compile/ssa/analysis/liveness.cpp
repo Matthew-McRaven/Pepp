@@ -19,7 +19,14 @@
 #include <array>
 #include <catch/catch.hpp>
 #include <initializer_list>
+#include <ranges>
+#include <string>
+#include <vector>
+#include "../parse_function.hpp"
+#include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/names.hpp"
+#include "fmt/ranges.h"
 
 TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
@@ -77,4 +84,38 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(liveness.max_pressure(header).integer == 3);
   CHECK(liveness.max_pressure(header).floating == 1);
   CHECK(liveness.max_pressure(done).integer == 1);
+
+  // Check the live temporaries after each instruction and jump of a loop in TAC. One instruction reads and writes %i,
+  // nothing reads %unused, %more dies at the brif, and the ret after the loop reads %k. `%i = add %i, 1` comes second
+  // in ^loop, so the set after the first instruction shows that %i is live before the write.
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  const Function &loop_fn = parse_function(R"(define @f(%n: i32) -> i32 {
+^start:
+  %k = copy 7 : (i32) -> i32
+  %i = copy 0 : (i32) -> i32
+  jump ^loop
+
+^loop:
+  %unused = add %i, %n : (i32, i32) -> i32
+  %i = add %i, 1 : (i32, i32) -> i32
+  %more = cmp.slt %i, %n : (i32, i32) -> i32
+  brif %more, ^loop, ^done
+
+^done:
+  ret %k
+}
+)",
+                                           module, sources);
+  const InstructionLiveness instruction_liveness(loop_fn, Liveness(loop_fn, ControlFlowGraph(loop_fn)));
+  const auto names = tmp_names(loop_fn, module);
+  const auto name_of = [&](TmpID tmp) { return names[tmp.value]; };
+  std::vector<std::string> live_sets;
+  for (const Block *block : loop_fn.blocks)
+    for (u32 index = 0; index <= block->ins.size(); ++index) {
+      const auto live = instruction_liveness.live_after({block, index}) | std::views::transform(name_of);
+      live_sets.push_back(fmt::format("{}", fmt::join(live, " ")));
+    }
+  // The expected sets are in layout order, three for ^start, four for ^loop and one for ^done.
+  CHECK(live_sets == std::vector<std::string>{"n k", "n k i", "n k i", "n k i", "n k i", "n k i more", "n k i", ""});
 }

@@ -51,13 +51,17 @@ struct PassContract {
   std::bitset<analysis_count> preserved;
 };
 
-constexpr std::array<std::string_view, form_count> form_names{"general IL", "SSA", "SSA requiring dominance repair"};
+constexpr std::array<std::string_view, form_count> form_names{"general IL", "SSA", "SSA requiring dominance repair",
+                                                              "TAC"};
 
 const auto general_or_ssa = mask({IlForm::General, IlForm::SSA});
 const std::array preserving{FormTransition{general_or_ssa, std::nullopt}};
+const std::array preserving_with_tac{FormTransition{mask({IlForm::General, IlForm::SSA, IlForm::TAC}), std::nullopt}};
 const std::array builds_ssa{FormTransition{general_or_ssa, IlForm::SSA}};
+const std::array builds_tac{FormTransition{general_or_ssa, IlForm::TAC}};
 const std::array general_output{FormTransition{general_or_ssa, IlForm::General}};
 const std::array requires_ssa{FormTransition{mask({IlForm::SSA}), std::nullopt}};
+const std::array requires_tac{FormTransition{mask({IlForm::TAC}), std::nullopt}};
 const std::array breaks_dominance{FormTransition{mask({IlForm::SSA}), IlForm::SSADominanceBroken}};
 const std::array repairs_dominance{
     FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), IlForm::SSA}};
@@ -73,14 +77,17 @@ const auto contracts = [] {
   const auto impossible = mask({Pass::Impossible});
   rows.fill(PassContract{{}, impossible});
   rows[std::to_underlying(Pass::BuildSSA)] = {builds_ssa, {}};
+  rows[std::to_underlying(Pass::BuildTAC)] = {builds_tac, {}};
   rows[std::to_underlying(Pass::DeadCodeElimination)] = {requires_ssa, impossible};
   rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, {}, cfg_analyses};
   rows[std::to_underlying(Pass::ExpandWideIntegers)] = {general_output, mask({Pass::ExpandLibcalls}), cfg_analyses};
   rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance, impossible};
   rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance, impossible};
+  rows[std::to_underlying(Pass::PlaceBlocks)] = {requires_tac, {}};
   rows[std::to_underlying(Pass::Promote)] = {general_output, {}, cfg_analyses};
-  rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving, {}};
+  rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving_with_tac, {}};
   rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, impossible};
+  rows[std::to_underlying(Pass::SimplifyJumps)] = {requires_tac, {}};
   return rows;
 }();
 
