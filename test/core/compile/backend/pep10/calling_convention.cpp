@@ -31,18 +31,23 @@ TEST_CASE("Pep/10 argument locations", "[scope:core][scope:core.compile][kind:un
 declare @scalars(i16, s8, i32, i16) -> i16
 declare @wide_first(i32, i16) -> i16
 declare @record(i16 {byval = !trio}, i16) -> !trio
-declare @variadic(i16, ...) -> i16
+declare @variadic(i16, ...)
+declare @result_in_registers(i16) -> i32
+declare @result_in_memory(i16, i64) -> i64
 )");
   REQUIRE(diag.count() == 0);
 
   const ArgumentLocation in_a{backend::pep10::register_a};
   const auto on_stack = [](u32 offset) { return ArgumentLocation{{}, offset}; };
-  // In @record, the hidden result pointer takes offset 0, and the 3-byte !trio argument fills two words.
-  const std::array<ArgumentLocations, 4> expected{{
+  // The hidden result pointer takes offset 0 in @record and @result_in_memory. The 3-byte !trio argument of @record
+  // fills two words.
+  const std::array<ArgumentLocations, 6> expected{{
       {{in_a, on_stack(0), on_stack(2), on_stack(6)}, 8},
       {{on_stack(0), on_stack(4)}, 6},
       {{on_stack(2), on_stack(6)}, 8},
       {{on_stack(0)}, 2},
+      {{in_a}, 0},
+      {{in_a, on_stack(2)}, 10},
   }};
   REQUIRE(module.declarations.size() == expected.size());
   for (std::size_t i = 0; i < expected.size(); ++i) {

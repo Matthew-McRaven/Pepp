@@ -21,6 +21,7 @@
 #include "core/compile/ir_ssa/signature.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 #include "core/integers.h"
+#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
@@ -43,9 +44,14 @@ struct ArgumentLocations {
   u32 stack_bytes = 0;
 };
 
-// Returns the argument locations of a call, shared by the caller and the callee. A function returning an aggregate
-// takes a hidden pointer to the result at stack offset 0, below its arguments. Callers must pass the module holding the
-// signature's aggregate types.
+// Returns true if the caller passes a hidden pointer to memory for the result, instead of reading the result from
+// registers. Otherwise a result of 1 or 2 bytes returns in A. A result of 4 bytes returns its low word in A and its
+// high word in X, which lets truncation to int read A alone.
+bool returns_in_memory(const ssa::Signature &signature, const c::DataLayout &layout);
+
+// Returns the argument locations of a call, shared by the caller and the callee. If returns_in_memory(), the hidden
+// pointer takes stack offset 0, below the arguments. A wide argument keeps its memory order on the stack, with the most
+// significant word at the lowest offset. Callers must pass the module holding the signature's aggregate types.
 ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module);
 
 } // namespace pepp::tc::backend::pep10
