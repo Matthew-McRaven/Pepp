@@ -22,18 +22,11 @@
 #include <vector>
 #include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "frame_of.hpp"
 
 TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10][!throws]") {
   using namespace pepp::tc;
   using ralloc::RegisterID;
-
-  const auto frame_of = [](const ssa::Function &fn, const ssa::Module &module,
-                           const ralloc::RegisterAssignment &assignment) {
-    const ssa::UseDefLists use_defs(fn);
-    const ssa::BaseOffsets base_offsets(fn, ssa::ControlFlowGraph(fn), use_defs);
-    return backend::pep10::compute_frame_layout(fn, module, use_defs, base_offsets, assignment);
-  };
 
   ssa::Module module;
   support::SourceFileTable sources;
