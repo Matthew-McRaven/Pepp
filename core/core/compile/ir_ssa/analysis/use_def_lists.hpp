@@ -30,7 +30,7 @@ enum class UseKind : u8 {
   Ins,
   // An argument passed by a jump to a target.
   JumpArgument,
-  // The condition of a Brif, or the value of a Ret.
+  // The condition or compared operands of a Brif, or the value of a Ret or Switch.
   Jump,
 };
 

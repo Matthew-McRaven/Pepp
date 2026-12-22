@@ -79,7 +79,7 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
       DynamicBitset live = info.out;
       RegisterPressure pressure;
       for (const std::size_t tmp : live.set_bits()) ++count_of(fn, tmp, pressure);
-      add_use(fn, block->jump.arg, live, pressure);
+      for_each_operand(block->jump, [&](Ref arg) { add_use(fn, arg, live, pressure); });
       RegisterPressure max = pressure;
       for (const Ins &ins : block->ins | std::views::reverse) {
         if (ins.to && live.test(ins.to.index)) {

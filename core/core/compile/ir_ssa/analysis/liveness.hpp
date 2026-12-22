@@ -42,8 +42,7 @@ public:
 
   // Includes the block's parameters, except unused ones.
   const DynamicBitset &live_in(const Block *block) const;
-  // Includes the arguments of the jump. Excludes its return value, and excludes its condition unless also live into a
-  // successor.
+  // Includes the arguments of the jump. Excludes the jump's other operands unless they are also live into a successor.
   const DynamicBitset &live_out(const Block *block) const;
   // Returns the maximum register pressure over the points of the block. Takes each class's maximum separately, so the
   // two may come from different points.

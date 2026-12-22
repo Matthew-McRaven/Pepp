@@ -17,6 +17,7 @@
 
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include <catch/catch.hpp>
+#include <string>
 #include <string_view>
 #include "../parse_function.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
@@ -125,4 +126,53 @@ TEST_CASE("IL TAC construction", "[scope:core][scope:core.compile][kind:unit][ar
   jump ^other
 }
 )");
+
+  // The cmp of %moved and the cmp of %followed move, the latter past an add. %read is also returned, %b is written
+  // after the cmp of %written, and the last brif already has a comparison.
+  const std::string_view compares = R"(define @h(%a: i16, %b: i16) -> i16 {
+^start:
+  %moved = cmp.slt %a, %b : (i16, i16) -> i16
+  brif %moved, ^read, ^followed
+
+^read:
+  %read = cmp.eq %a, 0 : (i16, i16) -> i16
+  brif %read, ^returns, ^followed
+
+^returns:
+  ret %read
+
+^followed:
+  %followed = cmp.ne %a, %b : (i16, i16) -> i16
+  %sum = add %a, %b : (i16, i16) -> i16
+  brif %followed, ^compared, ^written
+
+^written:
+  %written = cmp.ne %a, %b : (i16, i16) -> i16
+  %b = add %b, 1 : (i16, i16) -> i16
+  brif %written, ^compared, ^done
+
+^compared:
+  %left = cmp.eq %a, %b : (i16, i16) -> i16
+  brif cmp.ne %left, 0 : (i16, i16), ^done, ^sum
+
+^sum:
+  ret %sum
+
+^done:
+  ret %a
+}
+)";
+  std::string moved(compares);
+  const auto replace = [&](std::string_view from, std::string_view to) {
+    moved.replace(moved.find(from), from.size(), to);
+  };
+  replace(R"(  %moved = cmp.slt %a, %b : (i16, i16) -> i16
+  brif %moved,)",
+          "  brif cmp.slt %a, %b : (i16, i16),");
+  replace(R"(  %followed = cmp.ne %a, %b : (i16, i16) -> i16
+  %sum = add %a, %b : (i16, i16) -> i16
+  brif %followed,)",
+          R"(  %sum = add %a, %b : (i16, i16) -> i16
+  brif cmp.ne %a, %b : (i16, i16),)");
+  CHECK(rewrite(compares) == moved);
 }

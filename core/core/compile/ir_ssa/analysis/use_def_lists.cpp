@@ -63,7 +63,7 @@ UseDefLists::UseDefLists(const Function &fn) : _defs(fn.tmps.size()) {
       if (ins.to) define(ins.to.index, &ins);
       for_each_operand(fn, ins, [&](Ref arg) { add_use(arg, UseKind::Ins, i); });
     }
-    add_use(block->jump.arg, UseKind::Jump, jump_index);
+    for_each_operand(block->jump, [&](Ref arg) { add_use(arg, UseKind::Jump, jump_index); });
     for (const BlockCall &target : block->jump.successors())
       for (const Ref arg : target.args) add_use(arg, UseKind::JumpArgument, jump_index);
   }

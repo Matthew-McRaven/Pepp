@@ -396,7 +396,16 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
     }
     return nullptr;
   case JumpOp::Jump: return enter(frame, terminator.targets[0]);
-  case JumpOp::Brif: return enter(frame, terminator.targets[(*arg & arg_mask) != 0 ? 0 : 1]);
+  case JumpOp::Brif: {
+    if (!terminator.has_comparison()) return enter(frame, terminator.targets[(*arg & arg_mask) != 0 ? 0 : 1]);
+    const Ins compare = terminator.comparison_ins();
+    const auto args = operands(frame, compare);
+    if (!args) return std::unexpected(args.error());
+    const auto holds = evaluate(compare.op, compare.cls, (*args)[0], (*args)[1]);
+    if (!holds)
+      return std::unexpected(fail(holds.error(), frame, fmt::format("floating-point {}", op_info(compare.op.op).name)));
+    return enter(frame, terminator.targets[*holds ? 0 : 1]);
+  }
   case JumpOp::Switch: {
     const auto found = std::ranges::find_if(terminator.case_values, [&](i64 value) {
       return (static_cast<u64>(value) & arg_mask) == (*arg & arg_mask);

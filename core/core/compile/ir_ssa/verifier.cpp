@@ -93,20 +93,21 @@ bool has_valid_refs(const Function &fn, const Ins &ins) {
   return true;
 }
 
-// Returns true if the condition or returned value is null or a value, and each argument to a target is a value.
+// Returns true if each operand of the jump is null or a value, and each argument to a target is a value.
 bool has_valid_refs(const Function &fn, const Jump &jump) {
-  return (!jump.arg || is_value(fn, jump.arg)) &&
+  return (!jump.arg || is_value(fn, jump.arg)) && (!jump.rhs || is_value(fn, jump.rhs)) &&
          std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
 }
 
-// Returns true if the jump sets an arg and case values only when its op uses them, and has exactly the targets its op
-// uses (one more per case value).
+// Returns true if every field unused by the jump's op is empty and the jump has one target per case value past its
+// op's target_count. Without a comparison, rhs is unused.
 bool has_only_used_fields(const Jump &jump) {
   const JumpInfo &info = jump_info(jump.op);
   const bool uses_arg = jump.op == JumpOp::Ret || jump.op == JumpOp::Brif || info.has_cases;
   const std::size_t cases = info.has_cases ? jump.case_values.size() : 0;
   return (uses_arg || !jump.arg) && jump.targets.size() == info.target_count + cases &&
-         (info.has_cases || jump.case_values.empty());
+         (info.has_cases || jump.case_values.empty()) && (jump.op == JumpOp::Brif || !jump.has_comparison()) &&
+         (jump.has_comparison() || !jump.rhs);
 }
 
 // Returns true if the value is in the signed or unsigned range of the class.
@@ -141,17 +142,12 @@ VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
   else return block;
 }
 
-// Reports each rule broken by an instruction's result, class and operands, adding the name quoted by the message. The
-// instruction must pass has_valid_refs().
+// Reports each broken rule of an instruction's data type, class and operands, with the name quoted in the error
+// message. A jump's comparison has no result, so verify_ins() checks results. The instruction must pass
+// has_valid_refs().
 template <typename Report>
-void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
+void verify_operands(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
-  if ((info.result_count == ResultCount::ZeroResults && ins.to) ||
-      (info.result_count == ResultCount::OneResult && !ins.to))
-    report(VerifierErrorCode::Result_Count, info.name);
-  else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
-    report(VerifierErrorCode::Class_Mismatch, names.tmp(ins.to.tmp_id()));
-
   // operand_class() relies on accepts_class() to check the instruction's class.
   if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout) ||
       (info.format == OperationFormat::Compare && !applies_to(ins.op.predicate(), ins.op.type())) ||
@@ -171,6 +167,19 @@ void verify_ins(const Function &fn, const Module &module, NameState &names, cons
         report(VerifierErrorCode::Operand_Mismatch, names.tmp(arg.tmp_id()));
     }
   }
+}
+
+// Reports a wrong result count or class, then every rule checked by verify_operands(). The instruction must pass
+// has_valid_refs().
+template <typename Report>
+void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
+  const OpInfo &info = op_info(ins.op.op);
+  if ((info.result_count == ResultCount::ZeroResults && ins.to) ||
+      (info.result_count == ResultCount::OneResult && !ins.to))
+    report(VerifierErrorCode::Result_Count, info.name);
+  else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
+    report(VerifierErrorCode::Class_Mismatch, names.tmp(ins.to.tmp_id()));
+  verify_operands(fn, module, names, ins, report);
 }
 
 // Reports the first rule broken by the aggregate type of a parameter or result, adding the index or data type quoted by
@@ -273,10 +282,17 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     else if (jump.op == JumpOp::Ret && jump.arg &&
              !accepts_use(fn, jump.arg, promoted_class(fn.signature.result.type, module.layout)))
       report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, names.tmp(jump.arg.tmp_id()));
-    else if (jump.op == JumpOp::Brif && !(jump.arg && is_integer_value(fn, jump.arg)))
+    else if (jump.op == JumpOp::Brif && !jump.has_comparison() && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     else if (!has_only_used_fields(jump)) report(VerifierErrorCode::Operand_Count, jump_ins, jump_info(jump.op).name);
-    else if (const auto code = case_error(fn, jump)) report(*code, jump_ins);
+    else if (jump.has_comparison()) {
+      const auto report_jump = [&](VerifierErrorCode code, std::string_view argument = {}) {
+        report(code, jump_ins, argument);
+      };
+      if (jump.comparison.op != Op::Cmp)
+        report_jump(VerifierErrorCode::Operation_Invalid, op_info(jump.comparison.op).name);
+      else verify_operands(fn, module, names, jump.comparison_ins(), report_jump);
+    } else if (const auto code = case_error(fn, jump)) report(*code, jump_ins);
     for (const BlockCall &target : jump.successors()) {
       const Block *to = target.block;
       if (!fn.is_valid(to)) report(VerifierErrorCode::Block_Invalid, jump_ins);
@@ -335,6 +351,10 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
   const UseDefLists lists(fn);
   NameState names(fn, module);
   std::vector<VerifierError> ret;
+  for (const Block *block : fn.blocks)
+    if (block->jump.has_comparison())
+      ret.push_back({.code = VerifierErrorCode::Comparison_Unexpected,
+                     .subject = InsSite{block, static_cast<u32>(block->ins.size())}});
   for (u32 i = 1; i < fn.tmps.size(); ++i) {
     const TmpID tmp{i};
     const auto report = [&](VerifierErrorCode code, VerifierErrorSubject subject) {
@@ -419,6 +439,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
     return fmt::format("The definition of %{} does not dominate a use", argument);
+  case VerifierErrorCode::Comparison_Unexpected: return "A comparison in a brif requires three-address code";
   case VerifierErrorCode::Parameter_Unexpected:
     return fmt::format("Parameter %{} is outside the start block", argument);
   case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);

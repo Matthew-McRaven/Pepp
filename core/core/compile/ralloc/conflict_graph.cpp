@@ -119,7 +119,7 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
 
     // Add operands after the edges, so that a result may reuse a dying operand's register.
     if (ins) ssa::for_each_operand(fn, *ins, add_ref);
-    else add_ref(site.block->jump.arg);
+    else ssa::for_each_operand(site.block->jump, add_ref);
     sort_unique(point_variables);
     for (const u32 variable : point_variables) alive.emplace_back(vertex, variable);
   }

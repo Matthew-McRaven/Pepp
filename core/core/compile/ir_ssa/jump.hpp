@@ -20,6 +20,7 @@
 #include <span>
 #include <string_view>
 #include <vector>
+#include "core/compile/ir_ssa/ins.hpp"
 #include "core/compile/ir_ssa/ref.hpp"
 #include "core/integers.h"
 
@@ -54,14 +55,22 @@ struct BlockCall {
 // The jump that ends a block.
 struct Jump {
   JumpOp op = JumpOp::None;
-  // The condition of a Brif, the value returned by a Ret, or the value tested by a Switch.
+  // A Brif's condition or left compared operand, a Ret's returned value, or a Switch's tested value.
   Ref arg;
-  // JumpOp::Jump goes to the first target. JumpOp::Brif goes to the first if the condition is nonzero, otherwise to
-  // the second. JumpOp::Switch goes to targets[i + 1] if arg equals case_values[i], otherwise to the first target.
+  // JumpOp::Jump goes to the first target. JumpOp::Brif goes to the first if arg is nonzero, otherwise to the second.
+  // With a comparison, its result replaces the nonzero test. JumpOp::Switch goes to targets[i + 1] if arg equals
+  // case_values[i], otherwise to the first target.
   std::vector<BlockCall> targets;
   // The case values of a Switch. Each is compared in the width of the class of arg.
   std::vector<i64> case_values;
+  // A Brif's cmp, allowed only in TAC. Nop for a jump without one.
+  Operation comparison = Op::Nop;
+  // Null without a comparison.
+  Ref rhs;
 
+  bool has_comparison() const noexcept { return comparison.op != Op::Nop; }
+  // Returns the comparison as an Ins without a result. Without a comparison, its op is Op::Nop.
+  Ins comparison_ins() const noexcept { return {comparison, ValueClass::I16, {}, {arg, rhs}}; }
   std::span<const BlockCall> successors() const noexcept;
   std::span<BlockCall> successors() noexcept;
 };

@@ -65,6 +65,26 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
   for (u32 variable = 0; variable < neighbors.size(); ++variable)
     CHECK(std::ranges::equal(conflicts.graph.neighbors(variable), neighbors[variable]));
 
+  // The comparison in ^test's brif keeps %l and %d live from their writes.
+  ssa::Module cmp_module;
+  const ssa::Function &cmp_fn = parse_function(R"(define @f() {
+^start:
+  %l = copy 1 : (i16) -> i16
+  %d = copy 2 : (i16) -> i16
+  jump ^test
+
+^test:
+  brif cmp.slt %l, %d : (i16, i16), ^end, ^end
+
+^end:
+  ret
+}
+)",
+                                               cmp_module, sources);
+  const ralloc::ConflictGraph cmp_conflicts = build_conflicts(cmp_fn);
+  CHECK(std::ranges::equal(cmp_conflicts.alive.successors(3), std::vector<u32>{0, 1}));
+  CHECK(std::ranges::equal(cmp_conflicts.graph.neighbors(0), std::vector<u32>{1}));
+
   // The live ranges of %t in ^then and ^else are not connected.
   ssa::Module split_module;
   const ssa::Function &split = parse_function(R"(define @f(%c: i16) -> i16 {

@@ -169,17 +169,25 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   REQUIRE(use_errors.size() == 1);
   CHECK(use_errors[0].code == Value_Undefined);
 
-  // verify_tac() accepts the parameters of the start block and a temporary assigned twice.
+  // verify_tac() accepts the parameters of the start block, a temporary assigned twice and a brif with a comparison.
+  // verify_ssa() rejects the reassignment and the comparison.
   Module tac_module;
   const Function &tac = parse_function(R"(define @f(%n: i32) -> i32 {
 ^start:
   %r = copy %n : (i32) -> i32
   %r = add %r, 1 : (i32, i32) -> i32
+  brif cmp.eq %r, %n : (i32, i32), ^done, ^done
+
+^done:
   ret %r
 }
 )",
                                        tac_module, parsed_sources);
   CHECK(verify_tac(tac, tac_module).empty());
+  const auto ssa_errors = verify_ssa(tac, tac_module);
+  REQUIRE(ssa_errors.size() == 2);
+  CHECK(ssa_errors[0].code == Comparison_Unexpected);
+  CHECK(ssa_errors[1].code == Definition_Repeated);
   Module loop_module;
   const Function &loop = parse_function(R"(define @f() -> i32 {
 ^start:

@@ -117,11 +117,13 @@ function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(
 
 // Terminators. No jump targets the entry block. A successor has one operand for each parameter of its block, and a ret
 // has one if and only if the function has a result. A temporary in either place has the class of the parameter or
-// result it fills. A brif condition has an integer class or is a constant other than a float. A switch value is a
-// temporary of an integer class, and its case values are distinct and fit that class as a signed or unsigned integer.
-// The first successor of a switch is its default.
-terminator      ::= `jump` successor | `brif` operand `,` successor `,` successor | `ret` operand? | `trap`
+// result it fills. A brif condition is an operand of an integer class, a constant other than a float, or, only in
+// three-address code, a comparison. A comparison is a `cmp` without a result and follows every other rule of a `cmp`
+// instruction. A switch value is a temporary of an integer class, and its case values are distinct and fit that class as
+// a signed or unsigned integer. The first successor of a switch is its default.
+terminator      ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` operand? | `trap`
                   | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
+condition       ::= operand | operation operand-list `:` `(` value-class (`,` value-class)* `)`
 switch-case     ::= integer-literal `:` successor
 successor       ::= caret-id (`(` operand-list `)`)?
 ```

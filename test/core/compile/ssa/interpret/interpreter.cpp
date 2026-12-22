@@ -17,6 +17,7 @@
 
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
 #include <catch/catch.hpp>
+#include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include "core/langs/ssa/parser.hpp"
 
 TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -157,4 +158,10 @@ define @null() -> i16 {
   const auto missing = run(module, "missing");
   REQUIRE_FALSE(missing);
   CHECK(to_string(missing.error(), module) == "no function @missing");
+  // Run @fact again with its cmp inside the brif.
+  for (const auto &fn : module.functions) build_tac(*fn);
+  CHECK(module.functions.front()->start()->jump.has_comparison());
+  const auto tac_result = run(module, "main");
+  REQUIRE(tac_result);
+  CHECK(*tac_result == *factorial);
 }
