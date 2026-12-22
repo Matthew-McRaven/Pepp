@@ -25,7 +25,7 @@ void remove_unreachable_blocks(Function &fn) {
   std::vector<bool> reachable(fn.blocks.size());
   for (const Block *block : post_order(fn)) reachable[block->id] = true;
   std::erase_if(fn.blocks, [&](const Block *block) { return !reachable[block->id]; });
-  for (u32 id = 0; id < fn.blocks.size(); ++id) fn.blocks[id]->id = id;
+  renumber_blocks(fn);
 }
 
 } // namespace pepp::tc::ssa

@@ -52,6 +52,7 @@ enum class Pass {
   NarrowWidthPropagation,
   OutlineColdPaths,
   Peephole,
+  PlaceBlocks,
   PlaceColdBlocks,
   Promote,
   RemoveUnreachableBlocks,

@@ -28,6 +28,7 @@
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
@@ -67,6 +68,9 @@ void run_pass(Module &module, Pass pass) {
     break;
   case Pass::SimplifyJumps:
     for (const auto &fn : module.functions) simplify_jumps(*fn);
+    break;
+  case Pass::PlaceBlocks:
+    for (const auto &fn : module.functions) place_blocks(*fn);
     break;
   default: throw std::logic_error(fmt::format("validated SSA pass {} has no implementation", pass_name(pass)));
   }

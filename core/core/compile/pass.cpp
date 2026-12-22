@@ -58,6 +58,7 @@ constexpr std::array pass_names{
     PassName{Pass::NarrowWidthPropagation, "narrow_width_propagation"},
     PassName{Pass::OutlineColdPaths, "outline_cold_paths"},
     PassName{Pass::Peephole, "peephole"},
+    PassName{Pass::PlaceBlocks, "place_blocks"},
     PassName{Pass::PlaceColdBlocks, "place_cold_blocks"},
     PassName{Pass::Promote, "promote"},
     PassName{Pass::RemoveUnreachableBlocks, "remove_unreachable_blocks"},

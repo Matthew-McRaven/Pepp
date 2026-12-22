@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -24,9 +25,17 @@
 
 namespace pepp::tc::ssa {
 
+// Returns a jump's successor blocks in the order of its targets, keeping duplicates. Throws std::logic_error if a
+// target is outside the function.
+std::vector<Block *> successor_blocks(const Function &fn, const Jump &jump);
+
 // Returns the blocks reachable from the start block, in postorder. Throws std::logic_error if the jump of a reachable
 // block targets one outside the function.
 std::vector<Block *> post_order(const Function &fn);
+// Like post_order(fn), but takes each block's successors, and the order to visit them, from a callback. The callback
+// must return only blocks of the function.
+std::vector<Block *> post_order(const Function &fn,
+                                const std::function<std::vector<Block *>(const Block &)> &successors);
 
 // The control flow between the blocks of a function. Adding or removing a block, or changing a jump, invalidates the
 // graph.
