@@ -98,6 +98,15 @@ private:
   // Sets the result to 1 if the comparison holds, and to 0 otherwise.
   void select_cmp(const ssa::Ins &ins, ssa::InsSite site);
   void select_store(const ssa::Ins &ins, ssa::InsSite site);
+  // Loads or stores a value wider than a word, preserving the registers live after the site. Throws std::runtime_error
+  // for an extending load or a float constant.
+  void select_wide_access(const ssa::Ins &ins, ssa::InsSite site);
+  // Copies each word of a load or store, overwriting the register. A load whose result has no slot only reads memory.
+  // Callers must pass the memory operand of the value's first byte.
+  void place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory);
+  // Copies a value wider than a word, preserving the registers live after the site. Throws std::runtime_error for a
+  // float constant.
+  void select_wide_copy(const ssa::Ins &ins, ssa::InsSite site);
   // Copies a record or array by pieces or in a loop, chosen by its size and by whether both addresses are known. Passes
   // must leave every blit whole, so that we can later also call a runtime helper from here.
   void select_blit(const ssa::Ins &ins, ssa::InsSite site);
@@ -126,6 +135,9 @@ private:
   // Returns an immediate 0 for undef.
   ValueLocation location_of(ssa::Ref ref) const;
   ValueLocation location_of(const ssa::BaseOffset &value) const;
+  // Returns the location of a wide value's word, counting from 0 at the least significant. Throws std::runtime_error
+  // for an address or a float constant, and std::logic_error for a temporary with a register.
+  ValueLocation word_location(ssa::Ref ref, u32 word) const;
   // Returns the stack location a number of bytes into the temporary's slot.
   ValueLocation slot_location(ssa::TmpID tmp, i64 offset = 0) const;
   // Returns an immediate location for the symbol's address plus a byte offset.

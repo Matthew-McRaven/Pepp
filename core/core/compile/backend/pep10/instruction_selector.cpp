@@ -242,7 +242,7 @@ bool is_known_address(const ValueLocation &address) {
   return address.is_slot_address || address.mode == pep::AddrMode::I;
 }
 
-// Returns a known address plus a byte offset. An integer sum wraps to 16 bits.
+// Returns a known address, or a memory operand in s, d or x mode, plus a byte offset. An integer sum wraps to 16 bits.
 ValueLocation with_offset(ValueLocation address, u32 offset) {
   if (auto *integer = std::get_if<Immediate>(&address.operand))
     integer->value = bits::sign_extend(integer->value + offset, word_bytes);
@@ -343,7 +343,8 @@ void InstructionSelector::select(ssa::InsSite site) {
   case ssa::Op::Copy: break;
   default: unsupported(fmt::format("the operation {}", ssa::op_info(ins.op.op).name));
   }
-  if (ins.cls != ssa::ValueClass::I16)
+  const bool wider_than_word = ssa::size_of(ins.cls) > word_bytes;
+  if (wider_than_word && ins.op.op != ssa::Op::Copy && ins.op.op != ssa::Op::Load)
     unsupported(fmt::format("the operation {} on a class other than i16", ssa::op_info(ins.op.op).name));
 
   const ssa::TmpID to = ins.to.tmp_id();
@@ -352,11 +353,13 @@ void InstructionSelector::select(ssa::InsSite site) {
   // Omit an instruction whose result has neither a register nor a label, since nothing reads it. If it is a volatile
   // load, keep it for the memory access.
   else if (!_info.assignment.registers[to.value] && !_info.labels[to.value] && !ssa::is_volatile(ins.op)) return;
+  else if (ins.op.op == ssa::Op::Load && wider_than_word) select_wide_access(ins, site);
   else if (ins.op.op == ssa::Op::Load) select_load(ins, site);
   else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, site);
   else if (ins.op.op != ssa::Op::Copy) select_arithmetic(ins, site);
   // Place nothing to copy undef, since any value will do.
   else if (ins.args[0] == ssa::undef) return;
+  else if (wider_than_word) select_wide_copy(ins, site);
   else if (const ralloc::RegisterID reg = _info.assignment.registers[to.value]) load(ins.args[0], reg);
   else store(ins.args[0], to, site);
 }
@@ -448,10 +451,11 @@ void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::InsSite site) {
 }
 
 void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
-  const u8 bytes = access_bytes(ins);
   const ssa::Ref value = ins.args[0];
   // Place nothing to store undef, since any value will do. If volatile, the store must still access memory.
   if (value == ssa::undef && !ssa::is_volatile(ins.op)) return;
+  else if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(ins, site);
+  const u8 bytes = access_bytes(ins);
 
   const ssa::Ref pointer = ins.args[1];
   const ScratchRegister work = register_for_value(value, site);
@@ -464,6 +468,54 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
   const ValueLocation to = memory_location(pointer_pushed ? stack_top_location() : location_of(pointer));
   place(store_row(work.reg, bytes), to.mode, to.operand);
   if (pointer_pushed) drop_word();
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::InsSite site) {
+  const bool is_load = ins.op.op == ssa::Op::Load;
+  if (is_load && ssa::load_store_size(ins) < ssa::size_of(ins.cls)) unsupported("an extending load");
+
+  const ssa::Ref pointer = ins.args[is_load ? 0 : 1];
+  if (is_known_address(location_of(pointer))) {
+    const ScratchRegister work = scavenge_register(site);
+    // Locate the address only now, since a push moves SP.
+    place_word_moves(ins, work.reg, memory_location(location_of(pointer)));
+    if (work.pushed) pop(work.reg);
+  } else {
+    // No mode indexes by A, so hold the pointer in X and copy each word with A.
+    const ralloc::RegisterID pointer_reg = location_of(pointer).reg;
+    const bool a_pushed = pointer_reg == register_a || is_register_used(register_a, site);
+    const bool x_pushed = pointer_reg != register_x && is_register_used(register_x, site);
+    if (a_pushed) push(register_a);
+    if (x_pushed) push(register_x);
+    if (pointer_reg != register_x) {
+      // Locate the pointer only now, since pushes move SP.
+      const ValueLocation from = pointer_reg ? saved_register_location(pointer_reg, x_pushed) : location_of(pointer);
+      place(LDWX, from.mode, from.operand);
+    }
+    place_word_moves(ins, register_a, memory_location({register_x}));
+    if (x_pushed) restore(register_x, site);
+    if (a_pushed) restore(register_a, site);
+  }
+}
+
+void InstructionSelector::place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory) {
+  const u32 size = ssa::load_store_size(ins);
+  for (u32 word = 0; word < size / word_bytes; ++word) {
+    // Word 0 is the least significant, so it is last in memory.
+    const ValueLocation piece = with_offset(memory, size - word_bytes - word * word_bytes);
+    if (ins.op.op == ssa::Op::Store) place_move(work, word_location(ins.args[0], word), piece, word_bytes);
+    // An unread volatile load has no slot.
+    else if (_info.labels[ins.to.index]) place_move(work, piece, word_location(ins.to, word), word_bytes);
+    else place(load_row(work), piece.mode, piece.operand);
+  }
+}
+
+void InstructionSelector::select_wide_copy(const ssa::Ins &ins, ssa::InsSite site) {
+  if (ins.args[0] == ins.to) return;
+  const ScratchRegister work = scavenge_register(site);
+  for (u32 word = 0; word < ssa::size_of(ins.cls) / word_bytes; ++word)
+    place_move(work.reg, word_location(ins.args[0], word), word_location(ins.to, word), word_bytes);
   if (work.pushed) pop(work.reg);
 }
 
@@ -808,6 +860,21 @@ ValueLocation InstructionSelector::location_of(const ssa::BaseOffset &value) con
     ret.is_slot_address = true;
     return ret;
   } else return immediate_location(value.offset);
+}
+
+ValueLocation InstructionSelector::word_location(ssa::Ref ref, u32 word) const {
+  if (ref == ssa::undef) return immediate_location(0);
+
+  std::optional<ssa::BaseOffset> constant;
+  if (!ref.is_tmp()) constant = ssa::constant_base_offset(_info.fn, ref);
+  else if (const ssa::BaseOffset *known = _info.base_offsets.find(ref.tmp_id())) constant = *known;
+  else if (_info.assignment.registers[ref.index])
+    throw std::logic_error("InstructionSelector: a wide temporary has a register");
+  // The most significant word is at the lowest address.
+  else return slot_location(ref.tmp_id(), ssa::size_of(_info.fn.tmps[ref.index].cls) - word_bytes - word * word_bytes);
+
+  if (!constant || constant->has_base()) unsupported("a wide constant other than an integer");
+  return immediate_location(constant->offset >> (8 * word_bytes * word));
 }
 
 ValueLocation InstructionSelector::slot_location(ssa::TmpID tmp, i64 offset) const {

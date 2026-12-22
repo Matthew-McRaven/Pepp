@@ -290,13 +290,15 @@ g:       .WORD   1000
 )";
   check_random_assignments(il, caller);
 
-  // Both results are unused, but the volatile load must still access memory.
+  // All results are unused, but each volatile load must still access memory, a word at a time.
   ssa::Module module;
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
 ^start:
   %x = load 4 {volatile} : (i16) -> i16
   %y = load 4 : (i16) -> i16
+  %z = load 4 {volatile} : (i16) -> i32
+  %u = load 4 : (i16) -> i32
   ret 0
 }
 )",
@@ -307,6 +309,8 @@ g:       .WORD   1000
   backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
   CHECK(selector.size_in_bytes({fn.start(), 0}) == 3);
   CHECK(selector.size_in_bytes({fn.start(), 1}) == 0);
+  CHECK(selector.size_in_bytes({fn.start(), 2}) == 6);
+  CHECK(selector.size_in_bytes({fn.start(), 3}) == 0);
 }
 
 TEST_CASE("Pep/10 pointer selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -1068,6 +1072,110 @@ r:       STWA    2,sf
          LDWA    7,i
          STWA    2,sfx
          RET
+)";
+  check_random_assignments(il, caller);
+}
+
+TEST_CASE("Pep/10 wide move selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // @f moves i32 and i64 values from constants and from memory at %p and %q to the 32 bytes at %d, some by way of %u
+  // and @out. %w has two definitions, so that its constant copy needs code. %x is negative, so that the copy in ^other
+  // runs, since %c and %e already run copies of temporaries. %m and %n are live across the moves. Each of the 16 words
+  // at %d has a different weight in %s, so swapped words change the result.
+  constexpr std::string_view il = R"(@out = global <{ [4 x i8] zeroinitializer }>
+define @f(%p: i16, %q: i16, %d: i16, %x: i16) -> i16 {
+^start:
+  %u = alloc 8 {align = 2} : (i16) -> i16
+  %m = add %x, 1 : (i16, i16) -> i16
+  %n = add %x, %x : (i16, i16) -> i16
+  %a = load %p : (i16) -> i32
+  %b = load %q : (i16) -> i64
+  %c = copy %a : (i32) -> i32
+  %e = copy %b : (i64) -> i64
+  store.i32 %c, %d : (i32, i16) -> ()
+  %d4 = add %d, 4 : (i16, i16) -> i16
+  store.i64 -81985529216486896, %d4 : (i64, i16) -> ()
+  %k = copy 305419896 : (i32) -> i32
+  %d12 = add %d, 12 : (i16, i16) -> i16
+  store.i32 %k, %d12 : (i32, i16) -> ()
+  brif cmp.sgt %x, 0 : (i16, i16), ^positive, ^other
+
+^positive:
+  %w = copy %a : (i32) -> i32
+  jump ^join
+
+^other:
+  %w = copy -131071 : (i32) -> i32
+  jump ^join
+
+^join:
+  %d16 = add %d, 16 : (i16, i16) -> i16
+  store.i32 %w, %d16 : (i32, i16) -> ()
+  store.i64 %e, %u : (i64, i16) -> ()
+  store.i32 %c, @out : (i32, i16) -> ()
+  %r = load %u : (i16) -> i64
+  %d20 = add %d, 20 : (i16, i16) -> i16
+  store.i64 %r, %d20 : (i64, i16) -> ()
+  %t = load @out : (i16) -> i32
+  %d28 = add %d, 28 : (i16, i16) -> i16
+  store.i32 %t, %d28 : (i32, i16) -> ()
+  %i = copy 0 : (i16) -> i16
+  %s = copy 0 : (i16) -> i16
+  jump ^sum
+
+^sum:
+  %at = add %d, %i : (i16, i16) -> i16
+  %v = load %at : (i16) -> i16
+  %g = add %s, %s : (i16, i16) -> i16
+  %s = add %g, %s : (i16, i16) -> i16
+  %s = add %s, %v : (i16, i16) -> i16
+  %i = add %i, 2 : (i16, i16) -> i16
+  brif cmp.ne %i, 32 : (i16, i16), ^sum, ^done
+
+^done:
+  %s = add %s, %m : (i16, i16) -> i16
+  %s = add %s, %n : (i16, i16) -> i16
+  ret %s
+}
+define @main() -> i16 {
+^start:
+  %p = alloc 4 {align = 2} : (i16) -> i16
+  %q = alloc 8 {align = 2} : (i16) -> i16
+  %d = alloc 32 {align = 2} : (i16) -> i16
+  store.i32 -1985229329, %p : (i32, i16) -> ()
+  store.i64 72623859790382856, %q : (i64, i16) -> ()
+  %v = call @f(%p, %q, %d, -100) : (i16, i16, i16, i16) -> i16
+  ret %v
+}
+)";
+  // %p arrives in A, and %q, %d and %x on the stack. The 4 bytes at %p, the 8 at %q and the 32 at %d follow those three
+  // arguments.
+  constexpr std::string_view caller = R"(main:    SUBSP   50,i
+         LDWA    0x89AB,i
+         STWA    6,s
+         LDWA    0xCDEF,i
+         STWA    8,s
+         LDWA    0x0102,i
+         STWA    10,s
+         LDWA    0x0304,i
+         STWA    12,s
+         LDWA    0x0506,i
+         STWA    14,s
+         LDWA    0x0708,i
+         STWA    16,s
+         MOVSPA
+         ADDA    10,i
+         STWA    0,s
+         MOVSPA
+         ADDA    18,i
+         STWA    2,s
+         LDWA    -100,i
+         STWA    4,s
+         MOVSPA
+         ADDA    6,i
+         CALL    f
+         ADDSP   50,i
+         RET
+out:     .BLOCK  4
 )";
   check_random_assignments(il, caller);
 }
