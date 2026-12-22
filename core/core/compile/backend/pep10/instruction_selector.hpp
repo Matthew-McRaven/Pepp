@@ -101,6 +101,8 @@ private:
   // Copies a record or array by pieces or in a loop, chosen by its size and by whether both addresses are known. Passes
   // must leave every blit whole, so that we can later also call a runtime helper from here.
   void select_blit(const ssa::Ins &ins, ssa::InsSite site);
+  // Calls a function at a symbol or integer address, preserving the registers live after the site.
+  void select_call(const ssa::Ins &ins, ssa::InsSite site);
   // Copies a record or array a word at a time, then any last odd byte. Callers must pass known addresses.
   void place_copy_by_pieces(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site);
   // Copies a record or array from its end, indexing both addresses by X. Loops only over two or more words. Preserves
@@ -136,6 +138,10 @@ private:
   void push(ralloc::RegisterID reg);
   void pop(ralloc::RegisterID reg);
   void drop_word();
+  // Moves SP down and adds the bytes to _pushed. Places nothing for 0.
+  void reserve_bytes(u32 bytes);
+  // Moves SP up over bytes reserved by reserve_bytes() or push().
+  void drop_bytes(u32 bytes);
   // Branches to the true target if the flags satisfy the predicate, and otherwise to the false target. Pass the block
   // that follows in layout order, or null after the last one.
   void place_branches(ssa::Predicate predicate, const ssa::Block &if_true, const ssa::Block &if_false,
@@ -156,7 +162,7 @@ private:
   std::vector<core::symbol::Entry *> _local_labels;
   // Indexes _local_labels. A rollback keeps a trial's symbols, so size_in_bytes() rewinds the index to reuse them.
   std::size_t _next_local_label = 0;
-  // The bytes pushed below the frame. slot_location() adds them to each slot's offset.
+  // The bytes below the frame from pushes and call arguments. slot_location() adds them to each slot's offset.
   u32 _pushed = 0;
 };
 

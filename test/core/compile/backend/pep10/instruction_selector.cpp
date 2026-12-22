@@ -623,3 +623,84 @@ g:       .BLOCK  10
   CHECK(selector.size_in_bytes({fn.start(), 2}) == 15);
   CHECK(fixture.ctx.lines().empty());
 }
+
+TEST_CASE("Pep/10 call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // @f calls itself %n levels deep with %a and %b swapped, moving each into the other's register or slot. The callee
+  // stores through the slot address passed last. A second call discards its result, so only its store matters. The
+  // terms of %h have distinct weights, so swapped arguments change the result.
+  constexpr std::string_view il = R"(@g = global <{ i16 0 }>
+define @f(%a: i16, %b: i16, %n: i16, %p: i16) -> i16 {
+^start:
+  %x = alloc 2 {align = 2} : (i16) -> i16
+  %y = alloc 2 {align = 2} : (i16) -> i16
+  brif cmp.eq %n, 0 : (i16, i16), ^base, ^recurse
+
+^base:
+  store %b, %p : (i16, i16) -> ()
+  ret %a
+
+^recurse:
+  %m = sub %n, 1 : (i16, i16) -> i16
+  %k = add %a, %b : (i16, i16) -> i16
+  %l = sub %a, %b : (i16, i16) -> i16
+  %r = call @f(%b, %a, %m, %x) : (i16, i16, i16, i16) -> i16
+  call @f(undef, 1000, 0, %y) : (i16, i16, i16, i16) -> i16
+  store %l, %p : (i16, i16) -> ()
+  %s = load %x : (i16) -> i16
+  %t = load %y : (i16) -> i16
+  %h1 = add %r, %r : (i16, i16) -> i16
+  %h = add %h1, %r : (i16, i16) -> i16
+  %h = add %h, %s : (i16, i16) -> i16
+  %h2 = add %h, %h : (i16, i16) -> i16
+  %h = add %h2, %h : (i16, i16) -> i16
+  %h = add %h, %t : (i16, i16) -> i16
+  %h3 = add %h, %h : (i16, i16) -> i16
+  %h = add %h3, %h : (i16, i16) -> i16
+  %h = add %h, %a : (i16, i16) -> i16
+  %h4 = add %h, %h : (i16, i16) -> i16
+  %h = add %h4, %h : (i16, i16) -> i16
+  %h = add %h, %k : (i16, i16) -> i16
+  ret %h
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(-16657, 23161, 3, @g) : (i16, i16, i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    SUBSP   6,i
+         LDWA    0x5A79,i
+         STWA    0,s
+         LDWA    3,i
+         STWA    2,s
+         LDWA    g,i
+         STWA    4,s
+         LDWA    0xBEEF,i
+         CALL    f
+         ADDSP   6,i
+         RET
+g:       .BLOCK  2
+)";
+  check_random_assignments(il, caller);
+
+  // A call with one constant argument and a read result selects LDWA, CALL and STWA. A call with neither selects only
+  // CALL.
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(R"(define @f(%n: i16) -> i16 {
+^start:
+  %r = call @f(7) : (i16) -> i16
+  call @f() : () -> i16
+  ret %r
+}
+)",
+                                           module, sources);
+  SelectorFixture fixture(fn, module);
+  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 0}) == 9);
+  CHECK(selector.size_in_bytes({fn.start(), 0}) == 9);
+  CHECK(selector.size_in_bytes({fn.start(), 1}) == 3);
+  CHECK(fixture.ctx.lines().empty());
+}

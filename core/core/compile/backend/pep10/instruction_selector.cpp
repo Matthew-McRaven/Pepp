@@ -47,6 +47,7 @@ constexpr const auto &BRGT = *pep::row_of(pep::pep10::instructions, "BRGT");
 constexpr const auto &BRLE = *pep::row_of(pep::pep10::instructions, "BRLE");
 constexpr const auto &BRLT = *pep::row_of(pep::pep10::instructions, "BRLT");
 constexpr const auto &BRNE = *pep::row_of(pep::pep10::instructions, "BRNE");
+constexpr const auto &CALL = *pep::row_of(pep::pep10::instructions, "CALL");
 constexpr const auto &CPWA = *pep::row_of(pep::pep10::instructions, "CPWA");
 constexpr const auto &CPWX = *pep::row_of(pep::pep10::instructions, "CPWX");
 constexpr const auto &LDBA = *pep::row_of(pep::pep10::instructions, "LDBA");
@@ -167,6 +168,17 @@ void require_word_comparison(const ssa::Operation &comparison) {
   if (comparison.type().bits != 8 * word_bytes) unsupported("a comparison of a type other than 16 bits");
 }
 
+// Returns true if the type has a class wider than a word. A function with no result has no class.
+bool is_wider_than_word(ssa::DataType type, const c::DataLayout &layout) {
+  const auto cls = ssa::promoted_class(type, layout);
+  return cls && ssa::size_of(*cls) > word_bytes;
+}
+
+// Throws std::runtime_error for an aggregate result or one wider than a word.
+void reject_wide_result(const ssa::AbiParam &result, const c::DataLayout &layout) {
+  if (result.aggregate || is_wider_than_word(result.type, layout)) unsupported("an aggregate or wide result");
+}
+
 bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
   const auto integer = ssa::integer_constant(fn, ref);
   return integer && (*integer & bits::mask(word_bytes)) == bits::mask(word_bytes);
@@ -243,9 +255,7 @@ InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Strea
 
 void InstructionSelector::select_function() {
   const ssa::Function &fn = _info.fn;
-  const auto result = ssa::promoted_class(fn.signature.result.type, _info.module.layout);
-  if (fn.signature.result.aggregate || (result && ssa::size_of(*result) > word_bytes))
-    unsupported("an aggregate or wide result");
+  reject_wide_result(fn.signature.result, _info.module.layout);
 
   const auto name = _info.module.names.text(fn.name);
   core::symbol::Entry *symbol = _streamer.context().symbol_table()->get(name).value().get();
@@ -301,9 +311,11 @@ void InstructionSelector::select(ssa::InsSite site) {
   // The frame layout already reserves an Alloc's memory.
   case ssa::Op::Alloc: [[fallthrough]];
   case ssa::Op::Nop: return;
-  // Select a store or blit early, since neither has a result to check.
+  // A store or blit has no result, and a call must run even if nothing reads its value, so select all three before the
+  // checks below.
   case ssa::Op::Store: return select_store(ins, site);
   case ssa::Op::Blit: return select_blit(ins, site);
+  case ssa::Op::Call: return select_call(ins, site);
   case ssa::Op::Load: [[fallthrough]];
   case ssa::Op::Add: [[fallthrough]];
   case ssa::Op::Sub: [[fallthrough]];
@@ -510,6 +522,55 @@ void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation
                                      u8 bytes) {
   place(load_row(reg, bytes), from.mode, from.operand);
   place(store_row(reg, bytes), to.mode, to.operand);
+}
+
+void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
+  const ssa::CallSite &call = _info.fn.calls[ins.args[1].index];
+  const c::DataLayout &layout = _info.module.layout;
+  const ValueLocation callee = location_of(ins.args[0]);
+  if (callee.mode != pep::AddrMode::I) unsupported("an indirect call");
+  reject_wide_result(call.signature.result, layout);
+  for (const ssa::AbiParam &param : call.signature.params) {
+    if (param.purpose == ssa::ArgumentPurpose::StructArgument) unsupported("a byval argument");
+    else if (is_wider_than_word(param.type, layout)) unsupported("a wide argument");
+  }
+
+  // The callee may overwrite A and X. A push keeps both, so arguments remain readable there.
+  const bool a_pushed = is_register_used(register_a, site), x_pushed = is_register_used(register_x, site);
+  if (a_pushed) push(register_a);
+  if (x_pushed) push(register_x);
+
+  const ArgumentLocations locations = locate_arguments(call.signature, _info.module);
+  reserve_bytes(locations.stack_bytes);
+  // An undef argument needs no store, since any value will do.
+  const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && call.args[i] != ssa::undef; };
+  const auto store_argument = [&](std::size_t i, ralloc::RegisterID reg) {
+    place(store_row(reg), pep::AddrMode::S, word_immediate(locations.arguments[i].stack_offset));
+  };
+  // Store stack arguments already in registers first, since the loads below overwrite A or X.
+  for (std::size_t i = 0; i < call.args.size(); ++i)
+    if (const ralloc::RegisterID reg = location_of(call.args[i]).reg; reg && needs_store(i)) store_argument(i, reg);
+
+  // If the argument passed in A is already there, load the rest into X.
+  const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
+  const bool already_in_a = arrives_in_a && location_of(call.args[0]).reg == register_a;
+  const ralloc::RegisterID work = already_in_a ? register_x : register_a;
+  for (std::size_t i = 0; i < call.args.size(); ++i)
+    if (needs_store(i) && !location_of(call.args[i]).reg) {
+      load(call.args[i], work);
+      store_argument(i, work);
+    }
+  if (arrives_in_a && call.args[0] != ssa::undef) load(call.args[0], register_a);
+
+  place(CALL, callee.mode, callee.operand);
+  drop_bytes(locations.stack_bytes);
+  if (ins.to) {
+    const ssa::TmpID to = ins.to.tmp_id();
+    if (const ralloc::RegisterID reg = _info.assignment.registers[to.value]) copy_register(register_a, reg);
+    else if (_info.labels[to.value]) store_to_slot(register_a, to);
+  }
+  if (x_pushed) pop(register_x);
+  if (a_pushed) pop(register_a);
 }
 
 void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
@@ -745,8 +806,7 @@ void InstructionSelector::copy_register(ralloc::RegisterID from, ralloc::Registe
 }
 
 void InstructionSelector::push(ralloc::RegisterID reg) {
-  place(SUBSP, pep::AddrMode::I, word_immediate(word_bytes));
-  _pushed += word_bytes;
+  reserve_bytes(word_bytes);
   const ValueLocation top = stack_top_location();
   place(store_row(reg), top.mode, top.operand);
 }
@@ -757,9 +817,18 @@ void InstructionSelector::pop(ralloc::RegisterID reg) {
   drop_word();
 }
 
-void InstructionSelector::drop_word() {
-  place(ADDSP, pep::AddrMode::I, word_immediate(word_bytes));
-  _pushed -= word_bytes;
+void InstructionSelector::drop_word() { drop_bytes(word_bytes); }
+
+void InstructionSelector::reserve_bytes(u32 bytes) {
+  if (bytes == 0) return;
+  place(SUBSP, pep::AddrMode::I, word_immediate(bytes));
+  _pushed += bytes;
+}
+
+void InstructionSelector::drop_bytes(u32 bytes) {
+  if (bytes == 0) return;
+  place(ADDSP, pep::AddrMode::I, word_immediate(bytes));
+  _pushed -= bytes;
 }
 
 void InstructionSelector::place(const pep::InstructionDefinition &row, pep::AddrMode mode, Operand operand) {
