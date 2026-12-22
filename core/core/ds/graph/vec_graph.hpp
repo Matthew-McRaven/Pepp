@@ -33,6 +33,7 @@ public:
   // Takes (node, successor) pairs, and successors() keeps their order.
   // Throws std::out_of_range if the source of an edge is not less than the node count.
   VecGraph(std::size_t nodes, std::span<const std::pair<u32, Target>> edges);
+  std::size_t size() const noexcept { return _offsets.empty() ? 0 : _offsets.size() - 1; }
   // Returns the successors of a node. Throws std::out_of_range if the graph has no node with that number.
   std::span<const Target> successors(u32 node) const;
 

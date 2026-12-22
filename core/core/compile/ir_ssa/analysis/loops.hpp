@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/ds/vec_graph.hpp"
+#include "core/ds/graph/vec_graph.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::ssa {

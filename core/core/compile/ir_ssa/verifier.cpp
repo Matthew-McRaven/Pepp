@@ -421,6 +421,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return fmt::format("The definition of %{} does not dominate a use", argument);
   case VerifierErrorCode::Parameter_Unexpected:
     return fmt::format("Parameter %{} is outside the start block", argument);
+  case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
   case VerifierErrorCode::Slot_NeverStored: return fmt::format("Slot %{} is read but never stored to", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");

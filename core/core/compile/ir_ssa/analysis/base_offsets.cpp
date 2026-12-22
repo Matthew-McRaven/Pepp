@@ -1,0 +1,80 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
+#include "core/math/bitmanip/mask.hpp"
+
+namespace pepp::tc::ssa {
+
+namespace {
+bool has_base(const BaseOffset &value) { return !std::holds_alternative<std::monostate>(value.base); }
+} // namespace
+
+BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists)
+    : _offsets(fn.tmps.size()) {
+  const auto operand = [&](Ref ref) -> std::optional<BaseOffset> {
+    if (ref.is_tmp()) return _offsets[ref.index];
+    else if (const auto integer = integer_constant(fn, ref)) return BaseOffset{{}, *integer};
+    else if (const auto *address = std::get_if<SymbolAddress>(&fn.cons[ref.index].value))
+      return BaseOffset{address->symbol, address->offset};
+    return std::nullopt;
+  };
+  // Returns the base and offset of an instruction's result, before truncation, or nullopt if unknown. Adds and
+  // subtracts offsets as u64, since signed overflow is undefined.
+  const auto evaluate = [&](const Ins &ins) -> std::optional<BaseOffset> {
+    switch (ins.op.op) {
+    case Op::Alloc: return BaseOffset{ins.to.tmp_id(), 0};
+    case Op::Copy: return operand(ins.args[0]);
+    case Op::Add: {
+      const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
+      if (!left || !right || (has_base(*left) && has_base(*right))) return std::nullopt;
+      const u64 sum = static_cast<u64>(left->offset) + static_cast<u64>(right->offset);
+      return BaseOffset{has_base(*left) ? left->base : right->base, static_cast<i64>(sum)};
+    }
+    case Op::Sub: {
+      const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
+      if (!left || !right || has_base(*right)) return std::nullopt;
+      const u64 difference = static_cast<u64>(left->offset) - static_cast<u64>(right->offset);
+      return BaseOffset{left->base, static_cast<i64>(difference)};
+    }
+    default: return std::nullopt;
+    }
+  };
+
+  // A byval parameter holds the address of its argument.
+  for (std::size_t i = 0; i < fn.signature.params.size(); ++i)
+    if (fn.signature.params[i].purpose == ArgumentPurpose::StructArgument) {
+      const TmpID param = fn.start()->params.at(i);
+      if (lists.def_count(param) == 1) _offsets[param.value] = BaseOffset{param, 0};
+    }
+
+  // Reverse postorder visits a definition before its dominated uses.
+  for (const Block *block : cfg.rpo)
+    for (const Ins &ins : block->ins)
+      if (ins.to && is_integer(ins.cls) && lists.def_count(ins.to.tmp_id()) == 1)
+        if (std::optional<BaseOffset> value = evaluate(ins)) {
+          value->offset = static_cast<i64>(bits::sign_extend(static_cast<u64>(value->offset), size_of(ins.cls)));
+          _offsets[ins.to.index] = value;
+        }
+}
+
+const BaseOffset *BaseOffsets::find(TmpID tmp) const {
+  const std::optional<BaseOffset> &entry = _offsets.at(tmp.value);
+  return entry ? &*entry : nullptr;
+}
+
+} // namespace pepp::tc::ssa

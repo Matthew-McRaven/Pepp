@@ -21,6 +21,7 @@
 #include <fmt/format.h>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include "core/compile/ir_ssa/analysis/function_analyses.hpp"
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
@@ -34,6 +35,7 @@
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/transforms/wide_integers.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
 
@@ -53,7 +55,8 @@ void require_no_errors(Pass pass, const Module &module, const Function &fn, std:
 void run_pass(Module &module, Pass pass, PassContext &context) {
   switch (pass) {
   case Pass::BuildSSA:
-    for (const auto &fn : module.functions) build_ssa(*fn, &context);
+    for (const auto &fn : module.functions)
+      require_no_errors(pass, module, *fn, build_ssa(*fn, module, &context));
     break;
   case Pass::BuildTAC:
     for (const auto &fn : module.functions) build_tac(*fn);
@@ -107,6 +110,33 @@ void verify_preserved_analyses(const Module &module, Pass pass,
     throw std::logic_error(fmt::format("@{}: {} not preserved (after {})",
                                        module.names.text(fn->name), analysis_name(first), pass_name(pass)));
   }
+}
+
+bool reads_undef(const Function &fn) {
+  bool ret = false;
+  for (const Block *block : fn.blocks) {
+    for (const Ins &ins : block->ins) for_each_operand(fn, ins, [&](Ref arg) { ret |= arg == undef; });
+    ret |= block->jump.arg == undef;
+    for (const BlockCall &target : block->jump.successors()) ret |= std::ranges::contains(target.args, undef);
+  }
+  return ret;
+}
+
+// Returns the functions that do not read undef, or none if the pass may introduce it.
+std::unordered_set<const Function *> find_functions_without_undef(const Module &module, Pass pass) {
+  std::unordered_set<const Function *> ret;
+  if (may_introduce_undef(pass)) return ret;
+  for (const auto &fn : module.functions)
+    if (!reads_undef(*fn)) ret.insert(fn.get());
+  return ret;
+}
+
+// Throws std::logic_error if the pass added undef to any of the given functions.
+void verify_no_undef(const Module &module, Pass pass, const std::unordered_set<const Function *> &without_undef) {
+  for (const auto &fn : module.functions)
+    if (without_undef.contains(fn.get()) && reads_undef(*fn))
+      throw std::logic_error(
+          fmt::format("@{}: undef introduced (after {})", module.names.text(fn->name), pass_name(pass)));
 }
 
 void capture_text(observe::PassRun &run, const Module &module, const PassSnapshotOptions &options,
@@ -183,10 +213,12 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
     try {
       const auto preserved = options.verify_analyses ? compute_preserved_analyses(module, pass)
                                                      : std::unordered_map<const Function *, FunctionAnalyses>{};
+      const auto without_undef = find_functions_without_undef(module, pass);
       const auto start = std::chrono::steady_clock::now();
       run_pass(module, pass, context);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
       verify_after_pass(module, pass, forms[i]);
+      verify_no_undef(module, pass, without_undef);
       if (options.verify_analyses) verify_preserved_analyses(module, pass, preserved);
     } catch (...) {
       if (options.on_failure) options.on_failure(passes.first(i + 1));

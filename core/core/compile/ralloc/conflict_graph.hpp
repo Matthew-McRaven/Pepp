@@ -1,0 +1,47 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <vector>
+#include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
+#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/ds/graph/undirected_graph.hpp"
+#include "core/ds/graph/vec_graph.hpp"
+#include "core/integers.h"
+
+namespace pepp::tc::ralloc {
+
+// The values of a function as register allocation sees them. A variable is a temporary of at most 2 bytes that some
+// instruction or jump reads, which the allocator may keep in a register. Numbers variables from zero.
+struct ConflictGraph {
+  // Indexed by variable, in increasing order.
+  std::vector<ssa::TmpID> tmps;
+  // Indexed by vertex of the InstructionCFG. The variables live after it, read by it or written by it, in increasing
+  // order.
+  VecGraph<u32> alive;
+  // An edge joins two variables that cannot share a register.
+  UndirectedGraph graph;
+};
+
+// Finds the variables and their conflicts. Callers must pass a function in TAC form, with an InstructionCFG and
+// liveness built from its current state. Throws std::logic_error if the vertices where any one variable is alive are
+// not connected.
+ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
+                                   const ssa::InstructionLiveness &liveness);
+
+} // namespace pepp::tc::ralloc

@@ -40,7 +40,7 @@ struct SymbolAddress {
   bool operator==(const SymbolAddress &) const = default;
 };
 
-// The value written as undef, also held by an uninitialized temporary.
+// The value written as undef.
 struct Undefined {
   bool operator==(const Undefined &) const = default;
 };

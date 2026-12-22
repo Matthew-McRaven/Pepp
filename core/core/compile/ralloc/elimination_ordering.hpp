@@ -14,20 +14,18 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#pragma once
 
-#include "core/ds/vec_graph.hpp"
-#include <algorithm>
-#include <array>
-#include <catch.hpp>
-#include <stdexcept>
-#include <utility>
+#include <vector>
+#include "core/ds/graph/vec_graph.hpp"
+#include "core/integers.h"
 
-TEST_CASE("VecGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
-  // successors() must keep edge order, so separate node 2's edges and give them descending targets.
-  const std::array<std::pair<u32, int>, 3> edges{{{2, 5}, {0, 7}, {2, 1}}};
-  const pepp::VecGraph<int> graph(3, edges);
-  CHECK(std::ranges::equal(graph.successors(2), std::array{5, 1}));
-  CHECK(graph.successors(1).empty());
-  CHECK_THROWS_AS(graph.successors(3), std::out_of_range);
-  CHECK_THROWS_AS((pepp::VecGraph<int>{2, edges}), std::out_of_range);
-}
+namespace pepp::tc::ralloc {
+
+// Returns every node of a control flow graph, in the order to eliminate them. Uses Thorup's heuristic, which gives a
+// tree decomposition with small bags for structured code (Mikkel Thorup, "All Structured Programs have Small Tree-Width
+// and Good Register Allocation", Appendix A). Nodes must follow layout order, since the heuristic treats an edge from
+// node i to node i + 1 as falling through and skips it. Every edge must target a node.
+std::vector<u32> thorup_elimination_ordering(const VecGraph<u32> &cfg);
+
+} // namespace pepp::tc::ralloc

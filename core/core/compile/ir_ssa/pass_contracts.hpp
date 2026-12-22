@@ -45,5 +45,7 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, const obse
 
 // Returns the analyses preserved by the pass in every function. Throws std::out_of_range for Pass::Count.
 std::bitset<analysis_count> preserved_analyses(Pass pass);
+// Returns true if the pass may add undef to a function that had none. Throws std::out_of_range for Pass::Count.
+bool may_introduce_undef(Pass pass);
 
 } // namespace pepp::tc::ssa

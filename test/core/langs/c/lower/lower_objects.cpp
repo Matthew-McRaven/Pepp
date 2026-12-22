@@ -127,7 +127,7 @@ TEST_CASE("C lowering stores each object in a slot",
     // g stores undef to its slot, so promote has a store to rewrite as a copy.
     ssa::Function &g = *module.functions[1];
     CHECK(ssa::promote(g, module).empty());
-    ssa::build_ssa(g);
+    CHECK(ssa::build_ssa(g, module).empty());
     CHECK(ssa::verify(g, module).empty());
     CHECK(ssa::verify_ssa(g, module).empty());
     CHECK(function_text(module, 1) == fmt::format(R"(define @g() -> {0} {{

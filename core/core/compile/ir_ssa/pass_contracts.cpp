@@ -49,6 +49,8 @@ struct PassContract {
   std::span<const FormTransition> forms;
   std::bitset<pass_count> predecessors;
   std::bitset<analysis_count> preserved;
+  // If false, run_passes() rejects the pass for adding undef to a function that had none.
+  bool introduces_undef = false;
 };
 
 constexpr std::array<std::string_view, form_count> form_names{"general IL", "SSA", "SSA requiring dominance repair",
@@ -84,7 +86,8 @@ const auto contracts = [] {
   rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance, impossible};
   rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance, impossible};
   rows[std::to_underlying(Pass::PlaceBlocks)] = {requires_tac, {}};
-  rows[std::to_underlying(Pass::Promote)] = {general_output, {}, cfg_analyses};
+  rows[std::to_underlying(Pass::Promote)] = {
+      .forms = general_output, .predecessors = {}, .preserved = cfg_analyses, .introduces_undef = true};
   rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving_with_tac, {}};
   rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, impossible};
   rows[std::to_underlying(Pass::SimplifyJumps)] = {requires_tac, {}};
@@ -149,5 +152,7 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, const obse
 }
 
 std::bitset<analysis_count> preserved_analyses(Pass pass) { return contracts.at(std::to_underlying(pass)).preserved; }
+
+bool may_introduce_undef(Pass pass) { return contracts.at(std::to_underlying(pass)).introduces_undef; }
 
 } // namespace pepp::tc::ssa

@@ -118,4 +118,35 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   const auto [volatile_errors, volatile_text] = rewrite(volatile_slot);
   CHECK(volatile_errors.empty());
   CHECK(volatile_text == volatile_slot);
+
+  // The path from ^start to ^end loads %s before any store, so promote() replaces the alloc with a copy of undef.
+  const auto [undef_errors, undef_text] = rewrite(R"(define @k(%c: i16) -> i16 {
+^start:
+  %s = alloc 2 {align = 2} : (i16) -> i16
+  brif %c, ^then, ^end
+
+^then:
+  store 1, %s : (i16, i16) -> ()
+  jump ^end
+
+^end:
+  %a = load %s : (i16) -> i16
+  ret %a
+}
+)");
+  CHECK(undef_errors.empty());
+  CHECK(undef_text == R"(define @k(%c: i16) -> i16 {
+^start:
+  %s = copy undef : (i16) -> i16
+  brif %c, ^then, ^end
+
+^then:
+  %s = copy 1 : (i16) -> i16
+  jump ^end
+
+^end:
+  %a = copy %s : (i16) -> i16
+  ret %a
+}
+)");
 }

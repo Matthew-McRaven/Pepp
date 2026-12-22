@@ -43,6 +43,8 @@
 #include <fmt/format.h>
 #include <optional>
 #include <utility>
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
@@ -77,8 +79,10 @@ constexpr std::array missed_remarks{
 static_assert(missed_remarks.size() == std::to_underlying(MissedReason::ExtendsFloat) + 1,
               "promote: give every MissedReason a remark");
 
-// The stored class and first load of a stack slot that qualifies for promotion.
+// The address, stored class and first load of a stack slot that qualifies for promotion.
 struct SlotInfo {
+  // The result of the slot's alloc.
+  Ref address;
   // The class of every stored value, or nullopt if the slot has no store.
   std::optional<ValueClass> cls;
   // The first load in layout order, or nullopt if there is none.
@@ -99,7 +103,7 @@ bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, const c::DataLayout &layout, TmpID slot) {
   if (lists.def_count(slot) != 1) return std::unexpected(MissedReason::Redefined);
   const Ref address = Ref::tmp(slot);
-  SlotInfo ret;
+  SlotInfo ret{.address = address};
   std::optional<u32> access_size;
   bool extended = false;
   for (const Use &use : lists.uses(slot)) {
@@ -156,7 +160,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
   if (!errors.empty()) return errors;
 
   for (const auto &[alloc, info] : slots) {
-    const Ref tmp = alloc->to;
+    const Ref tmp = info.address;
     for (const Use &use : lists.uses(tmp.tmp_id())) {
       // InsSite::block is const, so reach the mutable block through the function.
       Ins &ins = fn.blocks[use.site.block->id]->ins[use.site.index];
@@ -170,8 +174,19 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
     }
     // The temporary held the slot's address and now holds the stored values, so give it their class.
     if (info.cls) fn.tmps[tmp.index].cls = *info.cls;
-    *alloc = {Op::Nop, ValueClass::I16};
+    // Clear the result, since the alloc no longer defines the temporary.
+    alloc->to = {};
   }
+  // If a temporary is live into the start block, some path loads the slot before storing to it. Define the temporary as
+  // undef on that path.
+  const Liveness liveness(fn, ControlFlowGraph(fn));
+  for (const auto &[alloc, info] : slots)
+    if (liveness.live_in(start).test(info.address.index)) {
+      alloc->to = info.address;
+      alloc->op = Op::Copy;
+      alloc->cls = *info.cls;
+      alloc->args = {undef, Ref{}};
+    } else *alloc = {Op::Nop, ValueClass::I16};
   if (context) context->count(fn, std::to_underlying(PromoteCounter::SlotsPromoted), slots.size());
   return {};
 }
