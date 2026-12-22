@@ -46,6 +46,8 @@ public:
   // position.
   std::optional<u32> rpo_number(const Block *block) const;
 
+  bool operator==(const ControlFlowGraph &) const = default;
+
 private:
   // Indexed by Block::id. Each edge points from a block to a predecessor.
   VecGraph<Block *> _preds;

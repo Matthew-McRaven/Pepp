@@ -38,6 +38,8 @@ public:
   // Returns 10 to the power of the number of loops containing the block, saturating on u64 overflow.
   u64 loop_weight(const Block *block) const;
 
+  bool operator==(const LoopInfo &) const = default;
+
 private:
   // Indexed by Block::id. Each edge points from a header to a block of its loop.
   VecGraph<Block *> _blocks;

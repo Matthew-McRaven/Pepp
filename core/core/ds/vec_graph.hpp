@@ -36,6 +36,8 @@ public:
   // Returns the successors of a node. Throws std::out_of_range if the graph has no node with that number.
   std::span<const Target> successors(u32 node) const;
 
+  bool operator==(const VecGraph &) const = default;
+
 private:
   std::vector<Target> _targets;
   // The successors of node n are _targets[_offsets[n], _offsets[n + 1]).

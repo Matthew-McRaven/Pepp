@@ -58,11 +58,15 @@ public:
   // Returns one Use for each read, in layout order.
   std::span<const Use> uses(TmpID tmp) const;
 
+  bool operator==(const UseDefLists &) const = default;
+
 private:
   struct DefInfo {
     u32 count = 0;
     const Block *block = nullptr;
     const Ins *ins = nullptr;
+
+    bool operator==(const DefInfo &) const = default;
   };
 
   // Indexed by TmpID.
