@@ -23,18 +23,16 @@
 #include <utility>
 #include <vector>
 #include "../parse_function.hpp"
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
-#include "core/compile/ir_ssa/pass_context.hpp"
+#include "../record_pass.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
-#include "core/compile/observe/pass_log.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
   // Parses one function, runs promote() on it, and returns the error messages and the printed text. Also
-  // stores the function's counters and remarks in the caller's PassRun, if any.
-  const auto rewrite = [](std::string_view text, pepp::tc::observe::PassRun *run = nullptr) {
+  // stores the function's counters and remarks in the caller's record, if any.
+  const auto rewrite = [](std::string_view text, pepp::tc::observe::FunctionRecord *record = nullptr) {
     Module module;
     pepp::tc::support::SourceFileTable sources;
     Function &fn = parse_function(text, module, sources);
@@ -44,17 +42,12 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
     for (const VerifierError &error : promote(fn, module, &context))
       messages.push_back(to_string(error.code, error.argument));
     CHECK(verify(fn, module).empty());
-    if (run) {
-      pepp::tc::observe::PassLog log;
-      record_run(log, pepp::tc::Pass::Promote, module);
-      context.finish_pass(log.runs.back(), module);
-      *run = std::move(log.runs.back());
-    }
+    if (record) *record = record_pass(context, pepp::tc::Pass::Promote, module);
     return std::pair{messages, to_string(fn, module, sources)};
   };
 
   // The call takes the address in %p, and the load and store of %m differ in size.
-  pepp::tc::observe::PassRun run;
+  pepp::tc::observe::FunctionRecord record;
   const auto [messages, text] = rewrite(R"(define @f(%v: f32) -> i32 {
 ^start:
   %x = alloc 4 {align = 4} : (i16) -> i16
@@ -75,10 +68,10 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   ret %a
 }
 )",
-                                        &run);
+                                        &record);
   CHECK(messages.empty());
-  CHECK(run.functions[0].counters[std::to_underlying(PromoteCounter::SlotsPromoted)] == 3);
-  const auto remark_names = run.functions[0].remarks | std::views::transform(&pepp::tc::observe::Remark::name);
+  CHECK(counter_value(record, PromoteCounter::SlotsPromoted) == 3);
+  const auto remark_names = record.remarks | std::views::transform(&pepp::tc::observe::Remark::name);
   CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotMixedSizes"}));
   CHECK(text == R"(define @f(%v: f32) -> i32 {
 ^start:

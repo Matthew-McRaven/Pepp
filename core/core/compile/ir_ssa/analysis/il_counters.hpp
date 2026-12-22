@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -27,7 +28,7 @@
 
 namespace pepp::tc::ssa {
 
-// Counters recorded for every IL pass. A passe's custom counters start at `Count`
+// Counters recorded for every IL pass. A pass's own counters start at `Count`.
 enum class IlCounter : u32 {
   // Excludes nops and block terminators.
   Instructions,
@@ -50,9 +51,13 @@ enum class IlCounter : u32 {
 // Passes reuse the indices from this one upward.
 inline constexpr u32 first_pass_counter = std::to_underlying(IlCounter::Count);
 
+// Returns the name of a pass counter, given the pass's names in counter order from first_pass_counter. Returns an
+// empty view for any other index.
+std::string_view pass_counter_name(std::span<const std::string_view> names, u32 index) noexcept;
+
 // Returns the index of the counter for an operation.
 constexpr u32 op_counter(Op op) noexcept { return std::to_underlying(IlCounter::FirstOp) + std::to_underlying(op); }
-// Returns the name of a shared counter. empty for a pass-specific counter.
+// Returns the name of a shared counter, or an empty view for a pass's own counter.
 std::string_view il_counter_name(u32 index) noexcept;
 
 // Compute all shared counters for a function.

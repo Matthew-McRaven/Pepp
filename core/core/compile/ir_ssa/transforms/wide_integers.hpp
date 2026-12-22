@@ -16,9 +16,22 @@
  */
 #pragma once
 
+#include <string_view>
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
+
+class PassContext;
+
+enum class WideIntegerCounter : u32 {
+  TmpsSplit = first_pass_counter,
+  InstructionsSplit,
+  Count,
+};
+
+// Returns the name of a WideIntegerCounter, or an empty view for any other index.
+std::string_view wide_integer_counter_name(u32 index) noexcept;
 
 // Splits each i32 and i64 temporary into 16-bit words, high word first as in memory, so that a backend needs no
 // integer wider than i16. Block parameters, arguments and constants split the same way. A function or call that takes
@@ -26,7 +39,8 @@ namespace pepp::tc::ssa {
 // and returns nothing. Throws std::runtime_error for an operation it cannot split, and leaves the function partly
 // rewritten. Those are floating-point conversions, a switch on a wide value, and multiplication, division, remainder
 // and a shift by a variable, which expand_libcalls() must have replaced with calls. Callers must pass functions in
-// which no instruction writes a temporary that it reads.
-void expand_wide_integers(Module &module);
+// which no instruction writes a temporary that it reads. If given a context, counts the temporaries split and the
+// instructions rewritten as word operations. The instruction count excludes calls.
+void expand_wide_integers(Module &module, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

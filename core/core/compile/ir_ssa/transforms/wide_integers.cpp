@@ -21,12 +21,19 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
+// Indexed by WideIntegerCounter minus first_pass_counter.
+constexpr std::array<std::string_view, 2> counter_names{"tmps_split", "instructions_split"};
+static_assert(counter_names.size() == std::to_underlying(WideIntegerCounter::Count) - first_pass_counter,
+              "expand_wide_integers: name every WideIntegerCounter");
+
 constexpr i64 word_bits = 16;
 constexpr u32 word_bytes = 2;
 
@@ -62,6 +69,8 @@ class Expansion {
 public:
   Expansion(Module &module, Function &fn) : _module(module), _fn(fn), _builder(fn) {}
   void run();
+  u64 tmps_split() const { return _tmps_split; }
+  u64 instructions_split() const { return _instructions_split; }
 
 private:
   void place(Ins ins);
@@ -118,6 +127,8 @@ private:
   // The slot receiving the wide results of calls.
   Ref _slot;
   u32 _slot_bytes = 0;
+  u64 _tmps_split = 0;
+  u64 _instructions_split = 0;
 };
 
 void Expansion::run() {
@@ -133,6 +144,7 @@ void Expansion::run() {
   for (std::size_t i = 1; i < count; ++i) {
     const Tmp tmp = _fn.tmps[i];
     if (!is_wide(tmp.cls)) continue;
+    ++_tmps_split;
     for (u8 word = 0; word < word_count(tmp.cls); ++word) {
       bts::StringID name;
       if (tmp.name)
@@ -183,6 +195,7 @@ bool Expansion::needs_expansion(const Ins &ins) const {
 void Expansion::lower(const Ins &ins) {
   if (ins.op.op == Op::Call) return call(ins);
   if (!needs_expansion(ins)) return place(ins);
+  ++_instructions_split;
   switch (ins.op.op) {
   case Op::Copy: return copy(ins);
   case Op::Add:
@@ -494,10 +507,19 @@ void Expansion::expand_arguments(BlockCall &target) {
 }
 } // namespace
 
-void expand_wide_integers(Module &module) {
+std::string_view wide_integer_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
+
+void expand_wide_integers(Module &module, PassContext *context) {
   for (auto &declaration : module.declarations)
     declaration.signature = widen_signature(declaration.signature, module.layout, module.arena);
-  for (const auto &fn : module.functions) Expansion(module, *fn).run();
+  for (const auto &fn : module.functions) {
+    Expansion expansion(module, *fn);
+    expansion.run();
+    if (context) {
+      context->count(*fn, std::to_underlying(WideIntegerCounter::TmpsSplit), expansion.tmps_split());
+      context->count(*fn, std::to_underlying(WideIntegerCounter::InstructionsSplit), expansion.instructions_split());
+    }
+  }
 }
 
 } // namespace pepp::tc::ssa

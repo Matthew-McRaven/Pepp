@@ -39,7 +39,9 @@
 
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include <algorithm>
+#include <array>
 #include <span>
+#include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominance_frontier.hpp"
@@ -47,6 +49,7 @@
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/dynamic_bitset.hpp"
@@ -54,6 +57,11 @@
 namespace pepp::tc::ssa {
 
 namespace {
+// Indexed by BuildSSACounter minus first_pass_counter.
+constexpr std::array<std::string_view, 2> counter_names{"block_params_inserted", "undef_operands"};
+static_assert(counter_names.size() == std::to_underlying(BuildSSACounter::Count) - first_pass_counter,
+              "build_ssa: name every BuildSSACounter");
+
 // One SSA name on a temporary's stack.
 struct Name {
   Ref ref;
@@ -83,6 +91,8 @@ struct Renaming {
   std::vector<u32> heads;
   // One stack per renamed temporary, linked through Name::up. Entry 0 is unused.
   std::vector<Name> names{Name{}};
+  u64 params_inserted = 0;
+  u64 undef_operands = 0;
 };
 
 Ref make_ssa_name(Renaming &renaming, TmpID original) {
@@ -158,6 +168,7 @@ void insert_block_params(Renaming &renaming, const UseDefLists &lists, const Liv
         visited.set(join->id);
         if (!liveness.live_in(join).test(id)) continue;
         renaming.builder.append_block_param(join, Ref::tmp(tmp));
+        ++renaming.params_inserted;
         if (!def_blocks.test(join->id)) worklist.push_back(join);
       }
     }
@@ -180,7 +191,9 @@ void rename_def(Renaming &renaming, Ref &def, const Block &block) {
 Ref reaching_def(Renaming &renaming, TmpID original, const Block &block) {
   u32 &head = renaming.heads[original.value];
   while (head && !renaming.tree.dominates(renaming.names[head].block, &block)) head = renaming.names[head].up;
-  return head ? renaming.names[head].ref : undef;
+  if (head) return renaming.names[head].ref;
+  ++renaming.undef_operands;
+  return undef;
 }
 
 void rename_use(Renaming &renaming, Ref &use, const Block &block) {
@@ -214,7 +227,9 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
 }
 } // namespace
 
-void build_ssa(Function &fn) {
+std::string_view build_ssa_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
+
+void build_ssa(Function &fn, PassContext *context) {
   remove_unreachable_blocks(fn);
   if (fn.blocks.empty()) return;
   const ControlFlowGraph cfg(fn);
@@ -236,6 +251,9 @@ void build_ssa(Function &fn) {
     const std::span<Block *const> children = tree.children(block);
     stack.insert(stack.end(), children.rbegin(), children.rend());
   }
+  if (!context) return;
+  context->count(fn, std::to_underlying(BuildSSACounter::BlockParamsInserted), renaming.params_inserted);
+  context->count(fn, std::to_underlying(BuildSSACounter::UndefOperands), renaming.undef_operands);
 }
 
 } // namespace pepp::tc::ssa

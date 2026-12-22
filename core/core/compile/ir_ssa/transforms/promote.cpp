@@ -132,8 +132,7 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 } // namespace
 
 std::string_view promote_counter_name(u32 index) noexcept {
-  if (index < first_pass_counter || index - first_pass_counter >= counter_names.size()) return {};
-  return counter_names[index - first_pass_counter];
+  return pass_counter_name(counter_names, index);
 }
 
 std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext *context) {

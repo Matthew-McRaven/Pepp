@@ -18,7 +18,9 @@
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include <catch/catch.hpp>
 #include <string>
+#include <utility>
 #include "../parse_function.hpp"
+#include "../record_pass.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
 
@@ -47,8 +49,12 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
 }
 )",
                                 module, sources);
-  expand_libcalls(module);
+  PassContext context(sources);
+  context.start_pass(pepp::tc::Pass::ExpandLibcalls);
+  expand_libcalls(module, &context);
   CHECK(verify(fn, module).empty());
+  const auto record = record_pass(context, pepp::tc::Pass::ExpandLibcalls, module);
+  CHECK(counter_value(record, LibcallCounter::StrengthReductions) == 3);
   CHECK(to_string(fn, module, sources) == R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
   %mul4 = shl %a, 2 : (i16, i16) -> i16

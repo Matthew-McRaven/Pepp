@@ -16,15 +16,29 @@
  */
 #pragma once
 
+#include <string_view>
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 
 namespace pepp::tc::ssa {
+
+class PassContext;
+
+enum class BuildSSACounter : u32 {
+  BlockParamsInserted = first_pass_counter,
+  UndefOperands,
+  Count,
+};
+
+// Returns the name of a BuildSSACounter, or an empty view for any other index.
+std::string_view build_ssa_counter_name(u32 index) noexcept;
 
 // Rewrites the function into SSA form, merging definitions with block parameters. Removes unreachable blocks first.
 // Callers must pass a function passing verify(). A read reached by no definition becomes undef. Such a read keeps its
 // temporary instead if every definition is dead at the end of its block, or if the only definition is in the start
 // block or in a block containing every use. Throws std::logic_error if the jump of a reachable block targets one
-// outside the function.
-void build_ssa(Function &fn);
+// outside the function. If given a context, counts the block parameters inserted and the operands and block arguments
+// set to undef.
+void build_ssa(Function &fn, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

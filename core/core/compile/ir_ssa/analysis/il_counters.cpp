@@ -46,6 +46,11 @@ std::string_view il_counter_name(u32 index) noexcept {
   return {};
 }
 
+std::string_view pass_counter_name(std::span<const std::string_view> names, u32 index) noexcept {
+  if (index < first_pass_counter || index - first_pass_counter >= names.size()) return {};
+  return names[index - first_pass_counter];
+}
+
 std::vector<u64> count_il(const Function &fn, const Module &module) {
   std::vector<u64> counters(std::to_underlying(IlCounter::Count), 0);
   const auto counter = [&](IlCounter id) -> u64 & { return counters[std::to_underlying(id)]; };

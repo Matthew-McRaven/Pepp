@@ -21,12 +21,19 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
+// Indexed by LibcallCounter minus first_pass_counter.
+constexpr std::array<std::string_view, 1> counter_names{"strength_reductions"};
+static_assert(counter_names.size() == std::to_underlying(LibcallCounter::Count) - first_pass_counter,
+              "expand_libcalls: name every LibcallCounter");
+
 // The compiler-rt function of an operation. Its name is the prefix, a letter for the width, and "i3".
 struct Libcall {
   Op op;
@@ -102,14 +109,19 @@ void declare(Module &module, bts::StringID name, const Signature &signature) {
   module.declarations.push_back({name, {module.arena.copy_array<AbiParam>(signature.params), signature.result}});
 }
 
-void expand(Module &module, Function &fn) {
+// Expands the function's operations into calls, and returns the number rewritten as shifts or masks instead.
+u64 expand(Module &module, Function &fn) {
   Builder builder(fn);
+  u64 strength_reductions = 0;
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
       const Libcall *libcall = find_libcall(ins.op.op);
       if (!libcall || !is_integer(ins.cls) || is_constant_shift(fn, ins)) continue;
       // Shifts and masks are inline, so a power of two avoids a call.
-      if (strength_reduce(builder, fn, ins)) continue;
+      if (strength_reduce(builder, fn, ins)) {
+        ++strength_reductions;
+        continue;
+      }
 
       const bts::StringID symbol = module.names.intern(libcall_name(*libcall, ins.cls));
       const AbiParam param{.type = data_type_of(ins.cls)};
@@ -123,11 +135,17 @@ void expand(Module &module, Function &fn) {
       ins.op = Operation{Op::Call};
       ins.args = {builder.get_con(Con{SymbolAddress{symbol, 0}}), site};
     }
+  return strength_reductions;
 }
 } // namespace
 
-void expand_libcalls(Module &module) {
-  for (const auto &fn : module.functions) expand(module, *fn);
+std::string_view libcall_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
+
+void expand_libcalls(Module &module, PassContext *context) {
+  for (const auto &fn : module.functions) {
+    const u64 strength_reductions = expand(module, *fn);
+    if (context) context->count(*fn, std::to_underlying(LibcallCounter::StrengthReductions), strength_reductions);
+  }
 }
 
 bool is_libcall(std::string_view symbol) {

@@ -50,10 +50,10 @@ void require_no_errors(Pass pass, const Module &module, const Function &fn, std:
 void run_pass(Module &module, Pass pass, PassContext &context) {
   switch (pass) {
   case Pass::BuildSSA:
-    for (const auto &fn : module.functions) build_ssa(*fn);
+    for (const auto &fn : module.functions) build_ssa(*fn, &context);
     break;
-  case Pass::ExpandLibcalls: expand_libcalls(module); break;
-  case Pass::ExpandWideIntegers: expand_wide_integers(module); break;
+  case Pass::ExpandLibcalls: expand_libcalls(module, &context); break;
+  case Pass::ExpandWideIntegers: expand_wide_integers(module, &context); break;
   case Pass::Promote:
     for (const auto &fn : module.functions)
       require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module, &context));
@@ -134,8 +134,13 @@ bool PassSnapshotOptions::selects(std::string_view function) const {
 
 std::string_view counter_name(Pass pass, u32 index) noexcept {
   if (index < first_pass_counter) return il_counter_name(index);
-  else if (pass == Pass::Promote) return promote_counter_name(index);
-  return {};
+  switch (pass) {
+  case Pass::BuildSSA: return build_ssa_counter_name(index);
+  case Pass::ExpandLibcalls: return libcall_counter_name(index);
+  case Pass::ExpandWideIntegers: return wide_integer_counter_name(index);
+  case Pass::Promote: return promote_counter_name(index);
+  default: return {};
+  }
 }
 
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
