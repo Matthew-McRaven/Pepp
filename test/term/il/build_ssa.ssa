@@ -14,9 +14,10 @@ define @f() -> i32 {
   ret %s
 }
 
-; Both definitions of %t are dead at the end of ^start. No definition of %z reaches the edge from ^start to ^join.
+; Both definitions of %t are dead at the end of ^start, and ^join merges the two definitions of %z.
 define @g() -> i32 {
 ^start:
+  %z = copy undef : (i32) -> i32
   %t = copy 1 : (i32) -> i32
   %t = add %t, %t : (i32, i32) -> i32
   call @k(%t) : (i32) -> ()

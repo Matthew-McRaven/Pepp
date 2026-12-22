@@ -17,17 +17,18 @@ define @f() -> i32 {
 
 define @g() -> i32 {
 ^start:
+  %z = copy undef : (i32) -> i32
   %t = copy 1 : (i32) -> i32
   %t.1 = add %t, %t : (i32, i32) -> i32
   call @k(%t.1) : (i32) -> ()
-  brif %t.1, ^then, ^join(undef)
+  brif %t.1, ^then, ^join(%z)
 
 ^then:
-  %z = copy 2 : (i32) -> i32
-  brif %z, ^join(%z), ^join(%z)
+  %z.1 = copy 2 : (i32) -> i32
+  brif %z.1, ^join(%z.1), ^join(%z.1)
 
-^join(%z.1: i32):
-  ret %z.1
+^join(%z.2: i32):
+  ret %z.2
 }
 
 define @h() -> i32 {

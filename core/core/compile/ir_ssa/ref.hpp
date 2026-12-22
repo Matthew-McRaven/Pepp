@@ -60,7 +60,7 @@ struct Ref {
   constexpr CallID call_id() const noexcept { return CallID{index}; }
 };
 
-// Con index 0 is reserved for the value of an uninitialized temporary, and index 1 for zero.
+// Con index 0 is reserved for undef, and index 1 for zero.
 inline constexpr Ref undef = Ref::con(ConID{0});
 inline constexpr Ref zero_con = Ref::con(ConID{1});
 

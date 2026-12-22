@@ -41,6 +41,8 @@
 #include <algorithm>
 #include <array>
 #include <span>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
@@ -49,6 +51,7 @@
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -58,7 +61,7 @@ namespace pepp::tc::ssa {
 
 namespace {
 // Indexed by BuildSSACounter minus first_pass_counter.
-constexpr std::array<std::string_view, 2> counter_names{"block_params_inserted", "undef_operands"};
+constexpr std::array<std::string_view, 1> counter_names{"block_params_inserted"};
 static_assert(counter_names.size() == std::to_underlying(BuildSSACounter::Count) - first_pass_counter,
               "build_ssa: name every BuildSSACounter");
 
@@ -92,7 +95,6 @@ struct Renaming {
   // One stack per renamed temporary, linked through Name::up. Entry 0 is unused.
   std::vector<Name> names{Name{}};
   u64 params_inserted = 0;
-  u64 undef_operands = 0;
 };
 
 Ref make_ssa_name(Renaming &renaming, TmpID original) {
@@ -101,12 +103,17 @@ Ref make_ssa_name(Renaming &renaming, TmpID original) {
   return renaming.builder.new_tmp(tmp.cls, tmp.name);
 }
 
-// Returns false if the temporary's only definition is in the start block, or in a block containing every use.
-bool needs_renaming(const UseDefLists &lists, const Block *start, TmpID tmp) {
-  if (lists.def_count(tmp) != 1) return true;
-  const Block *def = lists.def_block(tmp);
-  const auto in_def_block = [&](const Use &use) { return use.site.block == def; };
-  return def != start && !std::ranges::all_of(lists.uses(tmp), in_def_block);
+// Returns an error for each temporary read before any definition on some path.
+std::vector<VerifierError> find_uninitialized(const Function &fn, const Module &module, const Liveness &liveness) {
+  DynamicBitset uninitialized = liveness.live_in(fn.start());
+  // live_in() includes a block's parameters, but entering the function defines those of the start block.
+  for (const TmpID param : fn.start()->params) uninitialized.reset(param.value);
+  NameState names(fn, module);
+  std::vector<VerifierError> ret;
+  for (const std::size_t id : uninitialized.set_bits())
+    ret.push_back({.code = VerifierErrorCode::Value_Uninitialized,
+                   .argument = std::string(names.tmp(TmpID{static_cast<u32>(id)}))});
+  return ret;
 }
 
 // Returns true if a parameter or instruction of the block defines the temporary.
@@ -144,7 +151,8 @@ void insert_block_params(Renaming &renaming, const UseDefLists &lists, const Liv
   const auto tmp_count = static_cast<u32>(fn.tmps.size());
   for (u32 id = 1; id < tmp_count; ++id) {
     const TmpID tmp{id};
-    if (!needs_renaming(lists, fn.start(), tmp)) continue;
+    // find_uninitialized() reported nothing, so a single definition dominates every read.
+    if (lists.def_count(tmp) <= 1) continue;
     // Blocks where a definition is live out.
     DynamicBitset def_blocks(fn.blocks.size());
     // Blocks that take the temporary as a parameter, and blocks already tested as joins.
@@ -186,14 +194,14 @@ void rename_def(Renaming &renaming, Ref &def, const Block &block) {
   renaming.heads[original.value] = static_cast<u32>(renaming.names.size() - 1);
 }
 
-// Returns the latest SSA name of the temporary defined in a dominator of the block, or undef if there is none. Discards
-// the names whose blocks do not dominate it, so callers must visit blocks in preorder of the dominator tree.
+// Returns the latest SSA name of the temporary defined in a dominator of the block. Discards the names whose blocks do
+// not dominate it, so callers must visit blocks in preorder of the dominator tree. If no dominator defines the
+// temporary, throws std::logic_error.
 Ref reaching_def(Renaming &renaming, TmpID original, const Block &block) {
   u32 &head = renaming.heads[original.value];
   while (head && !renaming.tree.dominates(renaming.names[head].block, &block)) head = renaming.names[head].up;
-  if (head) return renaming.names[head].ref;
-  ++renaming.undef_operands;
-  return undef;
+  if (!head) throw std::logic_error("build_ssa: no definition reaches a read");
+  return renaming.names[head].ref;
 }
 
 void rename_use(Renaming &renaming, Ref &use, const Block &block) {
@@ -229,13 +237,15 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
 
 std::string_view build_ssa_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
 
-void build_ssa(Function &fn, PassContext *context) {
+std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext *context) {
   remove_unreachable_blocks(fn);
-  if (fn.blocks.empty()) return;
+  if (fn.blocks.empty()) return {};
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);
   const DominanceFrontier frontiers(fn, cfg, tree);
   const Liveness liveness(fn, cfg);
+  std::vector<VerifierError> errors = find_uninitialized(fn, module, liveness);
+  if (!errors.empty()) return errors;
   const UseDefLists lists(fn);
   std::vector<std::size_t> input_param_counts;
   for (const Block *block : fn.blocks) input_param_counts.push_back(block->params.size());
@@ -251,9 +261,8 @@ void build_ssa(Function &fn, PassContext *context) {
     const std::span<Block *const> children = tree.children(block);
     stack.insert(stack.end(), children.rbegin(), children.rend());
   }
-  if (!context) return;
-  context->count(fn, std::to_underlying(BuildSSACounter::BlockParamsInserted), renaming.params_inserted);
-  context->count(fn, std::to_underlying(BuildSSACounter::UndefOperands), renaming.undef_operands);
+  if (context) context->count(fn, std::to_underlying(BuildSSACounter::BlockParamsInserted), renaming.params_inserted);
+  return {};
 }
 
 } // namespace pepp::tc::ssa

@@ -38,10 +38,11 @@ std::string_view promote_counter_name(u32 index) noexcept;
 
 // Turns each qualifying stack slot into a temporary, which the function may then define more than once. A slot
 // qualifies if an alloc in the start block is its only definition, its only uses are as the address of a load or store,
-// every access has the same size, every stored value has the same class, and no load extends a stored float. Returns an
-// error for each qualifying slot with a load and no store, and leaves the function unchanged. Callers must pass a
-// function passing verify(), with its names in the Module. If given a context, counts the promoted slots and, if it
-// keeps remarks, records a missed remark for each slot that does not qualify.
+// every access has the same size, every stored value has the same class, and no load extends a stored float. If some
+// path loads a slot before storing to it, defines the temporary as undef in the start block. Returns an error for each
+// qualifying slot with a load and no store, and leaves the function unchanged. Callers must pass a function passing
+// verify(), with its names in the Module. If given a context, counts the promoted slots and, if it keeps remarks,
+// records a missed remark for each slot that does not qualify.
 std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

@@ -98,10 +98,13 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
   parse_function(R"(define @f(%n: i32) -> i32 {
 ^start:
   %slot = alloc 4 {align = 2} : (i16) -> i16
+  %late = alloc 4 {align = 2} : (i16) -> i16
   store %n, %slot : (i32, i16) -> ()
   jump ^loop(0)
 
 ^loop(%i: i32):
+  %old = load %late : (i16) -> i32
+  store %i, %late : (i32, i16) -> ()
   %x = load %slot : (i16) -> i32
   %y = mul %x, 3 : (i32, i32) -> i32
   store %y, %slot : (i32, i16) -> ()
@@ -122,5 +125,7 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
                               Pass::BuildTAC, Pass::SimplifyJumps, Pass::PlaceBlocks,    Pass::RemoveUnreachableBlocks};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
+  // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any
+  // other pass.
   CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_analyses = true}));
 }
