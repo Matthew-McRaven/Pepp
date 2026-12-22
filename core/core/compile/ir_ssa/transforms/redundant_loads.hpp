@@ -59,11 +59,12 @@ std::string_view redundant_loads_counter_name(u32 index) noexcept;
 
 // Replaces a load with a copy, ext or bitcast of the value at its location, if every path to the load yields a value
 // and one operation converts them all. A store or another load makes a value available only if it accesses exactly the
-// bytes of the load. Adds block parameters to join differing values. If some path yields no value, may insert a load on
-// the path, at the end of a block which always continues to the replaced load and has a lower loop weight than that
-// load's block. Adds and removes no block. Keeps every volatile load, and reuses no value from a volatile access.
-// Callers must pass a function in SSA form which verify() accepts, and the pass preserves both properties. If given a
-// context, counts the replaced loads, the inserted loads and the added parameters.
+// bytes of the load. At a blit writing all of those bytes, searches for the value of the source instead, but not past a
+// block with several incoming edges. Adds block parameters to join differing values. If some path yields no value, may
+// insert a load on the path, at the end of a block which always continues to the replaced load and has a lower loop
+// weight than that load's block. Adds and removes no block. Keeps every volatile load, and reuses no value from a
+// volatile access. Callers must pass a function in SSA form which verify() accepts, and the pass preserves both
+// properties. If given a context, counts the replaced loads, the inserted loads and the added parameters.
 void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

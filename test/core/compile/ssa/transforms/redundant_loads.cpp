@@ -98,8 +98,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 12);
   CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 0);
 
-  // Only %local, %still and %past change. %volatile and %nowhere are never candidates. Each other load lacks a value on
-  // some path, or a write may reach its location first.
+  // Only %blitted, %local, %still and %past change. %volatile and %nowhere are never candidates. Each other load lacks
+  // a value on some path, or a write may reach its location first.
   CHECK(rewrite(R"(define @stops(%v: i16, %q: i16) {
 ^start:
   %unset = load @g : (i16) -> i16
@@ -157,7 +157,7 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   store %v, %leaked : (i16, i16) -> ()
   store %leaked, @g+2 : (i16, i16) -> ()
   blit %kept, %copied {size = 2} : (i16, i16) -> ()
-  %blitted = load %copied : (i16) -> i16
+  %blitted = copy %v : (i16) -> i16
   store %v, @g+4 : (i16, i16) -> ()
   call @h() : () -> ()
   %global = load @g+4 : (i16) -> i16
@@ -194,7 +194,7 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   ret
 }
 )");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 3);
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 4);
 
   // ^join gets parameters for @g and @g+2, with arguments on all three incoming edges. %x and %y share the first
   // parameter. %x.byte copies the second parameter, since a load.s8 produced each argument. %partial has no value
@@ -508,4 +508,51 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   CHECK(rewrite(guarded, record) == guarded);
   CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 0);
   CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 0);
+
+  // %field copies %v through both blits. The search for the bytes at %b.field starts above the second blit, so it never
+  // meets the later store, and goes up into ^start. The last blit writes only one of the two bytes at %c.field, so
+  // %part stays.
+  CHECK(rewrite(R"(define @copied(%v: i16) {
+^start:
+  %a = alloc 4 {align = 2} : (i16) -> i16
+  %b = alloc 4 {align = 2} : (i16) -> i16
+  %c = alloc 4 {align = 2} : (i16) -> i16
+  %a.field = add %a, 2 : (i16, i16) -> i16
+  %b.field = add %b, 2 : (i16, i16) -> i16
+  %c.field = add %c, 2 : (i16, i16) -> i16
+  store %v, %a.field : (i16, i16) -> ()
+  blit %a, %b {size = 4} : (i16, i16) -> ()
+  jump ^next
+
+^next:
+  blit %b, %c {size = 4} : (i16, i16) -> ()
+  store 1, %b.field : (i16, i16) -> ()
+  %field = load %c.field : (i16) -> i16
+  blit %a, %c {size = 3} : (i16, i16) -> ()
+  %part = load %c.field : (i16) -> i16
+  ret
+}
+)",
+                record) == R"(define @copied(%v: i16) {
+^start:
+  %a = alloc 4 {align = 2} : (i16) -> i16
+  %b = alloc 4 {align = 2} : (i16) -> i16
+  %c = alloc 4 {align = 2} : (i16) -> i16
+  %a.field = add %a, 2 : (i16, i16) -> i16
+  %b.field = add %b, 2 : (i16, i16) -> i16
+  %c.field = add %c, 2 : (i16, i16) -> i16
+  store %v, %a.field : (i16, i16) -> ()
+  blit %a, %b {size = 4} : (i16, i16) -> ()
+  jump ^next
+
+^next:
+  blit %b, %c {size = 4} : (i16, i16) -> ()
+  store 1, %b.field : (i16, i16) -> ()
+  %field = copy %v : (i16) -> i16
+  blit %a, %c {size = 3} : (i16, i16) -> ()
+  %part = load %c.field : (i16) -> i16
+  ret
+}
+)");
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 1);
 }

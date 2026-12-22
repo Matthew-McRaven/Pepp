@@ -118,7 +118,7 @@ bool may_write(const AliasAnalysis &aliases, const std::optional<MemoryLocation>
   return !written || aliases.alias(*written, location).aliasing != Aliasing::NoAlias;
 }
 
-// A point stopping the search, where the location may change or has no value.
+// A point stopping the search without a value.
 struct Clobbered {};
 // The value available at a point, or nullopt if the search continues above it.
 using SearchStep = std::expected<std::optional<AvailableValue>, Clobbered>;
@@ -163,17 +163,39 @@ SearchStep search_instruction(const PassState &state, const Ins &ins, const Memo
   }
 }
 
+// Returns the source of the location's bytes if the instruction is a blit writing all of them. Otherwise, or for an
+// unresolved source, returns nullopt.
+std::optional<MemoryLocation> blit_source(const PassState &state, const Ins &ins, const MemoryLocation &location) {
+  if (ins.op.op != Op::Blit) return std::nullopt;
+  const auto written = location_of(state, ins.args[1], ins.op.size());
+  if (!written) return std::nullopt;
+  const AliasResult overlap = state.aliases.alias(location, *written);
+  if (overlap.aliasing != Aliasing::MustAlias || overlap.distance < 0 ||
+      static_cast<u64>(overlap.distance) + location.size > written->size)
+    return std::nullopt;
+  auto ret = location_of(state, ins.args[0], location.size);
+  // Add as u64, since signed overflow is undefined.
+  if (ret)
+    ret->address.offset = static_cast<i64>(static_cast<u64>(ret->address.offset) + static_cast<u64>(overlap.distance));
+  return ret;
+}
+
 // Whether a search takes the values of the loads which it meets, or passes them.
 enum class LoadValues : u8 { Use, Skip };
 
+SearchStep search_above(const PassState &state, const Block &block, std::size_t end, const MemoryLocation &location);
+
 // Searches a range of the block's instructions from the bottom up, stopping at the first to make a value available or
-// clobber the location. A caller may skip the loads, since a load writes nothing.
+// clobber the location. A caller may skip the loads, since a load writes nothing. At a blit writing the whole location,
+// returns the result of search_above() for the source, which takes the values of loads and may leave the range.
 SearchStep search_instructions(const PassState &state, const Block &block, std::size_t first, std::size_t end,
                                const MemoryLocation &location, LoadValues loads) {
   SearchStep ret;
-  for (std::size_t i = end; i > first && ret && !*ret; --i)
-    if (loads == LoadValues::Use || block.ins[i - 1].op.op != Op::Load)
-      ret = search_instruction(state, block.ins[i - 1], location);
+  for (std::size_t i = end; i > first && ret && !*ret; --i) {
+    const Ins &ins = block.ins[i - 1];
+    if (const auto source = blit_source(state, ins, location)) return search_above(state, block, i - 1, *source);
+    else if (loads == LoadValues::Use || ins.op.op != Op::Load) ret = search_instruction(state, ins, location);
+  }
   return ret;
 }
 
@@ -191,9 +213,26 @@ SearchStep search_top(const PassState &state, const Block &block, const MemoryLo
   return std::nullopt;
 }
 
+// Searches a block upward from an index, and then the parameters at the block's top.
+SearchStep search_block(const PassState &state, const Block &block, std::size_t end, const MemoryLocation &location) {
+  SearchStep ret = search_instructions(state, block, 0, end, location, LoadValues::Use);
+  if (ret && !*ret) ret = search_top(state, block, location);
+  return ret;
+}
+
+// Searches upward from an index in the block for the location's value, continuing into the predecessor of each block
+// with one incoming edge. Returns Clobbered if the search finds no value.
+SearchStep search_above(const PassState &state, const Block &block, std::size_t end, const MemoryLocation &location) {
+  const SearchStep ret = search_block(state, block, end, location);
+  if (!ret || *ret) return ret;
+  else if (state.incoming_edges[block.id] != 1) return std::unexpected(Clobbered{});
+  const Block &pred = *state.cfg.preds(&block).front();
+  return search_above(state, pred, pred.ins.size(), location);
+}
+
 // The values reaching a load, and the predecessors which need an inserted load.
 struct SearchResult {
-  // The value found in the load's block, either before the load or in a parameter at the block's top.
+  // The value found above the load on a straight line, or in a parameter at the top of the load's block.
   std::optional<AvailableValue> above;
   // The blocks inheriting the value at their top from predecessors, the load's block first.
   std::vector<Block *> inherited;
@@ -222,8 +261,7 @@ std::optional<SearchResult> search_backward(const PassState &state, Block &block
                                             const MemoryLocation &location, LoadValues dominated,
                                             std::span<Block *const> load_preds) {
   SearchResult ret;
-  SearchStep above = search_instructions(state, block, 0, index, location, LoadValues::Use);
-  if (above && !*above) above = search_top(state, block, location);
+  const SearchStep above = search_block(state, block, index, location);
   if (!above) return std::nullopt;
   else if (*above) {
     ret.above = **above;
@@ -247,8 +285,8 @@ std::optional<SearchResult> search_backward(const PassState &state, Block &block
       ret.load_preds.push_back(&next);
       continue;
     }
-    // A loop leads back to the load's block. Search only below the load there, since the search above it already ran,
-    // and the load gives no value to itself.
+    // A loop leads back to the load's block. Search only below the load there, since the search above it already ran.
+    // Through blits which copy the location's bytes back to it, the load's own value may still reach the back edge.
     const bool is_load_block = &next == &block;
     const bool is_dominated = is_load_block || state.dominators.properly_dominates(&block, &next);
     const LoadValues loads = is_dominated ? dominated : LoadValues::Use;
@@ -264,6 +302,7 @@ std::optional<SearchResult> search_backward(const PassState &state, Block &block
 
 // Returns the first successful search, or nullopt if all fail. Allows inserted loads only if every search without them
 // fails. Either way, first searches past the loads dominated by this one, and takes their values only if that fails.
+// Above a blit, every search takes them.
 std::optional<SearchResult> search_for_value(const PassState &state, Block &block, std::size_t index,
                                              const MemoryLocation &location) {
   const std::vector<Block *> load_preds = find_load_preds(state, block);
