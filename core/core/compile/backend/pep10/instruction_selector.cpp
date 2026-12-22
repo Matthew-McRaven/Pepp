@@ -24,6 +24,7 @@
 #include <utility>
 #include <variant>
 #include "core/arch/pepx/isa/pep10.hpp"
+#include "core/arch/pepx/uarch/pep_uarch.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/symbol/entry.hpp"
@@ -38,10 +39,21 @@ constexpr const auto &ADDSP = *pep::row_of(pep::pep10::instructions, "ADDSP");
 constexpr const auto &ADDX = *pep::row_of(pep::pep10::instructions, "ADDX");
 constexpr const auto &ANDA = *pep::row_of(pep::pep10::instructions, "ANDA");
 constexpr const auto &ANDX = *pep::row_of(pep::pep10::instructions, "ANDX");
+constexpr const auto &BR = *pep::row_of(pep::pep10::instructions, "BR");
+constexpr const auto &BRC = *pep::row_of(pep::pep10::instructions, "BRC");
+constexpr const auto &BREQ = *pep::row_of(pep::pep10::instructions, "BREQ");
+constexpr const auto &BRGE = *pep::row_of(pep::pep10::instructions, "BRGE");
+constexpr const auto &BRGT = *pep::row_of(pep::pep10::instructions, "BRGT");
+constexpr const auto &BRLE = *pep::row_of(pep::pep10::instructions, "BRLE");
+constexpr const auto &BRLT = *pep::row_of(pep::pep10::instructions, "BRLT");
+constexpr const auto &BRNE = *pep::row_of(pep::pep10::instructions, "BRNE");
+constexpr const auto &CPWA = *pep::row_of(pep::pep10::instructions, "CPWA");
+constexpr const auto &CPWX = *pep::row_of(pep::pep10::instructions, "CPWX");
 constexpr const auto &LDBA = *pep::row_of(pep::pep10::instructions, "LDBA");
 constexpr const auto &LDBX = *pep::row_of(pep::pep10::instructions, "LDBX");
 constexpr const auto &LDWA = *pep::row_of(pep::pep10::instructions, "LDWA");
 constexpr const auto &LDWX = *pep::row_of(pep::pep10::instructions, "LDWX");
+constexpr const auto &MOVFLGA = *pep::row_of(pep::pep10::instructions, "MOVFLGA");
 constexpr const auto &MOVSPA = *pep::row_of(pep::pep10::instructions, "MOVSPA");
 constexpr const auto &NEGA = *pep::row_of(pep::pep10::instructions, "NEGA");
 constexpr const auto &NEGX = *pep::row_of(pep::pep10::instructions, "NEGX");
@@ -93,6 +105,55 @@ const pep::InstructionDefinition &arithmetic_row(ssa::Op op, ralloc::RegisterID 
   }
 }
 
+// Returns the branch taken after CPWr if the predicate holds. Callers must pass eq, ne or a signed predicate.
+const pep::InstructionDefinition &branch_row(ssa::Predicate predicate) {
+  using enum ssa::Predicate;
+  switch (predicate) {
+  case Eq: return BREQ;
+  case Ne: return BRNE;
+  case Slt: return BRLT;
+  case Sle: return BRLE;
+  case Sgt: return BRGT;
+  case Sge: return BRGE;
+  default: throw std::logic_error("InstructionSelector: no branch tests the predicate alone");
+  }
+}
+
+// Returns true for an unsigned predicate.
+bool is_unsigned(ssa::Predicate predicate) {
+  using enum ssa::Predicate;
+  return predicate == Uge || predicate == Ugt || predicate == Ule || predicate == Ult;
+}
+
+// How to move the result of a comparison from N, Z and C into C alone.
+struct FlagsToCarry {
+  // The flags ORed into C.
+  u8 mask = 0;
+  // True to invert the copy of C in A before testing for a nonzero A.
+  bool inverts_carry = false;
+  // uge to branch if C is set, or ult if C is clear.
+  ssa::Predicate predicate = ssa::Predicate::None;
+};
+
+// Returns how to move the predicate's result into C.
+FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
+  using enum ssa::Predicate;
+  using pep::uarch::csr_mask;
+  using pep::uarch::StatusPosition;
+  constexpr u8 n = csr_mask(StatusPosition::N), z = csr_mask(StatusPosition::Z), c = csr_mask(StatusPosition::C);
+  switch (predicate) {
+  case Slt: return {.mask = n, .predicate = Uge};
+  case Sge: return {.mask = n, .predicate = Ult};
+  case Sle: return {.mask = n | z, .predicate = Uge};
+  case Sgt: return {.mask = n | z, .predicate = Ult};
+  case Eq: return {.mask = z, .predicate = Uge};
+  case Ne: return {.mask = z, .predicate = Ult};
+  case Ule: return {.mask = z | c, .inverts_carry = true, .predicate = Uge};
+  case Ugt: return {.mask = z | c, .inverts_carry = true, .predicate = Ult};
+  default: throw std::logic_error("InstructionSelector: C already holds the result of the predicate");
+  }
+}
+
 bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
   const auto integer = ssa::integer_constant(fn, ref);
   return integer && (*integer & bits::mask(word_bytes)) == bits::mask(word_bytes);
@@ -116,6 +177,12 @@ ValueLocation immediate_location(i64 integer) {
   return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
 }
 
+// Returns true if the location is an immediate 0.
+bool is_zero(const ValueLocation &location) {
+  const auto *immediate = std::get_if<Immediate>(&location.operand);
+  return location.mode == pep::AddrMode::I && immediate && immediate->value == 0;
+}
+
 ValueLocation stack_top_location() { return {{}, pep::AddrMode::S, word_immediate(0)}; }
 
 // Returns the location of the memory at an address. No mode addresses memory through A, so callers must first push an
@@ -135,7 +202,10 @@ void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
 }
 
 InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer)
-    : _info(info), _streamer(streamer) {}
+    : _info(info), _streamer(streamer), _block_labels(info.fn.blocks.size()) {
+  // The verifier rejects a jump to the start block, so only later blocks need a label.
+  for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = _streamer.context().local_symbol();
+}
 
 void InstructionSelector::select_function() {
   const ssa::Function &fn = _info.fn;
@@ -153,8 +223,10 @@ void InstructionSelector::select_function() {
   _streamer.append_label(symbol);
 
   place_prologue();
-  for (const ssa::Block *block : fn.blocks)
+  for (const ssa::Block *block : fn.blocks) {
+    if (core::symbol::Entry *label = _block_labels[block->id]) _streamer.append_label(label);
     for (u32 i = 0; i <= block->ins.size(); ++i) select(ssa::InsSite{block, i});
+  }
 }
 
 u32 InstructionSelector::size_in_bytes(ssa::InsSite site) {
@@ -188,7 +260,7 @@ void InstructionSelector::place_prologue() {
 }
 
 void InstructionSelector::select(ssa::InsSite site) {
-  if (site.index == site.block->ins.size()) return select(site.block->jump);
+  if (site.index == site.block->ins.size()) return select(site.block->jump, site);
   const ssa::Ins &ins = site.block->ins[site.index];
   switch (ins.op.op) {
   // The frame layout already reserves an Alloc's memory.
@@ -309,11 +381,120 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
   if (work.pushed) pop(work.reg);
 }
 
-void InstructionSelector::select(const ssa::Jump &jump) {
-  if (jump.op != ssa::JumpOp::Ret) unsupported(fmt::format("the jump {}", ssa::jump_info(jump.op).name));
-  else if (jump.arg && jump.arg != ssa::undef) load(jump.arg, register_a);
-  if (_info.frame.size != 0) place(ADDSP, pep::AddrMode::I, word_immediate(_info.frame.size));
-  place(RET);
+void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
+  const ssa::Function &fn = _info.fn;
+  const u32 next_id = site.block->id + 1;
+  const ssa::Block *next = next_id < fn.blocks.size() ? fn.blocks[next_id] : nullptr;
+  switch (jump.op) {
+  case ssa::JumpOp::Ret:
+    if (jump.arg && jump.arg != ssa::undef) load(jump.arg, register_a);
+    if (_info.frame.size != 0) place(ADDSP, pep::AddrMode::I, word_immediate(_info.frame.size));
+    return place(RET);
+  case ssa::JumpOp::Jump: return place_jump(*jump.targets[0].block, next);
+  case ssa::JumpOp::Brif: {
+    const ssa::Block &if_true = *jump.targets[0].block, &if_false = *jump.targets[1].block;
+    ssa::Predicate predicate = ssa::Predicate::Ne;
+    if (jump.has_comparison()) {
+      if (jump.comparison.type().bits != 8 * word_bytes) unsupported("a comparison of a type other than 16 bits");
+      predicate = jump.comparison.predicate();
+    } else if (const auto constant = ssa::integer_constant(fn, jump.arg)) {
+      // A constant condition may exceed a word (e.g., 65536), so test all of its bits.
+      return place_jump(*constant != 0 ? if_true : if_false, next);
+    } else if (jump.arg.is_tmp() && fn.tmps[jump.arg.index].cls != ssa::ValueClass::I16)
+      unsupported("a condition of a class other than i16");
+    const ssa::Ref right = jump.has_comparison() ? jump.rhs : ssa::zero_con;
+    return place_branches(select_comparison(predicate, jump.arg, right, site), if_true, if_false, next);
+  }
+  default: unsupported(fmt::format("the jump {}", ssa::jump_info(jump.op).name));
+  }
+}
+
+ssa::Predicate InstructionSelector::select_comparison(ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,
+                                                      ssa::InsSite site) {
+  // Put a slot address on the left if the other operand is in a register, since pushing the register is cheaper than
+  // computing and pushing the address. Otherwise put the only operand held in a register on the left, which then needs
+  // no load. With both operands in registers or neither, swap ugt and ule, since each needs two branches and its
+  // swapped predicate needs one.
+  const bool two_branches = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
+  const ValueLocation first = location_of(left), second = location_of(right);
+  bool swaps = two_branches;
+  if (first.reg) swaps = second.is_slot_address || (second.reg && two_branches);
+  else if (second.reg) swaps = !first.is_slot_address;
+  if (swaps) {
+    std::swap(left, right);
+    predicate = ssa::swapped_predicate(predicate);
+  }
+
+  // CPWr only reads its register, so compare in the left operand's register even if its value stays live.
+  const ScratchRegister work = register_for_value(left, site);
+  // CPWr reads its right operand only as an immediate or from memory, so push a register or a slot address.
+  const ValueLocation from_left = location_of(left), from_right = location_of(right);
+  const bool right_pushed = from_right.reg || from_right.is_slot_address;
+  if (from_right.is_slot_address) {
+    load(right, work.reg);
+    push(work.reg);
+  } else if (from_right.reg) push(from_right.reg);
+  load(left, work.reg);
+
+  // A signed predicate, eq or ne tests only N and Z, and LDWr sets both as CPWr with 0 would.
+  const bool loaded = !from_left.reg && !from_left.is_slot_address;
+  if (!loaded || !is_zero(from_right) || is_unsigned(predicate)) {
+    const ValueLocation from = right_pushed ? stack_top_location() : from_right;
+    place(work.reg == register_a ? CPWA : CPWX, from.mode, from.operand);
+  }
+  // ADDSP keeps the flags.
+  if (right_pushed) drop_word();
+  if (!work.pushed) return predicate;
+
+  // Popping A overwrites N and Z but preserves C, so move a result that depends on N or Z into C first.
+  if (predicate != ssa::Predicate::Uge && predicate != ssa::Predicate::Ult) {
+    const FlagsToCarry move = flags_to_carry(predicate);
+    place(MOVFLGA);
+    place(ANDA, pep::AddrMode::I, word_immediate(move.mask));
+    if (move.inverts_carry) {
+      const u8 c = pep::uarch::csr_mask(pep::uarch::StatusPosition::C);
+      place(XORA, pep::AddrMode::I, word_immediate(c));
+    }
+    // Sets C if A is nonzero.
+    place(CPWA, pep::AddrMode::I, word_immediate(1));
+    predicate = move.predicate;
+  }
+  pop(work.reg);
+  return predicate;
+}
+
+void InstructionSelector::place_branches(ssa::Predicate predicate, const ssa::Block &if_true,
+                                         const ssa::Block &if_false, const ssa::Block *next) {
+  using enum ssa::Predicate;
+  // BRC, the only branch on C, is taken if C is set (i.e., on uge).
+  switch (predicate) {
+  case Uge: place_branch(BRC, if_true); return place_jump(if_false, next);
+  case Ult: place_branch(BRC, if_false); return place_jump(if_true, next);
+  case Ugt:
+    place_branch(BREQ, if_false);
+    place_branch(BRC, if_true);
+    return place_jump(if_false, next);
+  case Ule:
+    place_branch(BREQ, if_true);
+    place_branch(BRC, if_false);
+    return place_jump(if_true, next);
+  default: break;
+  }
+  // The inverse of each remaining predicate has a branch too, so either target can be the fall-through.
+  if (&if_true == next) place_branch(branch_row(ssa::inverse_predicate(predicate).value()), if_false);
+  else {
+    place_branch(branch_row(predicate), if_true);
+    place_jump(if_false, next);
+  }
+}
+
+void InstructionSelector::place_jump(const ssa::Block &target, const ssa::Block *next) {
+  if (&target != next) place_branch(BR, target);
+}
+
+void InstructionSelector::place_branch(const pep::InstructionDefinition &row, const ssa::Block &target) {
+  const SymbolReference reference{.target = {.symbol = _block_labels[target.id]}, .size = word_bytes};
+  place(row, pep::AddrMode::I, reference);
 }
 
 ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {

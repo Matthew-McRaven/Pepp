@@ -17,11 +17,13 @@
 #pragma once
 
 #include <span>
+#include <vector>
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/predicate.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -82,7 +84,11 @@ private:
   void place_prologue();
   // Places the code of an instruction or jump.
   void select(ssa::InsSite site);
-  void select(const ssa::Jump &jump);
+  // Places a jump's code, omitting any BR to the block that follows in layout order.
+  void select(const ssa::Jump &jump, ssa::InsSite site);
+  // Compares two operands and returns the predicate to test on the flags, which may differ from the argument. Pops any
+  // register that it pushes.
+  ssa::Predicate select_comparison(ssa::Predicate predicate, ssa::Ref left, ssa::Ref right, ssa::InsSite site);
   // Computes the instruction's result in one register, reading the right operand from memory or as an immediate.
   void select_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
   void select_load(const ssa::Ins &ins, ssa::InsSite site);
@@ -101,7 +107,7 @@ private:
   // Returns a register holding no value live after the site. If A and X both hold live values, pushes A and returns it,
   // and the caller must pop it.
   ScratchRegister scavenge_register(ssa::InsSite site);
-  // Returns the value's register if it has one, and otherwise scavenges one, since Pep/10 stores only from a register.
+  // Returns the value's register if it has one, and otherwise scavenges one, since STWr and CPWr read a register.
   // Callers must load the value into it and pop a pushed register.
   ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
 
@@ -113,10 +119,19 @@ private:
   void push(ralloc::RegisterID reg);
   void pop(ralloc::RegisterID reg);
   void drop_word();
+  // Branches to the true target if the flags satisfy the predicate, and otherwise to the false target. Pass the block
+  // that follows in layout order, or null after the last one.
+  void place_branches(ssa::Predicate predicate, const ssa::Block &if_true, const ssa::Block &if_false,
+                      const ssa::Block *next);
+  // Places a BR to the target unless it is the next block.
+  void place_jump(const ssa::Block &target, const ssa::Block *next);
+  void place_branch(const pep::InstructionDefinition &row, const ssa::Block &target);
   void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
 
   FunctionLoweringInfo _info;
   Streamer<PepInstruction> &_streamer;
+  // Indexed by Block::id. Null for the start block.
+  std::vector<core::symbol::Entry *> _block_labels;
   // The bytes pushed below the frame. slot_location() adds them to each slot's offset.
   u32 _pushed = 0;
 };

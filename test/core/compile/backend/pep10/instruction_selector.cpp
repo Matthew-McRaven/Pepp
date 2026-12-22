@@ -33,6 +33,7 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
+#include "core/compile/ir_ssa/predicate.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include "core/compile/ralloc/instruction_cfg.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -368,4 +369,111 @@ g:       .WORD   1000
          .WORD   2000
 )";
   check_random_assignments(il, caller);
+}
+
+TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // -32768 is below 1 as a signed value and above it as an unsigned one.
+  constexpr std::string_view main_il = R"(define @main() -> i16 {
+^start:
+  %r = call @f(-32768, 1) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    1,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    0x8000,i
+         CALL    f
+         ADDSP   2,i
+         RET
+)";
+
+  // Each block ^cN triples %r and adds 1 if its comparison holds. Since 3 is odd, one wrong branch always changes the
+  // result. %a, %b and %r stay live, so comparing values in memory can require pushing A. In alternate blocks, the true
+  // target is next in layout order.
+  using enum ssa::Predicate;
+  constexpr std::array predicates{Eq, Ne, Slt, Sle, Sgt, Sge, Ult, Ule, Ugt, Uge};
+  constexpr std::array<std::pair<std::string_view, std::string_view>, 4> operands{
+      {{"%a", "%b"}, {"%b", "%a"}, {"%a", "%a"}, {"%a", "0"}}};
+  std::string compares = R"(define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %r = copy 0 : (i16) -> i16
+  jump ^c0
+)";
+  u32 count = 0;
+  for (const ssa::Predicate predicate : predicates)
+    for (const auto &[left, right] : operands) {
+      const auto taken = fmt::format("^y{}:\n  %r = add %r, 1 : (i16, i16) -> i16\n  jump ^c{}\n", count, count + 1);
+      const auto skipped = fmt::format("^n{}:\n  jump ^c{}\n", count, count + 1);
+      compares += fmt::format(R"(^c{0}:
+  %t{0} = add %r, %r : (i16, i16) -> i16
+  %r = add %t{0}, %r : (i16, i16) -> i16
+  brif cmp.{1} {2}, {3} : (i16, i16), ^y{0}, ^n{0}
+{4}{5})",
+                              count, ssa::predicate_name(predicate), left, right, count % 2 ? skipped : taken,
+                              count % 2 ? taken : skipped);
+      ++count;
+    }
+  compares += fmt::format(R"(^c{}:
+  %u = add %r, %a : (i16, i16) -> i16
+  %s = add %u, %b : (i16, i16) -> i16
+  ret %s
+}}
+)",
+                          count);
+  check_random_assignments(compares + std::string(main_il), caller);
+
+  // The first loop fills an array through %p, and the second sums it through %q. The first comparison has the array's
+  // end, a slot address, on the left, and the second has it on the right.
+  constexpr std::string_view loops = R"(define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %arr = alloc 8 {align = 2} : (i16) -> i16
+  %end = add %arr, 8 : (i16, i16) -> i16
+  %p = copy %arr : (i16) -> i16
+  %v = copy %a : (i16) -> i16
+  jump ^fill
+
+^fill:
+  store %v, %p : (i16, i16) -> ()
+  %v = add %v, %b : (i16, i16) -> i16
+  %p = add %p, 2 : (i16, i16) -> i16
+  brif cmp.ugt %end, %p : (i16, i16), ^fill, ^filled
+
+^filled:
+  %q = copy %arr : (i16) -> i16
+  %s = copy 0 : (i16) -> i16
+  jump ^sum
+
+^sum:
+  %e = load %q : (i16) -> i16
+  %s = add %s, %e : (i16, i16) -> i16
+  %q = add %q, 2 : (i16, i16) -> i16
+  brif cmp.ult %q, %end : (i16, i16), ^sum, ^done
+
+^done:
+  ret %s
+}
+)";
+  check_random_assignments(std::string(loops) + std::string(main_il), caller);
+
+  // 65536 is nonzero although its low word is 0.
+  constexpr std::string_view conditions = R"(define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %zero = sub %a, %a : (i16, i16) -> i16
+  brif %zero, ^wrong, ^nonzero
+
+^nonzero:
+  brif %a, ^constant, ^wrong
+
+^constant:
+  brif 65536, ^done, ^wrong
+
+^done:
+  ret %b
+
+^wrong:
+  ret 0
+}
+)";
+  check_random_assignments(std::string(conditions) + std::string(main_il), caller);
 }

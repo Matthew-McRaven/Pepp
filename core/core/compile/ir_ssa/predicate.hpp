@@ -55,6 +55,11 @@ std::string_view predicate_name(Predicate predicate) noexcept;
 // Returns the predicate with the given text form, or nullopt if there is none.
 std::optional<Predicate> find_predicate(std::string_view name) noexcept;
 
+// Returns the predicate that holds for swapped operands (e.g., sgt for slt).
+Predicate swapped_predicate(Predicate predicate) noexcept;
+// Returns the negation of the predicate (e.g., sge for slt), or nullopt for None, ge, gt, le and lt.
+std::optional<Predicate> inverse_predicate(Predicate predicate) noexcept;
+
 // Returns true if the data type has a value class and the predicate compares its encoding.
 bool applies_to(Predicate predicate, DataType type) noexcept;
 
