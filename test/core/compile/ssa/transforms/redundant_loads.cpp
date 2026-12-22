@@ -345,4 +345,167 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
 )");
   CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 3);
   CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 1);
+
+  // %n and %m move out of the loop, and the pass computes the address of %m again before the loop. %again reuses the
+  // load inserted for %n. The search for %x goes around the back edge and past %y to the store, so neither %x nor %y
+  // needs a parameter.
+  CHECK(rewrite(R"(define @bound(%q: i16, %v: i16) {
+^start:
+  store %v, @h : (i16, i16) -> ()
+  jump ^loop(0)
+
+^loop(%i: i16):
+  %n = load @g : (i16) -> i16
+  %field = add %q, 2 : (i16, i16) -> i16
+  %m = load %field : (i16) -> i16
+  %again = load @g : (i16) -> i16
+  %x = load @h : (i16) -> i16
+  %y = load @h : (i16) -> i16
+  %next = add %i, 1 : (i16, i16) -> i16
+  %more = cmp.slt %next, %n : (i16, i16) -> i16
+  brif %more, ^loop(%next), ^exit
+
+^exit:
+  ret
+}
+)",
+                record) == R"(define @bound(%q: i16, %v: i16) {
+^start:
+  store %v, @h : (i16, i16) -> ()
+  %0 = load @g : (i16) -> i16
+  %1 = add %q, 2 : (i16, i16) -> i16
+  %2 = load %1 : (i16) -> i16
+  jump ^loop(0)
+
+^loop(%i: i16):
+  %n = copy %0 : (i16) -> i16
+  %field = add %q, 2 : (i16, i16) -> i16
+  %m = copy %2 : (i16) -> i16
+  %again = copy %0 : (i16) -> i16
+  %x = copy %v : (i16) -> i16
+  %y = copy %v : (i16) -> i16
+  %next = add %i, 1 : (i16, i16) -> i16
+  %more = cmp.slt %next, %n : (i16, i16) -> i16
+  brif %more, ^loop(%next), ^exit
+
+^exit:
+  ret
+}
+)");
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 5);
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 2);
+  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 0);
+
+  // The back edge holds the stored value, and a load inserted before the loop holds the value on entry. The inserted
+  // load is a load.s8 like %x, since the i16 holding %next is wider than the stored byte.
+  CHECK(rewrite(R"(define @stored(%n: i16) {
+^start:
+  jump ^loop
+
+^loop:
+  %x = load.s8 @b : (i16) -> i16
+  %next = add %x, 1 : (i16, i16) -> i16
+  store.i8 %next, @b : (i16, i16) -> ()
+  %more = cmp.slt %next, %n : (i16, i16) -> i16
+  brif %more, ^loop, ^exit
+
+^exit:
+  ret
+}
+)",
+                record) == R"(define @stored(%n: i16) {
+^start:
+  %0 = load.s8 @b : (i16) -> i16
+  jump ^loop(%0)
+
+^loop(%1: i16):
+  %x = ext.s8 %1 : (i16) -> i16
+  %next = add %x, 1 : (i16, i16) -> i16
+  store.i8 %next, @b : (i16, i16) -> ()
+  %more = cmp.slt %next, %n : (i16, i16) -> i16
+  brif %more, ^loop(%next), ^exit
+
+^exit:
+  ret
+}
+)");
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 1);
+  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 1);
+
+  // The load of %x moves out of both loops. The load inserted between the loops becomes a copy of the load inserted
+  // before them.
+  CHECK(rewrite(R"(define @nested(%n: i16) {
+^start:
+  jump ^outer(0)
+
+^outer(%i: i16):
+  jump ^inner(0)
+
+^inner(%j: i16):
+  %x = load.s8 @g : (i16) -> i32
+  %jn = add %j, 1 : (i16, i16) -> i16
+  %less = cmp.slt %jn, %n : (i16, i16) -> i16
+  brif %less, ^inner(%jn), ^latch
+
+^latch:
+  %in = add %i, 1 : (i16, i16) -> i16
+  %again = cmp.slt %in, %n : (i16, i16) -> i16
+  brif %again, ^outer(%in), ^exit
+
+^exit:
+  ret
+}
+)",
+                record) == R"(define @nested(%n: i16) {
+^start:
+  %0 = load.s8 @g : (i16) -> i32
+  jump ^outer(0)
+
+^outer(%i: i16):
+  %1 = copy %0 : (i32) -> i32
+  jump ^inner(0)
+
+^inner(%j: i16):
+  %x = copy %1 : (i32) -> i32
+  %jn = add %j, 1 : (i16, i16) -> i16
+  %less = cmp.slt %jn, %n : (i16, i16) -> i16
+  brif %less, ^inner(%jn), ^latch
+
+^latch:
+  %in = add %i, 1 : (i16, i16) -> i16
+  %again = cmp.slt %in, %n : (i16, i16) -> i16
+  brif %again, ^outer(%in), ^exit
+
+^exit:
+  ret
+}
+)");
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 2);
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 2);
+
+  // %header stays, since the loop's store to @g+3 overwrites half of the location which %header reads. %behind stays,
+  // since an iteration may skip it.
+  constexpr std::string_view guarded = R"(define @guarded(%c: i16) {
+^start:
+  jump ^loop
+
+^loop:
+  %header = load @g+2 : (i16) -> i16
+  store.i8 %c, @g+3 : (i16, i16) -> ()
+  brif %c, ^then, ^latch
+
+^then:
+  %behind = load @g : (i16) -> i16
+  jump ^latch
+
+^latch:
+  brif %c, ^loop, ^exit
+
+^exit:
+  ret
+}
+)";
+  CHECK(rewrite(guarded, record) == guarded);
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 0);
+  CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 0);
 }

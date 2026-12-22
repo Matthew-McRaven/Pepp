@@ -51,6 +51,8 @@
 #include "core/compile/ir_ssa/analysis/alias.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/analysis/dominators.hpp"
+#include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/memory_access.hpp"
@@ -60,7 +62,7 @@ namespace pepp::tc::ssa {
 namespace {
 
 // Indexed by RedundantLoadsCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 2> counter_names{"loads_replaced", "block_params_inserted"};
+constexpr std::array<std::string_view, 3> counter_names{"loads_replaced", "block_params_inserted", "loads_inserted"};
 static_assert(counter_names.size() == std::to_underlying(RedundantLoadsCounter::Count) - first_pass_counter,
               "eliminate_redundant_loads: name every RedundantLoadsCounter");
 
@@ -68,7 +70,7 @@ static_assert(counter_names.size() == std::to_underlying(RedundantLoadsCounter::
 struct AvailableValue {
   Ref value;
   // The operation of the load producing the value, or nullopt for a stored value. For a block parameter, the operation
-  // common to every value found by the search adding the parameter, or nullopt if they differ.
+  // common to every value of the join which added the parameter, or nullopt if they differ.
   std::optional<Operation> load_op;
 };
 
@@ -81,17 +83,27 @@ struct AddedParam {
 // One run of the pass over a function. The analyses predate the pass, so a new temporary has no entry in them.
 struct PassState {
   const ControlFlowGraph &cfg;
+  const DominatorTree &dominators;
+  const LoopInfo &loops;
   const BaseOffsets &offsets;
   const AliasAnalysis &aliases;
   // Indexed by Block::id.
   std::vector<u32> incoming_edges;
   // Indexed by Block::id.
   std::vector<std::vector<AddedParam>> added_params;
+  // The base and offset of each address computed by an inserted instruction.
+  std::map<TmpID, BaseOffset> inserted_addresses{};
+  u64 loads_replaced = 0;
+  u64 loads_inserted = 0;
+  u64 params_inserted = 0;
 };
 
 // Returns the bytes accessed through an address, or nullopt if the address does not resolve (e.g., undef).
-std::optional<MemoryLocation> location_of(const BaseOffsets &offsets, Ref address, u64 size) {
-  if (const auto resolved = offsets.resolve(address)) return MemoryLocation{*resolved, size};
+std::optional<MemoryLocation> location_of(const PassState &state, Ref address, u64 size) {
+  if (address.is_tmp())
+    if (const auto it = state.inserted_addresses.find(address.tmp_id()); it != state.inserted_addresses.end())
+      return MemoryLocation{it->second, size};
+  if (const auto resolved = state.offsets.resolve(address)) return MemoryLocation{*resolved, size};
   return std::nullopt;
 }
 
@@ -126,20 +138,20 @@ SearchStep search_instruction(const PassState &state, const Ins &ins, const Memo
   switch (ins.op.op) {
   // A replaced load is no longer a Load. The search passes it and finds its value again higher up.
   case Op::Load: {
-    const auto read = location_of(state.offsets, ins.args[0], load_store_size(ins));
+    const auto read = location_of(state, ins.args[0], load_store_size(ins));
     if (!is_volatile(ins.op) && read && covers_exactly(state.aliases, *read, location))
       return AvailableValue{ins.to, ins.op};
     return std::nullopt;
   }
   case Op::Store: {
-    const auto written = location_of(state.offsets, ins.args[1], load_store_size(ins));
+    const auto written = location_of(state, ins.args[1], load_store_size(ins));
     if (!is_volatile(ins.op) && written && covers_exactly(state.aliases, *written, location))
       return AvailableValue{ins.args[0], std::nullopt};
     else if (may_write(state.aliases, written, location)) return std::unexpected(Clobbered{});
     return std::nullopt;
   }
   case Op::Blit:
-    if (may_write(state.aliases, location_of(state.offsets, ins.args[1], ins.op.size()), location))
+    if (may_write(state.aliases, location_of(state, ins.args[1], ins.op.size()), location))
       return std::unexpected(Clobbered{});
     return std::nullopt;
   case Op::Call: [[fallthrough]];
@@ -151,12 +163,17 @@ SearchStep search_instruction(const PassState &state, const Ins &ins, const Memo
   }
 }
 
+// Whether a search takes the values of the loads which it meets, or passes them.
+enum class LoadValues : u8 { Use, Skip };
+
 // Searches a range of the block's instructions from the bottom up, stopping at the first to make a value available or
-// clobber the location.
+// clobber the location. A caller may skip the loads, since a load writes nothing.
 SearchStep search_instructions(const PassState &state, const Block &block, std::size_t first, std::size_t end,
-                               const MemoryLocation &location) {
+                               const MemoryLocation &location, LoadValues loads) {
   SearchStep ret;
-  for (std::size_t i = end; i > first && ret && !*ret; --i) ret = search_instruction(state, block.ins[i - 1], location);
+  for (std::size_t i = end; i > first && ret && !*ret; --i)
+    if (loads == LoadValues::Use || block.ins[i - 1].op.op != Op::Load)
+      ret = search_instruction(state, block.ins[i - 1], location);
   return ret;
 }
 
@@ -174,22 +191,38 @@ SearchStep search_top(const PassState &state, const Block &block, const MemoryLo
   return std::nullopt;
 }
 
-// The values found by a successful search.
+// The values reaching a load, and the predecessors which need an inserted load.
 struct SearchResult {
   // The value found in the load's block, either before the load or in a parameter at the block's top.
   std::optional<AvailableValue> above;
   // The blocks inheriting the value at their top from predecessors, the load's block first.
   std::vector<Block *> inherited;
-  // The values found at block ends, keyed by Block::id.
+  // The values available at block ends, keyed by Block::id.
   std::map<u32, AvailableValue> end_values;
+  // The predecessors ending a path, whose value comes from an inserted load.
+  std::vector<Block *> load_preds;
 };
 
-// Searches every path backward from a load for the value of its location. Returns nullopt if some path lacks the value.
-// Changes nothing.
+// Returns the predecessors which may take an inserted load. Each has a lower loop weight than the block, and jumps only
+// to a join from which execution always reaches the block.
+std::vector<Block *> find_load_preds(const PassState &state, const Block &block) {
+  const Block *join = &block;
+  while (state.incoming_edges[join->id] == 1 && state.cfg.preds(join).front()->jump.successors().size() == 1)
+    join = state.cfg.preds(join).front();
+  std::vector<Block *> ret;
+  for (Block *pred : state.cfg.preds(join))
+    if (pred->jump.successors().size() == 1 && state.loops.loop_weight(pred) < state.loops.loop_weight(&block))
+      ret.push_back(pred);
+  return ret;
+}
+
+// Searches every path backward from a load for the value of its location, and ends a path at each predecessor where the
+// caller allows an inserted load. Returns nullopt if some path lacks the value. Changes nothing.
 std::optional<SearchResult> search_backward(const PassState &state, Block &block, std::size_t index,
-                                            const MemoryLocation &location) {
+                                            const MemoryLocation &location, LoadValues dominated,
+                                            std::span<Block *const> load_preds) {
   SearchResult ret;
-  SearchStep above = search_instructions(state, block, 0, index, location);
+  SearchStep above = search_instructions(state, block, 0, index, location, LoadValues::Use);
   if (above && !*above) above = search_top(state, block, location);
   if (!above) return std::nullopt;
   else if (*above) {
@@ -210,16 +243,34 @@ std::optional<SearchResult> search_backward(const PassState &state, Block &block
     worklist.pop_back();
     if (searched[next.id]) continue;
     searched[next.id] = true;
+    if (std::ranges::contains(load_preds, &next)) {
+      ret.load_preds.push_back(&next);
+      continue;
+    }
     // A loop leads back to the load's block. Search only below the load there, since the search above it already ran,
     // and the load gives no value to itself.
     const bool is_load_block = &next == &block;
-    SearchStep step = search_instructions(state, next, is_load_block ? index + 1 : 0, next.ins.size(), location);
+    const bool is_dominated = is_load_block || state.dominators.properly_dominates(&block, &next);
+    const LoadValues loads = is_dominated ? dominated : LoadValues::Use;
+    const std::size_t first = is_load_block ? index + 1 : 0;
+    SearchStep step = search_instructions(state, next, first, next.ins.size(), location, loads);
     if (step && !*step && !is_load_block) step = search_top(state, next, location);
     if (!step) return std::nullopt;
     else if (*step) ret.end_values.emplace(next.id, **step);
     else if (!is_load_block) inherit(next);
   }
   return ret;
+}
+
+// Returns the first successful search, or nullopt if all fail. Allows inserted loads only if every search without them
+// fails. Either way, first searches past the loads dominated by this one, and takes their values only if that fails.
+std::optional<SearchResult> search_for_value(const PassState &state, Block &block, std::size_t index,
+                                             const MemoryLocation &location) {
+  const std::vector<Block *> load_preds = find_load_preds(state, block);
+  for (const std::span<Block *const> allowed_preds : {std::span<Block *const>{}, std::span<Block *const>{load_preds}})
+    for (const LoadValues dominated : {LoadValues::Skip, LoadValues::Use})
+      if (auto ret = search_backward(state, block, index, location, dominated, allowed_preds)) return ret;
+  return std::nullopt;
 }
 
 std::vector<AvailableValue> available_values(const SearchResult &result) {
@@ -239,16 +290,20 @@ std::optional<ValueClass> required_class(const Function &fn, Ref value) {
   return std::nullopt;
 }
 
-// The operation replacing a load.
+// How to replace a load, and how to load its value in a predecessor.
 struct Replacement {
   Operation op;
-  // The class of the operand, and of any block parameter joining the values.
+  // The class of the operand, of any block parameter joining the values, and of any inserted load.
   ValueClass cls;
+  // The operation of any inserted load.
+  Operation load_op;
 };
 
-// Returns one operation converting every value to the load's result, or nullopt if no single operation can.
+// Returns how to replace the load, or nullopt if no single operation converts every value to its result. If the search
+// found no value, inserted loads repeat the load's operation and class, and the load copies their result.
 std::optional<Replacement> choose_replacement(const Function &fn, const c::DataLayout &layout, const Ins &load,
                                               std::span<const AvailableValue> values) {
+  if (values.empty()) return Replacement{Op::Copy, load.cls, load.op};
   const auto integer_operand_class =
       is_extending(load) ? promoted_class(load.op.type(), layout) : integer_class(size_of(load.cls));
   // Start from the class of an integer operand, which a temporary or floating-point constant overrides.
@@ -263,36 +318,31 @@ std::optional<Replacement> choose_replacement(const Function &fn, const c::DataL
   // A load with this operation and class produced each value, so a copy keeps the extension.
   else if (cls == load.cls &&
            std::ranges::all_of(values, [&](const AvailableValue &available) { return available.load_op == load.op; }))
-    return Replacement{Op::Copy, cls};
+    return Replacement{Op::Copy, cls, load.op};
   else if (is_extending(load) ? cls != integer_operand_class : size_of(cls) != size_of(load.cls)) return std::nullopt;
-  return Replacement{load_replacement(load, cls), cls};
+  // An untyped load reads as many bytes as its class holds, so a wider class needs the load's data type.
+  const Operation load_op = size_of(cls) == load_store_size(load) ? Operation{Op::Load} : load.op;
+  return Replacement{load_replacement(load, cls), cls, load_op};
 }
-
-// The value of a load, joined from every path.
-struct Joined {
-  Ref value;
-  u64 params_inserted = 0;
-};
 
 // Returns the value at the load. If the values differ, adds a parameter to each inherited block with several incoming
 // edges, and an argument along each edge.
-Joined join_values(Function &fn, PassState &state, const SearchResult &result, std::span<const AvailableValue> values,
-                   const Block &block, const MemoryLocation &location, ValueClass cls) {
+Ref join_values(Function &fn, PassState &state, const SearchResult &result, std::span<const AvailableValue> values,
+                const Block &block, const MemoryLocation &location, ValueClass cls) {
   const AvailableValue &first = values.front();
   // If every path ends at one value, that value dominates the load.
   if (std::ranges::all_of(values, [&](const AvailableValue &available) { return available.value == first.value; }))
-    return {first.value};
+    return first.value;
   const bool same_op =
       std::ranges::all_of(values, [&](const AvailableValue &available) { return available.load_op == first.load_op; });
   Builder builder(fn);
-  Joined ret;
   // Indexed by Block::id. Null for a block without a new parameter.
   std::vector<Ref> params(fn.blocks.size());
   for (Block *to : result.inherited)
     if (state.incoming_edges[to->id] > 1) {
       params[to->id] = builder.append_block_param(to, cls);
       state.added_params[to->id].push_back({location, {params[to->id], same_op ? first.load_op : std::nullopt}});
-      ++ret.params_inserted;
+      ++state.params_inserted;
     }
   // Returns the value at the end of a block, following single incoming edges upward to a found value or new parameter.
   const auto value_at_end = [&](const Block *at) {
@@ -307,24 +357,51 @@ Joined join_values(Function &fn, PassState &state, const SearchResult &result, s
         for (std::size_t i = 0; i < successors.size(); ++i)
           if (successors[i].block == to) builder.append_argument(pred, i, value_at_end(pred));
       }
-  ret.value = params[block.id] ? params[block.id] : value_at_end(state.cfg.preds(&block).front());
+  return params[block.id] ? params[block.id] : value_at_end(state.cfg.preds(&block).front());
+}
+
+// Returns an operand holding a load's address for use in the builder's block. Returns a constant unchanged, and
+// otherwise rebuilds the address from its base and offset. A temporary base must dominate the block.
+Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
+                  const c::DataLayout &layout) {
+  if (address.kind == RefKind::Con) return address;
+  else if (const auto *symbol = std::get_if<bts::StringID>(&resolved.base))
+    return builder.get_con(Con{SymbolAddress{*symbol, resolved.offset}});
+  const TmpID base = base_tmp(resolved);
+  if (!base) return builder.get_con(Con{resolved.offset});
+  else if (resolved.offset == 0) return Ref::tmp(base);
+  const Ref offset = builder.get_con(Con{resolved.offset});
+  const Ref ret = builder.place(Op::Add, pointer_class(layout).value(), {Ref::tmp(base), offset});
+  state.inserted_addresses.emplace(ret.tmp_id(), resolved);
   return ret;
 }
 
-// Replaces a load if every path yields a value and one operation converts all of the values. Returns the number of
-// block parameters added, or nullopt if the load stays.
-std::optional<u64> replace_load(Function &fn, PassState &state, const c::DataLayout &layout, Block &block,
-                                std::size_t index, const MemoryLocation &location) {
+// Replaces a load if every path yields a value, found or inserted, and one operation converts all of the values. Then
+// tries to replace each inserted load, which may reuse an earlier value or need another load outside the next loop.
+void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, Block &block, std::size_t index,
+                  const MemoryLocation &location) {
+  std::optional<SearchResult> result = search_for_value(state, block, index, location);
+  if (!result) return;
+  const auto replacement = choose_replacement(fn, layout, block.ins[index], available_values(*result));
+  if (!replacement) return;
+  const Ref address = block.ins[index].args[0];
+  Builder builder(fn);
+  // Each inserted load, as its block and index in Block::ins.
+  std::vector<std::pair<Block *, std::size_t>> inserted;
+  for (Block *pred : result->load_preds) {
+    builder.switch_to_block(pred);
+    const Ref operand = place_address(state, builder, address, location.address, layout);
+    const Ref value = builder.place(replacement->load_op, replacement->cls, {operand});
+    result->end_values.emplace(pred->id, AvailableValue{value, replacement->load_op});
+    inserted.emplace_back(pred, pred->ins.size() - 1);
+  }
+  const Ref value = join_values(fn, state, *result, available_values(*result), block, location, replacement->cls);
   Ins &load = block.ins[index];
-  const std::optional<SearchResult> result = search_backward(state, block, index, location);
-  if (!result) return std::nullopt;
-  const std::vector<AvailableValue> values = available_values(*result);
-  const auto replacement = choose_replacement(fn, layout, load, values);
-  if (!replacement) return std::nullopt;
-  const Joined joined = join_values(fn, state, *result, values, block, location, replacement->cls);
   load.op = replacement->op;
-  load.args = {joined.value, Ref{}};
-  return joined.params_inserted;
+  load.args = {value, Ref{}};
+  ++state.loads_replaced;
+  state.loads_inserted += inserted.size();
+  for (const auto &[pred, position] : inserted) replace_load(fn, state, layout, *pred, position, location);
 }
 
 } // namespace
@@ -333,27 +410,29 @@ std::string_view redundant_loads_counter_name(u32 index) noexcept { return pass_
 
 void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
+  const DominatorTree dominators(fn, cfg);
+  const LoopInfo loops(fn, cfg);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
-  PassState state{cfg, offsets, aliases, count_incoming_edges(fn),
+  PassState state{cfg,
+                  dominators,
+                  loops,
+                  offsets,
+                  aliases,
+                  count_incoming_edges(fn),
                   std::vector<std::vector<AddedParam>>(fn.blocks.size())};
-  u64 replaced = 0;
-  u64 inserted = 0;
   // Visit blocks in reverse postorder, so a later search finds the parameters added for earlier loads.
   for (Block *block : cfg.rpo)
     for (std::size_t i = 0; i < block->ins.size(); ++i) {
       const Ins &ins = block->ins[i];
       if (ins.op.op != Op::Load || is_volatile(ins.op)) continue;
-      const auto location = location_of(offsets, ins.args[0], load_store_size(ins));
-      if (!location) continue;
-      if (const auto params_inserted = replace_load(fn, state, layout, *block, i, *location)) {
-        ++replaced;
-        inserted += *params_inserted;
-      }
+      if (const auto location = location_of(state, ins.args[0], load_store_size(ins)))
+        replace_load(fn, state, layout, *block, i, *location);
     }
   if (context) {
-    context->count(fn, std::to_underlying(RedundantLoadsCounter::LoadsReplaced), replaced);
-    context->count(fn, std::to_underlying(RedundantLoadsCounter::BlockParamsInserted), inserted);
+    context->count(fn, std::to_underlying(RedundantLoadsCounter::LoadsReplaced), state.loads_replaced);
+    context->count(fn, std::to_underlying(RedundantLoadsCounter::BlockParamsInserted), state.params_inserted);
+    context->count(fn, std::to_underlying(RedundantLoadsCounter::LoadsInserted), state.loads_inserted);
   }
 }
 
