@@ -47,6 +47,8 @@ struct DiffFormat {
 struct PassOptions {
   std::vector<pepp::tc::Pass> passes;
   std::optional<pepp::tc::ssa::OptimizationLevel> level;
+  // How many optional passes run, counted from the start of the list.
+  std::optional<u32> pass_limit;
   std::vector<pepp::tc::Pass> after;
   std::vector<pepp::tc::Pass> remarks;
   std::vector<std::string> functions;
@@ -72,6 +74,11 @@ CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &p
 // Registers --side-by-side, --truncate-at and --diff-context. If the command has an option that enables diffs, pass it,
 // and all three require that option.
 void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option = nullptr);
+// Returns the first --pass-limit optional passes (all without the flag), followed by every required pass. If the flag
+// is set, also prints each optional pass to stderr with its 1-based index and whether it runs, like LLVM's
+// -opt-bisect-limit.
+std::vector<pepp::tc::Pass> limit_passes(std::span<const pepp::tc::Pass> optional_passes,
+                                         std::span<const pepp::tc::Pass> required_passes, const PassOptions &options);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,

@@ -21,15 +21,22 @@
 #include "core/compile/observe/pass_log.hpp"
 #include "core/langs/c/data_layout.hpp"
 
-TEST_CASE("SSA default pipelines", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("SSA optimization and legalization passes", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::ssa;
   namespace c = pepp::tc::c;
 
   const pepp::tc::observe::PassLog log;
-  for (const auto &target : {c::pep10(), c::rv32()})
-    for (const auto level : {OptimizationLevel::O0, OptimizationLevel::O1, OptimizationLevel::O2})
-      CHECK_NOTHROW(check_pass_pipeline(default_pipeline(level, target), log));
-  CHECK(default_pipeline(OptimizationLevel::O0, c::pep10()) ==
-        std::vector{Pass::BuildSSA, Pass::ExpandLibcalls, Pass::ExpandWideIntegers});
+  // cc runs a level's optimizations, then the target's legalization. A pass limit of 0 runs the legalization alone.
+  for (const auto &target : {c::pep10(), c::rv32()}) {
+    const auto legalization = legalization_passes(target);
+    CHECK_NOTHROW(check_pass_pipeline(legalization, log));
+    for (const auto level : {OptimizationLevel::O0, OptimizationLevel::O1, OptimizationLevel::O2}) {
+      auto passes = optimization_passes(level);
+      passes.insert(passes.end(), legalization.begin(), legalization.end());
+      CHECK_NOTHROW(check_pass_pipeline(passes, log));
+    }
+  }
+  CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});
+  CHECK(legalization_passes(c::pep10()) == std::vector{Pass::ExpandLibcalls, Pass::ExpandWideIntegers});
 }

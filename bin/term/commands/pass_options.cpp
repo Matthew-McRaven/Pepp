@@ -283,6 +283,20 @@ CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, st
 }
 } // namespace
 
+std::vector<Pass> limit_passes(std::span<const Pass> optional_passes, std::span<const Pass> required_passes,
+                               const PassOptions &options) {
+  std::vector<Pass> passes;
+  for (std::size_t i = 0; i < optional_passes.size(); ++i) {
+    const bool runs = !options.pass_limit || i < *options.pass_limit;
+    if (options.pass_limit)
+      std::cerr << fmt::format("BISECT: {} pass ({}) {}\n", runs ? "running" : "NOT running", i + 1,
+                               pass_name(optional_passes[i]));
+    if (runs) passes.push_back(optional_passes[i]);
+  }
+  passes.insert(passes.end(), required_passes.begin(), required_passes.end());
+  return passes;
+}
+
 CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {
   return add_pass_list_option(command, "--passes", passes, "Run the listed IL passes in order");
 }
@@ -318,6 +332,12 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->option_text("<level>")
       ->excludes(passes);
   command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
+  command
+      .add_option_function<u32>(
+          "--pass-limit", [&options](u32 count) { options.pass_limit = count; },
+          "Run only the first <count> passes, and print which run or are skipped. Legalization appended by cc always "
+          "runs")
+      ->option_text("<count>");
   add_pass_list_option(command, "--remarks", options.remarks, "Print remarks from the listed passes");
   auto *print_after = command
       .add_option_function<std::vector<std::string>>(

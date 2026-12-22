@@ -30,7 +30,7 @@ enum class OptimizationLevel : u8 { O0, O1, O2 };
 
 // Returns the passes of an optimization level. The first pass accepts the general IL produced by the C front end.
 std::vector<Pass> optimization_passes(OptimizationLevel level);
-// Returns the level's optimizations followed by the legalization required by the target's backend.
-std::vector<Pass> default_pipeline(OptimizationLevel level, const c::DataLayout &target);
+// Returns the passes rewriting each operation unsupported by the target's backend.
+std::vector<Pass> legalization_passes(const c::DataLayout &target);
 
 } // namespace pepp::tc::ssa

@@ -85,9 +85,12 @@ int CcTask::run() {
   }
 
   const auto &pass_options = _opts.pass_options;
-  const auto passes = pass_options.passes.empty()
-                          ? ssa::default_pipeline(pass_options.level.value_or(ssa::OptimizationLevel::O0), *layout)
-                          : pass_options.passes;
+  // The backend rejects IL without legalization, so the limit never skips those passes of a derived list.
+  const auto passes =
+      pass_options.passes.empty()
+          ? term::limit_passes(ssa::optimization_passes(pass_options.level.value_or(ssa::OptimizationLevel::O0)),
+                               ssa::legalization_passes(*layout), pass_options)
+          : term::limit_passes(pass_options.passes, {}, pass_options);
   if (pass_options.print_pipeline) {
     term::print_pass_list(passes);
     return 0;

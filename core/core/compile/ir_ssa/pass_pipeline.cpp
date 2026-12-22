@@ -18,9 +18,7 @@
 #include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
-namespace {
 
-// Returns the passes rewriting each operation unsupported by the target's backend.
 std::vector<Pass> legalization_passes(const c::DataLayout &target) {
   switch (target.arch) {
   case Architecture::PEP8: [[fallthrough]];
@@ -30,18 +28,9 @@ std::vector<Pass> legalization_passes(const c::DataLayout &target) {
   }
 }
 
-} // namespace
-
 std::vector<Pass> optimization_passes(OptimizationLevel level) {
   if (level == OptimizationLevel::O0) return {Pass::BuildSSA};
   return {Pass::Promote, Pass::BuildSSA};
-}
-
-std::vector<Pass> default_pipeline(OptimizationLevel level, const c::DataLayout &target) {
-  auto passes = optimization_passes(level);
-  const auto legalization = legalization_passes(target);
-  passes.insert(passes.end(), legalization.begin(), legalization.end());
-  return passes;
 }
 
 } // namespace pepp::tc::ssa
