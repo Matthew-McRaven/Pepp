@@ -61,4 +61,6 @@ TEST_CASE("LineDiff formats edits", "[scope:core][scope:core.ds][kind:unit][arch
                                "       > added\n"
                                "end      end\n");
   CHECK(LineDiff("界界界界", "\tgo").side_by_side(6) == "界...  |     go\n");
+  CHECK(two_changes.side_by_side(3, 1) == "@@ -1,3 +1,3 @@\n1     1\n2   | B\n3     3\n"
+                                          "@@ -7,3 +7,3 @@\n7     7\n8   | H\n9     9\n");
 }

@@ -144,7 +144,7 @@ std::vector<DiffOpcode> to_opcodes(std::span<const DiffTag> tags) {
 std::size_t hunk_end(std::span<const DiffOpcode> opcodes, std::size_t first, u32 context) {
   std::size_t end = first + 1;
   while (end < opcodes.size() &&
-         (opcodes[end].tag != DiffTag::Equal || (end + 1 < opcodes.size() && opcodes[end].count <= 2 * context)))
+         (opcodes[end].tag != DiffTag::Equal || (end + 1 < opcodes.size() && opcodes[end].count <= 2 * u64{context})))
     ++end;
   return end;
 }
@@ -163,28 +163,65 @@ void append_lines(std::string &out, char prefix, std::span<const std::string_vie
   for (const auto line : lines) fmt::format_to(std::back_inserter(out), "{}{}\n", prefix, line);
 }
 
-// Appends the hunk starting at a change, and returns one past its last opcode.
-std::size_t append_hunk(std::string &out, std::span<const DiffOpcode> opcodes, std::size_t first, u32 context,
-                        std::span<const std::string_view> old_lines, std::span<const std::string_view> new_lines) {
-  const auto end = hunk_end(opcodes, first, context);
-  // Equal opcodes have the same lines in both texts, so read context from the old text.
-  const u32 leading = first > 0 ? std::min(context, opcodes[first - 1].count) : 0;
-  const u32 trailing = end < opcodes.size() ? std::min(context, opcodes[end].count) : 0;
-  const u32 old_begin = opcodes[first].old_start - leading;
-  const u32 new_begin = opcodes[first].new_start - leading;
-  const auto old_end = end < opcodes.size() ? opcodes[end].old_start + trailing : static_cast<u32>(old_lines.size());
-  const auto new_end = end < opcodes.size() ? opcodes[end].new_start + trailing : static_cast<u32>(new_lines.size());
+// A run of nearby changes and their surrounding context.
+struct Hunk {
+  // Indices into the opcodes. The end is one past the hunk.
+  std::size_t first = 0;
+  std::size_t end = 0;
+  // 0-based line ranges, including context, with exclusive ends.
+  u32 old_begin = 0;
+  u32 old_end = 0;
+  u32 new_begin = 0;
+  u32 new_end = 0;
+  // Counts of context lines before the first opcode and after the last.
+  u32 leading = 0;
+  u32 trailing = 0;
+};
 
-  fmt::format_to(std::back_inserter(out), "@@ -{} +{} @@\n", unified_range(old_begin, old_end - old_begin),
-                 unified_range(new_begin, new_end - new_begin));
-  append_lines(out, ' ', old_lines.subspan(old_begin, leading));
-  for (const DiffOpcode &opcode : opcodes.subspan(first, end - first)) {
+// Returns the hunk starting at a change.
+Hunk find_hunk(std::span<const DiffOpcode> opcodes, std::size_t first, u32 context, u32 old_size, u32 new_size) {
+  Hunk hunk{.first = first, .end = hunk_end(opcodes, first, context)};
+  hunk.leading = first > 0 ? std::min(context, opcodes[first - 1].count) : 0;
+  hunk.trailing = hunk.end < opcodes.size() ? std::min(context, opcodes[hunk.end].count) : 0;
+  hunk.old_begin = opcodes[first].old_start - hunk.leading;
+  hunk.new_begin = opcodes[first].new_start - hunk.leading;
+  hunk.old_end = hunk.end < opcodes.size() ? opcodes[hunk.end].old_start + hunk.trailing : old_size;
+  hunk.new_end = hunk.end < opcodes.size() ? opcodes[hunk.end].new_start + hunk.trailing : new_size;
+  return hunk;
+}
+
+void append_hunk_header(std::string &out, const Hunk &hunk) {
+  fmt::format_to(std::back_inserter(out), "@@ -{} +{} @@\n",
+                 unified_range(hunk.old_begin, hunk.old_end - hunk.old_begin),
+                 unified_range(hunk.new_begin, hunk.new_end - hunk.new_begin));
+}
+
+// Returns the hunks in order.
+std::vector<Hunk> find_hunks(std::span<const DiffOpcode> opcodes, u32 context, std::size_t old_size,
+                             std::size_t new_size) {
+  std::vector<Hunk> hunks;
+  std::size_t first = 0;
+  while (first < opcodes.size()) {
+    if (opcodes[first].tag == DiffTag::Equal) ++first;
+    else {
+      hunks.push_back(find_hunk(opcodes, first, context, static_cast<u32>(old_size), static_cast<u32>(new_size)));
+      first = hunks.back().end;
+    }
+  }
+  return hunks;
+}
+
+void append_unified_hunk(std::string &out, std::span<const DiffOpcode> opcodes, const Hunk &hunk,
+                 std::span<const std::string_view> old_lines, std::span<const std::string_view> new_lines) {
+  append_hunk_header(out, hunk);
+  // Equal opcodes have the same lines in both texts, so read context from the old text.
+  append_lines(out, ' ', old_lines.subspan(hunk.old_begin, hunk.leading));
+  for (const DiffOpcode &opcode : opcodes.subspan(hunk.first, hunk.end - hunk.first)) {
     if (opcode.tag == DiffTag::Equal) append_lines(out, ' ', old_lines.subspan(opcode.old_start, opcode.count));
     else if (opcode.tag == DiffTag::Delete) append_lines(out, '-', old_lines.subspan(opcode.old_start, opcode.count));
     else append_lines(out, '+', new_lines.subspan(opcode.new_start, opcode.count));
   }
-  if (end < opcodes.size()) append_lines(out, ' ', old_lines.subspan(opcodes[end].old_start, trailing));
-  return end;
+  append_lines(out, ' ', old_lines.subspan(hunk.old_end - hunk.trailing, hunk.trailing));
 }
 
 std::string column_text(std::string_view line, int width) {
@@ -215,6 +252,38 @@ void append_columns(std::string &out, std::span<const std::string_view> old_line
   }
 }
 
+// Appends the opcodes in columns. Pair the lines of a deletion with those of a following insertion, as replacements.
+void append_opcode_columns(std::string &out, std::span<const DiffOpcode> opcodes,
+                           std::span<const std::string_view> old_lines, std::span<const std::string_view> new_lines,
+                           int width) {
+  std::size_t next = 0;
+  while (next < opcodes.size()) {
+    const auto &opcode = opcodes[next++];
+    if (opcode.tag == DiffTag::Equal) {
+      append_columns(out, old_lines.subspan(opcode.old_start, opcode.count),
+                     new_lines.subspan(opcode.new_start, opcode.count), ' ', width);
+    } else {
+      const u32 deleted = opcode.tag == DiffTag::Delete ? opcode.count : 0;
+      u32 inserted = opcode.tag == DiffTag::Insert ? opcode.count : 0;
+      if (deleted && next < opcodes.size() && opcodes[next].tag == DiffTag::Insert) inserted = opcodes[next++].count;
+      append_columns(out, old_lines.subspan(opcode.old_start, deleted), new_lines.subspan(opcode.new_start, inserted),
+                     '|', width);
+    }
+  }
+}
+
+// Appends a unified header, then the hunk in columns.
+void append_column_hunk(std::string &out, std::span<const DiffOpcode> opcodes, const Hunk &hunk,
+                        std::span<const std::string_view> old_lines, std::span<const std::string_view> new_lines,
+                        int width) {
+  append_hunk_header(out, hunk);
+  append_columns(out, old_lines.subspan(hunk.old_begin, hunk.leading), new_lines.subspan(hunk.new_begin, hunk.leading),
+                 ' ', width);
+  append_opcode_columns(out, opcodes.subspan(hunk.first, hunk.end - hunk.first), old_lines, new_lines, width);
+  append_columns(out, old_lines.subspan(hunk.old_end - hunk.trailing, hunk.trailing),
+                 new_lines.subspan(hunk.new_end - hunk.trailing, hunk.trailing), ' ', width);
+}
+
 } // namespace
 
 LineDiff::LineDiff(std::string_view old_text, std::string_view new_text)
@@ -225,33 +294,19 @@ LineDiff::LineDiff(std::string_view old_text, std::string_view new_text)
 
 std::string LineDiff::unified(u32 context) const {
   std::string out;
-  std::size_t first = 0;
-  while (first < _opcodes.size()) {
-    if (_opcodes[first].tag == DiffTag::Equal) ++first;
-    else first = append_hunk(out, _opcodes, first, context, _old, _new);
-  }
+  for (const Hunk &hunk : find_hunks(_opcodes, context, _old.size(), _new.size()))
+    append_unified_hunk(out, _opcodes, hunk, _old, _new);
   return out;
 }
 
-std::string LineDiff::side_by_side(int width) const {
+std::string LineDiff::side_by_side(int width, std::optional<u32> context) const {
   if (width < min_column_width) throw std::invalid_argument("LineDiff: a column needs room for an ellipsis");
-  const std::span<const std::string_view> old_lines = _old;
-  const std::span<const std::string_view> new_lines = _new;
   std::string out;
-  std::size_t first = 0;
-  while (first < _opcodes.size()) {
-    const auto &opcode = _opcodes[first++];
-    if (opcode.tag == DiffTag::Equal) {
-      append_columns(out, old_lines.subspan(opcode.old_start, opcode.count),
-                     new_lines.subspan(opcode.new_start, opcode.count), ' ', width);
-      continue;
-    }
-    const u32 deleted = opcode.tag == DiffTag::Delete ? opcode.count : 0;
-    u32 inserted = opcode.tag == DiffTag::Insert ? opcode.count : 0;
-    if (deleted && first < _opcodes.size() && _opcodes[first].tag == DiffTag::Insert)
-      inserted = _opcodes[first++].count;
-    append_columns(out, old_lines.subspan(opcode.old_start, deleted), new_lines.subspan(opcode.new_start, inserted),
-                   '|', width);
+  if (!context) {
+    append_opcode_columns(out, _opcodes, _old, _new, width);
+  } else {
+    for (const Hunk &hunk : find_hunks(_opcodes, *context, _old.size(), _new.size()))
+      append_column_hunk(out, _opcodes, hunk, _old, _new, width);
   }
   return out;
 }

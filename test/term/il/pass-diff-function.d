@@ -4,6 +4,7 @@
 
 --- run 0 \(input\) @main
 \+\+\+ run 1 \(remove_unreachable_blocks\) @main
+@@ -1,7 \+1,4 @@
 define @m\.\.\.   define @m\.\.\.
 \^start: {8}\^start:
   ret 0 {8}  ret 0

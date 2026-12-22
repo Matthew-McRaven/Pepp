@@ -288,16 +288,22 @@ CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {
 }
 
 std::string DiffFormat::render(const pepp::bts::LineDiff &lines) const {
-  return side_by_side ? lines.side_by_side(column_width) : lines.unified();
+  return side_by_side ? lines.side_by_side(column_width, context) : lines.unified(context);
 }
 
-CLI::Option *add_side_by_side_options(CLI::App &command, DiffFormat &format) {
-  auto *flag = command.add_flag("--side-by-side", format.side_by_side, "Show old and new IL in adjacent columns");
-  command.add_option("--truncate-at", format.column_width, "Maximum width of each side-by-side column")
-      ->capture_default_str()
-      ->check(CLI::Range(pepp::bts::LineDiff::min_column_width, 1024))
-      ->needs(flag);
-  return flag;
+void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option) {
+  auto *side_by_side =
+      command.add_flag("--side-by-side", format.side_by_side, "Show old and new IL in adjacent columns");
+  auto *width = command.add_option("--truncate-at", format.column_width, "Maximum width of each side-by-side column")
+                    ->capture_default_str()
+                    ->check(CLI::Range(pepp::bts::LineDiff::min_column_width, 1024))
+                    ->needs(side_by_side);
+  auto *context =
+      command.add_option("--diff-context", format.context, "Unchanged lines shown before and after each change")
+          ->capture_default_str()
+          ->type_name("<lines>");
+  if (diff_option)
+    for (auto *option : {side_by_side, width, context}) option->needs(diff_option);
 }
 
 void add_pass_options(CLI::App &command, PassOptions &options) {
@@ -340,7 +346,7 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
                              "changed by a pass")
           ->excludes(print_after)
           ->excludes(print_after_all);
-  add_side_by_side_options(command, options.diff_format)->needs(print_changed);
+  add_diff_format_options(command, options.diff_format, print_changed);
   command.add_flag("--stats", options.stats, "Print, for each function, the counters changed or set by each pass");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_flag("--pass-summary", options.pass_summary,

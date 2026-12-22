@@ -120,7 +120,7 @@ void registerPassDiff(CLI::App &app, task_factory_t &task, detail::SharedFlags &
   cmd->add_option("--from", opts.from_index, "Zero-based run index for the old IL")->required();
   cmd->add_option("--to", opts.to_index, "Zero-based run index for the new IL")->required();
   cmd->add_option("--function", opts.function_name, "Compare only this function by name");
-  term::add_side_by_side_options(*cmd, opts.format);
+  term::add_diff_format_options(*cmd, opts.format);
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
     task = [&]() { return std::make_unique<PassDiffTask>(opts); };

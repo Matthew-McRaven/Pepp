@@ -37,6 +37,8 @@ namespace term {
 struct DiffFormat {
   bool side_by_side = false;
   int column_width = pepp::bts::LineDiff::default_column_width;
+  // Unchanged lines shown before and after each change.
+  u32 context = pepp::bts::LineDiff::default_context;
 
   // Returns an empty string if the texts have the same lines.
   std::string render(const pepp::bts::LineDiff &lines) const;
@@ -67,8 +69,9 @@ struct PassOptions {
 void add_pass_options(CLI::App &command, PassOptions &options);
 void add_verify_flags(CLI::App &command, PassOptions &options);
 CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
-// Registers --side-by-side and --truncate-at, and returns the flag so a caller can require it.
-CLI::Option *add_side_by_side_options(CLI::App &command, DiffFormat &format);
+// Registers --side-by-side, --truncate-at and --diff-context. If the command has an option that enables diffs, pass it,
+// and all three require that option.
+void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option = nullptr);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,

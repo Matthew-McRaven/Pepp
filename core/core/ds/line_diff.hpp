@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -51,16 +52,19 @@ public:
   // Returns the opcodes of the edit script in order, each starting where the previous opcode ended in both texts. Each
   // change lists its deletions before its insertions.
   std::span<const DiffOpcode> opcodes() const noexcept { return _opcodes; }
+  static constexpr u32 default_context = 3;
   // Returns the hunks of a unified diff with the given number of context lines, without file headers, or an empty
   // string if the texts have the same lines.
-  std::string unified(u32 context = 3) const;
+  std::string unified(u32 context = default_context) const;
 
   static constexpr int min_column_width = 3; // The width of "...".
   static constexpr int default_column_width = 60;
   // Aligns old and new lines and marks replacements (|), deletions (<) and insertions (>).
   // The width counts display columns, including any ellipsis. A tab occupies four columns.
-  // A trailing carriage return occupies no column.
-  std::string side_by_side(int width = default_column_width) const;
+  // A trailing carriage return occupies no column. Given a context, returns only the hunks that unified() would with
+  // that many lines, each under its "@@" header, or an empty string if the texts have the same lines. Otherwise returns
+  // every line.
+  std::string side_by_side(int width = default_column_width, std::optional<u32> context = std::nullopt) const;
 
 private:
   std::vector<std::string_view> _old;

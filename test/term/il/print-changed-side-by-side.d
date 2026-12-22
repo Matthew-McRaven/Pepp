@@ -1,12 +1,11 @@
-#name: il prints changed functions in side-by-side columns
+#name: il prints changed functions in side-by-side columns with context
 #run: not il --passes=remove_unreachable_blocks --side-by-side -o out.ssa observability.ssa
-#run: il --passes=remove_unreachable_blocks --print-changed --side-by-side --truncate-at=12 --filter-functions=main -o out.ssa observability.ssa
+#run: il --passes=remove_unreachable_blocks --print-changed --side-by-side --truncate-at=12 --diff-context=1 --filter-functions=main -o out.ssa observability.ssa
 
 ; \*\*\* IL Diff After remove_unreachable_blocks on @main \*\*\*
 --- @main \(before\)
 \+\+\+ @main \(after\)
-define @m\.\.\.   define @m\.\.\.
-\^start: {8}\^start:
+@@ -3,5 \+3,2 @@
   ret 0 {8}  ret 0
  {13}<
 \^dead: {7}<
