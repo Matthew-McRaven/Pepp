@@ -86,9 +86,16 @@ private:
   void select(ssa::InsSite site);
   // Places a jump's code, omitting any BR to the block that follows in layout order.
   void select(const ssa::Jump &jump, ssa::InsSite site);
-  // Compares two operands and returns the predicate to test on the flags, which may differ from the argument. Pops any
-  // register that it pushes.
-  ssa::Predicate select_comparison(ssa::Predicate predicate, ssa::Ref left, ssa::Ref right, ssa::InsSite site);
+  // Compares two operands of one integer class and returns the predicate to test on the flags, which may differ from
+  // the predicate passed. Pops any register that it pushes. Throws std::runtime_error for a wide address operand.
+  ssa::Predicate select_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,
+                                   ssa::InsSite site);
+  // Like select_comparison(), but only for i32 or i64 operands, which it compares a word at a time.
+  ssa::Predicate select_wide_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,
+                                        ssa::InsSite site);
+  // Pops any register pushed by a comparison, after moving a result in N or Z to C. Returns the predicate to test
+  // afterward.
+  ssa::Predicate pop_after_comparison(ssa::Predicate predicate, const ScratchRegister &work);
   // Moves the predicate's result from the flags into C, overwriting A, and returns uge (true if C is set) or ult (true
   // if C is clear). If the predicate is already uge or ult, returns it and places nothing.
   ssa::Predicate place_flags_to_carry(ssa::Predicate predicate);

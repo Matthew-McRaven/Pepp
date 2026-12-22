@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <fmt/format.h>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -66,6 +67,8 @@ constexpr const auto &ORX = *pep::row_of(pep::pep10::instructions, "ORX");
 constexpr const auto &RET = *pep::row_of(pep::pep10::instructions, "RET");
 constexpr const auto &ROLA = *pep::row_of(pep::pep10::instructions, "ROLA");
 constexpr const auto &ROLX = *pep::row_of(pep::pep10::instructions, "ROLX");
+constexpr const auto &RORA = *pep::row_of(pep::pep10::instructions, "RORA");
+constexpr const auto &RORX = *pep::row_of(pep::pep10::instructions, "RORX");
 constexpr const auto &STBA = *pep::row_of(pep::pep10::instructions, "STBA");
 constexpr const auto &STBX = *pep::row_of(pep::pep10::instructions, "STBX");
 constexpr const auto &STWA = *pep::row_of(pep::pep10::instructions, "STWA");
@@ -97,6 +100,10 @@ const pep::InstructionDefinition &store_row(ralloc::RegisterID reg, u8 bytes = w
 const pep::InstructionDefinition &not_row(ralloc::RegisterID reg) { return reg == register_a ? NOTA : NOTX; }
 
 const pep::InstructionDefinition &rol_row(ralloc::RegisterID reg) { return reg == register_a ? ROLA : ROLX; }
+
+const pep::InstructionDefinition &ror_row(ralloc::RegisterID reg) { return reg == register_a ? RORA : RORX; }
+
+const pep::InstructionDefinition &compare_row(ralloc::RegisterID reg) { return reg == register_a ? CPWA : CPWX; }
 
 const pep::InstructionDefinition &arithmetic_row(ssa::Op op, ralloc::RegisterID reg) {
   const bool a = reg == register_a;
@@ -165,8 +172,12 @@ FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
   }
 }
 
-void require_word_comparison(const ssa::Operation &comparison) {
-  if (comparison.type().bits != 8 * word_bytes) unsupported("a comparison of a type other than 16 bits");
+// Returns the class of a comparison's operands. Throws std::runtime_error unless they are integers of 16, 32 or 64
+// bits.
+ssa::ValueClass compared_class(const ssa::Operation &comparison) {
+  const auto cls = ssa::value_class(comparison.type());
+  if (!cls || !ssa::is_integer(*cls)) unsupported("a comparison of a type other than a 16-, 32- or 64-bit integer");
+  return *cls;
 }
 
 // Returns true if the type has a class wider than a word. A function with no result has no class.
@@ -501,8 +512,8 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
 
 void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::InsSite site) {
   const ssa::TmpID to = ins.to.tmp_id();
-  require_word_comparison(ins.op);
-  ssa::Predicate predicate = select_comparison(ins.op.predicate(), ins.args[0], ins.args[1], site);
+  ssa::Predicate predicate =
+      select_comparison(compared_class(ins.op), ins.op.predicate(), ins.args[0], ins.args[1], site);
   // work_register() may push A, which keeps the flags.
   const ScratchRegister work = work_register(ins, site);
   // place_flags_to_carry() overwrites A, so push a value held there. The pop keeps C.
@@ -791,23 +802,25 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
   case ssa::JumpOp::Brif: {
     const ssa::Block &if_true = *jump.targets[0].block, &if_false = *jump.targets[1].block;
     ssa::Predicate predicate = ssa::Predicate::Ne;
+    ssa::ValueClass cls = ssa::ValueClass::I16;
     if (jump.has_comparison()) {
-      require_word_comparison(jump.comparison);
+      cls = compared_class(jump.comparison);
       predicate = jump.comparison.predicate();
     } else if (const auto constant = ssa::integer_constant(fn, jump.arg)) {
       // A constant condition may exceed a word (e.g., 65536), so test all of its bits.
       return place_jump(*constant != 0 ? if_true : if_false, next);
-    } else if (jump.arg.is_tmp() && fn.tmps[jump.arg.index].cls != ssa::ValueClass::I16)
-      unsupported("a condition of a class other than i16");
+    } else if (jump.arg.is_tmp()) cls = fn.tmps[jump.arg.index].cls;
     const ssa::Ref right = jump.has_comparison() ? jump.rhs : ssa::zero_con;
-    return place_branches(select_comparison(predicate, jump.arg, right, site), if_true, if_false, next);
+    return place_branches(select_comparison(cls, predicate, jump.arg, right, site), if_true, if_false, next);
   }
   default: unsupported(fmt::format("the jump {}", ssa::jump_info(jump.op).name));
   }
 }
 
-ssa::Predicate InstructionSelector::select_comparison(ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,
-                                                      ssa::InsSite site) {
+ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left,
+                                                      ssa::Ref right, ssa::InsSite site) {
+  if (cls != ssa::ValueClass::I16) return select_wide_comparison(cls, predicate, left, right, site);
+
   // Put a slot address on the left if the other operand is in a register, since pushing the register is cheaper than
   // computing and pushing the address. Otherwise put the only operand held in a register on the left, which then needs
   // no load. With both operands in registers or neither, swap ugt and ule, since each tests Z and C while its swapped
@@ -837,10 +850,59 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::Predicate predicate, 
   const bool loaded = !from_left.reg && !from_left.is_slot_address;
   if (!loaded || !is_zero(from_right) || is_unsigned(predicate)) {
     const ValueLocation from = right_pushed ? stack_top_location() : from_right;
-    place(work.reg == register_a ? CPWA : CPWX, from.mode, from.operand);
+    place(compare_row(work.reg), from.mode, from.operand);
   }
   // ADDSP keeps the flags.
   if (right_pushed) drop_word();
+  return pop_after_comparison(predicate, work);
+}
+
+ssa::Predicate InstructionSelector::select_wide_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left,
+                                                           ssa::Ref right, ssa::InsSite site) {
+  using enum ssa::Predicate;
+  // Swap the operands of ugt, ule, sgt and sle, since each tests two flags while its swapped predicate tests one.
+  if (predicate == Ugt || predicate == Ule || predicate == Sgt || predicate == Sle) {
+    std::swap(left, right);
+    predicate = ssa::swapped_predicate(predicate);
+  }
+
+  // Scavenge before locating any word, since a push moves SP.
+  const ScratchRegister work = scavenge_register(site);
+  const u32 words = ssa::size_of(cls) / word_bytes;
+  const auto is_zero_word = [&](u32 word) { return is_zero(word_location(right, word)); };
+  const bool right_is_zero = std::ranges::all_of(std::views::iota(0u, words), is_zero_word);
+  const bool is_equality = predicate == Eq || predicate == Ne;
+  const bool is_signed = !is_equality && !is_unsigned(predicate);
+  const auto place_word = [&](const pep::InstructionDefinition &row, ssa::Ref ref, u32 word) {
+    const ValueLocation from = word_location(ref, word);
+    place(row, from.mode, from.operand);
+  };
+  if (right_is_zero && is_equality) {
+    // Set Z only if every word is 0.
+    place_word(load_row(work.reg), left, 0);
+    for (u32 word = 1; word < words; ++word) place_word(arithmetic_row(ssa::Op::Or, work.reg), left, word);
+  } else if (right_is_zero && is_signed) place_word(load_row(work.reg), left, words - 1);
+  else {
+    // Stop at the first words that differ, from the most significant down, since they decide the result. Only the most
+    // significant words have a sign, so for a signed predicate, move a lower word's borrow into N.
+    core::symbol::Entry *done = next_local_label(), *lower_differs = is_signed ? next_local_label() : done;
+    for (u32 word = words; word-- > 0;) {
+      place_word(load_row(work.reg), left, word);
+      place_word(compare_row(work.reg), right, word);
+      if (word != 0) place_branch(BRNE, word + 1 == words ? done : lower_differs);
+    }
+    if (is_signed) {
+      // C is clear after a borrow, so rotate it into bit 15 and invert it into N.
+      _streamer.append_label(lower_differs);
+      place(ror_row(work.reg));
+      place(not_row(work.reg));
+    }
+    _streamer.append_label(done);
+  }
+  return pop_after_comparison(predicate, work);
+}
+
+ssa::Predicate InstructionSelector::pop_after_comparison(ssa::Predicate predicate, const ScratchRegister &work) {
   if (!work.pushed) return predicate;
 
   // Popping A overwrites N and Z but preserves C, so a predicate that tests N or Z must move to C first.

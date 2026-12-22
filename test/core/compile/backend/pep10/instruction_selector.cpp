@@ -116,9 +116,9 @@ void check_main(std::string_view il) {
 }
 
 // Selects @f, the first function of the IL text, under random assignments. Appends each result to the caller's
-// assembly, runs it, and checks that A equals the IL interpreter's result for @main.
-void check_random_assignments(std::string_view il, std::string_view assembly) {
-  constexpr u32 seed_count = 100;
+// assembly, runs it, and checks that A equals the IL interpreter's result for @main. A test of wide values may pass
+// fewer seeds, since only its other values vary between assignments.
+void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 100) {
   DiagnosticTable diag;
   ssa::Module module;
   support::SourceFileTable sources;
@@ -1177,7 +1177,7 @@ define @main() -> i16 {
          RET
 out:     .BLOCK  4
 )";
-  check_random_assignments(il, caller);
+  check_random_assignments(il, caller, 25);
 }
 
 TEST_CASE("Pep/10 wide arithmetic selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -1307,7 +1307,7 @@ pairs:   .WORD   0xE247
          .WORD   0xFFFF
 res:     .BLOCK  96
 )";
-  check_random_assignments(il, caller);
+  check_random_assignments(il, caller, 25);
 
   // With every operand in a slot and a register free, the code is 9 bytes for word 0. For the last word, it is 13 bytes
   // in an add and 15 in a sub.
@@ -1331,4 +1331,121 @@ res:     .BLOCK  96
   backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
   CHECK(selector.size_in_bytes({fn.start(), 2}) == 22);
   CHECK(selector.size_in_bytes({fn.start(), 3}) == 24);
+}
+
+TEST_CASE("Pep/10 wide comparison selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // The first pair holds equal values. Each other pair differs in one word, from word 3 down to word 0, where 0x8000 is
+  // above 1 as an unsigned word but below it as a signed one.
+  constexpr std::array<std::pair<u64, u64>, 5> pairs{{{0, 0},
+                                                      {0x8000'0000'0000'0000, 0x0001'0000'0000'0000},
+                                                      {0x0000'8000'0000'0000, 0x0000'0001'0000'0000},
+                                                      {0x0000'0000'8000'0000, 0x0000'0000'0001'0000},
+                                                      {0x0000'0000'0000'8000, 0x0000'0000'0000'0001}}};
+  std::string il_items, word_lines;
+  for (const auto &[a, b] : pairs) {
+    il_items +=
+        fmt::format("{}\n  i64 {}, i64 {}", il_items.empty() ? "" : ",", static_cast<i64>(a), static_cast<i64>(b));
+    for (const u64 value : {a, b})
+      for (const u32 shift : {48, 32, 16, 0})
+        word_lines +=
+            fmt::format("{:9}.WORD   0x{:04X}\n", word_lines.empty() ? "pairs:" : "", (value >> shift) & 0xFFFF);
+  }
+
+  // @f compares each pair as i64 and its low halves as i32. Each block before the last triples %r and adds 1 if its
+  // brif holds, and the last triples %r and adds each cmp's result. Since 3 is odd, one wrong result always changes %r.
+  // %i and %r are live across the comparisons, so that some seeds must push a register. In alternate blocks, the true
+  // target is next in layout order.
+  std::string il = fmt::format(R"(@pairs = global <{{{}
+}}>
+define @f() -> i16 {{
+^start:
+  %i = copy 0 : (i16) -> i16
+  %r = copy 0 : (i16) -> i16
+  jump ^pair
+
+^pair:
+  %p = add @pairs, %i : (i16, i16) -> i16
+  %q = add %p, 8 : (i16, i16) -> i16
+  %pl = add %p, 4 : (i16, i16) -> i16
+  %ql = add %p, 12 : (i16, i16) -> i16
+  %a = load %p : (i16) -> i64
+  %b = load %q : (i16) -> i64
+  %c = load %pl : (i16) -> i32
+  %d = load %ql : (i16) -> i32
+  jump ^c0
+)",
+                               il_items);
+  u32 count = 0;
+  const auto append_branch = [&](std::string_view brif) {
+    const auto taken = fmt::format("^y{}:\n  %r = add %r, 1 : (i16, i16) -> i16\n  jump ^c{}\n", count, count + 1);
+    const auto skipped = fmt::format("^n{}:\n  jump ^c{}\n", count, count + 1);
+    il += fmt::format("^c{0}:\n  %t{0} = add %r, %r : (i16, i16) -> i16\n  %r = add %t{0}, %r : (i16, i16) -> i16\n"
+                      "  {1}, ^y{0}, ^n{0}\n{2}{3}",
+                      count, brif, count % 2 ? skipped : taken, count % 2 ? taken : skipped);
+    ++count;
+  };
+  using enum ssa::Predicate;
+  constexpr std::array<std::array<std::string_view, 3>, 6> operands{{{"%a", "%b", "i64"},
+                                                                     {"%b", "%a", "i64"},
+                                                                     {"%a", "0", "i64"},
+                                                                     {"%c", "%d", "i32"},
+                                                                     {"%d", "%c", "i32"},
+                                                                     {"%c", "0", "i32"}}};
+  for (const ssa::Predicate predicate : {Eq, Ne, Slt, Sle, Sgt, Sge, Ult, Ule, Ugt, Uge})
+    for (const auto &[left, right, type] : operands)
+      append_branch(
+          fmt::format("brif cmp.{0} {1}, {2} : ({3}, {3})", ssa::predicate_name(predicate), left, right, type));
+  append_branch("brif %a");
+  append_branch("brif %c");
+
+  il += fmt::format("^c{}:\n", count);
+  u32 cmps = 0;
+  for (const ssa::Predicate predicate : {Eq, Slt, Ult})
+    for (const auto &[left, right, type] : {operands[0], operands[3]}) {
+      il += fmt::format("  %v{0} = cmp.{1} {2}, {3} : ({4}, {4}) -> i16\n  %u{0} = add %r, %r : (i16, i16) -> i16\n"
+                        "  %r = add %u{0}, %r : (i16, i16) -> i16\n  %r = add %r, %v{0} : (i16, i16) -> i16\n",
+                        cmps, ssa::predicate_name(predicate), left, right, type);
+      ++cmps;
+    }
+  il += R"(  %i = add %i, 16 : (i16, i16) -> i16
+  brif cmp.ne %i, 80 : (i16, i16), ^pair, ^done
+
+^done:
+  ret %r
+}
+define @main() -> i16 {
+^start:
+  %s = call @f() : () -> i16
+  ret %s
+}
+)";
+  check_random_assignments(il, "main:    CALL    f\n         RET\n" + word_lines, 25);
+
+  // Storing the result from the flags takes 10 bytes for ult, and 14 for slt and eq, which must first move N or Z into
+  // C.
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
+^start:
+  %a = load %p : (i16) -> i32
+  %b = load %p : (i16) -> i32
+  %u = cmp.ult %a, %b : (i32, i32) -> i16
+  %s = cmp.slt %a, %b : (i32, i32) -> i16
+  %e = cmp.eq %a, 0 : (i32, i32) -> i16
+  %n = cmp.slt %a, 0 : (i32, i32) -> i16
+  %v = add %u, %s : (i16, i16) -> i16
+  %w = add %e, %n : (i16, i16) -> i16
+  %x = add %v, %w : (i16, i16) -> i16
+  ret %x
+}
+)",
+                                           module, sources);
+  SelectorFixture fixture(fn, module);
+  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 2}) == 15 + 10);
+  CHECK(selector.size_in_bytes({fn.start(), 3}) == 17 + 14);
+  CHECK(selector.size_in_bytes({fn.start(), 4}) == 6 + 14);
+  CHECK(selector.size_in_bytes({fn.start(), 5}) == 3 + 14);
 }
