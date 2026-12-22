@@ -18,6 +18,7 @@
 #include <CLI11.hpp>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <exception>
 #include <filesystem>
@@ -129,6 +130,42 @@ void print_timings(const observe::PassLog &log) {
     const auto &run = log.runs[i];
     if (run.duration) std::cerr << fmt::format("run {} ({}): {} ns\n", i, pass_name(run.pass), run.duration->count());
   }
+}
+
+// Returns the module's instruction count after a run.
+i64 instruction_count(const observe::PassRun &run) {
+  return static_cast<i64>(run.counters[std::to_underlying(ssa::IlCounter::Instructions)]);
+}
+
+// Returns the number of functions changed since the previous run. A function the previous run lacks counts as changed.
+std::size_t count_changed_functions(const observe::PassRun &previous, const observe::PassRun &run) {
+  std::unordered_map<std::string_view, std::span<const u64>> before;
+  for (const auto &fn : previous.functions) before.emplace(fn.name, fn.counters);
+  return static_cast<std::size_t>(std::ranges::count_if(run.functions, [&](const observe::FunctionRecord &fn) {
+    const auto found = before.find(fn.name);
+    return found == before.end() || !std::ranges::equal(found->second, fn.counters);
+  }));
+}
+
+void print_pass_summary(const observe::PassLog &log) {
+  if (log.runs.empty()) return;
+  const auto &input = log.runs.front();
+  std::cerr << fmt::format("run 0 ({}): {} instructions\n", pass_name(input.pass), instruction_count(input));
+  std::chrono::nanoseconds total{0};
+  for (std::size_t i = 1; i < log.runs.size(); ++i) {
+    const auto &previous = log.runs[i - 1];
+    const auto &run = log.runs[i];
+    const auto duration = run.duration.value_or(std::chrono::nanoseconds{0});
+    total += duration;
+    const auto instructions = instruction_count(run);
+    std::cerr << fmt::format("run {} ({}): {} ns, {} instructions ({:+}), {}/{} functions with changed counters\n", i,
+                             pass_name(run.pass), duration.count(), instructions,
+                             instructions - instruction_count(previous), count_changed_functions(previous, run),
+                             run.functions.size());
+  }
+  const auto instructions = instruction_count(log.runs.back());
+  std::cerr << fmt::format("total: {} ns, {} instructions ({:+})\n", total.count(), instructions,
+                           instructions - instruction_count(input));
 }
 
 // Returns the passes in the form accepted by --passes.
@@ -259,6 +296,8 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->excludes(print_after_all);
   command.add_flag("--stats", options.stats, "Print changes to per-function pass counters");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
+  command.add_flag("--pass-summary", options.pass_summary,
+                   "Print each pass run's duration, instruction count and functions with changed counters");
   add_verify_flags(command, options);
   command.add_option("--save-log", options.log_file, "Write the pass log as JSON ('-' for stdout)")
       ->option_text("<file>");
@@ -349,6 +388,7 @@ bool write_pass_reports(const observe::PassLog &log, const PassOptions &options,
                         const ssa::PassSnapshotOptions &snapshots) {
   print_pass_reports(log, options, snapshots);
   if (options.time_passes) print_timings(log);
+  if (options.pass_summary) print_pass_summary(log);
   if (options.log_file.empty()) return true;
   return write_output(options.log_file, pass_log_json_text(log));
 }

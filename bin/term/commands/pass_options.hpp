@@ -41,6 +41,7 @@ struct PassOptions {
   pepp::tc::ssa::PassCaptureMode capture = pepp::tc::ssa::PassCaptureMode::None;
   bool stats = false;
   bool time_passes = false;
+  bool pass_summary = false;
   bool verify_analyses = false;
   bool verify_determinism = false;
   bool verify_round_trip = false;
