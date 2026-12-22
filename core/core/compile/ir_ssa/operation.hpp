@@ -111,6 +111,9 @@ struct Operation {
 // Returns true for a volatile load or store, and false for any other operation.
 bool is_volatile(const Operation &operation) noexcept;
 
+// Returns true for an OpInfo::commutative operation, and for an eq, ne, o or uo cmp.
+bool is_commutative(const Operation &operation) noexcept;
+
 // Returns true if the operation's text form needs a data type suffix. If the data type is Bits or Float and as wide as
 // a value class, returns false, since the operand classes already show it.
 bool has_type_suffix(const Operation &operation) noexcept;

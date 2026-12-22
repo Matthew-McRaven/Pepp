@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cstring>
 #include "core/math/bitmanip/copy.hpp"
+#include "core/math/geom/interval.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -66,7 +67,16 @@ std::expected<void, RunErrorCode> Memory::write(u64 address, u8 size, u64 value)
 std::expected<void, RunErrorCode> Memory::copy(u64 source, u64 destination, u64 size) {
   const auto from = bytes(source, size);
   if (!from) return std::unexpected(from.error());
-  return bytes(destination, size).transform([&](std::span<u8> to) { std::memmove(to.data(), from->data(), size); });
+  const auto to = bytes(destination, size);
+  if (!to) return std::unexpected(to.error());
+  using Interval = pepp::core::Interval<u64>;
+  // A zero size yields empty intervals, which intersect nothing.
+  const Interval source_region{source, source + size - 1}, destination_region{destination, destination + size - 1};
+  if (source == destination) return {};
+  else if (pepp::core::intersects(source_region, destination_region))
+    return std::unexpected(RunErrorCode::OverlappingCopy);
+  std::memcpy(to->data(), from->data(), size);
+  return {};
 }
 
 } // namespace pepp::tc::ssa

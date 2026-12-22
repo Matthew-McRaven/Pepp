@@ -39,7 +39,8 @@ int IlEmuTask::run() {
     std::cerr << _opts.input_file << ": error: " << ssa::to_string(result.error(), module) << '\n';
     return 1;
   }
-  if (*result) std::cout << **result << '\n';
+  if (result->value) std::cout << *result->value << '\n';
+  if (_opts.print_steps) std::cerr << "steps: " << result->steps << '\n';
   return 0;
 }
 
@@ -52,6 +53,7 @@ void registerIlEmu(CLI::App &app, task_factory_t &task, detail::SharedFlags &fla
   cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10). Must match a target declared by the file")
       ->option_text("<arch>");
   cmd->add_option("--entry", opts.entry, "The function to run")->capture_default_str()->type_name("<name>");
+  cmd->add_flag("--print-steps", opts.print_steps, "Print the number of executed instructions and jumps to stderr");
 
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;

@@ -42,6 +42,36 @@
       "result": 7023
     },
     {
+      "name": "ledger",
+      "source": "programs/ledger.c",
+      "result": 3831
+    },
+    {
+      "name": "spans",
+      "source": "programs/spans.c",
+      "result": 465
+    },
+    {
+      "name": "tokens",
+      "source": "programs/tokens.c",
+      "result": 3942
+    },
+    {
+      "name": "scale",
+      "source": "programs/scale.c",
+      "result": 7639
+    },
+    {
+      "name": "limits",
+      "source": "programs/limits.c",
+      "result": 2949
+    },
+    {
+      "name": "rooms",
+      "source": "programs/rooms.c",
+      "result": 11124
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [

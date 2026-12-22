@@ -76,8 +76,9 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
                     "run 2 (expand_wide_integers): requires expand_libcalls to run first");
   CHECK(log.runs.empty());
 
-  constexpr std::array unimplemented{Pass::BuildSSA, Pass::GlobalValueNumbering};
-  CHECK_THROWS_WITH(run_passes(module, unimplemented, log, context), "run 2 (gvn): pass is unimplemented");
+  constexpr std::array unimplemented{Pass::BuildSSA, Pass::DeadCodeElimination};
+  CHECK_THROWS_WITH(run_passes(module, unimplemented, log, context),
+                    "run 2 (dead_code_elimination): pass is unimplemented");
   CHECK(log.runs.empty());
 
   constexpr std::array rebuild{Pass::BuildSSA};

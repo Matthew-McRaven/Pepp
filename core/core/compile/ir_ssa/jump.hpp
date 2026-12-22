@@ -49,6 +49,8 @@ struct BlockCall {
   Block *block = nullptr;
   // Arguments for the parameters of the block, in the order of Block::params.
   std::vector<Ref> args;
+
+  bool operator==(const BlockCall &) const = default;
 };
 
 // The jump that ends a block.
@@ -64,6 +66,7 @@ struct Jump {
 
   std::span<const BlockCall> successors() const noexcept;
   std::span<BlockCall> successors() noexcept;
+  bool operator==(const Jump &) const = default;
 };
 
 } // namespace pepp::tc::ssa

@@ -80,16 +80,18 @@ const auto contracts = [] {
   rows.fill(PassContract{{}, impossible});
   rows[std::to_underlying(Pass::BuildSSA)] = {builds_ssa, {}};
   rows[std::to_underlying(Pass::BuildTAC)] = {builds_tac, {}};
+  rows[std::to_underlying(Pass::CoalesceStackSlots)] = {requires_ssa, {}, cfg_analyses};
   rows[std::to_underlying(Pass::DeadCodeElimination)] = {requires_ssa, impossible};
+  rows[std::to_underlying(Pass::EliminateRedundantLoads)] = {requires_ssa, {}, cfg_analyses};
   rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, {}, cfg_analyses};
   rows[std::to_underlying(Pass::ExpandWideIntegers)] = {general_output, mask({Pass::ExpandLibcalls}), cfg_analyses};
-  rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance, impossible};
-  rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance, impossible};
+  rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance, {}};
+  rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance, {}, cfg_analyses};
   rows[std::to_underlying(Pass::PlaceBlocks)] = {requires_tac, {}};
   rows[std::to_underlying(Pass::Promote)] = {
       .forms = general_output, .predecessors = {}, .preserved = cfg_analyses, .introduces_undef = true};
   rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving_with_tac, {}};
-  rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, impossible};
+  rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, {}};
   rows[std::to_underlying(Pass::SimplifyJumps)] = {requires_tac, {}};
   return rows;
 }();

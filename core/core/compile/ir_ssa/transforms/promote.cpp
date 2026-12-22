@@ -46,6 +46,7 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 
@@ -88,16 +89,6 @@ struct SlotInfo {
   // The first load in layout order, or nullopt if there is none.
   std::optional<InsSite> load;
 };
-
-// Returns the number of bytes accessed by a Load or Store.
-u32 load_store_size(const Ins &ins) {
-  // A load without a data type reads as many bytes as its result class holds.
-  const u32 width = ins.op.type().bits;
-  return width ? width / 8 : size_of(ins.cls);
-}
-
-// Returns true if the Load has a data type, since a typed Load always widens.
-bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
 // Returns the stored class and first load of a slot, or the reason it must stay in memory.
 std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, const c::DataLayout &layout, TmpID slot) {
@@ -169,8 +160,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
         ins.cls = *info.cls;
         ins.to = tmp;
         ins.args[1] = {};
-      } else if (is_extending(ins)) ins.op = {Op::Ext, ins.op.type()};
-      else ins.op = is_integer(ins.cls) == is_integer(*info.cls) ? Op::Copy : Op::Bitcast;
+      } else ins.op = load_replacement(ins, *info.cls);
     }
     // The temporary held the slot's address and now holds the stored values, so give it their class.
     if (info.cls) fn.tmps[tmp.index].cls = *info.cls;

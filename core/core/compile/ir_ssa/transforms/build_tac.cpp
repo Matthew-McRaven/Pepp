@@ -18,20 +18,13 @@
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include <span>
 #include <vector>
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/transforms/parallel_copy.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Returns the number of edges entering each block, indexed by Block::id. Counts two targets of one jump as two edges.
-std::vector<u32> count_incoming_edges(const Function &fn) {
-  std::vector<u32> ret(fn.blocks.size());
-  for (const Block *block : fn.blocks)
-    for (const BlockCall &target : block->jump.successors()) ++ret[target.block->id];
-  return ret;
-}
 
 // Replaces the arguments of an edge with copies. Adds a block to the edge if neither its source nor its target can hold
 // the copies.
