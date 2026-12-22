@@ -506,3 +506,120 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
 )";
   check_random_assignments(std::string(conditions) + std::string(main_il), caller);
 }
+
+TEST_CASE("Pep/10 record copy selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // @f fills %out with %a's low byte, copies parts of %s and @g into it with at least one byte between any two, and
+  // hashes %out. The bytes of %s are 1 through 10. A pointer computed from %zero has an unknown base. %k1 and %k2 stay
+  // live across the copies. The last copy puts all of %s in the hash, so an earlier copy that changes %s changes the
+  // result.
+  constexpr std::string_view il = R"(@g = global <{ i16 0, i16 0, i16 0, i16 0, i16 0 }>
+define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %s = alloc 10 {align = 2} : (i16) -> i16
+  %out = alloc 56 {align = 2} : (i16) -> i16
+  %end = add %out, 56 : (i16, i16) -> i16
+  %p = copy %out : (i16) -> i16
+  jump ^clear
+
+^clear:
+  store.i8 %a, %p : (i16, i16) -> ()
+  %p = add %p, 1 : (i16, i16) -> i16
+  brif cmp.ult %p, %end : (i16, i16), ^clear, ^copy
+
+^copy:
+  store 258, %s : (i16, i16) -> ()
+  %s2 = add %s, 2 : (i16, i16) -> i16
+  store 772, %s2 : (i16, i16) -> ()
+  %s4 = add %s, 4 : (i16, i16) -> i16
+  store 1286, %s4 : (i16, i16) -> ()
+  %s6 = add %s, 6 : (i16, i16) -> i16
+  store 1800, %s6 : (i16, i16) -> ()
+  %s8 = add %s, 8 : (i16, i16) -> i16
+  store 2314, %s8 : (i16, i16) -> ()
+  %zero = sub %a, %a : (i16, i16) -> i16
+  %ps = add %s, %zero : (i16, i16) -> i16
+  %pg = add @g, %zero : (i16, i16) -> i16
+  %k1 = add %a, %b : (i16, i16) -> i16
+  %k2 = xor %a, %b : (i16, i16) -> i16
+  blit %ps, %ps {size = 9} : (i16, i16) -> ()
+  blit %s, @g {size = 10} : (i16, i16) -> ()
+  %s5 = add %s, 5 : (i16, i16) -> i16
+  blit %s5, @g+2 {size = 3} : (i16, i16) -> ()
+  %o1 = add %out, 1 : (i16, i16) -> i16
+  blit %s, %o1 {size = 1} : (i16, i16) -> ()
+  %o3 = add %out, 3 : (i16, i16) -> i16
+  blit @g+1, %o3 {size = 3} : (i16, i16) -> ()
+  %o7 = add %out, 7 : (i16, i16) -> i16
+  blit %s, %o7 {size = 4} : (i16, i16) -> ()
+  %o12 = add %out, 12 : (i16, i16) -> i16
+  %q12 = add %o12, %zero : (i16, i16) -> i16
+  blit %s, %q12 {size = 2} : (i16, i16) -> ()
+  %o15 = add %out, 15 : (i16, i16) -> i16
+  blit %pg, %o15 {size = 3} : (i16, i16) -> ()
+  %o19 = add %out, 19 : (i16, i16) -> i16
+  %q19 = add %o19, %zero : (i16, i16) -> i16
+  blit %ps, %q19 {size = 6} : (i16, i16) -> ()
+  %o26 = add %out, 26 : (i16, i16) -> i16
+  %q26 = add %o26, %zero : (i16, i16) -> i16
+  blit %pg, %q26 {size = 9} : (i16, i16) -> ()
+  %o36 = add %out, 36 : (i16, i16) -> i16
+  blit @g+4, %o36 {size = 6} : (i16, i16) -> ()
+  %o54 = add %out, 54 : (i16, i16) -> i16
+  %q54 = add %o54, %zero : (i16, i16) -> i16
+  blit %ps, %q54 {size = 1} : (i16, i16) -> ()
+  %o43 = add %out, 43 : (i16, i16) -> i16
+  blit %s, %o43 {size = 10} : (i16, i16) -> ()
+  %h = copy 0 : (i16) -> i16
+  %r = copy %out : (i16) -> i16
+  jump ^hash
+
+^hash:
+  %c = load.u8 %r : (i16) -> i16
+  %h1 = add %h, %h : (i16, i16) -> i16
+  %h2 = add %h1, %h : (i16, i16) -> i16
+  %h = add %h2, %c : (i16, i16) -> i16
+  %r = add %r, 1 : (i16, i16) -> i16
+  brif cmp.ult %r, %end : (i16, i16), ^hash, ^done
+
+^done:
+  %t = add %h, %k1 : (i16, i16) -> i16
+  %u = add %t, %k2 : (i16, i16) -> i16
+  ret %u
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(-16657, 23161) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    0x5A79,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    0xBEEF,i
+         CALL    f
+         ADDSP   2,i
+         RET
+g:       .BLOCK  10
+)";
+  check_random_assignments(il, caller);
+
+  // With A and X free, the loop selects LDWX, LDWA, STWA, SUBX and BRC.
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
+^start:
+  %x = alloc 6 {align = 2} : (i16) -> i16
+  %y = alloc 6 {align = 2} : (i16) -> i16
+  blit %x, %y {size = 6} : (i16, i16) -> ()
+  ret 0
+}
+)",
+                                           module, sources);
+  SelectorFixture fixture(fn, module);
+  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 2}) == 15);
+  CHECK(selector.size_in_bytes({fn.start(), 2}) == 15);
+  CHECK(fixture.ctx.lines().empty());
+}

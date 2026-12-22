@@ -98,6 +98,16 @@ private:
   // Sets the result to 1 if the comparison holds, and to 0 otherwise.
   void select_cmp(const ssa::Ins &ins, ssa::InsSite site);
   void select_store(const ssa::Ins &ins, ssa::InsSite site);
+  // Copies a record or array by pieces or in a loop, chosen by its size and by whether both addresses are known. Passes
+  // must leave every blit whole, so that we can later also call a runtime helper from here.
+  void select_blit(const ssa::Ins &ins, ssa::InsSite site);
+  // Copies a record or array a word at a time, then any last odd byte. Callers must pass known addresses.
+  void place_copy_by_pieces(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site);
+  // Copies a record or array from its end, indexing both addresses by X. Loops only over two or more words. Preserves
+  // the registers live after the site.
+  void place_copy_loop(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site);
+  // Copies a byte or word between two locations, overwriting the register.
+  void place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
 
   // Returns an immediate 0 for undef.
   ValueLocation location_of(ssa::Ref ref) const;
@@ -133,12 +143,19 @@ private:
   // Places a BR to the target unless it is the next block.
   void place_jump(const ssa::Block &target, const ssa::Block *next);
   void place_branch(const pep::InstructionDefinition &row, const ssa::Block &target);
+  void place_branch(const pep::InstructionDefinition &row, core::symbol::Entry *label);
+  // Returns the next unused label for a branch inside the code of one IL instruction.
+  core::symbol::Entry *next_local_label();
   void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
 
   FunctionLoweringInfo _info;
   Streamer<PepInstruction> &_streamer;
   // Indexed by Block::id. Null for the start block.
   std::vector<core::symbol::Entry *> _block_labels;
+  // Labels for branches inside the code of one IL instruction.
+  std::vector<core::symbol::Entry *> _local_labels;
+  // Indexes _local_labels. A rollback keeps a trial's symbols, so size_in_bytes() rewinds the index to reuse them.
+  std::size_t _next_local_label = 0;
   // The bytes pushed below the frame. slot_location() adds them to each slot's offset.
   u32 _pushed = 0;
 };

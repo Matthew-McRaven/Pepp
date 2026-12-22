@@ -207,6 +207,27 @@ ValueLocation memory_location(const ValueLocation &address) {
   else if (address.mode == pep::AddrMode::S) return {{}, pep::AddrMode::SF, address.operand};
   else throw std::logic_error("InstructionSelector: no mode addresses memory through A");
 }
+
+// Returns the location of the memory X bytes past an address. Callers must first push an address held in a register.
+ValueLocation indexed_memory_location(const ValueLocation &address) {
+  if (address.is_slot_address) return {{}, pep::AddrMode::SX, address.operand};
+  else if (address.mode == pep::AddrMode::I) return {{}, pep::AddrMode::X, address.operand};
+  else if (address.mode == pep::AddrMode::S) return {{}, pep::AddrMode::SFX, address.operand};
+  else throw std::logic_error("InstructionSelector: no mode indexes an address held in a register");
+}
+
+// Returns true for a slot address, symbol or integer.
+bool is_known_address(const ValueLocation &address) {
+  return address.is_slot_address || address.mode == pep::AddrMode::I;
+}
+
+// Returns a known address plus a byte offset.
+ValueLocation with_offset(ValueLocation address, u32 offset) {
+  if (const auto *integer = std::get_if<Immediate>(&address.operand))
+    return immediate_location(static_cast<i64>(integer->value + offset));
+  std::get<SymbolReference>(address.operand).target.addend += offset;
+  return address;
+}
 } // namespace
 
 void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
@@ -245,12 +266,13 @@ void InstructionSelector::select_function() {
 u32 InstructionSelector::size_in_bytes(ssa::InsSite site) {
   const AsmbContext &ctx = _streamer.context();
   StreamerBase::Checkpoint trial(_streamer);
-  const std::size_t first = ctx.lines().size();
+  const std::size_t first = ctx.lines().size(), first_label = _next_local_label;
   select(site);
   u32 ret = 0;
-  // Each selected line is an instruction, so it has a size.
-  for (const MachineIR *line : ctx.lines().subspan(first)) ret += static_cast<u32>(line->object_size(0).value());
+  // A label line has no size.
+  for (const MachineIR *line : ctx.lines().subspan(first)) ret += static_cast<u32>(line->object_size(0).value_or(0));
   trial.rollback();
+  _next_local_label = first_label;
   return ret;
 }
 
@@ -279,8 +301,9 @@ void InstructionSelector::select(ssa::InsSite site) {
   // The frame layout already reserves an Alloc's memory.
   case ssa::Op::Alloc: [[fallthrough]];
   case ssa::Op::Nop: return;
-  // Select a store early, since it has no result to check.
+  // Select a store or blit early, since neither has a result to check.
   case ssa::Op::Store: return select_store(ins, site);
+  case ssa::Op::Blit: return select_blit(ins, site);
   case ssa::Op::Load: [[fallthrough]];
   case ssa::Op::Add: [[fallthrough]];
   case ssa::Op::Sub: [[fallthrough]];
@@ -290,9 +313,6 @@ void InstructionSelector::select(ssa::InsSite site) {
   case ssa::Op::Xor: [[fallthrough]];
   case ssa::Op::Cmp: [[fallthrough]];
   case ssa::Op::Copy: break;
-  // TODO: copy the bytes in a loop that indexes both addresses by X (LDWA src,sfx and STWA dst,sfx). Passes must leave
-  // every blit whole, so that we can later choose by size between the loop, separate words and a call to a helper.
-  case ssa::Op::Blit: [[fallthrough]];
   default: unsupported(fmt::format("the operation {}", ssa::op_info(ins.op.op).name));
   }
   if (ins.cls != ssa::ValueClass::I16)
@@ -419,6 +439,79 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
   if (work.pushed) pop(work.reg);
 }
 
+void InstructionSelector::select_blit(const ssa::Ins &ins, ssa::InsSite site) {
+  const u32 size = ins.op.size();
+  const ssa::Ref source = ins.args[0], destination = ins.args[1];
+  const bool known = is_known_address(location_of(source)) && is_known_address(location_of(destination));
+  if (known && size <= 2 * word_bytes) place_copy_by_pieces(source, destination, size, site);
+  else place_copy_loop(source, destination, size, site);
+}
+
+void InstructionSelector::place_copy_by_pieces(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site) {
+  const ScratchRegister work = scavenge_register(site);
+  // Locate the addresses only now, since a push moves SP.
+  const ValueLocation from = location_of(source), to = location_of(destination);
+  for (u32 offset = 0; offset < size; offset += word_bytes) {
+    const u8 bytes = std::min<u32>(size - offset, word_bytes);
+    const ValueLocation piece_from = memory_location(with_offset(from, offset));
+    const ValueLocation piece_to = memory_location(with_offset(to, offset));
+    place_move(work.reg, piece_from, piece_to, bytes);
+  }
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::place_copy_loop(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site) {
+  // The copy overwrites A with data and X with the index, so push either one that holds an address or a value live
+  // after the site.
+  const ralloc::RegisterID source_reg = location_of(source).reg, destination_reg = location_of(destination).reg;
+  const auto must_push = [&](ralloc::RegisterID reg) {
+    return reg == source_reg || reg == destination_reg || is_register_used(reg, site);
+  };
+  const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
+  if (a_pushed) push(register_a);
+  if (x_pushed) push(register_x);
+
+  // Locate the addresses only now, since pushes move SP. Read an address held in a register from the word where we
+  // pushed it. That word is at 2,s if the register is A and we also pushed X, and otherwise at 0,s.
+  const auto locate = [&](ssa::Ref address) {
+    const ValueLocation location = location_of(address);
+    if (!location.reg) return indexed_memory_location(location);
+    const u32 offset = location.reg == register_a && x_pushed ? word_bytes : 0;
+    return indexed_memory_location({{}, pep::AddrMode::S, word_immediate(offset)});
+  };
+  const ValueLocation from = locate(source), to = locate(destination);
+
+  // Copy from the end, so that the loop needs no compare. For odd and even sizes, the SUBX after the word at offset 0
+  // borrows and ends the loop.
+  const bool odd = size % word_bytes;
+  place(LDWX, pep::AddrMode::I, word_immediate(size - (odd ? 1 : word_bytes)));
+  if (odd) {
+    place_move(register_a, from, to, 1);
+    if (size > 1) place(SUBX, pep::AddrMode::I, word_immediate(word_bytes));
+  }
+  const u32 words = size / word_bytes;
+  if (words == 1) place_move(register_a, from, to, word_bytes);
+  else if (words > 1) {
+    core::symbol::Entry *loop = next_local_label();
+    _streamer.append_label(loop);
+    place_move(register_a, from, to, word_bytes);
+    place(SUBX, pep::AddrMode::I, word_immediate(word_bytes));
+    place_branch(BRC, loop);
+  }
+
+  // We pushed a register with a dead value only for its address, so drop that word.
+  if (x_pushed && is_register_used(register_x, site)) pop(register_x);
+  else if (x_pushed) drop_word();
+  if (a_pushed && is_register_used(register_a, site)) pop(register_a);
+  else if (a_pushed) drop_word();
+}
+
+void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to,
+                                     u8 bytes) {
+  place(load_row(reg, bytes), from.mode, from.operand);
+  place(store_row(reg, bytes), to.mode, to.operand);
+}
+
 void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
   const ssa::Function &fn = _info.fn;
   const u32 next_id = site.block->id + 1;
@@ -534,8 +627,17 @@ void InstructionSelector::place_jump(const ssa::Block &target, const ssa::Block 
 }
 
 void InstructionSelector::place_branch(const pep::InstructionDefinition &row, const ssa::Block &target) {
-  const SymbolReference reference{.target = {.symbol = _block_labels[target.id]}, .size = word_bytes};
+  place_branch(row, _block_labels[target.id]);
+}
+
+void InstructionSelector::place_branch(const pep::InstructionDefinition &row, core::symbol::Entry *label) {
+  const SymbolReference reference{.target = {.symbol = label}, .size = word_bytes};
   place(row, pep::AddrMode::I, reference);
+}
+
+core::symbol::Entry *InstructionSelector::next_local_label() {
+  if (_next_local_label == _local_labels.size()) _local_labels.push_back(_streamer.context().local_symbol());
+  return _local_labels[_next_local_label++];
 }
 
 ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {
