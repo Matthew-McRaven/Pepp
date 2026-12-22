@@ -400,6 +400,11 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
   %r = copy 0 : (i16) -> i16
   jump ^c0
 )";
+  // The second program triples %r and adds the 0 or 1 of each cmp.
+  std::string cmp_program = R"(define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %r = copy 0 : (i16) -> i16
+)";
   u32 count = 0;
   for (const ssa::Predicate predicate : predicates)
     for (const auto &[left, right] : operands) {
@@ -412,6 +417,12 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
 {4}{5})",
                               count, ssa::predicate_name(predicate), left, right, count % 2 ? skipped : taken,
                               count % 2 ? taken : skipped);
+      cmp_program += fmt::format(R"(  %v{0} = cmp.{1} {2}, {3} : (i16, i16) -> i16
+  %t{0} = add %r, %r : (i16, i16) -> i16
+  %r = add %t{0}, %r : (i16, i16) -> i16
+  %r = add %r, %v{0} : (i16, i16) -> i16
+)",
+                                 count, ssa::predicate_name(predicate), left, right);
       ++count;
     }
   compares += fmt::format(R"(^c{}:
@@ -422,6 +433,24 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
 )",
                           count);
   check_random_assignments(compares + std::string(main_il), caller);
+  // Also cover a cmp that overwrites its own operand, and a cmp of a slot address.
+  cmp_program += R"(  %t = copy %a : (i16) -> i16
+  %t = cmp.slt %t, %b : (i16, i16) -> i16
+  %arr = alloc 2 {align = 2} : (i16) -> i16
+  %p = add %arr, %a : (i16, i16) -> i16
+  %w = cmp.ne %arr, %p : (i16, i16) -> i16
+  %s = add %r, %r : (i16, i16) -> i16
+  %r = add %s, %r : (i16, i16) -> i16
+  %r = add %r, %t : (i16, i16) -> i16
+  %u = add %r, %r : (i16, i16) -> i16
+  %r = add %u, %r : (i16, i16) -> i16
+  %r = add %r, %w : (i16, i16) -> i16
+  %r = add %r, %a : (i16, i16) -> i16
+  %r = add %r, %b : (i16, i16) -> i16
+  ret %r
+}
+)";
+  check_random_assignments(cmp_program + std::string(main_il), caller);
 
   // The first loop fills an array through %p, and the second sums it through %q. The first comparison has the array's
   // end, a slot address, on the left, and the second has it on the right.

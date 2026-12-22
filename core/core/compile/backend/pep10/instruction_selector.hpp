@@ -89,9 +89,14 @@ private:
   // Compares two operands and returns the predicate to test on the flags, which may differ from the argument. Pops any
   // register that it pushes.
   ssa::Predicate select_comparison(ssa::Predicate predicate, ssa::Ref left, ssa::Ref right, ssa::InsSite site);
+  // Moves the predicate's result from the flags into C, overwriting A, and returns uge (true if C is set) or ult (true
+  // if C is clear). If the predicate is already uge or ult, returns it and places nothing.
+  ssa::Predicate place_flags_to_carry(ssa::Predicate predicate);
   // Computes the instruction's result in one register, reading the right operand from memory or as an immediate.
   void select_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
   void select_load(const ssa::Ins &ins, ssa::InsSite site);
+  // Sets the result to 1 if the comparison holds, and to 0 otherwise.
+  void select_cmp(const ssa::Ins &ins, ssa::InsSite site);
   void select_store(const ssa::Ins &ins, ssa::InsSite site);
 
   // Returns an immediate 0 for undef.
@@ -104,9 +109,11 @@ private:
   // Returns the result's register if it has one. Otherwise, reuses the register of an operand dying at the site, or
   // scavenges one. Callers must pop a pushed register.
   ScratchRegister work_register(const ssa::Ins &ins, ssa::InsSite site);
-  // Returns a register holding no value live after the site. If A and X both hold live values, pushes A and returns it,
-  // and the caller must pop it.
+  // Returns the first of A and X for which is_register_used() is false. If there is none, pushes A and returns it.
+  // Callers must pop a pushed register.
   ScratchRegister scavenge_register(ssa::InsSite site);
+  // Returns true if the register holds a value live after the site. Ignores the result of the instruction there.
+  bool is_register_used(ralloc::RegisterID reg, ssa::InsSite site) const;
   // Returns the value's register if it has one, and otherwise scavenges one, since STWr and CPWr read a register.
   // Callers must load the value into it and pop a pushed register.
   ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);

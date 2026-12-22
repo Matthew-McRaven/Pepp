@@ -62,6 +62,8 @@ constexpr const auto &NOTX = *pep::row_of(pep::pep10::instructions, "NOTX");
 constexpr const auto &ORA = *pep::row_of(pep::pep10::instructions, "ORA");
 constexpr const auto &ORX = *pep::row_of(pep::pep10::instructions, "ORX");
 constexpr const auto &RET = *pep::row_of(pep::pep10::instructions, "RET");
+constexpr const auto &ROLA = *pep::row_of(pep::pep10::instructions, "ROLA");
+constexpr const auto &ROLX = *pep::row_of(pep::pep10::instructions, "ROLX");
 constexpr const auto &STBA = *pep::row_of(pep::pep10::instructions, "STBA");
 constexpr const auto &STBX = *pep::row_of(pep::pep10::instructions, "STBX");
 constexpr const auto &STWA = *pep::row_of(pep::pep10::instructions, "STWA");
@@ -91,6 +93,8 @@ const pep::InstructionDefinition &store_row(ralloc::RegisterID reg, u8 bytes = w
 }
 
 const pep::InstructionDefinition &not_row(ralloc::RegisterID reg) { return reg == register_a ? NOTA : NOTX; }
+
+const pep::InstructionDefinition &rol_row(ralloc::RegisterID reg) { return reg == register_a ? ROLA : ROLX; }
 
 const pep::InstructionDefinition &arithmetic_row(ssa::Op op, ralloc::RegisterID reg) {
   const bool a = reg == register_a;
@@ -125,6 +129,11 @@ bool is_unsigned(ssa::Predicate predicate) {
   return predicate == Uge || predicate == Ugt || predicate == Ule || predicate == Ult;
 }
 
+// uge and ult test only C.
+bool tests_carry(ssa::Predicate predicate) {
+  return predicate == ssa::Predicate::Uge || predicate == ssa::Predicate::Ult;
+}
+
 // How to move the result of a comparison from N, Z and C into C alone.
 struct FlagsToCarry {
   // The flags ORed into C.
@@ -152,6 +161,10 @@ FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
   case Ugt: return {.mask = z | c, .inverts_carry = true, .predicate = Ult};
   default: throw std::logic_error("InstructionSelector: C already holds the result of the predicate");
   }
+}
+
+void require_word_comparison(const ssa::Operation &comparison) {
+  if (comparison.type().bits != 8 * word_bytes) unsupported("a comparison of a type other than 16 bits");
 }
 
 bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
@@ -275,7 +288,11 @@ void InstructionSelector::select(ssa::InsSite site) {
   case ssa::Op::And: [[fallthrough]];
   case ssa::Op::Or: [[fallthrough]];
   case ssa::Op::Xor: [[fallthrough]];
+  case ssa::Op::Cmp: [[fallthrough]];
   case ssa::Op::Copy: break;
+  // TODO: copy the bytes in a loop that indexes both addresses by X (LDWA src,sfx and STWA dst,sfx). Passes must leave
+  // every blit whole, so that we can later choose by size between the loop, separate words and a call to a helper.
+  case ssa::Op::Blit: [[fallthrough]];
   default: unsupported(fmt::format("the operation {}", ssa::op_info(ins.op.op).name));
   }
   if (ins.cls != ssa::ValueClass::I16)
@@ -288,6 +305,7 @@ void InstructionSelector::select(ssa::InsSite site) {
   // load, keep it for the memory access.
   else if (!_info.assignment.registers[to.value] && !_info.labels[to.value] && !ssa::is_volatile(ins.op)) return;
   else if (ins.op.op == ssa::Op::Load) select_load(ins, site);
+  else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, site);
   else if (ins.op.op != ssa::Op::Copy) select_arithmetic(ins, site);
   // Place nothing to copy undef, since any value will do.
   else if (ins.args[0] == ssa::undef) return;
@@ -361,6 +379,26 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
   if (work.pushed) pop(work.reg);
 }
 
+void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::InsSite site) {
+  const ssa::TmpID to = ins.to.tmp_id();
+  require_word_comparison(ins.op);
+  ssa::Predicate predicate = select_comparison(ins.op.predicate(), ins.args[0], ins.args[1], site);
+  // work_register() may push A, which keeps the flags.
+  const ScratchRegister work = work_register(ins, site);
+  // place_flags_to_carry() overwrites A, so push a value held there. The pop keeps C.
+  const bool a_pushed = !tests_carry(predicate) && work.reg != register_a && is_register_used(register_a, site);
+  if (a_pushed) push(register_a);
+  predicate = place_flags_to_carry(predicate);
+  if (a_pushed) pop(register_a);
+  // Rotate C into a zeroed register, and flip the 0 or 1 for ult, which holds if C is clear.
+  place(load_row(work.reg), pep::AddrMode::I, word_immediate(0));
+  place(rol_row(work.reg));
+  if (predicate == ssa::Predicate::Ult)
+    place(arithmetic_row(ssa::Op::Xor, work.reg), pep::AddrMode::I, word_immediate(1));
+  if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
+  if (work.pushed) pop(work.reg);
+}
+
 void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
   const u8 bytes = access_bytes(ins);
   const ssa::Ref value = ins.args[0];
@@ -395,7 +433,7 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
     const ssa::Block &if_true = *jump.targets[0].block, &if_false = *jump.targets[1].block;
     ssa::Predicate predicate = ssa::Predicate::Ne;
     if (jump.has_comparison()) {
-      if (jump.comparison.type().bits != 8 * word_bytes) unsupported("a comparison of a type other than 16 bits");
+      require_word_comparison(jump.comparison);
       predicate = jump.comparison.predicate();
     } else if (const auto constant = ssa::integer_constant(fn, jump.arg)) {
       // A constant condition may exceed a word (e.g., 65536), so test all of its bits.
@@ -413,12 +451,12 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::Predicate predicate, 
                                                       ssa::InsSite site) {
   // Put a slot address on the left if the other operand is in a register, since pushing the register is cheaper than
   // computing and pushing the address. Otherwise put the only operand held in a register on the left, which then needs
-  // no load. With both operands in registers or neither, swap ugt and ule, since each needs two branches and its
-  // swapped predicate needs one.
-  const bool two_branches = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
+  // no load. With both operands in registers or neither, swap ugt and ule, since each tests Z and C while its swapped
+  // predicate tests only C.
+  const bool tests_z_and_c = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
   const ValueLocation first = location_of(left), second = location_of(right);
-  bool swaps = two_branches;
-  if (first.reg) swaps = second.is_slot_address || (second.reg && two_branches);
+  bool swaps = tests_z_and_c;
+  if (first.reg) swaps = second.is_slot_address || (second.reg && tests_z_and_c);
   else if (second.reg) swaps = !first.is_slot_address;
   if (swaps) {
     std::swap(left, right);
@@ -446,21 +484,24 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::Predicate predicate, 
   if (right_pushed) drop_word();
   if (!work.pushed) return predicate;
 
-  // Popping A overwrites N and Z but preserves C, so move a result that depends on N or Z into C first.
-  if (predicate != ssa::Predicate::Uge && predicate != ssa::Predicate::Ult) {
-    const FlagsToCarry move = flags_to_carry(predicate);
-    place(MOVFLGA);
-    place(ANDA, pep::AddrMode::I, word_immediate(move.mask));
-    if (move.inverts_carry) {
-      const u8 c = pep::uarch::csr_mask(pep::uarch::StatusPosition::C);
-      place(XORA, pep::AddrMode::I, word_immediate(c));
-    }
-    // Sets C if A is nonzero.
-    place(CPWA, pep::AddrMode::I, word_immediate(1));
-    predicate = move.predicate;
-  }
+  // Popping A overwrites N and Z but preserves C, so a predicate that tests N or Z must move to C first.
+  predicate = place_flags_to_carry(predicate);
   pop(work.reg);
   return predicate;
+}
+
+ssa::Predicate InstructionSelector::place_flags_to_carry(ssa::Predicate predicate) {
+  if (tests_carry(predicate)) return predicate;
+  const FlagsToCarry move = flags_to_carry(predicate);
+  place(MOVFLGA);
+  place(ANDA, pep::AddrMode::I, word_immediate(move.mask));
+  if (move.inverts_carry) {
+    const u8 c = pep::uarch::csr_mask(pep::uarch::StatusPosition::C);
+    place(XORA, pep::AddrMode::I, word_immediate(c));
+  }
+  // Sets C if A is nonzero.
+  place(CPWA, pep::AddrMode::I, word_immediate(1));
+  return move.predicate;
 }
 
 void InstructionSelector::place_branches(ssa::Predicate predicate, const ssa::Block &if_true,
@@ -545,13 +586,20 @@ InstructionSelector::ScratchRegister InstructionSelector::work_register(const ss
 }
 
 InstructionSelector::ScratchRegister InstructionSelector::scavenge_register(ssa::InsSite site) {
-  const std::span<const ssa::TmpID> live = _info.liveness.live_after(site);
-  for (const ralloc::RegisterID reg : {register_a, register_x}) {
-    const auto holds = [&](ssa::TmpID tmp) { return _info.assignment.registers[tmp.value] == reg; };
-    if (std::ranges::none_of(live, holds)) return {reg};
-  }
+  for (const ralloc::RegisterID reg : {register_a, register_x})
+    if (!is_register_used(reg, site)) return {reg};
   push(register_a);
   return {.reg = register_a, .pushed = true};
+}
+
+bool InstructionSelector::is_register_used(ralloc::RegisterID reg, ssa::InsSite site) const {
+  // Ignore the result, since the instruction writes it last. Callers must push an operand sharing the result's register
+  // before overwriting that register.
+  const ssa::Ref result = site.index < site.block->ins.size() ? site.block->ins[site.index].to : ssa::Ref{};
+  const auto holds = [&](ssa::TmpID tmp) {
+    return ssa::Ref::tmp(tmp) != result && _info.assignment.registers[tmp.value] == reg;
+  };
+  return std::ranges::any_of(_info.liveness.live_after(site), holds);
 }
 
 void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
