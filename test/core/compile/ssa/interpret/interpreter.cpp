@@ -27,7 +27,11 @@ TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]
   // @fact calls itself through a pointer stored in @table, and multiplies with @__mulhi3, which has no definition.
   // @wide divides 0x60003 by 3 with the word-split form of @__udivsi3, and returns the high word times 16 plus the
   // low word.
+  // @records passes the pair (3, 4) to @swap, which zeroes the first member of its copy and returns (4, 3) in its
+  // alloc. @records returns 100 times its first member, plus 10 times the result's first member, plus the result's
+  // second. @unpaired passes the pair to @swap without byval.
   parse(diagnostics, module, sources, R"(target pep10
+!pair = { i16, i16 }
 @table = constant <{ i16 @fact }>
 declare @__mulhi3(i16, i16) -> i16
 declare @__udivsi3(i16, i16, i16, i16, i16)
@@ -73,6 +77,44 @@ define @arity() -> i16 {
   ret %r
 }
 
+define @swap(%p: i16 {byval = !pair}) -> !pair {
+^start:
+  %out = alloc 4 {align = 2} : (i16) -> i16
+  %a = load %p : (i16) -> i16
+  %b_address = add %p, 2 : (i16, i16) -> i16
+  %b = load %b_address : (i16) -> i16
+  store 0, %p : (i16, i16) -> ()
+  store %b, %out : (i16, i16) -> ()
+  %out_b = add %out, 2 : (i16, i16) -> i16
+  store %a, %out_b : (i16, i16) -> ()
+  ret %out
+}
+
+define @records() -> i16 {
+^start:
+  %in = alloc 4 {align = 2} : (i16) -> i16
+  store 3, %in : (i16, i16) -> ()
+  %in_b = add %in, 2 : (i16, i16) -> i16
+  store 4, %in_b : (i16, i16) -> ()
+  %r = call @swap(%in) : (i16 {byval = !pair}) -> !pair
+  %kept = load %in : (i16) -> i16
+  %first = load %r : (i16) -> i16
+  %r_b = add %r, 2 : (i16, i16) -> i16
+  %second = load %r_b : (i16) -> i16
+  %hundreds = mul %kept, 100 : (i16, i16) -> i16
+  %tens = mul %first, 10 : (i16, i16) -> i16
+  %sum = add %hundreds, %tens : (i16, i16) -> i16
+  %result = add %sum, %second : (i16, i16) -> i16
+  ret %result
+}
+
+define @unpaired() -> i16 {
+^start:
+  %in = alloc 4 {align = 2} : (i16) -> i16
+  %r = call @swap(%in) : (i16) -> !pair
+  ret 0
+}
+
 define @spin() {
 ^start:
   jump ^loop
@@ -95,9 +137,14 @@ define @null() -> i16 {
   const auto wide = run(module, "wide");
   REQUIRE(wide);
   CHECK(*wide == std::optional<i64>{0x21});
-  const auto arity = run(module, "arity");
-  REQUIRE_FALSE(arity);
-  CHECK(arity.error().code == RunErrorCode::CallMismatch);
+  const auto records = run(module, "records");
+  REQUIRE(records);
+  CHECK(*records == std::optional<i64>{343});
+  for (const auto *mismatched : {"arity", "unpaired"}) {
+    const auto result = run(module, mismatched);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().code == RunErrorCode::CallMismatch);
+  }
   const auto spin = run(module, "spin", RunLimits{.steps = 100});
   REQUIRE_FALSE(spin);
   CHECK(spin.error().code == RunErrorCode::StepLimit);

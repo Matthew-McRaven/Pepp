@@ -19,8 +19,7 @@
     {
       "name": "points",
       "source": "programs/points.c",
-      "result": 90,
-      "skip": "ilemu does not support passing or returning records."
+      "result": 90
     },
     {
       "name": "chars",

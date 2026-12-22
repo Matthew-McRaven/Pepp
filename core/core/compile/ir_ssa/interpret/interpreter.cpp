@@ -53,12 +53,17 @@ u64 item_size(const DataItem &item, const Module &module) {
   return module.names.text(std::get<DataString>(item).bytes).size();
 }
 
+// Returns true if the caller and callee disagree on whether a parameter or result passes an aggregate, or on its type.
+bool passes_differently(const AbiParam &caller, const AbiParam &callee) noexcept {
+  return caller.purpose != callee.purpose || caller.aggregate != callee.aggregate;
+}
+
 // The state of one call.
 struct Frame {
   const Function &fn;
   // Indexed by TmpID. Each value is masked to the temporary's class.
   std::vector<u64> tmps;
-  // Null after a ret.
+  // After a ret, the block that ran it.
   const Block *block;
   u32 depth;
   std::optional<u64> result;
@@ -101,12 +106,17 @@ private:
   std::expected<void, RunError> execute(Frame &frame, const Ins &ins);
   std::expected<void, RunError> load(Frame &frame, const Ins &ins);
   std::expected<void, RunError> execute_call(Frame &frame, const Ins &ins);
+  // Returns the address of new zeroed bytes with the size and alignment of the type.
+  std::expected<u64, RunError> allocate_aggregate(const Frame &frame, TypeID type);
+  // Copies the aggregate into new bytes, and returns where the copy starts.
+  std::expected<u64, RunError> copy_aggregate(const Frame &frame, TypeID type, u64 source);
   // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function. After
   // expand_wide_integers(), a call for a wide operation passes a pointer to a result slot and then each operand's
   // words, but a shift count stays one int.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
-  // Fails if the call site passes fewer arguments than the callee's parameters, or takes a result it does not return.
+  // Fails if the call site passes too few arguments, disagrees on a byval or aggregate type, or takes a result the
+  // callee does not return.
   std::expected<void, RunError> check_call(const Frame &frame, const CallSite &site, const Ins &ins,
                                            const Callee &callee) const;
   // Returns the next block, or null after a ret.
@@ -215,18 +225,52 @@ std::expected<std::optional<u64>, RunError> Interpreter::call(const Function &fn
                                                              u32 depth) {
   Frame frame{.fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.start(), .depth = depth};
   if (depth > _limits.call_depth) return std::unexpected(fail(RunErrorCode::CallDepth, frame));
+  // Allocate an aggregate result before taking the mark, because the caller reads it after release(). It lasts until
+  // the caller returns, as an alloc does.
+  const TypeID result_type = fn.signature.result.aggregate;
+  const auto result_address = result_type ? allocate_aggregate(frame, result_type) : std::expected<u64, RunError>{0};
+  if (!result_address) return std::unexpected(result_address.error());
   const u64 mark = _memory.mark();
   const auto &params = frame.block->params;
-  for (std::size_t i = 0; i < params.size() && i < args.size(); ++i) assign(frame, Ref::tmp(params[i]), args[i]);
+  for (std::size_t i = 0; i < params.size() && i < args.size(); ++i) {
+    const AbiParam &param = fn.signature.params[i];
+    const auto arg = param.purpose == ArgumentPurpose::StructArgument ? copy_aggregate(frame, param.aggregate, args[i])
+                                                                      : std::expected<u64, RunError>{args[i]};
+    if (!arg) return std::unexpected(arg.error());
+    assign(frame, Ref::tmp(params[i]), *arg);
+  }
+  const Block *next = frame.block;
   do {
+    frame.block = next;
     for (const Ins &ins : frame.block->ins)
       if (const auto executed = execute(frame, ins); !executed) return std::unexpected(executed.error());
-    const auto next = jump(frame);
-    if (!next) return std::unexpected(next.error());
-    frame.block = *next;
-  } while (frame.block);
+    const auto jumped = jump(frame);
+    if (!jumped) return std::unexpected(jumped.error());
+    next = *jumped;
+  } while (next);
+  if (result_type) {
+    const u64 size = _module.types[result_type.value].layout.size;
+    const auto copied = _memory.copy(frame.result.value_or(0), *result_address, size);
+    if (!copied) return std::unexpected(fail(copied.error(), frame));
+    frame.result = *result_address;
+  }
   _memory.release(mark);
   return frame.result;
+}
+
+std::expected<u64, RunError> Interpreter::allocate_aggregate(const Frame &frame, TypeID type) {
+  const ObjectLayout &layout = _module.types[type.value].layout;
+  return _memory.allocate(layout.size, layout.align).transform_error([&](RunErrorCode code) {
+    return fail(code, frame);
+  });
+}
+
+std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, TypeID type, u64 source) {
+  const auto destination = allocate_aggregate(frame, type);
+  if (!destination) return destination;
+  return _memory.copy(source, *destination, _module.types[type.value].layout.size)
+      .transform([&] { return *destination; })
+      .transform_error([&](RunErrorCode code) { return fail(code, frame); });
 }
 
 std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins) {
@@ -272,11 +316,6 @@ std::expected<void, RunError> Interpreter::load(Frame &frame, const Ins &ins) {
 
 std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins &ins) {
   const CallSite &site = frame.fn.calls[ins.args[1].index];
-  if (site.signature.result.aggregate)
-    return std::unexpected(fail(RunErrorCode::Unsupported, frame, "aggregate results"));
-  else if (std::ranges::any_of(site.signature.params,
-                               [](const AbiParam &param) { return param.purpose == ArgumentPurpose::StructArgument; }))
-    return std::unexpected(fail(RunErrorCode::Unsupported, frame, "byval arguments"));
   const auto target = value(frame, ins.args[0]);
   if (!target) return std::unexpected(target.error());
   const auto callee = _functions.find(*target);
@@ -334,7 +373,11 @@ std::expected<void, RunError> Interpreter::write_words(const Frame &frame, u64 a
 std::expected<void, RunError> Interpreter::check_call(const Frame &frame, const CallSite &site, const Ins &ins,
                                                      const Callee &callee) const {
   const Signature &signature = callee.fn->signature;
-  if (site.args.size() < signature.params.size() || (ins.to && signature.result.type.bits == 0))
+  const auto &site_params = site.signature.params;
+  const auto agrees = [](const AbiParam &caller, const AbiParam &param) { return !passes_differently(caller, param); };
+  if (site.args.size() < signature.params.size() || site_params.size() < signature.params.size() ||
+      (ins.to && signature.result.type.bits == 0) || passes_differently(site.signature.result, signature.result) ||
+      !std::ranges::equal(site_params.first(signature.params.size()), signature.params, agrees))
     return std::unexpected(fail(RunErrorCode::CallMismatch, frame, std::string(_module.names.text(callee.name))));
   return {};
 }
@@ -420,7 +463,8 @@ std::expected<std::optional<i64>, RunError> run(const Module &module, std::strin
   if (!fn.signature.params.empty())
     return std::unexpected(RunError{.code = RunErrorCode::EntryHasParameters, .argument = std::string(entry)});
   else if (fn.signature.result.aggregate)
-    return std::unexpected(RunError{.code = RunErrorCode::Unsupported, .argument = "aggregate results"});
+    return std::unexpected(
+        RunError{.code = RunErrorCode::Unsupported, .argument = "an aggregate result from the entry function"});
 
   Interpreter interpreter(module, limits);
   if (const auto placed = interpreter.place_symbols(); !placed) return std::unexpected(placed.error());
