@@ -22,14 +22,16 @@
   corpus.py check matrix -O 0             check one program at one level (default: every program at 0, 1 and 2)
   corpus.py check collatz -O 1 -- --print-changed --side-by-side
                                           pass the flags after -- to cc
-  corpus.py check collatz --keep          also write each program's IL to ./corpus/NAME.O<level>.ssa
+  corpus.py check collatz --keep          also write each program's IL to ./corpus/NAME.O<level>.ssa, and its Pep/10
+                                          assembly to ./corpus/NAME.O<level>.pep
   corpus.py check --each-pass             add one optional pass at a time, and report the first that makes a
                                           program fail
   corpus.py count collatz -O 1            print collatz's IL counters after each pass, and its final IL's step count
   corpus.py count --save before.json      also save the counters to before.json, for compare_counts.py
 
 check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the
-fuzz build's. Both run a skipped program only if it is named. Both pass -o to cc, so don't pass -o after --. check
+fuzz build's. Both run a skipped program only if it is named. Both pass -o to cc, and --keep passes -S, so don't pass
+either after --. If the backend rejects a program, --keep reports the error without failing the check. check
 passes -O for each level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its
 own. --each-pass limits cc with --pass-limit, which never skips legalization, and discards the stderr of each command
 that exits with 0.
@@ -92,15 +94,27 @@ def run_pepp(pepp_term, arguments, quiet=False):
     return ran
 
 
+def write_assembly(program, level, asm, flags, arguments):
+    """Compiles the program to Pep/10 assembly. Prints the error if the backend rejects the program."""
+    # A failing cc leaves the previous file in place.
+    asm.unlink(missing_ok=True)
+    try:
+        run_pepp(arguments.pepp_term, ["cc", *flags, "-S", asm, program.source], quiet=True)
+    except CommandFailed as error:
+        print(f"NOTE: {program.name} -O{level}: no assembly: {error}")
+
+
 def check_program(program, level, out, arguments, limit=None):
     """Compiles the program at the level into the output directory and interprets the IL. If limit is set, runs only
     that many optional passes and captures stderr. Returns the failure, or None if main returns the expected result."""
     il = out / f"{program.name}.O{level}.ssa"
     quiet = limit is not None
     limits = [] if limit is None else [f"--pass-limit={limit}"]
+    flags = [f"-O{level}", *limits, *arguments.cc_args]
     try:
-        run_pepp(arguments.pepp_term, ["cc", f"-O{level}", *limits, *arguments.cc_args, "-o", il, program.source],
-                 quiet)
+        run_pepp(arguments.pepp_term, ["cc", *flags, "-o", il, program.source], quiet)
+        # cc writes neither output if one fails, so the assembly takes a second run.
+        if arguments.keep: write_assembly(program, level, il.with_suffix(".pep"), flags, arguments)
         returned = run_pepp(arguments.pepp_term, ["ilemu", il], quiet).stdout.strip()
     except CommandFailed as error:
         return str(error)
@@ -212,7 +226,7 @@ def parse_arguments(argv):
                                 epilog="Arguments after -- go to cc.")
     check.add_argument("-O", dest="levels", type=int, choices=LEVELS, action="append",
                        help="repeatable optimization level (default: 0, 1 and 2)")
-    check.add_argument("--keep", action="store_true", help="write the IL to ./corpus/")
+    check.add_argument("--keep", action="store_true", help="write the IL and assembly to ./corpus/")
     check.add_argument("--each-pass", action="store_true",
                        help="report the first optional pass that makes a program fail")
     count = commands.add_parser("count", parents=[common],
