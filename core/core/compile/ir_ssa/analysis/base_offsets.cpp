@@ -20,14 +20,18 @@
 
 namespace pepp::tc::ssa {
 
+std::optional<BaseOffset> constant_base_offset(const Function &fn, Ref ref) {
+  if (const auto integer = integer_constant(fn, ref)) return BaseOffset{{}, *integer};
+  else if (const auto *address = std::get_if<SymbolAddress>(&fn.cons[ref.index].value))
+    return BaseOffset{address->symbol, address->offset};
+  return std::nullopt;
+}
+
 BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists)
     : _offsets(fn.tmps.size()) {
   const auto operand = [&](Ref ref) -> std::optional<BaseOffset> {
     if (ref.is_tmp()) return _offsets[ref.index];
-    else if (const auto integer = integer_constant(fn, ref)) return BaseOffset{{}, *integer};
-    else if (const auto *address = std::get_if<SymbolAddress>(&fn.cons[ref.index].value))
-      return BaseOffset{address->symbol, address->offset};
-    return std::nullopt;
+    else return constant_base_offset(fn, ref);
   };
   // Returns the base and offset of an instruction's result, before truncation, or nullopt if unknown. Adds and
   // subtracts offsets as u64, since signed overflow is undefined.

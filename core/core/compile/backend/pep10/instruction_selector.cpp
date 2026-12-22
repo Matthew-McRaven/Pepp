@@ -18,9 +18,11 @@
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include <algorithm>
 #include <fmt/format.h>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
@@ -36,6 +38,8 @@ constexpr const auto &ADDSP = *pep::row_of(pep::pep10::instructions, "ADDSP");
 constexpr const auto &ADDX = *pep::row_of(pep::pep10::instructions, "ADDX");
 constexpr const auto &ANDA = *pep::row_of(pep::pep10::instructions, "ANDA");
 constexpr const auto &ANDX = *pep::row_of(pep::pep10::instructions, "ANDX");
+constexpr const auto &LDBA = *pep::row_of(pep::pep10::instructions, "LDBA");
+constexpr const auto &LDBX = *pep::row_of(pep::pep10::instructions, "LDBX");
 constexpr const auto &LDWA = *pep::row_of(pep::pep10::instructions, "LDWA");
 constexpr const auto &LDWX = *pep::row_of(pep::pep10::instructions, "LDWX");
 constexpr const auto &NEGA = *pep::row_of(pep::pep10::instructions, "NEGA");
@@ -45,6 +49,8 @@ constexpr const auto &NOTX = *pep::row_of(pep::pep10::instructions, "NOTX");
 constexpr const auto &ORA = *pep::row_of(pep::pep10::instructions, "ORA");
 constexpr const auto &ORX = *pep::row_of(pep::pep10::instructions, "ORX");
 constexpr const auto &RET = *pep::row_of(pep::pep10::instructions, "RET");
+constexpr const auto &STBA = *pep::row_of(pep::pep10::instructions, "STBA");
+constexpr const auto &STBX = *pep::row_of(pep::pep10::instructions, "STBX");
 constexpr const auto &STWA = *pep::row_of(pep::pep10::instructions, "STWA");
 constexpr const auto &STWX = *pep::row_of(pep::pep10::instructions, "STWX");
 constexpr const auto &SUBA = *pep::row_of(pep::pep10::instructions, "SUBA");
@@ -59,8 +65,18 @@ constexpr u8 word_bytes = 2;
   throw std::runtime_error(fmt::format("InstructionSelector: {} is not supported", what));
 }
 
-const pep::InstructionDefinition &load_row(ralloc::RegisterID reg) { return reg == register_a ? LDWA : LDWX; }
-const pep::InstructionDefinition &store_row(ralloc::RegisterID reg) { return reg == register_a ? STWA : STWX; }
+const pep::InstructionDefinition &load_row(ralloc::RegisterID reg, u8 bytes = word_bytes) {
+  const bool a = reg == register_a;
+  if (bytes == 1) return a ? LDBA : LDBX;
+  else return a ? LDWA : LDWX;
+}
+
+const pep::InstructionDefinition &store_row(ralloc::RegisterID reg, u8 bytes = word_bytes) {
+  const bool a = reg == register_a;
+  if (bytes == 1) return a ? STBA : STBX;
+  else return a ? STWA : STWX;
+}
+
 const pep::InstructionDefinition &not_row(ralloc::RegisterID reg) { return reg == register_a ? NOTA : NOTX; }
 
 const pep::InstructionDefinition &arithmetic_row(ssa::Op op, ralloc::RegisterID reg) {
@@ -81,6 +97,13 @@ bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
   return integer && (*integer & bits::mask(word_bytes)) == bits::mask(word_bytes);
 }
 
+// Returns the number of bytes accessed by a load or store of at most a word.
+u8 access_bytes(const ssa::Ins &ins) {
+  const u32 bytes = ssa::load_store_size(ins);
+  if (bytes > word_bytes) unsupported(fmt::format("a {} of {} bytes", ssa::op_info(ins.op.op).name, bytes));
+  return bytes;
+}
+
 Immediate word_immediate(u64 value, Radix radix = Radix::UnsignedDecimal) {
   return {.value = value, .size = word_bytes, .radix = radix};
 }
@@ -91,10 +114,18 @@ ValueLocation immediate_location(i64 integer) {
   const u64 result_bits = bits::sign_extend(static_cast<u64>(integer), word_bytes);
   return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
 }
+
+// Returns the location of the memory at an address.
+ValueLocation memory_location(const ValueLocation &address) {
+  if (address.is_slot_address) return {{}, pep::AddrMode::S, address.operand};
+  else if (address.mode == pep::AddrMode::I) return {{}, pep::AddrMode::D, address.operand};
+  else unsupported("an address that is neither a constant nor a slot address");
+}
 } // namespace
 
-void define_function_symbols(AsmbContext &ctx, const ssa::Module &module) {
+void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
   for (const auto &fn : module.functions) ctx.symbol_table()->define(module.names.text(fn->name));
+  for (const ssa::DataDefinition &data : module.data) ctx.symbol_table()->define(module.names.text(data.name));
 }
 
 InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer)
@@ -144,8 +175,7 @@ void InstructionSelector::place_prologue() {
     const ralloc::RegisterID argument_reg = locations.arguments[i].reg,
                              param_reg = _info.assignment.registers[param.value];
     if (argument_reg && param_reg) copy_register(argument_reg, param_reg);
-    else if (argument_reg && _info.labels[param.value])
-      place(store_row(argument_reg), pep::AddrMode::S, slot_location(param).operand);
+    else if (argument_reg && _info.labels[param.value]) store_to_slot(argument_reg, param);
     // A stack argument is already in its slot, so only a parameter with a register needs a load.
     else if (param_reg) place(load_row(param_reg), pep::AddrMode::S, slot_location(param).operand);
   }
@@ -158,6 +188,9 @@ void InstructionSelector::select(ssa::InsSite site) {
   // The frame layout already reserves an Alloc's memory.
   case ssa::Op::Alloc: [[fallthrough]];
   case ssa::Op::Nop: return;
+  // Select a store early, since it has no result to check.
+  case ssa::Op::Store: return select_store(ins, site);
+  case ssa::Op::Load: [[fallthrough]];
   case ssa::Op::Add: [[fallthrough]];
   case ssa::Op::Sub: [[fallthrough]];
   case ssa::Op::Neg: [[fallthrough]];
@@ -173,8 +206,10 @@ void InstructionSelector::select(ssa::InsSite site) {
   const ssa::TmpID to = ins.to.tmp_id();
   // Place nothing for a known value, since we recompute it at each use.
   if (_info.base_offsets.find(to)) return;
-  // Omit an instruction whose result has neither a register nor a label, since nothing reads it.
-  else if (!_info.assignment.registers[to.value] && !_info.labels[to.value]) return;
+  // Omit an instruction whose result has neither a register nor a label, since nothing reads it. If it is a volatile
+  // load, keep it for the memory access.
+  else if (!_info.assignment.registers[to.value] && !_info.labels[to.value] && !ssa::is_volatile(ins.op)) return;
+  else if (ins.op.op == ssa::Op::Load) select_load(ins, site);
   else if (ins.op.op != ssa::Op::Copy) select_arithmetic(ins, site);
   // Place nothing to copy undef, since any value will do.
   else if (ins.args[0] == ssa::undef) return;
@@ -191,9 +226,7 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
   const bool is_complement = is_xor && is_all_ones(_info.fn, right);
   if (is_complement) right = {};
 
-  ScratchRegister work{_info.assignment.registers[to.value]};
-  if (!work.reg) work.reg = dying_register(ins.args, site);
-  if (!work.reg) work = scavenge_register(site);
+  const ScratchRegister work = work_register(ins, site);
 
   // Loading the left operand would overwrite a right operand in the work register, so swap them. A swapped sub computes
   // a - b as -b + a.
@@ -214,11 +247,43 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
   else {
     // Each push changes the offsets from SP, so locate the operand only now.
     const ValueLocation from = right_reg ? ValueLocation{{}, pep::AddrMode::S, word_immediate(0)} : location_of(right);
+    if (from.is_slot_address) unsupported("a slot address as an operand");
     place(arithmetic_row(negate ? ssa::Op::Add : ins.op.op, work.reg), from.mode, from.operand);
   }
 
-  if (!_info.assignment.registers[to.value]) place(store_row(work.reg), pep::AddrMode::S, slot_location(to).operand);
+  if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
   if (right_reg) drop_word();
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
+  const ssa::TmpID to = ins.to.tmp_id();
+  const u8 bytes = access_bytes(ins);
+  const ScratchRegister work = work_register(ins, site);
+  // Locate the address only now, since pushes move SP.
+  const ValueLocation from = memory_location(location_of(ins.args[0]));
+  place(load_row(work.reg, bytes), from.mode, from.operand);
+  // LDBA and LDBX zero-extend, so sign-extend by flipping the sign bit and then subtracting it.
+  if (bytes == 1 && ins.op.type().encoding == ssa::Encoding::Signed) {
+    const Immediate sign_bit = word_immediate(0x80, Radix::Hexadecimal);
+    place(arithmetic_row(ssa::Op::Xor, work.reg), pep::AddrMode::I, sign_bit);
+    place(arithmetic_row(ssa::Op::Sub, work.reg), pep::AddrMode::I, sign_bit);
+  }
+  // An unread volatile load has no slot.
+  if (!_info.assignment.registers[to.value] && _info.labels[to.value]) store_to_slot(work.reg, to);
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
+  const u8 bytes = access_bytes(ins);
+  const ssa::Ref value = ins.args[0];
+  // Place nothing to store undef, since any value will do. If volatile, the store must still access memory.
+  if (value == ssa::undef && !ssa::is_volatile(ins.op)) return;
+
+  const ScratchRegister work = register_for_value(value, site);
+  // Locate the address only now, since pushes move SP.
+  const ValueLocation to = memory_location(location_of(ins.args[1]));
+  place(store_row(work.reg, bytes), to.mode, to.operand);
   if (work.pushed) pop(work.reg);
 }
 
@@ -232,30 +297,48 @@ void InstructionSelector::select(const ssa::Jump &jump) {
 ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {
   // undef may be any value, so choose 0, as the interpreter does.
   if (ref == ssa::undef) return immediate_location(0);
-  else if (const auto integer = ssa::integer_constant(_info.fn, ref)) return immediate_location(*integer);
-  else if (!ref.is_tmp()) unsupported("a constant other than an integer");
+  else if (!ref.is_tmp()) {
+    const std::optional<ssa::BaseOffset> constant = ssa::constant_base_offset(_info.fn, ref);
+    if (!constant) unsupported("a constant other than an integer or an address");
+    return location_of(*constant);
+  }
 
   const ssa::TmpID tmp = ref.tmp_id();
-  if (const ssa::BaseOffset *base_offset = _info.base_offsets.find(tmp)) {
-    if (base_offset->has_base()) unsupported("an address");
-    return immediate_location(base_offset->offset);
-  } else if (const ralloc::RegisterID reg = _info.assignment.registers[tmp.value]) return {reg};
+  if (const ssa::BaseOffset *known = _info.base_offsets.find(tmp)) return location_of(*known);
+  else if (const ralloc::RegisterID reg = _info.assignment.registers[tmp.value]) return {reg};
   else if (_info.labels[tmp.value]) return slot_location(tmp);
   else unsupported("a temporary with neither a register nor a slot label");
 }
 
-ValueLocation InstructionSelector::slot_location(ssa::TmpID tmp) const {
-  const SymbolReference reference{.target = {.symbol = _info.labels[tmp.value], .addend = _pushed}, .size = word_bytes};
+ValueLocation InstructionSelector::location_of(const ssa::BaseOffset &value) const {
+  if (const auto *symbol = std::get_if<bts::StringID>(&value.base)) return symbol_location(*symbol, value.offset);
+  else if (const auto *slot = std::get_if<ssa::TmpID>(&value.base)) {
+    ValueLocation ret = slot_location(*slot, value.offset);
+    ret.is_slot_address = true;
+    return ret;
+  } else return immediate_location(value.offset);
+}
+
+ValueLocation InstructionSelector::slot_location(ssa::TmpID tmp, i64 offset) const {
+  const SymbolReference reference{.target = {.symbol = _info.labels[tmp.value], .addend = _pushed + offset},
+                                  .size = word_bytes};
   return {{}, pep::AddrMode::S, reference};
 }
 
-ralloc::RegisterID InstructionSelector::dying_register(std::span<const ssa::Ref> operands, ssa::InsSite site) const {
+ValueLocation InstructionSelector::symbol_location(bts::StringID name, i64 offset) const {
+  const auto symbol = _streamer.context().symbol_table()->reference(_info.module.names.text(name));
+  const SymbolReference reference{.target = {.symbol = symbol.get(), .addend = offset}, .size = word_bytes};
+  return {{}, pep::AddrMode::I, reference};
+}
+
+InstructionSelector::ScratchRegister InstructionSelector::work_register(const ssa::Ins &ins, ssa::InsSite site) {
+  if (const ralloc::RegisterID reg = _info.assignment.registers[ins.to.tmp_id().value]) return {reg};
   const std::span<const ssa::TmpID> live = _info.liveness.live_after(site);
-  for (const ssa::Ref operand : operands) {
+  for (const ssa::Ref operand : ins.args) {
     if (!operand.is_tmp() || std::ranges::find(live, operand.tmp_id()) != live.end()) continue;
-    else if (const ralloc::RegisterID reg = location_of(operand).reg) return reg;
+    else if (const ralloc::RegisterID reg = location_of(operand).reg) return {reg};
   }
-  return {};
+  return scavenge_register(site);
 }
 
 InstructionSelector::ScratchRegister InstructionSelector::scavenge_register(ssa::InsSite site) {
@@ -270,21 +353,27 @@ InstructionSelector::ScratchRegister InstructionSelector::scavenge_register(ssa:
 
 void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);
-  if (from.reg) copy_register(from.reg, reg);
+  if (from.is_slot_address) unsupported("a slot address as a value");
+  else if (from.reg) copy_register(from.reg, reg);
   else place(load_row(reg), from.mode, from.operand);
+}
+
+InstructionSelector::ScratchRegister InstructionSelector::register_for_value(ssa::Ref ref, ssa::InsSite site) {
+  if (const ralloc::RegisterID reg = location_of(ref).reg) return {reg};
+  const ScratchRegister ret = scavenge_register(site);
+  load(ref, ret.reg);
+  return ret;
 }
 
 void InstructionSelector::store(ssa::Ref ref, ssa::TmpID to, ssa::InsSite site) {
   if (ref == ssa::Ref::tmp(to)) return;
-  const ValueLocation from = location_of(ref);
-  if (from.reg) place(store_row(from.reg), pep::AddrMode::S, slot_location(to).operand);
-  else {
-    // Pep/10 stores only from a register, so load the value into one.
-    const ScratchRegister scratch = scavenge_register(site);
-    load(ref, scratch.reg);
-    place(store_row(scratch.reg), pep::AddrMode::S, slot_location(to).operand);
-    if (scratch.pushed) pop(scratch.reg);
-  }
+  const ScratchRegister value = register_for_value(ref, site);
+  store_to_slot(value.reg, to);
+  if (value.pushed) pop(value.reg);
+}
+
+void InstructionSelector::store_to_slot(ralloc::RegisterID reg, ssa::TmpID tmp) {
+  place(store_row(reg), pep::AddrMode::S, slot_location(tmp).operand);
 }
 
 // Copy through the stack, since no Pep/10 instruction moves one register to the other.

@@ -28,9 +28,9 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Defines a symbol in the context's symbol table for each function of the module. Callers must call it before
-// selecting, since a body may call a function defined later.
-void define_function_symbols(AsmbContext &ctx, const ssa::Module &module);
+// Defines each function and object of the module in the context's symbol table. Callers must call it before selecting,
+// since a body may use a later definition.
+void define_symbols(AsmbContext &ctx, const ssa::Module &module);
 
 // The data that instruction selection reads for one TAC function. Callers must build every member from the function's
 // current state.
@@ -47,18 +47,20 @@ struct FunctionLoweringInfo {
   const ssa::InstructionLiveness &liveness;
 };
 
-// The location of a Ref's value.
+// The location of a value in a register, an immediate or memory.
 struct ValueLocation {
-  // Null for an immediate or a stack slot.
+  // Null unless the value is in a register.
   ralloc::RegisterID reg;
   pep::AddrMode mode = pep::AddrMode::INVALID;
   Operand operand = {};
+  // True if the value is a stack address (i.e., SP plus the operand).
+  bool is_slot_address = false;
 };
 
 // A selector of Pep/10 instructions for one TAC function.
 class InstructionSelector {
 public:
-  // Callers must pass a function in TAC form and a streamer on a context given to define_function_symbols().
+  // Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
   InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer);
 
   // Places the function's label and code. Throws std::runtime_error for an unsupported result type, instruction, jump
@@ -83,19 +85,29 @@ private:
   void select(const ssa::Jump &jump);
   // Computes the instruction's result in one register, reading the right operand from memory or as an immediate.
   void select_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
+  void select_load(const ssa::Ins &ins, ssa::InsSite site);
+  void select_store(const ssa::Ins &ins, ssa::InsSite site);
 
   // Returns an immediate 0 for undef.
   ValueLocation location_of(ssa::Ref ref) const;
-  ValueLocation slot_location(ssa::TmpID tmp) const;
-  // Returns the register of the first operand that has one and dies at the site, or else the null ID.
-  ralloc::RegisterID dying_register(std::span<const ssa::Ref> operands, ssa::InsSite site) const;
+  ValueLocation location_of(const ssa::BaseOffset &value) const;
+  // Returns the stack location a number of bytes into the temporary's slot.
+  ValueLocation slot_location(ssa::TmpID tmp, i64 offset = 0) const;
+  // Returns an immediate location for the symbol's address plus a byte offset.
+  ValueLocation symbol_location(bts::StringID name, i64 offset) const;
+  // Returns the result's register if it has one. Otherwise, reuses the register of an operand dying at the site, or
+  // scavenges one. Callers must pop a pushed register.
+  ScratchRegister work_register(const ssa::Ins &ins, ssa::InsSite site);
   // Returns a register holding no value live after the site. If A and X both hold live values, pushes A and returns it,
   // and the caller must pop it.
   ScratchRegister scavenge_register(ssa::InsSite site);
+  // Returns a register holding the value, since Pep/10 stores only from a register. Callers must pop a pushed register.
+  ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
 
   void load(ssa::Ref ref, ralloc::RegisterID reg);
   // Preserves the registers live after the site.
   void store(ssa::Ref ref, ssa::TmpID to, ssa::InsSite site);
+  void store_to_slot(ralloc::RegisterID reg, ssa::TmpID tmp);
   void copy_register(ralloc::RegisterID from, ralloc::RegisterID to);
   void push(ralloc::RegisterID reg);
   void pop(ralloc::RegisterID reg);

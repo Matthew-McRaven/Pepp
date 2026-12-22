@@ -56,4 +56,11 @@ struct Ins {
   }
 };
 
+// Returns the number of bytes accessed by a Load or Store.
+inline u32 load_store_size(const Ins &ins) {
+  // A load without a data type reads as many bytes as its result class holds.
+  const u32 width = ins.op.type().bits;
+  return width ? width / 8 : size_of(ins.cls);
+}
+
 } // namespace pepp::tc::ssa

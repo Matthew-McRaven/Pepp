@@ -304,9 +304,8 @@ std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins)
 std::expected<void, RunError> Interpreter::load(Frame &frame, const Ins &ins) {
   const auto address = value(frame, ins.args[0]);
   if (!address) return std::unexpected(address.error());
-  // An untyped load reads a whole value of its class.
   const DataType type = ins.op.type();
-  const u8 size = type.bits ? type.bits / 8 : size_of(ins.cls);
+  const u8 size = load_store_size(ins);
   return _memory.read(*address, size)
       .transform([&](u64 raw) {
         assign(frame, ins.to, type.encoding == Encoding::Signed ? bits::sign_extend(raw, size) : raw);

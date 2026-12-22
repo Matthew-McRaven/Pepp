@@ -89,13 +89,6 @@ struct SlotInfo {
   std::optional<InsSite> load;
 };
 
-// Returns the number of bytes accessed by a Load or Store.
-u32 load_store_size(const Ins &ins) {
-  // A load without a data type reads as many bytes as its result class holds.
-  const u32 width = ins.op.type().bits;
-  return width ? width / 8 : size_of(ins.cls);
-}
-
 // Returns true if the Load has a data type, since a typed Load always widens.
 bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 

@@ -38,6 +38,9 @@ struct BaseOffset {
   bool operator==(const BaseOffset &) const = default;
 };
 
+// Returns the base and offset of a constant, or nullopt if it is neither an integer nor a symbol's address.
+std::optional<BaseOffset> constant_base_offset(const Function &fn, Ref ref);
+
 // The base and offset of each temporary that needs neither a register nor a stack slot, since code can compute it again
 // at each use. Such a temporary holds an integer, or the address of an Alloc, a byval argument or a symbol plus an
 // offset. A byval argument must be on the stack, as in LLVM. Only a temporary with an integer class and one definition

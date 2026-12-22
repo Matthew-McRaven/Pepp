@@ -51,7 +51,7 @@ ralloc::RegisterAssignment in_memory(const ssa::Function &fn) {
 // The selection state of one function.
 struct SelectorFixture {
   SelectorFixture(const ssa::Function &fn, const ssa::Module &module) : fn(fn), module(module) {
-    backend::pep10::define_function_symbols(ctx, module);
+    backend::pep10::define_symbols(ctx, module);
     labels = backend::pep10::create_slot_labels(frame_of(fn, module, in_memory(fn)), ctx);
   }
   backend::pep10::FunctionLoweringInfo info(const backend::pep10::FrameLayout &frame,
@@ -112,6 +112,27 @@ void check_main(std::string_view il) {
   const i64 expected = ssa::run(module, "main").value().value();
 
   CHECK(run_main(select_source(fn, module, in_memory(fn))).a == static_cast<u16>(expected));
+}
+
+// Selects @f, the first function of the IL text, under random assignments. Appends each result to the caller's
+// assembly, runs it, and checks that A equals the IL interpreter's result for @main.
+void check_random_assignments(std::string_view il, std::string_view assembly) {
+  constexpr u32 seed_count = 100;
+  DiagnosticTable diag;
+  ssa::Module module;
+  support::SourceFileTable sources;
+  ssa::parse(diag, module, sources, il);
+  for (const auto &[where, diagnostic] : diag) UNSCOPED_INFO(where.physical_line() << ": " << diagnostic.message);
+  REQUIRE(diag.count() == 0);
+  const i64 expected = ssa::run(module, "main").value().value();
+  const ssa::Function &fn = *module.functions[0];
+  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
+  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness);
+  for (u32 seed = 0; seed < seed_count; ++seed) {
+    CAPTURE(seed);
+    const auto source = std::string(assembly) + select_source(fn, module, random_assignment(fn, conflicts, seed));
+    CHECK(run_main(source).a == static_cast<u16>(expected));
+  }
 }
 } // namespace
 
@@ -186,7 +207,6 @@ TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind
 }
 
 TEST_CASE("Pep/10 arithmetic selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  constexpr u32 seed_count = 100;
   // %y subtracts a temporary from itself, and %w puts the all-ones constant on the left.
   constexpr std::string_view il = R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
@@ -221,18 +241,69 @@ define @main() -> i16 {
          ADDSP   2,i
          RET
 )";
-  DiagnosticTable diag;
+  check_random_assignments(il, caller);
+}
+
+TEST_CASE("Pep/10 memory selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // %hi sign-extends the high byte of the negative %a, and %w reads a word partly overwritten by store.i8.
+  constexpr std::string_view il = R"(@g = global <{ i16 1000, i16 2000 }>
+define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %x = alloc 6 {align = 2} : (i16) -> i16
+  %p = add %x, 2 : (i16, i16) -> i16
+  store %a, %p : (i16, i16) -> ()
+  %hi = load.s8 %p : (i16) -> i16
+  %q = add %x, 3 : (i16, i16) -> i16
+  %lo = load.u8 %q : (i16) -> i16
+  store %b, %x : (i16, i16) -> ()
+  store.i8 %a, %x : (i16, i16) -> ()
+  %w = load %x : (i16) -> i16
+  %r = add %x, 4 : (i16, i16) -> i16
+  store 4321, %r : (i16, i16) -> ()
+  %c = load %r : (i16) -> i16
+  %d = load @g+2 : (i16) -> i16
+  %e = add %d, %b : (i16, i16) -> i16
+  store %e, @g+2 : (i16, i16) -> ()
+  %h = load @g+2 : (i16) -> i16
+  %s = sub %hi, %lo : (i16, i16) -> i16
+  %t = add %s, %w : (i16, i16) -> i16
+  %u = add %t, %c : (i16, i16) -> i16
+  %v = add %u, %h : (i16, i16) -> i16
+  ret %v
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(-16657, 23161) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    0x5A79,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    0xBEEF,i
+         CALL    f
+         ADDSP   2,i
+         RET
+g:       .WORD   1000
+         .WORD   2000
+)";
+  check_random_assignments(il, caller);
+
+  // Both results are unused, but the volatile load must still access memory.
   ssa::Module module;
   support::SourceFileTable sources;
-  ssa::parse(diag, module, sources, il);
-  REQUIRE(diag.count() == 0);
-  const i64 expected = ssa::run(module, "main").value().value();
-  const ssa::Function &fn = *module.functions[0];
-  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness);
-  for (u32 seed = 0; seed < seed_count; ++seed) {
-    CAPTURE(seed);
-    const auto source = std::string(caller) + select_source(fn, module, random_assignment(fn, conflicts, seed));
-    CHECK(run_main(source).a == static_cast<u16>(expected));
-  }
+  const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
+^start:
+  %x = load 4 {volatile} : (i16) -> i16
+  %y = load 4 : (i16) -> i16
+  ret 0
+}
+)",
+                                           module, sources);
+  SelectorFixture fixture(fn, module);
+  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 0}) == 3);
+  CHECK(selector.size_in_bytes({fn.start(), 1}) == 0);
 }
