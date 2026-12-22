@@ -38,9 +38,10 @@ std::unexpected<Unimplemented> unimplemented(const Expression &expression) {
   return std::unexpected(Unimplemented{expression.site, "this expression"});
 }
 
-// Returns the Ref of the sign-extended value. The class of the instruction using the Ref sets its width.
-ssa::Ref lower_integer_constant(FunctionState &state, const Expression &expression, const IntegerConstant &constant) {
-  return state.builder.get_con({as_signed({constant.value, expression.type.type})});
+// Returns the Ref of the value extended by the signedness of the expression's type. The class of the instruction using
+// the Ref sets its width.
+ssa::Ref lower_integer_constant(FunctionState &state, const Expression &expression, u64 value) {
+  return state.builder.get_con({as_signed({value, expression.type.type})});
 }
 
 // The IL operations for a C binary operator, chosen by the signedness of the left operand. A Cmp also has a predicate
@@ -499,7 +500,10 @@ std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ss
 
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression) {
   if (const auto *constant = std::get_if<IntegerConstant>(&expression.node))
-    return lower_integer_constant(state, expression, *constant);
+    return lower_integer_constant(state, expression, constant->value);
+  // Array bounds are constant, so sizeof and alignof yield a constant and skip the operand (C23 6.5.3.4p2, p3).
+  else if (const auto *query = std::get_if<SizeQueryExpression>(&expression.node))
+    return lower_integer_constant(state, expression, query->value);
   else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
     return lower_expression(state, *group->inner);
   else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node))

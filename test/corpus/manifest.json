@@ -4,8 +4,7 @@
     {
       "name": "records",
       "source": "programs/records.c",
-      "result": 2015,
-      "skip": "cc does not lower sizeof yet."
+      "result": 2015
     },
     {
       "name": "helpers",
