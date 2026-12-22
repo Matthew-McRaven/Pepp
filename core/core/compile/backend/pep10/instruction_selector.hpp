@@ -132,6 +132,11 @@ private:
   // Extends an integer of 8, 16 or 32 bits to the class of the result by the signedness of the data type. Preserves the
   // registers live after the site.
   void select_ext(const ssa::Ins &ins, ssa::InsSite site);
+  // Shifts an i16 by a constant count. Places nothing for a count outside 0 to 15. Preserves the registers live after
+  // the site. Throws std::runtime_error for a variable count.
+  void select_shift(const ssa::Ins &ins, ssa::InsSite site);
+  // Shifts the register as shl, shr or sar does. Callers must pass a count from 1 to 15.
+  void place_shift(ssa::Op op, ralloc::RegisterID reg, u32 count);
   // Sign-extends the low byte of the register. Callers must clear its high byte first.
   void place_sign_extension(ralloc::RegisterID reg);
   // Sets every bit of the register to its sign bit.

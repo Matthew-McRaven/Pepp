@@ -43,6 +43,8 @@ constexpr const auto &ANDA = *pep::row_of(pep::pep10::instructions, "ANDA");
 constexpr const auto &ANDX = *pep::row_of(pep::pep10::instructions, "ANDX");
 constexpr const auto &ASLA = *pep::row_of(pep::pep10::instructions, "ASLA");
 constexpr const auto &ASLX = *pep::row_of(pep::pep10::instructions, "ASLX");
+constexpr const auto &ASRA = *pep::row_of(pep::pep10::instructions, "ASRA");
+constexpr const auto &ASRX = *pep::row_of(pep::pep10::instructions, "ASRX");
 constexpr const auto &BR = *pep::row_of(pep::pep10::instructions, "BR");
 constexpr const auto &BRC = *pep::row_of(pep::pep10::instructions, "BRC");
 constexpr const auto &BREQ = *pep::row_of(pep::pep10::instructions, "BREQ");
@@ -82,6 +84,7 @@ constexpr const auto &XORA = *pep::row_of(pep::pep10::instructions, "XORA");
 constexpr const auto &XORX = *pep::row_of(pep::pep10::instructions, "XORX");
 
 constexpr u8 word_bytes = 2;
+constexpr u32 word_bits = 8 * word_bytes;
 
 [[noreturn]] void unsupported(std::string_view what) {
   throw std::runtime_error(fmt::format("InstructionSelector: {} is not supported", what));
@@ -102,6 +105,8 @@ const pep::InstructionDefinition &store_row(ralloc::RegisterID reg, u8 bytes = w
 const pep::InstructionDefinition &not_row(ralloc::RegisterID reg) { return reg == register_a ? NOTA : NOTX; }
 
 const pep::InstructionDefinition &asl_row(ralloc::RegisterID reg) { return reg == register_a ? ASLA : ASLX; }
+
+const pep::InstructionDefinition &asr_row(ralloc::RegisterID reg) { return reg == register_a ? ASRA : ASRX; }
 
 const pep::InstructionDefinition &rol_row(ralloc::RegisterID reg) { return reg == register_a ? ROLA : ROLX; }
 
@@ -254,6 +259,11 @@ bool is_known_address(const ValueLocation &address) {
   return address.is_slot_address || address.mode == pep::AddrMode::I;
 }
 
+// Returns true for a value in a slot, but not for a slot address.
+bool is_slot_value(const ValueLocation &location) {
+  return location.mode == pep::AddrMode::S && !location.is_slot_address;
+}
+
 // Returns a known address, or a memory operand in s, d or x mode, plus a byte offset. An integer sum wraps to 16 bits.
 ValueLocation with_offset(ValueLocation address, u32 offset) {
   if (auto *integer = std::get_if<Immediate>(&address.operand))
@@ -353,13 +363,17 @@ void InstructionSelector::select(ssa::InsSite site) {
   case ssa::Op::Cmp: [[fallthrough]];
   case ssa::Op::Ext: [[fallthrough]];
   case ssa::Op::Trunc: [[fallthrough]];
+  case ssa::Op::Shl: [[fallthrough]];
+  case ssa::Op::Shr: [[fallthrough]];
+  case ssa::Op::Sar: [[fallthrough]];
   case ssa::Op::Copy: break;
   default: unsupported(fmt::format("the operation {}", ssa::op_info(ins.op.op).name));
   }
   const bool wider_than_word = ssa::size_of(ins.cls) > word_bytes;
   const bool is_move = ins.op.op == ssa::Op::Copy || ins.op.op == ssa::Op::Load;
-  // Select moves of every class, but arithmetic, logic and conversions only on integers.
-  if (wider_than_word && !is_move && (!ssa::is_wide(ins.cls) || ins.op.op == ssa::Op::Cmp))
+  const bool is_shift = ins.op.op == ssa::Op::Shl || ins.op.op == ssa::Op::Shr || ins.op.op == ssa::Op::Sar;
+  // Select moves of every class. Select arithmetic, logic and conversions only on integers, and shifts only on i16.
+  if (wider_than_word && !is_move && (!ssa::is_wide(ins.cls) || ins.op.op == ssa::Op::Cmp || is_shift))
     unsupported(fmt::format("the operation {} on the class {}", ssa::op_info(ins.op.op).name, ssa::to_string(ins.cls)));
 
   const ssa::TmpID to = ins.to.tmp_id();
@@ -373,6 +387,7 @@ void InstructionSelector::select(ssa::InsSite site) {
   else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, site);
   else if (ins.op.op == ssa::Op::Ext) select_ext(ins, site);
   else if (ins.op.op == ssa::Op::Trunc) select_wide_copy(ins, site);
+  else if (is_shift) select_shift(ins, site);
   else if (!is_move && wider_than_word) select_wide_arithmetic(ins, site);
   else if (!is_move) select_arithmetic(ins, site);
   // Place nothing to copy undef, since any value will do.
@@ -629,6 +644,51 @@ void InstructionSelector::select_ext(const ssa::Ins &ins, ssa::InsSite site) {
   }
   place_high_words(ins, work.reg, source_words);
   if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::select_shift(const ssa::Ins &ins, ssa::InsSite site) {
+  const std::optional<i64> constant = ssa::integer_constant(_info.fn, ins.args[1]);
+  // expand_libcalls turns a shift by a variable count into a call.
+  if (!constant) unsupported("a shift by a variable count");
+  // The result of a shift by 16 or more is undefined, so any value will do. The cast to u64 makes a negative count
+  // exceed 15.
+  const u64 count = static_cast<u64>(*constant);
+  if (count >= word_bits) return;
+
+  const ssa::TmpID to = ins.to.tmp_id();
+  const ssa::Ref operand = ins.args[0];
+  const ScratchRegister work = work_register(ins, site);
+  // Locate the operand only now, since a push moves SP.
+  const ValueLocation from = location_of(operand);
+  if (ins.op.op == ssa::Op::Shr && count >= 8 && count <= 14 && is_slot_value(from)) {
+    // A slot holds the high byte of a word at offset 0. LDBr loads it with a zero sign bit, so ASRr finishes the shift
+    // without an ANDr. A shift by 15 is shorter as a rotation.
+    place(load_row(work.reg, 1), from.mode, from.operand);
+    if (count > 8) place_shift(ssa::Op::Sar, work.reg, count - 8);
+  } else {
+    load(operand, work.reg);
+    if (count != 0) place_shift(ins.op.op, work.reg, count);
+  }
+  if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::place_shift(ssa::Op op, ralloc::RegisterID reg, u32 count) {
+  if (op == ssa::Op::Sar && count == word_bits - 1) return place_sign_copies(reg);
+
+  // A rotation passes through C, so it cycles 17 bits. A large shl or shr takes fewer instructions as a rotation in the
+  // opposite direction. shr reaches that point first, since its ASRr form also needs an ANDr.
+  const bool rotates = (op == ssa::Op::Shl && count > 10) || (op == ssa::Op::Shr && count > 8);
+  const pep::InstructionDefinition &row =
+      op == ssa::Op::Shl ? (rotates ? ror_row(reg) : asl_row(reg)) : (rotates ? rol_row(reg) : asr_row(reg));
+  for (u32 step = 0; step < (rotates ? word_bits + 1 - count : count); ++step) place(row);
+
+  // Clear the vacated bits. ASRr fills them with the sign bit, and a rotation fills them with the bits it wraps around,
+  // including the incoming C.
+  if (op == ssa::Op::Shr || rotates) {
+    const u64 ones = bits::mask(word_bytes), kept = op == ssa::Op::Shl ? ones << count : ones >> count;
+    place(arithmetic_row(ssa::Op::And, reg), pep::AddrMode::I, word_immediate(kept & ones, Radix::Hexadecimal));
+  }
 }
 
 void InstructionSelector::place_sign_extension(ralloc::RegisterID reg) {
@@ -1148,8 +1208,7 @@ void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
 void InstructionSelector::load_low_byte(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);
   // A slot holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
-  if (from.mode == pep::AddrMode::S && !from.is_slot_address)
-    place(load_row(reg, 1), from.mode, with_offset(from, 1).operand);
+  if (is_slot_value(from)) place(load_row(reg, 1), from.mode, with_offset(from, 1).operand);
   else {
     load(ref, reg);
     place(arithmetic_row(ssa::Op::And, reg), pep::AddrMode::I, word_immediate(bits::mask(1), Radix::Hexadecimal));
