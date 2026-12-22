@@ -29,28 +29,38 @@ namespace pepp::tc::ssa {
 
 // An integer, or an address as a base plus a byte offset.
 struct BaseOffset {
-  // A byval parameter, the result of an Alloc, a symbol, or neither for an integer.
+  // A byval parameter, the result of an Alloc, a symbol, or neither for an integer. resolve() may also return any other
+  // temporary as an unknown base (e.g., a loaded pointer).
   std::variant<std::monostate, TmpID, bts::StringID> base;
   // The integer itself if there is no base. Sign-extended from the temporary's class.
   i64 offset = 0;
   bool operator==(const BaseOffset &) const = default;
 };
 
-// The base and offset of each temporary that needs neither a register nor a stack slot, since code can compute it again
-// at each use. Such a temporary holds an integer, or the address of an Alloc, a byval argument or a symbol plus an
-// offset. A byval argument must be on the stack, as in LLVM. Only a temporary with an integer class and one definition
-// has an entry. Adding or removing a block, or changing instructions, parameters or a jump, invalidates the offsets.
+// The bases and offsets of a function's operands. A temporary with a known base and offset is an integer, or the
+// address of an Alloc, a byval argument or a symbol plus an offset. It needs neither a register nor a stack slot, since
+// code can compute it again at each use. A byval argument must be on the stack, as in LLVM. Any other temporary is an
+// offset from an unknown base. The base may be the temporary (e.g., a load's result). A temporary without an integer
+// class, or with several definitions, is its own base at offset 0. Adding or removing a block, or changing
+// instructions, parameters or a jump, invalidates the offsets.
 class BaseOffsets {
 public:
-  // Callers must build both analyses from the function's current state.
+  // Callers must build both analyses from the function's current state. The function must outlive the offsets.
   BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists);
 
   // Returns null if the temporary has no known base and offset.
   const BaseOffset *find(TmpID tmp) const;
+  // Returns the base and offset of an operand, even if the base is unknown. Returns nullopt for a null Ref, a call
+  // site, undef or a floating-point constant. A constant keeps its offset as written. An unknown base holds a single
+  // value only in SSA form.
+  std::optional<BaseOffset> resolve(Ref ref) const;
 
 private:
-  // Indexed by TmpID.
+  const Function &_fn;
+  // The base and offset of each temporary with a known base, indexed by TmpID.
   std::vector<std::optional<BaseOffset>> _offsets;
+  // Indexed by TmpID.
+  std::vector<std::optional<BaseOffset>> _offsets_from_unknown;
 };
 
 } // namespace pepp::tc::ssa

@@ -45,6 +45,8 @@ define @f(%n: i16, %rec: i16 {byval = !pair}) -> i16 {
   %u = add %t, 1 : (i16, i16) -> i16
   %v = add %p, %g : (i16, i16) -> i16
   %field = add %rec, 2 : (i16, i16) -> i16
+  %next = add %n, 4 : (i16, i16) -> i16
+  %back = sub %next, 6 : (i16, i16) -> i16
   ret %n
 }
 )",
@@ -76,6 +78,16 @@ define @f(%n: i16, %rec: i16 {byval = !pair}) -> i16 {
   CHECK(find("w") == BaseOffset{{}, -32759});
   CHECK(find("rec") == BaseOffset{rec, 0});
   CHECK(find("field") == BaseOffset{rec, 2});
-  // %n is a Normal parameter, %t has two definitions, %u reads %t, and %v adds two addresses, so none has an entry.
-  for (const std::string_view name : {"n", "t", "u", "v"}) CHECK(!find(name));
+  // %n is a Normal parameter, %t has two definitions, %u reads %t, %v adds two addresses, and %next and %back are
+  // offsets from %n, so none has an entry.
+  for (const std::string_view name : {"n", "t", "u", "v", "next", "back"}) CHECK(!find(name));
+
+  const auto resolve = [&](std::string_view name) { return offsets.resolve(Ref::tmp(id(name))); };
+  CHECK(resolve("p") == BaseOffset{slot, 2});
+  CHECK(resolve("n") == BaseOffset{id("n"), 0});
+  CHECK(resolve("next") == BaseOffset{id("n"), 4});
+  CHECK(resolve("back") == BaseOffset{id("n"), -2});
+  CHECK(resolve("v") == BaseOffset{id("v"), 0});
+  CHECK(offsets.resolve(zero_con) == BaseOffset{{}, 0});
+  CHECK(!offsets.resolve(undef));
 }

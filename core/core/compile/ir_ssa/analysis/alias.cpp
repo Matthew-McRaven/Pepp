@@ -1,0 +1,136 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from QBE under the MIT License.
+ *
+ * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+#include "core/compile/ir_ssa/analysis/alias.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
+#include "core/compile/ir_ssa/value_class.hpp"
+#include "core/math/bitmanip/mask.hpp"
+
+namespace pepp::tc::ssa {
+namespace {
+
+// Calls f on each operand which escapes through the instruction. Callers must skip an instruction whose result has a
+// known base.
+template <typename F> void for_each_escaping_operand(const Function &fn, const Ins &ins, F &&f) {
+  switch (ins.op.op) {
+  // A load or blit only reads or writes the memory at an address.
+  case Op::Load: [[fallthrough]];
+  case Op::Blit: break;
+  // A store writes its first operand to memory, so only that operand escapes.
+  case Op::Store: f(ins.args[0]); break;
+  case Op::Call: {
+    const CallSite &site = fn.calls[ins.args[1].index];
+    f(ins.args[0]);
+    // A StructArgument passes the callee a copy, so the operand does not escape.
+    for (std::size_t i = 0; i < site.args.size(); ++i)
+      if (site.signature.params[i].purpose == ArgumentPurpose::Normal) f(site.args[i]);
+    break;
+  }
+  // vaarg and vastart access the argument list without a load or store, so the list's address escapes.
+  default: for_each_operand(fn, ins, f);
+  }
+}
+
+// Calls f on each operand which escapes through the jump.
+template <typename F> void for_each_escaping_operand(const Function &fn, const Jump &jump, F &&f) {
+  // Returning an aggregate copies the bytes, so the operand of that Ret does not escape.
+  if (jump.op != JumpOp::Ret || !fn.signature.result.aggregate) f(jump.arg);
+  for (const BlockCall &target : jump.successors())
+    for (const Ref arg : target.args) f(arg);
+}
+
+// Compares two locations with a common base, wrapping their distance at the pointer's width.
+AliasResult compare_offsets(const MemoryLocation &first, const MemoryLocation &second, u8 pointer_bytes) {
+  const u64 difference = static_cast<u64>(first.address.offset) - static_cast<u64>(second.address.offset);
+  // Forward distances between the two starting addresses, wrapped at the pointer's width.
+  const u64 second_to_first = difference & bits::mask(pointer_bytes);
+  const u64 first_to_second = (0 - difference) & bits::mask(pointer_bytes);
+  if (second_to_first < second.size) return {Aliasing::MustAlias, static_cast<i64>(second_to_first)};
+  else if (first_to_second < first.size) return {Aliasing::MustAlias, static_cast<i64>(0 - first_to_second)};
+  return {Aliasing::NoAlias};
+}
+
+} // namespace
+
+AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout)
+    : _locals(fn.tmps.size(), LocalState::NotLocal), _pointer_bytes(size_of(pointer_class(layout).value())) {
+  // A local is the base of its own address.
+  for (u32 index = 1; index < fn.tmps.size(); ++index)
+    if (const BaseOffset *entry = offsets.find(TmpID{index}); entry && *entry == BaseOffset{TmpID{index}, 0})
+      _locals[index] = LocalState::Unescaped;
+
+  const auto escape = [&](Ref ref) {
+    const auto address = offsets.resolve(ref);
+    if (address && state_of(*address) != LocalState::NotLocal)
+      _locals[std::get<TmpID>(address->base).value] = LocalState::Escaped;
+  };
+  // BaseOffsets already resolved every temporary, so any block order works.
+  for (const Block *block : fn.blocks) {
+    for (const Ins &ins : block->ins)
+      // Skip an instruction whose result has a known base, since the uses of the result decide whether that base
+      // escapes.
+      if (!ins.to || !offsets.find(ins.to.tmp_id())) for_each_escaping_operand(fn, ins, escape);
+    for_each_escaping_operand(fn, block->jump, escape);
+  }
+}
+
+bool AliasAnalysis::escapes(const BaseOffset &address) const { return state_of(address) != LocalState::Unescaped; }
+
+AliasResult AliasAnalysis::alias(const MemoryLocation &first, const MemoryLocation &second) const {
+  if (first.address.base == second.address.base) return compare_offsets(first, second, _pointer_bytes);
+  // Two bases may be equal if neither is a local (e.g., a symbol and a constant address).
+  else if (state_of(first.address) == LocalState::NotLocal && state_of(second.address) == LocalState::NotLocal)
+    return {Aliasing::MayAlias};
+  // An escaped local may share an address only with an unknown base.
+  else if ((is_unknown(first.address) && escapes(second.address)) ||
+           (is_unknown(second.address) && escapes(first.address)))
+    return {Aliasing::MayAlias};
+  return {Aliasing::NoAlias};
+}
+
+AliasAnalysis::LocalState AliasAnalysis::state_of(const BaseOffset &address) const {
+  const auto *base = std::get_if<TmpID>(&address.base);
+  return base ? _locals.at(base->value) : LocalState::NotLocal;
+}
+
+bool AliasAnalysis::is_unknown(const BaseOffset &address) const {
+  return std::holds_alternative<TmpID>(address.base) && state_of(address) == LocalState::NotLocal;
+}
+
+} // namespace pepp::tc::ssa

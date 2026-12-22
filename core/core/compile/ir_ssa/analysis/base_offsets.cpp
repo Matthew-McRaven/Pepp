@@ -25,17 +25,12 @@ bool has_base(const BaseOffset &value) { return !std::holds_alternative<std::mon
 } // namespace
 
 BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists)
-    : _offsets(fn.tmps.size()) {
-  const auto operand = [&](Ref ref) -> std::optional<BaseOffset> {
-    if (ref.is_tmp()) return _offsets[ref.index];
-    else if (const auto integer = integer_constant(fn, ref)) return BaseOffset{{}, *integer};
-    else if (const auto *address = std::get_if<SymbolAddress>(&fn.cons[ref.index].value))
-      return BaseOffset{address->symbol, address->offset};
-    return std::nullopt;
-  };
-  // Returns the base and offset of an instruction's result, before truncation, or nullopt if unknown. Adds and
-  // subtracts offsets as u64, since signed overflow is undefined.
-  const auto evaluate = [&](const Ins &ins) -> std::optional<BaseOffset> {
+    : _fn(fn), _offsets(fn.tmps.size()), _offsets_from_unknown(fn.tmps.size()) {
+  const auto known_operand = [&](Ref ref) { return ref.is_tmp() ? _offsets[ref.index] : resolve(ref); };
+  const auto any_operand = [&](Ref ref) { return resolve(ref); };
+  // Returns the base and offset of an instruction's result, before truncation, or nullopt if the result is not a base
+  // plus an offset. Adds and subtracts offsets as u64, since signed overflow is undefined.
+  const auto evaluate = [&](const Ins &ins, const auto &operand) -> std::optional<BaseOffset> {
     switch (ins.op.op) {
     case Op::Alloc: return BaseOffset{ins.to.tmp_id(), 0};
     case Op::Copy: return operand(ins.args[0]);
@@ -65,16 +60,32 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
   // Reverse postorder visits a definition before its dominated uses.
   for (const Block *block : cfg.rpo)
     for (const Ins &ins : block->ins)
-      if (ins.to && is_integer(ins.cls) && lists.def_count(ins.to.tmp_id()) == 1)
-        if (std::optional<BaseOffset> value = evaluate(ins)) {
+      if (ins.to && is_integer(ins.cls) && lists.def_count(ins.to.tmp_id()) == 1) {
+        // find() returns only results computed from known bases, so try those first.
+        std::optional<BaseOffset> value = evaluate(ins, known_operand);
+        const bool known = value.has_value();
+        if (!known) value = evaluate(ins, any_operand);
+        if (value) {
           value->offset = static_cast<i64>(bits::sign_extend(static_cast<u64>(value->offset), size_of(ins.cls)));
-          _offsets[ins.to.index] = value;
+          (known ? _offsets : _offsets_from_unknown)[ins.to.index] = value;
         }
+      }
 }
 
 const BaseOffset *BaseOffsets::find(TmpID tmp) const {
   const std::optional<BaseOffset> &entry = _offsets.at(tmp.value);
   return entry ? &*entry : nullptr;
+}
+
+std::optional<BaseOffset> BaseOffsets::resolve(Ref ref) const {
+  if (ref.is_tmp()) {
+    if (const BaseOffset *known = find(ref.tmp_id())) return *known;
+    return _offsets_from_unknown[ref.index].value_or(BaseOffset{ref.tmp_id(), 0});
+  } else if (const auto integer = integer_constant(_fn, ref)) return BaseOffset{{}, *integer};
+  else if (ref.kind != RefKind::Con) return std::nullopt;
+  else if (const auto *address = std::get_if<SymbolAddress>(&_fn.cons[ref.index].value))
+    return BaseOffset{address->symbol, address->offset};
+  return std::nullopt;
 }
 
 } // namespace pepp::tc::ssa
