@@ -210,6 +210,13 @@ bool is_zero(const ValueLocation &location) {
 
 ValueLocation stack_top_location() { return {{}, pep::AddrMode::S, word_immediate(0)}; }
 
+// Returns the location of a pushed register. Callers must push A before X, and pass the count of any bytes they
+// reserved afterward.
+ValueLocation saved_register_location(ralloc::RegisterID reg, bool x_pushed, u32 reserved = 0) {
+  const u32 offset = reg == register_a && x_pushed ? word_bytes : 0;
+  return {{}, pep::AddrMode::S, word_immediate(reserved + offset)};
+}
+
 // Returns the location of the memory at an address. No mode addresses memory through A, so callers must first push an
 // address held there.
 ValueLocation memory_location(const ValueLocation &address) {
@@ -233,13 +240,20 @@ bool is_known_address(const ValueLocation &address) {
   return address.is_slot_address || address.mode == pep::AddrMode::I;
 }
 
-// Returns a known address plus a byte offset.
+// Returns a known address plus a byte offset. An integer sum wraps to 16 bits.
 ValueLocation with_offset(ValueLocation address, u32 offset) {
-  if (const auto *integer = std::get_if<Immediate>(&address.operand))
-    return immediate_location(static_cast<i64>(integer->value + offset));
-  std::get<SymbolReference>(address.operand).target.addend += offset;
+  if (auto *integer = std::get_if<Immediate>(&address.operand))
+    integer->value = bits::sign_extend(integer->value + offset, word_bytes);
+  else std::get<SymbolReference>(address.operand).target.addend += offset;
   return address;
 }
+
+// Returns true if we copy a record or array by pieces instead of in a loop.
+bool can_copy_by_pieces(const ValueLocation &source, const ValueLocation &destination, u32 size) {
+  return is_known_address(source) && is_known_address(destination) && size <= 2 * word_bytes;
+}
+
+bool is_byval(const ssa::AbiParam &param) { return param.purpose == ssa::ArgumentPurpose::StructArgument; }
 } // namespace
 
 void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
@@ -454,44 +468,46 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
 void InstructionSelector::select_blit(const ssa::Ins &ins, ssa::InsSite site) {
   const u32 size = ins.op.size();
   const ssa::Ref source = ins.args[0], destination = ins.args[1];
-  const bool known = is_known_address(location_of(source)) && is_known_address(location_of(destination));
-  if (known && size <= 2 * word_bytes) place_copy_by_pieces(source, destination, size, site);
-  else place_copy_loop(source, destination, size, site);
+  if (can_copy_by_pieces(location_of(source), location_of(destination), size)) {
+    const ScratchRegister work = scavenge_register(site);
+    // Locate the addresses only now, since a push moves SP.
+    place_copy_by_pieces(location_of(source), location_of(destination), size, work.reg);
+    if (work.pushed) pop(work.reg);
+  } else {
+    // The loop overwrites A and X, so push either one that holds an address or a value live after the site.
+    const ralloc::RegisterID source_reg = location_of(source).reg, destination_reg = location_of(destination).reg;
+    const auto must_push = [&](ralloc::RegisterID reg) {
+      return reg == source_reg || reg == destination_reg || is_register_used(reg, site);
+    };
+    const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
+    if (a_pushed) push(register_a);
+    if (x_pushed) push(register_x);
+
+    // Locate the addresses only now, since pushes move SP.
+    const auto locate = [&](ssa::Ref address) {
+      const ValueLocation location = location_of(address);
+      // We pushed each register holding an address, so read the address from the pushed word.
+      if (location.reg) return saved_register_location(location.reg, x_pushed);
+      else return location;
+    };
+    place_copy_loop(locate(source), locate(destination), size);
+    if (x_pushed) restore(register_x, site);
+    if (a_pushed) restore(register_a, site);
+  }
 }
 
-void InstructionSelector::place_copy_by_pieces(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site) {
-  const ScratchRegister work = scavenge_register(site);
-  // Locate the addresses only now, since a push moves SP.
-  const ValueLocation from = location_of(source), to = location_of(destination);
+void InstructionSelector::place_copy_by_pieces(const ValueLocation &source, const ValueLocation &destination, u32 size,
+                                               ralloc::RegisterID work) {
   for (u32 offset = 0; offset < size; offset += word_bytes) {
     const u8 bytes = std::min<u32>(size - offset, word_bytes);
-    const ValueLocation piece_from = memory_location(with_offset(from, offset));
-    const ValueLocation piece_to = memory_location(with_offset(to, offset));
-    place_move(work.reg, piece_from, piece_to, bytes);
+    const ValueLocation from = memory_location(with_offset(source, offset));
+    const ValueLocation to = memory_location(with_offset(destination, offset));
+    place_move(work, from, to, bytes);
   }
-  if (work.pushed) pop(work.reg);
 }
 
-void InstructionSelector::place_copy_loop(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site) {
-  // The copy overwrites A with data and X with the index, so push either one that holds an address or a value live
-  // after the site.
-  const ralloc::RegisterID source_reg = location_of(source).reg, destination_reg = location_of(destination).reg;
-  const auto must_push = [&](ralloc::RegisterID reg) {
-    return reg == source_reg || reg == destination_reg || is_register_used(reg, site);
-  };
-  const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
-  if (a_pushed) push(register_a);
-  if (x_pushed) push(register_x);
-
-  // Locate the addresses only now, since pushes move SP. Read an address held in a register from the word where we
-  // pushed it. That word is at 2,s if the register is A and we also pushed X, and otherwise at 0,s.
-  const auto locate = [&](ssa::Ref address) {
-    const ValueLocation location = location_of(address);
-    if (!location.reg) return indexed_memory_location(location);
-    const u32 offset = location.reg == register_a && x_pushed ? word_bytes : 0;
-    return indexed_memory_location({{}, pep::AddrMode::S, word_immediate(offset)});
-  };
-  const ValueLocation from = locate(source), to = locate(destination);
+void InstructionSelector::place_copy_loop(const ValueLocation &source, const ValueLocation &destination, u32 size) {
+  const ValueLocation from = indexed_memory_location(source), to = indexed_memory_location(destination);
 
   // Copy from the end, so that the loop needs no compare. For odd and even sizes, the SUBX after the word at offset 0
   // borrows and ends the loop.
@@ -510,12 +526,6 @@ void InstructionSelector::place_copy_loop(ssa::Ref source, ssa::Ref destination,
     place(SUBX, pep::AddrMode::I, word_immediate(word_bytes));
     place_branch(BRC, loop);
   }
-
-  // We pushed a register with a dead value only for its address, so drop that word.
-  if (x_pushed && is_register_used(register_x, site)) pop(register_x);
-  else if (x_pushed) drop_word();
-  if (a_pushed && is_register_used(register_a, site)) pop(register_a);
-  else if (a_pushed) drop_word();
 }
 
 void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to,
@@ -526,21 +536,29 @@ void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation
 
 void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const ssa::CallSite &call = _info.fn.calls[ins.args[1].index];
+  const std::span<const ssa::AbiParam> params = call.signature.params;
   const c::DataLayout &layout = _info.module.layout;
   const ValueLocation callee = location_of(ins.args[0]);
   if (callee.mode != pep::AddrMode::I) unsupported("an indirect call");
   reject_wide_result(call.signature.result, layout);
-  for (const ssa::AbiParam &param : call.signature.params) {
-    if (param.purpose == ssa::ArgumentPurpose::StructArgument) unsupported("a byval argument");
-    else if (is_wider_than_word(param.type, layout)) unsupported("a wide argument");
-  }
+  // A byval parameter is only as wide as a pointer, so this loop accepts it.
+  for (const ssa::AbiParam &param : params)
+    if (is_wider_than_word(param.type, layout)) unsupported("a wide argument");
+
+  const ArgumentLocations locations = locate_arguments(call.signature, _info.module);
+  const bool has_byval = std::ranges::any_of(params, is_byval);
+  const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
+  const ralloc::RegisterID first_argument_reg = arrives_in_a ? location_of(call.args[0]).reg : ralloc::RegisterID{};
+  // A record copy may overwrite A and X, so push the register holding the first argument, and load A from the pushed
+  // word afterward.
+  const ralloc::RegisterID reload_reg = has_byval ? first_argument_reg : ralloc::RegisterID{};
 
   // The callee may overwrite A and X. A push keeps both, so arguments remain readable there.
-  const bool a_pushed = is_register_used(register_a, site), x_pushed = is_register_used(register_x, site);
+  const auto must_push = [&](ralloc::RegisterID reg) { return reg == reload_reg || is_register_used(reg, site); };
+  const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
   if (a_pushed) push(register_a);
   if (x_pushed) push(register_x);
 
-  const ArgumentLocations locations = locate_arguments(call.signature, _info.module);
   reserve_bytes(locations.stack_bytes);
   // An undef argument needs no store, since any value will do.
   const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && call.args[i] != ssa::undef; };
@@ -551,16 +569,22 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (const ralloc::RegisterID reg = location_of(call.args[i]).reg; reg && needs_store(i)) store_argument(i, reg);
 
-  // If the argument passed in A is already there, load the rest into X.
-  const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
-  const bool already_in_a = arrives_in_a && location_of(call.args[0]).reg == register_a;
-  const ralloc::RegisterID work = already_in_a ? register_x : register_a;
+  // If the first argument is already in A and the call passes no record, load the stack arguments into X.
+  const ralloc::RegisterID work = first_argument_reg == register_a && !has_byval ? register_x : register_a;
   for (std::size_t i = 0; i < call.args.size(); ++i)
-    if (needs_store(i) && !location_of(call.args[i]).reg) {
+    if (needs_store(i) && !is_byval(params[i]) && !location_of(call.args[i]).reg) {
       load(call.args[i], work);
       store_argument(i, work);
     }
-  if (arrives_in_a && call.args[0] != ssa::undef) load(call.args[0], register_a);
+  for (std::size_t i = 0; i < call.args.size(); ++i)
+    if (is_byval(params[i]) && call.args[i] != ssa::undef) {
+      const u32 size = _info.module.types.at(params[i].aggregate.value).layout.size;
+      place_byval_copy(call.args[i], size, locations.arguments[i].stack_offset);
+    }
+  if (reload_reg) {
+    const ValueLocation saved = saved_register_location(reload_reg, x_pushed, locations.stack_bytes);
+    place(load_row(register_a), saved.mode, saved.operand);
+  } else if (arrives_in_a && call.args[0] != ssa::undef) load(call.args[0], register_a);
 
   place(CALL, callee.mode, callee.operand);
   drop_bytes(locations.stack_bytes);
@@ -569,8 +593,18 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
     if (const ralloc::RegisterID reg = _info.assignment.registers[to.value]) copy_register(register_a, reg);
     else if (_info.labels[to.value]) store_to_slot(register_a, to);
   }
-  if (x_pushed) pop(register_x);
-  if (a_pushed) pop(register_a);
+  if (x_pushed) restore(register_x, site);
+  if (a_pushed) restore(register_a, site);
+}
+
+void InstructionSelector::place_byval_copy(ssa::Ref argument, u32 size, u32 stack_offset) {
+  ValueLocation from = location_of(argument);
+  // select_call() stored a register-held address at the stack offset, so read it there. The copy loop overwrites that
+  // word last.
+  if (from.reg) from = {{}, pep::AddrMode::S, word_immediate(stack_offset)};
+  const ValueLocation to{{}, pep::AddrMode::S, word_immediate(stack_offset), true};
+  if (can_copy_by_pieces(from, to, size)) place_copy_by_pieces(from, to, size, register_a);
+  else place_copy_loop(from, to, size);
 }
 
 void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
@@ -818,6 +852,11 @@ void InstructionSelector::pop(ralloc::RegisterID reg) {
 }
 
 void InstructionSelector::drop_word() { drop_bytes(word_bytes); }
+
+void InstructionSelector::restore(ralloc::RegisterID reg, ssa::InsSite site) {
+  if (is_register_used(reg, site)) pop(reg);
+  else drop_word();
+}
 
 void InstructionSelector::reserve_bytes(u32 bytes) {
   if (bytes == 0) return;

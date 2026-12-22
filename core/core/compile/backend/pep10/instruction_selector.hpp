@@ -103,11 +103,16 @@ private:
   void select_blit(const ssa::Ins &ins, ssa::InsSite site);
   // Calls a function at a symbol or integer address, preserving the registers live after the site.
   void select_call(const ssa::Ins &ins, ssa::InsSite site);
-  // Copies a record or array a word at a time, then any last odd byte. Callers must pass known addresses.
-  void place_copy_by_pieces(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site);
-  // Copies a record or array from its end, indexing both addresses by X. Loops only over two or more words. Preserves
-  // the registers live after the site.
-  void place_copy_loop(ssa::Ref source, ssa::Ref destination, u32 size, ssa::InsSite site);
+  // Copies a byval argument to a stack offset. Overwrites A and X. Callers must reserve the bytes there and, if a
+  // register holds the argument's address, store it there first.
+  void place_byval_copy(ssa::Ref argument, u32 size, u32 stack_offset);
+  // Copies a record or array a word at a time through a register, then any last odd byte. Callers must pass known
+  // addresses.
+  void place_copy_by_pieces(const ValueLocation &source, const ValueLocation &destination, u32 size,
+                            ralloc::RegisterID work);
+  // Copies a record or array from its end, indexing both addresses by X. Loops only over two or more words. Overwrites
+  // A and X. Callers must pass addresses that are known or stored on the stack.
+  void place_copy_loop(const ValueLocation &source, const ValueLocation &destination, u32 size);
   // Copies a byte or word between two locations, overwriting the register.
   void place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
 
@@ -138,6 +143,9 @@ private:
   void push(ralloc::RegisterID reg);
   void pop(ralloc::RegisterID reg);
   void drop_word();
+  // Pops a register if it holds a value live after the site, and otherwise drops its stack word. Callers must restore
+  // registers in reverse order of their pushes.
+  void restore(ralloc::RegisterID reg, ssa::InsSite site);
   // Moves SP down and adds the bytes to _pushed. Places nothing for 0.
   void reserve_bytes(u32 bytes);
   // Moves SP up over bytes reserved by reserve_bytes() or push().
