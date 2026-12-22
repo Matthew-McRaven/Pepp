@@ -69,25 +69,37 @@ public:
   u32 size_in_bytes(ssa::InsSite site);
 
 private:
+  // A register to compute in.
+  struct ScratchRegister {
+    ralloc::RegisterID reg;
+    // True if the caller must pop the register afterward.
+    bool pushed = false;
+  };
+
   // Reserves the frame, then copies each incoming argument to its parameter's register or slot.
   void place_prologue();
   // Places the code of an instruction or jump.
   void select(ssa::InsSite site);
   void select(const ssa::Jump &jump);
+  // Computes the instruction's result in one register, reading the right operand from memory or as an immediate.
+  void select_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
 
-  // Callers must not pass undef.
+  // Returns an immediate 0 for undef.
   ValueLocation location_of(ssa::Ref ref) const;
   ValueLocation slot_location(ssa::TmpID tmp) const;
-  // Returns a register holding no value live after the site, or the null ID if A and X both hold live values.
-  ralloc::RegisterID free_register(ssa::InsSite site) const;
+  // Returns the register of the first operand that has one and dies at the site, or else the null ID.
+  ralloc::RegisterID dying_register(std::span<const ssa::Ref> operands, ssa::InsSite site) const;
+  // Returns a register holding no value live after the site. If A and X both hold live values, pushes A and returns it,
+  // and the caller must pop it.
+  ScratchRegister scavenge_register(ssa::InsSite site);
 
-  // Leaves the register unchanged for undef.
   void load(ssa::Ref ref, ralloc::RegisterID reg);
-  // Preserves the registers live after the site, and leaves the slot unchanged for undef.
+  // Preserves the registers live after the site.
   void store(ssa::Ref ref, ssa::TmpID to, ssa::InsSite site);
   void copy_register(ralloc::RegisterID from, ralloc::RegisterID to);
   void push(ralloc::RegisterID reg);
   void pop(ralloc::RegisterID reg);
+  void drop_word();
   void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
 
   FunctionLoweringInfo _info;

@@ -16,10 +16,12 @@
  */
 
 #include "core/compile/backend/pep10/instruction_selector.hpp"
+#include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
+#include <random>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,7 +33,10 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
+#include "core/compile/ralloc/conflict_graph.hpp"
+#include "core/compile/ralloc/instruction_cfg.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
+#include "core/langs/ssa/parser.hpp"
 #include "frame_of.hpp"
 #include "run_main.hpp"
 
@@ -78,6 +83,23 @@ std::string select_source(const ssa::Function &fn, const ssa::Module &module,
   backend::pep10::InstructionSelector(fixture.info(frame, assignment), fixture.streamer).select_function();
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), fixture.ctx.lines()), "\n"));
+}
+
+// Returns a random assignment of the function's variables to memory, A and X. A variable stays in memory if a
+// conflicting variable already has the drawn register.
+ralloc::RegisterAssignment random_assignment(const ssa::Function &fn, const ralloc::ConflictGraph &conflicts,
+                                             u32 seed) {
+  constexpr std::array registers{ralloc::RegisterID{}, backend::pep10::register_a, backend::pep10::register_x};
+  ralloc::RegisterAssignment ret = in_memory(fn);
+  // The engine's output is the same in every standard library, but a distribution's is not.
+  std::mt19937 rng(seed);
+  for (u32 variable = 0; variable < conflicts.tmps.size(); ++variable) {
+    const ralloc::RegisterID reg = registers[rng() % registers.size()];
+    const auto holds = [&](u32 other) { return ret.registers[conflicts.tmps[other].value] == reg; };
+    if (std::ranges::none_of(conflicts.graph.neighbors(variable), holds))
+      ret.registers[conflicts.tmps[variable].value] = reg;
+  }
+  return ret;
 }
 
 // Selects instructions for the @main of the IL text with every value in memory, runs the program, and checks that A
@@ -161,4 +183,56 @@ TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind
   // The copy selects LDWA and STWA.
   CHECK(selector.size_in_bytes(copy) == 6);
   CHECK(fixture.ctx.lines().empty());
+}
+
+TEST_CASE("Pep/10 arithmetic selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  constexpr u32 seed_count = 100;
+  // %y subtracts a temporary from itself, and %w puts the all-ones constant on the left.
+  constexpr std::string_view il = R"(define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %s = add %a, %b : (i16, i16) -> i16
+  %d = sub %s, %b : (i16, i16) -> i16
+  %e = sub %b, %d : (i16, i16) -> i16
+  %k = sub 1000, %e : (i16, i16) -> i16
+  %n = neg %k : (i16) -> i16
+  %m = and %n, 4080 : (i16, i16) -> i16
+  %o = or %m, %a : (i16, i16) -> i16
+  %x = xor %o, %s : (i16, i16) -> i16
+  %t = xor %x, -1 : (i16, i16) -> i16
+  %z = add %t, %t : (i16, i16) -> i16
+  %y = sub %z, %z : (i16, i16) -> i16
+  %u = sub undef, %z : (i16, i16) -> i16
+  %v = add %u, %y : (i16, i16) -> i16
+  %w = xor -1, %v : (i16, i16) -> i16
+  %r = add %w, undef : (i16, i16) -> i16
+  ret %r
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(4660, 23161) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    0x5A79,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    0x1234,i
+         CALL    f
+         ADDSP   2,i
+         RET
+)";
+  DiagnosticTable diag;
+  ssa::Module module;
+  support::SourceFileTable sources;
+  ssa::parse(diag, module, sources, il);
+  REQUIRE(diag.count() == 0);
+  const i64 expected = ssa::run(module, "main").value().value();
+  const ssa::Function &fn = *module.functions[0];
+  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
+  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness);
+  for (u32 seed = 0; seed < seed_count; ++seed) {
+    CAPTURE(seed);
+    const auto source = std::string(caller) + select_source(fn, module, random_assignment(fn, conflicts, seed));
+    CHECK(run_main(source).a == static_cast<u16>(expected));
+  }
 }
