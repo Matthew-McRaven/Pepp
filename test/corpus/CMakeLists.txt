@@ -53,3 +53,9 @@ foreach(_index RANGE ${_last})
                                    "PEPP_TERM=$<TARGET_FILE:pepp-term>")
   endif()
 endforeach()
+# count exits with 0 even if cc fails, so require a row of the table.
+add_test(NAME corpus/count COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" count -O 1
+                                    collatz)
+set_tests_properties(
+  corpus/count PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
+                          PASS_REGULAR_EXPRESSION "\n  instructions +[0-9]")
