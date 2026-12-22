@@ -7,6 +7,7 @@
 #include "svgdom/SvgCommentElement.hpp"
 #include "svgdom/SvgDocument.hpp"
 #include "svgdom/SvgFactory.hpp"
+#include "svgdom/SvgLineElement.hpp"
 #include "svgdom/SvgRectElement.hpp"
 #include "svgdom/SvgSvgElement.hpp"
 #include "svgdom/SvgUseElement.hpp"
@@ -34,6 +35,12 @@ TEST_CASE("SvgFactor tests-createElementAs", "[scope:core][scope:core.svgdom.svg
       auto element = svg.createElementAs<SvgCDataElement>(SvgType::Type::SvgCDataElement);
       CHECK(element->elementType() == typePair.first);
       CHECK(typeid(*element).name() == typeid(SvgCDataElement).name());
+      break;
+    }
+    case SvgType::Type::SvgLineElement: {
+      auto element = svg.createElementAs<SvgLineElement>(SvgType::Type::SvgLineElement);
+      CHECK(element->elementType() == typePair.first);
+      CHECK(typeid(*element).name() == typeid(SvgLineElement).name());
       break;
     }
     case SvgType::Type::SvgRectElement: {

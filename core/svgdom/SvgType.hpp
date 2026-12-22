@@ -31,14 +31,14 @@ public:
     SvgUseElement,
     // SvgSwitchElement,
     // SvgCircleElement,
-    // SvgLineElement,
+    SvgLineElement,
     // SvgPathElement,
     // SvgPolygonElement,
     SvgRectElement,
     // SvgTextElement,
   };
 
-  static constexpr std::array<std::pair<Type, std::string_view>, 10> typeMap{{{Type::SvgCommentElement, "comment"},
+  static constexpr std::array<std::pair<Type, std::string_view>, 11> typeMap{{{Type::SvgCommentElement, "comment"},
                                                                               {Type::SvgCDataElement, "cdata"},
                                                                               {Type::SvgDescElement, "desc"},
                                                                               {Type::SvgMetadataElement, "metadata"},
@@ -46,8 +46,9 @@ public:
                                                                               {Type::SvgSvgElement, "svg"},
                                                                               {Type::SvgGElement, "g"},
                                                                               {Type::SvgDefsElement, "defs"},
-                                                                              {Type::SvgRectElement, "rect"},
-                                                                              {Type::SvgUseElement, "use"}}};
+                                                                              {Type::SvgUseElement, "use"},
+                                                                              {Type::SvgLineElement, "line"},
+                                                                              {Type::SvgRectElement, "rect"}}};
 
   static std::string fromType(Type key) {
     auto it = std::find_if(typeMap.begin(), typeMap.end(), [key](const auto &pair) { return pair.first == key; });
