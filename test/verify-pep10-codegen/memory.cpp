@@ -1,0 +1,153 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <catch/catch.hpp>
+#include <string_view>
+#include "../core/compile/backend/pep10/frame_of.hpp"
+#include "../core/compile/ssa/parse_function.hpp"
+#include "core/compile/backend/pep10/instruction_selector.hpp"
+#include "selector_fixture.hpp"
+
+TEST_CASE("Pep/10 memory selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // %hi sign-extends the high byte of the negative %a, and %w reads a word partly overwritten by store.i8.
+  constexpr std::string_view il = R"(@g = global <{ i16 1000, i16 2000 }>
+define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %x = alloc 6 {align = 2} : (i16) -> i16
+  %p = add %x, 2 : (i16, i16) -> i16
+  store %a, %p : (i16, i16) -> ()
+  %hi = load.s8 %p : (i16) -> i16
+  %q = add %x, 3 : (i16, i16) -> i16
+  %lo = load.u8 %q : (i16) -> i16
+  store %b, %x : (i16, i16) -> ()
+  store.i8 %a, %x : (i16, i16) -> ()
+  %w = load %x : (i16) -> i16
+  %r = add %x, 4 : (i16, i16) -> i16
+  store 4321, %r : (i16, i16) -> ()
+  %c = load %r : (i16) -> i16
+  %d = load @g+2 : (i16) -> i16
+  %e = add %d, %b : (i16, i16) -> i16
+  store %e, @g+2 : (i16, i16) -> ()
+  %h = load @g+2 : (i16) -> i16
+  %s = sub %hi, %lo : (i16, i16) -> i16
+  %t = add %s, %w : (i16, i16) -> i16
+  %u = add %t, %c : (i16, i16) -> i16
+  %v = add %u, %h : (i16, i16) -> i16
+  ret %v
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(-16657, 23161) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    0x5A79,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    0xBEEF,i
+         CALL    f
+         ADDSP   2,i
+         RET
+g:       .WORD   1000
+         .WORD   2000
+)";
+  check_random_assignments(il, caller);
+
+  // All results are unused, but each volatile load must still access memory, a word at a time.
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
+^start:
+  %x = load 4 {volatile} : (i16) -> i16
+  %y = load 4 : (i16) -> i16
+  %z = load 4 {volatile} : (i16) -> i32
+  %u = load 4 : (i16) -> i32
+  ret 0
+}
+)",
+                                           module, sources);
+  SelectorFixture fixture(fn, module);
+  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 0}) == 3);
+  CHECK(selector.size_in_bytes({fn.start(), 1}) == 0);
+  CHECK(selector.size_in_bytes({fn.start(), 2}) == 6);
+  CHECK(selector.size_in_bytes({fn.start(), 3}) == 0);
+}
+
+TEST_CASE("Pep/10 pointer selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // @f loads and stores through pointers into %arr and @g offset by %a, and stores, adds and subtracts slot addresses.
+  // %a is 2, so %h reads back the store through %gp.
+  constexpr std::string_view il = R"(@g = global <{ i16 1000, i16 2000 }>
+define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %arr = alloc 8 {align = 2} : (i16) -> i16
+  %p = add %arr, %a : (i16, i16) -> i16
+  store %b, %p : (i16, i16) -> ()
+  %hi = load.s8 %p : (i16) -> i16
+  %q = add %p, 2 : (i16, i16) -> i16
+  store 4321, %q : (i16, i16) -> ()
+  store.i8 %a, %q : (i16, i16) -> ()
+  %w = load %q : (i16) -> i16
+  %gp = add @g, %a : (i16, i16) -> i16
+  %e = load %gp : (i16) -> i16
+  %m = add %e, %b : (i16, i16) -> i16
+  store %m, %gp : (i16, i16) -> ()
+  %h = load @g+2 : (i16) -> i16
+  store %arr, %q : (i16, i16) -> ()
+  %r = load %q : (i16) -> i16
+  %n = sub %p, %r : (i16, i16) -> i16
+  store %p, %arr : (i16, i16) -> ()
+  %pp = load %arr : (i16) -> i16
+  %v = load %pp : (i16) -> i16
+  %k = sub %p, %arr : (i16, i16) -> i16
+  %x4 = add %arr, 4 : (i16, i16) -> i16
+  %d = sub %x4, %arr : (i16, i16) -> i16
+  store %p, %p : (i16, i16) -> ()
+  %pv = load %p : (i16) -> i16
+  %z = sub %pv, %p : (i16, i16) -> i16
+  %s1 = add %hi, %w : (i16, i16) -> i16
+  %s2 = add %s1, %h : (i16, i16) -> i16
+  %s3 = xor %s2, %v : (i16, i16) -> i16
+  %t1 = add %s3, %s3 : (i16, i16) -> i16
+  %s4 = sub %t1, %n : (i16, i16) -> i16
+  %t2 = add %s4, %s4 : (i16, i16) -> i16
+  %s5 = sub %t2, %k : (i16, i16) -> i16
+  %t3 = add %s5, %s5 : (i16, i16) -> i16
+  %s6 = sub %t3, %d : (i16, i16) -> i16
+  %s7 = add %s6, %z : (i16, i16) -> i16
+  ret %s7
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(2, -16657) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    0xBEEF,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    2,i
+         CALL    f
+         ADDSP   2,i
+         RET
+g:       .WORD   1000
+         .WORD   2000
+)";
+  check_random_assignments(il, caller);
+}

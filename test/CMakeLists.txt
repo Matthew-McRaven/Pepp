@@ -24,6 +24,7 @@ add_subdirectory(core)
 add_subdirectory(binutils)
 add_subdirectory(term)
 add_subdirectory(corpus)
+add_subdirectory(verify-pep10-codegen)
 
 if(PEPP_BUILD_GUI)
   add_subdirectory(riscv)
