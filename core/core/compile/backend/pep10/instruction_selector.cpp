@@ -541,7 +541,8 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const std::span<const ssa::AbiParam> params = call.signature.params;
   const c::DataLayout &layout = _info.module.layout;
   const ValueLocation callee = location_of(ins.args[0]);
-  if (callee.mode != pep::AddrMode::I) unsupported("an indirect call");
+  if (callee.is_slot_address) unsupported("a call to a stack address");
+  const bool is_indirect = callee.mode != pep::AddrMode::I;
   reject_wide_result(call.signature.result, layout);
   // A byval parameter is only as wide as a pointer, so this loop accepts it.
   for (const ssa::AbiParam &param : params)
@@ -549,16 +550,19 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
 
   const ArgumentLocations locations = locate_arguments(call.signature, _info.module);
   const ssa::TypeID result_type = call.signature.result.aggregate;
-  // True if the call copies a byval argument or passes the hidden result pointer.
-  const bool has_aggregate = result_type || std::ranges::any_of(params, is_byval);
+  // True if the code before CALL needs A to copy a byval argument, pass the hidden result pointer, or copy SP to X.
+  const bool uses_a_before_call = is_indirect || result_type || std::ranges::any_of(params, is_byval);
   const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
   const ralloc::RegisterID first_argument_reg = arrives_in_a ? location_of(call.args[0]).reg : ralloc::RegisterID{};
-  // A record copy may overwrite A and X, and computing the result's address overwrites A. Push the register holding the
-  // first argument, and load A from the pushed word afterward.
-  const ralloc::RegisterID reload_reg = has_aggregate ? first_argument_reg : ralloc::RegisterID{};
+  // The code before CALL may overwrite A and X. If it needs A, push the register holding the first argument, and load A
+  // from the pushed word just before CALL.
+  const ralloc::RegisterID reload_reg = uses_a_before_call ? first_argument_reg : ralloc::RegisterID{};
 
   // The callee may overwrite A and X. A push keeps both, so arguments remain readable there.
-  const auto must_push = [&](ralloc::RegisterID reg) { return reg == reload_reg || is_register_used(reg, site); };
+  // CALL cannot read a register, so also push a register holding the pointer.
+  const auto must_push = [&](ralloc::RegisterID reg) {
+    return reg == reload_reg || reg == callee.reg || is_register_used(reg, site);
+  };
   const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
   if (a_pushed) push(register_a);
   if (x_pushed) push(register_x);
@@ -567,7 +571,10 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   // the arguments.
   const u32 discarded_result_bytes =
       result_type && !ins.to ? bits::align_up(_info.module.types.at(result_type.value).layout.size, word_bytes) : 0;
-  const u32 reserved_bytes = locations.stack_bytes + discarded_result_bytes;
+  // CALL indexes only by X, and MOVSPA writes only A, so a call through a pointer copies SP to X through a scratch
+  // word.
+  const u32 scratch_offset = locations.stack_bytes + discarded_result_bytes;
+  const u32 reserved_bytes = scratch_offset + (is_indirect ? word_bytes : 0);
   reserve_bytes(reserved_bytes);
   // An undef argument needs no store, since any value will do.
   const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && call.args[i] != ssa::undef; };
@@ -578,9 +585,8 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (const ralloc::RegisterID reg = location_of(call.args[i]).reg; reg && needs_store(i)) store_argument(i, reg);
 
-  // If the first argument is already in A and the call neither passes nor returns a record, load the stack arguments
-  // into X.
-  const ralloc::RegisterID work = first_argument_reg == register_a && !has_aggregate ? register_x : register_a;
+  // Keep a first argument in A by loading the stack arguments into X, unless the code before CALL reloads A anyway.
+  const ralloc::RegisterID work = first_argument_reg == register_a && !uses_a_before_call ? register_x : register_a;
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (needs_store(i) && !is_byval(params[i]) && !location_of(call.args[i]).reg) {
       load(call.args[i], work);
@@ -597,12 +603,24 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
     else place_stack_address(word_immediate(locations.stack_bytes));
     place(store_row(register_a), pep::AddrMode::S, word_immediate(0));
   }
+  if (is_indirect) {
+    // Copy SP to X before loading the first argument, since the copy overwrites A.
+    place(MOVSPA);
+    place(store_row(register_a), pep::AddrMode::S, word_immediate(scratch_offset));
+    place(load_row(register_x), pep::AddrMode::S, word_immediate(scratch_offset));
+  }
   if (reload_reg) {
     const ValueLocation saved = saved_register_location(reload_reg, x_pushed, reserved_bytes);
     place(load_row(register_a), saved.mode, saved.operand);
   } else if (arrives_in_a && call.args[0] != ssa::undef) load(call.args[0], register_a);
 
-  place(CALL, callee.mode, callee.operand);
+  if (is_indirect) {
+    // Locate the pointer only now, since pushes and the reservation move SP. X holds SP, so an indexed CALL jumps to
+    // the address stored at that SP offset.
+    const ValueLocation pointer =
+        callee.reg ? saved_register_location(callee.reg, x_pushed, reserved_bytes) : location_of(ins.args[0]);
+    place(CALL, pep::AddrMode::X, pointer.operand);
+  } else place(CALL, callee.mode, callee.operand);
   drop_bytes(reserved_bytes);
   // Only a scalar result arrives in A. The callee stores an aggregate result through the hidden pointer.
   if (ins.to && !result_type) {

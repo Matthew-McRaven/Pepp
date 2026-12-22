@@ -101,8 +101,9 @@ private:
   // Copies a record or array by pieces or in a loop, chosen by its size and by whether both addresses are known. Passes
   // must leave every blit whole, so that we can later also call a runtime helper from here.
   void select_blit(const ssa::Ins &ins, ssa::InsSite site);
-  // Calls a function at a symbol or integer address, preserving the registers live after the site. The callee stores an
-  // aggregate result in the result temporary's memory, or above the arguments if the call discards it.
+  // Calls a function at a symbol or integer address, or through a pointer in a register or slot. Preserves the
+  // registers live after the site. The callee stores an aggregate result in the result temporary's memory, or above the
+  // arguments if the call discards it.
   void select_call(const ssa::Ins &ins, ssa::InsSite site);
   // Copies a byval argument to a stack offset. Overwrites A and X. Callers must reserve the bytes there and, if a
   // register holds the argument's address, store it there first.

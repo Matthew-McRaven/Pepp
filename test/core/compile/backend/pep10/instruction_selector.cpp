@@ -974,3 +974,100 @@ g:       STWA    2,sf
 )";
   check_random_assignments(il, caller);
 }
+
+TEST_CASE("Pep/10 indirect call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // @f calls @g and @h through pointers loaded from a table, @r through the parameter %p, and @k through a pointer with
+  // an unknown base. @h returns 2 * %a + %b, so passing %h as %a and subtracting %h twice from the result leaves %v2,
+  // which holds no address. The call of %k passes nothing, so it reserves only the scratch word. @f discards the second
+  // result of %p, whose memory lies below the scratch word. Each term of %s has a different weight.
+  constexpr std::string_view il = R"(!pair = { i16, i16 }
+@table = constant <{ i16 @g, i16 @h }>
+define @f(%x: i16, %p: i16) -> i16 {
+^start:
+  %g = load @table : (i16) -> i16
+  %second = add @table, 2 : (i16, i16) -> i16
+  %h = load %second : (i16) -> i16
+  %zero = sub %x, %x : (i16, i16) -> i16
+  %k = add @k, %zero : (i16, i16) -> i16
+  %m = add %x, 5 : (i16, i16) -> i16
+  %v1 = call %g(%x, %m) : (i16, i16) -> i16
+  %v2 = call %g(%x, %v1) : (i16, i16) -> i16
+  %v3 = call %h(%h, %v2) : (i16, i16) -> i16
+  %v4 = call %k() : () -> i16
+  %r = call %p(%v4) : (i16) -> !pair
+  call %p(%m) : (i16) -> !pair
+  %r0 = load %r : (i16) -> i16
+  %r2p = add %r, 2 : (i16, i16) -> i16
+  %r2 = load %r2p : (i16) -> i16
+  %d = sub %v3, %h : (i16, i16) -> i16
+  %d = sub %d, %h : (i16, i16) -> i16
+  %t1 = add %v1, %v1 : (i16, i16) -> i16
+  %s = add %t1, %v1 : (i16, i16) -> i16
+  %s = add %s, %v2 : (i16, i16) -> i16
+  %t2 = add %s, %s : (i16, i16) -> i16
+  %s = add %t2, %s : (i16, i16) -> i16
+  %s = add %s, %d : (i16, i16) -> i16
+  %t3 = add %s, %s : (i16, i16) -> i16
+  %s = add %t3, %s : (i16, i16) -> i16
+  %s = add %s, %r0 : (i16, i16) -> i16
+  %t4 = add %s, %s : (i16, i16) -> i16
+  %s = add %t4, %s : (i16, i16) -> i16
+  %s = add %s, %r2 : (i16, i16) -> i16
+  %t5 = add %s, %s : (i16, i16) -> i16
+  %s = add %t5, %s : (i16, i16) -> i16
+  %s = add %s, %m : (i16, i16) -> i16
+  ret %s
+}
+define @g(%a: i16, %b: i16) -> i16 {
+^start:
+  %d = sub %a, %b : (i16, i16) -> i16
+  ret %d
+}
+define @h(%a: i16, %b: i16) -> i16 {
+^start:
+  %t = add %a, %a : (i16, i16) -> i16
+  %u = add %t, %b : (i16, i16) -> i16
+  ret %u
+}
+define @k() -> i16 {
+^start:
+  ret 1000
+}
+define @r(%a: i16) -> !pair {
+^start:
+  %out = alloc 4 {align = 2} : (i16) -> i16
+  store %a, %out : (i16, i16) -> ()
+  %o2 = add %out, 2 : (i16, i16) -> i16
+  store 7, %o2 : (i16, i16) -> ()
+  ret %out
+}
+define @main() -> i16 {
+^start:
+  %v = call @f(300, @r) : (i16, i16) -> i16
+  ret %v
+}
+)";
+  constexpr std::string_view caller = R"(main:    SUBSP   2,i
+         LDWA    r,i
+         STWA    0,s
+         LDWA    300,i
+         CALL    f
+         ADDSP   2,i
+         RET
+table:   .WORD   g
+         .WORD   h
+g:       SUBA    2,s
+         RET
+h:       ASLA
+         ADDA    2,s
+         RET
+k:       LDWA    1000,i
+         RET
+r:       STWA    2,sf
+         LDWX    2,i
+         LDWA    7,i
+         STWA    2,sfx
+         RET
+)";
+  check_random_assignments(il, caller);
+}
