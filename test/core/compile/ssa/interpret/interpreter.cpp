@@ -39,6 +39,7 @@ declare @__umodhi3(i16, i16, i16) -> i16
 
 define @fact(%n: i16) -> i16 {
 ^start:
+  nop : () -> ()
   %small = cmp.sle %n, 1 : (i16, i16) -> i16
   brif %small, ^one, ^recurse
 
@@ -133,13 +134,16 @@ define @null() -> i16 {
 
   const auto factorial = run(module, "main");
   REQUIRE(factorial);
-  CHECK(*factorial == std::optional<i64>{120});
+  CHECK(factorial->value == std::optional<i64>{120});
+  // @main executes a call and a ret. For each n from 5 down to 2, @fact executes 7 instructions and jumps. For n = 1,
+  // it executes 3. The total excludes the nop.
+  CHECK(factorial->steps == 2 + 4 * 7 + 3);
   const auto wide = run(module, "wide");
   REQUIRE(wide);
-  CHECK(*wide == std::optional<i64>{0x21});
+  CHECK(wide->value == std::optional<i64>{0x21});
   const auto records = run(module, "records");
   REQUIRE(records);
-  CHECK(*records == std::optional<i64>{343});
+  CHECK(records->value == std::optional<i64>{343});
   for (const auto *mismatched : {"arity", "unpaired"}) {
     const auto result = run(module, mismatched);
     REQUIRE_FALSE(result);

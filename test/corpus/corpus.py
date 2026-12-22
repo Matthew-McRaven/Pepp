@@ -25,22 +25,22 @@
   corpus.py check collatz --keep          also write each program's IL to ./corpus/NAME.O<level>.ssa
   corpus.py check --each-pass             add one optional pass at a time, and report the first that makes a
                                           program fail
-  corpus.py count collatz -O 1            print collatz's IL counters after each pass
-  corpus.py count --save before.json      also save the counters to before.json
-  corpus.py count --compare before.json   also print each counter that changed since before.json, then the changes in
-                                          the last pass's counters summed over the programs. before.json may come
-                                          from another level or other cc flags.
+  corpus.py count collatz -O 1            print collatz's IL counters after each pass, and its final IL's step count
+  corpus.py count --save before.json      also save the counters to before.json, for compare_counts.py
 
 check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the
-fuzz build's. Both run a skipped program only if it is named. check passes -O and -o to cc, and lets the stderr of cc
-and ilemu through to its own. --each-pass limits cc with --pass-limit, which never skips legalization, and discards the
-stderr of each command that exits with 0.
+fuzz build's. Both run a skipped program only if it is named. Both pass -o to cc, so don't pass -o after --. check
+passes -O for each level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its
+own. --each-pass limits cc with --pass-limit, which never skips legalization, and discards the stderr of each command
+that exits with 0.
 
-The exit code of check is 0 if every program that runs passes. count exits with 0 even if cc fails.
+count also runs the final IL in ilemu, and lists the number of executed instructions and jumps as the steps counter of
+the last pass. A compiler-rt call is one step.
+
+The exit code of check is 0 if every program that runs passes. count exits with 0 even if cc or ilemu fails.
 """
 
 import argparse
-import collections
 import dataclasses
 import json
 import os
@@ -150,12 +150,28 @@ def check_programs(programs, arguments):
     return 1 if failures else 0
 
 
+def count_steps(il, arguments):
+    """Interprets the IL file with ilemu, and returns the number of instructions and jumps executed."""
+    ran = run_pepp(arguments.pepp_term, ["ilemu", "--print-steps", il], quiet=True)
+    return int(re.search(r"^steps: (\d+)$", ran.stderr, re.M)[1])
+
+
 def count_program(program, arguments):
-    """Returns the pass name and nonzero module counters of each run in cc's pass log. Run 0 is the input."""
+    """Returns the pass name and nonzero module counters of each run in cc's pass log. Run 0 is the input. Also
+    interprets the final IL, and stores its step count in the last run's counters. If ilemu fails, prints the error and
+    returns the counters without steps."""
     levels = [] if arguments.level is None else [f"-O{arguments.level}"]
-    ran = run_pepp(arguments.pepp_term, ["cc", *levels, *arguments.cc_args, "--save-log=-", program.source], quiet=True)
-    return [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
-            for run in json.loads(ran.stdout)["runs"]]
+    with tempfile.TemporaryDirectory() as scratch:
+        il = pathlib.Path(scratch) / f"{program.name}.ssa"
+        ran = run_pepp(arguments.pepp_term,
+                       ["cc", *levels, *arguments.cc_args, "--save-log=-", "-o", il, program.source], quiet=True)
+        runs = [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
+                for run in json.loads(ran.stdout)["runs"]]
+        try:
+            runs[-1]["counters"]["steps"] = count_steps(il, arguments)
+        except CommandFailed as error:
+            print(f"{program.name}: cannot count steps: {error}")
+    return runs
 
 
 def print_table(title, runs):
@@ -168,35 +184,7 @@ def print_table(title, runs):
     for name, *cells in rows: print(f"  {name.ljust(widths[0])}  {'  '.join(map(str.rjust, cells, widths[1:]))}")
 
 
-def print_changes(title, old, new):
-    """Prints each counter that differs between the mappings. Treats a missing counter as 0."""
-    for name in dict.fromkeys([*old, *new]):
-        before, after = old.get(name, 0), new.get(name, 0)
-        if before != after: print(f"{title}: {name}: {before} -> {after} ({after - before:+})")
-
-
-def last_pass_total(tables, programs):
-    """Returns the last pass's counters, summed over the listed programs."""
-    total = collections.Counter()
-    for name in programs: total.update(tables[name][-1]["counters"])
-    return total
-
-
-def compare_tables(before, after):
-    """Prints the counters that changed for each program in both sets of tables, then the changes in the last pass's
-    counters summed over those programs. If a program's passes differ, compares only the last pass."""
-    shared = [name for name in after if name in before]
-    for name in shared:
-        old, new = before[name], after[name]
-        if [run["pass"] for run in old] == [run["pass"] for run in new]:
-            for index, (old_run, new_run) in enumerate(zip(old, new)):
-                print_changes(f"{name}: run {index} ({old_run['pass']})", old_run["counters"], new_run["counters"])
-        else: print_changes(f"{name}: last pass", old[-1]["counters"], new[-1]["counters"])
-    print_changes(f"total of {len(shared)} programs", last_pass_total(before, shared), last_pass_total(after, shared))
-
-
 def count_programs(programs, arguments):
-    before = json.loads(pathlib.Path(arguments.compare).read_text()) if arguments.compare else None
     tables = {}
     for program in programs:
         if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
@@ -207,7 +195,6 @@ def count_programs(programs, arguments):
             except CommandFailed as error:
                 print(f"SKIP: {program.name}: {error}")
     if arguments.save: pathlib.Path(arguments.save).write_text(json.dumps(tables, indent=1) + "\n")
-    if before is not None: compare_tables(before, tables)
     return 0
 
 
@@ -228,11 +215,11 @@ def parse_arguments(argv):
     check.add_argument("--keep", action="store_true", help="write the IL to ./corpus/")
     check.add_argument("--each-pass", action="store_true",
                        help="report the first optional pass that makes a program fail")
-    count = commands.add_parser("count", parents=[common], help="print the IL counters after each pass",
+    count = commands.add_parser("count", parents=[common],
+                                help="print the IL counters after each pass and the final IL's step count",
                                 epilog="Arguments after -- go to cc (e.g., --passes=LIST in place of -O).")
     count.add_argument("-O", dest="level", type=int, choices=LEVELS, help="optimization level (default: cc's)")
     count.add_argument("--save", metavar="FILE", help="also write the tables to FILE as JSON")
-    count.add_argument("--compare", metavar="FILE", help="also print each change from the tables saved in FILE")
     arguments = parser.parse_args(argv[:split])
     arguments.cc_args = argv[split + 1:]
     return arguments

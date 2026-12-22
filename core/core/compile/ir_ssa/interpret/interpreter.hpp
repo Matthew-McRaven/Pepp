@@ -42,15 +42,20 @@ struct RunError {
 std::string to_string(const RunError &error, const Module &module);
 
 struct RunLimits {
-  // The most instructions and jumps a run may execute.
+  // The most instructions and jumps a run may execute, excluding nops.
   u64 steps = 10'000'000;
   // The most nested calls. Each one recurses on the host's stack.
   u32 call_depth = 1000;
 };
 
-// Run the named function and return its result sign-extended from its class, or nullopt if it returns none. Fails if
-// the function takes parameters. The module must pass verify().
-std::expected<std::optional<i64>, RunError> run(const Module &module, std::string_view entry,
-                                                const RunLimits &limits = {});
+struct RunResult {
+  // The entry function's result, sign-extended from its class, or nullopt if the function returns no value.
+  std::optional<i64> value;
+  // The number of executed instructions and jumps, counted as for RunLimits::steps.
+  u64 steps = 0;
+};
+
+// Fails if the named function takes parameters. The module must pass verify().
+std::expected<RunResult, RunError> run(const Module &module, std::string_view entry, const RunLimits &limits = {});
 
 } // namespace pepp::tc::ssa

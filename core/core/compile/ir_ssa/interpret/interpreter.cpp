@@ -85,6 +85,7 @@ public:
   // Allocate the globals and one address per function, then write the data items.
   std::expected<void, RunError> place_symbols();
   std::expected<std::optional<u64>, RunError> call(const Function &fn, std::span<const u64> args, u32 depth);
+  u64 steps() const noexcept { return _steps; }
 
 private:
   RunError fail(RunErrorCode code, const Frame &frame, std::string argument = {}) const {
@@ -274,8 +275,8 @@ std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, Typ
 }
 
 std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins) {
-  if (const auto stepped = step(frame); !stepped) return stepped;
   if (ins.op.op == Op::Nop) return {};
+  else if (const auto stepped = step(frame); !stepped) return stepped;
   else if (ins.op.op == Op::Call) return execute_call(frame, ins);
   else if (ins.op.op == Op::Load) return load(frame, ins);
   else if (ins.op.op == Op::Vaarg || ins.op.op == Op::Vastart)
@@ -453,8 +454,7 @@ std::string to_string(const RunError &error, const Module &module) {
   return fmt::format("@{}{}: {}", module.names.text(error.fn->name), block, message(error));
 }
 
-std::expected<std::optional<i64>, RunError> run(const Module &module, std::string_view entry,
-                                                const RunLimits &limits) {
+std::expected<RunResult, RunError> run(const Module &module, std::string_view entry, const RunLimits &limits) {
   const auto found =
       std::ranges::find_if(module.functions, [&](const auto &fn) { return module.names.text(fn->name) == entry; });
   if (found == module.functions.end())
@@ -469,9 +469,10 @@ std::expected<std::optional<i64>, RunError> run(const Module &module, std::strin
   Interpreter interpreter(module, limits);
   if (const auto placed = interpreter.place_symbols(); !placed) return std::unexpected(placed.error());
   const auto cls = promoted_class(fn.signature.result.type, module.layout);
-  return interpreter.call(fn, {}, 0).transform([&](std::optional<u64> result) -> std::optional<i64> {
-    if (!result || !cls) return std::nullopt;
-    return static_cast<i64>(bits::sign_extend(*result, size_of(*cls)));
+  return interpreter.call(fn, {}, 0).transform([&](std::optional<u64> result) {
+    RunResult ret{.value = std::nullopt, .steps = interpreter.steps()};
+    if (result && cls) ret.value = static_cast<i64>(bits::sign_extend(*result, size_of(*cls)));
+    return ret;
   });
 }
 

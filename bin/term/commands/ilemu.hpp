@@ -30,6 +30,7 @@ public:
     // Empty unless -march is passed.
     std::string march;
     std::string entry = "main";
+    bool print_steps = false;
   };
 
   explicit IlEmuTask(Options opts);
