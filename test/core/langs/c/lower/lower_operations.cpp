@@ -78,7 +78,8 @@ define @t() -> i32 {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
-                 "int main(void) { return 2 + 3; }\n"
+                 "enum E { A = -3 };\n"
+                 "int main(void) { return 2 + A; }\n"
                  "int m(void) { return +(-8 >> 1) % 3 * 2 / 2 - 1 & 6 ^ 5 | 4; }\n"
                  "unsigned r(void) { return ~7u / 2u % 4u >> 1; }\n"
                  "long long h(void) { return 1LL << (2LL + 1LL); }\n"
@@ -88,14 +89,15 @@ define @t() -> i32 {
                  "int t(void) { return (long)-1 + 70000L; }\n",
                  module);
     const support::SourceFileTable sources;
-    // Both targets classify long as i32 and long long as i64. h narrows its shift amount to the class of int that Shl
+    // main's enumeration constant extends by sign to the class of int. Both targets classify long as i32 and long long
+    // as i64. h narrows its shift amount to the class of int that Shl
     // takes. c's comparisons yield an int. The (unsigned char)(_Bool)2 in n gets no extension after its cast, since u8
     // holds every _Bool. Promoting a sub-word value to int places no instruction, since both have the class of int.
     const auto expected = fmt::format(R"(target {0}
 
 define @main() -> {1} {{
 ^bb0:
-  %0 = add 2, 3 : ({1}, {1}) -> {1}
+  %0 = add 2, -3 : ({1}, {1}) -> {1}
   ret %0
 }}
 

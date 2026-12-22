@@ -501,6 +501,8 @@ std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ss
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression) {
   if (const auto *constant = std::get_if<IntegerConstant>(&expression.node))
     return lower_integer_constant(state, expression, constant->value);
+  else if (const auto *enumeration_constant = std::get_if<EnumerationConstant>(&expression.node))
+    return lower_integer_constant(state, expression, enumeration_constant->value);
   // Array bounds are constant, so sizeof and alignof yield a constant and skip the operand (C23 6.5.3.4p2, p3).
   else if (const auto *query = std::get_if<SizeQueryExpression>(&expression.node))
     return lower_integer_constant(state, expression, query->value);
