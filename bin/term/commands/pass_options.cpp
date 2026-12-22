@@ -176,6 +176,8 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->excludes(print_after_all);
   command.add_flag("--stats", options.stats, "Print changes to per-function pass counters");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
+  command.add_flag("--verify-analyses", options.verify_analyses,
+                   "Recompute the analyses preserved by each pass, and fail on a difference");
   command.add_option("--save-log", options.log_file, "Write the pass log as JSON ('-' for stdout)")
       ->option_text("<file>");
   auto *reproducer = command.add_option("--reproducer", options.reproducer_file,
@@ -186,8 +188,9 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
 
 void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
                        const PassOptions &options, const ssa::PassSnapshotOptions &snapshots) {
+  ssa::PassRunOptions run_options{.snapshots = &snapshots, .verify_analyses = options.verify_analyses};
   if (options.reproducer_file.empty() || passes.empty()) {
-    ssa::run_passes(module, passes, log, &snapshots);
+    ssa::run_passes(module, passes, log, run_options);
     return;
   }
 
@@ -197,6 +200,7 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
       const auto names = attempted | std::views::transform(pass_name);
       ReproArchive archive;
       archive.argv = {"pepp-term", "il", "input.ssa", fmt::format("--passes={}", fmt::join(names, ","))};
+      if (options.verify_analyses) archive.argv.emplace_back("--verify-analyses");
       archive.files.emplace("input.ssa", std::move(input));
       if (options.reproducer_log) archive.files.emplace("pass-log.json", pass_log_json_text(log));
       write_repro_archive(options.reproducer_file, archive);
@@ -205,7 +209,8 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
       std::cerr << fmt::format("error: could not write reproducer '{}': {}\n", options.reproducer_file, error.what());
     }
   };
-  ssa::run_passes(module, passes, log, &snapshots, write_reproducer);
+  run_options.on_failure = write_reproducer;
+  ssa::run_passes(module, passes, log, run_options);
 }
 
 bool check_log_destination(std::string_view log_file, std::string_view output_file) {

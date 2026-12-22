@@ -16,8 +16,10 @@
  */
 #pragma once
 
+#include <bitset>
 #include <span>
 #include <vector>
+#include "core/compile/ir_ssa/analysis/function_analyses.hpp"
 #include "core/compile/pass.hpp"
 
 namespace pepp::tc::observe {
@@ -38,5 +40,8 @@ enum class IlForm {
 // Throws std::invalid_argument for an invalid sequence.
 std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, const observe::PassLog &log,
                                         IlForm input_form = IlForm::General);
+
+// Returns the analyses preserved by the pass in every function. Throws std::out_of_range for Pass::Count.
+std::bitset<analysis_count> preserved_analyses(Pass pass);
 
 } // namespace pepp::tc::ssa

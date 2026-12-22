@@ -48,6 +48,7 @@ struct FormTransition {
 struct PassContract {
   std::span<const FormTransition> forms;
   std::bitset<pass_count> predecessors;
+  std::bitset<analysis_count> preserved;
 };
 
 constexpr std::array<std::string_view, form_count> form_names{"general IL", "SSA", "SSA requiring dominance repair"};
@@ -63,17 +64,21 @@ const std::array repairs_dominance{
 const std::array preserves_ssa_form{
     FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), std::nullopt}};
 
+// The analyses unaffected by rewriting instructions without changing a block or jump target.
+const auto cfg_analyses =
+    mask({Analysis::ControlFlowGraph, Analysis::DominatorTree, Analysis::DominanceFrontier, Analysis::LoopInfo});
+
 const auto contracts = [] {
   std::array<PassContract, pass_count> rows;
   const auto impossible = mask({Pass::Impossible});
   rows.fill(PassContract{{}, impossible});
   rows[std::to_underlying(Pass::BuildSSA)] = {builds_ssa, {}};
   rows[std::to_underlying(Pass::DeadCodeElimination)] = {requires_ssa, impossible};
-  rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, {}};
-  rows[std::to_underlying(Pass::ExpandWideIntegers)] = {general_output, mask({Pass::ExpandLibcalls})};
+  rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, {}, cfg_analyses};
+  rows[std::to_underlying(Pass::ExpandWideIntegers)] = {general_output, mask({Pass::ExpandLibcalls}), cfg_analyses};
   rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance, impossible};
   rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance, impossible};
-  rows[std::to_underlying(Pass::Promote)] = {general_output, {}};
+  rows[std::to_underlying(Pass::Promote)] = {general_output, {}, cfg_analyses};
   rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving, {}};
   rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, impossible};
   return rows;
@@ -135,5 +140,7 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, const obse
   }
   return forms;
 }
+
+std::bitset<analysis_count> preserved_analyses(Pass pass) { return contracts.at(std::to_underlying(pass)).preserved; }
 
 } // namespace pepp::tc::ssa

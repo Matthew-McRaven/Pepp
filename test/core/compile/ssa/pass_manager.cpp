@@ -80,3 +80,37 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
   CHECK_THROWS_WITH(check_pass_pipeline(rebuild, log, IlForm::SSADominanceBroken),
                     "run 1 (ssa): expected general IL or SSA, got SSA requiring dominance repair");
 }
+
+TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:core.compile][kind:int][arch:*]") {
+  using pepp::tc::Pass;
+  using namespace pepp::tc::ssa;
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  parse_function(R"(define @f(%n: i32) -> i32 {
+^start:
+  %slot = alloc 4 {align = 2} : (i16) -> i16
+  store %n, %slot : (i32, i16) -> ()
+  jump ^loop(0)
+
+^loop(%i: i32):
+  %x = load %slot : (i16) -> i32
+  %y = mul %x, 3 : (i32, i32) -> i32
+  store %y, %slot : (i32, i16) -> ()
+  %j = add %i, 1 : (i32, i32) -> i32
+  %more = cmp.slt %j, 10 : (i32, i32) -> i32
+  brif %more, ^loop(%j), ^done
+
+^done:
+  %r = load %slot : (i16) -> i32
+  ret %r
+
+^dead:
+  ret 0
+}
+)", module, sources);
+
+  constexpr std::array passes{Pass::Promote, Pass::BuildSSA, Pass::ExpandLibcalls, Pass::ExpandWideIntegers,
+                              Pass::RemoveUnreachableBlocks};
+  pepp::tc::observe::PassLog log;
+  CHECK_NOTHROW(run_passes(module, passes, log, {.verify_analyses = true}));
+}

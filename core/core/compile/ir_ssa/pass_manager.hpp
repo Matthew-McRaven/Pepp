@@ -48,10 +48,18 @@ struct PassSnapshotOptions {
 // Receives the pipeline through the pass whose transform or verification threw.
 using PassFailureHandler = std::function<void(std::span<const Pass>)>;
 
+struct PassRunOptions {
+  const PassSnapshotOptions *snapshots = nullptr;
+  // Must return normally.
+  PassFailureHandler on_failure;
+  // Recompute the analyses preserved by each pass, and throw std::logic_error if one changed.
+  bool verify_analyses = false;
+};
+
 // Validate the pipeline before running, then verify and record each pass. An empty log starts with the input snapshot.
 // Callers must supply valid IL. A populated log must cover the pipeline from Pass::Input through the incoming module.
-// A failing pass may leave the module partly rewritten. The failure handler must return normally.
+// A failing pass may leave the module partly rewritten.
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
-                const PassSnapshotOptions *snapshots = nullptr, const PassFailureHandler &on_failure = {});
+                const PassRunOptions &options = {});
 
 } // namespace pepp::tc::ssa

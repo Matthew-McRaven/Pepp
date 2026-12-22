@@ -16,11 +16,13 @@
  */
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <fmt/format.h>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
+#include "core/compile/ir_ssa/analysis/function_analyses.hpp"
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
@@ -69,6 +71,30 @@ void verify_after_pass(const Module &module, Pass pass, IlForm form) {
   }
 }
 
+// Returns each function's analyses preserved by the pass. The map is empty if the pass preserves none.
+std::unordered_map<const Function *, FunctionAnalyses> compute_preserved_analyses(const Module &module, Pass pass) {
+  std::unordered_map<const Function *, FunctionAnalyses> analyses;
+  const auto preserved = preserved_analyses(pass);
+  if (preserved.none()) return analyses;
+  for (const auto &fn : module.functions) analyses.emplace(fn.get(), compute_analyses(*fn, preserved));
+  return analyses;
+}
+
+// Throws std::logic_error if a pass modified an analysis result that it ought to preserve.
+void verify_preserved_analyses(const Module &module, Pass pass,
+                               const std::unordered_map<const Function *, FunctionAnalyses> &before) {
+  const auto preserved = preserved_analyses(pass);
+  for (const auto &fn : module.functions) {
+    const auto found = before.find(fn.get());
+    if (found == before.end()) continue;
+    const auto changed = find_changed_analyses(found->second, compute_analyses(*fn, preserved));
+    if (changed.none()) continue;
+    const auto first = static_cast<Analysis>(std::countr_zero(changed.to_ulong()));
+    throw std::logic_error(fmt::format("@{}: {} not preserved (after {})",
+                                       module.names.text(fn->name), analysis_name(first), pass_name(pass)));
+  }
+}
+
 void capture_text(observe::PassRun &run, const Module &module, const PassSnapshotOptions &options,
                   std::unordered_map<std::string_view, std::string_view> &previous) {
   const bool keep_snapshot = options.captures_pass_snapshot(run.pass);
@@ -104,8 +130,8 @@ bool PassSnapshotOptions::selects(std::string_view function) const {
   return functions.empty() || std::ranges::any_of(functions, [function](const auto &name) { return name == function; });
 }
 
-void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
-                const PassSnapshotOptions *snapshots, const PassFailureHandler &on_failure) {
+void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, const PassRunOptions &options) {
+  const auto *snapshots = options.snapshots;
   const auto forms = check_pass_pipeline(passes, log);
   // Each run owns its function vector, whose storage survives relocation of the run.
   std::unordered_map<std::string_view, std::string_view> previous;
@@ -127,12 +153,15 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
     const auto pass = passes[i];
     std::chrono::nanoseconds duration;
     try {
+      const auto preserved = options.verify_analyses ? compute_preserved_analyses(module, pass)
+                                                     : std::unordered_map<const Function *, FunctionAnalyses>{};
       const auto start = std::chrono::steady_clock::now();
       run_pass(module, pass);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
       verify_after_pass(module, pass, forms[i]);
+      if (options.verify_analyses) verify_preserved_analyses(module, pass, preserved);
     } catch (...) {
-      if (on_failure) on_failure(passes.first(i + 1));
+      if (options.on_failure) options.on_failure(passes.first(i + 1));
       throw;
     }
     record(pass);

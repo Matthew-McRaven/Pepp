@@ -37,6 +37,7 @@ struct PassOptions {
   pepp::tc::ssa::PassCaptureMode capture = pepp::tc::ssa::PassCaptureMode::None;
   bool stats = false;
   bool time_passes = false;
+  bool verify_analyses = false;
   bool reproducer_log = false;
 
   pepp::tc::ssa::PassSnapshotOptions snapshots(const pepp::tc::support::SourceFileTable &sources) const;
