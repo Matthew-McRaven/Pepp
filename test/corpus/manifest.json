@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "programs": [
+    {
+      "name": "records",
+      "source": "programs/records.c",
+      "result": 2015,
+      "skip": "cc does not lower sizeof yet."
+    },
+    {
+      "name": "helpers",
+      "source": "programs/helpers.c",
+      "result": 352
+    },
+    {
+      "name": "tail_calls",
+      "source": "programs/tail_calls.c",
+      "result": 2115
+    },
+    {
+      "name": "points",
+      "source": "programs/points.c",
+      "result": 90,
+      "skip": "ilemu does not support passing or returning records."
+    },
+    {
+      "name": "chars",
+      "source": "programs/chars.c",
+      "result": 932
+    },
+    {
+      "name": "matrix",
+      "source": "programs/matrix.c",
+      "result": 3941
+    },
+    {
+      "name": "sort",
+      "source": "programs/sort.c",
+      "result": 1933
+    },
+    {
+      "name": "collatz",
+      "source": "programs/collatz.c",
+      "result": 7023
+    },
+    {
+      "name": "cs5e-0519",
+      "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
+      "io": [
+        "../../data/books/cs5e/ch05/fig0519/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0522",
+      "source": "../../data/books/cs5e/ch05/fig0522/0522.c",
+      "io": [
+        "../../data/books/cs5e/ch05/fig0522/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0527",
+      "source": "../../data/books/cs5e/ch05/fig0527/0527.c",
+      "io": [
+        "../../data/books/cs5e/ch05/fig0527/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0604",
+      "source": "../../data/books/cs5e/ch06/fig0604/0604.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0604/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0606",
+      "source": "../../data/books/cs5e/ch06/fig0606/0606.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0606/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0608",
+      "source": "../../data/books/cs5e/ch06/fig0608/0608.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0608/io0",
+        "../../data/books/cs5e/ch06/fig0608/io1",
+        "../../data/books/cs5e/ch06/fig0608/io2"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0610",
+      "source": "../../data/books/cs5e/ch06/fig0610/0610.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0610/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0612",
+      "source": "../../data/books/cs5e/ch06/fig0612/0612.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0612/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0614",
+      "source": "../../data/books/cs5e/ch06/fig0614/0614.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0614/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0618",
+      "source": "../../data/books/cs5e/ch06/fig0618/0618.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0618/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0621",
+      "source": "../../data/books/cs5e/ch06/fig0621/0621.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0621/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0623",
+      "source": "../../data/books/cs5e/ch06/fig0623/0623.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0623/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0625",
+      "source": "../../data/books/cs5e/ch06/fig0625/0625.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0625/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0627",
+      "source": "../../data/books/cs5e/ch06/fig0627/0627.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0627/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0629",
+      "source": "../../data/books/cs5e/ch06/fig0629/0629.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0629/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0632",
+      "source": "../../data/books/cs5e/ch06/fig0632/0632.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0632/io0",
+        "../../data/books/cs5e/ch06/fig0632/io1",
+        "../../data/books/cs5e/ch06/fig0632/io2",
+        "../../data/books/cs5e/ch06/fig0632/io3",
+        "../../data/books/cs5e/ch06/fig0632/io4"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0634",
+      "source": "../../data/books/cs5e/ch06/fig0634/0634.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0634/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0636",
+      "source": "../../data/books/cs5e/ch06/fig0636/0636.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0636/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0638",
+      "source": "../../data/books/cs5e/ch06/fig0638/0638.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0638/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0640",
+      "source": "../../data/books/cs5e/ch06/fig0640/0640.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0640/io0",
+        "../../data/books/cs5e/ch06/fig0640/io1",
+        "../../data/books/cs5e/ch06/fig0640/io2",
+        "../../data/books/cs5e/ch06/fig0640/io3"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0642",
+      "source": "../../data/books/cs5e/ch06/fig0642/0642.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0642/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0644",
+      "source": "../../data/books/cs5e/ch06/fig0644/0644.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0644/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0646",
+      "source": "../../data/books/cs5e/ch06/fig0646/0646.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0646/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "cs5e-0648",
+      "source": "../../data/books/cs5e/ch06/fig0648/0648.c",
+      "io": [
+        "../../data/books/cs5e/ch06/fig0648/io0"
+      ],
+      "skip": "Needs printf or scanf from the C library, which is not written yet."
+    }
+  ]
+}

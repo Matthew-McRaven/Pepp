@@ -1,0 +1,5 @@
+if(IOS OR EMSCRIPTEN OR NOT Python_FOUND OR NOT TARGET pepp-term)
+  return()
+endif()
+add_test(NAME corpus-check COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" check)
+set_tests_properties(corpus-check PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
