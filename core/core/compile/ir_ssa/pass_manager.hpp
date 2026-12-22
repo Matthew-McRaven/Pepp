@@ -21,22 +21,19 @@
 #include <string>
 #include <string_view>
 #include "core/compile/pass.hpp"
+#include "core/integers.h"
 
 namespace pepp::tc::observe {
 struct PassLog;
 }
 
-namespace pepp::tc::support {
-class SourceFileTable;
-}
-
 namespace pepp::tc::ssa {
+class PassContext;
 struct Module;
 
 enum class PassCaptureMode { None, SelectedPasses, EveryPass, ChangedFunctions };
 
 struct PassSnapshotOptions {
-  const support::SourceFileTable &sources;
   std::span<const Pass> after;
   std::span<const std::string> functions;
   PassCaptureMode capture = PassCaptureMode::None;
@@ -56,10 +53,13 @@ struct PassRunOptions {
   bool verify_analyses = false;
 };
 
+// Returns the name of a shared counter or of one of the pass's own, or an empty view for an unknown index.
+std::string_view counter_name(Pass pass, u32 index) noexcept;
+
 // Validate the pipeline before running, then verify and record each pass. An empty log starts with the input snapshot.
 // Callers must supply valid IL. A populated log must cover the pipeline from Pass::Input through the incoming module.
 // A failing pass may leave the module partly rewritten.
-void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log,
+void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
                 const PassRunOptions &options = {});
 
 } // namespace pepp::tc::ssa

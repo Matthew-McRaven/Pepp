@@ -133,12 +133,13 @@ int CcTask::run() {
       !term::check_log_destination(pass_options.log_file, _opts.asm_file))
     return 1;
 
-  const auto snapshots = pass_options.snapshots(ctx.sources());
+  const auto snapshots = pass_options.snapshots();
+  ssa::PassContext context(ctx.sources(), pass_options.remarks);
   observe::PassLog log;
   std::string il;
   std::string assembly;
   try {
-    term::run_pass_pipeline(module, passes, log, pass_options, snapshots);
+    term::run_pass_pipeline(module, passes, log, context, pass_options, snapshots);
     if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
     if (!_opts.asm_file.empty()) assembly = assembly_of(module);
   } catch (const std::exception &error) {

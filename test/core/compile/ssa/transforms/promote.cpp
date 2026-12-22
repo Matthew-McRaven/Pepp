@@ -15,30 +15,46 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ir_ssa/transforms/promote.hpp"
+#include <algorithm>
 #include <catch/catch.hpp>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 #include "../parse_function.hpp"
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
+#include "core/compile/observe/pass_log.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  // Parses one function, runs promote() on it, and returns the error messages and the printed text.
-  const auto rewrite = [](std::string_view text) {
+  // Parses one function, runs promote() on it, and returns the error messages and the printed text. Also
+  // stores the function's counters and remarks in the caller's PassRun, if any.
+  const auto rewrite = [](std::string_view text, pepp::tc::observe::PassRun *run = nullptr) {
     Module module;
     pepp::tc::support::SourceFileTable sources;
     Function &fn = parse_function(text, module, sources);
+    PassContext context(sources, {pepp::tc::Pass::Promote});
+    context.start_pass(pepp::tc::Pass::Promote);
     std::vector<std::string> messages;
-    for (const VerifierError &error : promote(fn, module)) messages.push_back(to_string(error.code, error.argument));
+    for (const VerifierError &error : promote(fn, module, &context))
+      messages.push_back(to_string(error.code, error.argument));
     CHECK(verify(fn, module).empty());
+    if (run) {
+      pepp::tc::observe::PassLog log;
+      record_run(log, pepp::tc::Pass::Promote, module);
+      context.finish_pass(log.runs.back(), module);
+      *run = std::move(log.runs.back());
+    }
     return std::pair{messages, to_string(fn, module, sources)};
   };
 
   // The call takes the address in %p, and the load and store of %m differ in size.
+  pepp::tc::observe::PassRun run;
   const auto [messages, text] = rewrite(R"(define @f(%v: f32) -> i32 {
 ^start:
   %x = alloc 4 {align = 4} : (i16) -> i16
@@ -58,8 +74,12 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   %d = load.s16 %m : (i16) -> i32
   ret %a
 }
-)");
+)",
+                                        &run);
   CHECK(messages.empty());
+  CHECK(run.functions[0].counters[std::to_underlying(PromoteCounter::SlotsPromoted)] == 3);
+  const auto remark_names = run.functions[0].remarks | std::views::transform(&pepp::tc::observe::Remark::name);
+  CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotMixedSizes"}));
   CHECK(text == R"(define @f(%v: f32) -> i32 {
 ^start:
   nop : () -> ()

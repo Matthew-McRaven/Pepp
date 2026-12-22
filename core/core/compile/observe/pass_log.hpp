@@ -29,6 +29,9 @@ namespace pepp::tc::observe {
 
 enum class RemarkType { Applied, Missed, Analysis };
 
+// For an unknown type, returns a marker rejected by readers of the log.
+std::string_view remark_type_name(RemarkType type) noexcept;
+
 struct RemarkLocation {
   std::string file;
   // One-based source line.

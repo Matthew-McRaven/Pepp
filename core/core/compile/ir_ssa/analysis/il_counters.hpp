@@ -47,6 +47,9 @@ enum class IlCounter : u32 {
   Count = FirstOp + std::to_underlying(Op::Nop) + 1,
 };
 
+// Passes reuse the indices from this one upward.
+inline constexpr u32 first_pass_counter = std::to_underlying(IlCounter::Count);
+
 // Returns the index of the counter for an operation.
 constexpr u32 op_counter(Op op) noexcept { return std::to_underlying(IlCounter::FirstOp) + std::to_underlying(op); }
 // Returns the name of a shared counter. empty for a pass-specific counter.
@@ -55,7 +58,7 @@ std::string_view il_counter_name(u32 index) noexcept;
 // Compute all shared counters for a function.
 std::vector<u64> count_il(const Function &fn, const Module &module);
 // Append a new entry to the pass log, filling in module and function shared counters.
-// You will need to mutate the most recent entry to fill in your pass-specific counters.
+// Call PassContext::finish_pass() next to add the pass's counters and remarks to that entry.
 void record_run(observe::PassLog &log, Pass pass, const Module &module);
 
 } // namespace pepp::tc::ssa

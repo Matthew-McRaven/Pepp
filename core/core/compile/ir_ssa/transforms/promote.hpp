@@ -16,18 +16,32 @@
  */
 #pragma once
 
+#include <string_view>
+#include <utility>
 #include <vector>
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 
 namespace pepp::tc::ssa {
 
+class PassContext;
+
+enum class PromoteCounter : u32 {
+  SlotsPromoted = first_pass_counter,
+  Count,
+};
+
+// Returns the name of a PromoteCounter, or an empty view for any other index.
+std::string_view promote_counter_name(u32 index) noexcept;
+
 // Turns each qualifying stack slot into a temporary, which the function may then define more than once. A slot
 // qualifies if an alloc in the start block is its only definition, its only uses are as the address of a load or store,
 // every access has the same size, every stored value has the same class, and no load extends a stored float. Returns an
 // error for each qualifying slot with a load and no store, and leaves the function unchanged. Callers must pass a
-// function passing verify(), with its names in the Module.
-std::vector<VerifierError> promote(Function &fn, const Module &module);
+// function passing verify(), with its names in the Module. If given a context, counts the promoted slots and, if it
+// keeps remarks, records a missed remark for each slot that does not qualify.
+std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

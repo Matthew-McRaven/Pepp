@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 
@@ -35,6 +36,7 @@ struct PassOptions {
   std::vector<pepp::tc::Pass> passes;
   std::optional<pepp::tc::ssa::OptimizationLevel> level;
   std::vector<pepp::tc::Pass> after;
+  std::vector<pepp::tc::Pass> remarks;
   std::vector<std::string> functions;
   std::string log_file;
   std::string reproducer_file;
@@ -48,17 +50,17 @@ struct PassOptions {
   bool reproducer_log = false;
   bool print_pipeline = false;
 
-  pepp::tc::ssa::PassSnapshotOptions snapshots(const pepp::tc::support::SourceFileTable &sources) const;
+  pepp::tc::ssa::PassSnapshotOptions snapshots() const;
 };
 
 void add_pass_options(CLI::App &command, PassOptions &options);
 void add_verify_flags(CLI::App &command, PassOptions &options);
-CLI::Option *add_pass_list_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
+CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,
-                       pepp::tc::observe::PassLog &log, const PassOptions &options,
-                       const pepp::tc::ssa::PassSnapshotOptions &snapshots);
+                       pepp::tc::observe::PassLog &log, pepp::tc::ssa::PassContext &context,
+                       const PassOptions &options, const pepp::tc::ssa::PassSnapshotOptions &snapshots);
 bool check_log_destination(std::string_view log_file, std::string_view output_file);
 bool check_reproducer_destination(std::string_view reproducer_file, std::string_view input_file);
 bool write_pass_reports(const pepp::tc::observe::PassLog &log, const PassOptions &options,

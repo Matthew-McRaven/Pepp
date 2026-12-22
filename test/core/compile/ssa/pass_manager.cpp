@@ -21,6 +21,7 @@
 #include <vector>
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "parse_function.hpp"
 
@@ -41,7 +42,8 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
 
   constexpr std::array passes{Pass::RemoveUnreachableBlocks, Pass::ExpandLibcalls};
   pepp::tc::observe::PassLog log;
-  run_passes(module, passes, log);
+  PassContext context(sources);
+  run_passes(module, passes, log, context);
   REQUIRE(log.runs.size() == 3);
   CHECK(log.runs[0].pass == Pass::Input);
   CHECK(log.runs[1].pass == passes[0]);
@@ -66,14 +68,16 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
   using namespace pepp::tc::ssa;
   Module module;
   pepp::tc::observe::PassLog log;
+  pepp::tc::support::SourceFileTable sources;
+  PassContext context(sources);
 
   constexpr std::array wrong_order{Pass::RemoveUnreachableBlocks, Pass::ExpandWideIntegers, Pass::ExpandLibcalls};
-  CHECK_THROWS_WITH(run_passes(module, wrong_order, log),
+  CHECK_THROWS_WITH(run_passes(module, wrong_order, log, context),
                     "run 2 (expand_wide_integers): requires expand_libcalls to run first");
   CHECK(log.runs.empty());
 
   constexpr std::array unimplemented{Pass::BuildSSA, Pass::GlobalValueNumbering};
-  CHECK_THROWS_WITH(run_passes(module, unimplemented, log), "run 2 (gvn): pass is unimplemented");
+  CHECK_THROWS_WITH(run_passes(module, unimplemented, log, context), "run 2 (gvn): pass is unimplemented");
   CHECK(log.runs.empty());
 
   constexpr std::array rebuild{Pass::BuildSSA};
@@ -112,5 +116,6 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
   constexpr std::array passes{Pass::Promote, Pass::BuildSSA, Pass::ExpandLibcalls, Pass::ExpandWideIntegers,
                               Pass::RemoveUnreachableBlocks};
   pepp::tc::observe::PassLog log;
-  CHECK_NOTHROW(run_passes(module, passes, log, {.verify_analyses = true}));
+  PassContext context(sources);
+  CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_analyses = true}));
 }

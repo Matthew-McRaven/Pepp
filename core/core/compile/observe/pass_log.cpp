@@ -22,9 +22,8 @@
 #include <utility>
 
 namespace pepp::tc::observe {
-namespace {
 
-std::string_view remark_type_name(RemarkType type) {
+std::string_view remark_type_name(RemarkType type) noexcept {
   switch (type) {
   case RemarkType::Applied: return "applied";
   case RemarkType::Missed: return "missed";
@@ -32,6 +31,8 @@ std::string_view remark_type_name(RemarkType type) {
   }
   return "<<UNKNOWN REMARK TYPE>>";
 }
+
+namespace {
 
 std::string counter_label(CounterName counter_name, Pass pass, u32 index) {
   const auto name = counter_name(pass, index);

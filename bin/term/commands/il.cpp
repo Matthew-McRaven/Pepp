@@ -76,10 +76,11 @@ int IlTask::run_source(std::string_view text) {
     return 1;
   }
 
-  const auto snapshots = pass_options.snapshots(sources);
+  const auto snapshots = pass_options.snapshots();
+  ssa::PassContext context(sources, pass_options.remarks);
   observe::PassLog log;
   try {
-    term::run_pass_pipeline(module, passes(), log, pass_options, snapshots);
+    term::run_pass_pipeline(module, passes(), log, context, pass_options, snapshots);
   } catch (const std::exception &error) {
     std::cerr << _opts.input_file << ": error: " << error.what() << '\n';
     return 1;

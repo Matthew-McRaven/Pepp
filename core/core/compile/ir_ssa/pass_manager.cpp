@@ -24,6 +24,7 @@
 #include <utility>
 #include "core/compile/ir_ssa/analysis/function_analyses.hpp"
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
@@ -46,7 +47,7 @@ void require_no_errors(Pass pass, const Module &module, const Function &fn, std:
                               to_string(error.code, error.argument), pass_name(pass)));
 }
 
-void run_pass(Module &module, Pass pass) {
+void run_pass(Module &module, Pass pass, PassContext &context) {
   switch (pass) {
   case Pass::BuildSSA:
     for (const auto &fn : module.functions) build_ssa(*fn);
@@ -55,7 +56,7 @@ void run_pass(Module &module, Pass pass) {
   case Pass::ExpandWideIntegers: expand_wide_integers(module); break;
   case Pass::Promote:
     for (const auto &fn : module.functions)
-      require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module));
+      require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module, &context));
     break;
   case Pass::RemoveUnreachableBlocks:
     for (const auto &fn : module.functions) remove_unreachable_blocks(*fn);
@@ -96,6 +97,7 @@ void verify_preserved_analyses(const Module &module, Pass pass,
 }
 
 void capture_text(observe::PassRun &run, const Module &module, const PassSnapshotOptions &options,
+                  const support::SourceFileTable &sources,
                   std::unordered_map<std::string_view, std::string_view> &previous) {
   const bool keep_snapshot = options.captures_pass_snapshot(run.pass);
   if (!keep_snapshot && options.capture != PassCaptureMode::ChangedFunctions) return;
@@ -104,7 +106,7 @@ void capture_text(observe::PassRun &run, const Module &module, const PassSnapsho
   for (std::size_t i = 0; i < run.functions.size(); ++i) {
     auto &record = run.functions[i];
     if (!options.selects(record.name)) continue;
-    auto text = to_string(*module.functions[i], module, options.sources);
+    auto text = to_string(*module.functions[i], module, sources);
     if (keep_snapshot) {
       record.text = std::move(text);
       continue;
@@ -130,7 +132,14 @@ bool PassSnapshotOptions::selects(std::string_view function) const {
   return functions.empty() || std::ranges::any_of(functions, [function](const auto &name) { return name == function; });
 }
 
-void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, const PassRunOptions &options) {
+std::string_view counter_name(Pass pass, u32 index) noexcept {
+  if (index < first_pass_counter) return il_counter_name(index);
+  else if (pass == Pass::Promote) return promote_counter_name(index);
+  return {};
+}
+
+void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
+                const PassRunOptions &options) {
   const auto *snapshots = options.snapshots;
   const auto forms = check_pass_pipeline(passes, log);
   // Each run owns its function vector, whose storage survives relocation of the run.
@@ -140,23 +149,24 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
     for (std::size_t i = 0; i < functions.size(); ++i) {
       auto &record = functions[i];
       if (!snapshots->selects(record.name)) continue;
-      if (!record.text) record.text = to_string(*module.functions[i], module, snapshots->sources);
+      if (!record.text) record.text = to_string(*module.functions[i], module, context.sources());
       previous.emplace(record.name, *record.text);
     }
   }
   const auto record = [&](Pass pass) {
     record_run(log, pass, module);
-    if (snapshots) capture_text(log.runs.back(), module, *snapshots, previous);
+    if (snapshots) capture_text(log.runs.back(), module, *snapshots, context.sources(), previous);
   };
   if (log.runs.empty()) record(Pass::Input);
   for (std::size_t i = 0; i < passes.size(); ++i) {
     const auto pass = passes[i];
     std::chrono::nanoseconds duration;
+    context.start_pass(pass);
     try {
       const auto preserved = options.verify_analyses ? compute_preserved_analyses(module, pass)
                                                      : std::unordered_map<const Function *, FunctionAnalyses>{};
       const auto start = std::chrono::steady_clock::now();
-      run_pass(module, pass);
+      run_pass(module, pass, context);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
       verify_after_pass(module, pass, forms[i]);
       if (options.verify_analyses) verify_preserved_analyses(module, pass, preserved);
@@ -165,6 +175,7 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
       throw;
     }
     record(pass);
+    context.finish_pass(log.runs.back(), module);
     log.runs.back().duration = duration;
   }
 }
