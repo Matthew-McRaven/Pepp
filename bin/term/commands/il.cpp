@@ -17,12 +17,10 @@
 #include "il.hpp"
 #include <exception>
 #include <iostream>
-#include <optional>
 #include <utility>
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
 
@@ -57,25 +55,8 @@ int IlTask::run_source(std::string_view text) {
   if (!term::check_log_destination(pass_options.log_file, output_file)) return 1;
 
   ssa::Module module;
-  std::optional<c::DataLayout> march_layout;
-  if (!_opts.march.empty()) {
-    march_layout = term::parse_march(_opts.march);
-    if (!march_layout) return 1;
-    module.layout = *march_layout;
-  }
-
-  DiagnosticTable diagnostics;
   support::SourceFileTable sources;
-  const auto file = sources.find_or_add(_opts.input_file);
-  ssa::parse(diagnostics, module, sources, text, file);
-  term::print_diagnostics(diagnostics, sources);
-  if (diagnostics.count(Severity::Error) > 0) return 1;
-  // parse() overwrites the -march layout with the file's target, so a changed name means that the two disagree.
-  if (march_layout && c::data_layout_name(module.layout) != c::data_layout_name(*march_layout)) {
-    std::cerr << "error: -march " << _opts.march << " disagrees with the file's target "
-              << c::data_layout_name(module.layout) << '\n';
-    return 1;
-  }
+  if (!term::parse_il(module, sources, text, _opts.input_file, _opts.march)) return 1;
 
   const auto snapshots = pass_options.snapshots();
   ssa::PassContext context(sources, pass_options.remarks);
@@ -100,7 +81,7 @@ void registerIl(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags)
   cmd->add_option("file", opts.input_file, "SSA IL source file")->required();
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout, the default)")
       ->option_text("<file>");
-  cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10) for a file that declares no target")
+  cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10). Must match a target declared by the file")
       ->option_text("<arch>");
   term::add_pass_options(*cmd, opts.pass_options);
 

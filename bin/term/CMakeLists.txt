@@ -18,6 +18,7 @@ set(PEPP_TERM_CORE_SOURCES
     commands/get/io.cpp
     commands/get/macro.cpp
     commands/il.cpp
+    commands/ilemu.cpp
     commands/interactive.cpp
     commands/license.cpp
     commands/link_os.cpp

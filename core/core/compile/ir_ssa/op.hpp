@@ -61,6 +61,7 @@ enum class Op : u8 {
   And,
   Or,
   Xor,
+  // Sar, Shr and Shl are undefined for a count of at least the width of the class.
   Sar,
   Shr,
   Shl,
