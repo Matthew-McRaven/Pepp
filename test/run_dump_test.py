@@ -43,7 +43,8 @@ Runner options:
                                     May repeat (e.g., `--redirect ar riscv64-elf-ar` checks a test
                                     against GNU ar).
     --record                        Copy each PRODUCED file over its EXPECTED file instead of
-                                    comparing them. Only record from a reference tool via --redirect.
+                                    comparing them. Record from a reference tool via --redirect, or
+                                    from pepp-term when no other tool reads the output (e.g., IL).
     -v, --verbose                   Print each command, then copy its stdout and stderr to the runner's.
                                     The environment variable PEPP_TEST_VERBOSE=1 also enables this mode.
 
