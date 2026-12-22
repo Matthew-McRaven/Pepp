@@ -1,0 +1,115 @@
+; Portions of this file are derived from QBE under the MIT License.
+;
+; (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+
+; The functions of QBE's test/load1.ssa, test/alias1.ssa and test/ldhoist.ssa. @alias1 is QBE's $main. @main replaces
+; QBE's C drivers and traps on a wrong result. It gives @ldhoist a null pointer and no iterations, so hoisting the load
+; out of the loop dereferences null.
+define @load1(%cond: i32) -> i32 {
+^start:
+  %x = alloc 4 {align = 4} : (i16) -> i16
+  %y = alloc 4 {align = 4} : (i16) -> i16
+  store 0, %x : (i32, i16) -> ()
+  brif %cond, ^true, ^false
+
+^true:
+  jump ^end(%x)
+
+^false:
+  jump ^end(%y)
+
+^end(%ptr: i16):
+  store 1, %ptr : (i32, i16) -> ()
+  %result = load %x : (i16) -> i32
+  ret %result
+}
+
+define @alias1() -> i32 {
+^start:
+  %a = alloc 4 {align = 4} : (i16) -> i16
+  %b = alloc 4 {align = 4} : (i16) -> i16
+  store 4, %a : (i32, i16) -> ()
+  store 5, %b : (i32, i16) -> ()
+  jump ^loop(%a)
+
+; %mem is %a on the first iteration and a copy of %b afterward.
+^loop(%mem: i16):
+  %w = load %mem : (i16) -> i32
+  %eq5 = cmp.eq %w, 5 : (i32, i32) -> i32
+  %bcpy = copy %b : (i16) -> i16
+  brif %eq5, ^exit, ^loop(%bcpy)
+
+^exit:
+  ret 0
+}
+
+define @ldhoist(%n: i32, %p: i16) -> i32 {
+^start:
+  %r = copy 0 : (i32) -> i32
+  jump ^loop
+
+^loop:
+  %n = sub %n, 1 : (i32, i32) -> i32
+  %c = cmp.sge %n, 0 : (i32, i32) -> i32
+  brif %c, ^loop1, ^end
+
+^loop1:
+  %r = load %p : (i16) -> i32
+  jump ^loop
+
+^end:
+  ret %r
+}
+
+define @main() -> i16 {
+^start:
+  jump ^load1
+
+^load1:
+  %stored = call @load1(1) : (i32) -> i32
+  %kept = call @load1(0) : (i32) -> i32
+  %bad1 = cmp.ne %stored, 1 : (i32, i32) -> i32
+  %bad2 = cmp.ne %kept, 0 : (i32, i32) -> i32
+  %any3 = or %bad1, %bad2 : (i32, i32) -> i32
+  brif %any3, ^load1_wrong, ^alias1
+
+^load1_wrong:
+  trap
+
+^alias1:
+  %found = call @alias1() : () -> i32
+  %bad4 = cmp.ne %found, 0 : (i32, i32) -> i32
+  brif %bad4, ^alias1_wrong, ^ldhoist
+
+^alias1_wrong:
+  trap
+
+^ldhoist:
+  %skipped = call @ldhoist(0, 0) : (i32, i16) -> i32
+  %bad5 = cmp.ne %skipped, 0 : (i32, i32) -> i32
+  brif %bad5, ^ldhoist_wrong, ^pass
+
+^ldhoist_wrong:
+  trap
+
+^pass:
+  ret 0
+}

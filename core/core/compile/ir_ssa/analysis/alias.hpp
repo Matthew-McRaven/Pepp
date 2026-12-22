@@ -51,6 +51,8 @@ struct MemoryLocation {
   BaseOffset address;
   // In bytes.
   u64 size = 0;
+
+  bool operator==(const MemoryLocation &) const = default;
 };
 
 // The overlap of two memory locations. MustAlias locations share a base and at least one byte, even if their first

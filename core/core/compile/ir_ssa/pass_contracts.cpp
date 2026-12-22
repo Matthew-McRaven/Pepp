@@ -81,6 +81,7 @@ const auto contracts = [] {
   rows[std::to_underlying(Pass::BuildSSA)] = {builds_ssa, {}};
   rows[std::to_underlying(Pass::BuildTAC)] = {builds_tac, {}};
   rows[std::to_underlying(Pass::DeadCodeElimination)] = {requires_ssa, impossible};
+  rows[std::to_underlying(Pass::EliminateRedundantLoads)] = {requires_ssa, {}, cfg_analyses};
   rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, {}, cfg_analyses};
   rows[std::to_underlying(Pass::ExpandWideIntegers)] = {general_output, mask({Pass::ExpandLibcalls}), cfg_analyses};
   rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance, {}};

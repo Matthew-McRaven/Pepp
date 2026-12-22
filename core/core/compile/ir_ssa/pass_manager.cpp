@@ -33,6 +33,7 @@
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
+#include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
@@ -62,6 +63,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::BuildTAC:
     for (const auto &fn : module.functions) build_tac(*fn);
+    break;
+  case Pass::EliminateRedundantLoads:
+    for (const auto &fn : module.functions) eliminate_redundant_loads(*fn, module.layout, &context);
     break;
   case Pass::ExpandLibcalls: expand_libcalls(module, &context); break;
   case Pass::ExpandWideIntegers: expand_wide_integers(module, &context); break;
@@ -187,6 +191,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   if (index < first_pass_counter) return il_counter_name(index);
   switch (pass) {
   case Pass::BuildSSA: return build_ssa_counter_name(index);
+  case Pass::EliminateRedundantLoads: return redundant_loads_counter_name(index);
   case Pass::ExpandLibcalls: return libcall_counter_name(index);
   case Pass::ExpandWideIntegers: return wide_integer_counter_name(index);
   case Pass::GlobalCodeMotion: return global_code_motion_counter_name(index);
