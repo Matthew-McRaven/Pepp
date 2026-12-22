@@ -11,6 +11,6 @@ the `io` fixture directories of a program that reads and writes characters. For 
 the reason instead of running the program.
 
 The programs in `programs/` report only through `main`'s result, so they need no C library. The first comment of each
-says what it exercises. When you add a program, keep every value within a 16-bit `int`, then copy its result from
-`make results` into `manifest.json`. The manifest points at the book figures in `data/books/cs5e` instead of copying
-them.
+says what it exercises. When you add a program, keep every `int` within 16 bits and every `long` within 32, then copy
+its result from `make results` into `manifest.json`. The manifest points at the book figures in `data/books/cs5e`
+instead of copying them.
