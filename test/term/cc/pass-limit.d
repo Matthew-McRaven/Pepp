@@ -5,3 +5,4 @@ promote,expand_libcalls,expand_wide_integers
 BISECT: running pass \(1\) promote
 BISECT: NOT running pass \(2\) ssa
 BISECT: NOT running pass \(3\) simplcfg
+BISECT: NOT running pass \(4\) gcm

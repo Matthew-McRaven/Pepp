@@ -29,6 +29,7 @@
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
+#include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
@@ -64,6 +65,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::ExpandLibcalls: expand_libcalls(module, &context); break;
   case Pass::ExpandWideIntegers: expand_wide_integers(module, &context); break;
+  case Pass::GlobalCodeMotion:
+    for (const auto &fn : module.functions) global_code_motion(*fn, &context);
+    break;
   case Pass::Promote:
     for (const auto &fn : module.functions)
       require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module, &context));
@@ -185,6 +189,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   case Pass::BuildSSA: return build_ssa_counter_name(index);
   case Pass::ExpandLibcalls: return libcall_counter_name(index);
   case Pass::ExpandWideIntegers: return wide_integer_counter_name(index);
+  case Pass::GlobalCodeMotion: return global_code_motion_counter_name(index);
   case Pass::Promote: return promote_counter_name(index);
   case Pass::SimplifyCFG: return simplify_cfg_counter_name(index);
   default: return {};
