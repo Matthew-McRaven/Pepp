@@ -33,6 +33,11 @@ enum class WideIntegerCounter : u32 {
 // Returns the name of a WideIntegerCounter, or an empty view for any other index.
 std::string_view wide_integer_counter_name(u32 index) noexcept;
 
+// The size of each word holding part of a split integer.
+inline constexpr u32 word_bytes = 2;
+// Returns the number of words holding an integer of the class.
+constexpr u8 word_count(ValueClass cls) noexcept { return static_cast<u8>(size_of(cls) / word_bytes); }
+
 // Splits each i32 and i64 temporary into 16-bit words, high word first as in memory, so that a backend needs no
 // integer wider than i16. Block parameters, arguments and constants split the same way. A function or call that takes
 // a wide integer takes its words, and one that returns a wide integer takes a leading pointer to a slot for the result

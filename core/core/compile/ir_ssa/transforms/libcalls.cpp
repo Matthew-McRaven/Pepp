@@ -148,11 +148,11 @@ void expand_libcalls(Module &module, PassContext *context) {
   }
 }
 
-bool is_libcall(std::string_view symbol) {
-  constexpr std::array widths{ValueClass::I16, ValueClass::I32, ValueClass::I64};
-  return std::ranges::any_of(libcalls, [&](const Libcall &libcall) {
-    return std::ranges::any_of(widths, [&](ValueClass cls) { return libcall_name(libcall, cls) == symbol; });
-  });
+std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol) {
+  for (const Libcall &libcall : libcalls)
+    for (const ValueClass cls : {ValueClass::I16, ValueClass::I32, ValueClass::I64})
+      if (libcall_name(libcall, cls) == symbol) return LibcallOperation{libcall.op, cls, libcall.is_shift};
+  return std::nullopt;
 }
 
 } // namespace pepp::tc::ssa

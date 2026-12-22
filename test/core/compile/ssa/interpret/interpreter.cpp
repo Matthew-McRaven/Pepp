@@ -24,9 +24,14 @@ TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]
   Module module;
   pepp::tc::support::SourceFileTable sources;
   pepp::tc::DiagnosticTable diagnostics;
-  // @fact calls itself through a pointer stored in @table.
+  // @fact calls itself through a pointer stored in @table, and multiplies with @__mulhi3, which has no definition.
+  // @wide divides 0x60003 by 3 with the word-split form of @__udivsi3, and returns the high word times 16 plus the
+  // low word.
   parse(diagnostics, module, sources, R"(target pep10
 @table = constant <{ i16 @fact }>
+declare @__mulhi3(i16, i16) -> i16
+declare @__udivsi3(i16, i16, i16, i16, i16)
+declare @__umodhi3(i16, i16, i16) -> i16
 
 define @fact(%n: i16) -> i16 {
 ^start:
@@ -40,13 +45,31 @@ define @fact(%n: i16) -> i16 {
   %m = sub %n, 1 : (i16, i16) -> i16
   %f = load @table : (i16) -> i16
   %r = call %f(%m) : (i16) -> i16
-  %p = mul %n, %r : (i16, i16) -> i16
+  %p = call @__mulhi3(%n, %r) : (i16, i16) -> i16
   ret %p
 }
 
 define @main() -> i16 {
 ^start:
   %r = call @fact(5) : (i16) -> i16
+  ret %r
+}
+
+define @wide() -> i16 {
+^start:
+  %slot = alloc 4 {align = 2} : (i16) -> i16
+  call @__udivsi3(%slot, 6, 3, 0, 3) : (i16, i16, i16, i16, i16) -> ()
+  %high = load %slot : (i16) -> i16
+  %low_address = add %slot, 2 : (i16, i16) -> i16
+  %low = load %low_address : (i16) -> i16
+  %scaled = shl %high, 4 : (i16, i16) -> i16
+  %r = add %scaled, %low : (i16, i16) -> i16
+  ret %r
+}
+
+define @arity() -> i16 {
+^start:
+  %r = call @__umodhi3(1, 2, 3) : (i16, i16, i16) -> i16
   ret %r
 }
 
@@ -69,6 +92,12 @@ define @null() -> i16 {
   const auto factorial = run(module, "main");
   REQUIRE(factorial);
   CHECK(*factorial == std::optional<i64>{120});
+  const auto wide = run(module, "wide");
+  REQUIRE(wide);
+  CHECK(*wide == std::optional<i64>{0x21});
+  const auto arity = run(module, "arity");
+  REQUIRE_FALSE(arity);
+  CHECK(arity.error().code == RunErrorCode::CallMismatch);
   const auto spin = run(module, "spin", RunLimits{.steps = 100});
   REQUIRE_FALSE(spin);
   CHECK(spin.error().code == RunErrorCode::StepLimit);

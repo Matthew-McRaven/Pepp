@@ -34,10 +34,7 @@ constexpr std::array<std::string_view, 2> counter_names{"tmps_split", "instructi
 static_assert(counter_names.size() == std::to_underlying(WideIntegerCounter::Count) - first_pass_counter,
               "expand_wide_integers: name every WideIntegerCounter");
 
-constexpr i64 word_bits = 16;
-constexpr u32 word_bytes = 2;
-
-u8 word_count(ValueClass cls) { return static_cast<u8>(size_of(cls) / word_bytes); }
+constexpr i64 word_bits = 8 * word_bytes;
 
 [[noreturn]] void unsupported(std::string_view what) {
   throw std::runtime_error("wide integers: " + std::string(what) + " is not supported");

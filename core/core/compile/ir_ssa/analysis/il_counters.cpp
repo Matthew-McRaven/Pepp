@@ -34,7 +34,7 @@ bool calls_runtime(const Function &fn, const Module &module, const Ins &call) {
   const Ref callee = call.args[0];
   if (callee.kind != RefKind::Con) return false;
   const auto *address = std::get_if<SymbolAddress>(&fn.cons[callee.index].value);
-  return address && is_libcall(module.names.text(address->symbol));
+  return address && find_libcall_operation(module.names.text(address->symbol));
 }
 
 } // namespace

@@ -28,6 +28,8 @@
 #include "core/compile/ir_ssa/interpret/arithmetic.hpp"
 #include "core/compile/ir_ssa/interpret/memory.hpp"
 #include "core/compile/ir_ssa/names.hpp"
+#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/transforms/wide_integers.hpp"
 #include "core/langs/c/data_layout.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -36,6 +38,13 @@ namespace pepp::tc::ssa {
 namespace {
 
 u64 mask_of(ValueClass cls) noexcept { return bits::mask(size_of(cls)); }
+
+// Returns the integer formed by the words, high word first.
+u64 join_words(std::span<const u64> words) {
+  u64 value = 0;
+  for (const u64 word : words) value = value << 8 * word_bytes | (word & bits::mask(word_bytes));
+  return value;
+}
 
 // Returns the number of bytes occupied by a data item.
 u64 item_size(const DataItem &item, const Module &module) {
@@ -86,10 +95,17 @@ private:
   // Returns the values of both operands, with 0 for a missing operand.
   std::expected<std::array<u64, 2>, RunError> operands(const Frame &frame, const Ins &ins) const;
   void assign(Frame &frame, Ref to, u64 value) const;
+  // Writes the words of the value at the address, high word first.
+  std::expected<void, RunError> write_words(const Frame &frame, u64 address, u64 value, u8 words);
   std::expected<void, RunError> step(const Frame &frame);
   std::expected<void, RunError> execute(Frame &frame, const Ins &ins);
   std::expected<void, RunError> load(Frame &frame, const Ins &ins);
   std::expected<void, RunError> execute_call(Frame &frame, const Ins &ins);
+  // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function. After
+  // expand_wide_integers(), a call for a wide operation passes a pointer to a result slot and then each operand's
+  // words, but a shift count stays one int.
+  std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
+                                             std::span<const u64> args);
   // Fails if the call site passes fewer arguments than the callee's parameters, or takes a result it does not return.
   std::expected<void, RunError> check_call(const Frame &frame, const CallSite &site, const Ins &ins,
                                            const Callee &callee) const;
@@ -265,10 +281,6 @@ std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins 
   if (!target) return std::unexpected(target.error());
   const auto callee = _functions.find(*target);
   if (callee == _functions.end()) return std::unexpected(fail(RunErrorCode::NotAFunction, frame));
-  else if (!callee->second.fn)
-    return std::unexpected(
-        fail(RunErrorCode::UndefinedSymbol, frame, std::string(_module.names.text(callee->second.name))));
-  else if (const auto checked = check_call(frame, site, ins, callee->second); !checked) return checked;
 
   std::vector<u64> args;
   args.reserve(site.args.size());
@@ -277,9 +289,45 @@ std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins 
     if (!read) return std::unexpected(read.error());
     args.push_back(*read);
   }
+  if (!callee->second.fn) return call_runtime(frame, ins, callee->second, args);
+  else if (const auto checked = check_call(frame, site, ins, callee->second); !checked) return checked;
   const auto result = call(*callee->second.fn, args, frame.depth + 1);
   if (!result) return std::unexpected(result.error());
   if (ins.to) assign(frame, ins.to, result->value_or(0));
+  return {};
+}
+
+std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
+                                                       std::span<const u64> args) {
+  const auto name = std::string(_module.names.text(callee.name));
+  const auto operation = find_libcall_operation(name);
+  if (!operation) return std::unexpected(fail(RunErrorCode::UndefinedSymbol, frame, name));
+  const auto evaluate_libcall = [&](u64 lhs, u64 rhs) {
+    return evaluate(Operation{operation->op}, operation->cls, lhs, rhs).transform_error([&](RunErrorCode code) {
+      return fail(code, frame);
+    });
+  };
+  if (args.size() == 2)
+    return evaluate_libcall(args[0], args[1]).transform([&](u64 result) {
+      if (ins.to) assign(frame, ins.to, result);
+    });
+
+  const u8 words = word_count(operation->cls);
+  if (words == 1 || ins.to || args.size() != 1u + words + (operation->is_shift ? 1u : words))
+    return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
+  const u64 lhs = join_words(args.subspan(1, words));
+  const u64 rhs = operation->is_shift ? args.back() : join_words(args.subspan(1 + words, words));
+  const auto result = evaluate_libcall(lhs, rhs);
+  if (!result) return std::unexpected(result.error());
+  return write_words(frame, args[0], *result, words);
+}
+
+std::expected<void, RunError> Interpreter::write_words(const Frame &frame, u64 address, u64 value, u8 words) {
+  for (u8 i = 0; i < words; ++i) {
+    const u64 word = value >> (8 * word_bytes * (words - 1 - i));
+    const auto written = _memory.write(address + i * word_bytes, word_bytes, word);
+    if (!written) return std::unexpected(fail(written.error(), frame));
+  }
   return {};
 }
 

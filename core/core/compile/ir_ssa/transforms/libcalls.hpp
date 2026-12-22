@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
@@ -37,7 +38,15 @@ std::string_view libcall_counter_name(u32 index) noexcept;
 // Function names are modeled after GCC's runtime methods. If given a context, counts the instructions rewritten as
 // shifts or masks instead of calls.
 void expand_libcalls(Module &module, PassContext *context = nullptr);
-// Returns true if the symbol is a compiler-rt function called by expand_libcalls() (e.g., __mulhi3).
-bool is_libcall(std::string_view symbol);
+// An integer operation performed by a compiler-rt function.
+struct LibcallOperation {
+  Op op;
+  ValueClass cls;
+  // A shift takes its count as an int, whatever the width of the value.
+  bool is_shift;
+};
+// Returns the operation replaced by calls to a compiler-rt function (e.g., mul in i16 for __mulhi3), or nullopt for any
+// other symbol.
+std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol);
 
 } // namespace pepp::tc::ssa
