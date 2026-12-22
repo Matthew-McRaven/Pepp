@@ -26,7 +26,8 @@ TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]
   pepp::tc::DiagnosticTable diagnostics;
   // @fact calls itself through a pointer stored in @table, and multiplies with @__mulhi3, which has no definition.
   // @wide divides 0x60003 by 3 with the word-split form of @__udivsi3, and returns the high word times 16 plus the
-  // low word.
+  // low word. It first copies the quotient onto itself, since equal regions are legal. @overlap copies 4 bytes to an
+  // address 2 bytes past the source, and the copy fails.
   // @records passes the pair (3, 4) to @swap, which zeroes the first member of its copy and returns (4, 3) in its
   // alloc. @records returns 100 times its first member, plus 10 times the result's first member, plus the result's
   // second. @unpaired passes the pair to @swap without byval.
@@ -64,12 +65,21 @@ define @wide() -> i16 {
 ^start:
   %slot = alloc 4 {align = 2} : (i16) -> i16
   call @__udivsi3(%slot, 6, 3, 0, 3) : (i16, i16, i16, i16, i16) -> ()
+  blit %slot, %slot {size = 4} : (i16, i16) -> ()
   %high = load %slot : (i16) -> i16
   %low_address = add %slot, 2 : (i16, i16) -> i16
   %low = load %low_address : (i16) -> i16
   %scaled = shl %high, 4 : (i16, i16) -> i16
   %r = add %scaled, %low : (i16, i16) -> i16
   ret %r
+}
+
+define @overlap() {
+^start:
+  %from = alloc 6 {align = 2} : (i16) -> i16
+  %to = add %from, 2 : (i16, i16) -> i16
+  blit %from, %to {size = 4} : (i16, i16) -> ()
+  ret
 }
 
 define @arity() -> i16 {
@@ -155,6 +165,9 @@ define @null() -> i16 {
   const auto null = run(module, "null");
   REQUIRE_FALSE(null);
   CHECK(to_string(null.error(), module) == "@null ^start: an access outside the program's memory");
+  const auto overlap = run(module, "overlap");
+  REQUIRE_FALSE(overlap);
+  CHECK(to_string(overlap.error(), module) == "@overlap ^start: a copy between partly overlapping regions");
   const auto parameters = run(module, "fact");
   REQUIRE_FALSE(parameters);
   CHECK(parameters.error().code == RunErrorCode::EntryHasParameters);

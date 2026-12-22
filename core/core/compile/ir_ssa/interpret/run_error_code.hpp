@@ -27,6 +27,7 @@ enum class RunErrorCode : u8 {
   DivisionByZero,
   ShiftOutOfRange,
   OutOfBounds,
+  OverlappingCopy,
   OutOfMemory,
   StepLimit,
   CallDepth,

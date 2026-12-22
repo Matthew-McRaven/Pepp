@@ -47,7 +47,7 @@ public:
   std::expected<u64, RunErrorCode> read(u64 address, u8 size);
   // Writes the low bytes of the value in the memory's byte order.
   std::expected<void, RunErrorCode> write(u64 address, u8 size, u64 value);
-  // Copies bytes between regions that may overlap.
+  // Copies bytes between regions. Fails if they partly overlap.
   std::expected<void, RunErrorCode> copy(u64 source, u64 destination, u64 size);
 
 private:

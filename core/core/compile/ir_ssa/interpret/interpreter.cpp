@@ -430,6 +430,7 @@ std::string message(const RunError &error) {
   case RunErrorCode::DivisionByZero: return "division by zero";
   case RunErrorCode::ShiftOutOfRange: return "a shift count of at least the width of the class";
   case RunErrorCode::OutOfBounds: return "an access outside the program's memory";
+  case RunErrorCode::OverlappingCopy: return "a copy between partly overlapping regions";
   case RunErrorCode::OutOfMemory: return "an allocation exceeds the program's memory";
   case RunErrorCode::StepLimit: return "the run exceeds the step limit";
   case RunErrorCode::CallDepth: return "calls nest deeper than the limit";
