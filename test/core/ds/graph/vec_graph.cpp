@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/ds/vec_graph.hpp"
+#include "core/ds/graph/vec_graph.hpp"
 #include <algorithm>
 #include <array>
 #include <catch.hpp>
