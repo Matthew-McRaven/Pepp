@@ -67,6 +67,11 @@
       "result": 2949
     },
     {
+      "name": "rooms",
+      "source": "programs/rooms.c",
+      "result": 11124
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
