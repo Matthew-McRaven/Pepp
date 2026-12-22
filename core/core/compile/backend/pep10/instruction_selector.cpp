@@ -259,6 +259,9 @@ bool is_known_address(const ValueLocation &address) {
   return address.is_slot_address || address.mode == pep::AddrMode::I;
 }
 
+// Above a count of 8, a shift of a pair by 16 minus the count in the opposite direction takes fewer steps.
+constexpr bool reverses_pair_shift(u32 count) { return count > 8; }
+
 // Returns true for a value in a slot, but not for a slot address.
 bool is_slot_value(const ValueLocation &location) {
   return location.mode == pep::AddrMode::S && !location.is_slot_address;
@@ -372,8 +375,8 @@ void InstructionSelector::select(ssa::InsSite site) {
   const bool wider_than_word = ssa::size_of(ins.cls) > word_bytes;
   const bool is_move = ins.op.op == ssa::Op::Copy || ins.op.op == ssa::Op::Load;
   const bool is_shift = ins.op.op == ssa::Op::Shl || ins.op.op == ssa::Op::Shr || ins.op.op == ssa::Op::Sar;
-  // Select moves of every class. Select arithmetic, logic and conversions only on integers, and shifts only on i16.
-  if (wider_than_word && !is_move && (!ssa::is_wide(ins.cls) || ins.op.op == ssa::Op::Cmp || is_shift))
+  // Select moves of every class. Select arithmetic, logic, conversions and shifts only on integers.
+  if (wider_than_word && !is_move && (!ssa::is_wide(ins.cls) || ins.op.op == ssa::Op::Cmp))
     unsupported(fmt::format("the operation {} on the class {}", ssa::op_info(ins.op.op).name, ssa::to_string(ins.cls)));
 
   const ssa::TmpID to = ins.to.tmp_id();
@@ -650,27 +653,97 @@ void InstructionSelector::select_shift(const ssa::Ins &ins, ssa::InsSite site) {
   const std::optional<i64> constant = ssa::integer_constant(_info.fn, ins.args[1]);
   // expand_libcalls turns a shift by a variable count into a call.
   if (!constant) unsupported("a shift by a variable count");
-  // The result of a shift by 16 or more is undefined, so any value will do. The cast to u64 makes a negative count
-  // exceed 15.
-  const u64 count = static_cast<u64>(*constant);
-  if (count >= word_bits) return;
+  // A shift by the operand's width or more has an undefined result, so any value will do. The cast to u64 makes a
+  // negative count exceed every width.
+  if (static_cast<u64>(*constant) >= 8 * ssa::size_of(ins.cls)) return;
+  const u32 count = static_cast<u32>(*constant);
+  if (ssa::size_of(ins.cls) > word_bytes) return select_wide_shift(ins, site, count);
 
   const ssa::TmpID to = ins.to.tmp_id();
   const ssa::Ref operand = ins.args[0];
   const ScratchRegister work = work_register(ins, site);
   // Locate the operand only now, since a push moves SP.
   const ValueLocation from = location_of(operand);
-  if (ins.op.op == ssa::Op::Shr && count >= 8 && count <= 14 && is_slot_value(from)) {
-    // A slot holds the high byte of a word at offset 0. LDBr loads it with a zero sign bit, so ASRr finishes the shift
-    // without an ANDr. A shift by 15 is shorter as a rotation.
-    place(load_row(work.reg, 1), from.mode, from.operand);
-    if (count > 8) place_shift(ssa::Op::Sar, work.reg, count - 8);
-  } else {
+  // place_shifted_word() reads only memory and immediates, so use load() for a register or stack address.
+  if (from.reg || from.is_slot_address) {
     load(operand, work.reg);
     if (count != 0) place_shift(ins.op.op, work.reg, count);
-  }
+  } else place_shifted_word(ins.op.op, from, work.reg, count);
   if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
   if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::select_wide_shift(const ssa::Ins &ins, ssa::InsSite site, u32 count) {
+  const ssa::Ref operand = ins.args[0];
+  const u32 words = ssa::size_of(ins.cls) / word_bytes;
+  const u32 word_shift = count / word_bits, bit_shift = count % word_bits;
+  // Result words that receive no operand bits are 0 or copies of the sign.
+  const u32 source_words = words - word_shift;
+  const bool is_left = ins.op.op == ssa::Op::Shl;
+  const bool needs_pair = bit_shift != 0 && source_words > 1;
+
+  ScratchRegister work{register_a};
+  bool a_pushed = false, x_pushed = false;
+  if (needs_pair) {
+    a_pushed = is_register_used(register_a, site);
+    x_pushed = is_register_used(register_x, site);
+    if (a_pushed) push(register_a);
+    if (x_pushed) push(register_x);
+  } else work = scavenge_register(site);
+
+  // The result may share the operand's slot, so store from the high word down for shl and from the low word up for shr
+  // and sar.
+  const auto result_word = [&](u32 i) { return is_left ? words - 1 - i : i; };
+  for (u32 i = 0; i < source_words; ++i) {
+    const u32 word = result_word(i), source = is_left ? word - word_shift : word + word_shift;
+    if (needs_pair && i + 1 < source_words)
+      work.reg = place_pair_shift(ins.op.op, operand, is_left ? source - 1 : source, bit_shift);
+    else if (needs_pair && !reverses_pair_shift(bit_shift)) {
+      // The previous iteration already computed this word in the other register.
+      work.reg = work.reg == register_a ? register_x : register_a;
+      if (ins.op.op == ssa::Op::Shr) {
+        const u64 kept = bits::mask(word_bytes) >> bit_shift;
+        place(arithmetic_row(ssa::Op::And, work.reg), pep::AddrMode::I, word_immediate(kept, Radix::Hexadecimal));
+      }
+    } else place_shifted_word(ins.op.op, word_location(operand, source), work.reg, bit_shift);
+    place_word(store_row(work.reg), ins.to, word);
+  }
+
+  // The remaining words of a sar are copies of the last word's sign, and the register still holds that word.
+  if (word_shift != 0) {
+    if (ins.op.op != ssa::Op::Sar) place(load_row(work.reg), pep::AddrMode::I, word_immediate(0));
+    // After a shift by 15, every bit of the word is already a copy of the sign.
+    else if (bit_shift != word_bits - 1) place_sign_copies(work.reg);
+    for (u32 i = source_words; i < words; ++i) place_word(store_row(work.reg), ins.to, result_word(i));
+  }
+
+  if (x_pushed) restore(register_x, site);
+  if (a_pushed) restore(register_a, site);
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::place_shifted_word(ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg, u32 count) {
+  if (op == ssa::Op::Shr && count >= 8 && count <= 14 && is_slot_value(from)) {
+    // A slot holds the high byte of a word at offset 0. LDBr loads it with a zero sign bit, so ASRr finishes the shift
+    // without an ANDr. A shift by 15 is shorter as a rotation.
+    place(load_row(reg, 1), from.mode, from.operand);
+    if (count > 8) place_shift(ssa::Op::Sar, reg, count - 8);
+  } else {
+    place(load_row(reg), from.mode, from.operand);
+    if (count != 0) place_shift(op, reg, count);
+  }
+}
+
+ralloc::RegisterID InstructionSelector::place_pair_shift(ssa::Op op, ssa::Ref value, u32 low_word, u32 count) {
+  const bool is_reversed = reverses_pair_shift(count);
+  const bool goes_left = (op == ssa::Op::Shl) != is_reversed;
+  place_word(load_row(register_a), value, low_word + 1);
+  place_word(load_row(register_x), value, low_word);
+  for (u32 step = 0; step < (is_reversed ? word_bits - count : count); ++step) {
+    place(goes_left ? asl_row(register_x) : asr_row(register_a));
+    place(goes_left ? rol_row(register_a) : ror_row(register_x));
+  }
+  return goes_left ? register_a : register_x;
 }
 
 void InstructionSelector::place_shift(ssa::Op op, ralloc::RegisterID reg, u32 count) {

@@ -132,9 +132,20 @@ private:
   // Extends an integer of 8, 16 or 32 bits to the class of the result by the signedness of the data type. Preserves the
   // registers live after the site.
   void select_ext(const ssa::Ins &ins, ssa::InsSite site);
-  // Shifts an i16 by a constant count. Places nothing for a count outside 0 to 15. Preserves the registers live after
-  // the site. Throws std::runtime_error for a variable count.
+  // Shifts an integer by a constant count. If the count is negative or at least the integer's width, places nothing.
+  // Preserves the registers live after the site. Throws std::runtime_error for a variable count.
   void select_shift(const ssa::Ins &ins, ssa::InsSite site);
+  // Shifts a wide value into the result's slot, a word at a time. Preserves the registers live after the site. Callers
+  // must pass a count below the width.
+  void select_wide_shift(const ssa::Ins &ins, ssa::InsSite site, u32 count);
+  // Loads a word from memory or an immediate into the register and shifts it as shl, shr or sar does. Callers must pass
+  // a count from 0 to 15.
+  void place_shifted_word(ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg, u32 count);
+  // Shifts two adjacent words of a wide value together in A and X. Returns the register holding the result word, which
+  // is the high word of the two for shl and the low word for shr and sar. Up to a count of 8, the other register holds
+  // the remaining word of the shifted pair. For shr, callers must clear the copies of the sign in it. Overwrites A and
+  // X. Callers must pass a count from 1 to 15 and the index of the lower word.
+  ralloc::RegisterID place_pair_shift(ssa::Op op, ssa::Ref value, u32 low_word, u32 count);
   // Shifts the register as shl, shr or sar does. Callers must pass a count from 1 to 15.
   void place_shift(ssa::Op op, ralloc::RegisterID reg, u32 count);
   // Sign-extends the low byte of the register. Callers must clear its high byte first.
