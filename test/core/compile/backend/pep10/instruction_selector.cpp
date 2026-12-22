@@ -1179,3 +1179,156 @@ out:     .BLOCK  4
 )";
   check_random_assignments(il, caller);
 }
+
+TEST_CASE("Pep/10 wide arithmetic selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // Each pair of operands in @pairs covers different paths through words 1 and 2 of an i64 add and sub:
+  //   pair  add word 1  add word 2  sub word 1  sub word 2
+  //   0     in, out     0xFFFF      0           in, out
+  //   1     0xFFFF      in          in          none
+  //   2     out         in, out     out         0
+  //   3     in          none        in, out     in
+  // "in" is a carry or borrow from the word below, and "out" is a carry or borrow to the word above. "0xFFFF" is a
+  // carry into a left word of 0xFFFF, and "0" is a borrow into a left word of 0. A carry and a borrow also reach word 3
+  // in pairs 0 and 2.
+  // @f runs add, sub, neg, and, or and xor on each pair as i64 and on its low halves as i32, so that word 1 of an i32
+  // sub runs with and without a borrow. Each of the 48 words at @res has a different weight in %s. The final
+  // assignments to %a and %b write each result into an operand's slot. %i and %s are live across the operations, so
+  // that some seeds must push a register.
+  constexpr std::string_view il = R"(@pairs = global <{
+  i64 -2141461627109624164, i64 -3371225796063526913,
+  i64 8853816661111717396, i64 2623346785575436287,
+  i64 7624312695364094929, i64 281474976667838,
+  i64 -3520126062732988941, i64 -7296957295941582849
+}>
+@res = global <{ [96 x i8] zeroinitializer }>
+define @f() -> i16 {
+^start:
+  %i = copy 0 : (i16) -> i16
+  %s = copy 0 : (i16) -> i16
+  jump ^pair
+
+^pair:
+  %p = add @pairs, %i : (i16, i16) -> i16
+  %q = add %p, 8 : (i16, i16) -> i16
+  %pl = add %p, 4 : (i16, i16) -> i16
+  %ql = add %p, 12 : (i16, i16) -> i16
+  %a = load %p : (i16) -> i64
+  %b = load %q : (i16) -> i64
+  %c = load %pl : (i16) -> i32
+  %d = load %ql : (i16) -> i32
+  %add4 = add %c, %d : (i32, i32) -> i32
+  %sub4 = sub %c, %d : (i32, i32) -> i32
+  %neg4 = neg %c : (i32) -> i32
+  %and4 = and %c, %d : (i32, i32) -> i32
+  %or4 = or %c, %d : (i32, i32) -> i32
+  %xor4 = xor %c, %d : (i32, i32) -> i32
+  %add8 = add %a, %b : (i64, i64) -> i64
+  %sub8 = sub %a, %b : (i64, i64) -> i64
+  %neg8 = neg %a : (i64) -> i64
+  %and8 = and %a, %b : (i64, i64) -> i64
+  %or8 = or %a, %b : (i64, i64) -> i64
+  %xor8 = xor %a, %b : (i64, i64) -> i64
+  %k = sub 1085102592571150095, %a : (i64, i64) -> i64
+  %b = sub %a, %b : (i64, i64) -> i64
+  %a = add %a, 81985529216486895 : (i64, i64) -> i64
+  store.i32 %add4, @res : (i32, i16) -> ()
+  store.i32 %sub4, @res+4 : (i32, i16) -> ()
+  store.i32 %neg4, @res+8 : (i32, i16) -> ()
+  store.i32 %and4, @res+12 : (i32, i16) -> ()
+  store.i32 %or4, @res+16 : (i32, i16) -> ()
+  store.i32 %xor4, @res+20 : (i32, i16) -> ()
+  store.i64 %add8, @res+24 : (i64, i16) -> ()
+  store.i64 %sub8, @res+32 : (i64, i16) -> ()
+  store.i64 %neg8, @res+40 : (i64, i16) -> ()
+  store.i64 %and8, @res+48 : (i64, i16) -> ()
+  store.i64 %or8, @res+56 : (i64, i16) -> ()
+  store.i64 %xor8, @res+64 : (i64, i16) -> ()
+  store.i64 %k, @res+72 : (i64, i16) -> ()
+  store.i64 %b, @res+80 : (i64, i16) -> ()
+  store.i64 %a, @res+88 : (i64, i16) -> ()
+  %n = copy 0 : (i16) -> i16
+  jump ^sum
+
+^sum:
+  %at = add @res, %n : (i16, i16) -> i16
+  %v = load %at : (i16) -> i16
+  %g = add %s, %s : (i16, i16) -> i16
+  %s = add %g, %s : (i16, i16) -> i16
+  %s = add %s, %v : (i16, i16) -> i16
+  %n = add %n, 2 : (i16, i16) -> i16
+  brif cmp.ne %n, 96 : (i16, i16), ^sum, ^next
+
+^next:
+  %i = add %i, 16 : (i16, i16) -> i16
+  brif cmp.ne %i, 64 : (i16, i16), ^pair, ^done
+
+^done:
+  ret %s
+}
+define @main() -> i16 {
+^start:
+  %r = call @f() : () -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    CALL    f
+         RET
+pairs:   .WORD   0xE247
+         .WORD   0xFFFF
+         .WORD   0x0000
+         .WORD   0x369C
+         .WORD   0xD136
+         .WORD   0xFFFF
+         .WORD   0xFFFF
+         .WORD   0xFFFF
+         .WORD   0x7ADF
+         .WORD   0x1357
+         .WORD   0xFFFF
+         .WORD   0xBE14
+         .WORD   0x2468
+         .WORD   0x0000
+         .WORD   0x9CE2
+         .WORD   0xFFFF
+         .WORD   0x69CF
+         .WORD   0x0000
+         .WORD   0x47AD
+         .WORD   0x8BD1
+         .WORD   0x0000
+         .WORD   0xFFFF
+         .WORD   0xFFFF
+         .WORD   0x58BE
+         .WORD   0xCF25
+         .WORD   0xFFFF
+         .WORD   0x1234
+         .WORD   0xADF3
+         .WORD   0x9ABC
+         .WORD   0x0000
+         .WORD   0x1234
+         .WORD   0xFFFF
+res:     .BLOCK  96
+)";
+  check_random_assignments(il, caller);
+
+  // With every operand in a slot and a register free, the code is 9 bytes for word 0. For the last word, it is 13 bytes
+  // in an add and 15 in a sub.
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
+^start:
+  %a = load %p : (i16) -> i32
+  %b = load %p : (i16) -> i32
+  %c = add %a, %b : (i32, i32) -> i32
+  %d = sub %a, %b : (i32, i32) -> i32
+  store.i32 %c, %p : (i32, i16) -> ()
+  store.i32 %d, %p : (i32, i16) -> ()
+  ret 0
+}
+)",
+                                           module, sources);
+  SelectorFixture fixture(fn, module);
+  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 2}) == 22);
+  CHECK(selector.size_in_bytes({fn.start(), 3}) == 24);
+}

@@ -344,8 +344,10 @@ void InstructionSelector::select(ssa::InsSite site) {
   default: unsupported(fmt::format("the operation {}", ssa::op_info(ins.op.op).name));
   }
   const bool wider_than_word = ssa::size_of(ins.cls) > word_bytes;
-  if (wider_than_word && ins.op.op != ssa::Op::Copy && ins.op.op != ssa::Op::Load)
-    unsupported(fmt::format("the operation {} on a class other than i16", ssa::op_info(ins.op.op).name));
+  const bool is_move = ins.op.op == ssa::Op::Copy || ins.op.op == ssa::Op::Load;
+  // Select moves of every class, but arithmetic and logic only on integers.
+  if (wider_than_word && !is_move && (!ssa::is_wide(ins.cls) || ins.op.op == ssa::Op::Cmp))
+    unsupported(fmt::format("the operation {} on the class {}", ssa::op_info(ins.op.op).name, ssa::to_string(ins.cls)));
 
   const ssa::TmpID to = ins.to.tmp_id();
   // Place nothing for a known value, since we recompute it at each use.
@@ -356,7 +358,8 @@ void InstructionSelector::select(ssa::InsSite site) {
   else if (ins.op.op == ssa::Op::Load && wider_than_word) select_wide_access(ins, site);
   else if (ins.op.op == ssa::Op::Load) select_load(ins, site);
   else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, site);
-  else if (ins.op.op != ssa::Op::Copy) select_arithmetic(ins, site);
+  else if (!is_move && wider_than_word) select_wide_arithmetic(ins, site);
+  else if (!is_move) select_arithmetic(ins, site);
   // Place nothing to copy undef, since any value will do.
   else if (ins.args[0] == ssa::undef) return;
   else if (wider_than_word) select_wide_copy(ins, site);
@@ -406,6 +409,72 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
   if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
   if (right_reg) drop_word();
   if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::select_wide_arithmetic(const ssa::Ins &ins, ssa::InsSite site) {
+  const bool is_neg = ins.op.op == ssa::Op::Neg;
+  const ssa::Op op = is_neg ? ssa::Op::Sub : ins.op.op;
+  const ssa::Ref left = is_neg ? ssa::zero_con : ins.args[0], right = is_neg ? ins.args[0] : ins.args[1];
+
+  // Every operand is in a slot or is an immediate, so one register is enough.
+  const ScratchRegister work = scavenge_register(site);
+  const u32 words = ssa::size_of(ins.cls) / word_bytes;
+  // The result may share a slot with an operand, so store a word only after reading that word of both operands. Add and
+  // sub pass C to the next word, so code placed between words must keep C.
+  for (u32 word = 0; word < words; ++word) {
+    // Locate the words only now, since a push moves SP.
+    const ValueLocation from_left = word_location(left, word), from_right = word_location(right, word);
+    const bool is_last = word + 1 == words;
+    if (word != 0 && op == ssa::Op::Add) place_add_with_carry(work.reg, from_left, from_right, is_last);
+    else if (word != 0 && op == ssa::Op::Sub) place_sub_with_borrow(work.reg, from_left, from_right, is_last);
+    else {
+      place(load_row(work.reg), from_left.mode, from_left.operand);
+      place(arithmetic_row(op, work.reg), from_right.mode, from_right.operand);
+    }
+    const ValueLocation result = word_location(ins.to, word);
+    place(store_row(work.reg), result.mode, result.operand);
+  }
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::place_add_with_carry(ralloc::RegisterID work, const ValueLocation &left,
+                                               const ValueLocation &right, bool is_last) {
+  // Rotate C into a zeroed register.
+  place(load_row(work), pep::AddrMode::I, word_immediate(0));
+  place(rol_row(work));
+  place(arithmetic_row(ssa::Op::Add, work), left.mode, left.operand);
+  if (is_last) place(arithmetic_row(ssa::Op::Add, work), right.mode, right.operand);
+  else {
+    // A carry in wraps only a left word of 0xFFFF. The sum then equals the right word, and C is already set.
+    core::symbol::Entry *carried = next_local_label(), *done = next_local_label();
+    place_branch(BRC, carried);
+    place(arithmetic_row(ssa::Op::Add, work), right.mode, right.operand);
+    place_branch(BR, done);
+    _streamer.append_label(carried);
+    place(load_row(work), right.mode, right.operand);
+    _streamer.append_label(done);
+  }
+}
+
+void InstructionSelector::place_sub_with_borrow(ralloc::RegisterID work, const ValueLocation &left,
+                                                const ValueLocation &right, bool is_last) {
+  place(load_row(work), left.mode, left.operand);
+  core::symbol::Entry *subtract = next_local_label(), *done = nullptr;
+  // C is clear after a borrow from the previous word.
+  place_branch(BRC, subtract);
+  place(arithmetic_row(ssa::Op::Sub, work), pep::AddrMode::I, word_immediate(1));
+  if (!is_last) {
+    // A borrow in wraps only a left word of 0. The difference then equals the complement of the right word, and C is
+    // already clear.
+    done = next_local_label();
+    place_branch(BRC, subtract);
+    place(load_row(work), right.mode, right.operand);
+    place(not_row(work));
+    place_branch(BR, done);
+  }
+  _streamer.append_label(subtract);
+  place(arithmetic_row(ssa::Op::Sub, work), right.mode, right.operand);
+  if (done) _streamer.append_label(done);
 }
 
 void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {

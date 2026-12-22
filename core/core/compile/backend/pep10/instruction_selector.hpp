@@ -94,6 +94,17 @@ private:
   ssa::Predicate place_flags_to_carry(ssa::Predicate predicate);
   // Computes the instruction's result in one register, reading the right operand from memory or as an immediate.
   void select_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
+  // Computes an i32 or i64 result a word at a time from word 0, preserving the registers live after the site. Throws
+  // std::runtime_error for an address operand.
+  void select_wide_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
+  // Adds the two words and the carry in C, for a word above word 0. Unless it is the last word, leaves the carry out in
+  // C.
+  void place_add_with_carry(ralloc::RegisterID work, const ValueLocation &left, const ValueLocation &right,
+                            bool is_last);
+  // Subtracts the right word, and 1 more if C is clear, from the left word, for a word above word 0. Unless it is the
+  // last word, leaves C clear after a borrow and set otherwise.
+  void place_sub_with_borrow(ralloc::RegisterID work, const ValueLocation &left, const ValueLocation &right,
+                             bool is_last);
   void select_load(const ssa::Ins &ins, ssa::InsSite site);
   // Sets the result to 1 if the comparison holds, and to 0 otherwise.
   void select_cmp(const ssa::Ins &ins, ssa::InsSite site);
