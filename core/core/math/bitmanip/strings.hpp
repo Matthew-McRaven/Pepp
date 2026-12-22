@@ -141,7 +141,7 @@ inline std::optional<u8> escapedToByte(std::string_view text) {
 }
 
 template <typename OutputIt> OutputIt byteToEscaped(u8 value, OutputIt out) {
-  // Quotes print raw, so skip their escapes.
+  // Quotes print raw, since only the caller knows which quote delimits the literal.
   for (const auto &escape : simple_escapes)
     if (escape.value == value && escape.letter != '\'' && escape.letter != '"')
       return *out++ = '\\', *out++ = escape.letter, out;

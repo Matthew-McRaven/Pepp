@@ -59,10 +59,14 @@ template <typename T, typename... Alternatives> constexpr bool is_one_of = (std:
   return static_cast<u32>(out.size());
 }
 
-// Returns the bytes as source text, escaping each backslash and unprintable byte, and printing quotes raw.
-std::string escaped(std::string_view bytes) {
+// Returns the bytes as source text, escaping each backslash, each unprintable byte, and each delimiting quote.
+std::string escaped(std::string_view bytes, char delimiter) {
   std::string out;
-  for (auto byte : bytes) bits::byteToEscaped(byte, std::back_inserter(out));
+  for (auto byte : bytes) {
+    // byteToEscaped() prints quotes raw, so escape the delimiting quote first.
+    if (byte == delimiter) out += '\\';
+    bits::byteToEscaped(byte, std::back_inserter(out));
+  }
   return out;
 }
 } // namespace
@@ -122,13 +126,13 @@ std::string pepp::tc::to_string(const Operand &operand) {
       else if (n.radix == Radix::UnsignedDecimal) return fmt::format("{:d}", n.value);
       else if (n.radix == Radix::Hexadecimal) return fmt::format("0x{:0{}X}", n.value, 2 * n.size);
       const auto character = static_cast<char>(n.value);
-      return fmt::format("'{}'", escaped(std::string_view(&character, 1)));
+      return fmt::format("'{}'", escaped(std::string_view(&character, 1), '\''));
     } else if constexpr (std::is_same_v<T, SymbolReference>) {
       const auto &[symbol, addend] = n.target;
       if (addend == 0) return std::string(symbol->name);
       return fmt::format("{}{:+d}", symbol->name, addend);
     } else if constexpr (std::is_same_v<T, Expression>) return expr::to_infix(*n.tree);
-    else return fmt::format("\"{}\"", escaped(n.bytes));
+    else return fmt::format("\"{}\"", escaped(n.bytes, '"'));
   };
   return std::visit(f, operand);
 }
