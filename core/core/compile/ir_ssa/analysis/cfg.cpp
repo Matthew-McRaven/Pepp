@@ -66,6 +66,13 @@ std::vector<Block *> successor_blocks(const Function &fn, const Jump &jump) {
   return ret;
 }
 
+std::vector<u32> count_incoming_edges(const Function &fn) {
+  std::vector<u32> ret(fn.blocks.size());
+  for (const Block *block : fn.blocks)
+    for (const BlockCall &target : block->jump.successors()) ++ret[target_block(fn, target)->id];
+  return ret;
+}
+
 std::vector<Block *> post_order(const Function &fn) {
   return post_order(fn, [&](const Block &block) { return successor_blocks(fn, block.jump); });
 }

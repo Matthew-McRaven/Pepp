@@ -29,6 +29,10 @@ namespace pepp::tc::ssa {
 // target is outside the function.
 std::vector<Block *> successor_blocks(const Function &fn, const Jump &jump);
 
+// Returns the number of edges entering each block, indexed by Block::id. Counts two targets of one jump as two edges,
+// and counts the edges leaving unreachable blocks. Throws std::logic_error if a target is outside the function.
+std::vector<u32> count_incoming_edges(const Function &fn);
+
 // Returns the blocks reachable from the start block, in postorder. Throws std::logic_error if the jump of a reachable
 // block targets one outside the function.
 std::vector<Block *> post_order(const Function &fn);

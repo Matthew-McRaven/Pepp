@@ -30,7 +30,7 @@ std::vector<Pass> legalization_passes(const c::DataLayout &target) {
 
 std::vector<Pass> optimization_passes(OptimizationLevel level) {
   if (level == OptimizationLevel::O0) return {Pass::BuildSSA};
-  return {Pass::Promote, Pass::BuildSSA};
+  return {Pass::Promote, Pass::BuildSSA, Pass::SimplifyCFG};
 }
 
 } // namespace pepp::tc::ssa

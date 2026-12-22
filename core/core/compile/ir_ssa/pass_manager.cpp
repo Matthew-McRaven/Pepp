@@ -32,6 +32,7 @@
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
+#include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/transforms/wide_integers.hpp"
@@ -69,6 +70,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::RemoveUnreachableBlocks:
     for (const auto &fn : module.functions) remove_unreachable_blocks(*fn);
+    break;
+  case Pass::SimplifyCFG:
+    for (const auto &fn : module.functions) simplify_cfg(*fn, &context);
     break;
   case Pass::SimplifyJumps:
     for (const auto &fn : module.functions) simplify_jumps(*fn);
@@ -182,6 +186,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   case Pass::ExpandLibcalls: return libcall_counter_name(index);
   case Pass::ExpandWideIntegers: return wide_integer_counter_name(index);
   case Pass::Promote: return promote_counter_name(index);
+  case Pass::SimplifyCFG: return simplify_cfg_counter_name(index);
   default: return {};
   }
 }
