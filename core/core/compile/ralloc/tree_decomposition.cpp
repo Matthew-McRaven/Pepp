@@ -32,6 +32,11 @@
 
 namespace pepp::tc::ralloc {
 
+namespace {
+// Adds a vertex to a bag that lacks it, keeping the bag sorted.
+void insert_sorted(std::vector<u32> &bag, u32 vertex) { bag.insert(std::ranges::lower_bound(bag, vertex), vertex); }
+} // namespace
+
 TreeDecomposition build_tree_decomposition(const VecGraph<u32> &cfg, std::span<const u32> elimination_ordering) {
   UndirectedGraph graph(cfg.size());
   for (u32 from = 0; from < cfg.size(); ++from)
@@ -60,8 +65,51 @@ TreeDecomposition build_tree_decomposition(const VecGraph<u32> &cfg, std::span<c
     if (parent == newest_first.end())
       throw std::logic_error("build_tree_decomposition: no bag holds the later neighbors of a vertex");
     parent->children.push_back(static_cast<u32>(ret.nodes.size()));
-    bag.insert(std::ranges::lower_bound(bag, vertex), vertex);
+    insert_sorted(bag, vertex);
     ret.nodes.push_back({std::move(bag), {}});
+  }
+  return ret;
+}
+
+TreeDecomposition build_nice_tree_decomposition(const TreeDecomposition &tree) {
+  // A node not yet added to the nice tree.
+  struct Pending {
+    u32 parent;
+    std::vector<u32> bag;
+    // Indices into the input tree's nodes. Their subtrees go below this node.
+    std::span<const u32> subtrees;
+  };
+  TreeDecomposition ret;
+  std::vector<Pending> stack{{0, {}, tree.nodes.at(0).children}};
+  while (!stack.empty()) {
+    Pending pending = std::move(stack.back());
+    stack.pop_back();
+    const auto index = static_cast<u32>(ret.nodes.size());
+    if (index != 0) ret.nodes[pending.parent].children.push_back(index);
+    // Merge each only child with the same bag into this node, since a nice node with one child must change the bag.
+    while (pending.subtrees.size() == 1 && tree.nodes[pending.subtrees.front()].bag == pending.bag)
+      pending.subtrees = tree.nodes[pending.subtrees.front()].children;
+
+    const std::span<const u32> target =
+        pending.subtrees.empty() ? std::span<const u32>{} : tree.nodes[pending.subtrees.front()].bag;
+    const auto not_in_target = [&](u32 vertex) { return !std::ranges::binary_search(target, vertex); };
+    const auto not_in_bag = [&](u32 vertex) { return !std::ranges::binary_search(pending.bag, vertex); };
+    auto highest_first = target | std::views::reverse;
+    if (pending.subtrees.size() > 1) {
+      // A join. Push the first subtree last, so that the loop numbers its nodes first.
+      stack.push_back({index, pending.bag, pending.subtrees.subspan(1)});
+      stack.push_back({index, pending.bag, pending.subtrees.first(1)});
+    } else if (const auto dropped = std::ranges::find_if(pending.bag, not_in_target); dropped != pending.bag.end()) {
+      // Drop vertices before adding any, so that no bag is larger than the input tree's largest.
+      std::vector<u32> bag = pending.bag;
+      std::erase(bag, *dropped);
+      stack.push_back({index, std::move(bag), pending.subtrees});
+    } else if (const auto added = std::ranges::find_if(highest_first, not_in_bag); added != highest_first.end()) {
+      std::vector<u32> bag = pending.bag;
+      insert_sorted(bag, *added);
+      stack.push_back({index, std::move(bag), pending.subtrees});
+    }
+    ret.nodes.push_back({std::move(pending.bag), {}});
   }
   return ret;
 }

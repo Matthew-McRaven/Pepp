@@ -39,4 +39,10 @@ struct TreeDecomposition {
 // The ordering must list every vertex of the graph once.
 TreeDecomposition build_tree_decomposition(const VecGraph<u32> &cfg, std::span<const u32> elimination_ordering);
 
+// Returns an equivalent nice tree decomposition (Krause, "Optimal Register Allocation in Polynomial Time", CC 2013,
+// Definition 5). Each node is a leaf with an empty bag, an introduce node adding one vertex to its child's bag, a
+// forget node dropping one, or a join node with two children that repeat its bag. Numbers the nodes depth first, so
+// each subtree takes consecutive indices.
+TreeDecomposition build_nice_tree_decomposition(const TreeDecomposition &tree);
+
 } // namespace pepp::tc::ralloc
