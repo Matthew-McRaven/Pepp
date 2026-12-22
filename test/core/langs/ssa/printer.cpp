@@ -17,7 +17,7 @@
 #include <catch/catch.hpp>
 #include <array>
 #include <bit>
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL text form", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/context.hpp"
 

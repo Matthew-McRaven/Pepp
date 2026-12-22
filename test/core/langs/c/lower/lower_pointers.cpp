@@ -16,9 +16,9 @@
  */
 
 #include <catch/catch.hpp>
-#include "core/compile/ssa/transforms/build_ssa.hpp"
-#include "core/compile/ssa/transforms/promote.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
+#include "core/compile/ir_ssa/transforms/promote.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 
@@ -145,7 +145,7 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
     // x's address is stored, so promote keeps x's alloc and turns p's alloc into a Nop.
     ssa::Function &e = *module.functions[4];
     CHECK(ssa::promote(e, module).empty());
-    ssa::build_ssa(e);
+    CHECK(ssa::build_ssa(e, module).empty());
     CHECK(ssa::verify_ssa(e, module).empty());
     CHECK(e.start()->ins[0].op.op == ssa::Op::Alloc);
     CHECK(e.start()->ins[1].op.op == ssa::Op::Nop);

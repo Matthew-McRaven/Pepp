@@ -16,8 +16,8 @@
  */
 
 #include "core/langs/asmb_pep/ir_lines.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/macros.hpp"
 
@@ -31,12 +31,12 @@ pepp::tc::DotAnnotate::DotAnnotate(Which which, Argument arg) : which(which), ar
 
 const pepp::tc::AAttribute *pepp::tc::DotAnnotate::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 int pepp::tc::DotAnnotate::type() const { return TYPE; }
 
-bool pepp::tc::defines_symbol(const LinearIR &line) {
+bool pepp::tc::defines_symbol(const MachineIR &line) {
   auto sym = line.attribute(SymbolDeclaration::TYPE);
   return sym != nullptr;
 }

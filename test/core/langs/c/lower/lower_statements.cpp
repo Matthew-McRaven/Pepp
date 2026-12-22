@@ -16,9 +16,9 @@
  */
 
 #include <catch/catch.hpp>
-#include "core/compile/ssa/transforms/build_ssa.hpp"
-#include "core/compile/ssa/transforms/promote.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
+#include "core/compile/ir_ssa/transforms/promote.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "lower.hpp"
 
 using namespace c_lower_test;
@@ -193,7 +193,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   // loaded, so it adds none.
   ssa::Function &u = *module.functions[2];
   CHECK(ssa::promote(u, module).empty());
-  ssa::build_ssa(u);
+  CHECK(ssa::build_ssa(u, module).empty());
   CHECK(ssa::verify_ssa(u, module).empty());
   CHECK(u.blocks[1]->params.size() == 1);
 
@@ -222,9 +222,10 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
                "  return 0; }\n"
                "int skipped(int n) { int s = 0;\n"
                "  while (n) { n = n - 1; switch (n) { case 1: continue; default: s = s + 1; } }\n"
-               "  return s; }\n",
+               "  return s; }\n"
+               "int jumped(int n) { switch (n) { int x; case 1: x = 5; return x; default: return x; } }\n",
                module);
-  REQUIRE(module.functions.size() == 4);
+  REQUIRE(module.functions.size() == 5);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // Case 0 falls through into case 1, 'break' jumps to the epilog, and the switch lists the cases in source order.
   CHECK(function_text(module, 0) == R"(define @dense(%x: i16) -> i16 {
@@ -302,4 +303,10 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
 )");
   // 'continue' in a switch jumps to the header block of the enclosing loop.
   CHECK(function_text(module, 3).contains("^sw.bb:\n  jump ^bb1\n"));
+
+  // The switch jumps past the declaration of x, so the default case reads x before any store.
+  ssa::Function &jumped = *module.functions[4];
+  CHECK(ssa::promote(jumped, module).empty());
+  CHECK(ssa::build_ssa(jumped, module).empty());
+  CHECK(ssa::verify_ssa(jumped, module).empty());
 }

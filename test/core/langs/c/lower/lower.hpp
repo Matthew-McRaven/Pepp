@@ -19,7 +19,7 @@
 #include <catch/catch.hpp>
 #include <string>
 #include "../parse/parser.hpp"
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/ssa/printer.hpp"
 

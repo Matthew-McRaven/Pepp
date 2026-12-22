@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
 #include <vector>
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

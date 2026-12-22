@@ -23,7 +23,7 @@ pepp::tc::IntegerInstruction::IntegerInstruction(std::string_view name, riscv::M
 
 const pepp::tc::AAttribute *pepp::tc::IntegerInstruction::attribute(int type) const {
   if (type == RISCVMnemonicAttribute::TYPE) return &mnemonic;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 int pepp::tc::IntegerInstruction::type() const { return TYPE; }
@@ -34,7 +34,7 @@ pepp::tc::DotSymbol::DotSymbol(Which which, Argument arg) : which(which), argume
 
 const pepp::tc::AAttribute *pepp::tc::DotSymbol::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
-  else return LinearIR::attribute(type);
+  else return MachineIR::attribute(type);
 }
 
 int pepp::tc::DotSymbol::type() const { return TYPE; }

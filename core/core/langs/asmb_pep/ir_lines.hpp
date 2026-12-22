@@ -19,14 +19,14 @@
 #include <optional>
 #include <type_traits>
 #include "core/arch/pepx/isa/pep_instructions.hpp"
-#include "core/compile/ir_linear/attr_argument.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
+#include "core/compile/ir_machine/attr_argument.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/instruction.hpp"
 
 namespace pepp::tc {
-enum class PepIRType : int { Instruction = static_cast<int>(LinearIRType::FirstUser), DotAnnotate };
+enum class PepIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), DotAnnotate };
 
 struct PepInstructionLine;
 
@@ -41,7 +41,7 @@ struct PepInstruction {
   Operand operand;
 };
 
-struct PepInstructionLine : public LinearIR {
+struct PepInstructionLine : public MachineIR {
   static constexpr int TYPE = static_cast<int>(PepIRType::Instruction);
   explicit PepInstructionLine(PepInstruction instruction) : instruction(instruction) {}
   std::optional<u64> object_size(u64 base_address) const override;
@@ -49,7 +49,7 @@ struct PepInstructionLine : public LinearIR {
   PepInstruction instruction;
 };
 
-struct DotAnnotate : public LinearIR {
+struct DotAnnotate : public MachineIR {
   static constexpr int TYPE = static_cast<int>(PepIRType::DotAnnotate);
   enum class Which { END, EXPORT, INPUT, OUTPUT, SCALL } which;
   // Arg is an identifier, except for END, which has none
@@ -59,7 +59,7 @@ struct DotAnnotate : public LinearIR {
   Argument argument;
 };
 
-bool defines_symbol(const LinearIR &line);
+bool defines_symbol(const MachineIR &line);
 
 static_assert(std::is_trivially_destructible_v<PepInstructionLine>);
 static_assert(std::is_trivially_destructible_v<DotAnnotate>);

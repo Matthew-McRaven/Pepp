@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
 #include <stdexcept>
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;

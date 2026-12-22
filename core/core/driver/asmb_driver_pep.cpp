@@ -68,7 +68,7 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   auto object_code = pepp_to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  const auto format = [&](const LinearIR &line) { return format_source(dialect, &line); };
+  const auto format = [&](const MachineIR &line) { return format_source(dialect, &line); };
   std::vector<Listing> listings;
   for (const auto kind : fmtcfg.listings)
     listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, kind, extension(kind)), flattened,

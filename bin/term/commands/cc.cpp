@@ -16,22 +16,23 @@
  */
 #include "cc.hpp"
 #include <algorithm>
+#include <exception>
 #include <expected>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <iostream>
 #include <iterator>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/backend/pep10/codegen.hpp"
-#include "core/compile/ssa/module.hpp"
-#include "core/compile/ssa/transforms/libcalls.hpp"
-#include "core/compile/ssa/transforms/wide_integers.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/pass.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
@@ -56,21 +57,8 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-// Throws std::runtime_error if a function of the module breaks an IL rule after the pass.
-void require_valid(const ssa::Module &module, std::string_view pass) {
-  for (const auto &fn : module.functions)
-    for (const auto &error : ssa::verify(*fn, module))
-      throw std::runtime_error(fmt::format("{} produced invalid IL in @{}: {}", pass, module.names.text(fn->name),
-                                           ssa::to_string(error.code, error.argument)));
-}
-
-// Returns the Pep/10 assembly of the module, entered at main if it defines one. Replaces the module's multiplications,
-// divisions, remainders and variable shifts with calls, and splits its wide integers into words.
+// Returns the Pep/10 assembly of the module, entered at main if it defines one.
 std::string assembly_of(ssa::Module &module) {
-  ssa::expand_libcalls(module);
-  require_valid(module, "expand_libcalls");
-  ssa::expand_wide_integers(module);
-  require_valid(module, "expand_wide_integers");
   AsmbContext asm_ctx;
   backend::pep10::Options options;
   const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
@@ -84,6 +72,9 @@ std::string assembly_of(ssa::Module &module) {
 CcTask::CcTask(Options opts) : _opts(std::move(opts)) {}
 
 int CcTask::run() {
+  if (_opts.input_file != "-" &&
+      !term::check_reproducer_destination(_opts.pass_options.reproducer_file, _opts.input_file))
+    return 1;
   const auto layout = term::parse_march(_opts.march);
   if (!layout) return 1;
 
@@ -91,6 +82,18 @@ int CcTask::run() {
   if (!cstd) {
     std::cerr << "error: unsupported C standard '" << _opts.std_name << "' (expected c89, c99, c11, c17, or c23)\n";
     return 1;
+  }
+
+  const auto &pass_options = _opts.pass_options;
+  // The backend rejects IL without legalization, so the limit never skips those passes of a derived list.
+  const auto passes =
+      pass_options.passes.empty()
+          ? term::limit_passes(ssa::optimization_passes(pass_options.level.value_or(ssa::OptimizationLevel::O0)),
+                               ssa::legalization_passes(*layout), pass_options)
+          : term::limit_passes(pass_options.passes, {}, pass_options);
+  if (pass_options.print_pipeline) {
+    term::print_pass_list(passes);
+    return 0;
   }
 
   CompileOptions compile_opts;
@@ -122,24 +125,32 @@ int CcTask::run() {
   term::print_diagnostics(ctx.diagnostics(), ctx.sources());
   if (ctx.has_errors()) return 1;
 
-  // With no output requested, print the IL.
-  const std::string il_file = _opts.il_file.empty() && _opts.asm_file.empty() ? "-" : _opts.il_file;
-  // Render the IL first, since assembly_of rewrites the module.
-  const std::string il = il_file.empty() ? std::string{} : ssa::to_string(module, ctx.sources());
-  std::string assembly;
-  if (!_opts.asm_file.empty()) {
-    if (_opts.march != "pep10") {
-      std::cerr << "error: assembly output supports only -march pep10\n";
-      return 1;
-    }
-    try {
-      assembly = assembly_of(module);
-    } catch (const std::exception &error) {
-      std::cerr << "error: " << error.what() << '\n';
-      return 1;
-    }
+  if (!_opts.asm_file.empty() && _opts.march != "pep10") {
+    std::cerr << "error: assembly output supports only -march pep10\n";
+    return 1;
   }
 
+  const bool default_il = _opts.il_file.empty() && _opts.asm_file.empty() && pass_options.log_file != "-";
+  const std::string il_file = default_il ? "-" : _opts.il_file;
+  if (!term::check_log_destination(pass_options.log_file, il_file) ||
+      !term::check_log_destination(pass_options.log_file, _opts.asm_file))
+    return 1;
+
+  const auto snapshots = pass_options.snapshots();
+  ssa::PassContext context(ctx.sources(), pass_options.remarks);
+  observe::PassLog log;
+  std::string il;
+  std::string assembly;
+  try {
+    term::run_pass_pipeline(module, passes, log, context, pass_options, snapshots);
+    if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
+    if (!_opts.asm_file.empty()) assembly = assembly_of(module);
+  } catch (const std::exception &error) {
+    std::cerr << "error: " << error.what() << '\n';
+    return 1;
+  }
+
+  if (!term::write_pass_reports(log, pass_options, snapshots)) return 1;
   if (!il_file.empty() && !term::write_output(il_file, il)) return 1;
   if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return 1;
   return 0;
@@ -168,6 +179,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("-D", opts.defines, "Define a macro (NAME or NAME=VALUE)")
       ->option_text("<macro>")
       ->allow_extra_args(false);
+  term::add_pass_options(*cmd, opts.pass_options);
 
   cmd->callback([&]() {
     flags.kind = ::detail::SharedFlags::Kind::TERM;

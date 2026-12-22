@@ -61,7 +61,7 @@ std::vector<pepp::bts::LineRange> source_line_rows(const std::vector<std::pair<S
   for (const auto &[desc, lines] : prog) {
     for (const auto &line : lines) {
       // A symbol-only line's size-0 entry would shadow the line it labels.
-      if (line->type() == static_cast<int>(LinearIRType::Symbol)) continue;
+      if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) continue;
       const auto it = addrs.find(line);
       if (const u32 number = line->location.physical_line(); number != 0 && it != addrs.cend())
         ret.push_back({.line = number,

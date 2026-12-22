@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include <array>
 #include <catch/catch.hpp>
 #include "./parse_function.hpp"
-#include "core/compile/ssa/builder.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -168,6 +168,32 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const auto use_errors = verify_ssa(undefined_use, module);
   REQUIRE(use_errors.size() == 1);
   CHECK(use_errors[0].code == Value_Undefined);
+
+  // verify_tac() accepts the parameters of the start block and a temporary assigned twice.
+  Module tac_module;
+  const Function &tac = parse_function(R"(define @f(%n: i32) -> i32 {
+^start:
+  %r = copy %n : (i32) -> i32
+  %r = add %r, 1 : (i32, i32) -> i32
+  ret %r
+}
+)",
+                                       tac_module, parsed_sources);
+  CHECK(verify_tac(tac, tac_module).empty());
+  Module loop_module;
+  const Function &loop = parse_function(R"(define @f() -> i32 {
+^start:
+  jump ^loop(0)
+
+^loop(%i: i32):
+  ret %i
+}
+)",
+                                        loop_module, parsed_sources);
+  const auto tac_errors = verify_tac(loop, loop_module);
+  REQUIRE(tac_errors.size() == 1);
+  CHECK(block_of(tac_errors[0].subject) == loop.blocks[1]);
+  CHECK(to_string(tac_errors[0].code, tac_errors[0].argument) == to_string(Parameter_Unexpected, "i"));
 }
 
 TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.compile][kind:unit][arch:*]") {

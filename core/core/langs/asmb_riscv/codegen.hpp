@@ -20,8 +20,8 @@
 #include <map>
 #include <span>
 #include <zpp_bits.h>
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
@@ -47,7 +47,7 @@ struct RISCVSectionAnalysisResults {
 //
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
-RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, std::span<LinearIR *const> prog,
+RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                                     SectionDescriptor initial_section = default_descriptor);
 
 // Lay out sections using assign_addresses.
@@ -56,7 +56,7 @@ IRMemoryAddressTable<RISCVAddress> riscv_assign_addresses(DiagnosticTable &diag,
                                                           const pepp::core::symbol::LeafTable &symtab);
 
 // The constraint for a line's argument.
-std::optional<ArgumentConstraint> riscv_argument_constraint(const LinearIR &line);
+std::optional<ArgumentConstraint> riscv_argument_constraint(const MachineIR &line);
 
 ProgramObjectCodeResult riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &,
                                              std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,

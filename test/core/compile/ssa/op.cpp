@@ -17,9 +17,9 @@
 
 #include <catch/catch.hpp>
 #include <stdexcept>
-#include "core/compile/ssa/op.hpp"
-#include "core/compile/ssa/operation.hpp"
-#include "core/compile/ssa/predicate.hpp"
+#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/operation.hpp"
+#include "core/compile/ir_ssa/predicate.hpp"
 
 TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;

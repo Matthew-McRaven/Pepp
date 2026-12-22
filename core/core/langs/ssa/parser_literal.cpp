@@ -19,7 +19,7 @@
 #include <limits>
 #include <optional>
 #include <string_view>
-#include "core/compile/ssa/constant.hpp"
+#include "core/compile/ir_ssa/constant.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
 #include "core/math/bitmanip/strings.hpp"
 

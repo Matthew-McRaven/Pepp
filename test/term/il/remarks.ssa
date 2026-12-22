@@ -1,0 +1,11 @@
+; The call takes the address in %p, so only %v is promoted.
+define @f() -> i16 {
+^start:
+  %p = alloc 2 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
+  %v = alloc 2 {align = 2} : (i16) -> i16
+  store 1, %p : (i16, i16) -> ()
+  store 2, %v : (i16, i16) -> ()
+  call @g(%p) : (i16) -> ()
+  %a = load %v : (i16) -> i16
+  ret %a
+}

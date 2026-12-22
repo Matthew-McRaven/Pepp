@@ -22,7 +22,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_linear/line_macro.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/formats/dwarf/macro.hpp"
 #include "core/formats/elf/packed_elf.hpp"

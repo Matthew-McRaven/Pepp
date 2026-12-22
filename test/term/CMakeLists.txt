@@ -1,4 +1,5 @@
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/asm")
+pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cc")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cli")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cpp")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/il")

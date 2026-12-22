@@ -23,13 +23,13 @@
 #include <string>
 #include <vector>
 #include "core/arch/riscv/isa/rv_base.hpp"
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
@@ -48,11 +48,11 @@ namespace {
 using namespace pepp::tc;
 
 // RISC-V comments run to end of line after '#', per the lexer's line_comment_leader.
-std::string comment_of(const LinearIR *line) {
+std::string comment_of(const MachineIR *line) {
   if (auto maybe = line->typed_attribute<Comment>(); maybe) return fmt::format("#{}", maybe->value);
   return "";
 }
-std::string symbol_of(const LinearIR *line) {
+std::string symbol_of(const MachineIR *line) {
   if (auto maybe = line->typed_attribute<SymbolDeclaration>(); maybe) return std::string{maybe->entry->name} + ":";
   return "";
 }
@@ -196,16 +196,16 @@ void pepp::tc::RISCVSourceVisitor::visit(const MacroInstantiation *line) {
   text = riscv_format_as_columns(::symbol_of(line), line->macro->name, args, ::comment_of(line));
 }
 
-std::string pepp::tc::riscv_format_source(const LinearIR *line) {
+std::string pepp::tc::riscv_format_source(const MachineIR *line) {
   RISCVSourceVisitor v;
   accept(v, line);
   return v.text;
 }
 
-std::vector<std::string> pepp::tc::riscv_format_source(std::span<LinearIR *const> program) {
+std::vector<std::string> pepp::tc::riscv_format_source(std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
   using namespace bits;
   for (const auto &line : program)
-    if (!any(line->line_flags & LineFlag::HiddenFromSource)) ret.emplace_back(riscv_format_source(&*line));
+    if (!any(line->line_flags & MachineIR::Flags::HiddenFromSource)) ret.emplace_back(riscv_format_source(&*line));
   return ret;
 }

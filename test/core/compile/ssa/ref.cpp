@@ -16,7 +16,7 @@
  */
 
 #include <catch/catch.hpp>
-#include "core/compile/ssa/ref.hpp"
+#include "core/compile/ir_ssa/ref.hpp"
 
 TEST_CASE("IL references", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

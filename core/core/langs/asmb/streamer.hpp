@@ -18,9 +18,9 @@
 
 #include <string_view>
 #include <utility>
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"
@@ -58,12 +58,12 @@ public:
   CommentLine *append_comment(std::string_view text);
   // Append a line without stamping the current location. Throws std::logic_error if the line is null. During a trial,
   // also throws if the line declares a non-local label.
-  LinearIR *append_line(LinearIR *line);
+  MachineIR *append_line(MachineIR *line);
   // Allocate a Line in the context's arena, set the current location, and append it.
   template <typename Line, typename... Args> Line *allocate_line(Args &&...args) {
     auto *line = _ctx.make_line<Line>(std::forward<Args>(args)...);
     line->location = _current_location;
-    append_line(static_cast<LinearIR *>(line));
+    append_line(static_cast<MachineIR *>(line));
     return line;
   }
 

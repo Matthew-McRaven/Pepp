@@ -18,11 +18,16 @@ set(PEPP_TERM_CORE_SOURCES
     commands/get/io.cpp
     commands/get/macro.cpp
     commands/il.cpp
+    commands/ilemu.cpp
     commands/interactive.cpp
     commands/license.cpp
     commands/link_os.cpp
     commands/ls.cpp
-    commands/microasm.cpp)
+    commands/microasm.cpp
+    commands/pass_diff.cpp
+    commands/pass_options.cpp
+    commands/repro.cpp
+    commands/repro_archive.cpp)
 
 set(PEPP_TERM_GUI_SOURCES
     commands/get-qrc.cpp

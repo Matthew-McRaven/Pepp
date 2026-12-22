@@ -19,12 +19,12 @@
 #include <fmt/ranges.h>
 #include <ranges>
 #include <utility>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
@@ -97,11 +97,11 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, AsmbContext &ctx)
   return {};
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<LinearIR *const> program,
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
                                                      std::optional<MacroComments> comments) {
   IRProgram ret;
   // Nested expansions are pushed to the front of the queue so they can be recursively flattened.
-  std::deque<LinearIR *> work_queue(program.begin(), program.end());
+  std::deque<MachineIR *> work_queue(program.begin(), program.end());
   // The leader only reserves the comment's column, since the comment line adds its own.
   const std::string leader(1, comments ? comments->comment_leader : ' ');
   const auto comment_line = [&ctx](std::string_view text) {
@@ -128,11 +128,11 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span
       // The symbol, an opening comment, the body, and a closing comment.
       using namespace bits;
       const auto *macro = static_cast<const MacroInstantiation *>(line);
-      std::vector<LinearIR *> expansion;
+      std::vector<MachineIR *> expansion;
       if (const auto symbol = macro->typed_attribute<SymbolDeclaration>(); symbol)
         expansion.emplace_back(ctx.make_line<SymbolLine>(SymbolDeclaration{symbol->entry}));
       // Allow individual macros to opt out of start/end comments
-      const bool enable_comments = comments && !any(macro->line_flags & LineFlag::ExpansionCommentsSuppressed);
+      const bool enable_comments = comments && !any(macro->line_flags & MachineIR::Flags::ExpansionCommentsSuppressed);
       if (enable_comments) {
         const auto comment = macro->typed_attribute<Comment>();
         const auto args = fmt::format("{}", fmt::join(macro->arguments, comments->argument_separator));
@@ -161,9 +161,9 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span
 }
 
 std::vector<const pepp::tc::InlineMacroDefinition *>
-pepp::tc::parser::defined_macros(std::span<LinearIR *const> program) {
+pepp::tc::parser::defined_macros(std::span<MachineIR *const> program) {
   std::vector<const InlineMacroDefinition *> ret;
-  for_each_line(program, [&](LinearIR *line) {
+  for_each_line(program, [&](MachineIR *line) {
     if (line->type() == InlineMacroDefinition::TYPE) ret.emplace_back(static_cast<const InlineMacroDefinition *>(line));
   });
   return ret;

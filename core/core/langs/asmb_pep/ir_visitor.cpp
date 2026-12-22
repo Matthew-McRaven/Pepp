@@ -16,15 +16,15 @@
  */
 
 #include "core/langs/asmb_pep/ir_visitor.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
-void pepp::tc::accept(PepIRVisitor &visitor, const LinearIR *line) {
-  using Type = LinearIRType;
+void pepp::tc::accept(PepIRVisitor &visitor, const MachineIR *line) {
+  using Type = MachineIR::Type;
   switch (line->type()) {
   case EmptyLine::TYPE: visitor.visit(static_cast<const EmptyLine *>(line)); break;
   case CommentLine::TYPE: visitor.visit(static_cast<const CommentLine *>(line)); break;
@@ -44,4 +44,4 @@ void pepp::tc::accept(PepIRVisitor &visitor, const LinearIR *line) {
   }
 }
 
-void pepp::tc::PepIRVisitor::accept(const LinearIR *line) { return pepp::tc::accept(*this, line); }
+void pepp::tc::PepIRVisitor::accept(const MachineIR *line) { return pepp::tc::accept(*this, line); }

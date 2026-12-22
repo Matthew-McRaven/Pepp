@@ -16,7 +16,7 @@
  */
 
 #include <catch/catch.hpp>
-#include "core/compile/ssa/value_class.hpp"
+#include "core/compile/ir_ssa/value_class.hpp"
 
 TEST_CASE("IL value classes on IP16L32 and ILP32", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;

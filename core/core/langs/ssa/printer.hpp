@@ -17,8 +17,8 @@
 #pragma once
 
 #include <string>
-#include "core/compile/ssa/function.hpp"
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -26,6 +26,9 @@ namespace pepp::tc::ssa {
 // the files of the function's locations. The Module's layout sets the class of a pointer operand other than a
 // temporary.
 std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources);
+
+// Returns the IL text preceding the function definitions.
+std::string module_preamble(const Module &module);
 
 // Returns the text form of the Module, with its target first, then its types, declarations, data definitions and
 // functions. If data_layout_name() returns an empty string, omits the target. The SourceFileTable must hold the files

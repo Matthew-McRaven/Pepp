@@ -101,7 +101,7 @@ def run_in_container(args, argv):
         argv = [inner_path if arg == args.file else arg for arg in argv]
 
     if args.command == "shell":
-        docker += ["-it", image, "bash", "-c", 'export PATH="/pepp/scripts:$PATH"; exec bash']
+        docker += ["-it", image, "bash", "-c", 'export PATH="/pepp/scripts:/b/output:$PATH"; exec bash']
     else:
         # Without a TTY, stdout and stderr stay separate, which replay and --json rely on.
         docker += [image, "python3", "/pepp/scripts/fuzz", *argv]

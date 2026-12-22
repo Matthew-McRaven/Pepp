@@ -15,12 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/transforms/wide_integers.hpp"
+#include "core/compile/ir_ssa/transforms/wide_integers.hpp"
 #include <catch/catch.hpp>
 #include <stdexcept>
+#include <utility>
 #include "../parse_function.hpp"
-#include "core/compile/ssa/transforms/libcalls.hpp"
-#include "core/compile/ssa/verifier.hpp"
+#include "../record_pass.hpp"
+#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 
 namespace {
 using namespace pepp::tc::ssa;
@@ -61,9 +63,14 @@ TEST_CASE("IL wide integer expansion", "[scope:core][scope:core.compile][kind:un
 }
 )",
                                   module, sources);
-    expand_wide_integers(module);
+    PassContext context(sources);
+    context.start_pass(pepp::tc::Pass::ExpandWideIntegers);
+    expand_wide_integers(module, &context);
     CHECK(verify(fn, module).empty());
     CHECK(!uses_wide(fn));
+    const auto record = record_pass(context, pepp::tc::Pass::ExpandWideIntegers, module);
+    CHECK(counter_value(record, WideIntegerCounter::TmpsSplit) == 3);
+    CHECK(counter_value(record, WideIntegerCounter::InstructionsSplit) == 1);
     // A pointer for the result, then the words of each parameter. The result moves to memory.
     CHECK(fn.signature.params.size() == 5);
     CHECK(fn.signature.result.type.bits == 0);

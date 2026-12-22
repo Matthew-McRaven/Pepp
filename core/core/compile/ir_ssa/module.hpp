@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <memory>
+#include <vector>
+#include "core/compile/ir_ssa/aggregate_type.hpp"
+#include "core/compile/ir_ssa/data.hpp"
+#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/signature.hpp"
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/hashed_string_pool.hpp"
+#include "core/langs/c/data_layout.hpp"
+
+namespace pepp::tc::ssa {
+
+// A function declared without a body.
+struct Declaration {
+  bts::StringID name;
+  // Allocate the parameters from the Module's arena.
+  Signature signature;
+};
+
+// One translation unit.
+struct Module {
+  bts::ObjectArena arena;
+  bts::HashedStringPool names{arena};
+  // Sets the class of a pointer.
+  c::DataLayout layout = c::pep10();
+  // Indexed by TypeID. Index 0 is unused. Each entry follows the types used by its fields.
+  std::vector<AggregateType> types{AggregateType{}};
+  std::vector<Declaration> declarations;
+  std::vector<DataDefinition> data;
+  std::vector<std::unique_ptr<Function>> functions;
+};
+
+} // namespace pepp::tc::ssa

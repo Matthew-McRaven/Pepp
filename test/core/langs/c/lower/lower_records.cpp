@@ -17,7 +17,7 @@
 
 #include <catch/catch.hpp>
 #include <string>
-#include "core/compile/ssa/verifier.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/lower/record_type.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "fmt/format.h"
@@ -35,9 +35,10 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
                  "int get(struct S *p) { return p->i; }\n"
                  "void set(void) { struct S s; s.i = 3; }\n"
                  "int first(union U *u) { return u->c; }\n"
-                 "void copy(struct S *p) { struct S a; a = *p; struct S c = a; }\n",
+                 "void copy(struct S *p) { struct S a; a = *p; struct S c = a; }\n"
+                 "int measure(struct S *p) { return sizeof p->i + alignof(struct S); }\n",
                  module);
-    REQUIRE(module.functions.size() == 4);
+    REQUIRE(module.functions.size() == 5);
     for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
     // The char pads to the alignment of int, so i sits one int from the start.
     const u64 int_size = layout.int_spec(IntKind::Int).size;
@@ -64,6 +65,10 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
     };
     CHECK(copy.contains(blit("%0", "a")));
     CHECK(copy.contains(blit("%a", "c")));
+    // sizeof does not evaluate p->i, so no load appears.
+    const std::string measure = function_text(module, 4);
+    CHECK(measure.contains(fmt::format("add {0}, {0} :", int_size)));
+    CHECK_FALSE(measure.contains("load"));
   }
 }
 

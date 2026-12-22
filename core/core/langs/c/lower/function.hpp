@@ -19,7 +19,7 @@
 
 #include <expected>
 #include <memory>
-#include "core/compile/ssa/function.hpp"
+#include "core/compile/ir_ssa/function.hpp"
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 #include "core/langs/c/lower/module_state.hpp"

@@ -20,8 +20,8 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
-#include "core/compile/ssa/builder.hpp"
-#include "core/compile/ssa/function.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/function.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"

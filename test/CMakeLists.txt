@@ -23,6 +23,7 @@ endfunction()
 add_subdirectory(core)
 add_subdirectory(binutils)
 add_subdirectory(term)
+add_subdirectory(corpus)
 
 if(PEPP_BUILD_GUI)
   add_subdirectory(riscv)

@@ -19,7 +19,7 @@
 #include <memory>
 #include <string>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
-#include "core/compile/ir_linear/attr_base.hpp"
+#include "core/compile/ir_machine/attr_base.hpp"
 
 namespace pepp::tc {
 enum class RISCVIRAttr {

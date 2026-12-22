@@ -44,8 +44,8 @@ core::symbol::Entry *AsmbContext::local_symbol() {
   return _symtab->define(name).get();
 }
 
-std::span<LinearIR *const> AsmbContext::lines() const noexcept { return _lines; }
-void AsmbContext::append_line(LinearIR *line) { _lines.push_back(line); }
+std::span<MachineIR *const> AsmbContext::lines() const noexcept { return _lines; }
+void AsmbContext::append_line(MachineIR *line) { _lines.push_back(line); }
 
 AsmbContext::Mark AsmbContext::mark() const noexcept { return {.arena = _arena.mark(), .line_count = _lines.size()}; }
 

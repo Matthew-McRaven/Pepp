@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/pass.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/op.hpp"
+#include "core/integers.h"
+
+namespace pepp::tc::ssa {
+
+// Counters recorded for every IL pass. A pass's own counters start at `Count`.
+enum class IlCounter : u32 {
+  // Excludes nops and block terminators.
+  Instructions,
+  Blocks,
+  // Includes the start block's parameters, which are the function's.
+  BlockParams,
+  // Entries in the temporary table, excluding the unused entry 0.
+  Tmps,
+  // Bytes reserved by allocs with a positive constant size.
+  SlotBytes,
+  // Calls to the compiler-rt functions added by expand_libcalls().
+  RuntimeCalls,
+  // Instructions without a source location, excluding nops.
+  MissingLocations,
+  // One counter per Op follows, in the order of Op.
+  FirstOp,
+  Count = FirstOp + std::to_underlying(Op::Nop) + 1,
+};
+
+// Passes reuse the indices from this one upward.
+inline constexpr u32 first_pass_counter = std::to_underlying(IlCounter::Count);
+
+// Returns the name of a pass counter, given the pass's names in counter order from first_pass_counter. Returns an
+// empty view for any other index.
+std::string_view pass_counter_name(std::span<const std::string_view> names, u32 index) noexcept;
+
+// Returns the index of the counter for an operation.
+constexpr u32 op_counter(Op op) noexcept { return std::to_underlying(IlCounter::FirstOp) + std::to_underlying(op); }
+// Returns the name of a shared counter, or an empty view for a pass's own counter.
+std::string_view il_counter_name(u32 index) noexcept;
+
+// Compute all shared counters for a function.
+std::vector<u64> count_il(const Function &fn, const Module &module);
+// Append a new entry to the pass log, filling in module and function shared counters.
+// Call PassContext::finish_pass() next to add the pass's counters and remarks to that entry.
+void record_run(observe::PassLog &log, Pass pass, const Module &module);
+
+} // namespace pepp::tc::ssa

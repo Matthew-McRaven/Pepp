@@ -24,8 +24,8 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
@@ -70,7 +70,7 @@ public:
   bts::ObjectArena &arena() noexcept;
   // Returns a line that lives until the context is destroyed. Callers must not delete it.
   template <typename Line, typename... Args> Line *make_line(Args &&...args) {
-    static_assert(std::is_base_of_v<LinearIR, Line>, "Line must derive from LinearIR");
+    static_assert(std::is_base_of_v<MachineIR, Line>, "Line must derive from MachineIR");
     static_assert(std::is_trivially_destructible_v<Line>, "Line must be trivially destructible");
     return _arena.make<Line>(std::forward<Args>(args)...);
   }
@@ -78,8 +78,8 @@ public:
   core::symbol::Entry *local_symbol();
 
   // Returns the top-level lines in source order.
-  std::span<LinearIR *const> lines() const noexcept;
-  void append_line(LinearIR *line);
+  std::span<MachineIR *const> lines() const noexcept;
+  void append_line(MachineIR *line);
 
   // The line count and arena position restored by release().
   struct Mark {

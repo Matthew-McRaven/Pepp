@@ -15,9 +15,11 @@
 # Compiles each program with pepp-term and links it against the Pep/10 OS and the compiler runtime. Only make is
 # required. `make expected` also needs a host C compiler, to record the output the programs must print.
 #
-#   make PEPP=<path to pepp-term> BUILD=<output directory>
+#   make PEPP=<pepp-term file or PATH command> BUILD=<output directory>
 HERE     := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 PEPP     ?= pepp-term
+# Make cannot check a bare name such as pepp-term, so products depend on the file or PATH command named by PEPP.
+PEPP_BIN := $(firstword $(wildcard $(PEPP)) $(shell command -v $(PEPP) 2>/dev/null))
 RTDIR    ?= $(HERE)../../../core/crt/compiler-rt
 BUILD    ?= build
 HOST_CC  ?= cc
@@ -37,12 +39,12 @@ LIBRT      := $(BUILD)/librt.a
 .SECONDARY:
 all:
 
-# C -> Pep/10 assembly. Every product depends on the pepp-term that made it, so a new build of it rebuilds everything.
-$(BUILD)/obj/%.pep: $(HERE)%.c $(HEADERS) $(PEPP)
+# C -> Pep/10 assembly. Each product depends on PEPP_BIN, so a new pepp-term rebuilds them all.
+$(BUILD)/obj/%.pep: $(HERE)%.c $(HEADERS) $(PEPP_BIN)
 	@mkdir -p $(dir $@)
 	$(PEPP) cc $(CFLAGS) $< -S $@
 
-$(BUILD)/obj/rt/%.pep: $(RTDIR)/%.c $(HEADERS) $(PEPP)
+$(BUILD)/obj/rt/%.pep: $(RTDIR)/%.c $(HEADERS) $(PEPP_BIN)
 	@mkdir -p $(dir $@)
 	$(PEPP) cc $(CFLAGS) -I$(RTDIR) $< -S $@
 
@@ -54,10 +56,10 @@ $(LIBRT): $(RT_OBJ)
 	rm -f $@
 	$(PEPP) ar rcs $@ $(RT_OBJ)
 
-$(BUILD)/os.pep: $(PEPP)
+$(BUILD)/os.pep: $(PEPP_BIN)
 	@mkdir -p $(dir $@)
 	$(PEPP) get --ch os --fig pep10os --type pep > $@
-$(BUILD)/os.ld: $(PEPP)
+$(BUILD)/os.ld: $(PEPP_BIN)
 	@mkdir -p $(dir $@)
 	$(PEPP) get --ch os --fig pep10os --type ld > $@
 $(BUILD)/os.o: $(BUILD)/os.pep

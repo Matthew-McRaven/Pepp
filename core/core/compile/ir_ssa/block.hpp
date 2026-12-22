@@ -1,0 +1,48 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <vector>
+#include "core/compile/ir_ssa/ins.hpp"
+#include "core/compile/ir_ssa/jump.hpp"
+#include "core/compile/ir_ssa/ref.hpp"
+#include "core/ds/hashed_string_pool.hpp"
+#include "core/integers.h"
+
+namespace pepp::tc::ssa {
+
+// A basic block of a function.
+struct Block {
+  bts::StringID name;
+  // Index in Function::blocks.
+  u32 id = 0;
+  // A jump to the block assigns its arguments to these temporaries, in order.
+  std::vector<TmpID> params;
+  std::vector<Ins> ins;
+  Jump jump;
+};
+
+// The position of an instruction or jump.
+struct InsSite {
+  const Block *block = nullptr;
+  // An index into block->ins. The jump has the index block->ins.size().
+  u32 index = 0;
+
+  bool operator==(const InsSite &) const = default;
+};
+
+} // namespace pepp::tc::ssa

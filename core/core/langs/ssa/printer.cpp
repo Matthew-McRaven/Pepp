@@ -24,7 +24,7 @@
 #include <ranges>
 #include <span>
 #include <vector>
-#include "core/compile/ssa/names.hpp"
+#include "core/compile/ir_ssa/names.hpp"
 #include "core/langs/ssa/lexer.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -383,7 +383,7 @@ std::string to_string(const Function &fn, const Module &module, const support::S
   return fmt::format("{}{}}}\n", define_line(printer), fmt::join(blocks, "\n"));
 }
 
-std::string to_string(const Module &module, const support::SourceFileTable &sources) {
+std::string module_preamble(const Module &module) {
   std::vector<std::string> items;
   if (const auto target = c::data_layout_name(module.layout); !target.empty())
     items.push_back(fmt::format("target {}\n", target));
@@ -396,6 +396,12 @@ std::string to_string(const Module &module, const support::SourceFileTable &sour
   std::string definitions;
   for (const DataDefinition &data : module.data) definitions += data_line(data, module);
   if (!definitions.empty()) items.push_back(std::move(definitions));
+  return fmt::format("{}", fmt::join(items, "\n"));
+}
+
+std::string to_string(const Module &module, const support::SourceFileTable &sources) {
+  std::vector<std::string> items;
+  if (auto preamble = module_preamble(module); !preamble.empty()) items.push_back(std::move(preamble));
   for (const auto &fn : module.functions) items.push_back(to_string(*fn, module, sources));
   return fmt::format("{}", fmt::join(items, "\n"));
 }

@@ -1,0 +1,6 @@
+#name: cc limits its optimization passes and still legalizes
+#run: cc -O1 --pass-limit=1 --print-pipeline-passes observability.c
+
+promote,expand_libcalls,expand_wide_integers
+BISECT: running pass \(1\) promote
+BISECT: NOT running pass \(2\) ssa

@@ -18,11 +18,11 @@
 #include "core/langs/asmb/streamer.hpp"
 #include <stdexcept>
 #include <utility>
-#include "core/compile/ir_linear/attr_argument.hpp"
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/attr_argument.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 
 namespace pepp::tc {
 
@@ -56,7 +56,7 @@ CommentLine *StreamerBase::append_comment(std::string_view text) {
   return allocate_line<CommentLine>(Comment(_ctx.arena().copy_text(text)));
 }
 
-LinearIR *StreamerBase::append_line(LinearIR *line) {
+MachineIR *StreamerBase::append_line(MachineIR *line) {
   if (!line) throw std::logic_error("Streamer::append_line: null line");
   if (in_trial()) {
     if (const auto *sym = line->typed_attribute<SymbolDeclaration>();

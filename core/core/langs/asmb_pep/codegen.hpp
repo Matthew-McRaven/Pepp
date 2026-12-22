@@ -16,7 +16,7 @@
  */
 
 #pragma once
-#include "core/compile/ir_linear/line_macro.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
@@ -57,7 +57,7 @@ IRMemoryAddressTable<PeppAddress> pepp_assign_addresses(DiagnosticTable &diag,
                                                         std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
 
 // The constraint for a line's argument.
-std::optional<ArgumentConstraint> pepp_argument_constraint(const LinearIR &line);
+std::optional<ArgumentConstraint> pepp_argument_constraint(const MachineIR &line);
 
 // Object code larger than the address space is an error, and produces no object code. Undefined symbols are left as
 // relocations.

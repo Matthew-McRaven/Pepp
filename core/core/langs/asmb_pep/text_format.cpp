@@ -21,11 +21,11 @@
 #include <functional>
 #include <stdexcept>
 #include <string>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
@@ -58,7 +58,7 @@ std::string pepp::tc::format_as_columns(const std::string &col0, const std::stri
 
 namespace {
 // Returns the line's comment prefixed by ';', or an empty string if it has none.
-std::string comment_of(const pepp::tc::LinearIR *line) {
+std::string comment_of(const pepp::tc::MachineIR *line) {
   if (const auto *comment = line->typed_attribute<pepp::tc::Comment>(); comment)
     return fmt::format(";{}", comment->value);
   return "";
@@ -213,18 +213,18 @@ void pepp::tc::SourceVisitor::visit(const MacroInstantiation *line) {
   text = format_as_columns(symbol, line->macro->name, joined_args, comment);
 }
 
-std::string pepp::tc::format_source(const pep::Dialect &dialect, const LinearIR *line) {
+std::string pepp::tc::format_source(const pep::Dialect &dialect, const MachineIR *line) {
   SourceVisitor r(dialect);
   accept(r, line);
   return r.text;
 }
 
-std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, std::span<LinearIR *const> program) {
+std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
   ret.reserve(program.size());
   using namespace bits;
   for (const auto &line : program) {
-    if (any(line->line_flags & LineFlag::HiddenFromSource)) continue;
+    if (any(line->line_flags & MachineIR::Flags::HiddenFromSource)) continue;
     SourceVisitor r(dialect);
     accept(r, line);
     ret.emplace_back(r.text);

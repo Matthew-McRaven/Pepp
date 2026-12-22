@@ -23,7 +23,7 @@
 #include <stdexcept>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
@@ -36,7 +36,7 @@
 #include "spdlog/spdlog.h"
 
 pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(DiagnosticTable &diag,
-                                                                        std::span<LinearIR *const> prog,
+                                                                        std::span<MachineIR *const> prog,
                                                                         SectionDescriptor initial_section) {
   RISCVSectionAnalysisResults ret;
   auto &grouped_ir = ret.grouped_ir;
@@ -45,8 +45,8 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
   // Blank / comment lines should not force a section to exist but should still be emitted in source order.
   pepp::tc::IRProgram pending;
   const auto contributes_nothing = [](const auto &line) {
-    return line->type() == static_cast<int>(LinearIRType::Empty) ||
-           line->type() == static_cast<int>(LinearIRType::Comment);
+    return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
+           line->type() == static_cast<int>(MachineIR::Type::Comment);
   };
   // Opening a section takes pending lines as its prefix.
   const auto open_section = [&](const SectionDescriptor &desc) {
@@ -64,7 +64,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
 
     // TODO: Check all symbol usages are not undefined
     // TODO: .ORG for this section.
-    using Type = LinearIRType;
+    using Type = MachineIR::Type;
 
     // Compile-time visitor pattern where the only virtual call should be type().
     switch (line->type()) {
@@ -143,7 +143,7 @@ void mark_far_branches(std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::
 pepp::tc::IRMemoryAddressTable<pepp::tc::RISCVAddress>
 pepp::tc::riscv_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                                  const pepp::core::symbol::LeafTable &symtab) {
-  static const auto f = [](const pepp::tc::LinearIR *line) -> pepp::core::symbol::Type {
+  static const auto f = [](const pepp::tc::MachineIR *line) -> pepp::core::symbol::Type {
     auto isCode = dynamic_cast<const IntegerInstruction *>(&*line);
     return isCode ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
@@ -171,12 +171,12 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
   // operand is invalid, which has been reported.
-  std::optional<u32> operand_field(const LinearIR &line, const Operand &value, ArgumentConstraint constraint,
+  std::optional<u32> operand_field(const MachineIR &line, const Operand &value, ArgumentConstraint constraint,
                                    u32 address);
   // Returns the fixup value written into the field at address, or nullopt if the operand is invalid. fixups must not
   // be empty, and the first one selects the field. As in gas, a PC-relative fixup to a target defined in this section
   // has the value S + A - P. Every other fixup has the value 0, which the linker overwrites.
-  std::optional<u32> fixup_value(const LinearIR &line, std::span<const Relocation> fixups, u32 address);
+  std::optional<u32> fixup_value(const MachineIR &line, std::span<const Relocation> fixups, u32 address);
   // Encode a far branch as the inverted branch over a jal to the target.
   // This buys you a 20-bit PC-relative offset at the cost of 4 extra bytes. That JAL can then target a thunk to perform
   // a full 32-bit jump.
@@ -283,7 +283,7 @@ constexpr auto fixup_rules = std::to_array<FixupRule>({
 });
 static_assert(std::ranges::is_sorted(fixup_rules, {}, &FixupRule::format), "Rules must be pre-sorted");
 
-std::optional<IRFormat> format_of(const pepp::tc::LinearIR &line) {
+std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
   using Type = riscv::MnemonicDescriptor::Type;
   using Which = pepp::tc::DotLiteral::Which;
   if (const auto *instruction = dynamic_cast<const pepp::tc::IntegerInstruction *>(&line)) {
@@ -321,7 +321,7 @@ struct AppendFixup {
 };
 
 // If operand violates constraint then nullopt else value.
-std::optional<u32> checked_value(pepp::tc::DiagnosticTable &diag, const pepp::tc::LinearIR &line,
+std::optional<u32> checked_value(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line,
                                  const pepp::tc::Operand &value, const pepp::core::symbol::LeafTable &symtab,
                                  pepp::tc::ArgumentConstraint constraint) {
   if (!pepp::tc::validate_argument(diag, line, value, symtab, constraint, 32)) return std::nullopt;
@@ -329,7 +329,7 @@ std::optional<u32> checked_value(pepp::tc::DiagnosticTable &diag, const pepp::tc
 }
 } // namespace
 
-std::optional<u32> pepp::tc::RISCVObjectVistitor::operand_field(const LinearIR &line, const Operand &value,
+std::optional<u32> pepp::tc::RISCVObjectVistitor::operand_field(const MachineIR &line, const Operand &value,
                                                                 ArgumentConstraint constraint, u32 address) {
   const auto format = format_of(line);
   const auto operand = format ? simplify_operand(value, symtab) : std::nullopt;
@@ -348,7 +348,7 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::operand_field(const LinearIR &
   } else return checked_value(diag, line, value, symtab, constraint);
 }
 
-std::optional<u32> pepp::tc::RISCVObjectVistitor::fixup_value(const LinearIR &line, std::span<const Relocation> fixups,
+std::optional<u32> pepp::tc::RISCVObjectVistitor::fixup_value(const MachineIR &line, std::span<const Relocation> fixups,
                                                               u32 address) {
   using enum RV;
   const auto type = static_cast<RV>(fixups.front().type);
@@ -495,7 +495,7 @@ void pepp::tc::RISCVObjectVistitor::visit(const MacroInstantiation *) {
 }
 
 } // namespace pepp::tc
-std::optional<pepp::tc::ArgumentConstraint> pepp::tc::riscv_argument_constraint(const LinearIR &line) {
+std::optional<pepp::tc::ArgumentConstraint> pepp::tc::riscv_argument_constraint(const MachineIR &line) {
   using Which = DotLiteral::Which;
   using Destination = riscv::Operand::Destination;
   using enum expr::Signedness;

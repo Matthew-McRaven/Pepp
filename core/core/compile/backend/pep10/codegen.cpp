@@ -25,7 +25,7 @@
 #include <variant>
 #include <vector>
 #include "core/arch/pepx/isa/pep10.hpp"
-#include "core/compile/ir_linear/attr_argument.hpp"
+#include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "core/langs/asmb/streamer.hpp"

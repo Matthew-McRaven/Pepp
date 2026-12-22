@@ -22,8 +22,8 @@
 #include <vector>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/driver/executable.hpp"
@@ -91,7 +91,7 @@ TEST_CASE("RISCV ASM code generator",
     auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
     auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
     const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
-    const auto no_text = [](const pepp::tc::LinearIR &) { return std::string(); };
+    const auto no_text = [](const pepp::tc::MachineIR &) { return std::string(); };
     const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
                                                  "listing", results, addresses, no_text);
     const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);

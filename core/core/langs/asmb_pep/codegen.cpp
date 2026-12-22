@@ -20,10 +20,10 @@
 #include <numeric>
 #include <ranges>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -65,13 +65,13 @@ constexpr auto fixup_rules = std::to_array<FixupRule>({
 static_assert(std::ranges::is_sorted(fixup_rules, {}, &FixupRule::format), "Rules must be pre-sorted");
 
 // Returns the line if it is an instruction with an operand specifier, otherwise nullptr.
-const pepp::tc::PepInstructionLine *with_operand_specifier(const pepp::tc::LinearIR &line) {
+const pepp::tc::PepInstructionLine *with_operand_specifier(const pepp::tc::MachineIR &line) {
   if (line.type() != pepp::tc::PepInstructionLine::TYPE) return nullptr;
   const auto &pep_line = static_cast<const pepp::tc::PepInstructionLine &>(line);
   return pep::is_unary(*pep_line.instruction.row) ? nullptr : &pep_line;
 }
 
-std::optional<IRFormat> format_of(const pepp::tc::LinearIR &line) {
+std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
   using Which = pepp::tc::DotLiteral::Which;
   if (with_operand_specifier(line)) return IRFormat::OperandSpecifier;
   else if (const auto *literal = dynamic_cast<const pepp::tc::DotLiteral *>(&line)) {
@@ -82,7 +82,7 @@ std::optional<IRFormat> format_of(const pepp::tc::LinearIR &line) {
 }
 
 // Returns the fixup rule for a line's operand, or nullptr if none matches.
-const FixupRule *find_fixup(const pepp::tc::LinearIR &line, const std::optional<pepp::tc::SimplifiedOperand> &operand) {
+const FixupRule *find_fixup(const pepp::tc::MachineIR &line, const std::optional<pepp::tc::SimplifiedOperand> &operand) {
   const auto format = format_of(line);
   return format && operand ? pepp::tc::find_fixup_rule<FixupRule>(fixup_rules, *format, *operand) : nullptr;
 }
@@ -98,11 +98,11 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
   // Blank / comment lines should not force a section to exist but should still be emitted in source order.
   pepp::tc::IRProgram pending;
   const auto contributes_nothing = [](const auto &line) {
-    return line->type() == static_cast<int>(LinearIRType::Empty) ||
-           line->type() == static_cast<int>(LinearIRType::Comment);
+    return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
+           line->type() == static_cast<int>(MachineIR::Type::Comment);
   };
   // A symbol which can move must be used in a form which a fixup rule can relocate.
-  const auto check_operand = [&diag, &symtab](const LinearIR &line, const Operand &arg) {
+  const auto check_operand = [&diag, &symtab](const MachineIR &line, const Operand &arg) {
     if (value_needs_relocation(arg, symtab) && !find_fixup(line, simplify_operand(arg, symtab)))
       diag.add_message(line.location, "Operands referencing symbols must be of the form symbol [+ constant]",
                        Severity::Error);
@@ -131,7 +131,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       open_section(initial_section); // Code-generating lines must belong to a section.
 
     // TODO: Check all symbol usages are not undefined
-    using Type = LinearIRType;
+    using Type = MachineIR::Type;
 
     // Compile-time visitor pattern where the only virtual call should be type().
     switch (line->type()) {
@@ -223,7 +223,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
 
 pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress>
 pepp::tc::pepp_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
-  static const auto f = [](const pepp::tc::LinearIR *line) -> pepp::core::symbol::Type {
+  static const auto f = [](const pepp::tc::MachineIR *line) -> pepp::core::symbol::Type {
     return line->type() == PepInstructionLine::TYPE ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
   return assign_addresses<PeppAddress>(diag, prog, f);
@@ -243,7 +243,7 @@ struct PeppObjectVistitor : public PepIRVisitor {
                      bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &,
                      const pepp::core::symbol::LeafTable &);
   // Record a relocation for the argument at offset into the section. False if it can't be relocated.
-  bool relocate(const LinearIR &line, const Operand &arg, u16 offset);
+  bool relocate(const MachineIR &line, const Operand &arg, u16 offset);
   void visit(const EmptyLine *) override;
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
@@ -278,7 +278,7 @@ bool needs_relocation(const pepp::core::symbol::Entry &symbol) {
 }
 } // namespace
 
-bool pepp::tc::PeppObjectVistitor::relocate(const LinearIR &line, const Operand &arg, u16 offset) {
+bool pepp::tc::PeppObjectVistitor::relocate(const MachineIR &line, const Operand &arg, u16 offset) {
   const auto simplified = simplify_operand(arg, symtab);
   const auto *rule = find_fixup(line, simplified);
   // This should be a previously-reported error, but allow the object code to be generated without crashing.
@@ -377,7 +377,7 @@ void pepp::tc::PeppObjectVistitor::visit(const MacroInstantiation *) {
   // Does not generate object code
 }
 
-std::optional<ArgumentConstraint> pepp_argument_constraint(const LinearIR &line) {
+std::optional<ArgumentConstraint> pepp_argument_constraint(const MachineIR &line) {
   using Which = DotLiteral::Which;
   using enum expr::Signedness;
   if (const auto *literal = dynamic_cast<const DotLiteral *>(&line)) {

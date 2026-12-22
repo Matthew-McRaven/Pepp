@@ -17,11 +17,11 @@
 #include <catch.hpp>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
@@ -648,9 +648,9 @@ TEST_CASE("RISCV ASM parser dot commands",
       using namespace bits;
       for (const auto &line : macro->lines) {
         CAPTURE(line->type());
-        if (line->type() == DotConditional::TYPE) CHECK(any(line->line_flags & LineFlag::HiddenFromListing));
-        else CHECK(!any(line->line_flags & LineFlag::HiddenFromListing));
-        CHECK(!any(line->line_flags & LineFlag::HiddenFromSource));
+        if (line->type() == DotConditional::TYPE) CHECK(any(line->line_flags & MachineIR::Flags::HiddenFromListing));
+        else CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromListing));
+        CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromSource));
       }
     }
     {

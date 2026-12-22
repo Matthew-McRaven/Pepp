@@ -57,3 +57,21 @@ define @test() {
   store %cmax, @a : (i32, i16) -> ()
   ret
 }
+
+@a = global <{ i32 0 }>
+
+; Stands in for the C driver of QBE's test, and traps if @test computes the wrong maximum.
+define @main() -> i16 {
+^start:
+  call @test() : () -> ()
+  %a = load @a : (i16) -> i32
+  %wrong = cmp.ne %a, 178 : (i32, i32) -> i32
+  brif %wrong, ^fail, ^pass
+
+^fail:
+  trap
+
+^pass:
+  %r = trunc %a : (i32) -> i16
+  ret %r
+}

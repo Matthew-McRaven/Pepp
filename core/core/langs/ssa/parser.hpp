@@ -18,7 +18,7 @@
 #include <string_view>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/source/source_table.hpp"
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 

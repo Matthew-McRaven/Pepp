@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ssa/analysis/dominance_frontier.hpp"
+#include "core/compile/ir_ssa/analysis/dominance_frontier.hpp"
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>

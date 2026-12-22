@@ -18,8 +18,8 @@
 #include <catch/catch.hpp>
 #include <stdexcept>
 #include <vector>
-#include "core/compile/ssa/builder.hpp"
-#include "core/compile/ssa/module.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 
 TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;

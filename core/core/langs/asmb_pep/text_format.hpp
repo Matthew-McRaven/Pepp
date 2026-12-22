@@ -46,8 +46,8 @@ std::string format_as_columns(const std::string &col0, const std::string &col1, 
                               const std::string &col3);
 
 // Format a single IR line as Pep/N assembly source code.
-std::string format_source(const pep::Dialect &dialect, const LinearIR *line);
-std::vector<std::string> format_source(const pep::Dialect &dialect, std::span<LinearIR *const> program);
+std::string format_source(const pep::Dialect &dialect, const MachineIR *line);
+std::vector<std::string> format_source(const pep::Dialect &dialect, std::span<MachineIR *const> program);
 
 // Format bytes as a .pepo object file, in uppercase hex pairs separated by spaces and occasional newlines. If
 // terminated, "zz" follows the last byte.

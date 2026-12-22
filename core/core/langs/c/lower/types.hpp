@@ -18,9 +18,9 @@
 #pragma once
 
 #include <optional>
-#include "core/compile/ssa/data_type.hpp"
-#include "core/compile/ssa/operation.hpp"
-#include "core/compile/ssa/value_class.hpp"
+#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_ssa/operation.hpp"
+#include "core/compile/ir_ssa/value_class.hpp"
 #include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/type_info.hpp"
