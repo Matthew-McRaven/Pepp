@@ -27,6 +27,7 @@
 #include <cmath>
 #include <compare>
 #include <iterator>
+#include <numeric>
 #include <ranges>
 #include <stdexcept>
 #include <utility>
@@ -48,7 +49,10 @@ struct Assignment {
 struct AssignmentList {
   // The variables alive at some vertex of the node's bag, in increasing order.
   std::vector<u32> variables;
+  // The first candidate places every listed variable in memory, and drop_worst_assignments() relies on that placement.
   std::vector<Assignment> assignments;
+  // False once drop_worst_assignments() drops a candidate in this node's subtree.
+  bool optimal = true;
 };
 
 // Orders two candidates by the registers of the variables.
@@ -64,11 +68,29 @@ std::strong_ordering compare_registers(const Assignment &a, const Assignment &b,
 // Returns the list of a leaf, with one candidate placing every temporary in memory.
 AssignmentList leaf(std::size_t tmp_count) { return {{}, {Assignment{{std::vector<RegisterID>(tmp_count)}, {}}}}; }
 
+// Keeps at most the given number of candidates, starting with the first one and then the cheapest of the rest.
+void drop_worst_assignments(AssignmentList &list, std::size_t max_kept) {
+  if (list.assignments.size() <= max_kept) return;
+  const auto cost_so_far = [](const Assignment &assignment) {
+    return std::accumulate(assignment.bag_costs.begin(), assignment.bag_costs.end(), assignment.partial.cost);
+  };
+  // Leave the first candidate in place. It has every variable in memory, so the cost function accepts it at later
+  // vertices. As in forget(), use a stable sort.
+  std::ranges::stable_sort(list.assignments | std::views::drop(1), {}, cost_so_far);
+  list.assignments.erase(list.assignments.begin() + max_kept, list.assignments.end());
+  list.optimal = false;
+}
+
 // Turns a child's list into its parent's, whose bag adds a vertex. Takes the vertex's position in the parent's bag.
 void introduce(AssignmentList &list, u32 vertex, std::size_t position, const ConflictGraph &conflicts,
-               u8 register_count, const std::function<float(u32, std::span<const RegisterID>)> &cost) {
+               u8 register_count, const std::function<float(u32, std::span<const RegisterID>)> &cost,
+               std::size_t max_assignments) {
+  // Adding a variable multiplies the number of candidates by at most this, one for memory and one for each register.
+  const std::size_t growth = register_count + std::size_t{1};
   for (const u32 variable : conflicts.alive.successors(vertex)) {
     if (std::ranges::binary_search(list.variables, variable)) continue;
+    if (list.assignments.size() * growth > max_assignments)
+      drop_worst_assignments(list, std::max<std::size_t>(1, max_assignments / growth));
     // Each candidate already has the variable in memory. Also append one copy per register unused by conflicting
     // variables.
     const std::size_t count = list.assignments.size();
@@ -142,6 +164,7 @@ void join(AssignmentList &list, AssignmentList other, std::span<const ssa::TmpID
     }
   }
   list.assignments = std::move(joined);
+  list.optimal = list.optimal && other.optimal;
 }
 
 // Returns the variables alive at some vertex of the bag, in increasing order.
@@ -154,9 +177,10 @@ std::vector<u32> bag_variables(const ConflictGraph &conflicts, std::span<const u
 }
 } // namespace
 
-RegisterAssignment
-assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts, u8 register_count,
-                 const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost) {
+RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
+                                    u8 register_count,
+                                    const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost,
+                                    std::size_t max_assignments) {
   const TreeDecomposition tree =
       build_nice_tree_decomposition(build_tree_decomposition(cfg.graph, thorup_elimination_ordering(cfg.graph)));
 
@@ -173,7 +197,7 @@ assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const Confl
       // The bags differ by one vertex.
       const auto at = std::ranges::mismatch(larger, smaller).in1;
       const auto position = static_cast<std::size_t>(at - larger.begin());
-      if (introduces) introduce(lists.back(), *at, position, conflicts, register_count, cost);
+      if (introduces) introduce(lists.back(), *at, position, conflicts, register_count, cost, max_assignments);
       else forget(lists.back(), position, bag_variables(conflicts, node.bag), conflicts.tmps);
     } else {
       // build_nice_tree_decomposition numbers nodes depth first, so the last two lists belong to the two children.
@@ -184,9 +208,11 @@ assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const Confl
   }
 
   // The root's bag is empty, so its list holds at most one candidate.
-  std::vector<Assignment> &candidates = lists.back().assignments;
-  if (candidates.empty()) throw std::logic_error("assign_registers: the cost function rejects every assignment");
-  return std::move(candidates.front().partial);
+  AssignmentList &root = lists.back();
+  if (root.assignments.empty()) throw std::logic_error("assign_registers: the cost function rejects every assignment");
+  RegisterAssignment ret = std::move(root.assignments.front().partial);
+  ret.optimal = root.optimal;
+  return ret;
 }
 
 } // namespace pepp::tc::ralloc

@@ -17,6 +17,7 @@
 
 #include "core/compile/ralloc/register_assignment.hpp"
 #include <catch/catch.hpp>
+#include <cmath>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -86,31 +87,45 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
     return ret;
   };
 
+  const auto shares_register = [&](std::span<const RegisterID> registers) {
+    bool ret = false;
+    for (u32 variable = 0; variable < conflicts.tmps.size(); ++variable) {
+      const RegisterID id = registers[conflicts.tmps[variable].value];
+      for (const u32 other : conflicts.graph.neighbors(variable))
+        ret |= id && id == registers[conflicts.tmps[other].value];
+    }
+    return ret;
+  };
+  const auto total_cost = [&](std::span<const RegisterID> registers) {
+    float ret = 0;
+    for (u32 vertex = 0; vertex < cfg.sites.size(); ++vertex) ret += cost(vertex, registers);
+    return ret;
+  };
+
   // Try all 3^6 ways to put the 6 variables in memory or one of the 2 registers.
   ralloc::RegisterAssignment cheapest{{}, std::numeric_limits<float>::infinity()};
   for (u32 choice = 0; choice < 729; ++choice) {
     std::vector<RegisterID> registers(fn.tmps.size());
     for (u32 variable = 0, digits = choice; variable < conflicts.tmps.size(); ++variable, digits /= 3)
       registers[conflicts.tmps[variable].value] = RegisterID{static_cast<u8>(digits % 3)};
-
-    bool shared = false;
-    for (u32 variable = 0; variable < conflicts.tmps.size(); ++variable) {
-      const RegisterID id = registers[conflicts.tmps[variable].value];
-      for (const u32 other : conflicts.graph.neighbors(variable))
-        shared |= id && id == registers[conflicts.tmps[other].value];
-    }
-    if (shared) continue;
-
-    float total = 0;
-    for (u32 vertex = 0; vertex < cfg.sites.size(); ++vertex) total += cost(vertex, registers);
+    if (shares_register(registers)) continue;
+    const float total = total_cost(registers);
     if (total < cheapest.cost) cheapest = {registers, total};
   }
 
   // Only one choice costs 6, so the found registers must equal the cheapest ones.
   CHECK(cheapest.cost == 6);
   const ralloc::RegisterAssignment found = ralloc::assign_registers(fn, cfg, conflicts, 2, cost);
+  CHECK(found.optimal);
   CHECK(found.cost == cheapest.cost);
   CHECK(found.registers == cheapest.registers);
+
+  // With a limit of 1, assign_registers() drops candidates but must still return a usable assignment.
+  const ralloc::RegisterAssignment bounded = ralloc::assign_registers(fn, cfg, conflicts, 2, cost, 1);
+  CHECK_FALSE(bounded.optimal);
+  CHECK_FALSE(shares_register(bounded.registers));
+  CHECK(std::isfinite(bounded.cost));
+  CHECK(bounded.cost == total_cost(bounded.registers));
 
   const auto reject = [](u32, std::span<const RegisterID>) { return std::numeric_limits<float>::infinity(); };
   CHECK_THROWS_AS(ralloc::assign_registers(fn, cfg, conflicts, 2, reject), std::logic_error);

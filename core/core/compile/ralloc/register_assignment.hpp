@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <span>
 #include <vector>
@@ -35,16 +36,23 @@ struct RegisterAssignment {
   // Indexed by TmpID.
   std::vector<RegisterID> registers;
   float cost = 0;
+  // True only if assign_registers() dropped no assignment to meet its limit. No usable assignment then costs less.
+  bool optimal = false;
 };
 
-// Returns the assignment with the lowest total cost over the vertices, never placing conflicting variables in one
-// register. Keeps temporaries without a variable in memory.
+// Returns the assignment with the lowest total cost over the vertices among the candidates it keeps. Places conflicting
+// variables in different registers or in memory, and keeps temporaries without a variable in memory.
+//
+// Keeps up to the given number of assignments at each node of the tree decomposition, or one more than the number of
+// registers if that is larger. A lower limit makes the search faster but may miss the cheapest assignment. The default,
+// 3000, is SDCC's.
 //
 // Callers must pass a cost function returning infinity for assignments unusable by the target, and a finite cost when
 // every variable alive at the vertex is in memory. Its result must depend only on the registers of those variables.
 // Throws std::logic_error if no assignment has a finite cost.
-RegisterAssignment
-assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts, u8 register_count,
-                 const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost);
+RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
+                                    u8 register_count,
+                                    const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost,
+                                    std::size_t max_assignments = 3000);
 
 } // namespace pepp::tc::ralloc
