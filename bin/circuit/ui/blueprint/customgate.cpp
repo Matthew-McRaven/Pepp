@@ -1,6 +1,7 @@
 #include "customgate.hpp"
 
 #include "svgdom/SvgDocument.hpp"
+#include "svgdom/SvgLineElement.hpp"
 
 QString CustomGate::sourceGate() const noexcept { return _sourceGate; }
 
@@ -39,11 +40,48 @@ bool CustomGate::createCustomGate(const QString &fileName) const {
   SvgDocument custom;
   custom.fromXml(data.toStdString());
 
+  //  Height is 12 units high on screen. Scale to Svg height
+  const double vLineDelta = custom.documentElement().height().value / 12.0;
+
   //  Get pins group
   auto *group = custom.getElementById("pins"s);
-  if (group == nullptr) return false;
+  if (group == nullptr) {
+    qDebug() << "Pins element is missing.";
+    return false;
 
-  //  Add logic to insert pins
+  } else {
+    group->setAttribute("stroke", "black");
+    group->setAttribute("stroke-width", ".5");
+
+    //  Add logic to insert pins
+    for (const auto &pin : _pins) {
+      switch (pin.side) {
+      case PinSide::right: {
+        const auto e = group->createElementAs<SvgLineElement>(SvgType::Type::SvgLineElement);
+        e->setX1(0);
+        e->setX2(10);
+        const double y = pin.index * vLineDelta;
+        e->setY1(y);
+        e->setY2(y);
+
+        break;
+      }
+      case PinSide::left: {
+        const auto e = group->createElementAs<SvgLineElement>(SvgType::Type::SvgLineElement);
+        e->setX1(40);
+        e->setX2(48);
+        const double y = pin.index * vLineDelta;
+        e->setY1(y);
+        e->setY2(y);
+
+        break;
+      }
+      default:
+        //  top, bottom, and invalid are ignored.
+        break;
+      }
+    }
+  }
 
   custom.saveAs(fileName.toStdString());
 

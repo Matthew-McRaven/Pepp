@@ -34,8 +34,17 @@ SplitView {
         onAccepted: {
             //console.log("Gate type:", root.gateType);
             customGate.sourceGate = root.gateType;
+            //  Hard code gates for testing
+            //  Pins are on 12-line screen height
+            customGate.addPin(3, 6);
+            customGate.addPin(4, 4);
+            customGate.addPin(4, 8);
+
             customGate.createCustomGate("x:\\test.svg");
+
+            close();
         }
+        onRejected: close()
     }
 
     Bp.BluePrintLibrary {
