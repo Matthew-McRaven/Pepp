@@ -114,9 +114,9 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
 }
 )", module, sources);
 
-  constexpr std::array passes{Pass::Promote,        Pass::BuildSSA,
-                              Pass::ExpandLibcalls, Pass::ExpandWideIntegers,
-                              Pass::BuildTAC,       Pass::RemoveUnreachableBlocks};
+  constexpr std::array passes{
+      Pass::Promote,  Pass::BuildSSA,      Pass::ExpandLibcalls,         Pass::ExpandWideIntegers,
+      Pass::BuildTAC, Pass::SimplifyJumps, Pass::RemoveUnreachableBlocks};
   pepp::tc::observe::PassLog log;
   CHECK_NOTHROW(run_passes(module, passes, log, {.verify_analyses = true}));
 }

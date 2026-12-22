@@ -61,6 +61,7 @@ const std::array builds_ssa{FormTransition{general_or_ssa, IlForm::SSA}};
 const std::array builds_tac{FormTransition{general_or_ssa, IlForm::TAC}};
 const std::array general_output{FormTransition{general_or_ssa, IlForm::General}};
 const std::array requires_ssa{FormTransition{mask({IlForm::SSA}), std::nullopt}};
+const std::array requires_tac{FormTransition{mask({IlForm::TAC}), std::nullopt}};
 const std::array breaks_dominance{FormTransition{mask({IlForm::SSA}), IlForm::SSADominanceBroken}};
 const std::array repairs_dominance{
     FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), IlForm::SSA}};
@@ -85,6 +86,7 @@ const auto contracts = [] {
   rows[std::to_underlying(Pass::Promote)] = {general_output, {}, cfg_analyses};
   rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving_with_tac, {}};
   rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, impossible};
+  rows[std::to_underlying(Pass::SimplifyJumps)] = {requires_tac, {}};
   return rows;
 }();
 

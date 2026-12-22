@@ -58,6 +58,7 @@ enum class Pass {
   ScalarReplacementOfAggregates,
   SimplifyCFG,
   SimplifyForTarget,
+  SimplifyJumps,
   TailMerge,
   TailRecursionElimination,
   WrapConstantCalls,
