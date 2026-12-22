@@ -23,10 +23,13 @@
   corpus.py check collatz -O 1 -- --print-changed --side-by-side
                                           pass the flags after -- to cc
   corpus.py check collatz --keep          also write each program's IL to ./corpus/NAME.O<level>.ssa
+  corpus.py check --each-pass             add one optional pass at a time, and report the first that makes a
+                                          program fail
 
 check runs the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz
 build's. check runs a skipped program only if it is named. check passes -O and -o to cc, and lets the stderr of cc and
-ilemu through to its own.
+ilemu through to its own. --each-pass limits cc with --pass-limit, which never skips legalization, and discards the
+stderr of each command that exits with 0.
 
 The exit code is 0 if every program that runs passes.
 """
@@ -36,6 +39,7 @@ import dataclasses
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -67,27 +71,56 @@ class CommandFailed(Exception):
     """A pepp-term command that exited with an error or timed out."""
 
 
-def run_pepp(pepp_term, arguments):
-    """Runs pepp-term and returns its stdout, or raises CommandFailed."""
+def run_pepp(pepp_term, arguments, quiet=False):
+    """Runs pepp-term and returns the completed process, or raises CommandFailed. If quiet, captures stderr and appends
+    it to the failure's message."""
     sys.stdout.flush()
     try:
-        ran = subprocess.run([pepp_term, *map(str, arguments)], stdout=subprocess.PIPE, text=True, timeout=60)
+        ran = subprocess.run([pepp_term, *map(str, arguments)], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE if quiet else None, text=True, timeout=60)
     except subprocess.TimeoutExpired:
         raise CommandFailed(f"{arguments[0]} timed out")
-    if ran.returncode != 0: raise CommandFailed(f"{arguments[0]} exited with {ran.returncode}")
-    return ran.stdout
+    if ran.returncode != 0:
+        detail = f"\n{ran.stderr.rstrip()}" if ran.stderr else ""
+        raise CommandFailed(f"{arguments[0]} exited with {ran.returncode}{detail}")
+    return ran
 
 
-def check_program(program, level, out, arguments):
-    """Compiles the program at the level into the output directory and interprets the IL. Returns the failure, or None
-    if main returns the expected result."""
+def check_program(program, level, out, arguments, limit=None):
+    """Compiles the program at the level into the output directory and interprets the IL. If limit is set, runs only
+    that many optional passes and captures stderr. Returns the failure, or None if main returns the expected result."""
     il = out / f"{program.name}.O{level}.ssa"
+    quiet = limit is not None
+    limits = [] if limit is None else [f"--pass-limit={limit}"]
     try:
-        run_pepp(arguments.pepp_term, ["cc", f"-O{level}", *arguments.cc_args, "-o", il, program.source])
-        returned = run_pepp(arguments.pepp_term, ["ilemu", il]).strip()
+        run_pepp(arguments.pepp_term, ["cc", f"-O{level}", *limits, *arguments.cc_args, "-o", il, program.source],
+                 quiet)
+        returned = run_pepp(arguments.pepp_term, ["ilemu", il], quiet).stdout.strip()
     except CommandFailed as error:
         return str(error)
     if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
+    return None
+
+
+def optional_passes(program, level, arguments):
+    """Returns cc's optional passes at the level, in order. cc lists them on stderr."""
+    listed = run_pepp(arguments.pepp_term, ["cc", f"-O{level}", "--pass-limit=0", "--print-pipeline-passes",
+                                            program.source], quiet=True)
+    return re.findall(r"^BISECT: NOT running pass \(\d+\) (\S+)$", listed.stderr, re.M)
+
+
+def check_each_pass(program, level, out, arguments):
+    """Checks the program with no optional passes, then with one more each time. Returns the first failure, prefixed by
+    the last pass run, or None."""
+    try:
+        passes = optional_passes(program, level, arguments)
+    except CommandFailed as error:
+        return str(error)
+    if not passes: return "cc listed no passes"
+    for count in range(len(passes) + 1):
+        if failure := check_program(program, level, out, arguments, count):
+            last = f"after {passes[count - 1]}" if count else "with no optional pass"
+            return f"{last}: {failure}"
     return None
 
 
@@ -96,12 +129,15 @@ def check_programs(programs, arguments):
     with tempfile.TemporaryDirectory() as scratch:
         out = KEEP.resolve() if arguments.keep else pathlib.Path(scratch)
         out.mkdir(exist_ok=True)
+        check = check_each_pass if arguments.each_pass else check_program
         for program in programs:
             if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
             elif program.result is None: print(f"SKIP: {program.name}: check cannot run io fixtures yet")
             else:
                 for level in arguments.levels or LEVELS:
-                    failure = check_program(program, level, out, arguments)
+                    failure = check(program, level, out, arguments)
+                    if failure and not arguments.each_pass:
+                        failure += f"\nTo find the pass, run: corpus.py check {program.name} -O {level} --each-pass"
                     print(f"{'FAIL' if failure else 'PASS'}: {program.name} -O{level}", *[failure] if failure else [],
                           sep="\n")
                     failures += failure is not None
@@ -121,6 +157,8 @@ def parse_arguments(argv):
     check.add_argument("-O", dest="levels", type=int, choices=LEVELS, action="append",
                        help="repeatable optimization level (default: 0, 1 and 2)")
     check.add_argument("--keep", action="store_true", help="write the IL to ./corpus/")
+    check.add_argument("--each-pass", action="store_true",
+                       help="report the first optional pass that makes a program fail")
     check.add_argument("--pepp-term", default=os.environ.get("PEPP_TERM", "pepp-term"), help="pepp-term executable")
     arguments = parser.parse_args(argv[:split])
     arguments.cc_args = argv[split + 1:]
