@@ -24,6 +24,7 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/ds/line_diff.hpp"
 
 namespace CLI {
 class App;
@@ -31,6 +32,15 @@ class Option;
 } // namespace CLI
 
 namespace term {
+
+// The output format of a diff of two IL texts, named as in GNU diff.
+struct DiffFormat {
+  bool side_by_side = false;
+  int column_width = pepp::bts::LineDiff::default_column_width;
+
+  // Returns an empty string if the texts have the same lines.
+  std::string render(const pepp::bts::LineDiff &lines) const;
+};
 
 struct PassOptions {
   std::vector<pepp::tc::Pass> passes;
@@ -41,6 +51,7 @@ struct PassOptions {
   std::string log_file;
   std::string reproducer_file;
   pepp::tc::ssa::PassCaptureMode capture = pepp::tc::ssa::PassCaptureMode::None;
+  DiffFormat diff_format;
   bool stats = false;
   bool time_passes = false;
   bool pass_summary = false;
@@ -56,6 +67,8 @@ struct PassOptions {
 void add_pass_options(CLI::App &command, PassOptions &options);
 void add_verify_flags(CLI::App &command, PassOptions &options);
 CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
+// Registers --side-by-side and --truncate-at, and returns the flag so a caller can require it.
+CLI::Option *add_side_by_side_options(CLI::App &command, DiffFormat &format);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,

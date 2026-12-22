@@ -78,8 +78,8 @@ void print_snapshot(const observe::PassRun &run) {
     if (fn.text) std::cerr << *fn.text << '\n';
 }
 
-void print_diff(Pass pass, const observe::FunctionRecord &fn, std::string_view before) {
-  const auto diff = pepp::bts::LineDiff(before, *fn.text).unified();
+void print_diff(Pass pass, const observe::FunctionRecord &fn, std::string_view before, const PassOptions &options) {
+  const auto diff = options.diff_format.render(pepp::bts::LineDiff(before, *fn.text));
   if (diff.empty()) return;
   std::cerr << fmt::format("; *** IL Diff After {} on @{} ***\n--- @{} (before)\n+++ @{} (after)\n{}",
                            pass_name(pass), fn.name, fn.name, fn.name, diff);
@@ -122,7 +122,7 @@ void print_pass_reports(const observe::PassLog &log, const PassOptions &options,
       const auto found = previous.find(fn.name);
       const auto before = found != previous.end() ? found->second : FunctionSnapshot{};
       if (run.pass != Pass::Input) {
-        if (show_diffs && fn.changed && fn.text) print_diff(run.pass, fn, before.text);
+        if (show_diffs && fn.changed && fn.text) print_diff(run.pass, fn, before.text, options);
         if (options.stats) print_stats(run.pass, fn, before.counters);
       }
       current.emplace(fn.name, FunctionSnapshot{fn.counters, fn.text ? std::string_view(*fn.text) : before.text});
@@ -287,6 +287,19 @@ CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {
   return add_pass_list_option(command, "--passes", passes, "Run the listed IL passes in order");
 }
 
+std::string DiffFormat::render(const pepp::bts::LineDiff &lines) const {
+  return side_by_side ? lines.side_by_side(column_width) : lines.unified();
+}
+
+CLI::Option *add_side_by_side_options(CLI::App &command, DiffFormat &format) {
+  auto *flag = command.add_flag("--side-by-side", format.side_by_side, "Show old and new IL in adjacent columns");
+  command.add_option("--truncate-at", format.column_width, "Maximum width of each side-by-side column")
+      ->capture_default_str()
+      ->check(CLI::Range(pepp::bts::LineDiff::min_column_width, 1024))
+      ->needs(flag);
+  return flag;
+}
+
 void add_pass_options(CLI::App &command, PassOptions &options) {
   using ssa::PassCaptureMode;
   auto *passes = add_passes_option(command, options.passes);
@@ -320,11 +333,14 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->delimiter(',')
       ->allow_extra_args(false)
       ->option_text("<names>");
-  command
-      .add_flag_callback("--print-changed", [&options] { options.capture = PassCaptureMode::ChangedFunctions; },
-                         "Print a unified diff for each function changed by a pass")
-      ->excludes(print_after)
-      ->excludes(print_after_all);
+  auto *print_changed =
+      command
+          .add_flag_callback("--print-changed", [&options] { options.capture = PassCaptureMode::ChangedFunctions; },
+                             "Print a unified diff, or side-by-side columns with --side-by-side, for each function "
+                             "changed by a pass")
+          ->excludes(print_after)
+          ->excludes(print_after_all);
+  add_side_by_side_options(command, options.diff_format)->needs(print_changed);
   command.add_flag("--stats", options.stats, "Print, for each function, the counters changed or set by each pass");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_flag("--pass-summary", options.pass_summary,
