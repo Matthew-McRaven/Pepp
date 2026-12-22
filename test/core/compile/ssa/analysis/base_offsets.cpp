@@ -29,7 +29,8 @@ TEST_CASE("IL base offsets", "[scope:core][scope:core.compile][kind:unit][arch:*
 
   Module module;
   pepp::tc::support::SourceFileTable sources;
-  const Function &fn = parse_function(R"(define @f(%n: i16) -> i16 {
+  const Function &fn = parse_function(R"(!pair = { i16, i16 }
+define @f(%n: i16, %rec: i16 {byval = !pair}) -> i16 {
 ^start:
   %slot = alloc 8 {align = 2} : (i16) -> i16
   %p = add 2, %slot : (i16, i16) -> i16
@@ -43,6 +44,7 @@ TEST_CASE("IL base offsets", "[scope:core][scope:core.compile][kind:unit][arch:*
   %t = copy 2 : (i16) -> i16
   %u = add %t, 1 : (i16, i16) -> i16
   %v = add %p, %g : (i16, i16) -> i16
+  %field = add %rec, 2 : (i16, i16) -> i16
   ret %n
 }
 )",
@@ -61,7 +63,7 @@ TEST_CASE("IL base offsets", "[scope:core][scope:core.compile][kind:unit][arch:*
     return entry ? std::optional{*entry} : std::nullopt;
   };
 
-  const TmpID slot = id("slot");
+  const TmpID slot = id("slot"), rec = id("rec");
   const auto sym = module.names.find("sym");
   CHECK(find("slot") == BaseOffset{slot, 0});
   CHECK(find("p") == BaseOffset{slot, 2});
@@ -72,6 +74,8 @@ TEST_CASE("IL base offsets", "[scope:core][scope:core.compile][kind:unit][arch:*
   CHECK(find("r") == BaseOffset{slot, 12});
   // 10 + 32767 exceeds the largest i16.
   CHECK(find("w") == BaseOffset{{}, -32759});
-  // No entry: %n is a parameter, %t has two definitions, %u reads %t, and %v adds two addresses.
+  CHECK(find("rec") == BaseOffset{rec, 0});
+  CHECK(find("field") == BaseOffset{rec, 2});
+  // %n is a Normal parameter, %t has two definitions, %u reads %t, and %v adds two addresses, so none has an entry.
   for (const std::string_view name : {"n", "t", "u", "v"}) CHECK(!find(name));
 }
