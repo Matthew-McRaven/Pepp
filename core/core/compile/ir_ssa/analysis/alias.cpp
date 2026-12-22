@@ -45,8 +45,8 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Calls f on each operand which escapes through the instruction. Callers must skip an instruction whose result has a
-// known base.
+// Calls f on each operand which escapes through the instruction. Callers must skip a non-call instruction whose result
+// has a known base.
 template <typename F> void for_each_escaping_operand(const Function &fn, const Ins &ins, F &&f) {
   switch (ins.op.op) {
   // A load or blit only reads or writes the memory at an address.
@@ -97,15 +97,15 @@ AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, con
 
   const auto escape = [&](Ref ref) {
     const auto address = offsets.resolve(ref);
-    if (address && state_of(*address) != LocalState::NotLocal)
-      _locals[std::get<TmpID>(address->base).value] = LocalState::Escaped;
+    if (address && state_of(*address) != LocalState::NotLocal) _locals[base_tmp(*address).value] = LocalState::Escaped;
   };
   // BaseOffsets already resolved every temporary, so any block order works.
   for (const Block *block : fn.blocks) {
     for (const Ins &ins : block->ins)
-      // Skip an instruction whose result has a known base, since the uses of the result decide whether that base
-      // escapes.
-      if (!ins.to || !offsets.find(ins.to.tmp_id())) for_each_escaping_operand(fn, ins, escape);
+      // Examine every call, since a call computes no base from its operands. Elsewhere, skip an instruction whose
+      // result has a known base, because the uses of that result decide what escapes.
+      if (ins.op.op == Op::Call || !ins.to || !offsets.find(ins.to.tmp_id()))
+        for_each_escaping_operand(fn, ins, escape);
     for_each_escaping_operand(fn, block->jump, escape);
   }
 }
@@ -125,12 +125,12 @@ AliasResult AliasAnalysis::alias(const MemoryLocation &first, const MemoryLocati
 }
 
 AliasAnalysis::LocalState AliasAnalysis::state_of(const BaseOffset &address) const {
-  const auto *base = std::get_if<TmpID>(&address.base);
-  return base ? _locals.at(base->value) : LocalState::NotLocal;
+  const TmpID base = base_tmp(address);
+  return base ? _locals.at(base.value) : LocalState::NotLocal;
 }
 
 bool AliasAnalysis::is_unknown(const BaseOffset &address) const {
-  return std::holds_alternative<TmpID>(address.base) && state_of(address) == LocalState::NotLocal;
+  return base_tmp(address) && state_of(address) == LocalState::NotLocal;
 }
 
 } // namespace pepp::tc::ssa

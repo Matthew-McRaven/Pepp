@@ -29,6 +29,7 @@
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
+#include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
@@ -63,6 +64,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::BuildTAC:
     for (const auto &fn : module.functions) build_tac(*fn);
+    break;
+  case Pass::CoalesceStackSlots:
+    for (const auto &fn : module.functions) coalesce_stack_slots(*fn, module.layout, &context);
     break;
   case Pass::EliminateRedundantLoads:
     for (const auto &fn : module.functions) eliminate_redundant_loads(*fn, module.layout, &context);
@@ -191,6 +195,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   if (index < first_pass_counter) return il_counter_name(index);
   switch (pass) {
   case Pass::BuildSSA: return build_ssa_counter_name(index);
+  case Pass::CoalesceStackSlots: return coalesce_stack_slots_counter_name(index);
   case Pass::EliminateRedundantLoads: return redundant_loads_counter_name(index);
   case Pass::ExpandLibcalls: return libcall_counter_name(index);
   case Pass::ExpandWideIntegers: return wide_integer_counter_name(index);

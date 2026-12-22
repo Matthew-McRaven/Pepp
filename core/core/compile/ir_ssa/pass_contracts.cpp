@@ -80,6 +80,7 @@ const auto contracts = [] {
   rows.fill(PassContract{{}, impossible});
   rows[std::to_underlying(Pass::BuildSSA)] = {builds_ssa, {}};
   rows[std::to_underlying(Pass::BuildTAC)] = {builds_tac, {}};
+  rows[std::to_underlying(Pass::CoalesceStackSlots)] = {requires_ssa, {}, cfg_analyses};
   rows[std::to_underlying(Pass::DeadCodeElimination)] = {requires_ssa, impossible};
   rows[std::to_underlying(Pass::EliminateRedundantLoads)] = {requires_ssa, {}, cfg_analyses};
   rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, {}, cfg_analyses};

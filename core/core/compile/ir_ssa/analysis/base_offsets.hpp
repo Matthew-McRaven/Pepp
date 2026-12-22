@@ -37,6 +37,12 @@ struct BaseOffset {
   bool operator==(const BaseOffset &) const = default;
 };
 
+// Returns the base of an address if it is a temporary, or the null TmpID otherwise.
+inline TmpID base_tmp(const BaseOffset &address) {
+  const auto *base = std::get_if<TmpID>(&address.base);
+  return base ? *base : TmpID{};
+}
+
 // The bases and offsets of a function's operands. A temporary with a known base and offset is an integer, or the
 // address of an Alloc, a byval argument or a symbol plus an offset. It needs neither a register nor a stack slot, since
 // code can compute it again at each use. A byval argument must be on the stack, as in LLVM. Any other temporary is an

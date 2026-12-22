@@ -80,7 +80,7 @@ define @f(%n: i16, %kept.byval: i16 {byval = !pair}, ...) -> i16 {
   call @g(%kept.struct_argument) : (i16 {byval = !pair}) -> ()
   %offset = add %stored, 2 : (i16, i16) -> i16
   store %offset, @sym : (i16, i16) -> ()
-  call @g(%argument) : (i16) -> ()
+  %result = call @g(%argument) : (i16) -> !pair
   call %callee() : () -> ()
   %c = cmp.eq %compared, 0 : (i16, i16) -> i16
   %e = add %indexed, %n : (i16, i16) -> i16

@@ -123,12 +123,6 @@ struct Clobbered {};
 // The value available at a point, or nullopt if the search continues above it.
 using SearchStep = std::expected<std::optional<AvailableValue>, Clobbered>;
 
-// Returns the temporary serving as the base of an address, or the null TmpID.
-TmpID base_tmp(const BaseOffset &address) {
-  const auto *base = std::get_if<TmpID>(&address.base);
-  return base ? *base : TmpID{};
-}
-
 // Returns the value made available by the instruction, nullopt if the search continues above it, or Clobbered if the
 // location may change there or its base is defined there.
 SearchStep search_instruction(const PassState &state, const Ins &ins, const MemoryLocation &location) {
