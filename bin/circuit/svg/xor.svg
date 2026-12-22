@@ -3,6 +3,7 @@
   height="32"
   viewBox="0 0 48 32">
   <!--rect width="48" height="32" fill="red" fill-opacity=".25" /-->
+  <g id="pins"/>
   <g id="xor">
     <path
     d="
@@ -24,14 +25,14 @@
     Q 17 16 9 .5
     Z"
     fill="white"
-    stroke="#000000"
+    stroke="black"
     stroke-width="1" />
     <path
     d="
     M 5 .5
     Q 13 16 5 31.5"
     fill="none"
-    stroke="#000000"
+    stroke="black"
     stroke-width="1"
     stroke-linecap="round"/>
   </g>
