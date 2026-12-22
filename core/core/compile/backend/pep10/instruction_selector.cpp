@@ -41,6 +41,8 @@ constexpr const auto &ADDSP = *pep::row_of(pep::pep10::instructions, "ADDSP");
 constexpr const auto &ADDX = *pep::row_of(pep::pep10::instructions, "ADDX");
 constexpr const auto &ANDA = *pep::row_of(pep::pep10::instructions, "ANDA");
 constexpr const auto &ANDX = *pep::row_of(pep::pep10::instructions, "ANDX");
+constexpr const auto &ASLA = *pep::row_of(pep::pep10::instructions, "ASLA");
+constexpr const auto &ASLX = *pep::row_of(pep::pep10::instructions, "ASLX");
 constexpr const auto &BR = *pep::row_of(pep::pep10::instructions, "BR");
 constexpr const auto &BRC = *pep::row_of(pep::pep10::instructions, "BRC");
 constexpr const auto &BREQ = *pep::row_of(pep::pep10::instructions, "BREQ");
@@ -98,6 +100,8 @@ const pep::InstructionDefinition &store_row(ralloc::RegisterID reg, u8 bytes = w
 }
 
 const pep::InstructionDefinition &not_row(ralloc::RegisterID reg) { return reg == register_a ? NOTA : NOTX; }
+
+const pep::InstructionDefinition &asl_row(ralloc::RegisterID reg) { return reg == register_a ? ASLA : ASLX; }
 
 const pep::InstructionDefinition &rol_row(ralloc::RegisterID reg) { return reg == register_a ? ROLA : ROLX; }
 
@@ -347,12 +351,14 @@ void InstructionSelector::select(ssa::InsSite site) {
   case ssa::Op::Or: [[fallthrough]];
   case ssa::Op::Xor: [[fallthrough]];
   case ssa::Op::Cmp: [[fallthrough]];
+  case ssa::Op::Ext: [[fallthrough]];
+  case ssa::Op::Trunc: [[fallthrough]];
   case ssa::Op::Copy: break;
   default: unsupported(fmt::format("the operation {}", ssa::op_info(ins.op.op).name));
   }
   const bool wider_than_word = ssa::size_of(ins.cls) > word_bytes;
   const bool is_move = ins.op.op == ssa::Op::Copy || ins.op.op == ssa::Op::Load;
-  // Select moves of every class, but arithmetic and logic only on integers.
+  // Select moves of every class, but arithmetic, logic and conversions only on integers.
   if (wider_than_word && !is_move && (!ssa::is_wide(ins.cls) || ins.op.op == ssa::Op::Cmp))
     unsupported(fmt::format("the operation {} on the class {}", ssa::op_info(ins.op.op).name, ssa::to_string(ins.cls)));
 
@@ -362,9 +368,11 @@ void InstructionSelector::select(ssa::InsSite site) {
   // Omit an instruction whose result has neither a register nor a label, since nothing reads it. If it is a volatile
   // load, keep it for the memory access.
   else if (!_info.assignment.registers[to.value] && !_info.labels[to.value] && !ssa::is_volatile(ins.op)) return;
-  else if (ins.op.op == ssa::Op::Load && wider_than_word) select_wide_access(ins, site);
+  else if (ins.op.op == ssa::Op::Load && ssa::load_store_size(ins) > word_bytes) select_wide_access(ins, site);
   else if (ins.op.op == ssa::Op::Load) select_load(ins, site);
   else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, site);
+  else if (ins.op.op == ssa::Op::Ext) select_ext(ins, site);
+  else if (ins.op.op == ssa::Op::Trunc) select_wide_copy(ins, site);
   else if (!is_move && wider_than_word) select_wide_arithmetic(ins, site);
   else if (!is_move) select_arithmetic(ins, site);
   // Place nothing to copy undef, since any value will do.
@@ -438,8 +446,7 @@ void InstructionSelector::select_wide_arithmetic(const ssa::Ins &ins, ssa::InsSi
       place(load_row(work.reg), from_left.mode, from_left.operand);
       place(arithmetic_row(op, work.reg), from_right.mode, from_right.operand);
     }
-    const ValueLocation result = word_location(ins.to, word);
-    place(store_row(work.reg), result.mode, result.operand);
+    place_word(store_row(work.reg), ins.to, word);
   }
   if (work.pushed) pop(work.reg);
 }
@@ -494,14 +501,12 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
   // Locate the address only now, since pushes move SP.
   const ValueLocation from = memory_location(pointer_pushed ? stack_top_location() : location_of(pointer));
   place(load_row(work.reg, bytes), from.mode, from.operand);
-  // LDBA and LDBX zero-extend, so sign-extend by flipping the sign bit and then subtracting it.
-  if (bytes == 1 && ins.op.type().encoding == ssa::Encoding::Signed) {
-    const Immediate sign_bit = word_immediate(0x80, Radix::Hexadecimal);
-    place(arithmetic_row(ssa::Op::Xor, work.reg), pep::AddrMode::I, sign_bit);
-    place(arithmetic_row(ssa::Op::Sub, work.reg), pep::AddrMode::I, sign_bit);
-  }
+  if (bytes == 1 && ins.op.type().encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
   // An unread volatile load has no slot.
-  if (!_info.assignment.registers[to.value] && _info.labels[to.value]) store_to_slot(work.reg, to);
+  if (!_info.assignment.registers[to.value] && _info.labels[to.value]) {
+    place_word(store_row(work.reg), ins.to, 0);
+    place_high_words(ins, work.reg, 1);
+  }
   if (pointer_pushed) drop_word();
   if (work.pushed) pop(work.reg);
 }
@@ -549,8 +554,6 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
 
 void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::InsSite site) {
   const bool is_load = ins.op.op == ssa::Op::Load;
-  if (is_load && ssa::load_store_size(ins) < ssa::size_of(ins.cls)) unsupported("an extending load");
-
   const ssa::Ref pointer = ins.args[is_load ? 0 : 1];
   if (is_known_address(location_of(pointer))) {
     const ScratchRegister work = scavenge_register(site);
@@ -585,6 +588,8 @@ void InstructionSelector::place_word_moves(const ssa::Ins &ins, ralloc::Register
     if (_info.labels[ins.to.index]) place_move(work, piece, word_location(ins.to, word), word_bytes);
     else place(load_row(work), piece.mode, piece.operand);
   }
+  // The loop leaves the highest loaded word in the register, where place_high_words() expects it.
+  if (_info.labels[ins.to.index]) place_high_words(ins, work, size / word_bytes);
 }
 
 void InstructionSelector::place_word_stores(ssa::Ref value, u32 size, const ValueLocation &memory,
@@ -595,10 +600,58 @@ void InstructionSelector::place_word_stores(ssa::Ref value, u32 size, const Valu
 
 void InstructionSelector::select_wide_copy(const ssa::Ins &ins, ssa::InsSite site) {
   if (ins.args[0] == ins.to) return;
+  // Only the result of a trunc to i16 can be in a register.
+  else if (const ralloc::RegisterID reg = _info.assignment.registers[ins.to.tmp_id().value])
+    return place_word(load_row(reg), ins.args[0], 0);
+
   const ScratchRegister work = scavenge_register(site);
   for (u32 word = 0; word < ssa::size_of(ins.cls) / word_bytes; ++word)
     place_move(work.reg, word_location(ins.args[0], word), word_location(ins.to, word), word_bytes);
   if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::select_ext(const ssa::Ins &ins, ssa::InsSite site) {
+  const ssa::TmpID to = ins.to.tmp_id();
+  const ssa::Ref operand = ins.args[0];
+  const ssa::DataType type = ins.op.type();
+  const u32 source_words = type.bits == 32 ? 2 : 1;
+  const ScratchRegister work = work_register(ins, site);
+  if (source_words == 2) {
+    for (u32 word = 0; word < source_words; ++word)
+      place_move(work.reg, word_location(operand, word), word_location(ins.to, word), word_bytes);
+  } else {
+    if (type.bits == 8) {
+      load_low_byte(operand, work.reg);
+      if (type.encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
+    } else load(operand, work.reg);
+    // Store the low word of a result that has no register.
+    if (!_info.assignment.registers[to.value]) place_word(store_row(work.reg), ins.to, 0);
+  }
+  place_high_words(ins, work.reg, source_words);
+  if (work.pushed) pop(work.reg);
+}
+
+void InstructionSelector::place_sign_extension(ralloc::RegisterID reg) {
+  const Immediate sign_bit = word_immediate(0x80, Radix::Hexadecimal);
+  place(arithmetic_row(ssa::Op::Xor, reg), pep::AddrMode::I, sign_bit);
+  place(arithmetic_row(ssa::Op::Sub, reg), pep::AddrMode::I, sign_bit);
+}
+
+void InstructionSelector::place_sign_copies(ralloc::RegisterID reg) {
+  // ASLr moves the sign into C, which LDWr keeps.
+  place(asl_row(reg));
+  place(load_row(reg), pep::AddrMode::I, word_immediate(0));
+  place(rol_row(reg));
+  place(arithmetic_row(ssa::Op::Neg, reg));
+}
+
+void InstructionSelector::place_high_words(const ssa::Ins &ins, ralloc::RegisterID work, u32 first_word) {
+  const u32 words = ssa::size_of(ins.cls) / word_bytes;
+  if (first_word >= words) return;
+  else if (ins.op.type().encoding == ssa::Encoding::Signed) place_sign_copies(work);
+  else place(load_row(work), pep::AddrMode::I, word_immediate(0));
+
+  for (u32 word = first_word; word < words; ++word) place_word(store_row(work), ins.to, word);
 }
 
 void InstructionSelector::select_blit(const ssa::Ins &ins, ssa::InsSite site) {
@@ -771,9 +824,8 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
     else if (_info.labels[to.value] && ssa::size_of(ins.cls) <= word_bytes) store_to_slot(register_a, to);
     else if (_info.labels[to.value]) {
       // A 4-byte result arrives with its low word in A and its high word in X.
-      const ValueLocation low = word_location(ins.to, 0), high = word_location(ins.to, 1);
-      place(store_row(register_a), low.mode, low.operand);
-      place(store_row(register_x), high.mode, high.operand);
+      place_word(store_row(register_a), ins.to, 0);
+      place_word(store_row(register_x), ins.to, 1);
     }
   }
   if (x_pushed) restore(register_x, site);
@@ -816,9 +868,8 @@ void InstructionSelector::place_return_value(ssa::Ref value) {
     place(LDWX, pointer.mode, pointer.operand);
     place_word_stores(value, size, memory_location({register_x}), register_a);
   } else if (size > word_bytes) {
-    const ValueLocation high = word_location(value, 1), low = word_location(value, 0);
-    place(LDWX, high.mode, high.operand);
-    place(LDWA, low.mode, low.operand);
+    place_word(LDWX, value, 1);
+    place_word(LDWA, value, 0);
   } else load(value, register_a);
 }
 
@@ -906,10 +957,6 @@ ssa::Predicate InstructionSelector::select_wide_comparison(ssa::ValueClass cls, 
   const bool right_is_zero = std::ranges::all_of(std::views::iota(0u, words), is_zero_word);
   const bool is_equality = predicate == Eq || predicate == Ne;
   const bool is_signed = !is_equality && !is_unsigned(predicate);
-  const auto place_word = [&](const pep::InstructionDefinition &row, ssa::Ref ref, u32 word) {
-    const ValueLocation from = word_location(ref, word);
-    place(row, from.mode, from.operand);
-  };
   if (right_is_zero && is_equality) {
     // Set Z only if every word is 0.
     place_word(load_row(work.reg), left, 0);
@@ -1040,6 +1087,11 @@ ValueLocation InstructionSelector::word_location(ssa::Ref ref, u32 word) const {
   return immediate_location(constant->offset >> (8 * word_bytes * word));
 }
 
+void InstructionSelector::place_word(const pep::InstructionDefinition &row, ssa::Ref ref, u32 word) {
+  const ValueLocation location = word_location(ref, word);
+  place(row, location.mode, location.operand);
+}
+
 ValueLocation InstructionSelector::slot_location(ssa::TmpID tmp, i64 offset) const {
   const SymbolReference reference{.target = {.symbol = _info.labels[tmp.value], .addend = _pushed + offset},
                                   .size = word_bytes};
@@ -1090,6 +1142,17 @@ void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
     load(ref, register_a);
     copy_register(register_a, reg);
     pop(register_a);
+  }
+}
+
+void InstructionSelector::load_low_byte(ssa::Ref ref, ralloc::RegisterID reg) {
+  const ValueLocation from = location_of(ref);
+  // A slot holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
+  if (from.mode == pep::AddrMode::S && !from.is_slot_address)
+    place(load_row(reg, 1), from.mode, with_offset(from, 1).operand);
+  else {
+    load(ref, reg);
+    place(arithmetic_row(ssa::Op::And, reg), pep::AddrMode::I, word_immediate(bits::mask(1), Radix::Hexadecimal));
   }
 }
 

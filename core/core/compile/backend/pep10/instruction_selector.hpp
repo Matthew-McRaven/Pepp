@@ -111,22 +111,35 @@ private:
   // last word, leaves C clear after a borrow and set otherwise.
   void place_sub_with_borrow(ralloc::RegisterID work, const ValueLocation &left, const ValueLocation &right,
                              bool is_last);
+  // Loads a byte or word, and extends it to the class of the result.
   void select_load(const ssa::Ins &ins, ssa::InsSite site);
   // Sets the result to 1 if the comparison holds, and to 0 otherwise.
   void select_cmp(const ssa::Ins &ins, ssa::InsSite site);
   void select_store(const ssa::Ins &ins, ssa::InsSite site);
-  // Loads or stores a value wider than a word, preserving the registers live after the site. Throws std::runtime_error
-  // for an extending load or a float constant.
+  // Loads or stores more than a word, preserving the registers live after the site. Throws std::runtime_error for a
+  // float constant.
   void select_wide_access(const ssa::Ins &ins, ssa::InsSite site);
-  // Copies each word of a load or store, overwriting the register. A load whose result has no slot only reads memory.
-  // Callers must pass the memory operand of the value's first byte.
+  // Copies each word of a load or store, overwriting the register. For an extending load, also stores the high words of
+  // the result. A load whose result has no slot only reads memory. Callers must pass the memory operand of the value's
+  // first byte.
   void place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory);
   // Copies each word of a wide value to memory, overwriting the register. Callers must pass the memory operand of the
   // value's first byte.
   void place_word_stores(ssa::Ref value, u32 size, const ValueLocation &memory, ralloc::RegisterID work);
-  // Copies a value wider than a word, preserving the registers live after the site. Throws std::runtime_error for a
-  // float constant.
+  // Copies a value wider than a word, preserving the registers live after the site. For a trunc, copies only the low
+  // words of the operand that fit the result. Throws std::runtime_error for a float constant.
   void select_wide_copy(const ssa::Ins &ins, ssa::InsSite site);
+  // Extends an integer of 8, 16 or 32 bits to the class of the result by the signedness of the data type. Preserves the
+  // registers live after the site.
+  void select_ext(const ssa::Ins &ins, ssa::InsSite site);
+  // Sign-extends the low byte of the register. Callers must clear its high byte first.
+  void place_sign_extension(ralloc::RegisterID reg);
+  // Sets every bit of the register to its sign bit.
+  void place_sign_copies(ralloc::RegisterID reg);
+  // Stores the high words of an extension's result, starting at a given word. Stores copies of the sign bit for a
+  // signed data type, and 0 otherwise. Overwrites the register. Callers must load the word below the given one into the
+  // register.
+  void place_high_words(const ssa::Ins &ins, ralloc::RegisterID work, u32 first_word);
   // Copies a record or array by pieces or in a loop, chosen by its size and by whether both addresses are known. Passes
   // must leave every blit whole, so that we can later also call a runtime helper from here.
   void select_blit(const ssa::Ins &ins, ssa::InsSite site);
@@ -163,6 +176,8 @@ private:
   // Returns the location of a wide value's word, counting from 0 at the least significant. Throws std::runtime_error
   // for an address or a float constant, and std::logic_error for a temporary with a register.
   ValueLocation word_location(ssa::Ref ref, u32 word) const;
+  // Places an instruction whose operand is one word of a value. Throws as word_location() does.
+  void place_word(const pep::InstructionDefinition &row, ssa::Ref ref, u32 word);
   // Returns the stack location a number of bytes into the temporary's slot.
   ValueLocation slot_location(ssa::TmpID tmp, i64 offset = 0) const;
   // Returns an immediate location for the symbol's address plus a byte offset.
@@ -180,6 +195,9 @@ private:
   ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
 
   void load(ssa::Ref ref, ralloc::RegisterID reg);
+  // Loads the low byte of a value and clears the high byte of the register. Callers must pass a value of at most a
+  // word.
+  void load_low_byte(ssa::Ref ref, ralloc::RegisterID reg);
   // Preserves the registers live after the site.
   void store(ssa::Ref ref, ssa::TmpID to, ssa::InsSite site);
   void store_to_slot(ralloc::RegisterID reg, ssa::TmpID tmp);
