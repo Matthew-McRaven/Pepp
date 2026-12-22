@@ -20,10 +20,6 @@
 
 namespace pepp::tc::ssa {
 
-namespace {
-bool has_base(const BaseOffset &value) { return !std::holds_alternative<std::monostate>(value.base); }
-} // namespace
-
 BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists)
     : _offsets(fn.tmps.size()) {
   const auto operand = [&](Ref ref) -> std::optional<BaseOffset> {
@@ -41,13 +37,13 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
     case Op::Copy: return operand(ins.args[0]);
     case Op::Add: {
       const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
-      if (!left || !right || (has_base(*left) && has_base(*right))) return std::nullopt;
+      if (!left || !right || (left->has_base() && right->has_base())) return std::nullopt;
       const u64 sum = static_cast<u64>(left->offset) + static_cast<u64>(right->offset);
-      return BaseOffset{has_base(*left) ? left->base : right->base, static_cast<i64>(sum)};
+      return BaseOffset{left->has_base() ? left->base : right->base, static_cast<i64>(sum)};
     }
     case Op::Sub: {
       const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
-      if (!left || !right || has_base(*right)) return std::nullopt;
+      if (!left || !right || right->has_base()) return std::nullopt;
       const u64 difference = static_cast<u64>(left->offset) - static_cast<u64>(right->offset);
       return BaseOffset{left->base, static_cast<i64>(difference)};
     }

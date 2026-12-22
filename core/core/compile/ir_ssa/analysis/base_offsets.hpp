@@ -33,6 +33,8 @@ struct BaseOffset {
   std::variant<std::monostate, TmpID, bts::StringID> base;
   // The integer itself if there is no base. Sign-extended from the temporary's class.
   i64 offset = 0;
+  // Returns true for an address, and false for an integer.
+  bool has_base() const noexcept { return !std::holds_alternative<std::monostate>(base); }
   bool operator==(const BaseOffset &) const = default;
 };
 
