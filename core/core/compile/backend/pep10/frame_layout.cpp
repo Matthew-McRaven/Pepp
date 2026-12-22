@@ -24,9 +24,6 @@
 namespace pepp::tc::backend::pep10 {
 
 namespace {
-// CALL pushes the return address between the arguments and the frame.
-constexpr u32 return_address_bytes = 2;
-
 // Returns the size in bytes that an Alloc requests.
 u32 alloc_size(const ssa::Function &fn, const ssa::Block &block, const ssa::Ins &ins, u32 max_align) {
   const auto size = ssa::integer_constant(fn, ins.args[0]);
@@ -37,6 +34,18 @@ u32 alloc_size(const ssa::Function &fn, const ssa::Block &block, const ssa::Ins 
   else if (ins.op.alignment() > max_align)
     throw std::logic_error("compute_frame_layout: an alloc is aligned above max_align");
   else return static_cast<u32>(*size);
+}
+
+// Returns the layout of a call's aggregate result.
+ssa::ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::TmpID result,
+                                const ssa::UseDefLists &use_defs) {
+  const ssa::ObjectLayout layout = module.types.at(type.value).layout;
+  // Code finds the memory by the temporary's BaseOffsets entry, which requires a single definition.
+  if (use_defs.def_count(result) != 1)
+    throw std::logic_error("compute_frame_layout: a call result has more than one definition");
+  else if (layout.align > module.layout.max_align)
+    throw std::logic_error("compute_frame_layout: a call result is aligned above max_align");
+  else return layout;
 }
 } // namespace
 
@@ -54,6 +63,12 @@ FrameLayout compute_frame_layout(const ssa::Function &fn, const ssa::Module &mod
   for (const ssa::Block *block : fn.blocks)
     for (const ssa::Ins &ins : block->ins)
       if (ins.op.op == ssa::Op::Alloc) place(ins.to.index, alloc_size(fn, *block, ins, max_align), ins.op.alignment());
+      else if (ins.op.op == ssa::Op::Call && ins.to) {
+        if (const ssa::TypeID type = fn.calls[ins.args[1].index].signature.result.aggregate) {
+          const ssa::ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), use_defs);
+          place(ins.to.index, layout.size, layout.align);
+        }
+      }
 
   const ArgumentLocations locations = locate_arguments(fn.signature, module);
   // Indexed by TmpID. Offsets from the stack pointer just before CALL, set for parameters passed on the stack.

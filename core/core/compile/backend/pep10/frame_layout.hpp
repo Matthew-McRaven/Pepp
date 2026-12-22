@@ -30,18 +30,19 @@ namespace pepp::tc::backend::pep10 {
 // The stack memory of a function.
 struct FrameLayout {
   // Indexed by TmpID. The bytes from the stack pointer to each temporary's memory once the prologue has run, or nullopt
-  // for a temporary without memory. The result of an Alloc or a byval parameter holds an address, and the offset
-  // locates the object at that address.
+  // for a temporary without memory. An Alloc's result, an aggregate call result and a byval parameter each hold an
+  // address, and the offset locates the object at that address.
   std::vector<std::optional<u32>> offsets;
   // How many bytes the prologue subtracts from the stack pointer.
   u32 size = 0;
 };
 
-// Places each Alloc, and each used temporary with neither a register nor a BaseOffsets entry, in the frame. If a
-// parameter's argument is on the stack, the parameter's offset locates that argument instead. Callers must pass a
-// function in TAC form, with analyses and an assignment built from its current state. Throws std::logic_error for an
-// Alloc that is outside the start block, lacks a non-negative constant size, or requests an alignment above
-// module.layout.max_align.
+// Places in the frame each Alloc, each aggregate call result that has a temporary, and each used temporary with neither
+// a register nor a BaseOffsets entry. If a parameter's argument is on the stack, the parameter's offset locates that
+// argument instead. Callers must pass a function in TAC form, with analyses and an assignment built from its current
+// state. Throws std::logic_error for an Alloc outside the start block or without a non-negative constant size, and for
+// an aggregate call result with more than one definition. Also throws it if an Alloc or an aggregate call result is
+// aligned above module.layout.max_align.
 FrameLayout compute_frame_layout(const ssa::Function &fn, const ssa::Module &module, const ssa::UseDefLists &use_defs,
                                  const ssa::BaseOffsets &base_offsets, const ralloc::RegisterAssignment &assignment);
 

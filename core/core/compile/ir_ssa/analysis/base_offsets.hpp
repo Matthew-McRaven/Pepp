@@ -29,7 +29,7 @@ namespace pepp::tc::ssa {
 
 // An integer, or an address as a base plus a byte offset.
 struct BaseOffset {
-  // A byval parameter, the result of an Alloc, a symbol, or neither for an integer.
+  // A byval parameter, the result of an Alloc or of a call returning an aggregate, a symbol, or nothing for an integer.
   std::variant<std::monostate, TmpID, bts::StringID> base;
   // The integer itself if there is no base. Sign-extended from the temporary's class.
   i64 offset = 0;
@@ -42,9 +42,10 @@ struct BaseOffset {
 std::optional<BaseOffset> constant_base_offset(const Function &fn, Ref ref);
 
 // The base and offset of each temporary that needs neither a register nor a stack slot, since code can compute it again
-// at each use. Such a temporary holds an integer, or the address of an Alloc, a byval argument or a symbol plus an
-// offset. A byval argument must be on the stack, as in LLVM. Only a temporary with an integer class and one definition
-// has an entry. Adding or removing a block, or changing instructions, parameters or a jump, invalidates the offsets.
+// at each use. Such a temporary holds an integer, or the address of an Alloc, an aggregate call result, a byval
+// argument or a symbol plus an offset. A byval argument must be on the stack, as in LLVM. Only a temporary with an
+// integer class and one definition has an entry. Adding or removing a block, or changing instructions, parameters or a
+// jump, invalidates the offsets.
 class BaseOffsets {
 public:
   // Callers must build both analyses from the function's current state.

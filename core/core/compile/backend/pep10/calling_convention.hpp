@@ -28,6 +28,9 @@ namespace pepp::tc::backend::pep10 {
 // The registers that can hold a value, numbered for register allocation.
 inline constexpr ralloc::RegisterID register_a{1}, register_x{2};
 
+// CALL pushes the return address between the arguments and the callee's frame.
+inline constexpr u32 return_address_bytes = 2;
+
 // Where the caller leaves one argument.
 struct ArgumentLocation {
   // Memory for an argument on the stack.

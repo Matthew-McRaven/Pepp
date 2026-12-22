@@ -29,6 +29,7 @@
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
+#include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -174,9 +175,10 @@ bool is_wider_than_word(ssa::DataType type, const c::DataLayout &layout) {
   return cls && ssa::size_of(*cls) > word_bytes;
 }
 
-// Throws std::runtime_error for an aggregate result or one wider than a word.
+// Throws std::runtime_error for a result wider than a word. An aggregate result passes, since its type is as wide as a
+// pointer.
 void reject_wide_result(const ssa::AbiParam &result, const c::DataLayout &layout) {
-  if (result.aggregate || is_wider_than_word(result.type, layout)) unsupported("an aggregate or wide result");
+  if (is_wider_than_word(result.type, layout)) unsupported("a wide result");
 }
 
 bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
@@ -546,12 +548,14 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
     if (is_wider_than_word(param.type, layout)) unsupported("a wide argument");
 
   const ArgumentLocations locations = locate_arguments(call.signature, _info.module);
-  const bool has_byval = std::ranges::any_of(params, is_byval);
+  const ssa::TypeID result_type = call.signature.result.aggregate;
+  // True if the call copies a byval argument or passes the hidden result pointer.
+  const bool has_aggregate = result_type || std::ranges::any_of(params, is_byval);
   const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
   const ralloc::RegisterID first_argument_reg = arrives_in_a ? location_of(call.args[0]).reg : ralloc::RegisterID{};
-  // A record copy may overwrite A and X, so push the register holding the first argument, and load A from the pushed
-  // word afterward.
-  const ralloc::RegisterID reload_reg = has_byval ? first_argument_reg : ralloc::RegisterID{};
+  // A record copy may overwrite A and X, and computing the result's address overwrites A. Push the register holding the
+  // first argument, and load A from the pushed word afterward.
+  const ralloc::RegisterID reload_reg = has_aggregate ? first_argument_reg : ralloc::RegisterID{};
 
   // The callee may overwrite A and X. A push keeps both, so arguments remain readable there.
   const auto must_push = [&](ralloc::RegisterID reg) { return reg == reload_reg || is_register_used(reg, site); };
@@ -559,7 +563,12 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   if (a_pushed) push(register_a);
   if (x_pushed) push(register_x);
 
-  reserve_bytes(locations.stack_bytes);
+  // The callee writes through the hidden pointer even if the call discards an aggregate result, so reserve memory above
+  // the arguments.
+  const u32 discarded_result_bytes =
+      result_type && !ins.to ? bits::align_up(_info.module.types.at(result_type.value).layout.size, word_bytes) : 0;
+  const u32 reserved_bytes = locations.stack_bytes + discarded_result_bytes;
+  reserve_bytes(reserved_bytes);
   // An undef argument needs no store, since any value will do.
   const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && call.args[i] != ssa::undef; };
   const auto store_argument = [&](std::size_t i, ralloc::RegisterID reg) {
@@ -569,8 +578,9 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (const ralloc::RegisterID reg = location_of(call.args[i]).reg; reg && needs_store(i)) store_argument(i, reg);
 
-  // If the first argument is already in A and the call passes no record, load the stack arguments into X.
-  const ralloc::RegisterID work = first_argument_reg == register_a && !has_byval ? register_x : register_a;
+  // If the first argument is already in A and the call neither passes nor returns a record, load the stack arguments
+  // into X.
+  const ralloc::RegisterID work = first_argument_reg == register_a && !has_aggregate ? register_x : register_a;
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (needs_store(i) && !is_byval(params[i]) && !location_of(call.args[i]).reg) {
       load(call.args[i], work);
@@ -581,14 +591,21 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
       const u32 size = _info.module.types.at(params[i].aggregate.value).layout.size;
       place_byval_copy(call.args[i], size, locations.arguments[i].stack_offset);
     }
+  if (result_type) {
+    // locate_arguments() reserves stack offset 0 for the hidden pointer.
+    if (ins.to) load(ins.to, register_a);
+    else place_stack_address(word_immediate(locations.stack_bytes));
+    place(store_row(register_a), pep::AddrMode::S, word_immediate(0));
+  }
   if (reload_reg) {
-    const ValueLocation saved = saved_register_location(reload_reg, x_pushed, locations.stack_bytes);
+    const ValueLocation saved = saved_register_location(reload_reg, x_pushed, reserved_bytes);
     place(load_row(register_a), saved.mode, saved.operand);
   } else if (arrives_in_a && call.args[0] != ssa::undef) load(call.args[0], register_a);
 
   place(CALL, callee.mode, callee.operand);
-  drop_bytes(locations.stack_bytes);
-  if (ins.to) {
+  drop_bytes(reserved_bytes);
+  // Only a scalar result arrives in A. The callee stores an aggregate result through the hidden pointer.
+  if (ins.to && !result_type) {
     const ssa::TmpID to = ins.to.tmp_id();
     if (const ralloc::RegisterID reg = _info.assignment.registers[to.value]) copy_register(register_a, reg);
     else if (_info.labels[to.value]) store_to_slot(register_a, to);
@@ -607,13 +624,28 @@ void InstructionSelector::place_byval_copy(ssa::Ref argument, u32 size, u32 stac
   else place_copy_loop(from, to, size);
 }
 
+void InstructionSelector::place_result_copy(ssa::Ref address) {
+  const u32 size = _info.module.types.at(_info.fn.signature.result.aggregate.value).layout.size;
+  const ralloc::RegisterID reg = location_of(address).reg;
+  if (reg) push(reg);
+  // Locate the addresses only now, since a push moves SP. The hidden pointer is above the frame and the return address.
+  const ValueLocation from = reg ? stack_top_location() : location_of(address);
+  const u32 pointer_offset = _info.frame.size + return_address_bytes + _pushed;
+  const ValueLocation to{{}, pep::AddrMode::S, word_immediate(pointer_offset)};
+  place_copy_loop(from, to, size);
+  if (reg) drop_word();
+}
+
 void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
   const ssa::Function &fn = _info.fn;
   const u32 next_id = site.block->id + 1;
   const ssa::Block *next = next_id < fn.blocks.size() ? fn.blocks[next_id] : nullptr;
   switch (jump.op) {
   case ssa::JumpOp::Ret:
-    if (jump.arg && jump.arg != ssa::undef) load(jump.arg, register_a);
+    if (jump.arg && jump.arg != ssa::undef) {
+      if (fn.signature.result.aggregate) place_result_copy(jump.arg);
+      else load(jump.arg, register_a);
+    }
     if (_info.frame.size != 0) place(ADDSP, pep::AddrMode::I, word_immediate(_info.frame.size));
     return place(RET);
   case ssa::JumpOp::Jump: return place_jump(*jump.targets[0].block, next);
@@ -804,10 +836,8 @@ void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
   if (from.reg) copy_register(from.reg, reg);
   else if (!from.is_slot_address) place(load_row(reg), from.mode, from.operand);
   // MOVSPA writes only A, so compute a slot address there.
-  else if (reg == register_a) {
-    place(MOVSPA);
-    place(ADDA, pep::AddrMode::I, from.operand);
-  } else {
+  else if (reg == register_a) place_stack_address(from.operand);
+  else {
     push(register_a);
     load(ref, register_a);
     copy_register(register_a, reg);
@@ -856,6 +886,11 @@ void InstructionSelector::drop_word() { drop_bytes(word_bytes); }
 void InstructionSelector::restore(ralloc::RegisterID reg, ssa::InsSite site) {
   if (is_register_used(reg, site)) pop(reg);
   else drop_word();
+}
+
+void InstructionSelector::place_stack_address(const Operand &offset) {
+  place(MOVSPA);
+  place(ADDA, pep::AddrMode::I, offset);
 }
 
 void InstructionSelector::reserve_bytes(u32 bytes) {

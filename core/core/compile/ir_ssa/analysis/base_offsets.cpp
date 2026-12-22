@@ -38,6 +38,10 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
   const auto evaluate = [&](const Ins &ins) -> std::optional<BaseOffset> {
     switch (ins.op.op) {
     case Op::Alloc: return BaseOffset{ins.to.tmp_id(), 0};
+    // The result of a call returning an aggregate is an address in the caller's frame, like an Alloc's.
+    case Op::Call:
+      if (fn.calls[ins.args[1].index].signature.result.aggregate) return BaseOffset{ins.to.tmp_id(), 0};
+      else return std::nullopt;
     case Op::Copy: return operand(ins.args[0]);
     case Op::Add: {
       const auto left = operand(ins.args[0]), right = operand(ins.args[1]);

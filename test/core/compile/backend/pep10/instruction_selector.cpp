@@ -813,3 +813,164 @@ define @main() -> i16 {
 )";
   check_random_assignments(il, caller);
 }
+
+TEST_CASE("Pep/10 record result selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // @f calls itself %n levels deep and returns a 5-byte record. It passes the first call's result to the second call,
+  // and reads both results after that call, so each needs its own memory. The third call discards its result, so only
+  // its store into %w matters. The call of @g takes no record, so only its result makes us save the register holding
+  // its argument. At the last level @f returns %out, and at the others a pointer to %out with an unknown base. Each
+  // term of %h has a different weight, so a swapped value changes the result.
+  constexpr std::string_view il = R"(!five = { [5 x i8] }
+!pair = { i16, i16 }
+define @f(%a: i16, %s: i16 {byval = !five}, %p: i16, %n: i16) -> !five {
+^start:
+  %out = alloc 5 {align = 2} : (i16) -> i16
+  %w = alloc 2 {align = 2} : (i16) -> i16
+  store %a, %p : (i16, i16) -> ()
+  %s0 = load %s : (i16) -> i16
+  %s2p = add %s, 2 : (i16, i16) -> i16
+  %s2 = load %s2p : (i16) -> i16
+  %s4p = add %s, 4 : (i16, i16) -> i16
+  %s4 = load.u8 %s4p : (i16) -> i16
+  brif cmp.eq %n, 0 : (i16, i16), ^base, ^recurse
+
+^base:
+  %b0 = add %s2, %a : (i16, i16) -> i16
+  store %b0, %out : (i16, i16) -> ()
+  %o2 = add %out, 2 : (i16, i16) -> i16
+  store %s0, %o2 : (i16, i16) -> ()
+  %b4 = add %s4, %a : (i16, i16) -> i16
+  %o4 = add %out, 4 : (i16, i16) -> i16
+  store.i8 %b4, %o4 : (i16, i16) -> ()
+  ret %out
+
+^recurse:
+  %m = sub %n, 1 : (i16, i16) -> i16
+  %k = add %a, %n : (i16, i16) -> i16
+  %d = add %k, %s0 : (i16, i16) -> i16
+  %r = call @f(%k, %s, %w, %m) : (i16, i16 {byval = !five}, i16, i16) -> !five
+  %q = call @f(%a, %r, %w, %m) : (i16, i16 {byval = !five}, i16, i16) -> !five
+  call @f(%d, %s, %w, 0) : (i16, i16 {byval = !five}, i16, i16) -> !five
+  %e = add %a, %m : (i16, i16) -> i16
+  %v = call @g(%e) : (i16) -> !pair
+  %v0 = load %v : (i16) -> i16
+  %v2p = add %v, 2 : (i16, i16) -> i16
+  %v2 = load %v2p : (i16) -> i16
+  %r0 = load %r : (i16) -> i16
+  %r2p = add %r, 2 : (i16, i16) -> i16
+  %r2 = load %r2p : (i16) -> i16
+  %r4p = add %r, 4 : (i16, i16) -> i16
+  %r4 = load.u8 %r4p : (i16) -> i16
+  %q0 = load %q : (i16) -> i16
+  %q2p = add %q, 2 : (i16, i16) -> i16
+  %q2 = load %q2p : (i16) -> i16
+  %q4p = add %q, 4 : (i16, i16) -> i16
+  %q4 = load.u8 %q4p : (i16) -> i16
+  %w0 = load %w : (i16) -> i16
+  %g1 = add %r0, %r0 : (i16, i16) -> i16
+  %h = add %g1, %r0 : (i16, i16) -> i16
+  %h = add %h, %r2 : (i16, i16) -> i16
+  %g2 = add %h, %h : (i16, i16) -> i16
+  %h = add %g2, %h : (i16, i16) -> i16
+  %h = add %h, %r4 : (i16, i16) -> i16
+  %g3 = add %h, %h : (i16, i16) -> i16
+  %h = add %g3, %h : (i16, i16) -> i16
+  %h = add %h, %q0 : (i16, i16) -> i16
+  %g4 = add %h, %h : (i16, i16) -> i16
+  %h = add %g4, %h : (i16, i16) -> i16
+  %h = add %h, %q2 : (i16, i16) -> i16
+  %g5 = add %h, %h : (i16, i16) -> i16
+  %h = add %g5, %h : (i16, i16) -> i16
+  %h = add %h, %q4 : (i16, i16) -> i16
+  %g6 = add %h, %h : (i16, i16) -> i16
+  %h = add %g6, %h : (i16, i16) -> i16
+  %h = add %h, %w0 : (i16, i16) -> i16
+  %g7 = add %h, %h : (i16, i16) -> i16
+  %h = add %g7, %h : (i16, i16) -> i16
+  %h = add %h, %v0 : (i16, i16) -> i16
+  %g8 = add %h, %h : (i16, i16) -> i16
+  %h = add %g8, %h : (i16, i16) -> i16
+  %h = add %h, %v2 : (i16, i16) -> i16
+  store %h, %out : (i16, i16) -> ()
+  %x = add %q0, %k : (i16, i16) -> i16
+  %x = add %x, %d : (i16, i16) -> i16
+  %p2 = add %out, 2 : (i16, i16) -> i16
+  store %x, %p2 : (i16, i16) -> ()
+  %y = add %r4, %n : (i16, i16) -> i16
+  %p4 = add %out, 4 : (i16, i16) -> i16
+  store.i8 %y, %p4 : (i16, i16) -> ()
+  %zero = sub %a, %a : (i16, i16) -> i16
+  %pout = add %out, %zero : (i16, i16) -> i16
+  ret %pout
+}
+define @g(%a: i16) -> !pair {
+^start:
+  %out = alloc 4 {align = 2} : (i16) -> i16
+  store %a, %out : (i16, i16) -> ()
+  %b = add %a, %a : (i16, i16) -> i16
+  %o2 = add %out, 2 : (i16, i16) -> i16
+  store %b, %o2 : (i16, i16) -> ()
+  ret %out
+}
+define @main() -> i16 {
+^start:
+  %s = alloc 5 {align = 2} : (i16) -> i16
+  %w = alloc 2 {align = 2} : (i16) -> i16
+  store 258, %s : (i16, i16) -> ()
+  %s2 = add %s, 2 : (i16, i16) -> i16
+  store 772, %s2 : (i16, i16) -> ()
+  %s4 = add %s, 4 : (i16, i16) -> i16
+  store.i8 5, %s4 : (i16, i16) -> ()
+  %r = call @f(7, %s, %w, 2) : (i16, i16 {byval = !five}, i16, i16) -> !five
+  %r0 = load %r : (i16) -> i16
+  %r2p = add %r, 2 : (i16, i16) -> i16
+  %r2 = load %r2p : (i16) -> i16
+  %r4p = add %r, 4 : (i16, i16) -> i16
+  %r4 = load.u8 %r4p : (i16) -> i16
+  %w0 = load %w : (i16) -> i16
+  %h = add %r4, %r4 : (i16, i16) -> i16
+  %h = add %h, %r0 : (i16, i16) -> i16
+  %h = add %h, %h : (i16, i16) -> i16
+  %h = add %h, %r2 : (i16, i16) -> i16
+  %h = add %h, %h : (i16, i16) -> i16
+  %h = add %h, %w0 : (i16, i16) -> i16
+  ret %h
+}
+)";
+  // The argument area takes 12 bytes, followed by the result's 6 and %w's 2. Return 8 * byte 4 + 4 * word 0 + 2 * word
+  // 2 of the result, plus %w, in A. g implements @g.
+  constexpr std::string_view caller = R"(main:    SUBSP   20,i
+         MOVSPA
+         ADDA    12,i
+         STWA    0,s
+         LDWA    0x0102,i
+         STWA    2,s
+         LDWA    0x0304,i
+         STWA    4,s
+         LDWA    0x0500,i
+         STWA    6,s
+         MOVSPA
+         ADDA    18,i
+         STWA    8,s
+         LDWA    2,i
+         STWA    10,s
+         LDWA    7,i
+         CALL    f
+         LDWA    15,s
+         ANDA    0x00FF,i
+         ASLA
+         ADDA    12,s
+         ASLA
+         ADDA    14,s
+         ASLA
+         ADDA    18,s
+         ADDSP   20,i
+         RET
+g:       STWA    2,sf
+         ASLA
+         LDWX    2,i
+         STWA    2,sfx
+         RET
+)";
+  check_random_assignments(il, caller);
+}

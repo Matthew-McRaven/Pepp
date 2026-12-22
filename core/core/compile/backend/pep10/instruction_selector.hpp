@@ -101,7 +101,8 @@ private:
   // Copies a record or array by pieces or in a loop, chosen by its size and by whether both addresses are known. Passes
   // must leave every blit whole, so that we can later also call a runtime helper from here.
   void select_blit(const ssa::Ins &ins, ssa::InsSite site);
-  // Calls a function at a symbol or integer address, preserving the registers live after the site.
+  // Calls a function at a symbol or integer address, preserving the registers live after the site. The callee stores an
+  // aggregate result in the result temporary's memory, or above the arguments if the call discards it.
   void select_call(const ssa::Ins &ins, ssa::InsSite site);
   // Copies a byval argument to a stack offset. Overwrites A and X. Callers must reserve the bytes there and, if a
   // register holds the argument's address, store it there first.
@@ -113,6 +114,11 @@ private:
   // Copies a record or array from its end, indexing both addresses by X. Loops only over two or more words. Overwrites
   // A and X. Callers must pass addresses that are known or stored on the stack.
   void place_copy_loop(const ValueLocation &source, const ValueLocation &destination, u32 size);
+  // Copies the returned record or array to the memory at the caller's hidden pointer. Overwrites A and X. Callers must
+  // not hold a live value in either.
+  void place_result_copy(ssa::Ref address);
+  // Computes in A the address a number of bytes above SP.
+  void place_stack_address(const Operand &offset);
   // Copies a byte or word between two locations, overwriting the register.
   void place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
 

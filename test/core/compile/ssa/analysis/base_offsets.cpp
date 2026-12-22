@@ -45,6 +45,7 @@ define @f(%n: i16, %rec: i16 {byval = !pair}) -> i16 {
   %u = add %t, 1 : (i16, i16) -> i16
   %v = add %p, %g : (i16, i16) -> i16
   %field = add %rec, 2 : (i16, i16) -> i16
+  %made = call @make() : () -> !pair
   ret %n
 }
 )",
@@ -76,6 +77,7 @@ define @f(%n: i16, %rec: i16 {byval = !pair}) -> i16 {
   CHECK(find("w") == BaseOffset{{}, -32759});
   CHECK(find("rec") == BaseOffset{rec, 0});
   CHECK(find("field") == BaseOffset{rec, 2});
+  CHECK(find("made") == BaseOffset{id("made"), 0});
   // %n is a Normal parameter, %t has two definitions, %u reads %t, and %v adds two addresses, so none has an entry.
   for (const std::string_view name : {"n", "t", "u", "v"}) CHECK(!find(name));
 }
