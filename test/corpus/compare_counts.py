@@ -19,44 +19,57 @@
 
   compare_counts.py before.json after.json
 
-Prints each program's changed counters, then the change in the last pass's total over the programs in both files. The
-files may come from different levels or cc flags. Needs no pepp-term.
+Compares the last pass of each program in both files, and prints a table for each counter that differs. A ratio is
+before / after, so it exceeds 1 if the counter fell. The harmonic mean of the ratios weighs every program equally, while
+a long program dominates the total. The files may come from different levels or cc flags. Needs no pepp-term.
 """
 
 import argparse
-import collections
 import json
 import pathlib
 import sys
 
 
-def print_changes(title, old, new):
-    """Prints each counter whose value differs between two passes' counters."""
-    for name in dict.fromkeys([*old, *new]):
-        before, after = old.get(name, 0), new.get(name, 0)
-        if before != after: print(f"{title}: {name}: {before} -> {after} ({after - before:+})")
+def make_row(name, before, after):
+    """Returns the table row of two counts. Leaves out the change from zero, and the ratio to zero."""
+    return [name, str(before), str(after), f"{after / before - 1:+.1%}" if before else "",
+            f"{before / after:.3f}x" if before and after else ""]
 
 
-def last_pass_total(tables, programs):
-    total = collections.Counter()
-    for name in programs: total.update(tables[name][-1]["counters"])
-    return total
+def mean_rows(counts):
+    """Returns a list holding the row for the harmonic mean of the ratios before / after, over the programs that do not
+    start at zero. The list is empty if every ratio is undefined or infinite."""
+    inverse_ratios = [after / before for before, after in counts if before]
+    if not any(inverse_ratios): return []
+    mean = sum(inverse_ratios) / len(inverse_ratios)
+    return [[f"harmonic mean of {len(inverse_ratios)}", "", "", f"{mean - 1:+.1%}", f"{1 / mean:.3f}x"]]
 
 
-def compare_tables(before, after):
-    """Prints each changed counter of the programs in both files, then the change in their last-pass total. If a
-    program's passes differ, compares only its last pass."""
+def print_table(counter, counts):
+    """Prints a row for each program whose count changed, then the number of unchanged programs, the total and the
+    harmonic mean. Takes the pair of counts before and after for each program."""
+    changed = {name: pair for name, pair in counts.items() if pair[0] != pair[1]}
+    rows = [["", "before", "after", "change", "ratio"],
+            *(make_row(name, *pair) for name, pair in changed.items()),
+            *([[f"{len(counts) - len(changed)} unchanged", "", "", "", ""]] if len(changed) < len(counts) else []),
+            make_row("total", *map(sum, zip(*counts.values()))),
+            *mean_rows(counts.values())]
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    print(counter)
+    for name, *cells in rows:
+        print(f"  {name.ljust(widths[0])}  {'  '.join(map(str.rjust, cells, widths[1:]))}".rstrip())
+    print()
+
+
+def compare_counters(before, after):
+    """Prints a table for each counter that differs in the last pass of a program in both files."""
     for name in sorted(before.keys() ^ after.keys()):
         origin = "first" if name in before else "second"
         print(f"{name}: only in the {origin} file")
-    shared = [name for name in after if name in before]
-    for name in shared:
-        old, new = before[name], after[name]
-        if [run["pass"] for run in old] == [run["pass"] for run in new]:
-            for index, (old_run, new_run) in enumerate(zip(old, new)):
-                print_changes(f"{name}: run {index} ({old_run['pass']})", old_run["counters"], new_run["counters"])
-        else: print_changes(f"{name}: last pass", old[-1]["counters"], new[-1]["counters"])
-    print_changes(f"total of {len(shared)} programs", last_pass_total(before, shared), last_pass_total(after, shared))
+    pairs = {name: (before[name][-1]["counters"], after[name][-1]["counters"]) for name in after if name in before}
+    for counter in dict.fromkeys(counter for pair in pairs.values() for counters in pair for counter in counters):
+        counts = {name: (old.get(counter, 0), new.get(counter, 0)) for name, (old, new) in pairs.items()}
+        if any(old != new for old, new in counts.values()): print_table(counter, counts)
 
 
 def main(argv):
@@ -64,7 +77,7 @@ def main(argv):
     parser.add_argument("before", type=pathlib.Path, help="the counters saved before the change")
     parser.add_argument("after", type=pathlib.Path, help="the counters saved after the change")
     arguments = parser.parse_args(argv)
-    compare_tables(json.loads(arguments.before.read_text()), json.loads(arguments.after.read_text()))
+    compare_counters(json.loads(arguments.before.read_text()), json.loads(arguments.after.read_text()))
     return 0
 
 
