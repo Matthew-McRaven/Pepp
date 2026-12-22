@@ -26,9 +26,9 @@
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/wide_integers.hpp"
-#include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/ssa/parser.hpp"
+#include "run_main.hpp"
 
 namespace {
 using namespace pepp::tc;
@@ -101,19 +101,6 @@ constexpr std::array<std::string_view, 6> rejected{
 }
 )",
 };
-
-// Assembles and links the source as a user program, and returns the assembler's and linker's messages.
-std::string diagnostics_of(std::string source) {
-  ExecutableSpec spec;
-  const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
-  spec.sources.push_back({"codegen.pep", Pep10DriverConfig{}, formatting, std::move(source)});
-  spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
-  auto result = assemble_and_link(std::move(spec));
-  std::string messages;
-  result.for_each_diagnostic(
-      [&](const SourceDiagnostic &d) { messages += fmt::format("{}: {}\n", d.line, d.message); });
-  return messages;
-}
 } // namespace
 
 TEST_CASE("Lower SSA to Pep/10 code", "[scope:core][scope:core.compile][kind:int][arch:pep10][!throws]") {
@@ -209,7 +196,8 @@ define @main() -> i16 {
 )",
                                     {.entry = "main"});
     INFO(source);
-    CHECK(diagnostics_of(source) == "");
+    auto program = assemble_user(source);
+    CHECK(diagnostics_of(program) == "");
   }
 
   SECTION("32-bit program assembles") {
@@ -237,7 +225,8 @@ define @main() -> i16 {
 )",
                                     {.entry = "main"});
     INFO(source);
-    CHECK(diagnostics_of(source) == "");
+    auto program = assemble_user(source);
+    CHECK(diagnostics_of(program) == "");
   }
 
   SECTION("rejects unimplemented constructs") {
