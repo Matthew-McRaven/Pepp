@@ -102,34 +102,18 @@ struct DeadStoreCandidate {
   InsSite site;
 };
 
-// A byte offset from the start of a slot. The slot is an index into the slots.
-struct SlotOffset {
-  u32 slot;
-  i64 offset;
-};
-
 // The backward walk over the blocks of a function.
 struct LifetimeWalk {
   const Function &fn;
   const ControlFlowGraph &cfg;
   const LoopInfo &loops;
-  const BaseOffsets &offsets;
+  const StackLifetime &lifetime;
   std::vector<StackSlot> &slots;
   // Indexed by reverse postorder number.
   std::vector<pepp::core::Interval<u32>> positions;
-  // Indexed by TmpID. For the result of a slot's Alloc, the index of the slot. Otherwise nullopt.
-  std::vector<std::optional<u32>> slot_indices;
   // Indexed like slots. Bit i is set if byte i of the slot is live at the walk's position.
   std::vector<u64> live;
   std::vector<DeadStoreCandidate> candidates{};
-
-  std::optional<SlotOffset> find_slot(Ref address) const {
-    const auto resolved = offsets.resolve(address);
-    if (!resolved) return std::nullopt;
-    const std::optional<u32> slot = slot_indices[base_tmp(*resolved).value];
-    if (!slot) return std::nullopt;
-    return SlotOffset{*slot, resolved->offset};
-  }
 
   void extend(u32 slot, u32 position) {
     slots[slot].live_range = pepp::core::hull(slots[slot].live_range, pepp::core::Interval<u32>(position));
@@ -146,16 +130,16 @@ struct LifetimeWalk {
 
   // A StructArgument and the Ret of an aggregate copy a whole object, so both read every byte of the slot.
   void read_slot(Ref address, u32 position) {
-    if (const auto at = find_slot(address)) read_slot(at->slot, position);
+    if (const auto at = lifetime.find_slot(address)) read_slot(at->slot, position);
   }
 
   void read(Ref address, u64 size, u32 position) {
-    if (const auto at = find_slot(address))
+    if (const auto at = lifetime.find_slot(address))
       read_bytes(at->slot, accessed_bytes(at->offset, size, slots[at->slot].size), position);
   }
 
   void write(Ref address, u64 size, u32 position, InsSite site) {
-    const auto at = find_slot(address);
+    const auto at = lifetime.find_slot(address);
     if (!at) return;
     else if (live[at->slot]) {
       extend(at->slot, position);
@@ -219,18 +203,19 @@ struct LifetimeWalk {
 
 } // namespace
 
+std::optional<SlotOffset> StackLifetime::find_slot(Ref address) const {
+  const auto resolved = _offsets.resolve(address);
+  if (!resolved) return std::nullopt;
+  const std::optional<u32> slot = _slot_indices[base_tmp(*resolved).value];
+  if (!slot) return std::nullopt;
+  return SlotOffset{*slot, resolved->offset};
+}
+
 StackLifetime::StackLifetime(const Function &fn, const ControlFlowGraph &cfg, const LoopInfo &loops,
                              const BaseOffsets &offsets, const AliasAnalysis &aliases)
-    : _slots(find_slots(fn, offsets, aliases)) {
-  LifetimeWalk walk{fn,
-                    cfg,
-                    loops,
-                    offsets,
-                    _slots,
-                    number_positions(cfg),
-                    std::vector<std::optional<u32>>(fn.tmps.size()),
-                    std::vector<u64>(_slots.size())};
-  for (u32 slot = 0; slot < _slots.size(); ++slot) walk.slot_indices[_slots[slot].alloc.value] = slot;
+    : _offsets(offsets), _slots(find_slots(fn, offsets, aliases)), _slot_indices(fn.tmps.size()) {
+  for (u32 slot = 0; slot < _slots.size(); ++slot) _slot_indices[_slots[slot].alloc.value] = slot;
+  LifetimeWalk walk{fn, cfg, loops, *this, _slots, number_positions(cfg), std::vector<u64>(_slots.size())};
 
   for (std::size_t end = cfg.rpo.size(); end > 0; --end) {
     const std::size_t number = end - 1;

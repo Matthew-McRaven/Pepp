@@ -38,6 +38,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <span>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/alias.hpp"
@@ -62,12 +63,20 @@ struct StackSlot {
   pepp::core::Interval<u32> live_range{};
 };
 
+// A byte offset from the start of a stack slot.
+struct SlotOffset {
+  // An index into StackLifetime::slots().
+  u32 slot;
+  i64 offset;
+};
+
 // The lifetimes of a function's stack slots, after LLVM's StackLifetime. Each instruction and jump of a reachable block
 // has a read position and then a write position, numbered in reverse postorder of the blocks. Changing instructions or
 // a jump, or adding or removing a block, invalidates the lifetimes.
 class StackLifetime {
 public:
-  // Callers must pass a function in SSA form and analyses built from its current state.
+  // Callers must pass a function in SSA form and analyses built from its current state. The offsets must outlive this
+  // StackLifetime, since find_slot() reads them.
   StackLifetime(const Function &fn, const ControlFlowGraph &cfg, const LoopInfo &loops, const BaseOffsets &offsets,
                 const AliasAnalysis &aliases);
 
@@ -75,9 +84,14 @@ public:
   std::span<const StackSlot> slots() const { return _slots; }
   // Returns the dead stores, i.e., each store and blit writing a slot outside the slot's live range.
   std::span<const InsSite> dead_stores() const { return _dead_stores; }
+  // Returns nullopt unless the address is based on a slot.
+  std::optional<SlotOffset> find_slot(Ref address) const;
 
 private:
+  const BaseOffsets &_offsets;
   std::vector<StackSlot> _slots;
+  // Indexed by TmpID. For the result of a slot's Alloc, the index of the slot. Otherwise nullopt.
+  std::vector<std::optional<u32>> _slot_indices;
   std::vector<InsSite> _dead_stores;
 };
 
