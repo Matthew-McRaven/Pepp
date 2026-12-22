@@ -27,6 +27,7 @@ TEST_CASE("VecGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]")
   const std::array<std::pair<u32, int>, 3> edges{{{2, 5}, {0, 7}, {2, 1}}};
   const pepp::VecGraph<int> graph(3, edges);
   CHECK(std::ranges::equal(graph.successors(2), std::array{5, 1}));
+  CHECK(graph.size() == 3);
   CHECK(graph.successors(1).empty());
   CHECK_THROWS_AS(graph.successors(3), std::out_of_range);
   CHECK_THROWS_AS((pepp::VecGraph<int>{2, edges}), std::out_of_range);
