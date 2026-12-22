@@ -35,7 +35,7 @@ int replay_il(const term::ReproArchive &archive) {
   command.set_help_flag("");
   command.add_option("file", options.input_file)->required();
   term::add_pass_list_option(command, options.pass_options.passes);
-  command.add_flag("--verify-analyses", options.pass_options.verify_analyses);
+  term::add_verify_flags(command, options.pass_options);
 
   // CLI11 takes arguments in reverse order in its vector overload.
   std::vector<std::string> arguments(archive.argv.begin() + 2, archive.argv.end());

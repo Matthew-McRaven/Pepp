@@ -42,6 +42,8 @@ struct PassOptions {
   bool stats = false;
   bool time_passes = false;
   bool verify_analyses = false;
+  bool verify_determinism = false;
+  bool verify_round_trip = false;
   bool reproducer_log = false;
   bool print_pipeline = false;
 
@@ -49,6 +51,7 @@ struct PassOptions {
 };
 
 void add_pass_options(CLI::App &command, PassOptions &options);
+void add_verify_flags(CLI::App &command, PassOptions &options);
 CLI::Option *add_pass_list_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);

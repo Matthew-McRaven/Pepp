@@ -17,6 +17,7 @@
 #include "pass_options.hpp"
 #include <CLI11.hpp>
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <exception>
 #include <filesystem>
@@ -25,11 +26,14 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <ranges>
+#include <stdexcept>
 #include <system_error>
 #include <unordered_map>
 #include <utility>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/ds/line_diff.hpp"
+#include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
 #include "repro_archive.hpp"
@@ -132,10 +136,75 @@ std::string pass_list_text(std::span<const Pass> passes) {
   return fmt::format("{}", fmt::join(passes | std::views::transform(pass_name), ","));
 }
 
+// Parses IL written by the printer into an empty module. Throws std::logic_error if the parser rejects the text.
+void parse_printed(std::string_view text, ssa::Module &module, support::SourceFileTable &sources,
+                   std::string_view origin) {
+  DiagnosticTable diagnostics;
+  ssa::parse(diagnostics, module, sources, text, sources.find_or_add("printed.ssa"));
+  if (diagnostics.count(Severity::Error) == 0) return;
+  print_diagnostics(diagnostics, sources);
+  throw std::logic_error(fmt::format("the IL printed {} does not parse", origin));
+}
+
+// Throws std::logic_error with a unified diff if the two texts differ.
+void require_same_text(std::string_view expected, std::string_view actual, std::string_view mismatch) {
+  if (expected == actual) return;
+  throw std::logic_error(fmt::format("{}\n{}", mismatch, pepp::bts::LineDiff(expected, actual).unified()));
+}
+
+// Throws std::logic_error if the printed module does not parse, or if the parsed copy prints differently.
+void verify_round_trip(const ssa::Module &module, const support::SourceFileTable &sources, Pass pass) {
+  const auto text = ssa::to_string(module, sources);
+  const auto origin = fmt::format("after {}", pass_name(pass));
+  support::SourceFileTable parsed_sources;
+  ssa::Module parsed;
+  parse_printed(text, parsed, parsed_sources, origin);
+  const auto mismatch = fmt::format("the IL printed {} changes when reparsed:", origin);
+  require_same_text(text, ssa::to_string(parsed, parsed_sources), mismatch);
+}
+
+// Parses the text twice, runs the passes on each module, and throws std::logic_error if the two print differently.
+void verify_determinism(std::string_view input, std::span<const Pass> passes) {
+  std::array<std::string, 2> results;
+  for (auto &result : results) {
+    support::SourceFileTable sources;
+    ssa::Module module;
+    observe::PassLog log;
+    parse_printed(input, module, sources, "before the first pass");
+    ssa::run_passes(module, passes, log);
+    result = ssa::to_string(module, sources);
+  }
+  require_same_text(results[0], results[1], "the passes gave different IL for two parses of the same input:");
+}
+
+// Drops the text of each unchanged function after the input run. A run_passes call stores that text in the latest
+// run to diff against, which one call over the whole list does only for the input run.
+void drop_reference_text(observe::PassLog &log) {
+  for (auto &run : log.runs | std::views::drop(1))
+    for (auto &fn : run.functions)
+      if (!fn.changed) fn.text.reset();
+}
+
 std::string pass_log_json_text(const observe::PassLog &log) {
   const auto counter_name = [](Pass, u32 index) { return ssa::il_counter_name(index); };
   return observe::pass_log_json(log, counter_name).dump(2) + '\n';
 }
+
+// A flag that enables one verification after the passes.
+struct VerifyFlag {
+  const char *name;
+  bool PassOptions::*enabled;
+  const char *help;
+};
+
+const std::array verify_flags{
+    VerifyFlag{"--verify-analyses", &PassOptions::verify_analyses,
+               "Recompute the analyses preserved by each pass, and fail on a difference"},
+    VerifyFlag{"--verify-determinism", &PassOptions::verify_determinism,
+               "Run the passes on two parses of the input, and fail if the results differ"},
+    VerifyFlag{"--verify-round-trip", &PassOptions::verify_round_trip,
+               "Reparse the IL after each pass, and fail if it prints differently"},
+};
 
 } // namespace
 
@@ -190,14 +259,19 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->excludes(print_after_all);
   command.add_flag("--stats", options.stats, "Print changes to per-function pass counters");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
-  command.add_flag("--verify-analyses", options.verify_analyses,
-                   "Recompute the analyses preserved by each pass, and fail on a difference");
+  add_verify_flags(command, options);
   command.add_option("--save-log", options.log_file, "Write the pass log as JSON ('-' for stdout)")
       ->option_text("<file>");
-  auto *reproducer = command.add_option("--reproducer", options.reproducer_file,
-                                        "Write a tar.zst archive if a pass fails")->option_text("<file>");
+  auto *reproducer = command
+                         .add_option("--reproducer", options.reproducer_file,
+                                     "Write a tar.zst archive if a pass or a verification fails")
+                         ->option_text("<file>");
   command.add_flag("--reproducer-log", options.reproducer_log, "Include the completed pass runs in the reproducer")
       ->needs(reproducer);
+}
+
+void add_verify_flags(CLI::App &command, PassOptions &options) {
+  for (const auto &flag : verify_flags) command.add_flag(flag.name, options.*flag.enabled, flag.help);
 }
 
 void print_pass_list(std::span<const Pass> passes) {
@@ -207,18 +281,20 @@ void print_pass_list(std::span<const Pass> passes) {
 void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
                        const PassOptions &options, const ssa::PassSnapshotOptions &snapshots) {
   ssa::PassRunOptions run_options{.snapshots = &snapshots, .verify_analyses = options.verify_analyses};
-  if (options.reproducer_file.empty() || passes.empty()) {
-    ssa::run_passes(module, passes, log, run_options);
-    return;
-  }
-
-  auto input = ssa::to_string(module, snapshots.sources);
-  const auto write_reproducer = [&](std::span<const Pass> attempted) {
+  const bool reproduce = !options.reproducer_file.empty() && !passes.empty();
+  const bool stepped = options.verify_round_trip && !passes.empty();
+  const bool keeps_reference_text = stepped && snapshots.capture == ssa::PassCaptureMode::ChangedFunctions;
+  const bool keep_input = reproduce || options.verify_determinism;
+  const auto input = keep_input ? ssa::to_string(module, snapshots.sources) : std::string{};
+  // Writes a reproducer that runs a prefix of the pass list.
+  const auto write_reproducer = [&](std::size_t count) {
     try {
       ReproArchive archive;
-      archive.argv = {"pepp-term", "il", "input.ssa", "--passes=" + pass_list_text(attempted)};
-      if (options.verify_analyses) archive.argv.emplace_back("--verify-analyses");
-      archive.files.emplace("input.ssa", std::move(input));
+      archive.argv = {"pepp-term", "il", "input.ssa", "--passes=" + pass_list_text(passes.first(count))};
+      for (const auto &flag : verify_flags)
+        if (options.*flag.enabled) archive.argv.emplace_back(flag.name);
+      archive.files.emplace("input.ssa", input);
+      if (keeps_reference_text) drop_reference_text(log);
       if (options.reproducer_log) archive.files.emplace("pass-log.json", pass_log_json_text(log));
       write_repro_archive(options.reproducer_file, archive);
       std::cerr << fmt::format("wrote reproducer '{}'\n", options.reproducer_file);
@@ -226,8 +302,34 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
       std::cerr << fmt::format("error: could not write reproducer '{}': {}\n", options.reproducer_file, error.what());
     }
   };
-  run_options.on_failure = write_reproducer;
-  ssa::run_passes(module, passes, log, run_options);
+  // Count of passes run by earlier run_passes calls. on_failure receives only the current call's passes.
+  std::size_t completed_passes = 0;
+  if (reproduce) run_options.on_failure = [&](std::span<const Pass> attempted) {
+    write_reproducer(completed_passes + attempted.size());
+  };
+  // If the verification throws, write a reproducer of the leading passes and rethrow.
+  const auto check = [&](std::size_t count, const auto &verify) {
+    try {
+      verify();
+    } catch (...) {
+      if (reproduce) write_reproducer(count);
+      throw;
+    }
+  };
+
+  if (!stepped) {
+    ssa::run_passes(module, passes, log, run_options);
+  } else {
+    // Reject an invalid pass list before any pass runs, since each run_passes call below sees one pass.
+    ssa::check_pass_pipeline(passes, log);
+    for (; completed_passes < passes.size(); ++completed_passes) {
+      ssa::run_passes(module, passes.subspan(completed_passes, 1), log, run_options);
+      const auto pass = passes[completed_passes];
+      check(completed_passes + 1, [&] { verify_round_trip(module, snapshots.sources, pass); });
+    }
+    if (keeps_reference_text) drop_reference_text(log);
+  }
+  if (options.verify_determinism) check(passes.size(), [&] { verify_determinism(input, passes); });
 }
 
 bool check_log_destination(std::string_view log_file, std::string_view output_file) {
