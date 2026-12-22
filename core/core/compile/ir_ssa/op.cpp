@@ -60,6 +60,12 @@ constexpr ClassSet all_but_i64_f64{.i16 = true, .i32 = true, .f32 = true};
 // Bitcast rejects I16, which is narrower than every floating-point class.
 constexpr ClassSet all_but_i16{.i32 = true, .i64 = true, .f32 = true, .f64 = true};
 
+// Sets OpInfo::pinned without listing the members before it.
+constexpr OpInfo pinned(OpInfo row) {
+  row.pinned = true;
+  return row;
+}
+
 // Indexed by Op.
 constexpr std::array table{
     OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult},
@@ -77,12 +83,12 @@ constexpr std::array table{
     OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int},
     OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int},
     // A load omits the data type to read a whole value (e.g., a float). A typed load always extends.
-    OpInfo{Op::Load, "load", all_classes, Pointer, None, OperationFormat::Memory, Encoding::Signed | Encoding::Unsigned,
-           ResultConstraint::Wider, ResultCount::OneResult, true},
+    pinned(OpInfo{Op::Load, "load", all_classes, Pointer, None, OperationFormat::Memory,
+                  Encoding::Signed | Encoding::Unsigned, ResultConstraint::Wider, ResultCount::OneResult, true}),
     OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None},
     OpInfo{Op::Cmp, "cmp", integer_classes, Typed, Typed, OperationFormat::Compare, Encoding::Bits | Encoding::Float},
-    OpInfo{Op::Store, "store", i16_only, Promoted, Pointer, OperationFormat::Memory, Encoding::Bits | Encoding::Float,
-           ResultConstraint::Any, ResultCount::ZeroResults},
+    pinned(OpInfo{Op::Store, "store", i16_only, Promoted, Pointer, OperationFormat::Memory,
+                  Encoding::Bits | Encoding::Float, ResultConstraint::Any, ResultCount::ZeroResults}),
     OpInfo{Op::Ext, "ext", all_but_f32, Promoted, None, OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned | Encoding::Float, ResultConstraint::Wider},
     OpInfo{Op::Trunc, "trunc", all_but_i64_f64, Typed, None, OperationFormat::Type, Encoding::Bits | Encoding::Float,
@@ -91,15 +97,15 @@ constexpr std::array table{
     OpInfo{Op::Ftosi, "ftosi", integer_classes, Typed, None, OperationFormat::Type, Encoding::Float},
     OpInfo{Op::Ftoui, "ftoui", integer_classes, Typed, None, OperationFormat::Type, Encoding::Float},
     OpInfo{Op::Bitcast, "bitcast", all_but_i16, SameSizeAsResult, None},
-    OpInfo{Op::Alloc, "alloc", all_classes, Pointer, None, OperationFormat::Alignment, Encoding{},
-           ResultConstraint::Pointer},
-    OpInfo{Op::Blit, "blit", i16_only, Pointer, Pointer, OperationFormat::Size, Encoding{}, ResultConstraint::Any,
-           ResultCount::ZeroResults},
-    OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None},
-    OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, OperationFormat::None, Encoding{}, ResultConstraint::Any,
-           ResultCount::ZeroResults},
-    OpInfo{Op::Call, "call", all_classes, Pointer, CallSite, OperationFormat::None, Encoding{}, ResultConstraint::Any,
-           ResultCount::VariadicResults},
+    pinned(OpInfo{Op::Alloc, "alloc", all_classes, Pointer, None, OperationFormat::Alignment, Encoding{},
+                  ResultConstraint::Pointer}),
+    pinned(OpInfo{Op::Blit, "blit", i16_only, Pointer, Pointer, OperationFormat::Size, Encoding{},
+                  ResultConstraint::Any, ResultCount::ZeroResults}),
+    pinned(OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None}),
+    pinned(OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, OperationFormat::None, Encoding{},
+                  ResultConstraint::Any, ResultCount::ZeroResults}),
+    pinned(OpInfo{Op::Call, "call", all_classes, Pointer, CallSite, OperationFormat::None, Encoding{},
+                  ResultConstraint::Any, ResultCount::VariadicResults}),
     OpInfo{Op::Nop, "nop", i16_only, None, None, OperationFormat::None, Encoding{}, ResultConstraint::Any,
            ResultCount::ZeroResults},
 };

@@ -22,6 +22,7 @@
 #include "core/integers.h"
 #include "core/langs/c/data_layout.hpp"
 #include "core/macros.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -55,6 +56,12 @@ constexpr u8 size_of(ValueClass cls) noexcept {
   }
   PEPP_UNREACHABLE();
 }
+
+// Returns the size in bits.
+constexpr u8 width_of(ValueClass cls) noexcept { return size_of(cls) * 8; }
+
+// Returns a value with every bit of the class set.
+constexpr u64 mask_of(ValueClass cls) noexcept { return bits::mask(size_of(cls)); }
 
 constexpr bool is_integer(ValueClass cls) noexcept {
   switch (cls) {

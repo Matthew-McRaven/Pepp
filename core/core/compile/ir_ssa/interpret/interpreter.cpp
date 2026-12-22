@@ -37,8 +37,6 @@
 namespace pepp::tc::ssa {
 namespace {
 
-u64 mask_of(ValueClass cls) noexcept { return bits::mask(size_of(cls)); }
-
 // Returns the integer formed by the words, high word first.
 u64 join_words(std::span<const u64> words) {
   u64 value = 0;

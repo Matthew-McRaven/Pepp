@@ -21,7 +21,6 @@
 namespace pepp::tc::ssa {
 namespace {
 
-u8 width_of(ValueClass cls) noexcept { return size_of(cls) * 8; }
 i64 as_signed(u64 value, u8 width) noexcept { return static_cast<i64>(bits::sign_extend_bits(value, width)); }
 u64 zero_extend(u64 value, u8 width) noexcept { return value & bits::mask_bits(width); }
 
