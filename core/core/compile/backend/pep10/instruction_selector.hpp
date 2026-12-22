@@ -39,6 +39,7 @@ struct FunctionLoweringInfo {
   const ssa::Module &module;
   // Selection reads only the size, so a trial may pass a provisional frame.
   const FrameLayout &frame;
+  // Selection reads the registers at each call.
   const ralloc::RegisterAssignment &assignment;
   // The labels that create_slot_labels() returns, indexed by TmpID. A null label marks a temporary without memory.
   std::span<core::symbol::Entry *const> labels;
@@ -63,11 +64,15 @@ public:
   // Places the function's label and code. Throws std::runtime_error for an unsupported result type, instruction, jump
   // or operand.
   void select_function();
+  // Returns the size of the code selected for an instruction or jump, and leaves the context's lines unchanged. Callers
+  // may change the assignment between calls. Throws std::runtime_error as select_function() does.
+  u32 size_in_bytes(ssa::InsSite site);
 
 private:
   // Reserves the frame, then copies each incoming argument to its parameter's register or slot.
   void place_prologue();
-  void select(const ssa::Ins &ins, ssa::InsSite site);
+  // Places the code of an instruction or jump.
+  void select(ssa::InsSite site);
   void select(const ssa::Jump &jump);
 
   // Callers must not pass undef.

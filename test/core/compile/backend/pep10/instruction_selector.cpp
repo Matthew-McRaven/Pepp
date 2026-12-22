@@ -43,27 +43,41 @@ ralloc::RegisterAssignment in_memory(const ssa::Function &fn) {
   return {std::vector<ralloc::RegisterID>(fn.tmps.size())};
 }
 
+// The selection state of one function.
+struct SelectorFixture {
+  SelectorFixture(const ssa::Function &fn, const ssa::Module &module) : fn(fn), module(module) {
+    backend::pep10::define_function_symbols(ctx, module);
+    labels = backend::pep10::create_slot_labels(frame_of(fn, module, in_memory(fn)), ctx);
+  }
+  backend::pep10::FunctionLoweringInfo info(const backend::pep10::FrameLayout &frame,
+                                            const ralloc::RegisterAssignment &assignment) const {
+    return {.fn = fn,
+            .module = module,
+            .frame = frame,
+            .assignment = assignment,
+            .labels = labels,
+            .base_offsets = base_offsets,
+            .liveness = liveness};
+  }
+
+  const ssa::Function &fn;
+  const ssa::Module &module;
+  const ssa::ControlFlowGraph cfg{fn};
+  const ssa::BaseOffsets base_offsets{fn, cfg, ssa::UseDefLists(fn)};
+  const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};
+  AsmbContext ctx;
+  Streamer<PepInstruction> streamer{ctx};
+  std::vector<pepp::core::symbol::Entry *> labels;
+};
+
 // Returns Pep/10 source for the function, using the assignment's registers.
 std::string select_source(const ssa::Function &fn, const ssa::Module &module,
                           const ralloc::RegisterAssignment &assignment) {
-  const ssa::ControlFlowGraph cfg(fn);
-  const ssa::BaseOffsets base_offsets(fn, cfg, ssa::UseDefLists(fn));
-  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer(ctx);
-  backend::pep10::define_function_symbols(ctx, module);
-  const auto labels = backend::pep10::create_slot_labels(frame_of(fn, module, in_memory(fn)), ctx);
+  SelectorFixture fixture(fn, module);
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  const backend::pep10::FunctionLoweringInfo info{.fn = fn,
-                                                  .module = module,
-                                                  .frame = frame,
-                                                  .assignment = assignment,
-                                                  .labels = labels,
-                                                  .base_offsets = base_offsets,
-                                                  .liveness = liveness};
-  backend::pep10::InstructionSelector(info, streamer).select_function();
-  backend::pep10::append_slot_equates(fn, module, frame, labels, streamer);
-  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+  backend::pep10::InstructionSelector(fixture.info(frame, assignment), fixture.streamer).select_function();
+  backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
+  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), fixture.ctx.lines()), "\n"));
 }
 
 // Selects instructions for the @main of the IL text with every value in memory, runs the program, and checks that A
@@ -131,4 +145,20 @@ TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind
       CHECK(run_main(source).a == expected);
     }
   }
+
+  // Price the copy to %d with A and X live, then with every value in memory.
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(fmt::format(fmt::runtime(moves), "%d"), module, sources);
+  SelectorFixture fixture(fn, module);
+  ralloc::RegisterAssignment assignment{assignments[0]};
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  const ssa::InsSite copy{fn.start(), 0};
+  // The copy selects SUBSP, STWA, LDWA, STWA, LDWA and ADDSP, since A must be saved.
+  CHECK(selector.size_in_bytes(copy) == 18);
+  assignment = in_memory(fn);
+  // The copy selects LDWA and STWA.
+  CHECK(selector.size_in_bytes(copy) == 6);
+  CHECK(fixture.ctx.lines().empty());
 }

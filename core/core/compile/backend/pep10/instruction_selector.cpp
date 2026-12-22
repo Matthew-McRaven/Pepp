@@ -82,10 +82,20 @@ void InstructionSelector::select_function() {
   _streamer.append_label(symbol);
 
   place_prologue();
-  for (const ssa::Block *block : fn.blocks) {
-    for (u32 i = 0; i < block->ins.size(); ++i) select(block->ins[i], {block, i});
-    select(block->jump);
-  }
+  for (const ssa::Block *block : fn.blocks)
+    for (u32 i = 0; i <= block->ins.size(); ++i) select(ssa::InsSite{block, i});
+}
+
+u32 InstructionSelector::size_in_bytes(ssa::InsSite site) {
+  const AsmbContext &ctx = _streamer.context();
+  StreamerBase::Checkpoint trial(_streamer);
+  const std::size_t first = ctx.lines().size();
+  select(site);
+  u32 ret = 0;
+  // Each selected line is an instruction, so it has a size.
+  for (const MachineIR *line : ctx.lines().subspan(first)) ret += static_cast<u32>(line->object_size(0).value());
+  trial.rollback();
+  return ret;
 }
 
 void InstructionSelector::place_prologue() {
@@ -107,7 +117,9 @@ void InstructionSelector::place_prologue() {
   }
 }
 
-void InstructionSelector::select(const ssa::Ins &ins, ssa::InsSite site) {
+void InstructionSelector::select(ssa::InsSite site) {
+  if (site.index == site.block->ins.size()) return select(site.block->jump);
+  const ssa::Ins &ins = site.block->ins[site.index];
   // The frame layout already reserves an Alloc's memory.
   if (ins.op.op == ssa::Op::Alloc || ins.op.op == ssa::Op::Nop) return;
   else if (ins.op.op != ssa::Op::Copy) unsupported(fmt::format("the operation {}", ssa::op_info(ins.op.op).name));
