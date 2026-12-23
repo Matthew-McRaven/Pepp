@@ -117,6 +117,24 @@
       "benchmark": true
     },
     {
+      "name": "edn",
+      "source": "programs/edn.c",
+      "result": 30043,
+      "benchmark": true
+    },
+    {
+      "name": "unpack",
+      "source": "programs/unpack.c",
+      "result": 4149,
+      "benchmark": true
+    },
+    {
+      "name": "numbers",
+      "source": "programs/numbers.c",
+      "result": 22427,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
