@@ -176,7 +176,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
       alloc->op = Op::Copy;
       alloc->cls = *info.cls;
       alloc->args = {undef, Ref{}};
-    } else *alloc = {Op::Nop, ValueClass::I16};
+    } else *alloc = nop;
   if (context) context->count(fn, std::to_underlying(PromoteCounter::SlotsPromoted), slots.size());
   return {};
 }

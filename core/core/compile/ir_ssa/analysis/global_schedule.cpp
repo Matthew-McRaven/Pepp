@@ -72,9 +72,8 @@ std::vector<bool> find_used(const Function &fn, const ControlFlowGraph &cfg, con
     if (const Ins *ins = lists.def_ins(tmp)) for_each_operand(fn, *ins, mark_used);
     else if (const Block *block = lists.def_block(tmp)) {
       const auto index = std::ranges::find(block->params, tmp) - block->params.begin();
-      for (const Block *pred : cfg.preds(block))
-        for (const BlockCall &target : pred->jump.successors())
-          if (target.block == block) mark_used(target.args.at(index));
+      for (const auto &[pred, target] : cfg.incoming_edges(block))
+        mark_used(pred->jump.successors()[target].args.at(index));
     }
   }
   return used;

@@ -52,10 +52,8 @@ bool may_trap(const Function &fn, const Ins &ins) {
   case Op::Urem: {
     if (!is_integer(ins.cls)) return false;
     else if (!right) return true;
-    // Compare bit patterns, since 65535 in i16 is also -1.
-    const u64 ones = mask_of(ins.cls);
-    const u64 divisor = static_cast<u64>(*right) & ones;
-    return divisor == 0 || divisor == ones;
+    const i64 divisor = sign_extend(static_cast<u64>(*right), ins.cls);
+    return divisor == 0 || divisor == -1;
   }
   // The count is an int, so compare it without truncating to the instruction's class. A negative count then exceeds
   // every width.

@@ -63,6 +63,11 @@ constexpr u8 width_of(ValueClass cls) noexcept { return size_of(cls) * 8; }
 // Returns a value with every bit of the class set.
 constexpr u64 mask_of(ValueClass cls) noexcept { return bits::mask(size_of(cls)); }
 
+// Returns the value's low width_of(cls) bits as a signed number.
+constexpr i64 sign_extend(u64 value, ValueClass cls) noexcept {
+  return static_cast<i64>(bits::sign_extend(value, size_of(cls)));
+}
+
 constexpr bool is_integer(ValueClass cls) noexcept {
   switch (cls) {
   case ValueClass::I16:

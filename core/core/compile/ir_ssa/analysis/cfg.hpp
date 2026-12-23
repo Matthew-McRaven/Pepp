@@ -41,6 +41,13 @@ std::vector<Block *> post_order(const Function &fn);
 std::vector<Block *> post_order(const Function &fn,
                                 const std::function<std::vector<Block *>(const Block &)> &successors);
 
+// One edge into a block. Two targets of one jump form two edges.
+struct IncomingEdge {
+  Block *pred;
+  // An index into pred->jump.successors().
+  std::size_t target;
+};
+
 // The control flow between the blocks of a function. Adding or removing a block, or changing a jump, invalidates the
 // graph.
 class ControlFlowGraph {
@@ -56,6 +63,8 @@ public:
   // Returns the block's predecessors in layout order. Each predecessor appears once, even if several targets of its
   // jump are the block. Throws std::out_of_range if Block::id is not less than the graph's block count.
   std::span<Block *const> preds(const Block *block) const;
+  // Returns the edges into the block in preds() and then successors() order, including those from unreachable blocks.
+  std::vector<IncomingEdge> incoming_edges(const Block *block) const;
   // Returns true if some path leads from the start block to the argument.
   bool is_reachable(const Block *block) const;
   // Returns the block's position in rpo, or nullopt if it is unreachable. In comparisons, nullopt is less than every

@@ -284,7 +284,7 @@ std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins)
   const auto [lhs, rhs] = *args;
   const auto memory_error = [&](RunErrorCode code) { return fail(code, frame); };
   switch (ins.op.op) {
-  case Op::Store: return _memory.write(rhs, ins.op.type().bits / 8, lhs).transform_error(memory_error);
+  case Op::Store: return _memory.write(rhs, load_store_size(ins), lhs).transform_error(memory_error);
   case Op::Blit: return _memory.copy(lhs, rhs, ins.op.size()).transform_error(memory_error);
   case Op::Alloc:
     return _memory.allocate(lhs, ins.op.alignment())
@@ -303,9 +303,8 @@ std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins)
 std::expected<void, RunError> Interpreter::load(Frame &frame, const Ins &ins) {
   const auto address = value(frame, ins.args[0]);
   if (!address) return std::unexpected(address.error());
-  // An untyped load reads a whole value of its class.
   const DataType type = ins.op.type();
-  const u8 size = type.bits ? type.bits / 8 : size_of(ins.cls);
+  const u8 size = load_store_size(ins);
   return _memory.read(*address, size)
       .transform([&](u64 raw) {
         assign(frame, ins.to, type.encoding == Encoding::Signed ? bits::sign_extend(raw, size) : raw);
@@ -470,7 +469,7 @@ std::expected<RunResult, RunError> run(const Module &module, std::string_view en
   const auto cls = promoted_class(fn.signature.result.type, module.layout);
   return interpreter.call(fn, {}, 0).transform([&](std::optional<u64> result) {
     RunResult ret{.value = std::nullopt, .steps = interpreter.steps()};
-    if (result && cls) ret.value = static_cast<i64>(bits::sign_extend(*result, size_of(*cls)));
+    if (result && cls) ret.value = sign_extend(*result, *cls);
     return ret;
   });
 }

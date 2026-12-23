@@ -121,6 +121,16 @@ ControlFlowGraph::ControlFlowGraph(const Function &fn,
 
 std::span<Block *const> ControlFlowGraph::preds(const Block *block) const { return _preds.successors(block->id); }
 
+std::vector<IncomingEdge> ControlFlowGraph::incoming_edges(const Block *block) const {
+  std::vector<IncomingEdge> ret;
+  for (Block *pred : preds(block)) {
+    const std::span<const BlockCall> successors = pred->jump.successors();
+    for (std::size_t i = 0; i < successors.size(); ++i)
+      if (successors[i].block == block) ret.push_back({pred, i});
+  }
+  return ret;
+}
+
 bool ControlFlowGraph::is_reachable(const Block *block) const { return rpo_number(block).has_value(); }
 
 std::optional<u32> ControlFlowGraph::rpo_number(const Block *block) const { return _rpo_numbers.at(block->id); }

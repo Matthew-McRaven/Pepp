@@ -88,7 +88,7 @@ struct PassState {
   const BaseOffsets &offsets;
   const AliasAnalysis &aliases;
   // Indexed by Block::id.
-  std::vector<u32> incoming_edges;
+  std::vector<u32> incoming_edge_counts;
   // Indexed by Block::id.
   std::vector<std::vector<AddedParam>> added_params;
   std::map<TmpID, BaseOffset> inserted_addresses{};
@@ -104,6 +104,10 @@ std::optional<MemoryLocation> location_of(const PassState &state, Ref address, u
       return MemoryLocation{it->second, size};
   if (const auto resolved = state.offsets.resolve(address)) return MemoryLocation{*resolved, size};
   return std::nullopt;
+}
+
+std::optional<MemoryLocation> location_of(const PassState &state, const MemoryAccess &access) {
+  return location_of(state, access.address, access.size);
 }
 
 // A load or store makes a value available only if it covers exactly the location's bytes.
@@ -131,21 +135,20 @@ SearchStep search_instruction(const PassState &state, const Ins &ins, const Memo
   switch (ins.op.op) {
   // A replaced load is no longer a Load, so the search finds its value again higher up.
   case Op::Load: {
-    const auto read = location_of(state, ins.args[0], load_store_size(ins));
+    const auto read = location_of(state, *read_access(ins));
     if (!is_volatile(ins.op) && read && covers_exactly(state.aliases, *read, location))
       return AvailableValue{ins.to, ins.op};
     return std::nullopt;
   }
   case Op::Store: {
-    const auto written = location_of(state, ins.args[1], load_store_size(ins));
+    const auto written = location_of(state, *write_access(ins));
     if (!is_volatile(ins.op) && written && covers_exactly(state.aliases, *written, location))
       return AvailableValue{ins.args[0], std::nullopt};
     else if (may_write(state.aliases, written, location)) return std::unexpected(Clobbered{});
     return std::nullopt;
   }
   case Op::Blit:
-    if (may_write(state.aliases, location_of(state, ins.args[1], ins.op.size()), location))
-      return std::unexpected(Clobbered{});
+    if (may_write(state.aliases, location_of(state, *write_access(ins)), location)) return std::unexpected(Clobbered{});
     return std::nullopt;
   case Op::Call: [[fallthrough]];
   case Op::Vaarg: [[fallthrough]];
@@ -160,13 +163,13 @@ SearchStep search_instruction(const PassState &state, const Ins &ins, const Memo
 // resolves.
 std::optional<MemoryLocation> blit_source(const PassState &state, const Ins &ins, const MemoryLocation &location) {
   if (ins.op.op != Op::Blit) return std::nullopt;
-  const auto written = location_of(state, ins.args[1], ins.op.size());
+  const auto written = location_of(state, *write_access(ins));
   if (!written) return std::nullopt;
   const AliasResult overlap = state.aliases.alias(location, *written);
   if (overlap.aliasing != Aliasing::MustAlias || overlap.distance < 0 ||
       static_cast<u64>(overlap.distance) + location.size > written->size)
     return std::nullopt;
-  auto ret = location_of(state, ins.args[0], location.size);
+  auto ret = location_of(state, read_access(ins)->address, location.size);
   // Add as u64, since signed overflow is undefined.
   if (ret)
     ret->address.offset = static_cast<i64>(static_cast<u64>(ret->address.offset) + static_cast<u64>(overlap.distance));
@@ -216,7 +219,7 @@ SearchStep search_block(const PassState &state, const Block &block, std::size_t 
 SearchStep search_above(const PassState &state, const Block &block, std::size_t end, const MemoryLocation &location) {
   const SearchStep ret = search_block(state, block, end, location);
   if (!ret || *ret) return ret;
-  else if (state.incoming_edges[block.id] != 1) return std::unexpected(Clobbered{});
+  else if (state.incoming_edge_counts[block.id] != 1) return std::unexpected(Clobbered{});
   const Block &pred = *state.cfg.preds(&block).front();
   return search_above(state, pred, pred.ins.size(), location);
 }
@@ -237,7 +240,7 @@ struct SearchResult {
 // to a join from which execution always reaches the block.
 std::vector<Block *> find_load_preds(const PassState &state, const Block &block) {
   const Block *join = &block;
-  while (state.incoming_edges[join->id] == 1 && state.cfg.preds(join).front()->jump.successors().size() == 1)
+  while (state.incoming_edge_counts[join->id] == 1 && state.cfg.preds(join).front()->jump.successors().size() == 1)
     join = state.cfg.preds(join).front();
   std::vector<Block *> ret;
   for (Block *pred : state.cfg.preds(join))
@@ -365,7 +368,7 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
   // Indexed by Block::id. Null for a block without a new parameter.
   std::vector<Ref> params(fn.blocks.size());
   for (Block *to : result.inherited)
-    if (state.incoming_edges[to->id] > 1) {
+    if (state.incoming_edge_counts[to->id] > 1) {
       params[to->id] = builder.append_block_param(to, cls);
       state.added_params[to->id].push_back({location, {params[to->id], same_op ? first.load_op : std::nullopt}});
       ++state.params_inserted;
@@ -378,11 +381,8 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
   };
   for (const Block *to : result.inherited)
     if (params[to->id])
-      for (Block *pred : state.cfg.preds(to)) {
-        const std::span<const BlockCall> successors = pred->jump.successors();
-        for (std::size_t i = 0; i < successors.size(); ++i)
-          if (successors[i].block == to) builder.append_argument(pred, i, value_at_end(pred));
-      }
+      for (const auto &[pred, target] : state.cfg.incoming_edges(to))
+        builder.append_argument(pred, target, value_at_end(pred));
   return params[block.id] ? params[block.id] : value_at_end(state.cfg.preds(&block).front());
 }
 
@@ -452,7 +452,7 @@ void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassCo
     for (std::size_t i = 0; i < block->ins.size(); ++i) {
       const Ins &ins = block->ins[i];
       if (ins.op.op != Op::Load || is_volatile(ins.op)) continue;
-      if (const auto location = location_of(state, ins.args[0], load_store_size(ins)))
+      if (const auto location = location_of(state, *read_access(ins)))
         replace_load(fn, state, layout, *block, i, *location);
     }
   if (context) {

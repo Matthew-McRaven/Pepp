@@ -40,6 +40,7 @@
 #include "core/compile/ir_ssa/analysis/stack_lifetime.hpp"
 #include <algorithm>
 #include <optional>
+#include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
@@ -54,8 +55,9 @@ std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &off
   for (const Block *block : fn.blocks)
     for (const Ins &ins : block->ins)
       if (is_volatile(ins.op))
-        if (const auto address = offsets.resolve(ins.args[ins.op.op == Op::Store ? 1 : 0]))
-          ret[base_tmp(*address).value] = true;
+        for (const auto &access : {read_access(ins), write_access(ins)})
+          if (access)
+            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
   return ret;
 }
 
@@ -102,8 +104,7 @@ std::vector<u64> find_written_bytes(const ControlFlowGraph &cfg, const StackLife
   };
   for (const Block *block : cfg.rpo)
     for (const Ins &ins : block->ins)
-      if (ins.op.op == Op::Store) record(ins.args[1], load_store_size(ins));
-      else if (ins.op.op == Op::Blit) record(ins.args[1], ins.op.size());
+      if (const auto destination = write_access(ins)) record(destination->address, destination->size);
   return ret;
 }
 
@@ -183,22 +184,15 @@ struct LifetimeWalk {
       const Ins &ins = block.ins[i - 1];
       const u32 position = read_position(i - 1);
       const InsSite site{&block, static_cast<u32>(i - 1)};
-      switch (ins.op.op) {
-      case Op::Load: read(ins.args[0], load_store_size(ins), position); break;
-      case Op::Store: write(ins.args[1], load_store_size(ins), position + 1, site); break;
       // A blit reads its source before writing its destination, so the walk meets the write first.
-      case Op::Blit:
-        write(ins.args[1], ins.op.size(), position + 1, site);
-        read(ins.args[0], ins.op.size(), position);
-        break;
-      case Op::Call: {
+      if (const auto destination = write_access(ins))
+        write(destination->address, destination->size, position + 1, site);
+      if (const auto source = read_access(ins)) read(source->address, source->size, position);
+      else if (ins.op.op == Op::Call) {
         const CallSite &call = fn.calls[ins.args[1].index];
         for (std::size_t arg = 0; arg < call.args.size(); ++arg)
           if (call.signature.params[arg].purpose == ArgumentPurpose::StructArgument)
             read_slot(call.args[arg], position);
-        break;
-      }
-      default: break;
       }
     }
   }

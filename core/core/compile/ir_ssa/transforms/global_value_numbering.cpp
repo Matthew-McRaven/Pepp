@@ -54,7 +54,6 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/hash/fnv.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -88,10 +87,8 @@ bool is_out_of_order(Ref first, Ref second) {
 
 std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, const Block &block) {
   std::vector<const BlockCall *> ret;
-  for (const Block *pred : cfg.preds(&block))
-    if (cfg.is_reachable(pred))
-      for (const BlockCall &target : pred->jump.successors())
-        if (target.block == &block) ret.push_back(&target);
+  for (const auto &[pred, target] : cfg.incoming_edges(&block))
+    if (cfg.is_reachable(pred)) ret.push_back(&pred->jump.successors()[target]);
   return ret;
 }
 
@@ -166,8 +163,7 @@ struct ValueNumbering {
       const std::optional<i64> value = integer_constant(fn, ins.args[i]);
       const auto cls = operand_class(constraints[i], ins.cls, layout, ins.op.unchecked_type());
       if (!value || !cls || is_floating(*cls)) continue;
-      const u64 extended = bits::sign_extend(static_cast<u64>(*value), size_of(*cls));
-      ins.args[i] = Builder(fn).get_con(Con{static_cast<i64>(extended)});
+      ins.args[i] = Builder(fn).get_con(Con{sign_extend(static_cast<u64>(*value), *cls)});
     }
   }
 

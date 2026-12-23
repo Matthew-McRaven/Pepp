@@ -39,7 +39,6 @@
 
 #include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/interpret/arithmetic.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -64,9 +63,8 @@ std::optional<bts::StringID> result_symbol(Op op, bts::StringID lhs, bts::String
 // Returns true for a signed division or remainder of the class's minimum value by -1, which may trap at run time
 // although evaluate() wraps the result.
 bool divides_minimum_by_minus_one(Op op, ValueClass cls, u64 lhs, u64 rhs) {
-  // Compare bit patterns, since 65535 in i16 is also -1.
-  const u64 ones = mask_of(cls), minimum = u64{1} << (width_of(cls) - 1);
-  return (op == Op::Div || op == Op::Rem) && (lhs & ones) == minimum && (rhs & ones) == ones;
+  const u64 minimum = u64{1} << (width_of(cls) - 1);
+  return (op == Op::Div || op == Op::Rem) && (lhs & mask_of(cls)) == minimum && sign_extend(rhs, cls) == -1;
 }
 
 } // namespace
@@ -79,7 +77,7 @@ std::optional<Con> fold_constants(const Operation &operation, ValueClass cls, co
   if (!symbol || divides_minimum_by_minus_one(operation.op, cls, left_offset, right_offset)) return std::nullopt;
   const auto result = evaluate(operation, cls, left_offset, right_offset);
   if (!result) return std::nullopt;
-  const i64 offset = static_cast<i64>(bits::sign_extend(*result, size_of(cls)));
+  const i64 offset = sign_extend(*result, cls);
   if (*symbol) return Con{SymbolAddress{*symbol, offset}};
   return Con{offset};
 }

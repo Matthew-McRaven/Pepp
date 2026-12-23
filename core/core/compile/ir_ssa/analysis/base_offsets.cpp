@@ -16,7 +16,6 @@
  */
 
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -66,7 +65,7 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
         const bool known = value.has_value();
         if (!known) value = evaluate(ins, any_operand);
         if (value) {
-          value->offset = static_cast<i64>(bits::sign_extend(static_cast<u64>(value->offset), size_of(ins.cls)));
+          value->offset = sign_extend(static_cast<u64>(value->offset), ins.cls);
           (known ? _offsets : _offsets_from_unknown)[ins.to.index] = value;
         }
       }

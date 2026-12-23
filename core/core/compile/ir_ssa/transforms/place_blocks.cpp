@@ -33,7 +33,7 @@ void place_blocks(Function &fn) {
   std::vector<Block *> order = post_order(fn, [&](const Block &block) {
     std::vector<Block *> ret = successor_blocks(fn, block.jump);
     std::ranges::reverse(ret);
-    std::ranges::stable_sort(ret, {}, [&](const Block *to) { return loops.loop_weight(to); });
+    loops.sort_by_weight(ret);
     return ret;
   });
   std::ranges::reverse(order);

@@ -64,8 +64,6 @@ constexpr std::array<std::string_view, 3> counter_names{"stores_removed", "slots
 static_assert(counter_names.size() == std::to_underlying(CoalesceStackSlotsCounter::Count) - first_pass_counter,
               "coalesce_stack_slots: name every CoalesceStackSlotsCounter");
 
-constexpr Ins nop{Op::Nop, ValueClass::I16};
-
 // A blit whose source and destination lie in stack slots.
 struct SlotBlit {
   InsSite site;
@@ -81,7 +79,7 @@ struct SlotBlit {
 ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loops) {
   return ControlFlowGraph(fn, [&](const Block &block) {
     std::vector<Block *> ret = successor_blocks(fn, block.jump);
-    std::ranges::stable_sort(ret, {}, [&](const Block *successor) { return loops.loop_weight(successor); });
+    loops.sort_by_weight(ret);
     return ret;
   });
 }

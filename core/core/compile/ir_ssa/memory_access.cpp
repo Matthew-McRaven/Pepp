@@ -19,6 +19,18 @@
 
 namespace pepp::tc::ssa {
 
+std::optional<MemoryAccess> read_access(const Ins &ins) {
+  if (ins.op.op == Op::Load) return MemoryAccess{ins.args[0], load_store_size(ins)};
+  else if (ins.op.op == Op::Blit) return MemoryAccess{ins.args[0], ins.op.size()};
+  return std::nullopt;
+}
+
+std::optional<MemoryAccess> write_access(const Ins &ins) {
+  if (ins.op.op == Op::Store) return MemoryAccess{ins.args[1], load_store_size(ins)};
+  else if (ins.op.op == Op::Blit) return MemoryAccess{ins.args[1], ins.op.size()};
+  return std::nullopt;
+}
+
 bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
 Operation load_replacement(const Ins &load, ValueClass cls) {

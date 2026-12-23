@@ -78,4 +78,8 @@ std::span<Block *const> LoopInfo::blocks(const Block *header) const { return _bl
 
 u64 LoopInfo::loop_weight(const Block *block) const { return _weights.at(block->id); }
 
+void LoopInfo::sort_by_weight(std::span<Block *> blocks) const {
+  std::ranges::stable_sort(blocks, {}, [&](const Block *block) { return loop_weight(block); });
+}
+
 } // namespace pepp::tc::ssa

@@ -16,9 +16,22 @@
  */
 #pragma once
 
+#include <optional>
 #include "core/compile/ir_ssa/ins.hpp"
 
 namespace pepp::tc::ssa {
+
+// A range of bytes read or written by an instruction.
+struct MemoryAccess {
+  Ref address;
+  // In bytes.
+  u32 size = 0;
+};
+
+// Returns the bytes read by a Load or Blit, or nullopt for any other instruction.
+std::optional<MemoryAccess> read_access(const Ins &ins);
+// Returns the bytes written by a Store or Blit, or nullopt for any other instruction.
+std::optional<MemoryAccess> write_access(const Ins &ins);
 
 // A Load with a data type always widens.
 bool is_extending(const Ins &load);
