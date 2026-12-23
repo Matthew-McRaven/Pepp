@@ -35,7 +35,8 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
                  "int get(struct S *p) { return p->i; }\n"
                  "void set(void) { struct S s; s.i = 3; }\n"
                  "int first(union U *u) { return u->c; }\n"
-                 "void copy(struct S *p) { struct S a; a = *p; struct S c = a, d; d = (a.i, c); }\n"
+                 "void copy(struct S *p) { struct S a; a = *p; struct S c = a, d; d = (a.i, c);\n"
+                 "  int t[2]; t; d; (void)c; (void)set(); }\n"
                  "int measure(struct S *p) { return sizeof p->i + alignof(struct S); }\n",
                  module);
     REQUIRE(module.functions.size() == 5);
@@ -58,6 +59,7 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
     CHECK_FALSE(function_text(module, 2).contains(" = add "));
     // The first assignment copies the record loaded through the parameter into a. The initializer copies a into c, and
     // the second assignment copies c, the right operand of a comma, into d.
+    // The last statements of copy discard an array, two records and a void call. Each only has to lower and verify.
     const std::string copy = function_text(module, 3);
     const auto blit = [&](std::string_view source, std::string_view destination) {
       return fmt::format("blit {0}, %{1} {{size = {2}}} : (i{3}, i{3}) -> ()", source, destination, 2 * int_size,
@@ -130,7 +132,7 @@ TEST_CASE("C lowering returns a record as the address of its bytes",
     lower_source(ctx,
                  "struct P { int x; int y; };\n"
                  "struct P make(int a) { struct P p; p.x = a; p.y = 2; return p; }\n"
-                 "int use(void) { struct P q = make(1); return make(3).y + q.x; }\n",
+                 "int use(void) { struct P q = make(1); return _Generic(q, struct P: make(3).y) + q.x; }\n",
                  module);
     REQUIRE(module.functions.size() == 2);
     for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
@@ -139,7 +141,8 @@ TEST_CASE("C lowering returns a record as the address of its bytes",
     const std::string make = function_text(module, 0);
     CHECK(make.contains(fmt::format("define @make(%a: i{}) -> !struct.P {{", int_bits)));
     CHECK(make.contains("ret %p\n"));
-    // The first call initializes q by copying the returned record. The second yields the address of y.
+    // The first call initializes q by copying the returned record. The second yields the address of y from inside a
+    // generic selection, which lower_expression looks through.
     const std::string use = function_text(module, 1);
     CHECK(use.contains("blit %0, %q"));
     CHECK(use.contains(fmt::format("add %1, {} :", int_size)));

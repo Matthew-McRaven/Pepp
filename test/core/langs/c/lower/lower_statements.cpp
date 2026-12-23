@@ -36,7 +36,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
                "int d(int c) { do { if (c > 2) continue; c = c - 1; } while (c); return c; }\n"
                "int l(int n) { int s = 0; top: if (n <= 0) goto done; s += n; n -= 1; goto top;\n"
                "  done: return s; }\n"
-               "int keep(void) { volatile int x = 1; return x; }\n"
+               "int keep(void) { volatile int x = 1; (void)x; return x; }\n"
                "int comma(int a, int b) { for (; a; ++a, ++b) {} return (++a, b); }\n",
                module);
   REQUIRE(module.functions.size() == 9);
@@ -198,7 +198,8 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   CHECK(ssa::verify_ssa(u, module).empty());
   CHECK(u.blocks[1]->params.size() == 1);
 
-  // promote leaves x's alloc, store and load, since both accesses are volatile.
+  // promote leaves x's alloc, store and loads, since every access is volatile. (void)x places the first load and
+  // discards the value.
   ssa::Function &keep = *module.functions[7];
   CHECK(ssa::promote(keep, module).empty());
   CHECK(function_text(module, 7) == R"(define @keep() -> i16 {
@@ -206,7 +207,8 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   %x = alloc 2 {align = 2} : (i16) -> i16
   store 1, %x {volatile} : (i16, i16) -> ()
   %0 = load %x {volatile} : (i16) -> i16
-  ret %0
+  %1 = load %x {volatile} : (i16) -> i16
+  ret %1
 }
 )");
 

@@ -31,8 +31,8 @@ namespace pepp::tc::c {
 // Returns Unimplemented for a construct not lowered yet.
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression);
 
-// Returns the Ref of an expression's value, placing the instructions that compute it. Loads an unconverted identifier
-// lvalue from its slot (C23 6.3.2.1p2). Returns Unimplemented for any other lvalue.
+// Returns the Ref of an expression's value, placing the instructions that compute it. Loads an unconverted scalar
+// lvalue (C23 6.3.2.1p2). Returns Unimplemented for a record or array lvalue and for a bit-field.
 std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand);
 
 // Returns the address of the record an expression evaluates to, as RValue::getAggregate holds it in Clang. An lvalue
@@ -41,6 +41,11 @@ std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const
 // rvalue (e.g., f().s) an address within the rvalue. Returns Unimplemented for any other record expression and for a
 // volatile record.
 std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, const Expression &expression);
+
+// Returns the Ref of a scalar's value, the null Ref for void or the address of a record, after EmitAnyExpr in Clang.
+// For a discarded array lvalue, the Ref holds the address of the first element (C23 6.3.2.1p3). Returns Unimplemented
+// for a construct not lowered yet.
+std::expected<ssa::Ref, Unimplemented> lower_any_expression(FunctionState &state, const Expression &expression);
 
 // Places an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 places nothing.
 ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset);

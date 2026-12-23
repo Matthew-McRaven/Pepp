@@ -36,8 +36,7 @@ std::expected<void, Unimplemented> lower_return(FunctionState &state, const Retu
     state.builder.place_jump({ssa::JumpOp::Ret});
     return {};
   }
-  const auto value = is_record(returned.value->type.type) ? lower_record_value(state, *returned.value)
-                                                          : lower_expression(state, *returned.value);
+  const auto value = lower_any_expression(state, *returned.value);
   if (!value) return std::unexpected(value.error());
   state.builder.place_jump({ssa::JumpOp::Ret, *value});
   return {};
@@ -50,10 +49,10 @@ std::expected<void, Unimplemented> lower_declaration_statement(FunctionState &st
   return {};
 }
 
-// Lower an expression evaluated for its side effects (C23 6.8.3p2, 6.8.5.3p1). The parser leaves a discarded lvalue
-// unconverted, so lower_operand loads it.
+// Lower an expression evaluated as a void expression (C23 6.8.3p2, 6.8.5.3p1). The parser leaves a discarded lvalue
+// unconverted, so lower_any_expression loads a scalar lvalue.
 std::expected<void, Unimplemented> lower_discarded_expression(FunctionState &state, const Expression &expression) {
-  const auto value = lower_operand(state, expression);
+  const auto value = lower_any_expression(state, expression);
   if (!value) return std::unexpected(value.error());
   return {};
 }

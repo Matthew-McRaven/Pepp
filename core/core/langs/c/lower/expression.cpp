@@ -370,11 +370,16 @@ std::expected<ssa::Ref, Unimplemented> lower_scalar_conversion(FunctionState &st
 
 // Returns the Ref of the operand converted to the type of the expression. Load an lvalue operand first (C23 6.3.2.1p2).
 // A function designator decays to its address (C23 6.3.2.1p4). An array decays to the address of its first element,
-// which equals the address of the array (C23 6.3.2.1p3).
+// which equals the address of the array (C23 6.3.2.1p3). For a conversion to void, lower the operand only for its side
+// effects, and return the null Ref (C23 6.3.2.2p1).
 std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
                                                         const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
-  if (conversion.kind == ConversionKind::Decay) {
+  if (is_void(expression.type.type)) {
+    const auto discarded = lower_any_expression(state, operand);
+    if (!discarded) return discarded;
+    else return ssa::Ref{};
+  } else if (conversion.kind == ConversionKind::Decay) {
     if (const auto address = function_address(state, operand)) return *address;
     else if (is_array(operand.type.type)) return lower_lvalue_address(state, operand);
   }
@@ -482,10 +487,9 @@ std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, con
 // Lowers the left operand of a comma operation before the right (C23 6.5.17p2), after VisitBinComma in Clang. Returns
 // the Ref of the right operand's value, or of its address for a record.
 std::expected<ssa::Ref, Unimplemented> lower_comma(FunctionState &state, const CommaExpression &comma) {
-  const auto discarded = lower_operand(state, *comma.lhs);
+  const auto discarded = lower_any_expression(state, *comma.lhs);
   if (!discarded) return discarded;
-  else if (is_record(comma.rhs->type.type)) return lower_record_value(state, *comma.rhs);
-  else return lower_expression(state, *comma.rhs);
+  else return lower_any_expression(state, *comma.rhs);
 }
 } // namespace
 
@@ -515,8 +519,8 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
   // Array bounds are constant, so sizeof and alignof yield a constant and skip the operand (C23 6.5.3.4p2, p3).
   else if (const auto *query = std::get_if<SizeQueryExpression>(&expression.node))
     return lower_integer_constant(state, expression, query->value);
-  else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
-    return lower_expression(state, *group->inner);
+  else if (const Expression &inner = ignore_parens(expression); &inner != &expression)
+    return lower_expression(state, inner);
   else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node))
     return lower_binary(state, expression, *binary);
   else if (const auto *unary = std::get_if<UnaryExpression>(&expression.node))
@@ -571,6 +575,13 @@ std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const
   const auto lvalue = lower_lvalue(state, inner);
   if (!lvalue) return std::unexpected(lvalue.error());
   return place_load(state, *lvalue);
+}
+
+std::expected<ssa::Ref, Unimplemented> lower_any_expression(FunctionState &state, const Expression &expression) {
+  if (is_record(expression.type.type)) return lower_record_value(state, expression);
+  else if (is_array(expression.type.type) && expression.category == ValueCategory::LValue)
+    return lower_lvalue_address(state, expression);
+  else return lower_operand(state, expression);
 }
 
 void place_store(FunctionState &state, ssa::Ref value, const LValue &target) {

@@ -37,8 +37,7 @@ std::expected<ssa::Ref, Unimplemented> lower_call(FunctionState &state, const Ex
   if (!target) return target;
   std::vector<ssa::Ref> arguments;
   for (const Expression *argument : call.arguments) {
-    const auto value = is_record(argument->type.type) ? lower_record_value(state, *argument)
-                                                      : lower_operand(state, *argument);
+    const auto value = lower_any_expression(state, *argument);
     if (!value) return value;
     arguments.push_back(*value);
   }
