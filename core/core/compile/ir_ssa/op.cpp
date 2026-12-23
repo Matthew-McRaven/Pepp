@@ -72,22 +72,34 @@ constexpr OpInfo commutative(OpInfo row) {
   return row;
 }
 
+// Sets OpInfo::identity without listing the members before it.
+constexpr OpInfo identity(OpInfo row, i64 value) {
+  row.identity = value;
+  return row;
+}
+
+// Sets OpInfo::idempotent without listing the members before it.
+constexpr OpInfo idempotent(OpInfo row) {
+  row.idempotent = true;
+  return row;
+}
+
 // Indexed by Op.
 constexpr std::array table{
-    commutative(OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult}),
-    OpInfo{Op::Sub, "sub", all_classes, SameAsResult, SameAsResult},
+    identity(commutative(OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult}), 0),
+    identity(OpInfo{Op::Sub, "sub", all_classes, SameAsResult, SameAsResult}, 0),
     OpInfo{Op::Neg, "neg", all_classes, SameAsResult, None},
-    OpInfo{Op::Div, "div", all_classes, SameAsResult, SameAsResult},
+    identity(OpInfo{Op::Div, "div", all_classes, SameAsResult, SameAsResult}, 1),
     OpInfo{Op::Rem, "rem", integer_classes, SameAsResult, SameAsResult},
-    OpInfo{Op::Udiv, "udiv", integer_classes, SameAsResult, SameAsResult},
+    identity(OpInfo{Op::Udiv, "udiv", integer_classes, SameAsResult, SameAsResult}, 1),
     OpInfo{Op::Urem, "urem", integer_classes, SameAsResult, SameAsResult},
-    commutative(OpInfo{Op::Mul, "mul", all_classes, SameAsResult, SameAsResult}),
-    commutative(OpInfo{Op::And, "and", integer_classes, SameAsResult, SameAsResult}),
-    commutative(OpInfo{Op::Or, "or", integer_classes, SameAsResult, SameAsResult}),
-    commutative(OpInfo{Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult}),
-    OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, Int},
-    OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int},
-    OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int},
+    identity(commutative(OpInfo{Op::Mul, "mul", all_classes, SameAsResult, SameAsResult}), 1),
+    idempotent(commutative(OpInfo{Op::And, "and", integer_classes, SameAsResult, SameAsResult})),
+    idempotent(identity(commutative(OpInfo{Op::Or, "or", integer_classes, SameAsResult, SameAsResult}), 0)),
+    identity(commutative(OpInfo{Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult}), 0),
+    identity(OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, Int}, 0),
+    identity(OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int}, 0),
+    identity(OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int}, 0),
     // A load omits the data type to read a whole value (e.g., a float). A typed load always extends.
     pinned(OpInfo{Op::Load, "load", all_classes, Pointer, None, OperationFormat::Memory,
                   Encoding::Signed | Encoding::Unsigned, ResultConstraint::Wider, ResultCount::OneResult, true}),

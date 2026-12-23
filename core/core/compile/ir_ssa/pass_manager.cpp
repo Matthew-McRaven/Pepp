@@ -78,7 +78,7 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     for (const auto &fn : module.functions) global_code_motion(*fn, &context);
     break;
   case Pass::GlobalValueNumbering:
-    for (const auto &fn : module.functions) global_value_numbering(*fn, &context);
+    for (const auto &fn : module.functions) global_value_numbering(*fn, module.layout, &context);
     break;
   case Pass::Promote:
     for (const auto &fn : module.functions)

@@ -41,6 +41,7 @@
 #include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -50,22 +51,21 @@ enum class GlobalValueNumberingCounter : u32 {
   InstructionsMerged = first_pass_counter,
   CopiesReplaced,
   BlockParamsReplaced,
+  InstructionsFolded,
+  InstructionsSimplified,
   Count,
 };
 
 // Returns the name of a GlobalValueNumberingCounter, or an empty view for any other index.
 std::string_view global_value_numbering_counter_name(u32 index) noexcept;
 
-// Redirects the uses of each repeated computation, copy and redundant block parameter to one equal value, after QBE's
-// gvn. Merges any two instructions with equal operations, classes and operands, even if neither instruction dominates
-// the other. Never merges an instruction pinned according to is_pinned(), and never replaces a temporary with undef. If
-// the value tested by a switch is a constant, keeps the switch's operand. If the temporary tested by a brif has a
-// constant integer value, makes the brif test 0 or 1. Orders the operands of each commutative instruction, temporaries
-// first. Leaves every replaced instruction and parameter in place for global_code_motion() to remove. If two merged
-// instructions have different source locations, clears the location of the kept one. Changes no block or jump target.
-// Callers must pass a function in SSA form which verify() accepts. Afterward, verify() accepts it, but a definition
-// need not dominate its uses. If given a context, counts the merged instructions, the replaced copies and the replaced
-// parameters.
-void global_value_numbering(Function &fn, PassContext *context = nullptr);
+// Redirects to one equal value the uses of each copy, each redundant block parameter, and each instruction which folds,
+// simplifies or repeats an earlier one, after QBE's gvn. Never replaces a temporary with undef, a switch's operand with
+// a constant, or the result of an instruction pinned according to is_pinned() unless it folds. Leaves replaced
+// instructions and parameters for global_code_motion() to remove, and changes no block or jump target. A merged
+// instruction loses its source location if the two locations differ. Callers must pass the layout of the module and a
+// function in SSA form which verify() accepts. Afterward, verify() accepts the function, but a definition need not
+// dominate its uses. If given a context, counts each kind of replacement.
+void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

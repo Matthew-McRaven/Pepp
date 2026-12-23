@@ -26,6 +26,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -72,12 +73,15 @@ bool is_constant_shift(const Function &fn, const Ins &ins) {
   return (op == Op::Shl || op == Op::Sar || op == Op::Shr) && integer_constant(fn, ins.args[1]).has_value();
 }
 
-// Returns the base-2 logarithm of a constant power of two that fits the class's width, or nullopt.
+// Returns the base-2 logarithm of a constant truncated to the class's width, or nullopt if the truncated value is no
+// power of two.
 std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
   const auto value = integer_constant(fn, ref);
-  if (!value || *value <= 0 || !std::has_single_bit(static_cast<u64>(*value))) return std::nullopt;
-  const i64 exponent = std::countr_zero(static_cast<u64>(*value));
-  return exponent < 8 * size_of(cls) ? std::optional{exponent} : std::nullopt;
+  if (!value) return std::nullopt;
+  // Mask first, since -32768 in i16 is also 32768.
+  const u64 masked = static_cast<u64>(*value) & mask_of(cls);
+  if (!std::has_single_bit(masked)) return std::nullopt;
+  return std::countr_zero(masked);
 }
 
 // Rewrites a multiplication, unsigned division or unsigned remainder by a power of two as a left shift, right shift or
@@ -97,7 +101,8 @@ bool strength_reduce(Builder &builder, const Function &fn, Ins &ins) {
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
   if (!exponent) return false;
   if (ins.op.op == Op::Udiv) return rewrite(Op::Shr, ins.args[0], *exponent);
-  else if (ins.op.op == Op::Urem) return rewrite(Op::And, ins.args[0], (i64{1} << *exponent) - 1);
+  else if (ins.op.op == Op::Urem)
+    return rewrite(Op::And, ins.args[0], static_cast<i64>(bits::mask_bits(static_cast<u8>(*exponent))));
   return false;
 }
 

@@ -50,16 +50,19 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
+#include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/hash/fnv.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
 
 // Indexed by GlobalValueNumberingCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"instructions_merged", "copies_replaced",
-                                                        "block_params_replaced"};
+constexpr std::array<std::string_view, 5> counter_names{"instructions_merged", "copies_replaced",
+                                                        "block_params_replaced", "instructions_folded",
+                                                        "instructions_simplified"};
 static_assert(counter_names.size() == std::to_underlying(GlobalValueNumberingCounter::Count) - first_pass_counter,
               "global_value_numbering: name every GlobalValueNumberingCounter");
 
@@ -96,6 +99,7 @@ std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, cons
 // The state of one walk over a function.
 struct ValueNumbering {
   Function &fn;
+  const c::DataLayout &layout;
   // Indexed by TmpID, null for no replacement. We store one resolved value per temporary, so every chain ends.
   std::vector<Ref> replacements;
   // The first instruction seen with each operation, class and operands.
@@ -103,6 +107,8 @@ struct ValueNumbering {
   u64 instructions_merged = 0;
   u64 copies_replaced = 0;
   u64 block_params_replaced = 0;
+  u64 instructions_folded = 0;
+  u64 instructions_simplified = 0;
 
   // Returns the value at the end of the operand's chain of replacements.
   Ref resolve(Ref ref) const {
@@ -145,7 +151,53 @@ struct ValueNumbering {
     }
   }
 
-  // Rewrites the operands, then records a replacement for the result of a copy or of a repeated computation.
+  // Returns the constant to which the instruction folds, or nullopt.
+  std::optional<Con> fold(const Ins &ins) const {
+    Ref lhs = ins.args[0], rhs = ins.args[1] ? ins.args[1] : zero_con;
+    // x compares with itself as 0 does with 0. fold_constants() rejects a float cmp, whose result may differ for a NaN.
+    if (ins.op.op == Op::Cmp && lhs.is_tmp() && lhs == rhs) lhs = rhs = zero_con;
+    if (lhs.kind != RefKind::Con || rhs.kind != RefKind::Con) return std::nullopt;
+    return fold_constants(ins.op, ins.cls, fn.cons[lhs.index], fn.cons[rhs.index]);
+  }
+
+  // Sign-extends each integer constant operand, since merge() compares constants by index and -1 and 65535 are one i16
+  // value.
+  void sign_extend_constants(Ins &ins) {
+    const auto constraints = op_info(ins.op.op).operand_constraints();
+    for (std::size_t i = 0; i < constraints.size(); ++i) {
+      const std::optional<i64> value = integer_constant(fn, ins.args[i]);
+      const auto cls = operand_class(constraints[i], ins.cls, layout, ins.op.unchecked_type());
+      if (!value || !cls || is_floating(*cls)) continue;
+      const u64 extended = bits::sign_extend(static_cast<u64>(*value), size_of(*cls));
+      ins.args[i] = Builder(fn).get_con(Con{static_cast<i64>(extended)});
+    }
+  }
+
+  // Returns the first operand if OpInfo::identity or OpInfo::idempotent makes the instruction yield that operand.
+  // Otherwise returns null.
+  Ref simplify(const Ins &ins) const {
+    const Ref lhs = ins.args[0], rhs = ins.args[1];
+    // Skip float classes, since -0.0 + 0.0 is +0.0. Never replace a temporary with undef, since two reads of undef may
+    // differ.
+    if (!is_integer(ins.cls) || lhs == undef) return {};
+    const OpInfo &info = op_info(ins.op.op);
+    const bool rhs_is_identity = info.identity && integer_constant(fn, rhs) == info.identity;
+    return rhs_is_identity || (info.idempotent && lhs == rhs) ? lhs : Ref{};
+  }
+
+  // Records a replacement for the result if an earlier instruction computes the same value. Otherwise adds the
+  // instruction to first_instructions.
+  void merge(Ins &ins) {
+    const auto [found, added] = first_instructions.insert(&ins);
+    if (added) return;
+    Ins &kept = **found;
+    if (kept.location() != ins.location()) kept.set_location({});
+    replacements[ins.to.index] = kept.to;
+    ++instructions_merged;
+  }
+
+  // Rewrites the operands, and sign-extends the constants of an unpinned instruction. Then records a replacement for
+  // the result of a copy, or of an instruction which folds, simplifies or repeats an earlier one.
   void number(Ins &ins) {
     for_each_operand(fn, ins, [&](Ref &arg) { arg = resolve(arg); });
     if (!ins.to) return;
@@ -153,13 +205,18 @@ struct ValueNumbering {
     if (ins.op.op == Op::Copy && ins.args[0] != undef) {
       replacements[ins.to.index] = ins.args[0];
       ++copies_replaced;
+    } else if (const std::optional<Con> constant = fold(ins)) {
+      // Fold first, since is_pinned() returns true for every division by -1, including one which cannot trap.
+      replacements[ins.to.index] = Builder(fn).get_con(*constant);
+      ++instructions_folded;
     } else if (!is_pinned(fn, ins)) {
-      const auto [found, added] = first_instructions.insert(&ins);
-      if (added) return;
-      Ins &kept = **found;
-      if (kept.location() != ins.location()) kept.set_location({});
-      replacements[ins.to.index] = kept.to;
-      ++instructions_merged;
+      // Sign extension would make an i16 alloc size of 32768 negative, so extend only the constants of unpinned
+      // instructions.
+      sign_extend_constants(ins);
+      if (const Ref operand = simplify(ins)) {
+        replacements[ins.to.index] = operand;
+        ++instructions_simplified;
+      } else merge(ins);
     }
   }
 
@@ -194,9 +251,9 @@ std::string_view global_value_numbering_counter_name(u32 index) noexcept {
   return pass_counter_name(counter_names, index);
 }
 
-void global_value_numbering(Function &fn, PassContext *context) {
+void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
-  ValueNumbering numbering{fn, std::vector<Ref>(fn.tmps.size())};
+  ValueNumbering numbering{fn, layout, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
     if (block != fn.start()) numbering.replace_params(cfg, *block);
@@ -209,6 +266,10 @@ void global_value_numbering(Function &fn, PassContext *context) {
     context->count(fn, std::to_underlying(GlobalValueNumberingCounter::CopiesReplaced), numbering.copies_replaced);
     context->count(fn, std::to_underlying(GlobalValueNumberingCounter::BlockParamsReplaced),
                    numbering.block_params_replaced);
+    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsFolded),
+                   numbering.instructions_folded);
+    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsSimplified),
+                   numbering.instructions_simplified);
   }
 }
 

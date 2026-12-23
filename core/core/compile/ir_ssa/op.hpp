@@ -185,6 +185,10 @@ struct OpInfo {
   bool pinned = false;
   // is_commutative() also returns true for an eq, ne, o or uo cmp.
   bool commutative = false;
+  // An integer instruction yields its first operand if its second operand equals this value.
+  std::optional<i64> identity{};
+  // An integer instruction with two equal operands yields that operand.
+  bool idempotent = false;
 
   // Returns the constraints on the two operands, in order.
   constexpr std::array<OperandConstraint, 2> operand_constraints() const noexcept {

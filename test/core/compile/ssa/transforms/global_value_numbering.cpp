@@ -86,7 +86,7 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
                                 module, sources);
   PassContext context(sources);
   context.start_pass(pepp::tc::Pass::GlobalValueNumbering);
-  global_value_numbering(fn, &context);
+  global_value_numbering(fn, module.layout, &context);
   CHECK(verify(fn, module).empty());
   CHECK(to_string(fn, module, sources) == R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
 ^start:
@@ -149,4 +149,68 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
 
   global_code_motion(fn);
   CHECK(verify_ssa(fn, module).empty());
+
+  // %six folds only after %three does. %q divides by zero and %u reads undef, so the store of each keeps its operand.
+  Module folding_module;
+  Function &folding_fn = parse_function(R"(define @g(%p: i16, %x: i16) -> i16 {
+^start:
+  %three = add 1, 2 : (i16, i16) -> i16
+  %six = mul %three, 2 : (i16, i16) -> i16
+  %a = add %x, 0 : (i16, i16) -> i16
+  %b = and %a, %a : (i16, i16) -> i16
+  %m = add %x, -1 : (i16, i16) -> i16
+  %n = add %x, 65535 : (i16, i16) -> i16
+  %q = div 6, 0 : (i16, i16) -> i16
+  %u = and undef, undef : (i16, i16) -> i16
+  %e = cmp.eq %x, %x : (i16, i16) -> i16
+  store %six, %p : (i16, i16) -> ()
+  store %b, %p : (i16, i16) -> ()
+  store %n, %p : (i16, i16) -> ()
+  store %q, %p : (i16, i16) -> ()
+  store %u, %p : (i16, i16) -> ()
+  brif %e, ^yes, ^no
+
+^yes:
+  ret %six
+
+^no:
+  ret %b
+}
+)",
+                                        folding_module, sources);
+  PassContext folding_context(sources);
+  folding_context.start_pass(pepp::tc::Pass::GlobalValueNumbering);
+  global_value_numbering(folding_fn, folding_module.layout, &folding_context);
+  CHECK(verify(folding_fn, folding_module).empty());
+  CHECK(to_string(folding_fn, folding_module, sources) == R"(define @g(%p: i16, %x: i16) -> i16 {
+^start:
+  %three = add 1, 2 : (i16, i16) -> i16
+  %six = mul 2, 3 : (i16, i16) -> i16
+  %a = add %x, 0 : (i16, i16) -> i16
+  %b = and %x, %x : (i16, i16) -> i16
+  %m = add %x, -1 : (i16, i16) -> i16
+  %n = add %x, -1 : (i16, i16) -> i16
+  %q = div 6, 0 : (i16, i16) -> i16
+  %u = and undef, undef : (i16, i16) -> i16
+  %e = cmp.eq %x, %x : (i16, i16) -> i16
+  store 6, %p : (i16, i16) -> ()
+  store %x, %p : (i16, i16) -> ()
+  store %m, %p : (i16, i16) -> ()
+  store %q, %p : (i16, i16) -> ()
+  store %u, %p : (i16, i16) -> ()
+  brif 1, ^yes, ^no
+
+^yes:
+  ret 6
+
+^no:
+  ret %x
+}
+)");
+  const auto folding_record = record_pass(folding_context, pepp::tc::Pass::GlobalValueNumbering, folding_module);
+  CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsFolded) == 3);
+  CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsSimplified) == 2);
+
+  global_code_motion(folding_fn);
+  CHECK(verify_ssa(folding_fn, folding_module).empty());
 }
