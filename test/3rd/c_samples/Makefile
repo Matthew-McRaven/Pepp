@@ -68,9 +68,9 @@ $(BUILD)/os.elf: $(BUILD)/os.o $(BUILD)/os.ld
 	$(PEPP) ld -T $(BUILD)/os.ld -o $@ $(BUILD)/os.o
 
 # The OS calls the user program at address 0, so the text section goes first.
-$(BUILD)/user.ld:
+$(BUILD)/user.ld: $(HERE)Makefile
 	@mkdir -p $(dir $@)
-	printf 'SECTIONS {\n  . = 0;\n  text : { *(text) }\n  rodata : { *(rodata) }\n  data : { *(data) }\n  bss : { *(bss) }\n}\n' > $@
+	printf 'SECTIONS {\n  . = 0;\n  .text : { *(.text) }\n  .rodata : { *(.rodata) }\n  .data : { *(.data) }\n  .bss : { *(.bss) }\n}\n' > $@
 
 # Copy the program, the OS and the expected output into one directory, since a test runs in a copy of it. -R takes the
 # OS's symbols (e.g., charOut) without linking the OS into the program.

@@ -21,23 +21,28 @@
 #include "core/compile/observe/pass_log.hpp"
 #include "core/langs/c/data_layout.hpp"
 
-TEST_CASE("SSA optimization and legalization passes", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("SSA optimization, legalization and codegen preparation passes",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::ssa;
   namespace c = pepp::tc::c;
 
   const pepp::tc::observe::PassLog log;
-  // cc runs a level's optimizations, then the target's legalization. A pass limit of 0 runs the legalization alone.
+  // cc runs a level's optimizations, then the target's legalization and, for assembly, codegen preparation. A pass
+  // limit of 0 runs only the legalization and the codegen preparation.
   for (const auto &target : {c::pep10(), c::rv32()}) {
-    const auto legalization = legalization_passes(target);
-    CHECK_NOTHROW(check_pass_pipeline(legalization, log));
+    auto required = legalization_passes(target);
+    const auto prepare = codegen_prepare_passes(target);
+    required.insert(required.end(), prepare.begin(), prepare.end());
+    CHECK_NOTHROW(check_pass_pipeline(required, log));
     for (const auto level : {OptimizationLevel::O0, OptimizationLevel::O1, OptimizationLevel::O2}) {
       auto passes = optimization_passes(level);
-      passes.insert(passes.end(), legalization.begin(), legalization.end());
+      passes.insert(passes.end(), required.begin(), required.end());
       CHECK_NOTHROW(check_pass_pipeline(passes, log));
     }
   }
   CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});
-  CHECK(legalization_passes(c::pep10()) ==
-        std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls, Pass::ExpandWideIntegers});
+  CHECK(legalization_passes(c::pep10()) == std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls});
+  CHECK(codegen_prepare_passes(c::pep10()) ==
+        std::vector{Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks});
 }

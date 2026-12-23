@@ -24,9 +24,14 @@ std::vector<Pass> legalization_passes(const c::DataLayout &target) {
   // Reduce strength first, since a shift or mask needs no call to compiler-rt.
   case Architecture::PEP8: [[fallthrough]];
   case Architecture::PEP9: [[fallthrough]];
-  case Architecture::PEP10: return {Pass::StrengthReduction, Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
+  case Architecture::PEP10: return {Pass::StrengthReduction, Pass::ExpandLibcalls};
   default: return {};
   }
+}
+
+std::vector<Pass> codegen_prepare_passes(const c::DataLayout &target) {
+  if (target.arch != Architecture::PEP10) return {};
+  return {Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks};
 }
 
 std::vector<Pass> optimization_passes(OptimizationLevel level) {

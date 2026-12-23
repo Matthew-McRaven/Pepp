@@ -32,5 +32,7 @@ enum class OptimizationLevel : u8 { O0, O1, O2 };
 std::vector<Pass> optimization_passes(OptimizationLevel level);
 // Returns the passes rewriting each operation unsupported by the target's backend.
 std::vector<Pass> legalization_passes(const c::DataLayout &target);
+// Returns the passes preparing legalized IL for the target's instruction selector, after LLVM's CodeGenPrepare.
+std::vector<Pass> codegen_prepare_passes(const c::DataLayout &target);
 
 } // namespace pepp::tc::ssa

@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "cc.hpp"
-#include <algorithm>
 #include <exception>
 #include <expected>
 #include <fmt/format.h>
@@ -26,14 +25,16 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
-#include "core/compile/backend/pep10/codegen.hpp"
+#include "core/compile/backend/pep10/lower_module.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lower/lower.hpp"
@@ -57,13 +58,11 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-// Returns the Pep/10 assembly of the module, entered at main if it defines one.
-std::string assembly_of(ssa::Module &module) {
+// Returns the Pep/10 assembly of the module.
+std::string assembly_of(const ssa::Module &module) {
   AsmbContext asm_ctx;
-  backend::pep10::Options options;
-  const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
-  if (std::ranges::any_of(module.functions, is_main)) options.entry = "main";
-  backend::pep10::lower(asm_ctx, module, options);
+  Streamer<PepInstruction> streamer{asm_ctx};
+  backend::pep10::lower_module(module, streamer);
   return fmt::format("{}\n", fmt::join(format_source(pep::pep10::dialect(), asm_ctx.lines()), "\n"));
 }
 
@@ -85,12 +84,19 @@ int CcTask::run() {
   }
 
   const auto &pass_options = _opts.pass_options;
-  // The backend rejects IL without legalization, so the limit never skips those passes of a derived list.
-  const auto passes =
-      pass_options.passes.empty()
-          ? term::limit_passes(ssa::optimization_passes(pass_options.level.value_or(ssa::OptimizationLevel::O0)),
-                               ssa::legalization_passes(*layout), pass_options)
-          : term::limit_passes(pass_options.passes, {}, pass_options);
+  // The backend needs legalized IL in TAC form, so the limit skips neither the legalization of a derived list nor
+  // codegen preparation for assembly.
+  std::vector<Pass> optional_passes = pass_options.passes;
+  std::vector<Pass> required_passes;
+  if (optional_passes.empty()) {
+    optional_passes = ssa::optimization_passes(pass_options.level.value_or(ssa::OptimizationLevel::O0));
+    required_passes = ssa::legalization_passes(*layout);
+  }
+  if (!_opts.asm_file.empty()) {
+    const std::vector<Pass> prepare = ssa::codegen_prepare_passes(*layout);
+    required_passes.insert(required_passes.end(), prepare.begin(), prepare.end());
+  }
+  const auto passes = term::limit_passes(optional_passes, required_passes, pass_options);
   if (pass_options.print_pipeline) {
     term::print_pass_list(passes);
     return 0;
