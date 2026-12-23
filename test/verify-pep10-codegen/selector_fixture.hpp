@@ -148,8 +148,9 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   REQUIRE(diag.count() == 0);
   const i64 expected = ssa::run(module, "main").value().value();
   const ssa::Function &fn = *module.functions[0];
-  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness);
+  const SelectorFixture fixture(fn, module);
+  const ralloc::ConflictGraph conflicts =
+      ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), fixture.liveness, fixture.base_offsets);
   const std::string data = data_source(module);
   for (u32 seed = 0; seed < seed_count; ++seed) {
     CAPTURE(seed);

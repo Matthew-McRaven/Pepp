@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <vector>
 #include "../ssa/parse_function.hpp"
+#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 
@@ -65,8 +66,10 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
 )",
                                            module, sources);
   const ralloc::InstructionCFG cfg = ralloc::build_instruction_cfg(fn);
-  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, cfg, liveness);
+  const ssa::ControlFlowGraph flow(fn);
+  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, flow));
+  const ssa::BaseOffsets base_offsets(fn, flow, ssa::UseDefLists(fn));
+  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, cfg, liveness, base_offsets);
   REQUIRE(conflicts.tmps.size() == 6);
 
   // Costs 1 for each operand or result in memory. Rejects a second operand in register 2, to imitate operand rules like
