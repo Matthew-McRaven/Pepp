@@ -26,11 +26,11 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns the callee of a direct call, or null for any other instruction.
-const SymbolAddress *direct_callee(const Function &fn, const Ins &ins) {
-  if (ins.op.op != Op::Call) return nullptr;
+// Returns a direct call's callee symbol, or the null ID for any other instruction.
+bts::StringID callee_symbol(const Function &fn, const Ins &ins) {
+  if (ins.op.op != Op::Call) return {};
   const SymbolAddress *address = symbol_address(fn, ins.args[0]);
-  return address && address->offset == 0 ? address : nullptr;
+  return address && address->offset == 0 ? address->symbol : bts::StringID{};
 }
 
 // Passes the symbol of each direct callee to the first callback, and the symbol of every other address among the
@@ -41,8 +41,8 @@ template <typename F, typename G> void for_each_symbol_use(const Function &fn, F
   };
   for (const Block *block : fn.blocks) {
     for (const Ins &ins : block->ins) {
-      if (const SymbolAddress *callee = direct_callee(fn, ins)) {
-        on_call(callee->symbol);
+      if (const bts::StringID callee = callee_symbol(fn, ins)) {
+        on_call(callee);
         for (const Ref arg : fn.calls[ins.args[1].index].args) visit(arg);
       } else for_each_operand(fn, ins, visit);
     }
@@ -63,7 +63,8 @@ template <typename F> void for_each_address_use(std::span<const DataDefinition> 
 
 CallGraph::CallGraph(const Module &module) {
   for (u32 index = 0; index < module.functions.size(); ++index)
-    _nodes.emplace(module.functions[index]->name, CallGraphNode{index});
+    _nodes.emplace(module.functions[index]->name,
+                   CallGraphNode{.index = index, .function = module.functions[index].get()});
 
   const auto mark_address_taken = [&](bts::StringID symbol) {
     if (const auto found = _nodes.find(symbol); found != _nodes.end()) found->second.address_taken = true;
@@ -72,8 +73,10 @@ CallGraph::CallGraph(const Module &module) {
   std::vector<std::pair<u32, u32>> edges;
   for (u32 caller = 0; caller < module.functions.size(); ++caller) {
     const auto add_edge = [&](bts::StringID callee) {
-      if (const auto found = _nodes.find(callee); found != _nodes.end())
-        edges.emplace_back(caller, found->second.index);
+      const auto found = _nodes.find(callee);
+      if (found == _nodes.end()) return;
+      edges.emplace_back(caller, found->second.index);
+      ++found->second.direct_calls;
     };
     for_each_symbol_use(*module.functions[caller], add_edge, mark_address_taken);
   }
@@ -91,6 +94,11 @@ CallGraph::CallGraph(const Module &module) {
     }
   }
   _components = VecGraph<Function *>(components.size(), members);
+}
+
+Function *CallGraph::direct_callee(const Function &caller, const Ins &ins) const {
+  const auto found = _nodes.find(callee_symbol(caller, ins));
+  return found != _nodes.end() ? found->second.function : nullptr;
 }
 
 } // namespace pepp::tc::ssa

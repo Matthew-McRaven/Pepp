@@ -1,0 +1,119 @@
+; Checks that inline preserves a program's results. It removes every function but @main, each called once.
+; @main traps on a bad result, and otherwise returns 0.
+@total = global <{ i16 0 }>
+@calls = global <{ i16 0 }>
+
+define @main() -> i16 {
+^start:
+  jump ^loop(0, 0, 0, 0)
+
+^loop(%i: i16, %clamped: i16, %stepped: i16, %classified: i16):
+  %next = add %i, 1 : (i16, i16) -> i16
+  %c = call @clamp(%next) : (i16) -> i16
+  %clamped.next = add %clamped, %c : (i16, i16) -> i16
+  %s = call @step(%next) : (i16) -> i16
+  %stepped.next = add %stepped, %s : (i16, i16) -> i16
+  %k = call @classify(%i) : (i16) -> i16
+  %classified.next = add %classified, %k : (i16, i16) -> i16
+  %more = cmp.slt %next, 12 : (i16, i16) -> i16
+  brif %more, ^loop(%next, %clamped.next, %stepped.next, %classified.next), ^check
+
+; 75 and 180 sum @clamp and @step over 1 to 12. 3301 sums @classify over 0 to 11.
+^check:
+  %bad1 = cmp.ne %clamped.next, 75 : (i16, i16) -> i16
+  %bad2 = cmp.ne %stepped.next, 180 : (i16, i16) -> i16
+  %bad3 = cmp.ne %classified.next, 3301 : (i16, i16) -> i16
+  %seen = load @calls : (i16) -> i16
+  %bad4 = cmp.ne %seen, 12 : (i16, i16) -> i16
+  %a = call @a(5) : (i16) -> i16
+  %bad5 = cmp.ne %a, 18 : (i16, i16) -> i16
+  call @note(%clamped.next) : (i16) -> i16
+  %noted = load @total : (i16) -> i16
+  %bad6 = cmp.ne %noted, 75 : (i16, i16) -> i16
+  %any1 = or %bad1, %bad2 : (i16, i16) -> i16
+  %any2 = or %any1, %bad3 : (i16, i16) -> i16
+  %any3 = or %any2, %bad4 : (i16, i16) -> i16
+  %any4 = or %any3, %bad5 : (i16, i16) -> i16
+  %any5 = or %any4, %bad6 : (i16, i16) -> i16
+  brif %any5, ^wrong, ^right
+
+^wrong:
+  trap
+
+^right:
+  ret 0
+}
+
+; Returns min(x, 10). The slot makes inline move an alloc to the caller's start block.
+define internal @clamp(%x: i16) -> i16 {
+^start:
+  %slot = alloc 2 {align = 2} : (i16) -> i16
+  store %x, %slot : (i16, i16) -> ()
+  call @count() : () -> ()
+  %v = load %slot : (i16) -> i16
+  %big = cmp.sgt %v, 10 : (i16, i16) -> i16
+  brif %big, ^high, ^low(%v)
+
+^high:
+  ret 10
+
+^low(%y: i16):
+  ret %y
+}
+
+define internal @count() {
+^start:
+  %n = load @calls : (i16) -> i16
+  %m = add %n, 1 : (i16, i16) -> i16
+  store %m, @calls : (i16, i16) -> ()
+  ret
+}
+
+; Reassigns its parameter, so inline must copy the argument into a temporary.
+define internal @step(%x: i16) -> i16 {
+^start:
+  %x = add %x, 1 : (i16, i16) -> i16
+  %x = mul %x, 2 : (i16, i16) -> i16
+  ret %x
+}
+
+define internal @classify(%x: i16) -> i16 {
+^start:
+  switch %x, ^other, [0: ^zero, 1: ^one(%x)]
+
+^zero:
+  ret 100
+
+^one(%v: i16):
+  %r = add %v, 200 : (i16, i16) -> i16
+  ret %r
+
+^other:
+  ret 300
+}
+
+define internal @a(%x: i16) -> i16 {
+^start:
+  %r = call @b(%x) : (i16) -> i16
+  %s = add %r, 2 : (i16, i16) -> i16
+  ret %s
+}
+
+define internal @b(%x: i16) -> i16 {
+^start:
+  %r = call @c(%x) : (i16) -> i16
+  %s = add %r, 1 : (i16, i16) -> i16
+  ret %s
+}
+
+define internal @c(%x: i16) -> i16 {
+^start:
+  %r = mul %x, 3 : (i16, i16) -> i16
+  ret %r
+}
+
+define internal @note(%x: i16) -> i16 {
+^start:
+  store %x, @total : (i16, i16) -> ()
+  ret %x
+}

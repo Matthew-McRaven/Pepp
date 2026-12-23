@@ -103,12 +103,13 @@ define @shifted() { ^start: ret }
     std::string_view name;
     bool recursive = false;
     bool address_taken = false;
+    u32 direct_calls = 0;
   };
   const std::array<Expected, 11> expected{{{.name = "main"},
-                                           {.name = "even", .recursive = true},
-                                           {.name = "odd", .recursive = true},
-                                           {.name = "self", .recursive = true},
-                                           {.name = "leaf"},
+                                           {.name = "even", .recursive = true, .direct_calls = 2},
+                                           {.name = "odd", .recursive = true, .direct_calls = 1},
+                                           {.name = "self", .recursive = true, .direct_calls = 2},
+                                           {.name = "leaf", .direct_calls = 1},
                                            {.name = "stored", .address_taken = true},
                                            {.name = "listed", .address_taken = true},
                                            {.name = "passed", .address_taken = true},
@@ -122,7 +123,13 @@ define @shifted() { ^start: ret }
     CHECK(module.names.text(fn.name) == expected[i].name);
     CHECK(graph.is_recursive(fn) == expected[i].recursive);
     CHECK(graph.has_address_taken(fn) == expected[i].address_taken);
+    CHECK(graph.direct_call_count(fn) == expected[i].direct_calls);
   }
+  // The calls of %pointer, @ext and @shifted+2 have no direct callee in the Module.
+  const Function &caller = *module.functions[0];
+  const std::vector<Ins> &ins = caller.start()->ins;
+  CHECK(graph.direct_callee(caller, ins[6]) == module.functions[1].get());
+  for (const u32 i : {3u, 4u, 5u}) CHECK(graph.direct_callee(caller, ins[i]) == nullptr);
   // A default Function has no name in the Module.
   Function outsider;
   CHECK_THROWS_AS(graph.is_recursive(outsider), std::out_of_range);

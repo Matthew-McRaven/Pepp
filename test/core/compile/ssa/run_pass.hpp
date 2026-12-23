@@ -28,21 +28,28 @@
 #include "core/integers.h"
 #include "parse_function.hpp"
 
-// Runs one pass on the only function in the text, and returns the function's log record with the printed result.
-// Callers list the passes which produced the text to set its IL form, and run_pass() only logs them. Throws if the pass
-// reports an error or the result fails verification.
-inline pepp::tc::observe::FunctionRecord run_pass(std::string_view text, pepp::tc::Pass pass,
-                                                  std::initializer_list<pepp::tc::Pass> earlier = {
-                                                      pepp::tc::Pass::BuildSSA}) {
-  pepp::tc::ssa::Module module;
-  pepp::tc::support::SourceFileTable sources;
-  parse_function(text, module, sources);
+// Runs one pass on the Module, and returns the log. Callers list the passes which produced the IL to set its form, and
+// run_module_pass() only logs them. Throws if the pass reports an error or the result fails verification.
+inline pepp::tc::observe::PassLog run_module_pass(pepp::tc::ssa::Module &module,
+                                                  const pepp::tc::support::SourceFileTable &sources,
+                                                  pepp::tc::Pass pass, std::initializer_list<pepp::tc::Pass> earlier) {
   pepp::tc::observe::PassLog log;
   pepp::tc::ssa::record_run(log, pepp::tc::Pass::Input, module);
   for (const pepp::tc::Pass previous : earlier) pepp::tc::ssa::record_run(log, previous, module);
   pepp::tc::ssa::PassContext context(sources, {pass});
   const pepp::tc::ssa::PassSnapshotOptions snapshots{.capture = pepp::tc::ssa::PassCaptureMode::EveryPass};
   pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.snapshots = &snapshots, .verify_analyses = true});
+  return log;
+}
+
+// Like run_module_pass(), but parses text holding one function and returns its log record with the printed result.
+inline pepp::tc::observe::FunctionRecord run_pass(std::string_view text, pepp::tc::Pass pass,
+                                                  std::initializer_list<pepp::tc::Pass> earlier = {
+                                                      pepp::tc::Pass::BuildSSA}) {
+  pepp::tc::ssa::Module module;
+  pepp::tc::support::SourceFileTable sources;
+  parse_function(text, module, sources);
+  auto log = run_module_pass(module, sources, pass, earlier);
   return std::move(log.runs.back().functions[0]);
 }
 

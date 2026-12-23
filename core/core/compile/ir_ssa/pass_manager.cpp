@@ -32,6 +32,7 @@
 #include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
+#include "core/compile/ir_ssa/transforms/inline_functions.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
@@ -81,6 +82,7 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   case Pass::GlobalValueNumbering:
     for (const auto &fn : module.functions) global_value_numbering(*fn, module.layout, &context);
     break;
+  case Pass::Inline: inline_functions(module, &context); break;
   case Pass::Promote:
     for (const auto &fn : module.functions)
       require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module, &context));
@@ -208,6 +210,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   case Pass::ExpandWideIntegers: return pass_counter_name(wide_integer_counter_names, index);
   case Pass::GlobalCodeMotion: return pass_counter_name(global_code_motion_counter_names, index);
   case Pass::GlobalValueNumbering: return pass_counter_name(global_value_numbering_counter_names, index);
+  case Pass::Inline: return pass_counter_name(inline_counter_names, index);
   case Pass::Promote: return pass_counter_name(promote_counter_names, index);
   case Pass::SimplifyCFG: return pass_counter_name(simplify_cfg_counter_names, index);
   case Pass::StrengthReduction: return pass_counter_name(strength_reduction_counter_names, index);
