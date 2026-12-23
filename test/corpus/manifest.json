@@ -72,6 +72,21 @@
       "result": 11124
     },
     {
+      "name": "crc",
+      "source": "programs/crc.c",
+      "result": 10673
+    },
+    {
+      "name": "pixels",
+      "source": "programs/pixels.c",
+      "result": 28766
+    },
+    {
+      "name": "fixed",
+      "source": "programs/fixed.c",
+      "result": 9011
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
