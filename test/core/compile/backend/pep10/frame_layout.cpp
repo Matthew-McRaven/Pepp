@@ -44,20 +44,24 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 
 ^later:
   %rec = call @g() : () -> !trio
-  ret %reg
+  %big = load @g : (i16) -> i32
+  %unread = copy %big : (i32) -> i32
+  %late = add %reg, 1 : (i16, i16) -> i16
+  ret %late
 }
 )",
                                            module, sources);
   // The parser numbers temporaries from 1 as they first appear. The order here is %a, %b, %s, %byte, %word, %p, %wide,
-  // %reg, %unread and %rec.
+  // %reg, %unread, %rec, %big and %late.
   ralloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
   assignment.registers[2] = backend::pep10::register_x;
   assignment.registers[8] = backend::pep10::register_a;
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
   // The stack arguments %b and %s lie above the frame and the return address. The call result %rec has memory after the
-  // allocs, although nothing reads it.
-  const std::vector<std::optional<u32>> expected{std::nullopt, 8,  16,           18,           0, 2,
-                                                 std::nullopt, 10, std::nullopt, std::nullopt, 4};
+  // allocs, although nothing reads it. %late shares %a's slot. %big is an i32, so it shares %wide's slot rather than
+  // %a's.
+  const std::vector<std::optional<u32>> expected{std::nullopt, 8, 16, 18, 0, 2, std::nullopt, 10, std::nullopt,
+                                                 std::nullopt, 4, 10, 8};
   CHECK(frame.offsets == expected);
   CHECK(frame.size == 14);
 

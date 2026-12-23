@@ -39,11 +39,12 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
   const ssa::UseDefLists use_defs(fn);
   const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
   const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
+  const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);
 
   // The selector reads the frame and the assignment, which we replace after allocating. Start with every value in
   // memory, so that each temporary that allocation may keep in memory has a slot and a label.
   ralloc::RegisterAssignment assignment{std::vector<ralloc::RegisterID>(fn.tmps.size())};
-  FrameLayout frame = compute_frame_layout(fn, module, use_defs, base_offsets, assignment);
+  FrameLayout frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);
   const std::vector<core::symbol::Entry *> labels = create_slot_labels(frame, streamer.context());
   InstructionSelector selector({.fn = fn,
                                 .module = module,
@@ -54,7 +55,6 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
                                 .liveness = liveness},
                                streamer);
 
-  const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);
   const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, instruction_cfg, liveness, base_offsets);
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {
@@ -63,7 +63,7 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
     return static_cast<float>(prologue + selector.size_in_bytes(instruction_cfg.sites[vertex]));
   };
   assignment = ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost);
-  frame = compute_frame_layout(fn, module, use_defs, base_offsets, assignment);
+  frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);
 
   selector.select_function();
   append_slot_equates(fn, module, frame, labels, streamer);

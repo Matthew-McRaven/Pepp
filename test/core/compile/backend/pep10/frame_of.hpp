@@ -18,11 +18,15 @@
 
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/analysis/liveness.hpp"
 
 inline pepp::tc::backend::pep10::FrameLayout frame_of(const pepp::tc::ssa::Function &fn,
                                                       const pepp::tc::ssa::Module &module,
                                                       const pepp::tc::ralloc::RegisterAssignment &assignment) {
+  const pepp::tc::ssa::ControlFlowGraph cfg(fn);
   const pepp::tc::ssa::UseDefLists use_defs(fn);
-  const pepp::tc::ssa::BaseOffsets base_offsets(fn, pepp::tc::ssa::ControlFlowGraph(fn), use_defs);
-  return pepp::tc::backend::pep10::compute_frame_layout(fn, module, use_defs, base_offsets, assignment);
+  const pepp::tc::ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
+  const pepp::tc::ssa::InstructionLiveness liveness(fn, pepp::tc::ssa::Liveness(fn, cfg));
+  return pepp::tc::backend::pep10::compute_frame_layout(
+      fn, module, use_defs, base_offsets, pepp::tc::ralloc::build_instruction_cfg(fn), liveness, assignment);
 }
