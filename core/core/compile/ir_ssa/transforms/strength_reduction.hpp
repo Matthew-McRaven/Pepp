@@ -32,7 +32,8 @@ inline constexpr auto strength_reduction_counter_names =
     pass_counter_names<StrengthReductionCounter>("strength_reductions");
 
 // Rewrites each integer multiplication, unsigned division and unsigned remainder by a power of two as a left shift,
-// right shift or mask, as LLVM's InstCombine does.
+// right shift or mask, as LLVM's InstCombine does. Expands each signed division and remainder by a positive power of
+// two into at most five instructions, as LLVM's DAGCombiner does.
 void strength_reduction(Function &fn, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

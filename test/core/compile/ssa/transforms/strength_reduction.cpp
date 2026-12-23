@@ -30,13 +30,19 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %urem8 = urem %a, 8 : (i16, i16) -> i16
   %udivmin = udiv %a, -32768 : (i16, i16) -> i16
   %mul3 = mul %a, 3 : (i16, i16) -> i16
-  %rem8 = rem %a, 8 : (i16, i16) -> i16
+  %rem8 = rem %a, 8 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %div8 = div %a, 8 : (i16, i16) -> i16
+  ; General IL may assign the quotient to the dividend.
+  %b = div %b, 2 : (i32, i32) -> i32
+  %div1 = div %a, 1 : (i16, i16) -> i16
+  %rem1 = rem %a, 1 : (i16, i16) -> i16
+  %divmin = div %a, -32768 : (i16, i16) -> i16
   %fmul = mul %f, 4 : (f32, f32) -> f32
   ret %mul4
 }
 )",
                                pepp::tc::Pass::StrengthReduction, {});
-  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == 6);
+  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == 11);
   CHECK(*record.text == R"(define @f(%a: i16, %b: i32, %f: f32) -> i16 {
 ^start:
   %mul4 = shl %a, 2 : (i16, i16) -> i16
@@ -46,7 +52,21 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %urem8 = and %a, 7 : (i16, i16) -> i16
   %udivmin = shr %a, 15 : (i16, i16) -> i16
   %mul3 = mul %a, 3 : (i16, i16) -> i16
-  %rem8 = rem %a, 8 : (i16, i16) -> i16
+  %0 = sar %a, 15 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %1 = and %0, 7 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %2 = add %a, %1 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %3 = and %2, -8 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %rem8 = sub %a, %3 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %4 = sar %a, 15 : (i16, i16) -> i16
+  %5 = and %4, 7 : (i16, i16) -> i16
+  %6 = add %a, %5 : (i16, i16) -> i16
+  %div8 = sar %6, 3 : (i16, i16) -> i16
+  %7 = shr %b, 31 : (i32, i16) -> i32
+  %8 = add %b, %7 : (i32, i32) -> i32
+  %b = sar %8, 1 : (i32, i16) -> i32
+  %div1 = copy %a : (i16) -> i16
+  %rem1 = copy 0 : (i16) -> i16
+  %divmin = div %a, -32768 : (i16, i16) -> i16
   %fmul = mul %f, 4 : (f32, f32) -> f32
   ret %mul4
 }
