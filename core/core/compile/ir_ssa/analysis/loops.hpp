@@ -37,6 +37,8 @@ public:
   std::span<Block *const> blocks(const Block *header) const;
   // Returns 10 to the power of the number of loops containing the block, saturating on u64 overflow.
   u64 loop_weight(const Block *block) const;
+  // Stable-sorts the blocks by increasing loop_weight().
+  void sort_by_weight(std::span<Block *> blocks) const;
 
   bool operator==(const LoopInfo &) const = default;
 

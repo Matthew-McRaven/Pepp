@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <vector>
 #include "core/compile/ir_ssa/ins.hpp"
 #include "core/compile/ir_ssa/jump.hpp"
@@ -35,6 +36,10 @@ struct Block {
   std::vector<Ins> ins;
   Jump jump;
 };
+
+inline bool has_only_nops(const Block &block) {
+  return std::ranges::all_of(block.ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
+}
 
 // The position of an instruction or jump.
 struct InsSite {

@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
@@ -32,8 +31,7 @@ enum class BuildSSACounter : u32 {
   Count,
 };
 
-// Returns the name of a BuildSSACounter, or an empty view for any other index.
-std::string_view build_ssa_counter_name(u32 index) noexcept;
+inline constexpr auto build_ssa_counter_names = pass_counter_names<BuildSSACounter>("block_params_inserted");
 
 // Rewrites the function into SSA form, merging definitions with block parameters. Removes unreachable blocks first.
 // If some path reads a temporary before any definition, returns an error for each such temporary and only removes the

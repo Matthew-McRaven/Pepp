@@ -77,6 +77,12 @@ Ref Builder::new_call_site(const CallSite &site) {
   return Ref::call(CallID{static_cast<u32>(_fn.calls.size() - 1)});
 }
 
+Ins Builder::new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name) {
+  const Ref slot = new_tmp(pointer, name);
+  const Ref bytes = get_con({static_cast<i64>(size)});
+  return Ins{Operation::alloc(alignment), pointer, slot, {bytes}};
+}
+
 void Builder::set_current_location(const support::SourceLocation &location) {
   // Consecutive instructions often share a location.
   if (location == _fn.locations[_current_location.value]) return;
@@ -102,6 +108,11 @@ Ref Builder::place(Operation op, ValueClass cls, std::array<Ref, 2> args) {
   const Ref result = new_tmp(cls);
   place(Ins{op, cls, result, args});
   return result;
+}
+
+void Builder::place_blit(u32 size, Ref source, Ref destination) {
+  // A blit has no result, so its class is I16, the only class its OpInfo allows.
+  place({Operation::blit(size), ValueClass::I16, {}, {source, destination}});
 }
 
 void Builder::place_jump(const Jump &jump) {

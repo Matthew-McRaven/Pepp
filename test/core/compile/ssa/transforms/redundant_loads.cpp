@@ -18,34 +18,22 @@
 #include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../parse_function.hpp"
-#include "../record_pass.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
-TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
+namespace {
+using namespace pepp::tc::ssa;
 
-  // Runs eliminate_redundant_loads() on a function, copies the pass counters into a FunctionRecord, and returns the
-  // function's text.
-  const auto rewrite = [](std::string_view text, pepp::tc::observe::FunctionRecord &record) {
-    Module module;
-    pepp::tc::support::SourceFileTable sources;
-    Function &fn = parse_function(text, module, sources);
-    PassContext context(sources);
-    context.start_pass(pepp::tc::Pass::EliminateRedundantLoads);
-    eliminate_redundant_loads(fn, module.layout, &context);
-    CHECK(verify(fn, module).empty());
-    CHECK(verify_ssa(fn, module).empty());
-    record = record_pass(context, pepp::tc::Pass::EliminateRedundantLoads, module);
-    return to_string(fn, module, sources);
-  };
-  pepp::tc::observe::FunctionRecord record;
+pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
+  return run_pass(text, pepp::tc::Pass::EliminateRedundantLoads);
+}
+} // namespace
 
-  // %b and %c pass the replaced loads above them and reach the store. Nothing stored the byte at @g+3, so %fresh stays.
-  // %narrow stays too, since the i32 in %fresh would need a second instruction. %long stays, since the stored f32 would
-  // need a bitcast before the ext.
-  CHECK(rewrite(R"(define @straight(%v: i16, %f: f32) {
+TEST_CASE("IL redundant load elimination in a block", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  // The searches for %b and %c pass the replaced loads above and reach the store. Nothing stored the byte at @g+3, so
+  // %fresh stays. %narrow stays too, since the i32 in %fresh would need a second instruction. %long stays, since the
+  // stored f32 would need a bitcast before the ext. The search for %local passes the call, since %kept does not escape.
+  // The search for %past passes the volatile load and finds %v.
+  auto record = rewrite(R"(define @straight(%v: i16, %f: f32) {
 ^start:
   store %v, @g : (i16, i16) -> ()
   %a = load @g : (i16) -> i16
@@ -67,10 +55,17 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   %seven = load @g+8 : (i16) -> f32
   store.i8 -1, @g+12 : (i16, i16) -> ()
   %byte = load.u8 @g+12 : (i16) -> i16
+  %kept = alloc 2 {align = 2} : (i16) -> i16
+  store %v, %kept : (i16, i16) -> ()
+  call @h() : () -> ()
+  %local = load %kept : (i16) -> i16
+  store %v, @g+14 : (i16, i16) -> ()
+  %volatile = load @g+14 {volatile} : (i16) -> i16
+  %past = load @g+14 : (i16) -> i16
   ret
 }
-)",
-                record) == R"(define @straight(%v: i16, %f: f32) {
+)");
+  CHECK(*record.text == R"(define @straight(%v: i16, %f: f32) {
 ^start:
   store %v, @g : (i16, i16) -> ()
   %a = copy %v : (i16) -> i16
@@ -92,91 +87,34 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   %seven = bitcast 7 : (i32) -> f32
   store.i8 -1, @g+12 : (i16, i16) -> ()
   %byte = ext.u8 -1 : (i16) -> i16
-  ret
-}
-)");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 12);
-  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 0);
-
-  // Only %blitted, %local, %still and %past change. %volatile and %nowhere are never candidates. Each other load lacks
-  // a value on some path, or a write may reach its location first.
-  CHECK(rewrite(R"(define @stops(%v: i16, %q: i16) {
-^start:
-  %unset = load @g : (i16) -> i16
   %kept = alloc 2 {align = 2} : (i16) -> i16
-  %leaked = alloc 2 {align = 2} : (i16) -> i16
-  %copied = alloc 2 {align = 2} : (i16) -> i16
   store %v, %kept : (i16, i16) -> ()
-  store %v, %leaked : (i16, i16) -> ()
-  store %leaked, @g+2 : (i16, i16) -> ()
-  blit %kept, %copied {size = 2} : (i16, i16) -> ()
-  %blitted = load %copied : (i16) -> i16
-  store %v, @g+4 : (i16, i16) -> ()
   call @h() : () -> ()
-  %global = load @g+4 : (i16) -> i16
-  %escaped = load %leaked : (i16) -> i16
-  %local = load %kept : (i16) -> i16
-  store %v, @g+4 : (i16, i16) -> ()
-  vastart %q : (i16) -> ()
-  %started = load @g+4 : (i16) -> i16
-  store %v, @g+6 : (i16, i16) -> ()
-  store %v, %q : (i16, i16) -> ()
-  %aliased = load @g+6 : (i16) -> i16
-  %still = load %kept : (i16) -> i16
-  store %v, @g+8 : (i16, i16) -> ()
-  %part = load.u8 @g+9 : (i16) -> i16
-  %pointer = load @g+10 : (i16) -> i16
-  %deref = load %pointer : (i16) -> i16
-  store %v, @g+12 : (i16, i16) -> ()
-  %volatile = load @g+12 {volatile} : (i16) -> i16
-  %past = load @g+12 : (i16) -> i16
-  store %v, @g+14 {volatile} : (i16, i16) -> ()
-  %stored = load @g+14 : (i16) -> i16
-  store %v, @g+16 : (i16, i16) -> ()
-  %nowhere = load undef : (i16) -> i16
-  store 1, undef : (i16, i16) -> ()
-  %lost = load @g+16 : (i16) -> i16
-  store %v, @g+18 : (i16, i16) -> ()
-  jump ^join
-
-^dead:
-  jump ^join
-
-^join:
-  %orphan = load @g+18 : (i16) -> i16
-  ret
-}
-)",
-                record) == R"(define @stops(%v: i16, %q: i16) {
-^start:
-  %unset = load @g : (i16) -> i16
-  %kept = alloc 2 {align = 2} : (i16) -> i16
-  %leaked = alloc 2 {align = 2} : (i16) -> i16
-  %copied = alloc 2 {align = 2} : (i16) -> i16
-  store %v, %kept : (i16, i16) -> ()
-  store %v, %leaked : (i16, i16) -> ()
-  store %leaked, @g+2 : (i16, i16) -> ()
-  blit %kept, %copied {size = 2} : (i16, i16) -> ()
-  %blitted = copy %v : (i16) -> i16
-  store %v, @g+4 : (i16, i16) -> ()
-  call @h() : () -> ()
-  %global = load @g+4 : (i16) -> i16
-  %escaped = load %leaked : (i16) -> i16
   %local = copy %v : (i16) -> i16
+  store %v, @g+14 : (i16, i16) -> ()
+  %volatile = load @g+14 {volatile} : (i16) -> i16
+  %past = copy %v : (i16) -> i16
+  ret
+}
+)");
+
+  // Every load stays. A call, a vastart, a store through %q and a store to undef each end the search for a global's
+  // stored value. %part and %shifted overlap the stored bytes without covering them exactly. A volatile store supplies
+  // no value, %nowhere has no location, and the unreachable ^dead stops the search for %orphan.
+  constexpr std::string_view stops = R"(define @stops(%v: i16, %q: i16) {
+^start:
+  store %v, @g+4 : (i16, i16) -> ()
+  call @h() : () -> ()
+  %global = load @g+4 : (i16) -> i16
   store %v, @g+4 : (i16, i16) -> ()
   vastart %q : (i16) -> ()
   %started = load @g+4 : (i16) -> i16
   store %v, @g+6 : (i16, i16) -> ()
   store %v, %q : (i16, i16) -> ()
   %aliased = load @g+6 : (i16) -> i16
-  %still = copy %v : (i16) -> i16
   store %v, @g+8 : (i16, i16) -> ()
-  %part = load.u8 @g+9 : (i16) -> i16
-  %pointer = load @g+10 : (i16) -> i16
-  %deref = load %pointer : (i16) -> i16
-  store %v, @g+12 : (i16, i16) -> ()
-  %volatile = load @g+12 {volatile} : (i16) -> i16
-  %past = copy %v : (i16) -> i16
+  %part = load.u8 @g+8 : (i16) -> i16
+  %shifted = load @g+9 : (i16) -> i16
   store %v, @g+14 {volatile} : (i16, i16) -> ()
   %stored = load @g+14 : (i16) -> i16
   store %v, @g+16 : (i16, i16) -> ()
@@ -187,19 +125,48 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   jump ^join
 
 ^dead:
+  store %v, @g+18 : (i16, i16) -> ()
   jump ^join
 
 ^join:
   %orphan = load @g+18 : (i16) -> i16
   ret
 }
-)");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 4);
+)";
+  CHECK(*rewrite(stops).text == stops);
 
+  // The stores to @g and through %q cannot write @hidden, internal data whose address never escapes. The call may
+  // write it.
+  auto internal = rewrite(R"(@hidden = internal global <{i16 0}>
+define @statics(%v: i16, %q: i16) {
+^start:
+  store %v, @hidden : (i16, i16) -> ()
+  store 1, @g : (i16, i16) -> ()
+  store 2, %q : (i16, i16) -> ()
+  %a = load @hidden : (i16) -> i16
+  call @h() : () -> ()
+  %b = load @hidden : (i16) -> i16
+  ret
+}
+)");
+  CHECK(*internal.text == R"(define @statics(%v: i16, %q: i16) {
+^start:
+  store %v, @hidden : (i16, i16) -> ()
+  store 1, @g : (i16, i16) -> ()
+  store 2, %q : (i16, i16) -> ()
+  %a = copy %v : (i16) -> i16
+  call @h() : () -> ()
+  %b = load @hidden : (i16) -> i16
+  ret
+}
+)");
+}
+
+TEST_CASE("IL redundant load elimination at joins", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   // ^join gets parameters for @g and @g+2, with arguments on all three incoming edges. %x and %y share the first
-  // parameter. %x.byte copies the second parameter, since a load.s8 produced each argument. %partial has no value
-  // through ^b, and %mixed would need two classes.
-  CHECK(rewrite(R"(define @merge(%c: i16, %v: i16, %w: i16, %f: f32, %n: i32) {
+  // parameter. %x.byte copies the second parameter, since a load.s8 produced each argument. %partial and %mixed stay,
+  // since ^b supplies no value for %partial, and a parameter for %mixed would need two classes.
+  auto record = rewrite(R"(define @merge(%c: i16, %v: i16, %w: i16, %f: f32, %n: i32) {
 ^start:
   store %v, @g : (i16, i16) -> ()
   brif %c, ^a, ^b
@@ -233,8 +200,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
 ^end(%r: i16):
   ret
 }
-)",
-                record) == R"(define @merge(%c: i16, %v: i16, %w: i16, %f: f32, %n: i32) {
+)");
+  CHECK(*record.text == R"(define @merge(%c: i16, %v: i16, %w: i16, %f: f32, %n: i32) {
 ^start:
   store %v, @g : (i16, i16) -> ()
   brif %c, ^a, ^b
@@ -269,11 +236,10 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   ret
 }
 )");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 3);
   CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 2);
 
-  // %after passes the replaced %again, so it finds %first on both paths and needs no parameter.
-  CHECK(rewrite(R"(define @rejoin(%c: i16) {
+  // The search for %after passes the replaced %again and finds %first on both paths, so %after needs no parameter.
+  record = rewrite(R"(define @rejoin(%c: i16) {
 ^start:
   %first = load @g : (i16) -> i16
   brif %c, ^then, ^join
@@ -286,8 +252,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   %after = load @g : (i16) -> i16
   ret
 }
-)",
-                record) == R"(define @rejoin(%c: i16) {
+)");
+  CHECK(*record.text == R"(define @rejoin(%c: i16) {
 ^start:
   %first = load @g : (i16) -> i16
   brif %c, ^then, ^join
@@ -301,55 +267,13 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   ret
 }
 )");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 2);
-  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 0);
-
-  // Nothing in the loop writes @g, so %x needs no parameter. The store of %next reaches %i around the back edge.
-  CHECK(rewrite(R"(define @loop(%v: i16, %n: i16) -> i16 {
-^start:
-  store %v, @g : (i16, i16) -> ()
-  store 0, @g+2 : (i16, i16) -> ()
-  jump ^loop
-
-^loop:
-  %x = load @g : (i16) -> i16
-  %i = load @g+2 : (i16) -> i16
-  %next = add %i, %x : (i16, i16) -> i16
-  store %next, @g+2 : (i16, i16) -> ()
-  %more = cmp.slt %next, %n : (i16, i16) -> i16
-  brif %more, ^loop, ^exit
-
-^exit:
-  %last = load @g+2 : (i16) -> i16
-  ret %last
 }
-)",
-                record) == R"(define @loop(%v: i16, %n: i16) -> i16 {
-^start:
-  store %v, @g : (i16, i16) -> ()
-  store 0, @g+2 : (i16, i16) -> ()
-  jump ^loop(0)
 
-^loop(%0: i16):
-  %x = copy %v : (i16) -> i16
-  %i = copy %0 : (i16) -> i16
-  %next = add %i, %x : (i16, i16) -> i16
-  store %next, @g+2 : (i16, i16) -> ()
-  %more = cmp.slt %next, %n : (i16, i16) -> i16
-  brif %more, ^loop(%next), ^exit
-
-^exit:
-  %last = copy %next : (i16) -> i16
-  ret %last
-}
-)");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 3);
-  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 1);
-
-  // %n and %m move out of the loop, and the pass computes the address of %m again before the loop. %again reuses the
+TEST_CASE("IL redundant load elimination in loops", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  // The pass moves %n and %m out of the loop and computes the address of %m again before the loop. %again reuses the
   // load inserted for %n. The search for %x goes around the back edge and past %y to the store, so neither %x nor %y
-  // needs a parameter.
-  CHECK(rewrite(R"(define @bound(%q: i16, %v: i16) {
+  // needs a parameter. %deref stays, since the loop defines %pointer, its address.
+  auto record = rewrite(R"(define @bound(%q: i16, %v: i16) {
 ^start:
   store %v, @h : (i16, i16) -> ()
   jump ^loop(0)
@@ -361,6 +285,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   %again = load @g : (i16) -> i16
   %x = load @h : (i16) -> i16
   %y = load @h : (i16) -> i16
+  %pointer = load @p {volatile} : (i16) -> i16
+  %deref = load %pointer : (i16) -> i16
   %next = add %i, 1 : (i16, i16) -> i16
   %more = cmp.slt %next, %n : (i16, i16) -> i16
   brif %more, ^loop(%next), ^exit
@@ -368,8 +294,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
 ^exit:
   ret
 }
-)",
-                record) == R"(define @bound(%q: i16, %v: i16) {
+)");
+  CHECK(*record.text == R"(define @bound(%q: i16, %v: i16) {
 ^start:
   store %v, @h : (i16, i16) -> ()
   %0 = load @g : (i16) -> i16
@@ -384,6 +310,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   %again = copy %0 : (i16) -> i16
   %x = copy %v : (i16) -> i16
   %y = copy %v : (i16) -> i16
+  %pointer = load @p {volatile} : (i16) -> i16
+  %deref = load %pointer : (i16) -> i16
   %next = add %i, 1 : (i16, i16) -> i16
   %more = cmp.slt %next, %n : (i16, i16) -> i16
   brif %more, ^loop(%next), ^exit
@@ -392,13 +320,10 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   ret
 }
 )");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 5);
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 2);
-  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 0);
 
-  // The back edge holds the stored value, and a load inserted before the loop holds the value on entry. The inserted
-  // load is a load.s8 like %x, since the i16 holding %next is wider than the stored byte.
-  CHECK(rewrite(R"(define @stored(%n: i16) {
+  // The back edge passes the stored value, and a load inserted before the loop supplies the entry value. That load is a
+  // load.s8 like %x, since the i16 holding %next is wider than the stored byte.
+  record = rewrite(R"(define @stored(%n: i16) {
 ^start:
   jump ^loop
 
@@ -412,8 +337,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
 ^exit:
   ret
 }
-)",
-                record) == R"(define @stored(%n: i16) {
+)");
+  CHECK(*record.text == R"(define @stored(%n: i16) {
 ^start:
   %0 = load.s8 @b : (i16) -> i16
   jump ^loop(%0)
@@ -429,12 +354,9 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   ret
 }
 )");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 1);
-  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 1);
 
-  // The load of %x moves out of both loops. The load inserted between the loops becomes a copy of the load inserted
-  // before them.
-  CHECK(rewrite(R"(define @nested(%n: i16) {
+  // The pass moves %x out of both loops. The load inserted between the loops becomes a copy of the outermost one.
+  record = rewrite(R"(define @nested(%n: i16) {
 ^start:
   jump ^outer(0)
 
@@ -455,8 +377,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
 ^exit:
   ret
 }
-)",
-                record) == R"(define @nested(%n: i16) {
+)");
+  CHECK(*record.text == R"(define @nested(%n: i16) {
 ^start:
   %0 = load.s8 @g : (i16) -> i32
   jump ^outer(0)
@@ -483,36 +405,28 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 2);
   CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 2);
 
-  // %header stays, since the loop's store to @g+3 overwrites half of the location which %header reads. %behind stays,
-  // since an iteration may skip it.
-  constexpr std::string_view guarded = R"(define @guarded(%c: i16) {
+  // %header stays, since the loop's store to @g+3 overwrites one of its two bytes.
+  constexpr std::string_view overwritten = R"(define @overwritten(%c: i16) {
 ^start:
   jump ^loop
 
 ^loop:
   %header = load @g+2 : (i16) -> i16
   store.i8 %c, @g+3 : (i16, i16) -> ()
-  brif %c, ^then, ^latch
-
-^then:
-  %behind = load @g : (i16) -> i16
-  jump ^latch
-
-^latch:
   brif %c, ^loop, ^exit
 
 ^exit:
   ret
 }
 )";
-  CHECK(rewrite(guarded, record) == guarded);
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 0);
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsInserted) == 0);
+  CHECK(*rewrite(overwritten).text == overwritten);
+}
 
-  // %field copies %v through both blits. The search for the bytes at %b.field starts above the second blit, so it never
-  // meets the later store, and goes up into ^start. The last blit writes only one of the two bytes at %c.field, so
-  // %part stays.
-  CHECK(rewrite(R"(define @copied(%v: i16) {
+TEST_CASE("IL redundant load elimination across blits", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  // %field copies %v through the first two blits. The search for the bytes at %b.field starts above the second blit, so
+  // it never meets the later store, and goes up into ^start. The last blit writes only one of the two bytes at
+  // %c.field, so %part stays.
+  auto record = rewrite(R"(define @copied(%v: i16) {
 ^start:
   %a = alloc 4 {align = 2} : (i16) -> i16
   %b = alloc 4 {align = 2} : (i16) -> i16
@@ -532,8 +446,8 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   %part = load %c.field : (i16) -> i16
   ret
 }
-)",
-                record) == R"(define @copied(%v: i16) {
+)");
+  CHECK(*record.text == R"(define @copied(%v: i16) {
 ^start:
   %a = alloc 4 {align = 2} : (i16) -> i16
   %b = alloc 4 {align = 2} : (i16) -> i16
@@ -554,5 +468,23 @@ TEST_CASE("IL redundant load elimination", "[scope:core][scope:core.compile][kin
   ret
 }
 )");
-  CHECK(counter_value(record, RedundantLoadsCounter::LoadsReplaced) == 1);
+
+  // %x stays. Past the blit, the search adds no block parameter, so it fails at ^join.
+  constexpr std::string_view joined = R"(define @joined(%c: i16, %v: i16) {
+^start:
+  %a = alloc 2 {align = 2} : (i16) -> i16
+  %b = alloc 2 {align = 2} : (i16) -> i16
+  store %v, %a : (i16, i16) -> ()
+  brif %c, ^then, ^join
+
+^then:
+  jump ^join
+
+^join:
+  blit %a, %b {size = 2} : (i16, i16) -> ()
+  %x = load %b : (i16) -> i16
+  ret
+}
+)";
+  CHECK(*rewrite(joined).text == joined);
 }

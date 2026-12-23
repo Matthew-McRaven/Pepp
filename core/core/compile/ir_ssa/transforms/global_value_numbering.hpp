@@ -38,9 +38,9 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -50,22 +50,22 @@ enum class GlobalValueNumberingCounter : u32 {
   InstructionsMerged = first_pass_counter,
   CopiesReplaced,
   BlockParamsReplaced,
+  InstructionsFolded,
+  InstructionsSimplified,
+  InstructionsReassociated,
+  JumpsFolded,
+  EqualitiesPropagated,
   Count,
 };
 
-// Returns the name of a GlobalValueNumberingCounter, or an empty view for any other index.
-std::string_view global_value_numbering_counter_name(u32 index) noexcept;
+inline constexpr auto global_value_numbering_counter_names = pass_counter_names<GlobalValueNumberingCounter>(
+    "instructions_merged", "copies_replaced", "block_params_replaced", "instructions_folded", "instructions_simplified",
+    "instructions_reassociated", "jumps_folded", "equalities_propagated");
 
-// Redirects the uses of each repeated computation, copy and redundant block parameter to one equal value, after QBE's
-// gvn. Merges any two instructions with equal operations, classes and operands, even if neither instruction dominates
-// the other. Never merges an instruction pinned according to is_pinned(), and never replaces a temporary with undef. If
-// the value tested by a switch is a constant, keeps the switch's operand. If the temporary tested by a brif has a
-// constant integer value, makes the brif test 0 or 1. Orders the operands of each commutative instruction, temporaries
-// first. Leaves every replaced instruction and parameter in place for global_code_motion() to remove. If two merged
-// instructions have different source locations, clears the location of the kept one. Changes no block or jump target.
-// Callers must pass a function in SSA form which verify() accepts. Afterward, verify() accepts it, but a definition
-// need not dominate its uses. If given a context, counts the merged instructions, the replaced copies and the replaced
-// parameters.
-void global_value_numbering(Function &fn, PassContext *context = nullptr);
+// Redirects the uses of each copy, redundant block parameter, foldable instruction, and simplifiable or repeated
+// unpinned instruction to one equal value, after QBE's gvn. Propagates branch facts, rewrites a sub of an integer
+// constant as an add, reassociates constants, and folds brif and switch on known values, which may leave unreachable
+// blocks. Callers must pass the module's layout, then run global_code_motion() to restore dominance.
+void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

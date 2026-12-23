@@ -31,6 +31,9 @@ TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]
   // @records passes the pair (3, 4) to @swap, which zeroes the first member of its copy and returns (4, 3) in its
   // alloc. @records returns 100 times its first member, plus 10 times the result's first member, plus the result's
   // second. @unpaired passes the pair to @swap without byval.
+  // Each of @argument, @unsigned_result and @unsigned_caller fails on a value without its extension. @argument passes
+  // 255 to an s8 parameter through an i16 signature, @unsigned_result returns -1 as u8, and @unsigned_caller reads
+  // @extended's result of -128 through a u8 signature.
   parse(diagnostics, module, sources, R"(target pep10
 !pair = { i16, i16 }
 @table = constant <{ i16 @fact }>
@@ -126,6 +129,34 @@ define @unpaired() -> i16 {
   ret 0
 }
 
+define @signed_byte(%c: s8) -> i16 {
+^start:
+  ret %c
+}
+
+define @extended() -> i16 {
+^start:
+  %r = call @signed_byte(-128) : (s8) -> i16
+  ret %r
+}
+
+define @argument() -> i16 {
+^start:
+  %r = call @signed_byte(255) : (i16) -> i16
+  ret %r
+}
+
+define @unsigned_result() -> u8 {
+^start:
+  ret -1
+}
+
+define @unsigned_caller() -> i16 {
+^start:
+  %r = call @extended() : () -> u8
+  ret %r
+}
+
 define @spin() {
 ^start:
   jump ^loop
@@ -158,6 +189,19 @@ define @null() -> i16 {
     const auto result = run(module, mismatched);
     REQUIRE_FALSE(result);
     CHECK(result.error().code == RunErrorCode::CallMismatch);
+  }
+  const auto extended = run(module, "extended");
+  REQUIRE(extended);
+  CHECK(extended->value == std::optional<i64>{-128});
+  const auto argument = run(module, "argument");
+  REQUIRE_FALSE(argument);
+  CHECK(argument.error().code == RunErrorCode::UnextendedValue);
+  CHECK(to_string(argument.error(), module) ==
+        "@argument ^start: a narrow argument or result of @signed_byte is not sign- or zero-extended");
+  for (const auto *unextended : {"unsigned_result", "unsigned_caller"}) {
+    const auto result = run(module, unextended);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().code == RunErrorCode::UnextendedValue);
   }
   const auto spin = run(module, "spin", RunLimits{.steps = 100});
   REQUIRE_FALSE(spin);

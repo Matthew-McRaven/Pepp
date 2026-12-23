@@ -72,6 +72,142 @@
       "result": 11124
     },
     {
+      "name": "crc",
+      "source": "programs/crc.c",
+      "result": 10673
+    },
+    {
+      "name": "pixels",
+      "source": "programs/pixels.c",
+      "result": 28766
+    },
+    {
+      "name": "fixed",
+      "source": "programs/fixed.c",
+      "result": 9011
+    },
+    {
+      "name": "ud",
+      "source": "programs/ud.c",
+      "result": 29313,
+      "benchmark": true
+    },
+    {
+      "name": "qrduino",
+      "source": "programs/qrduino.c",
+      "result": 25652,
+      "benchmark": true
+    },
+    {
+      "name": "regex",
+      "source": "programs/regex.c",
+      "result": 17868,
+      "benchmark": true
+    },
+    {
+      "name": "stack_vm",
+      "source": "programs/stack_vm.c",
+      "result": 21245,
+      "benchmark": true
+    },
+    {
+      "name": "search_tree",
+      "source": "programs/search_tree.c",
+      "result": 7843,
+      "benchmark": true
+    },
+    {
+      "name": "edn",
+      "source": "programs/edn.c",
+      "result": 30043,
+      "benchmark": true
+    },
+    {
+      "name": "unpack",
+      "source": "programs/unpack.c",
+      "result": 4149,
+      "benchmark": true
+    },
+    {
+      "name": "numbers",
+      "source": "programs/numbers.c",
+      "result": 22427,
+      "benchmark": true
+    },
+    {
+      "name": "parse_ubx",
+      "source": "programs/parse_ubx.c",
+      "result": 28682,
+      "benchmark": true
+    },
+    {
+      "name": "lift",
+      "source": "programs/lift.c",
+      "result": 14487,
+      "benchmark": true
+    },
+    {
+      "name": "g723_enc",
+      "source": "programs/g723_enc.c",
+      "result": 22301,
+      "benchmark": true
+    },
+    {
+      "name": "jfdctint",
+      "source": "programs/jfdctint.c",
+      "result": 15052,
+      "benchmark": true
+    },
+    {
+      "name": "wikisort",
+      "source": "programs/wikisort.c",
+      "result": 25648,
+      "benchmark": true
+    },
+    {
+      "name": "picojpeg",
+      "source": "programs/picojpeg.c",
+      "result": 9675,
+      "benchmark": true
+    },
+    {
+      "name": "nettle_sha256",
+      "source": "programs/nettle_sha256.c",
+      "result": 13901,
+      "benchmark": true
+    },
+    {
+      "name": "jsmn",
+      "source": "programs/jsmn.c",
+      "result": 17711,
+      "benchmark": true
+    },
+    {
+      "name": "ubasic",
+      "source": "programs/ubasic.c",
+      "result": 21474,
+      "benchmark": true
+    },
+    {
+      "name": "protothreads",
+      "source": "programs/protothreads.c",
+      "result": 29251,
+      "benchmark": true
+    },
+    {
+      "name": "umm_malloc",
+      "source": "programs/umm_malloc.c",
+      "result": 28593,
+      "benchmark": true,
+      "skip": "Switches on a 32-bit value, which expand_wide_integers rejects."
+    },
+    {
+      "name": "tiny_aes",
+      "source": "programs/tiny_aes.c",
+      "result": 16979,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [

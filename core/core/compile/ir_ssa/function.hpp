@@ -73,11 +73,22 @@ inline void renumber_blocks(Function &fn) {
   for (u32 id = 0; id < fn.blocks.size(); ++id) fn.blocks[id]->id = id;
 }
 
+// Returns the class of a temporary, or I64 for a constant, which has no class and keeps all 64 bits.
+inline ValueClass class_of(const Function &fn, Ref ref) {
+  return ref.is_tmp() ? fn.tmps[ref.index].cls : ValueClass::I64;
+}
+
 // Returns the value of an integer constant, or nullopt for any other operand.
 inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
   if (ref.kind != RefKind::Con) return std::nullopt;
   const auto *value = std::get_if<i64>(&fn.cons[ref.index].value);
   return value ? std::optional{*value} : std::nullopt;
+}
+
+// Returns the value of a symbol address constant, or null for any other operand. Changing Function::cons invalidates
+// the pointer.
+inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
+  return ref.kind == RefKind::Con ? std::get_if<SymbolAddress>(&fn.cons[ref.index].value) : nullptr;
 }
 
 } // namespace pepp::tc::ssa

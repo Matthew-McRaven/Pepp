@@ -38,7 +38,6 @@
  */
 
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
-#include <array>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -51,19 +50,12 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Indexed by GlobalCodeMotionCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"instructions_moved", "instructions_removed",
-                                                        "block_params_removed"};
-static_assert(counter_names.size() == std::to_underlying(GlobalCodeMotionCounter::Count) - first_pass_counter,
-              "global_code_motion: name every GlobalCodeMotionCounter");
-
 // Returns a schedule that outlives the temporary analyses. Callers must first remove unreachable blocks.
 GlobalSchedule schedule_function(const Function &fn) {
   const ControlFlowGraph cfg(fn);
   return GlobalSchedule(fn, cfg, DominatorTree(fn, cfg), LoopInfo(fn, cfg), UseDefLists(fn));
 }
 
-// Removes each unused parameter and its argument on every incoming edge, and returns the number removed.
 u64 remove_unused_params(Function &fn, const GlobalSchedule &schedule) {
   // Compact the arguments before erasing any parameter, since argument i belongs to parameter i.
   for (Block *block : fn.blocks)
@@ -85,8 +77,8 @@ struct MotionCounts {
   u64 removed = 0;
 };
 
-// Removes nops and unused instructions, appends each rescheduled instruction to its chosen block, and clears its source
-// location. Returns the counts of moved and removed instructions.
+// Appends each rescheduled instruction to its chosen block and clears its source location. Also removes nops and unused
+// instructions.
 MotionCounts move_instructions(Function &fn, const GlobalSchedule &schedule) {
   MotionCounts ret;
   // Indexed by Block::id.
@@ -122,7 +114,6 @@ struct InsOrder {
   // One plus the index of the last pinned instruction placed.
   u32 pinned_end = 0;
 
-  // Places this block's definitions of the operands, then the instruction at the index.
   void place(u32 index) {
     const Ins &ins = block.ins[index];
     if (ins.to) unplaced[ins.to.index] = 0;
@@ -138,8 +129,8 @@ struct InsOrder {
   }
 };
 
-// Moves each definition that follows a use up to just before its first reader, so that every definition precedes its
-// uses. Other instructions keep their relative order.
+// Moves each definition that follows a use up to just before its first reader. Other instructions keep their relative
+// order.
 void order_instructions(Function &fn) {
   std::vector<u32> unplaced(fn.tmps.size());
   for (Block *block : fn.blocks) {
@@ -155,8 +146,6 @@ void order_instructions(Function &fn) {
 
 } // namespace
 
-std::string_view global_code_motion_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 void global_code_motion(Function &fn, PassContext *context) {
   remove_unreachable_blocks(fn);
   const GlobalSchedule schedule = schedule_function(fn);
@@ -164,9 +153,9 @@ void global_code_motion(Function &fn, PassContext *context) {
   const MotionCounts motion = move_instructions(fn, schedule);
   order_instructions(fn);
   if (context) {
-    context->count(fn, std::to_underlying(GlobalCodeMotionCounter::InstructionsMoved), motion.moved);
-    context->count(fn, std::to_underlying(GlobalCodeMotionCounter::InstructionsRemoved), motion.removed);
-    context->count(fn, std::to_underlying(GlobalCodeMotionCounter::BlockParamsRemoved), params_removed);
+    context->count(fn, GlobalCodeMotionCounter::InstructionsMoved, motion.moved);
+    context->count(fn, GlobalCodeMotionCounter::InstructionsRemoved, motion.removed);
+    context->count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, params_removed);
   }
 }
 

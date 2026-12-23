@@ -32,14 +32,12 @@ namespace {
 ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
-  const ssa::Ref slot = state.builder.new_tmp(pointer, name);
-  const ssa::Ref size = state.builder.get_con({static_cast<i64>(layout.size)});
-  const ssa::Operation alloc = ssa::Operation::alloc(std::max(layout.align, alignment));
+  const ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max(layout.align, alignment), name);
   auto &ins = state.start->ins;
-  ins.insert(ins.begin() + state.allocations, ssa::Ins{alloc, pointer, slot, {size}});
+  ins.insert(ins.begin() + state.allocations, alloc);
   ++state.allocations;
-  state.slots.emplace(entity, slot);
-  return slot;
+  state.slots.emplace(entity, alloc.to);
+  return alloc.to;
 }
 
 // Stores a non-constant element of an initializer list at its offset in the object.
@@ -59,8 +57,8 @@ std::expected<void, Unimplemented> store_non_constant_element(FunctionState &sta
   return {};
 }
 
-// Initializes the object in the slot, as EmitExprAsInit does in Clang. Returns Unimplemented for a braced scalar with
-// elements, and for a volatile aggregate, since a blit has no flags.
+// Initializes the object in the slot. Returns Unimplemented for a braced scalar with elements, and for a volatile
+// aggregate, since a blit has no flags.
 std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType type,
                                                             const Initializer &initializer, SourceSite site) {
   const auto *expression = std::get_if<Expression>(&initializer);

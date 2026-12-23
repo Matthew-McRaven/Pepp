@@ -60,6 +60,7 @@ enum class Pass {
   SimplifyCFG,
   SimplifyForTarget,
   SimplifyJumps,
+  StrengthReduction,
   TailMerge,
   TailRecursionElimination,
   WrapConstantCalls,

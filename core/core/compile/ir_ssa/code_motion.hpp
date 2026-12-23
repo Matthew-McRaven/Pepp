@@ -42,9 +42,8 @@
 
 namespace pepp::tc::ssa {
 
-// Returns true for an OpInfo::pinned operation, and for an integer division, remainder or shift that may trap. Code
-// motion must keep such an instruction in its block and in order among pinned instructions. Hoisting a trapping
-// division above a branch makes runs that skip the division trap.
+// Returns true for an OpInfo::pinned operation, or an integer division, remainder or shift that may trap. Code motion
+// must keep such an instruction in its block and in order among pinned instructions.
 bool is_pinned(const Function &fn, const Ins &ins);
 
 // Returns true if a pass may delete the instruction when nothing reads its result. A volatile load, store, blit, call,

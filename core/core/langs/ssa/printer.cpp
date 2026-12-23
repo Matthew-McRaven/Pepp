@@ -32,15 +32,13 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Markers for a value, type or block missing from malformed IL. MLIR prints the same text from Value::print(),
-// AsmPrinter::Impl::printType(), SSANameState::printValueID() and Block::printAsOperand().
+// Markers for a value, type or block missing from malformed IL.
 constexpr const char *null_value = "<<NULL VALUE>>";
 constexpr const char *null_type = "<<NULL TYPE>>";
 constexpr const char *unknown_value = "<<UNKNOWN SSA VALUE>>";
 constexpr const char *unlinked_block = "<<UNLINKED BLOCK>>";
 constexpr const char *missing_case_value = "<<NO VALUE>>";
 
-// The context for printing one function.
 struct Printer {
   const Function &fn;
   const Module &module;
@@ -214,7 +212,7 @@ std::string block_label(const Printer &printer, const Block *block) {
   return printer.fn.is_valid(block) ? "^" + printer.block_names[block->id] : unlinked_block;
 }
 
-// Returns a jump target in MLIR's block syntax (e.g., ^loop(%x)).
+// Returns the text of a jump target (e.g., ^loop(%x)).
 std::string to_string(const Printer &printer, const BlockCall &target) {
   const auto args = target.args.empty() ? "" : ref_list(printer, target.args);
   return block_label(printer, target.block) + args;
@@ -258,7 +256,7 @@ std::string to_string(const Printer &printer, const Block &block) {
   return ret;
 }
 
-// Returns the linkage's keyword and a space. For External, returns an empty string, as LLVM writes no keyword for it.
+// Returns the linkage's keyword and a space, or an empty string for External, which has no keyword.
 std::string_view linkage_prefix(Linkage linkage) {
   switch (linkage) {
   case Linkage::Internal: return "internal ";

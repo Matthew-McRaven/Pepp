@@ -16,6 +16,10 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <span>
+#include <variant>
+#include "core/compile/ir_ssa/data.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 
 namespace pepp::tc::ssa {
@@ -30,6 +34,23 @@ template <typename Instruction, typename F> void for_each_operand(const Function
       for (decltype(arg) passed : fn.calls[arg.index].args) f(passed);
     else f(arg);
   }
+}
+
+// Calls f on the symbol of each address in the data definitions.
+template <typename F> void for_each_address_use(std::span<const DataDefinition> data, F &&f) {
+  for (const DataDefinition &definition : data)
+    for (const DataItem &item : definition.items)
+      if (const auto *value = std::get_if<DataValue>(&item))
+        if (const auto *address = std::get_if<SymbolAddress>(&value->value.value)) f(address->symbol);
+}
+
+// Returns true if every alloc is static, i.e., has a constant size and runs once per call.
+inline bool has_only_static_allocs(const Function &fn) {
+  return std::ranges::all_of(fn.blocks, [&](const Block *block) {
+    return std::ranges::all_of(block->ins, [&](const Ins &ins) {
+      return ins.op.op != Op::Alloc || (block == fn.start() && integer_constant(fn, ins.args[0]));
+    });
+  });
 }
 
 } // namespace pepp::tc::ssa

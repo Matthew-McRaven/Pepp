@@ -29,3 +29,13 @@ RapidXML (FLXML),https://github.com/dwd/rapidxml,Boost Software License 1.0,BSL-
 slimcc,https://github.com/fuhsnn/slimcc,MIT License,MIT,:/about/dep/slimcc.txt, 1
 qbe,https://c9x.me/git/qbe.git,MIT License,MIT,:/about/dep/qbe.txt, 1
 zstd,https://github.com/meta/zstd/, BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/zstd.txt, 0
+Embench-IoT,https://github.com/embench/embench-iot,GNU General Public License v3.0 or later,GPL-3.0-or-later,:/about/dep/gpl-3.0.txt, 1
+TACLeBench PapaBench,https://github.com/tacle/tacle-bench,GNU General Public License v2.0 or later,GPL-2.0-or-later,:/about/dep/gpl-3.0.txt, 1
+TACLeBench lift,https://github.com/tacle/tacle-bench,GNU General Public License v3.0 or later,GPL-3.0-or-later,:/about/dep/gpl-3.0.txt, 1
+TACLeBench g723_enc,https://github.com/tacle/tacle-bench,Sun Microsystems unrestricted use notice,,:/about/dep/sun-g723.txt, 1
+TACLeBench jfdctint,https://github.com/tacle/tacle-bench,Independent JPEG Group License,IJG,:/about/dep/ijg.txt, 1
+jsmn,https://github.com/zserge/jsmn,MIT License,MIT,:/about/dep/jsmn.txt, 1
+uBASIC,https://github.com/adamdunkels/ubasic,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/ubasic.txt, 1
+Protothreads,http://dunkels.com/adam/pt/,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/protothreads.txt, 1
+umm_malloc,https://github.com/rhempel/umm_malloc,MIT License,MIT,:/about/dep/umm-malloc.txt, 1
+tiny-AES-c,https://github.com/kokke/tiny-AES-c,The Unlicense,Unlicense,:/about/dep/tiny-aes.txt, 1

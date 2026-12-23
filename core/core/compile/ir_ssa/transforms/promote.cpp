@@ -42,6 +42,7 @@
 #include <expected>
 #include <fmt/format.h>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
@@ -54,21 +55,10 @@ namespace pepp::tc::ssa {
 
 namespace {
 
-// Indexed by PromoteCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 1> counter_names{"slots_promoted"};
-static_assert(counter_names.size() == std::to_underlying(PromoteCounter::Count) - first_pass_counter,
-              "promote: name every PromoteCounter");
-
 // The reason a stack slot stays in memory.
 enum class MissedReason : u8 { Redefined, Escapes, Volatile, MixedClasses, MixedSizes, ExtendsFloat };
 
-struct MissedRemark {
-  std::string_view name;
-  // Completes "%<slot> stays in memory because ...".
-  std::string_view reason;
-};
-
-// Indexed by MissedReason.
+// Indexed by MissedReason. Each reason completes "%<slot> stays in memory because ...".
 constexpr std::array missed_remarks{
     MissedRemark{"SlotRedefined", "it has more than one definition"},
     MissedRemark{"SlotEscapes", "an instruction uses its address other than to load or store through it"},
@@ -126,10 +116,6 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 }
 } // namespace
 
-std::string_view promote_counter_name(u32 index) noexcept {
-  return pass_counter_name(counter_names, index);
-}
-
 std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext *context) {
   Block *start = fn.start();
   const UseDefLists lists(fn);
@@ -176,8 +162,8 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
       alloc->op = Op::Copy;
       alloc->cls = *info.cls;
       alloc->args = {undef, Ref{}};
-    } else *alloc = {Op::Nop, ValueClass::I16};
-  if (context) context->count(fn, std::to_underlying(PromoteCounter::SlotsPromoted), slots.size());
+    } else *alloc = nop;
+  if (context) context->count(fn, PromoteCounter::SlotsPromoted, slots.size());
   return {};
 }
 

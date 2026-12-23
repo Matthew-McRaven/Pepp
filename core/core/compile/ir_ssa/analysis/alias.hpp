@@ -38,6 +38,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/function.hpp"
@@ -46,7 +47,14 @@
 
 namespace pepp::tc::ssa {
 
-// The bytes of memory starting at an address, after LLVM's MemoryLocation.
+class GlobalAliasAnalysis;
+
+// Calls f on the base and offset of each operand escaping the function, even an integer or an address with an unknown
+// base. Callers must pass offsets built from the function's current state.
+void for_each_escaping_address(const Function &fn, const BaseOffsets &offsets,
+                               const std::function<void(const BaseOffset &)> &f);
+
+// The bytes of memory starting at an address.
 struct MemoryLocation {
   BaseOffset address;
   // In bytes.
@@ -55,8 +63,8 @@ struct MemoryLocation {
   bool operator==(const MemoryLocation &) const = default;
 };
 
-// The overlap of two memory locations. MustAlias locations share a base and at least one byte, even if their first
-// bytes differ. MayAlias locations have different bases, which may hold the same address.
+// The overlap of two memory locations. MustAlias locations share a base and at least one byte, but may start at
+// different addresses. MayAlias locations have different bases that may hold the same address.
 enum class Aliasing : u8 { NoAlias, MayAlias, MustAlias };
 
 struct AliasResult {
@@ -67,31 +75,37 @@ struct AliasResult {
   bool operator==(const AliasResult &) const = default;
 };
 
-// The locals of a function which escape, for comparing memory locations. A local is an Alloc result or a byval
-// parameter. It escapes if its address has any use other than addressing a load, store or blit, passing or returning an
-// aggregate, or computing a known offset. Changing instructions, parameters or a jump, or adding or removing a block,
-// invalidates the analysis.
+// The escaped locals of a function, for comparing memory locations. A local is an Alloc result or a byval parameter.
+// Changing instructions, parameters or a jump, or adding or removing a block, invalidates the analysis.
 class AliasAnalysis {
 public:
-  // Callers must pass a function in SSA form and offsets built from its current state.
-  AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout);
+  // Callers must pass offsets built from the function's current state. escapes() accepts general IL, but alias()
+  // requires SSA form. alias() tells apart internal data only if passed a GlobalAliasAnalysis, which must be built from
+  // the function's Module and outlive this analysis.
+  AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout,
+                const GlobalAliasAnalysis *globals = nullptr);
 
-  // Returns false if the address is based on a local which does not escape. No call can write such a local, and a call
-  // reads it only as a StructArgument. A Ret of an aggregate also reads it.
+  // Returns false if the address is based on an unescaped local. No call can write such a local, and a call
+  // reads it only as a StructArgument. A Ret of an aggregate also reads it. Returns true for every symbol, even
+  // internal data whose address never escapes, since a call may write the data by name.
   bool escapes(const BaseOffset &address) const;
   // Returns how the locations overlap. Offsets wrap at the pointer's width. Callers must compare them only where each
-  // base holds a single value (e.g., not across iterations of a loop which redefines a base).
+  // base holds a single value (e.g., not across iterations of a loop that redefines a base).
   AliasResult alias(const MemoryLocation &first, const MemoryLocation &second) const;
 
 private:
   enum class LocalState : u8 { NotLocal, Unescaped, Escaped };
 
   LocalState state_of(const BaseOffset &address) const;
-  // Returns true for a temporary base which is not a local.
+  // Returns true for a temporary base other than a local.
   bool is_unknown(const BaseOffset &address) const;
+  // Returns true if the first base is internal data and the second cannot hold its address. Callers must pass two
+  // different bases.
+  bool never_aliases(const BaseOffset &address, const BaseOffset &other) const;
 
   // Indexed by TmpID.
   std::vector<LocalState> _locals;
+  const GlobalAliasAnalysis *_globals;
   u8 _pointer_bytes;
 };
 

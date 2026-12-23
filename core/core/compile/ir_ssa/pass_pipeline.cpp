@@ -21,21 +21,27 @@ namespace pepp::tc::ssa {
 
 std::vector<Pass> legalization_passes(const c::DataLayout &target) {
   switch (target.arch) {
+  // Reduce strength first, since a shift or mask needs no call to compiler-rt.
   case Architecture::PEP8: [[fallthrough]];
   case Architecture::PEP9: [[fallthrough]];
-  case Architecture::PEP10: return {Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
+  case Architecture::PEP10: return {Pass::StrengthReduction, Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
   default: return {};
   }
 }
 
 std::vector<Pass> optimization_passes(OptimizationLevel level) {
   if (level == OptimizationLevel::O0) return {Pass::BuildSSA};
-  // The first gvn gives equal addresses one temporary, so loadopt matches more loads. loadopt needs the dominance
-  // repaired by gcm.
-  return {Pass::Promote,
+  // inline runs first, so every later pass optimizes each inlined body along with its caller. sroa splits aggregates
+  // into slots for promote. The first gvn gives equal addresses one temporary, so loadopt matches more loads.
+  // tail_recursion_elimination needs the copies before a ret removed by the first gvn and gcm. loadopt needs the
+  // dominance repaired by gcm.
+  return {Pass::Inline,
+          Pass::ScalarReplacementOfAggregates,
+          Pass::Promote,
           Pass::BuildSSA,
           Pass::GlobalValueNumbering,
           Pass::GlobalCodeMotion,
+          Pass::TailRecursionElimination,
           Pass::EliminateRedundantLoads,
           Pass::CoalesceStackSlots,
           Pass::GlobalValueNumbering,

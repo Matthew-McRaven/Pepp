@@ -288,9 +288,10 @@ ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
   return state.builder.get_con({ssa::SymbolAddress{symbol}});
 }
 
-// Returns the address of an lvalue of any object type, or Unimplemented unless the lvalue is an identifier with a slot
-// or static storage duration, the result of '*' (C23 6.5.3.2p4), a string literal (C23 6.5.1p4), a compound literal
-// (C23 6.5.2.5p6), or a member of such an lvalue that is not a bit-field (C23 6.5.2.3p3).
+// Returns the address of an lvalue of any object type, or of the function designated by '*'. Returns Unimplemented
+// unless the expression is an identifier with a slot or static storage duration, an indirection (C23 6.5.3.2p4), a
+// string literal (C23 6.5.1p4), a compound literal (C23 6.5.2.5p6), or a member of such an lvalue that is not a
+// bit-field (C23 6.5.2.3p3).
 std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
@@ -335,11 +336,11 @@ std::optional<ssa::Ref> function_address(FunctionState &state, const Expression 
   return symbol_address(state, symbol);
 }
 
-// Returns the Ref of the address that '&' yields (C23 6.5.3.2p3). For '&*E', neither operator is evaluated, so the
-// result is the value of E even if E is null.
-std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, const AddressOfExpression &address_of) {
-  if (const auto address = function_address(state, *address_of.operand)) return *address;
-  else return lower_lvalue_address(state, *address_of.operand);
+// Returns the address yielded by '&' (C23 6.5.3.2p3) or decay (C23 6.3.2.1p3, p4) for an operand. For '&*E', neither
+// operator is evaluated, so the result is the value of E even if E is null.
+std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, const Expression &operand) {
+  if (const auto address = function_address(state, operand)) return *address;
+  else return lower_lvalue_address(state, operand);
 }
 
 // Returns the Ref of a load from the object designated by an lvalue.
@@ -370,14 +371,16 @@ std::expected<ssa::Ref, Unimplemented> lower_scalar_conversion(FunctionState &st
 
 // Returns the Ref of the operand converted to the type of the expression. Load an lvalue operand first (C23 6.3.2.1p2).
 // A function designator decays to its address (C23 6.3.2.1p4). An array decays to the address of its first element,
-// which equals the address of the array (C23 6.3.2.1p3).
+// which equals the address of the array (C23 6.3.2.1p3). For a conversion to void, lower the operand only for its side
+// effects, and return the null Ref (C23 6.3.2.2p1).
 std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, const Expression &expression,
                                                         const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
-  if (conversion.kind == ConversionKind::Decay) {
-    if (const auto address = function_address(state, operand)) return *address;
-    else if (is_array(operand.type.type)) return lower_lvalue_address(state, operand);
-  }
+  if (is_void(expression.type.type)) {
+    const auto discarded = lower_any_expression(state, operand);
+    if (!discarded) return discarded;
+    else return ssa::Ref{};
+  } else if (conversion.kind == ConversionKind::Decay) return lower_address_of(state, operand);
   const auto value = lower_operand(state, operand);
   if (!value) return value;
   return lower_scalar_conversion(state, expression, *value, operand.type.type, expression.type.type);
@@ -425,8 +428,8 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_assignment(FunctionState &
   return update->stored;
 }
 
-// Places a load of a scalar member of a record rvalue (e.g., f().m), after EmitLValueForField on a materialized base in
-// Clang. Returns Unimplemented for a bit-field and for a member of record or array type.
+// Places a load of a scalar member of a record rvalue (e.g., f().m). Returns Unimplemented for a bit-field and for a
+// member of record or array type.
 std::expected<ssa::Ref, Unimplemented> lower_rvalue_member(FunctionState &state, const Expression &expression,
                                                            const MemberAccessExpression &access) {
   const auto object = object_access(expression.type.type, state.layout());
@@ -478,6 +481,14 @@ std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, con
   const bool is_postfix = op == IncrementOp::PostfixIncrement || op == IncrementOp::PostfixDecrement;
   return is_postfix ? update->loaded : update->stored;
 }
+
+// Lowers the left operand of a comma operation before the right (C23 6.5.17p2). Returns the Ref of the right operand's
+// value, or of its address for a record.
+std::expected<ssa::Ref, Unimplemented> lower_comma(FunctionState &state, const CommaExpression &comma) {
+  const auto discarded = lower_any_expression(state, *comma.lhs);
+  if (!discarded) return discarded;
+  else return lower_any_expression(state, *comma.rhs);
+}
 } // namespace
 
 ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset) {
@@ -492,9 +503,7 @@ std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ss
   const auto layout = object_layout(type.type, state.layout());
   if (!layout || layout->size > ssa::Operation::max_size)
     return std::unexpected(Unimplemented{site, "a type with no layout or a size of 2^24 bytes or more"});
-  // A blit has no result, so its class is I16, the only class its OpInfo allows.
-  state.builder.place({ssa::Operation::blit(static_cast<u32>(layout->size)), ssa::ValueClass::I16, {},
-                       {source, destination}});
+  state.builder.place_blit(static_cast<u32>(layout->size), source, destination);
   return {};
 }
 
@@ -506,8 +515,8 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
   // Array bounds are constant, so sizeof and alignof yield a constant and skip the operand (C23 6.5.3.4p2, p3).
   else if (const auto *query = std::get_if<SizeQueryExpression>(&expression.node))
     return lower_integer_constant(state, expression, query->value);
-  else if (const auto *group = std::get_if<ParenthesizedExpression>(&expression.node))
-    return lower_expression(state, *group->inner);
+  else if (const Expression &inner = ignore_parens(expression); &inner != &expression)
+    return lower_expression(state, inner);
   else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node))
     return lower_binary(state, expression, *binary);
   else if (const auto *unary = std::get_if<UnaryExpression>(&expression.node))
@@ -518,10 +527,11 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_assignment(state, expression, *assignment);
   else if (const auto *increment = std::get_if<IncrementExpression>(&expression.node))
     return lower_increment(state, expression, *increment);
+  else if (const auto *comma = std::get_if<CommaExpression>(&expression.node)) return lower_comma(state, *comma);
   else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return lower_conditional_operator(state, expression, *conditional);
   else if (const auto *address_of = std::get_if<AddressOfExpression>(&expression.node))
-    return lower_address_of(state, *address_of);
+    return lower_address_of(state, *address_of->operand);
   else if (const auto *call = std::get_if<CallExpression>(&expression.node))
     return lower_call(state, expression, *call);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&expression.node))
@@ -539,7 +549,8 @@ std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, 
     if (value->type.qualifiers.is_volatile) return std::unexpected(Unimplemented{value->site, "a volatile record"});
     return lower_lvalue_address(state, *value);
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
-             std::holds_alternative<CallExpression>(value->node))
+             std::holds_alternative<CallExpression>(value->node) ||
+             std::holds_alternative<CommaExpression>(value->node))
     return lower_expression(state, *value);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&value->node)) {
     const auto record = lower_record_value(state, *access->operand);
@@ -560,6 +571,13 @@ std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const
   const auto lvalue = lower_lvalue(state, inner);
   if (!lvalue) return std::unexpected(lvalue.error());
   return place_load(state, *lvalue);
+}
+
+std::expected<ssa::Ref, Unimplemented> lower_any_expression(FunctionState &state, const Expression &expression) {
+  if (is_record(expression.type.type)) return lower_record_value(state, expression);
+  else if (is_array(expression.type.type) && expression.category == ValueCategory::LValue)
+    return lower_lvalue_address(state, expression);
+  else return lower_operand(state, expression);
 }
 
 void place_store(FunctionState &state, ssa::Ref value, const LValue &target) {

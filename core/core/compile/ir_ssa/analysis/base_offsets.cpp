@@ -16,7 +16,6 @@
  */
 
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -66,7 +65,7 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
         const bool known = value.has_value();
         if (!known) value = evaluate(ins, any_operand);
         if (value) {
-          value->offset = static_cast<i64>(bits::sign_extend(static_cast<u64>(value->offset), size_of(ins.cls)));
+          value->offset = sign_extend(static_cast<u64>(value->offset), ins.cls);
           (known ? _offsets : _offsets_from_unknown)[ins.to.index] = value;
         }
       }
@@ -82,9 +81,7 @@ std::optional<BaseOffset> BaseOffsets::resolve(Ref ref) const {
     if (const BaseOffset *known = find(ref.tmp_id())) return *known;
     return _offsets_from_unknown[ref.index].value_or(BaseOffset{ref.tmp_id(), 0});
   } else if (const auto integer = integer_constant(_fn, ref)) return BaseOffset{{}, *integer};
-  else if (ref.kind != RefKind::Con) return std::nullopt;
-  else if (const auto *address = std::get_if<SymbolAddress>(&_fn.cons[ref.index].value))
-    return BaseOffset{address->symbol, address->offset};
+  else if (const SymbolAddress *address = symbol_address(_fn, ref)) return BaseOffset{address->symbol, address->offset};
   return std::nullopt;
 }
 

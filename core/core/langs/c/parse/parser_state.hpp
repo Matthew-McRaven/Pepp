@@ -24,7 +24,6 @@ namespace pepp::tc::c {
 
 class CompileContext;
 
-// The state shared by the readers, like GCC's `c_parser`.
 struct ParserState {
   ParserTokens &tokens;
   CompileContext &ctx;

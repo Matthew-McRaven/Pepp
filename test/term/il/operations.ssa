@@ -41,6 +41,18 @@ define @main() -> i16 {
   %bad18 = cmp.ne %div17, -32768 : (i16, i16) -> i16
   %rem19 = rem -32768, -1 : (i16, i16) -> i16
   %bad20 = cmp.ne %rem19, 0 : (i16, i16) -> i16
+  %div334 = div 13, 4 : (i16, i16) -> i16
+  %bad335 = cmp.ne %div334, 3 : (i16, i16) -> i16
+  %rem336 = rem 13, 4 : (i16, i16) -> i16
+  %bad337 = cmp.ne %rem336, 1 : (i16, i16) -> i16
+  %div338 = div -13, 4 : (i16, i16) -> i16
+  %bad339 = cmp.ne %div338, -3 : (i16, i16) -> i16
+  %rem340 = rem -13, 4 : (i16, i16) -> i16
+  %bad341 = cmp.ne %rem340, -1 : (i16, i16) -> i16
+  %div342 = div -32768, 16384 : (i16, i16) -> i16
+  %bad343 = cmp.ne %div342, -2 : (i16, i16) -> i16
+  %rem344 = rem -32768, 16384 : (i16, i16) -> i16
+  %bad345 = cmp.ne %rem344, 0 : (i16, i16) -> i16
   %any21 = or %bad2, %bad4 : (i16, i16) -> i16
   %any22 = or %any21, %bad6 : (i16, i16) -> i16
   %any23 = or %any22, %bad8 : (i16, i16) -> i16
@@ -50,7 +62,13 @@ define @main() -> i16 {
   %any27 = or %any26, %bad16 : (i16, i16) -> i16
   %any28 = or %any27, %bad18 : (i16, i16) -> i16
   %any29 = or %any28, %bad20 : (i16, i16) -> i16
-  brif %any29, ^arithmetic_wrong, ^bitwise
+  %any346 = or %any29, %bad335 : (i16, i16) -> i16
+  %any347 = or %any346, %bad337 : (i16, i16) -> i16
+  %any348 = or %any347, %bad339 : (i16, i16) -> i16
+  %any349 = or %any348, %bad341 : (i16, i16) -> i16
+  %any350 = or %any349, %bad343 : (i16, i16) -> i16
+  %any351 = or %any350, %bad345 : (i16, i16) -> i16
+  brif %any351, ^arithmetic_wrong, ^bitwise
 
 ^arithmetic_wrong:
   trap
@@ -323,6 +341,10 @@ define @main() -> i16 {
   %bad245 = cmp.ne %div244, -142857 : (i32, i32) -> i16
   %rem246 = rem -1000000, 7 : (i32, i32) -> i32
   %bad247 = cmp.ne %rem246, -1 : (i32, i32) -> i16
+  %div352 = div -1000001, 65536 : (i32, i32) -> i32
+  %bad353 = cmp.ne %div352, -15 : (i32, i32) -> i16
+  %rem354 = rem -1000001, 65536 : (i32, i32) -> i32
+  %bad355 = cmp.ne %rem354, -16961 : (i32, i32) -> i16
   %udiv248 = udiv -1, 65537 : (i32, i32) -> i32
   %bad249 = cmp.ne %udiv248, 65535 : (i32, i32) -> i16
   %urem250 = urem -1, 65539 : (i32, i32) -> i32
@@ -367,7 +389,9 @@ define @main() -> i16 {
   %any289 = or %any288, %bad269 : (i16, i16) -> i16
   %any290 = or %any289, %bad271 : (i16, i16) -> i16
   %any291 = or %any290, %bad273 : (i16, i16) -> i16
-  brif %any291, ^i32_wrong, ^i64
+  %any356 = or %any291, %bad353 : (i16, i16) -> i16
+  %any357 = or %any356, %bad355 : (i16, i16) -> i16
+  brif %any357, ^i32_wrong, ^i64
 
 ^i32_wrong:
   trap
@@ -385,6 +409,10 @@ define @main() -> i16 {
   %bad300 = cmp.ne %div299, -142857142857 : (i64, i64) -> i16
   %rem301 = rem -1000000000000, 7 : (i64, i64) -> i64
   %bad302 = cmp.ne %rem301, -1 : (i64, i64) -> i16
+  %div358 = div -1000000000001, 8589934592 : (i64, i64) -> i64
+  %bad359 = cmp.ne %div358, -116 : (i64, i64) -> i16
+  %rem360 = rem -1000000000001, 8589934592 : (i64, i64) -> i64
+  %bad361 = cmp.ne %rem360, -3567587329 : (i64, i64) -> i16
   %udiv303 = udiv -1, 4294967297 : (i64, i64) -> i64
   %bad304 = cmp.ne %udiv303, 4294967295 : (i64, i64) -> i16
   %urem305 = urem -1, 4294967299 : (i64, i64) -> i64
@@ -416,7 +444,9 @@ define @main() -> i16 {
   %any331 = or %any330, %bad316 : (i16, i16) -> i16
   %any332 = or %any331, %bad318 : (i16, i16) -> i16
   %any333 = or %any332, %bad320 : (i16, i16) -> i16
-  brif %any333, ^i64_wrong, ^control
+  %any362 = or %any333, %bad359 : (i16, i16) -> i16
+  %any363 = or %any362, %bad361 : (i16, i16) -> i16
+  brif %any363, ^i64_wrong, ^control
 
 ^i64_wrong:
   trap

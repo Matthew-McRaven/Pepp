@@ -40,6 +40,7 @@
 #include "core/compile/ir_ssa/analysis/stack_lifetime.hpp"
 #include <algorithm>
 #include <optional>
+#include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
@@ -48,19 +49,6 @@ namespace {
 // A u64 holds one bit for each byte of a slot.
 constexpr i64 max_slot_size = 64;
 
-// Returns a flag for each temporary, indexed by TmpID. The flag is true if a volatile load or store accesses memory
-// based on the temporary.
-std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
-  std::vector<bool> ret(fn.tmps.size());
-  for (const Block *block : fn.blocks)
-    for (const Ins &ins : block->ins)
-      if (is_volatile(ins.op))
-        if (const auto address = offsets.resolve(ins.args[ins.op.op == Op::Store ? 1 : 0]))
-          ret[base_tmp(*address).value] = true;
-  return ret;
-}
-
-// Returns the slots allocated by the start block, each with an empty live range.
 std::vector<StackSlot> find_slots(const Function &fn, const BaseOffsets &offsets, const AliasAnalysis &aliases) {
   const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   std::vector<StackSlot> ret;
@@ -86,13 +74,26 @@ std::vector<pepp::core::Interval<u32>> number_positions(const ControlFlowGraph &
   return ret;
 }
 
-// Returns the mask of a slot's bytes accessed at an offset from the start of the slot. Bit i stands for byte i.
+// Returns the mask of the slot's bytes in an access at an offset from the slot's start. Bit i stands for byte i.
 u64 accessed_bytes(i64 offset, u64 size, u32 slot_size) {
   // Negate as u64, since -INT64_MIN overflows.
   const u64 before = offset < 0 ? 0 - static_cast<u64>(offset) : 0;
   const u64 first = offset < 0 ? 0 : static_cast<u64>(offset);
   if (before >= size || first >= slot_size) return 0;
   return bits::mask_bits(static_cast<u8>(std::min<u64>(size - before, slot_size - first))) << first;
+}
+
+// Returns the bytes written in reachable blocks, as masks indexed like the slots.
+std::vector<u64> find_written_bytes(const ControlFlowGraph &cfg, const StackLifetime &lifetime) {
+  std::vector<u64> ret(lifetime.slots().size());
+  const auto record = [&](Ref address, u64 size) {
+    if (const auto at = lifetime.find_slot(address))
+      ret[at->slot] |= accessed_bytes(at->offset, size, lifetime.slots()[at->slot].size);
+  };
+  for (const Block *block : cfg.rpo)
+    for (const Ins &ins : block->ins)
+      if (const auto destination = write_access(ins)) record(destination->address, destination->size);
+  return ret;
 }
 
 // A store reached by the walk while no byte of its slot is live.
@@ -111,7 +112,10 @@ struct LifetimeWalk {
   std::vector<StackSlot> &slots;
   // Indexed by reverse postorder number.
   std::vector<pepp::core::Interval<u32>> positions;
-  // Indexed like slots. Bit i is set if byte i of the slot is live at the walk's position.
+  // Indexed like slots. Bit i is set if a store or blit writes byte i of the slot. Reading any other byte gives an
+  // unspecified value, so read_bytes() never marks it live.
+  std::vector<u64> written;
+  // Indexed like slots. Bit i is set if byte i is live at the walk's position.
   std::vector<u64> live;
   std::vector<DeadStoreCandidate> candidates{};
 
@@ -120,7 +124,7 @@ struct LifetimeWalk {
   }
 
   void read_bytes(u32 slot, u64 bytes, u32 position) {
-    live[slot] |= bytes;
+    live[slot] |= bytes & written[slot];
     if (live[slot]) extend(slot, position);
   }
 
@@ -147,11 +151,10 @@ struct LifetimeWalk {
     } else candidates.push_back({at->slot, position, site});
   }
 
-  // Makes each slot live at the block's end if its range holds the start of a later successor.
   void read_live_out(const Block &block, std::size_t number) {
     std::ranges::fill(live, 0);
-    // Skip a successor at or before the block in reverse postorder, i.e., the target of a back edge. The extension over
-    // the whole loop at that header covers the edge.
+    // Skip each back edge, to a successor at or before the block in reverse postorder. extend_live_in() covers it at
+    // the loop header.
     for (const BlockCall &target : block.jump.successors()) {
       const u32 successor = cfg.rpo_number(target.block).value();
       for (u32 slot = 0; slot < slots.size(); ++slot)
@@ -160,7 +163,6 @@ struct LifetimeWalk {
     }
   }
 
-  // Walks the jump and instructions of a block from the bottom up.
   void walk_block(const Block &block, std::size_t number) {
     const u32 first = positions[number].lower();
     const auto read_position = [first](std::size_t index) { return first + 2 * static_cast<u32>(index); };
@@ -170,22 +172,15 @@ struct LifetimeWalk {
       const Ins &ins = block.ins[i - 1];
       const u32 position = read_position(i - 1);
       const InsSite site{&block, static_cast<u32>(i - 1)};
-      switch (ins.op.op) {
-      case Op::Load: read(ins.args[0], load_store_size(ins), position); break;
-      case Op::Store: write(ins.args[1], load_store_size(ins), position + 1, site); break;
       // A blit reads its source before writing its destination, so the walk meets the write first.
-      case Op::Blit:
-        write(ins.args[1], ins.op.size(), position + 1, site);
-        read(ins.args[0], ins.op.size(), position);
-        break;
-      case Op::Call: {
+      if (const auto destination = write_access(ins))
+        write(destination->address, destination->size, position + 1, site);
+      if (const auto source = read_access(ins)) read(source->address, source->size, position);
+      else if (ins.op.op == Op::Call) {
         const CallSite &call = fn.calls[ins.args[1].index];
         for (std::size_t arg = 0; arg < call.args.size(); ++arg)
           if (call.signature.params[arg].purpose == ArgumentPurpose::StructArgument)
             read_slot(call.args[arg], position);
-        break;
-      }
-      default: break;
       }
     }
   }
@@ -203,6 +198,17 @@ struct LifetimeWalk {
 
 } // namespace
 
+std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
+  std::vector<bool> ret(fn.tmps.size());
+  for (const Block *block : fn.blocks)
+    for (const Ins &ins : block->ins)
+      if (is_volatile(ins.op))
+        for (const auto &access : {read_access(ins), write_access(ins)})
+          if (access)
+            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
+  return ret;
+}
+
 std::optional<SlotOffset> StackLifetime::find_slot(Ref address) const {
   const auto resolved = _offsets.resolve(address);
   if (!resolved) return std::nullopt;
@@ -215,7 +221,14 @@ StackLifetime::StackLifetime(const Function &fn, const ControlFlowGraph &cfg, co
                              const BaseOffsets &offsets, const AliasAnalysis &aliases)
     : _offsets(offsets), _slots(find_slots(fn, offsets, aliases)), _slot_indices(fn.tmps.size()) {
   for (u32 slot = 0; slot < _slots.size(); ++slot) _slot_indices[_slots[slot].alloc.value] = slot;
-  LifetimeWalk walk{fn, cfg, loops, *this, _slots, number_positions(cfg), std::vector<u64>(_slots.size())};
+  LifetimeWalk walk{fn,
+                    cfg,
+                    loops,
+                    *this,
+                    _slots,
+                    number_positions(cfg),
+                    find_written_bytes(cfg, *this),
+                    std::vector<u64>(_slots.size())};
 
   for (std::size_t end = cfg.rpo.size(); end > 0; --end) {
     const std::size_t number = end - 1;

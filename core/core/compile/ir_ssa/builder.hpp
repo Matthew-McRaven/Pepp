@@ -45,9 +45,12 @@ public:
   // Appends the call site to Function::calls and returns its Ref, the second operand of a Call. Copies the arguments
   // and parameter types into the function's arena, so the caller may discard its arrays.
   Ref new_call_site(const CallSite &site);
+  // Returns an unplaced alloc writing a new temporary, for the caller to insert into the start block. Throws
+  // std::logic_error if the alignment is not a power of two.
+  Ins new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name = {});
 
-  // Sets the location for later place() calls, like IRBuilder::SetCurrentDebugLocation in LLVM. Appends the location to
-  // Function::locations only if no entry equals it. A default SourceLocation clears the current location.
+  // Sets the location for later place() calls. Appends the location to Function::locations only if no entry equals it.
+  // A default SourceLocation clears the current location.
   void set_current_location(const support::SourceLocation &location);
   // Makes the block current. On first entry, appends the block to Function::blocks and assigns its id, so layout follows
   // entry order and the first block entered is the start block. Throws std::logic_error if the block is null.
@@ -60,6 +63,9 @@ public:
   // Appends the instruction to the current block, giving it the current location if it has none. Throws
   // std::logic_error if no block is current.
   void place(const Ins &ins);
+  // Appends a blit of bytes from one address to another. Throws std::logic_error if no block is current or the blit is
+  // larger than Operation::max_size.
+  void place_blit(u32 size, Ref source, Ref destination);
   // Ends the current block with the jump, leaving no block current. Throws std::logic_error if no block is current.
   void place_jump(const Jump &jump);
 

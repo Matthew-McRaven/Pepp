@@ -17,7 +17,6 @@
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include <algorithm>
 #include <array>
-#include <variant>
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 
 namespace pepp::tc::ssa {
@@ -31,9 +30,7 @@ static_assert(fixed_names.size() == std::to_underlying(IlCounter::FirstOp), "il_
 
 // Returns true if the call's callee is a compiler-rt function.
 bool calls_runtime(const Function &fn, const Module &module, const Ins &call) {
-  const Ref callee = call.args[0];
-  if (callee.kind != RefKind::Con) return false;
-  const auto *address = std::get_if<SymbolAddress>(&fn.cons[callee.index].value);
+  const SymbolAddress *address = symbol_address(fn, call.args[0]);
   return address && find_libcall_operation(module.names.text(address->symbol));
 }
 

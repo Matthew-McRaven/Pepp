@@ -52,7 +52,7 @@ struct UsedFunction {
   const FunctionType *type;
 };
 
-// The state shared by every function lowered into one Module.
+// Lowering a Module creates one ModuleState, and one FunctionState per function.
 struct ModuleState {
   ModuleState(const CompileContext &ctx, ssa::Module &module) : ctx(ctx), module(module) {}
 

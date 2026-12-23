@@ -34,11 +34,11 @@ std::expected<Initializer, ConstantError> evaluate_named_constant(const Expressi
 std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &converted,
                                                                               TypeRef type, const DataLayout &layout);
 
-// The object or function entity, or the string or compound literal expression, that an address constant is offset from
-// (as Clang's APValue::LValueBase does). Empty for a converted integer constant and for a null pointer.
+// The object or function entity, or the string or compound literal expression, that an address constant is offset from.
+// Empty for a converted integer constant and for a null pointer.
 using LValueBase = std::variant<std::monostate, EntityID, const Expression *>;
 
-// The value of an address constant (C23 6.6p9), as Clang's APValue::LValue holds an lvalue.
+// The value of an address constant (C23 6.6p9).
 struct AddressConstant {
   LValueBase base;
   // In bytes from the base, or from address zero if there is none. Always less than 2^(8 * pointer size).

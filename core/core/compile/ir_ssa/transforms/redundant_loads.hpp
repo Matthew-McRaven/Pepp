@@ -38,10 +38,8 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
-#include "core/compile/ir_ssa/function.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -54,17 +52,11 @@ enum class RedundantLoadsCounter : u32 {
   Count,
 };
 
-// Returns the name of a RedundantLoadsCounter, or an empty view for any other index.
-std::string_view redundant_loads_counter_name(u32 index) noexcept;
+inline constexpr auto redundant_loads_counter_names =
+    pass_counter_names<RedundantLoadsCounter>("loads_replaced", "block_params_inserted", "loads_inserted");
 
-// Replaces a load with a copy, ext or bitcast of the value at its location, if every path to the load yields a value
-// and one operation converts them all. A store or another load makes a value available only if it accesses exactly the
-// bytes of the load. At a blit writing all of those bytes, searches for the value of the source instead, but not past a
-// block with several incoming edges. Adds block parameters to join differing values. If some path yields no value, may
-// insert a load on the path, at the end of a block which always continues to the replaced load and has a lower loop
-// weight than that load's block. Adds and removes no block. Keeps every volatile load, and reuses no value from a
-// volatile access. Callers must pass a function in SSA form which verify() accepts, and the pass preserves both
-// properties. If given a context, counts the replaced loads, the inserted loads and the added parameters.
-void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
+// Replaces each load whose value is already available on every path, after QBE's loadopt. Joins differing values with
+// block parameters. If only the paths entering a loop lack the value, loads it before the loop. Keeps volatile loads.
+void eliminate_redundant_loads(Module &module, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

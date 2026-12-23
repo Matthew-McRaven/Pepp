@@ -1,4 +1,4 @@
-#name: ilemu runs QBE's value numbering programs before and after ssa, gvn, gcm and legalization
+#name: ilemu runs QBE's value numbering and folding programs before and after ssa, gvn, gcm and legalization
 #run: ilemu gvn.ssa
 #run: il --passes=ssa,gvn,gcm -o gvn.out.ssa gvn.ssa
 #run: ilemu gvn.out.ssa

@@ -52,9 +52,9 @@ struct InitializerImage {
   std::vector<NonConstantElement> non_constant_elements;
 };
 
-// Defines the data object of an initializer for an automatic object, after createUnnamedGlobalForMemcpyFrom in Clang.
-// Each call defines its own object. Returns Unimplemented for a construct rejected by a file-scope initializer (e.g.,
-// a floating element), and for a non-constant element of a type with no value class.
+// Defines the data object of an initializer for an automatic object. Each call defines its own object. Returns
+// Unimplemented for a construct rejected by a file-scope initializer (e.g., a floating element), and for a non-constant
+// element of a type with no value class.
 std::expected<InitializerImage, Unimplemented> create_initializer_image(ModuleState &module_state, QualifiedType type,
                                                                         const Initializer &initializer,
                                                                         SourceSite site);

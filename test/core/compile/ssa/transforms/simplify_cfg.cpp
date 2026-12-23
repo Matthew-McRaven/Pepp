@@ -18,32 +18,16 @@
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../parse_function.hpp"
-#include "../record_pass.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
 TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  // Parses one function, runs simplify_cfg() on it, and returns its printed text. If given a record, stores the
-  // function's counters in it.
-  const auto rewrite = [](std::string_view text, pepp::tc::observe::FunctionRecord *record = nullptr) {
-    Module module;
-    pepp::tc::support::SourceFileTable sources;
-    Function &fn = parse_function(text, module, sources);
-    PassContext context(sources);
-    context.start_pass(pepp::tc::Pass::SimplifyCFG);
-    simplify_cfg(fn, &context);
-    CHECK(verify(fn, module).empty());
-    CHECK(verify_ssa(fn, module).empty());
-    if (record) *record = record_pass(context, pepp::tc::Pass::SimplifyCFG, module);
-    return to_string(fn, module, sources);
-  };
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::SimplifyCFG); };
 
   // Removing ^dead leaves ^next with one incoming edge. The add merged into ^start keeps its location, and the new copy
   // has none.
-  CHECK(rewrite(R"(define @f(%x: i32) -> i32 {
+  CHECK(*rewrite(R"(define @f(%x: i32) -> i32 {
 ^start:
   %y = add %x, 1 : (i32, i32) -> i32
   jump ^next(5)
@@ -55,7 +39,8 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 ^dead:
   jump ^next(7)
 }
-)") == R"(define @f(%x: i32) -> i32 {
+)")
+             .text == R"(define @f(%x: i32) -> i32 {
 ^start:
   %y = add %x, 1 : (i32, i32) -> i32
   %p = copy 5 : (i32) -> i32
@@ -66,8 +51,7 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 
   // The brif becomes the `jump ^join(%x)` shared by ^a and ^b, and the switch becomes the `ret %p` shared by ^zero and
   // ^one.
-  pepp::tc::observe::FunctionRecord record;
-  CHECK(rewrite(R"(define @g(%c: i32, %x: i32) -> i32 {
+  const auto record = rewrite(R"(define @g(%c: i32, %x: i32) -> i32 {
 ^start:
   brif %c, ^a, ^b
 
@@ -86,8 +70,8 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 ^one:
   ret %p
 }
-)",
-                &record) == R"(define @g(%c: i32, %x: i32) -> i32 {
+)");
+  CHECK(*record.text == R"(define @g(%c: i32, %x: i32) -> i32 {
 ^start:
   %p = copy %x : (i32) -> i32
   ret %p
@@ -99,7 +83,7 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 
   // ^join keeps its parameter, since ^start passes it different arguments. The equal arguments to ^end turn the brif in
   // ^join into a jump, and ^end merges into ^join.
-  CHECK(rewrite(R"(define @h(%c: i32, %d: i32) -> i32 {
+  CHECK(*rewrite(R"(define @h(%c: i32, %d: i32) -> i32 {
 ^start:
   brif %c, ^join(1), ^join(0)
 
@@ -109,7 +93,8 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 ^end(%q: i32):
   ret %q
 }
-)") == R"(define @h(%c: i32, %d: i32) -> i32 {
+)")
+             .text == R"(define @h(%c: i32, %d: i32) -> i32 {
 ^start:
   brif %c, ^join(1), ^join(0)
 
@@ -121,7 +106,7 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 
   // ^a and ^b are empty blocks ending in equal brifs, which stay. The brif in ^d becomes a jump, and ^e then merges
   // into ^d, which jumps to itself.
-  CHECK(rewrite(R"(define @loop(%c: i32) {
+  CHECK(*rewrite(R"(define @loop(%c: i32) {
 ^start:
   brif %c, ^a, ^d
 
@@ -137,7 +122,8 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 ^e:
   jump ^d
 }
-)") == R"(define @loop(%c: i32) {
+)")
+             .text == R"(define @loop(%c: i32) {
 ^start:
   brif %c, ^a, ^d
 

@@ -15,26 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../parse_function.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
 TEST_CASE("IL TAC construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
-
-  // Parses one function, runs build_tac() on it, and returns its printed text.
-  const auto rewrite = [](std::string_view text) {
-    Module module;
-    pepp::tc::support::SourceFileTable sources;
-    Function &fn = parse_function(text, module, sources);
-    build_tac(fn);
-    CHECK(verify(fn, module).empty());
-    CHECK(verify_tac(fn, module).empty());
-    return to_string(fn, module, sources);
-  };
+  const auto rewrite = [](std::string_view text) { return *run_pass(text, pepp::tc::Pass::BuildTAC).text; };
 
   // Covers all three places for copies. They go at the end of ^start, at the top of ^done, which only the brif enters
   // once ^dead is removed, and in a new block on the edge from the brif back to ^loop.

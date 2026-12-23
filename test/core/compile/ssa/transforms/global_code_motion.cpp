@@ -39,35 +39,18 @@
 
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
 #include <catch/catch.hpp>
-#include <stdexcept>
 #include <string_view>
-#include "../parse_function.hpp"
-#include "../record_pass.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
 TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
-  // Returns the function's text after global_code_motion(), and stores the function's counters in any record passed.
-  const auto rewrite = [](std::string_view text, pepp::tc::observe::FunctionRecord *record = nullptr) {
-    Module module;
-    pepp::tc::support::SourceFileTable sources;
-    Function &fn = parse_function(text, module, sources);
-    PassContext context(sources);
-    context.start_pass(pepp::tc::Pass::GlobalCodeMotion);
-    global_code_motion(fn, &context);
-    CHECK(verify(fn, module).empty());
-    CHECK(verify_ssa(fn, module).empty());
-    if (record) *record = record_pass(context, pepp::tc::Pass::GlobalCodeMotion, module);
-    return to_string(fn, module, sources);
-  };
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::GlobalCodeMotion); };
 
   // The pass sinks %sunk into ^then above its store, hoists %hoisted out of the loop, and clears both source locations.
   // A store reads %both above its definition, so %both moves up within ^then and keeps its source location. The pass
   // also removes %lone, %lone.addr, and %unused with its argument on all three edges into ^join.
-  pepp::tc::observe::FunctionRecord record;
-  CHECK(rewrite(R"(define @f(%p: i16, %x: i16) -> i16 {
+  const auto record = rewrite(R"(define @f(%p: i16, %x: i16) -> i16 {
 ^start:
   %sunk = mul %x, 3 {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
   %lone.addr = add %p, 4 : (i16, i16) -> i16
@@ -92,8 +75,8 @@ TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][
 ^join(%unused: i16, %r: i16):
   ret %r
 }
-)",
-                &record) == R"(define @f(%p: i16, %x: i16) -> i16 {
+)");
+  CHECK(*record.text == R"(define @f(%p: i16, %x: i16) -> i16 {
 ^start:
   %hoisted = add %x, 7 : (i16, i16) -> i16
   jump ^loop(0)
@@ -122,12 +105,12 @@ TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][
   CHECK(counter_value(record, GlobalCodeMotionCounter::BlockParamsRemoved) == 1);
 
   // The store reads the result of a later load, so ordering the block would move that load above the store.
-  CHECK_THROWS_AS(rewrite(R"(define @g(%p: i16) {
+  CHECK_THROWS_WITH(rewrite(R"(define @g(%p: i16) {
 ^start:
   store %v, %p : (i16, i16) -> ()
   %v = load %p : (i16) -> i16
   ret
 }
 )"),
-                  std::logic_error);
+                    "global_code_motion: ordering a block would move one pinned instruction past another");
 }

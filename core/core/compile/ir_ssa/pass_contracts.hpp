@@ -28,6 +28,9 @@ struct PassLog;
 
 namespace pepp::tc::ssa {
 
+// A pass accepts and returns the IL forms in its row of pass_contracts.cpp, and verify() must accept its input and
+// output. A pass given a PassContext adds to its own counters.
+
 enum class IlForm {
   // Verified IL that may assign a temporary more than once.
   General,

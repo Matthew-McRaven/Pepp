@@ -15,25 +15,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../parse_function.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
 TEST_CASE("IL jump simplification", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
-
-  // Parses one function, runs simplify_jumps() on it, and returns its printed text.
   const auto rewrite = [](std::string_view text) {
-    Module module;
-    pepp::tc::support::SourceFileTable sources;
-    Function &fn = parse_function(text, module, sources);
-    simplify_jumps(fn);
-    CHECK(verify(fn, module).empty());
-    CHECK(verify_tac(fn, module).empty());
-    return to_string(fn, module, sources);
+    return *run_pass(text, pepp::tc::Pass::SimplifyJumps, {pepp::tc::Pass::BuildSSA, pepp::tc::Pass::BuildTAC}).text;
   };
 
   // ^a and ^b are a chain of empty blocks, and ^x and ^y a cycle. ^work has an instruction and ^done ends in ret, so

@@ -33,8 +33,8 @@ struct RunError {
   // The function and block where the run failed. Null if it failed before entering the entry function.
   const Function *fn = nullptr;
   const Block *block = nullptr;
-  // The symbol for NoEntry, EntryHasParameters, UndefinedSymbol and CallMismatch, or the missing feature for
-  // Unsupported.
+  // The symbol for NoEntry, EntryHasParameters, UndefinedSymbol, CallMismatch and UnextendedValue, or the missing
+  // feature for Unsupported.
   std::string argument;
 };
 

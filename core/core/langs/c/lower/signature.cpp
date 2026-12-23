@@ -31,8 +31,7 @@ std::expected<ssa::AbiParam, Unimplemented> classify_record(ModuleState &state, 
   return ssa::AbiParam{.type = ssa::pointer_type(state.module.layout), .purpose = purpose, .aggregate = *aggregate};
 }
 
-// Returns the signature type of a parameter, after classifyArgumentType in Clang. A record parameter is a
-// StructArgument.
+// Returns the signature type of a parameter. A record parameter is a StructArgument.
 std::expected<ssa::AbiParam, Unimplemented> classify_argument_type(ModuleState &state, TypeRef type, SourceSite site) {
   if (const auto *record = std::get_if<const RecordType *>(&type))
     return classify_record(state, **record, ssa::ArgumentPurpose::StructArgument, site);
@@ -41,8 +40,7 @@ std::expected<ssa::AbiParam, Unimplemented> classify_argument_type(ModuleState &
   return ssa::AbiParam{abi_type(*access)};
 }
 
-// Returns the signature type of a result, after classifyReturnType in Clang. A record result becomes the address of
-// its bytes.
+// Returns the signature type of a result. A record result becomes the address of its bytes.
 std::expected<ssa::AbiParam, Unimplemented> classify_return_type(ModuleState &state, TypeRef type, SourceSite site) {
   if (is_void(type)) return ssa::AbiParam{};
   else if (const auto *record = std::get_if<const RecordType *>(&type))

@@ -16,16 +16,28 @@
  */
 #pragma once
 
+#include <optional>
 #include "core/compile/ir_ssa/ins.hpp"
 
 namespace pepp::tc::ssa {
 
+// A range of bytes read or written by an instruction.
+struct MemoryAccess {
+  Ref address;
+  // In bytes.
+  u32 size = 0;
+};
+
+// Returns the bytes read by a Load or Blit, or nullopt for any other instruction.
+std::optional<MemoryAccess> read_access(const Ins &ins);
+// Returns the bytes written by a Store or Blit, or nullopt for any other instruction.
+std::optional<MemoryAccess> write_access(const Ins &ins);
+
 // A Load with a data type always widens.
 bool is_extending(const Ins &load);
 
-// Returns the operation converting a value of the class to the load's result. An extending load needs an integer class
-// and gives an Ext of its data type. Otherwise the class must be as wide as the result, giving a Copy, or a Bitcast
-// between integer and floating-point classes.
+// Returns the operation converting a value of the class to the load's result. Callers must pass an integer class for an
+// extending load, and otherwise a class as wide as the result.
 Operation load_replacement(const Ins &load, ValueClass cls);
 
 } // namespace pepp::tc::ssa

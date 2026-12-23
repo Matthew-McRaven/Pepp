@@ -16,33 +16,40 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <span>
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/ir_ssa/ref.hpp"
 
 namespace pepp::tc::ssa {
 
-// How a parameter receives its argument, after Cranelift's ArgumentPurpose. StructArgument, LLVM's byval, passes an
-// aggregate by value through a pointer to it. The callee receives the address of its own copy.
+// How a parameter receives its argument. StructArgument, written byval in the IL, passes an aggregate by value through
+// a pointer to it. The callee receives the address of its own copy.
 enum class ArgumentPurpose : u8 { Normal, StructArgument };
 
-// The type of one parameter or result, after Cranelift's AbiParam.
+// The type of one parameter or result.
 struct AbiParam {
-  // A parameter's temporary has the class promoted_class(type). If the type is narrower than the class, the bits
-  // above it are unspecified.
+  // A parameter's temporary has the class promoted_class(type). If a Signed or Unsigned type is narrower than the
+  // class, the caller must sign- or zero-extend an argument to the class, and the callee a result. If a Bits type is
+  // narrower, the bits above it are unspecified.
   DataType type;
   ArgumentPurpose purpose = ArgumentPurpose::Normal;
   // The aggregate passed by a StructArgument or returned by a function, otherwise null. With an aggregate, the data
   // type is the i type as wide as a pointer.
   TypeID aggregate;
+
+  bool operator==(const AbiParam &) const = default;
 };
 
-// The type of a function, after Cranelift's Signature.
 struct Signature {
   std::span<AbiParam> params;
   // The type has zero bits if the function returns no value.
   AbiParam result;
   bool variadic = false;
 };
+
+inline bool same_signature(const Signature &lhs, const Signature &rhs) {
+  return lhs.variadic == rhs.variadic && lhs.result == rhs.result && std::ranges::equal(lhs.params, rhs.params);
+}
 
 } // namespace pepp::tc::ssa

@@ -34,9 +34,10 @@ TEST_CASE("C lowering calls a function by name", "[scope:core][scope:core.langs]
                "int apply(int (*fp)(int), int x) { return fp(x); }\n"
                "int twice(int x) { return x + x; }\n"
                "int m(void) { return apply(twice, 1) + apply(&twice, 2); }\n"
-               "int b(void) { int e(int); return e(1); }\n",
+               "int b(void) { int e(int); return e(1); }\n"
+               "int d(int (*fp)(int)) { return (*fp)(1) + (**fp)(2) + (*twice)(3); }\n",
                module);
-  REQUIRE(module.functions.size() == 9);
+  REQUIRE(module.functions.size() == 10);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // The first call's result is discarded, and f is declared but not defined.
   CHECK(function_text(module, 0) == R"(define @g() -> i16 {
@@ -98,6 +99,21 @@ TEST_CASE("C lowering calls a function by name", "[scope:core][scope:core.langs]
   %1 = call @apply(@twice, 2) : (i16, i16) -> i16
   %2 = add %0, %1 : (i16, i16) -> i16
   ret %2
+}
+)");
+  // '*' yields a function designator, which decays back to the pointer (C23 6.3.2.1p4), so it adds no load.
+  CHECK(function_text(module, 9) == R"(define @d(%fp: i16) -> i16 {
+^bb0:
+  %fp.addr = alloc 2 {align = 2} : (i16) -> i16
+  store %fp, %fp.addr : (i16, i16) -> ()
+  %0 = load %fp.addr : (i16) -> i16
+  %1 = call %0(1) : (i16) -> i16
+  %2 = load %fp.addr : (i16) -> i16
+  %3 = call %2(2) : (i16) -> i16
+  %4 = add %1, %3 : (i16, i16) -> i16
+  %5 = call @twice(3) : (i16) -> i16
+  %6 = add %4, %5 : (i16, i16) -> i16
+  ret %6
 }
 )");
   // Lowering declares each used function that no function defines, in order of first use (e is declared in a block).

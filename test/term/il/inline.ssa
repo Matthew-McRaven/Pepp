@@ -1,0 +1,220 @@
+; Checks that inline preserves a program's results. inline removes every function but @main.
+; @main traps on a bad result, and otherwise returns 0.
+!pair = { i16, i16 }
+
+@total = global <{ i16 0 }>
+@calls = global <{ i16 0 }>
+@pair = global <{ i16 3, i16 4 }>
+@fallback = global <{ i16 7, i16 8 }>
+
+define @main() -> i16 {
+^start:
+  jump ^loop(0, 0, 0, 0)
+
+^loop(%i: i16, %clamped: i16, %stepped: i16, %classified: i16):
+  %next = add %i, 1 : (i16, i16) -> i16
+  %c = call @clamp(%next) : (i16) -> i16
+  %clamped.next = add %clamped, %c : (i16, i16) -> i16
+  %s = call @step(%next) : (i16) -> i16
+  %stepped.next = add %stepped, %s : (i16, i16) -> i16
+  %k = call @classify(%i) : (i16) -> i16
+  %classified.next = add %classified, %k : (i16, i16) -> i16
+  %more = cmp.slt %next, 12 : (i16, i16) -> i16
+  brif %more, ^loop(%next, %clamped.next, %stepped.next, %classified.next), ^records(0, 0, 0, 0)
+
+; ^check fails if a callee writes through to @pair, or if the store into @choose's result reaches @fallback.
+^records(%j: i16, %bumped: i16, %seconds: i16, %chosen: i16):
+  %u = call @bump(@pair) : (i16 {byval = !pair}) -> i16
+  %bumped.next = add %bumped, %u : (i16, i16) -> i16
+  %w = call @second(@pair) : (i16 {byval = !pair}) -> i16
+  %seconds.next = add %seconds, %w : (i16, i16) -> i16
+  %record = call @choose(%j) : (i16) -> !pair
+  %first = load %record : (i16) -> i16
+  %at2 = add %record, 2 : (i16, i16) -> i16
+  %last = load %at2 : (i16) -> i16
+  %both = add %first, %last : (i16, i16) -> i16
+  %chosen.next = add %chosen, %both : (i16, i16) -> i16
+  store 100, %record : (i16, i16) -> ()
+  %j.next = add %j, 1 : (i16, i16) -> i16
+  %again = cmp.slt %j.next, 3 : (i16, i16) -> i16
+  brif %again, ^records(%j.next, %bumped.next, %seconds.next, %chosen.next), ^check
+
+; 75 and 180 sum @clamp and @step over 1 to 12. 3301 sums @classify over 0 to 11. 81, 12 and 33 sum @bump, @second and
+; both fields of @choose over three iterations.
+^check:
+  %bad1 = cmp.ne %clamped.next, 75 : (i16, i16) -> i16
+  %bad2 = cmp.ne %stepped.next, 180 : (i16, i16) -> i16
+  %bad3 = cmp.ne %classified.next, 3301 : (i16, i16) -> i16
+  %seen = load @calls : (i16) -> i16
+  %bad4 = cmp.ne %seen, 12 : (i16, i16) -> i16
+  %a = call @a(5) : (i16) -> i16
+  %bad5 = cmp.ne %a, 18 : (i16, i16) -> i16
+  call @note(%clamped.next) : (i16) -> i16
+  %noted = load @total : (i16) -> i16
+  %bad6 = cmp.ne %noted, 75 : (i16, i16) -> i16
+  %any1 = or %bad1, %bad2 : (i16, i16) -> i16
+  %any2 = or %any1, %bad3 : (i16, i16) -> i16
+  %any3 = or %any2, %bad4 : (i16, i16) -> i16
+  %any4 = or %any3, %bad5 : (i16, i16) -> i16
+  %any5 = or %any4, %bad6 : (i16, i16) -> i16
+  %bad7 = cmp.ne %bumped.next, 81 : (i16, i16) -> i16
+  %bad8 = cmp.ne %seconds.next, 12 : (i16, i16) -> i16
+  %bad9 = cmp.ne %chosen.next, 33 : (i16, i16) -> i16
+  %left = load @pair : (i16) -> i16
+  %bad10 = cmp.ne %left, 3 : (i16, i16) -> i16
+  %right = load @pair+2 : (i16) -> i16
+  %bad11 = cmp.ne %right, 4 : (i16, i16) -> i16
+  %kept = load @fallback : (i16) -> i16
+  %bad12 = cmp.ne %kept, 7 : (i16, i16) -> i16
+  %under = call @bound(7) : (i16) -> i16
+  %bad13 = cmp.ne %under, 8 : (i16, i16) -> i16
+  %over = call @bound(20) : (i16) -> i16
+  %bad14 = cmp.ne %over, 10 : (i16, i16) -> i16
+  %any6 = or %any5, %bad7 : (i16, i16) -> i16
+  %any7 = or %any6, %bad8 : (i16, i16) -> i16
+  %any8 = or %any7, %bad9 : (i16, i16) -> i16
+  %any9 = or %any8, %bad10 : (i16, i16) -> i16
+  %any10 = or %any9, %bad11 : (i16, i16) -> i16
+  %any11 = or %any10, %bad12 : (i16, i16) -> i16
+  %any12 = or %any11, %bad13 : (i16, i16) -> i16
+  %any13 = or %any12, %bad14 : (i16, i16) -> i16
+  brif %any13, ^wrong, ^right
+
+^wrong:
+  trap
+
+^right:
+  ret 0
+}
+
+; Returns min(x, 10). The slot makes inline move an alloc to the caller's start block.
+define internal @clamp(%x: i16) -> i16 {
+^start:
+  %slot = alloc 2 {align = 2} : (i16) -> i16
+  store %x, %slot : (i16, i16) -> ()
+  call @count() : () -> ()
+  %v = load %slot : (i16) -> i16
+  %big = cmp.sgt %v, 10 : (i16, i16) -> i16
+  brif %big, ^high, ^low(%v)
+
+^high:
+  ret 10
+
+^low(%y: i16):
+  ret %y
+}
+
+define internal @count() {
+^start:
+  %n = load @calls : (i16) -> i16
+  %m = add %n, 1 : (i16, i16) -> i16
+  store %m, @calls : (i16, i16) -> ()
+  ret
+}
+
+; Reassigns its parameter, so inline must copy the argument into a temporary.
+define internal @step(%x: i16) -> i16 {
+^start:
+  %x = add %x, 1 : (i16, i16) -> i16
+  %x = mul %x, 2 : (i16, i16) -> i16
+  ret %x
+}
+
+define internal @classify(%x: i16) -> i16 {
+^start:
+  switch %x, ^other, [0: ^zero, 1: ^one(%x)]
+
+^zero:
+  ret 100
+
+^one(%v: i16):
+  %r = add %v, 200 : (i16, i16) -> i16
+  ret %r
+
+^other:
+  ret 300
+}
+
+define internal @a(%x: i16) -> i16 {
+^start:
+  %r = call @b(%x) : (i16) -> i16
+  %s = add %r, 2 : (i16, i16) -> i16
+  ret %s
+}
+
+define internal @b(%x: i16) -> i16 {
+^start:
+  %r = call @c(%x) : (i16) -> i16
+  %s = add %r, 1 : (i16, i16) -> i16
+  ret %s
+}
+
+define internal @c(%x: i16) -> i16 {
+^start:
+  %r = mul %x, 3 : (i16, i16) -> i16
+  ret %r
+}
+
+define internal @note(%x: i16) -> i16 {
+^start:
+  store %x, @total : (i16, i16) -> ()
+  ret %x
+}
+
+; Adds 10 to each field of its copy and returns the new sum, which exceeds 27 if the copy holds fields from an earlier
+; call.
+define internal @bump(%p: i16 {byval = !pair}) -> i16 {
+^start:
+  %a = load %p : (i16) -> i16
+  %q = add %p, 2 : (i16, i16) -> i16
+  %b = load %q : (i16) -> i16
+  %c = add %a, 10 : (i16, i16) -> i16
+  store %c, %p : (i16, i16) -> ()
+  %d = add %b, 10 : (i16, i16) -> i16
+  store %d, %q : (i16, i16) -> ()
+  %sum = add %c, %d : (i16, i16) -> i16
+  ret %sum
+}
+
+; Reassigns its byval parameter, so inline must copy the slot's address into a temporary.
+define internal @second(%p: i16 {byval = !pair}) -> i16 {
+^start:
+  %p = add %p, 2 : (i16, i16) -> i16
+  %v = load %p : (i16) -> i16
+  ret %v
+}
+
+; Returns from two blocks, so inline must blit each returned aggregate into the result slot.
+define internal @choose(%x: i16) -> !pair {
+^start:
+  %slot = alloc 4 {align = 2} : (i16) -> i16
+  %one = cmp.eq %x, 1 : (i16, i16) -> i16
+  brif %one, ^own, ^fallback
+
+^own:
+  store %x, %slot : (i16, i16) -> ()
+  %q = add %slot, 2 : (i16, i16) -> i16
+  %y = add %x, 1 : (i16, i16) -> i16
+  store %y, %q : (i16, i16) -> ()
+  ret %slot
+
+^fallback:
+  ret @fallback
+}
+
+; Returns min(x + 1, 10). @main calls it twice, so inline copies its blocks and alloc for each call.
+define internal @bound(%x: i16) -> i16 {
+^start:
+  %slot = alloc 2 {align = 2} : (i16) -> i16
+  %y = add %x, 1 : (i16, i16) -> i16
+  store %y, %slot : (i16, i16) -> ()
+  %big = cmp.sgt %y, 10 : (i16, i16) -> i16
+  brif %big, ^high, ^low
+
+^high:
+  ret 10
+
+^low:
+  %v = load %slot : (i16) -> i16
+  ret %v
+}

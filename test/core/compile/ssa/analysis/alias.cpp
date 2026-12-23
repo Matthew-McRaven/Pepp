@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 #include "../parse_function.hpp"
+#include "core/compile/ir_ssa/analysis/global_alias.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 
@@ -35,11 +36,13 @@ struct Analyzed {
   const Function &fn;
   std::vector<std::string> names;
   BaseOffsets offsets;
+  GlobalAliasAnalysis globals;
   AliasAnalysis alias;
 
   explicit Analyzed(std::string_view text)
       : fn(parse_function(text, module, sources)), names(tmp_names(fn, module)),
-        offsets(fn, ControlFlowGraph(fn), UseDefLists(fn)), alias(fn, offsets, module.layout) {
+        offsets(fn, ControlFlowGraph(fn), UseDefLists(fn)), globals(module),
+        alias(fn, offsets, module.layout, &globals) {
     CHECK(verify(fn, module).empty());
     CHECK(verify_ssa(fn, module).empty());
   }
@@ -124,7 +127,11 @@ define @f() -> !pair {
 
 TEST_CASE("IL alias of two locations", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using enum Aliasing;
-  const Analyzed f(R"(define @f(%p: i16, %q: i16) -> i16 {
+  const Analyzed f(R"(@private = internal global <{i16 0}>
+@leaked = internal global <{i16 0}>
+@listed = internal global <{i16 0}>
+@table = global <{i16 @listed}>
+define @f(%p: i16, %q: i16) -> i16 {
 ^start:
   %a = alloc 8 {align = 2} : (i16) -> i16
   %b = alloc 8 {align = 2} : (i16) -> i16
@@ -138,7 +145,11 @@ TEST_CASE("IL alias of two locations", "[scope:core][scope:core.compile][kind:un
   %x2 = add %x, 2 : (i16, i16) -> i16
   %y = copy @y : (i16) -> i16
   %four = copy 4 : (i16) -> i16
+  %private = copy @private : (i16) -> i16
+  %leaked = copy @leaked : (i16) -> i16
+  %listed = copy @listed : (i16) -> i16
   store %escaped, %x : (i16, i16) -> ()
+  store %leaked, %x : (i16, i16) -> ()
   ret 0
 }
 )");
@@ -180,15 +191,26 @@ TEST_CASE("IL alias of two locations", "[scope:core][scope:core.compile][kind:un
       {"escaped", "a", NoAlias},
       {"escaped", "x", NoAlias},
       {"escaped", "four", NoAlias},
-      // An unknown base may alias anything but a local which does not escape.
+      // An unknown base may alias anything but a local or internal data whose address does not escape.
       {"p", "a", NoAlias},
       {"p", "escaped", MayAlias},
       {"p", "q", MayAlias},
       {"p", "x", MayAlias},
       {"p", "four", MayAlias},
-      // Two symbols, or a symbol and a constant address, may coincide.
+      // Two external symbols, or an external symbol and a constant address, may coincide.
       {"x", "y", MayAlias},
       {"x", "four", MayAlias},
+      // Internal data never aliases another symbol.
+      {"private", "x", NoAlias},
+      {"leaked", "private", NoAlias},
+      {"leaked", "x", NoAlias},
+      // Internal data whose address never escapes aliases no unknown base and no constant address.
+      {"private", "p", NoAlias},
+      {"private", "four", NoAlias},
+      {"leaked", "p", MayAlias},
+      {"leaked", "four", MayAlias},
+      // @table's initializer lets the address of @listed escape.
+      {"listed", "p", MayAlias},
   };
   for (const auto &[first, second, expected] : two_bases) {
     CAPTURE(first, second);

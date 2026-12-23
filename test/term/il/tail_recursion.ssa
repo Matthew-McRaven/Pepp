@@ -1,0 +1,103 @@
+; Checks that tail_recursion_elimination preserves a program's results. @main traps on a bad result, and otherwise
+; returns 0.
+@trace = global <{ i16 0 }>
+
+define @gcd(%a: i16, %b: i16) -> i16 {
+^start:
+  %done = cmp.eq %b, 0 : (i16, i16) -> i16
+  brif %done, ^base, ^step
+
+^base:
+  ret %a
+
+^step:
+  %rest = urem %a, %b : (i16, i16) -> i16
+  %g = call @gcd(%b, %rest) : (i16, i16) -> i16
+  ret %g
+}
+
+; The recursive call swaps %x and %y, so the header must assign its parameters in parallel.
+define @swap(%x: i16, %y: i16, %k: i16) -> i16 {
+^start:
+  %done = cmp.eq %k, 0 : (i16, i16) -> i16
+  brif %done, ^base, ^step
+
+^base:
+  %d = sub %x, %y : (i16, i16) -> i16
+  ret %d
+
+^step:
+  %j = sub %k, 1 : (i16, i16) -> i16
+  %s = call @swap(%y, %x, %j) : (i16, i16, i16) -> i16
+  ret %s
+}
+
+; A void function with an empty block between its recursive call and the ret.
+define @count(%n: i16) {
+^start:
+  %done = cmp.eq %n, 0 : (i16, i16) -> i16
+  brif %done, ^stop, ^more
+
+^more:
+  %t = load @trace : (i16) -> i16
+  %t1 = add %t, %n : (i16, i16) -> i16
+  store %t1, @trace : (i16, i16) -> ()
+  %m = sub %n, 1 : (i16, i16) -> i16
+  call @count(%m) : (i16) -> ()
+  jump ^stop
+
+^stop:
+  ret
+}
+
+; Adds the decimal digits of %n to %total. Returns the call's result through a block parameter.
+define @digits(%n: i16, %total: i16) -> i16 {
+^start:
+  %slot = alloc 2 {align = 2} : (i16) -> i16
+  %digit = urem %n, 10 : (i16, i16) -> i16
+  store %digit, %slot : (i16, i16) -> ()
+  %small = cmp.ult %n, 10 : (i16, i16) -> i16
+  brif %small, ^last, ^more
+
+^last:
+  %v = load %slot : (i16) -> i16
+  %sum = add %total, %v : (i16, i16) -> i16
+  jump ^join(%sum)
+
+^more:
+  %w = load %slot : (i16) -> i16
+  %t = add %total, %w : (i16, i16) -> i16
+  %q = udiv %n, 10 : (i16, i16) -> i16
+  %r = call @digits(%q, %t) : (i16, i16) -> i16
+  jump ^join(%r)
+
+^join(%y: i16):
+  ret %y
+}
+
+define @main() -> i16 {
+^start:
+  ; 1071 = 2 * 462 + 147, 462 = 3 * 147 + 21 and 147 = 7 * 21, so the result is 21.
+  %g = call @gcd(1071, 462) : (i16, i16) -> i16
+  %bad1 = cmp.ne %g, 21 : (i16, i16) -> i16
+  ; Three swaps of 10 and 3 leave 3 - 10 = -7.
+  %s = call @swap(10, 3, 3) : (i16, i16, i16) -> i16
+  %bad2 = cmp.ne %s, -7 : (i16, i16) -> i16
+  ; 4 + 3 + 2 + 1 = 10.
+  call @count(4) : (i16) -> ()
+  %c = load @trace : (i16) -> i16
+  %bad3 = cmp.ne %c, 10 : (i16, i16) -> i16
+  ; 9 + 8 + 7 + 5 = 29.
+  %d = call @digits(9875, 0) : (i16, i16) -> i16
+  %bad4 = cmp.ne %d, 29 : (i16, i16) -> i16
+  %any1 = or %bad1, %bad2 : (i16, i16) -> i16
+  %any2 = or %any1, %bad3 : (i16, i16) -> i16
+  %any3 = or %any2, %bad4 : (i16, i16) -> i16
+  brif %any3, ^wrong, ^right
+
+^wrong:
+  trap
+
+^right:
+  ret 0
+}

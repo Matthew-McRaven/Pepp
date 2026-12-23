@@ -38,5 +38,6 @@ TEST_CASE("SSA optimization and legalization passes", "[scope:core][scope:core.c
     }
   }
   CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});
-  CHECK(legalization_passes(c::pep10()) == std::vector{Pass::ExpandLibcalls, Pass::ExpandWideIntegers});
+  CHECK(legalization_passes(c::pep10()) ==
+        std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls, Pass::ExpandWideIntegers});
 }

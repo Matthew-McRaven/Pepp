@@ -39,12 +39,10 @@
 
 #include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include <algorithm>
-#include <array>
 #include <numeric>
 #include <optional>
 #include <span>
 #include <tuple>
-#include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/alias.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
@@ -59,13 +57,6 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Indexed by CoalesceStackSlotsCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"stores_removed", "slots_fused", "blits_removed"};
-static_assert(counter_names.size() == std::to_underlying(CoalesceStackSlotsCounter::Count) - first_pass_counter,
-              "coalesce_stack_slots: name every CoalesceStackSlotsCounter");
-
-constexpr Ins nop{Op::Nop, ValueClass::I16};
-
 // A blit whose source and destination lie in stack slots.
 struct SlotBlit {
   InsSite site;
@@ -75,10 +66,18 @@ struct SlotBlit {
   u32 size;
 };
 
-// Overwrites the instruction at a site with a Nop.
+// Returns a graph built by a depth-first search that visits successors by increasing loop weight. Reverse postorder
+// then numbers a loop's body before its exit, so a live range spanning the body stops before the exit.
+ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loops) {
+  return ControlFlowGraph(fn, [&](const Block &block) {
+    std::vector<Block *> ret = successor_blocks(fn, block.jump);
+    loops.sort_by_weight(ret);
+    return ret;
+  });
+}
+
 void overwrite_with_nop(Function &fn, const InsSite &site) { fn.blocks[site.block->id]->ins[site.index] = nop; }
 
-// Returns each blit between stack slots, except the dead stores.
 std::vector<SlotBlit> find_slot_blits(const Function &fn, const StackLifetime &lifetime) {
   std::vector<SlotBlit> ret;
   for (const Block *block : fn.blocks)
@@ -107,14 +106,12 @@ bool blit_forbids_fusing(const std::vector<SlotBlit> &blits, u32 first, u32 seco
   });
 }
 
-// Returns the slots with a nonempty live range, divided into groups which can each share one alloc. The first slot of a
-// group is its largest.
+// Returns groups of the slots with nonempty live ranges. Each group can share one alloc.
 std::vector<std::vector<u32>> group_slots(std::span<const StackSlot> slots, const std::vector<SlotBlit> &blits) {
   std::vector<u32> order;
   for (u32 slot = 0; slot < slots.size(); ++slot)
     if (slots[slot].live_range.valid()) order.push_back(slot);
-  // Sort by decreasing size, so that the first slot of each group is large enough for every member. Ties sort by the
-  // start of the live range and then TmpID.
+  // Sort largest first, so a group's first slot is large enough for every member.
   std::ranges::sort(order, {}, [&](u32 slot) {
     return std::tuple(-static_cast<i64>(slots[slot].size), slots[slot].live_range.lower(), slots[slot].alloc.value);
   });
@@ -133,8 +130,8 @@ std::vector<std::vector<u32>> group_slots(std::span<const StackSlot> slots, cons
   return ret;
 }
 
-// Returns each slot's leader, i.e., the first slot of its group, whose address every member takes. Indexed like the
-// slots. A slot outside all groups leads itself.
+// Returns each slot's leader, i.e., the first slot of its group, indexed like the slots. An ungrouped slot leads
+// itself.
 std::vector<u32> find_leaders(std::size_t slot_count, const std::vector<std::vector<u32>> &groups) {
   std::vector<u32> ret(slot_count);
   std::iota(ret.begin(), ret.end(), u32{0});
@@ -143,7 +140,7 @@ std::vector<u32> find_leaders(std::size_t slot_count, const std::vector<std::vec
   return ret;
 }
 
-// Overwrites with a Nop each blit which is an identity copy after fusing, and returns the count.
+// Overwrites with a Nop each blit that is an identity copy after fusing, and returns the count.
 u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, const std::vector<u32> &leaders) {
   u32 ret = 0;
   for (const SlotBlit &blit : blits)
@@ -154,8 +151,8 @@ u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, cons
   return ret;
 }
 
-// Keeps one alloc per group, the leader's, with the group's largest alignment. Moves it to the position of the group's
-// earliest alloc, so that it precedes every use.
+// Fuses each group into one alloc with the group's largest alignment. Places it at the group's earliest alloc, so that
+// it precedes every use.
 void fuse_allocs(Function &fn, std::span<const StackSlot> slots, const std::vector<std::vector<u32>> &groups) {
   std::vector<Ins> &ins = fn.start()->ins;
   for (const auto &group : groups) {
@@ -176,8 +173,7 @@ void fuse_allocs(Function &fn, std::span<const StackSlot> slots, const std::vect
   }
 }
 
-// Replaces each fused slot's address with its leader's in all operands and ret values, in unreachable blocks too. No
-// block argument holds a slot's address, since passing one makes the slot escape.
+// Skips block arguments, since passing a slot's address makes the slot escape.
 void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std::vector<u32> &leaders) {
   // Indexed by TmpID. Null for a temporary without a replacement.
   std::vector<Ref> replacements(fn.tmps.size());
@@ -194,16 +190,14 @@ void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std
 
 } // namespace
 
-std::string_view coalesce_stack_slots_counter_name(u32 index) noexcept {
-  return pass_counter_name(counter_names, index);
-}
-
 void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
-  const LoopInfo loops(fn, cfg);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
-  const StackLifetime lifetime(fn, cfg, loops, offsets, aliases);
+  // StackLifetime needs loops built from the graph passed to it.
+  const ControlFlowGraph lifetime_cfg = loop_weight_ordered_cfg(fn, LoopInfo(fn, cfg));
+  const LoopInfo lifetime_loops(fn, lifetime_cfg);
+  const StackLifetime lifetime(fn, lifetime_cfg, lifetime_loops, offsets, aliases);
   const std::vector<SlotBlit> blits = find_slot_blits(fn, lifetime);
   const std::vector<std::vector<u32>> groups = group_slots(lifetime.slots(), blits);
   const std::vector<u32> leaders = find_leaders(lifetime.slots().size(), groups);
@@ -217,9 +211,9 @@ void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext
   if (!context) return;
   u32 slots_fused = 0;
   for (u32 slot = 0; slot < leaders.size(); ++slot) slots_fused += leaders[slot] != slot;
-  context->count(fn, std::to_underlying(CoalesceStackSlotsCounter::StoresRemoved), lifetime.dead_stores().size());
-  context->count(fn, std::to_underlying(CoalesceStackSlotsCounter::SlotsFused), slots_fused);
-  context->count(fn, std::to_underlying(CoalesceStackSlotsCounter::BlitsRemoved), blits_removed);
+  context->count(fn, CoalesceStackSlotsCounter::StoresRemoved, lifetime.dead_stores().size());
+  context->count(fn, CoalesceStackSlotsCounter::SlotsFused, slots_fused);
+  context->count(fn, CoalesceStackSlotsCounter::BlitsRemoved, blits_removed);
 }
 
 } // namespace pepp::tc::ssa

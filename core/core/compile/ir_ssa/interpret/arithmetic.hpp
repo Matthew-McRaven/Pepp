@@ -18,6 +18,7 @@
 #pragma once
 
 #include <expected>
+#include <optional>
 #include "core/compile/ir_ssa/interpret/run_error_code.hpp"
 #include "core/compile/ir_ssa/operation.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
@@ -28,5 +29,9 @@ namespace pepp::tc::ssa {
 // Compute add, cmp, ext and the other operations whose value depends only on their operands, masked to the width of
 // the class. Operands are raw bits. Floating-point arithmetic, comparisons and conversions are unsupported.
 std::expected<u64, RunErrorCode> evaluate(const Operation &operation, ValueClass cls, u64 lhs, u64 rhs);
+
+// Returns the value sign- or zero-extended from the width of the type to 64 bits. Returns nullopt for a type other than
+// Signed or Unsigned.
+std::optional<u64> extended_value(DataType type, u64 value) noexcept;
 
 } // namespace pepp::tc::ssa

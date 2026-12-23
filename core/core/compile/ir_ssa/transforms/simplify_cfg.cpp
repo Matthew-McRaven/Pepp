@@ -39,7 +39,6 @@
 
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include <algorithm>
-#include <array>
 #include <optional>
 #include <span>
 #include <utility>
@@ -52,14 +51,9 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Indexed by SimplifyCFGCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"block_params_removed", "blocks_merged", "jumps_replaced"};
-static_assert(counter_names.size() == std::to_underlying(SimplifyCFGCounter::Count) - first_pass_counter,
-              "simplify_cfg: name every SimplifyCFGCounter");
-
-// In each block with one incoming edge, copies the edge's arguments into the parameters before the first instruction,
-// and returns the number of parameters removed. We keep every use of a parameter, since an argument may be a constant,
-// which has no class, and a `switch` tests only a temporary.
+// Replaces the parameters of each block with one incoming edge by copies of the edge's arguments, and returns the
+// number replaced. We keep the uses of a parameter, since an argument may be a constant, which has no class, and a
+// `switch` tests only a temporary.
 u64 replace_params(Function &fn, std::span<const u32> incoming) {
   u64 ret = 0;
   for (Block *block : fn.blocks)
@@ -75,15 +69,15 @@ u64 replace_params(Function &fn, std::span<const u32> incoming) {
   return ret;
 }
 
-// Merges each block into a predecessor ending in a `jump` to it, if that edge is its only incoming one, and returns the
-// number merged. Leaves each merged block unreachable for the caller to remove. Must run after replace_params(), since
-// merging drops parameters.
+// Merges each block with one incoming edge into its predecessor if that edge is a `jump`, and returns the number
+// merged. Leaves merged blocks unreachable for the caller to remove. Must run after replace_params(), since merging
+// drops parameters.
 u64 merge_blocks(Function &fn, std::span<const u32> incoming) {
   u64 ret = 0;
   for (Block *block : fn.blocks)
     while (block->jump.op == JumpOp::Jump && incoming[block->jump.targets.front().block->id] == 1) {
-      // No jump may target the start block, so a block whose only predecessor is itself is unreachable. The successor
-      // is therefore another block.
+      // No jump may target the start block, so a block whose only incoming edge is its own is unreachable. The
+      // successor is therefore another block.
       Block &next = *block->jump.targets.front().block;
       block->ins.insert(block->ins.end(), next.ins.begin(), next.ins.end());
       // Moving the successor's jump changes only the source of each edge, so the counts need no update.
@@ -93,14 +87,13 @@ u64 merge_blocks(Function &fn, std::span<const u32> incoming) {
   return ret;
 }
 
-bool is_empty(const Block &block) {
-  return block.params.empty() && std::ranges::all_of(block.ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
-}
+bool is_empty(const Block &block) { return block.params.empty() && has_only_nops(block); }
 
 bool is_conditional(const Jump &jump) { return jump.op == JumpOp::Brif || jump.op == JumpOp::Switch; }
 
-// Returns the replacement for a `brif` or `switch`, or nullopt to keep the block's jump. We reject empty targets ending
-// in a `brif` or `switch`, since simplify_cfg() would replace a `brif` with an equal one forever.
+// Returns a `jump` to the block if the targets of a `brif` or `switch` are all one block with equal arguments, or the
+// shared jump if they are empty blocks. Returns nullopt for any other jump. We reject empty targets ending in a `brif`
+// or `switch`, since simplify_cfg() would replace a `brif` with an equal one forever.
 std::optional<Jump> replacement_jump(const Jump &jump) {
   if (!is_conditional(jump)) return std::nullopt;
   const std::span<const BlockCall> targets = jump.successors();
@@ -127,8 +120,6 @@ u64 replace_jumps(Function &fn) {
 
 } // namespace
 
-std::string_view simplify_cfg_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 void simplify_cfg(Function &fn, PassContext *context) {
   u64 merged = 0;
   u64 replaced = 0;
@@ -140,9 +131,9 @@ void simplify_cfg(Function &fn, PassContext *context) {
     merged = merge_blocks(fn, incoming);
     replaced = replace_jumps(fn);
     if (context) {
-      context->count(fn, std::to_underlying(SimplifyCFGCounter::BlockParamsRemoved), params_removed);
-      context->count(fn, std::to_underlying(SimplifyCFGCounter::BlocksMerged), merged);
-      context->count(fn, std::to_underlying(SimplifyCFGCounter::JumpsReplaced), replaced);
+      context->count(fn, SimplifyCFGCounter::BlockParamsRemoved, params_removed);
+      context->count(fn, SimplifyCFGCounter::BlocksMerged, merged);
+      context->count(fn, SimplifyCFGCounter::JumpsReplaced, replaced);
     }
   } while (merged || replaced);
 }

@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
@@ -33,8 +32,7 @@ enum class PromoteCounter : u32 {
   Count,
 };
 
-// Returns the name of a PromoteCounter, or an empty view for any other index.
-std::string_view promote_counter_name(u32 index) noexcept;
+inline constexpr auto promote_counter_names = pass_counter_names<PromoteCounter>("slots_promoted");
 
 // Turns each qualifying stack slot into a temporary, which the function may then define more than once. A slot
 // qualifies if an alloc in the start block is its only definition, its only uses are as the address of a load or store,

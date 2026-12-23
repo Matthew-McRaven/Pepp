@@ -38,7 +38,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/langs/c/data_layout.hpp"
@@ -48,22 +47,20 @@ namespace pepp::tc::ssa {
 class PassContext;
 
 enum class CoalesceStackSlotsCounter : u32 {
+  // Includes dead blits.
   StoresRemoved = first_pass_counter,
   SlotsFused,
+  // Counts only blits between slots that are identity copies after fusing.
   BlitsRemoved,
   Count,
 };
 
-// Returns the name of a CoalesceStackSlotsCounter, or an empty view for any other index.
-std::string_view coalesce_stack_slots_counter_name(u32 index) noexcept;
+inline constexpr auto coalesce_stack_slots_counter_names =
+    pass_counter_names<CoalesceStackSlotsCounter>("stores_removed", "slots_fused", "blits_removed");
 
-// Overwrites each dead store to a stack slot with a Nop, then fuses slots with disjoint live ranges into one alloc,
-// after QBE's coalesce. Never fuses two slots if a blit between them would then copy between partly overlapping
-// regions. Overwrites with a Nop each blit between slots which is an identity copy after fusing. StackLifetime defines
-// the slots, live ranges and dead stores. Leaves unused allocs and address computations for global_code_motion to
-// remove. Adds and removes no block. Callers must pass a function in SSA form which verify() accepts, and the pass
-// preserves both properties. If given a context, counts the dead stores and blits removed, the slots fused and the
-// identity copies removed.
+// Fuses stack slots with disjoint live ranges into one alloc, after QBE's coalesce. Overwrites with a Nop each dead
+// store and each blit between slots that is an identity copy after fusing. StackLifetime defines the slots, live ranges
+// and dead stores. Leaves unused allocs and address computations for global_code_motion() to remove.
 void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

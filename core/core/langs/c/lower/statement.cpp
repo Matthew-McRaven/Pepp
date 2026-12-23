@@ -16,8 +16,6 @@
  */
 
 #include "core/langs/c/lower/statement.hpp"
-#include <algorithm>
-#include <cstddef>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -27,7 +25,6 @@
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/integer_value.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 
@@ -39,8 +36,7 @@ std::expected<void, Unimplemented> lower_return(FunctionState &state, const Retu
     state.builder.place_jump({ssa::JumpOp::Ret});
     return {};
   }
-  const auto value = is_record(returned.value->type.type) ? lower_record_value(state, *returned.value)
-                                                          : lower_expression(state, *returned.value);
+  const auto value = lower_any_expression(state, *returned.value);
   if (!value) return std::unexpected(value.error());
   state.builder.place_jump({ssa::JumpOp::Ret, *value});
   return {};
@@ -53,10 +49,10 @@ std::expected<void, Unimplemented> lower_declaration_statement(FunctionState &st
   return {};
 }
 
-// Lower an expression evaluated for its side effects (C23 6.8.3p2, 6.8.5.3p1). The parser leaves a discarded lvalue
-// unconverted, so lower_operand loads it.
+// Lower an expression evaluated as a void expression (C23 6.8.3p2, 6.8.5.3p1). The parser leaves a discarded lvalue
+// unconverted, so lower_any_expression loads a scalar lvalue.
 std::expected<void, Unimplemented> lower_discarded_expression(FunctionState &state, const Expression &expression) {
-  const auto value = lower_operand(state, expression);
+  const auto value = lower_any_expression(state, expression);
   if (!value) return std::unexpected(value.error());
   return {};
 }
@@ -202,20 +198,11 @@ std::expected<void, Unimplemented> lower_labeled_statement(FunctionState &state,
   return lower_statement(state, *labeled.substatement);
 }
 
-// Replace the switch ending a block with a jump to the target selected by a constant value (C23 6.8.4.2p5). Compare
-// each case value and the constant in the width of the value's class.
+// Replace the switch ending a block with a jump to the target selected by a constant value (C23 6.8.4.2p5).
 void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::Ref value, ssa::ValueClass cls) {
   const auto *constant = std::get_if<i64>(&state.builder.con_of(value).value);
   if (!constant) throw std::logic_error("lower_switch: a constant switch value is not an integer");
-  const u64 width = bits::mask(ssa::size_of(cls));
-  ssa::Jump &jump = switch_block->jump;
-  const auto matches = [&](i64 case_value) {
-    return (static_cast<u64>(case_value) & width) == (static_cast<u64>(*constant) & width);
-  };
-  const auto selected = std::ranges::find_if(jump.case_values, matches);
-  const std::size_t target = selected == jump.case_values.end() ? 0 : selected - jump.case_values.begin() + 1;
-  const ssa::BlockCall chosen = jump.targets[target];
-  jump = {ssa::JumpOp::Jump, {}, {chosen}};
+  ssa::fold_jump(switch_block->jump, static_cast<u64>(*constant), cls);
 }
 
 // Place a switch on the controlling expression, then lower the body. Each case and default label adds its block to the
@@ -251,8 +238,7 @@ const BreakContinue &innermost_break_continue(const FunctionState &state) {
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
-  // A label or compound statement needs no block of its own, so it comes before the guard below, as Clang's
-  // EmitSimpleStmt comes before EnsureInsertPoint.
+  // A label or compound statement needs no block of its own, so it comes before the guard below.
   if (const auto *labeled = std::get_if<LabeledStatement>(&statement.node))
     return lower_labeled_statement(state, *labeled);
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))

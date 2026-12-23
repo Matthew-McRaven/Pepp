@@ -36,9 +36,10 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
                "int d(int c) { do { if (c > 2) continue; c = c - 1; } while (c); return c; }\n"
                "int l(int n) { int s = 0; top: if (n <= 0) goto done; s += n; n -= 1; goto top;\n"
                "  done: return s; }\n"
-               "int keep(void) { volatile int x = 1; return x; }\n",
+               "int keep(void) { volatile int x = 1; (void)x; return x; }\n"
+               "int comma(int a, int b) { for (; a; ++a, ++b) {} return (++a, b); }\n",
                module);
-  REQUIRE(module.functions.size() == 8);
+  REQUIRE(module.functions.size() == 9);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // 'continue' and the end of the body jump to the header, and 'break' jumps to the end block, which is entered last.
   // Only verify_ssa checks the 'else' in g and the 'for' without a condition or increment in f.
@@ -197,7 +198,8 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   CHECK(ssa::verify_ssa(u, module).empty());
   CHECK(u.blocks[1]->params.size() == 1);
 
-  // promote leaves x's alloc, store and load, since both accesses are volatile.
+  // promote leaves x's alloc, store and loads, since every access is volatile. (void)x places the first load and
+  // discards the value.
   ssa::Function &keep = *module.functions[7];
   CHECK(ssa::promote(keep, module).empty());
   CHECK(function_text(module, 7) == R"(define @keep() -> i16 {
@@ -205,9 +207,28 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   %x = alloc 2 {align = 2} : (i16) -> i16
   store 1, %x {volatile} : (i16, i16) -> ()
   %0 = load %x {volatile} : (i16) -> i16
-  ret %0
+  %1 = load %x {volatile} : (i16) -> i16
+  ret %1
 }
 )");
+
+  // In the increment and the return, the left operand of the comma stores a before the right operand loads b.
+  CHECK(function_text(module, 8).contains(R"(^bb3:
+  %1 = load %a.addr : (i16) -> i16
+  %2 = add %1, 1 : (i16, i16) -> i16
+  store %2, %a.addr : (i16, i16) -> ()
+  %3 = load %b.addr : (i16) -> i16
+  %4 = add %3, 1 : (i16, i16) -> i16
+  store %4, %b.addr : (i16, i16) -> ()
+  jump ^bb1
+
+^bb4:
+  %5 = load %a.addr : (i16) -> i16
+  %6 = add %5, 1 : (i16, i16) -> i16
+  store %6, %a.addr : (i16, i16) -> ()
+  %7 = load %b.addr : (i16) -> i16
+  ret %7
+})"));
 }
 
 TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
