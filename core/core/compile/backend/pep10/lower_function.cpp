@@ -27,6 +27,7 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
+#include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include "core/compile/ralloc/instruction_cfg.hpp"
@@ -56,11 +57,14 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
                                streamer);
 
   const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, instruction_cfg, liveness, base_offsets);
+  const ssa::LoopInfo loops(fn, cfg);
+  // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {
     std::ranges::copy(registers, assignment.registers.begin());
-    const u32 prologue = vertex == 0 ? selector.prologue_size_in_bytes() : 0;
-    return static_cast<float>(prologue + selector.size_in_bytes(instruction_cfg.sites[vertex]));
+    const ssa::InsSite site = instruction_cfg.sites[vertex];
+    const float prologue = vertex == 0 ? selector.prologue_size_in_bytes() : 0;
+    return prologue + static_cast<float>(loops.loop_weight(site.block)) * selector.size_in_bytes(site);
   };
   assignment = ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost);
   frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);

@@ -24,8 +24,9 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Allocates registers for the fewest bytes of code, then places the function's label, code and slot equates. Returns
-// the assignment. Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
+// Allocates registers, then places the function's label, code and slot equates. Returns the assignment, whose cost is
+// the size of the prologue in bytes, plus the size of each instruction times the LoopInfo::loop_weight() of its block.
+// Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
 // Throws as InstructionSelector, compute_frame_layout() and build_conflict_graph() do.
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
                                           Streamer<PepInstruction> &streamer);
