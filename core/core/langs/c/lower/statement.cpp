@@ -16,8 +16,6 @@
  */
 
 #include "core/langs/c/lower/statement.hpp"
-#include <algorithm>
-#include <cstddef>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -27,7 +25,6 @@
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/integer_value.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 
@@ -202,20 +199,11 @@ std::expected<void, Unimplemented> lower_labeled_statement(FunctionState &state,
   return lower_statement(state, *labeled.substatement);
 }
 
-// Replace the switch ending a block with a jump to the target selected by a constant value (C23 6.8.4.2p5). Compare
-// each case value and the constant in the width of the value's class.
+// Replace the switch ending a block with a jump to the target selected by a constant value (C23 6.8.4.2p5).
 void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::Ref value, ssa::ValueClass cls) {
   const auto *constant = std::get_if<i64>(&state.builder.con_of(value).value);
   if (!constant) throw std::logic_error("lower_switch: a constant switch value is not an integer");
-  const u64 width = bits::mask(ssa::size_of(cls));
-  ssa::Jump &jump = switch_block->jump;
-  const auto matches = [&](i64 case_value) {
-    return (static_cast<u64>(case_value) & width) == (static_cast<u64>(*constant) & width);
-  };
-  const auto selected = std::ranges::find_if(jump.case_values, matches);
-  const std::size_t target = selected == jump.case_values.end() ? 0 : selected - jump.case_values.begin() + 1;
-  const ssa::BlockCall chosen = jump.targets[target];
-  jump = {ssa::JumpOp::Jump, {}, {chosen}};
+  ssa::fold_jump(switch_block->jump, static_cast<u64>(*constant), cls);
 }
 
 // Place a switch on the controlling expression, then lower the body. Each case and default label adds its block to the

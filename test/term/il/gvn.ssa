@@ -20,8 +20,7 @@
 ; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ; SOFTWARE.
 
-; The functions of QBE's test/gvn1.ssa, test/gvn2.ssa and test/fold1.ssa. Our gvn keeps branches on known values, unlike
-; QBE's, so @main traps only if a function returns the wrong result.
+; The functions of QBE's test/gvn1.ssa, test/gvn2.ssa and test/fold1.ssa.
 define @gvn1(%p1: i32, %p2: i32) -> i32 {
 ^start:
   jump ^entry

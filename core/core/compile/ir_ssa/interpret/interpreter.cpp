@@ -383,8 +383,6 @@ std::expected<void, RunError> Interpreter::check_call(const Frame &frame, const 
 std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
   if (const auto stepped = step(frame); !stepped) return std::unexpected(stepped.error());
   const Jump &terminator = frame.block->jump;
-  // A constant operand has no class, so it keeps all 64 bits.
-  const u64 arg_mask = terminator.arg.is_tmp() ? mask_of(frame.fn.tmps[terminator.arg.index].cls) : ~u64{0};
   const auto arg = terminator.arg ? value(frame, terminator.arg) : std::expected<u64, RunError>{0};
   if (!arg) return std::unexpected(arg.error());
   switch (terminator.op) {
@@ -395,14 +393,8 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
     }
     return nullptr;
   case JumpOp::Jump: return enter(frame, terminator.targets[0]);
-  case JumpOp::Brif: return enter(frame, terminator.targets[(*arg & arg_mask) != 0 ? 0 : 1]);
-  case JumpOp::Switch: {
-    const auto found = std::ranges::find_if(terminator.case_values, [&](i64 value) {
-      return (static_cast<u64>(value) & arg_mask) == (*arg & arg_mask);
-    });
-    const auto index = found == terminator.case_values.end() ? 0 : 1 + (found - terminator.case_values.begin());
-    return enter(frame, terminator.targets[static_cast<std::size_t>(index)]);
-  }
+  case JumpOp::Brif: [[fallthrough]];
+  case JumpOp::Switch: return enter(frame, taken_target(terminator, *arg, class_of(frame.fn, terminator.arg)));
   case JumpOp::Trap: return std::unexpected(fail(RunErrorCode::Trap, frame));
   case JumpOp::None: break;
   }

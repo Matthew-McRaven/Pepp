@@ -30,7 +30,8 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   };
 
   // ^right precedes ^left in reverse postorder, so ^left's repeated computations merge into ^right's. %d.1 receives the
-  // same arguments as %d, and the back edge swaps %l and %l.1.
+  // same arguments as %d, and the back edge swaps %l and %l.1. Folding the switch and the brif on 65536 leaves ^other
+  // unreachable.
   const auto record = rewrite(R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
 ^start:
   %k = copy 8 : (i16) -> i16
@@ -120,11 +121,11 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   brif %more, ^loop(8, %i.1, %l.1, %l, %i.1, %i.1), ^done
 
 ^done:
-  switch %sw, ^other, [8: ^eight]
+  jump ^eight
 
 ^eight:
   %w = copy 65536 : (i32) -> i32
-  brif 1, ^wide, ^other
+  jump ^wide
 
 ^wide:
   ret %u
@@ -142,11 +143,13 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   CHECK(counter_value(record, GlobalValueNumberingCounter::InstructionsMerged) == 4);
   CHECK(counter_value(record, GlobalValueNumberingCounter::CopiesReplaced) == 4);
   CHECK(counter_value(record, GlobalValueNumberingCounter::BlockParamsReplaced) == 4);
+  CHECK(counter_value(record, GlobalValueNumberingCounter::JumpsFolded) == 2);
 
   check_repairs_dominance(*record.text);
 
   // %six folds only after %three does. %q divides by zero and %u reads undef, so the store of each keeps its operand.
-  // The pass merges %s with %m after rewriting it as an add, and simplifies %t after reassociating it.
+  // The pass merges %s with %m after rewriting it as an add, and simplifies %t after reassociating it. The brif folds,
+  // leaving ^no unreachable. %i merged into %j of ^no, so %j moves to ^start. %v reads undef, so %z still reads %v.
   const auto folding_record = rewrite(R"(define @g(%p: i16, %x: i16) -> i16 {
 ^start:
   %three = add 1, 2 : (i16, i16) -> i16
@@ -163,6 +166,8 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   %t = sub %o, 3 : (i16, i16) -> i16
   %w = and %x, 12 : (i16, i16) -> i16
   %y = and %w, 10 : (i16, i16) -> i16
+  %v = add undef, 1 : (i16, i16) -> i16
+  %z = add %v, 2 : (i16, i16) -> i16
   %e = cmp.eq %x, %x : (i16, i16) -> i16
   store %six, %p : (i16, i16) -> ()
   store %b, %p : (i16, i16) -> ()
@@ -176,10 +181,12 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   brif %e, ^yes, ^no
 
 ^yes:
-  ret %six
+  %i = add %x, 100 : (i16, i16) -> i16
+  ret %i
 
 ^no:
-  ret %b
+  %j = add %x, 100 : (i16, i16) -> i16
+  ret %j
 }
 )");
   CHECK(*folding_record.text == R"(define @g(%p: i16, %x: i16) -> i16 {
@@ -198,6 +205,8 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   %t = add %x, 0 : (i16, i16) -> i16
   %w = and %x, 12 : (i16, i16) -> i16
   %y = and %x, 8 : (i16, i16) -> i16
+  %v = add undef, 1 : (i16, i16) -> i16
+  %z = add %v, 2 : (i16, i16) -> i16
   %e = cmp.eq %x, %x : (i16, i16) -> i16
   store 6, %p : (i16, i16) -> ()
   store %x, %p : (i16, i16) -> ()
@@ -208,18 +217,21 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   store %r, %p : (i16, i16) -> ()
   store %x, %p : (i16, i16) -> ()
   store %y, %p : (i16, i16) -> ()
-  brif 1, ^yes, ^no
+  %j = add %x, 100 : (i16, i16) -> i16
+  jump ^yes
 
 ^yes:
-  ret 6
+  %i = add %x, 100 : (i16, i16) -> i16
+  ret %j
 
 ^no:
-  ret %x
+  ret %j
 }
 )");
   CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsFolded) == 3);
   CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsSimplified) == 3);
   CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsReassociated) == 3);
+  CHECK(counter_value(folding_record, GlobalValueNumberingCounter::JumpsFolded) == 1);
 
   check_repairs_dominance(*folding_record.text);
 }

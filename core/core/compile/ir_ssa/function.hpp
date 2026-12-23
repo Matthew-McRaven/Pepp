@@ -73,6 +73,11 @@ inline void renumber_blocks(Function &fn) {
   for (u32 id = 0; id < fn.blocks.size(); ++id) fn.blocks[id]->id = id;
 }
 
+// Returns the class of a temporary, or I64 for a constant, which has no class and keeps all 64 bits.
+inline ValueClass class_of(const Function &fn, Ref ref) {
+  return ref.is_tmp() ? fn.tmps[ref.index].cls : ValueClass::I64;
+}
+
 // Returns the value of an integer constant, or nullopt for any other operand.
 inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
   if (ref.kind != RefKind::Con) return std::nullopt;

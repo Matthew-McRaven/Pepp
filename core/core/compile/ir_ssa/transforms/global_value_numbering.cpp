@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <bit>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <unordered_set>
 #include <utility>
@@ -100,6 +101,7 @@ struct ValueNumbering {
   u64 instructions_folded = 0;
   u64 instructions_simplified = 0;
   u64 instructions_reassociated = 0;
+  u64 jumps_folded = 0;
 
   Ref resolve(Ref ref) const {
     while (ref.is_tmp() && replacements[ref.index]) ref = replacements[ref.index];
@@ -195,16 +197,16 @@ void number(ValueNumbering &numbering, Ins &ins) {
   }
 }
 
-Ref jump_value(ValueNumbering &numbering, const Jump &jump) {
+// Resolves the operand of the jump, and folds a brif or switch on an integer constant. A switch tests only a temporary,
+// so it keeps one holding an address.
+void rewrite_jump(ValueNumbering &numbering, Jump &jump) {
   const Ref value = numbering.resolve(jump.arg);
-  if (value == jump.arg) return value;
-  // A switch cannot test a constant, so keep the temporary holding the constant.
-  else if (jump.op == JumpOp::Switch && value.kind == RefKind::Con) return jump.arg;
   const std::optional<i64> constant = integer_constant(numbering.fn, value);
-  if (jump.op != JumpOp::Brif || !constant) return value;
-  // A constant has no class, and the Pep/10 backend reads only its low word (0 in an i32 65536), so test 0 or 1.
-  const bool is_nonzero = static_cast<u64>(*constant) & mask_of(numbering.fn.tmps[jump.arg.index].cls);
-  return is_nonzero ? Builder(numbering.fn).get_con(Con{i64{1}}) : zero_con;
+  if (constant && (jump.op == JumpOp::Brif || jump.op == JumpOp::Switch)) {
+    // A constant has no class, so take the class of the unresolved operand.
+    fold_jump(jump, static_cast<u64>(*constant), class_of(numbering.fn, jump.arg));
+    ++numbering.jumps_folded;
+  } else if (jump.op != JumpOp::Switch || value.kind != RefKind::Con) jump.arg = value;
 }
 
 // Rewrites every operand and jump, since the walk skips unreachable blocks and reaches a loop's parameters before
@@ -213,9 +215,38 @@ void rewrite_uses(ValueNumbering &numbering) {
   const auto rewrite = [&](Ref &arg) { arg = numbering.resolve(arg); };
   for (Block *block : numbering.fn.blocks) {
     for (Ins &ins : block->ins) for_each_operand(numbering.fn, ins, rewrite);
-    block->jump.arg = jump_value(numbering, block->jump);
+    rewrite_jump(numbering, block->jump);
     for (BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, rewrite);
   }
+}
+
+// Moves the definitions needed by reachable blocks out of the newly unreachable ones and into the start block, for
+// global_code_motion() to place. Callers must pass the reverse postorder from before the folds.
+void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
+  const ControlFlowGraph folded(fn);
+  std::vector<bool> needed(fn.tmps.size());
+  const auto need = [&](Ref ref) {
+    if (ref.is_tmp()) needed[ref.index] = true;
+  };
+  for (const Block *block : folded.rpo) {
+    for (const Ins &ins : block->ins) for_each_operand(fn, ins, need);
+    need(block->jump.arg);
+    for (const BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, need);
+  }
+  // One backward pass finds every needed definition, since each precedes its readers in rpo.
+  std::vector<Ins> moved;
+  for (Block *block : std::views::reverse(rpo)) {
+    if (folded.is_reachable(block)) continue;
+    for (std::size_t i = block->ins.size(); i-- > 0;) {
+      Ins &ins = block->ins[i];
+      if (!ins.to || !needed[ins.to.index] || is_pinned(fn, ins)) continue;
+      for_each_operand(fn, ins, need);
+      ins.set_location({});
+      moved.push_back(ins);
+      block->ins.erase(block->ins.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+  }
+  fn.start()->ins.insert(fn.start()->ins.end(), moved.rbegin(), moved.rend());
 }
 
 } // namespace
@@ -229,6 +260,8 @@ void global_value_numbering(Function &fn, const c::DataLayout &layout, PassConte
     for (Ins &ins : block->ins) number(numbering, ins);
   }
   rewrite_uses(numbering);
+  // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
+  if (numbering.jumps_folded > 0) hoist_needed_definitions(fn, cfg.rpo);
   if (context) {
     context->count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
     context->count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
@@ -236,6 +269,7 @@ void global_value_numbering(Function &fn, const c::DataLayout &layout, PassConte
     context->count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
     context->count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
     context->count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
+    context->count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
   }
 }
 
