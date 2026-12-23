@@ -171,6 +171,12 @@
       "benchmark": true
     },
     {
+      "name": "nettle_sha256",
+      "source": "programs/nettle_sha256.c",
+      "result": 13901,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [

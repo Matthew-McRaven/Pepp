@@ -10,27 +10,30 @@
 
    SPDX-License-Identifier: GPL-3.0-or-later */
 
-#include <stddef.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-#include <assert.h>
-#include <stdbool.h>
-#include "support.h"
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/nettle-sha256/nettle-sha256.c of
+   https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
+   is the unmodified original.
 
-/* This scale factor will be changed to equalise the runtime of the
-   benchmarks. */
-#define LOCAL_SCALE_FACTOR 562
+   - Replaced the #include directives with definitions of memcpy and memset, included from core/crt/libc, and of the
+     types uint8_t, uint32_t and uint64_t.
+   - Removed the assertions and an unreachable call of abort.
+   - Removed struct nettle_hash, its table and its three function types. The harness called each hash function through
+     a pointer to an incompatible type, which C leaves undefined.
+   - Replaced the benchmark harness, with its scale factors and expected digest, by a main which returns a checksum of
+     two digests. The second message is longer than a block. main passes it in two parts, and the second part completes
+     the block started by the first.
+   - Removed the editor settings at the end.
+   - Added a description of the program. */
 
-// From nettle/nettle-types.h
+// Hashes two messages with SHA-256, using rotations, logic operations and additions on 32-bit values.
 
-/* Hash algorithms */
-typedef void nettle_hash_init_func (void *ctx);
-typedef void nettle_hash_update_func (void *ctx,
-				      size_t length, const uint8_t * src);
-typedef void nettle_hash_digest_func (void *ctx,
-				      size_t length, uint8_t * dst);
+#include "../../../core/crt/libc/memcpy.c"
+#include "../../../core/crt/libc/memset.c"
 
+typedef unsigned char uint8_t;
+// No standard type has exactly 32 bits on both Pep/10 and an LP64 host.
+typedef unsigned _BitInt(32) uint32_t;
+typedef unsigned long long uint64_t;
 
 // From nettle/macros.h
 
@@ -79,7 +82,6 @@ typedef void nettle_hash_digest_func (void *ctx,
     /* Set the first char of padding to 0x80. This is safe since there  \
        is always at least one byte free */                              \
                                                                         \
-    assert_beebs(__md_i < sizeof((ctx)->block));                              \
     (ctx)->block[__md_i++] = 0x80;                                      \
                                                                         \
     if (__md_i > (sizeof((ctx)->block) - (size)))                       \
@@ -149,8 +151,6 @@ _nettle_write_be32 (size_t length, uint8_t * dst, const uint32_t * src)
 
       switch (leftover)
 	{
-	default:
-	  abort ();
 	case 3:
 	  dst[--j] = (word >> 8) & 0xff;
 	  /* Fall through */
@@ -353,8 +353,6 @@ sha256_write_digest (struct sha256_ctx *ctx, size_t length, uint8_t * digest)
 {
   uint64_t bit_count;
 
-  assert_beebs (length <= SHA256_DIGEST_SIZE);
-
   MD_PAD (ctx, 8, COMPRESS);
 
   /* There are 512 = 2^9 bits in one block */
@@ -377,115 +375,27 @@ sha256_digest (struct sha256_ctx *ctx, size_t length, uint8_t * digest)
 }
 
 
-// From nettle/nettle-meta.h
-
-struct nettle_hash
-{
-  const char *name;
-
-  /* Size of the context struct */
-  unsigned context_size;
-
-  /* Size of digests */
-  unsigned digest_size;
-
-  /* Internal block size */
-  unsigned block_size;
-
-  nettle_hash_init_func *init;
-  nettle_hash_update_func *update;
-  nettle_hash_digest_func *digest;
-};
-
-#define _NETTLE_HASH(name, NAME) {              \
- #name,                                         \
- sizeof(struct name##_ctx),                     \
- NAME##_DIGEST_SIZE,                            \
- NAME##_BLOCK_SIZE,                             \
- (nettle_hash_init_func *) name##_init,         \
- (nettle_hash_update_func *) name##_update,     \
- (nettle_hash_digest_func *) name##_digest      \
-}
-
-
-// From nettle/sha256-meta.c
-
-const struct nettle_hash nettle_sha256 = _NETTLE_HASH (sha256, SHA256);
-
-
 // BEEBS benchmark code
 
 unsigned char msg[56] =
   "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
 
-unsigned char hash[32] =
-  { 0x24, 0x8d, 0x6a, 0x61, 0xd2, 0x06, 0x38, 0xb8, 0xe5, 0xc0, 0x26, 0x93,
-  0x0c, 0x3e, 0x60, 0x39, 0xa3, 0x3c, 0xe4, 0x59, 0x64, 0xff, 0x21, 0x67,
-  0xf6, 0xec, 0xed, 0xd4, 0x19, 0xdb, 0x06, 0xc1
-};
-
 uint8_t buffer[SHA256_DIGEST_SIZE];
 
-int
-verify_benchmark (int res __attribute ((unused)))
-{
-  bool correct = true;
+int main(void) {
+  struct sha256_ctx ctx;
+  unsigned short checksum = 0;
+  int parts, i;
 
-  for (size_t i = 0; i < _SHA256_DIGEST_LENGTH; i++)
-    {
-      if (hash[i] != buffer[i])
-	correct = false;
-    }
+  sha256_init(&ctx);
 
-  return correct;
+  for (parts = 1; parts <= 2; parts++) {
+    for (i = 0; i < parts; i++) sha256_update(&ctx, sizeof(msg), msg);
+
+    sha256_digest(&ctx, SHA256_DIGEST_SIZE, buffer);
+
+    for (i = 0; i < SHA256_DIGEST_SIZE; i++) checksum = (unsigned short)(checksum * 31 + buffer[i]);
+  }
+
+  return checksum & 0x7FFF;
 }
-
-void
-initialise_benchmark (void)
-{
-}
-
-
-static int  benchmark_body(unsigned int lsf, unsigned int gsf);
-
-void
-warm_caches (int  heat)
-{
-  int  res = benchmark_body (1, heat);
-
-  return;
-}
-
-
-int
-benchmark (void)
-{
-  return benchmark_body (LOCAL_SCALE_FACTOR, GLOBAL_SCALE_FACTOR);
-}
-
-
-static int __attribute__ ((noinline))
-benchmark_body(unsigned int lsf, unsigned int gsf)
-{
-  int i;
-
-  for (unsigned int lsf_cnt = 0; lsf_cnt < lsf; lsf_cnt++)
-    for (unsigned int gsf_cnt = 0; gsf_cnt < gsf; gsf_cnt++)
-    {
-      memset (buffer, 0, sizeof (buffer));
-      struct sha256_ctx ctx;
-      nettle_sha256.init (&ctx);
-      nettle_sha256.update (&ctx, sizeof (msg), msg);
-      nettle_sha256.digest (&ctx, nettle_sha256.digest_size, buffer);
-    }
-
-  return 0;
-}
-
-
-/*
-   Local Variables:
-   mode: C
-   c-file-style: "gnu"
-   End:
-*/
