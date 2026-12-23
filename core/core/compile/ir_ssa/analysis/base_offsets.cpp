@@ -81,9 +81,7 @@ std::optional<BaseOffset> BaseOffsets::resolve(Ref ref) const {
     if (const BaseOffset *known = find(ref.tmp_id())) return *known;
     return _offsets_from_unknown[ref.index].value_or(BaseOffset{ref.tmp_id(), 0});
   } else if (const auto integer = integer_constant(_fn, ref)) return BaseOffset{{}, *integer};
-  else if (ref.kind != RefKind::Con) return std::nullopt;
-  else if (const auto *address = std::get_if<SymbolAddress>(&_fn.cons[ref.index].value))
-    return BaseOffset{address->symbol, address->offset};
+  else if (const SymbolAddress *address = symbol_address(_fn, ref)) return BaseOffset{address->symbol, address->offset};
   return std::nullopt;
 }
 

@@ -85,4 +85,10 @@ inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
   return value ? std::optional{*value} : std::nullopt;
 }
 
+// Returns the value of a symbol address constant, or null for any other operand. Changing Function::cons invalidates
+// the pointer.
+inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
+  return ref.kind == RefKind::Con ? std::get_if<SymbolAddress>(&fn.cons[ref.index].value) : nullptr;
+}
+
 } // namespace pepp::tc::ssa
