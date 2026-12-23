@@ -198,15 +198,15 @@ bool PassSnapshotOptions::selects(std::string_view function) const {
 std::string_view counter_name(Pass pass, u32 index) noexcept {
   if (index < first_pass_counter) return il_counter_name(index);
   switch (pass) {
-  case Pass::BuildSSA: return build_ssa_counter_name(index);
-  case Pass::CoalesceStackSlots: return coalesce_stack_slots_counter_name(index);
-  case Pass::EliminateRedundantLoads: return redundant_loads_counter_name(index);
-  case Pass::ExpandLibcalls: return libcall_counter_name(index);
-  case Pass::ExpandWideIntegers: return wide_integer_counter_name(index);
-  case Pass::GlobalCodeMotion: return global_code_motion_counter_name(index);
-  case Pass::GlobalValueNumbering: return global_value_numbering_counter_name(index);
-  case Pass::Promote: return promote_counter_name(index);
-  case Pass::SimplifyCFG: return simplify_cfg_counter_name(index);
+  case Pass::BuildSSA: return pass_counter_name(build_ssa_counter_names, index);
+  case Pass::CoalesceStackSlots: return pass_counter_name(coalesce_stack_slots_counter_names, index);
+  case Pass::EliminateRedundantLoads: return pass_counter_name(redundant_loads_counter_names, index);
+  case Pass::ExpandLibcalls: return pass_counter_name(libcall_counter_names, index);
+  case Pass::ExpandWideIntegers: return pass_counter_name(wide_integer_counter_names, index);
+  case Pass::GlobalCodeMotion: return pass_counter_name(global_code_motion_counter_names, index);
+  case Pass::GlobalValueNumbering: return pass_counter_name(global_value_numbering_counter_names, index);
+  case Pass::Promote: return pass_counter_name(promote_counter_names, index);
+  case Pass::SimplifyCFG: return pass_counter_name(simplify_cfg_counter_names, index);
   default: return {};
   }
 }

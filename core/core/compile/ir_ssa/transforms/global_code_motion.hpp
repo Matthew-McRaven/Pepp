@@ -38,7 +38,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 
@@ -53,8 +52,8 @@ enum class GlobalCodeMotionCounter : u32 {
   Count,
 };
 
-// Returns the name of a GlobalCodeMotionCounter, or an empty view for any other index.
-std::string_view global_code_motion_counter_name(u32 index) noexcept;
+inline constexpr auto global_code_motion_counter_names =
+    pass_counter_names<GlobalCodeMotionCounter>("instructions_moved", "instructions_removed", "block_params_removed");
 
 // Moves each instruction to the block chosen by GlobalSchedule, then orders each block so that every definition
 // precedes its uses. These moves include loop-invariant code motion (LICM), but pinned instructions (e.g., loads) keep

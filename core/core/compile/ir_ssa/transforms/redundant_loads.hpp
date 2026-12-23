@@ -38,7 +38,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/langs/c/data_layout.hpp"
@@ -54,8 +53,8 @@ enum class RedundantLoadsCounter : u32 {
   Count,
 };
 
-// Returns the name of a RedundantLoadsCounter, or an empty view for any other index.
-std::string_view redundant_loads_counter_name(u32 index) noexcept;
+inline constexpr auto redundant_loads_counter_names =
+    pass_counter_names<RedundantLoadsCounter>("loads_replaced", "block_params_inserted", "loads_inserted");
 
 // Replaces each load whose value is already available on every path, after QBE's loadopt. Joins differing values with
 // block parameters. If only the paths entering a loop lack the value, loads it before the loop. Keeps volatile loads.

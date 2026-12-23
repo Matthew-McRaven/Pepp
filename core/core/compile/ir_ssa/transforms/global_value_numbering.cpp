@@ -39,11 +39,9 @@
 
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -57,13 +55,6 @@
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Indexed by GlobalValueNumberingCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 6> counter_names{"instructions_merged",     "copies_replaced",
-                                                        "block_params_replaced",   "instructions_folded",
-                                                        "instructions_simplified", "instructions_reassociated"};
-static_assert(counter_names.size() == std::to_underlying(GlobalValueNumberingCounter::Count) - first_pass_counter,
-              "global_value_numbering: name every GlobalValueNumberingCounter");
 
 struct InsHash {
   std::size_t operator()(const Ins *ins) const noexcept {
@@ -265,10 +256,6 @@ struct ValueNumbering {
 
 } // namespace
 
-std::string_view global_value_numbering_counter_name(u32 index) noexcept {
-  return pass_counter_name(counter_names, index);
-}
-
 void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
   ValueNumbering numbering{fn, layout, std::vector<Ref>(fn.tmps.size())};
@@ -279,17 +266,12 @@ void global_value_numbering(Function &fn, const c::DataLayout &layout, PassConte
   }
   numbering.rewrite_uses();
   if (context) {
-    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsMerged),
-                   numbering.instructions_merged);
-    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::CopiesReplaced), numbering.copies_replaced);
-    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::BlockParamsReplaced),
-                   numbering.block_params_replaced);
-    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsFolded),
-                   numbering.instructions_folded);
-    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsSimplified),
-                   numbering.instructions_simplified);
-    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsReassociated),
-                   numbering.instructions_reassociated);
+    context->count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
+    context->count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
+    context->count(fn, GlobalValueNumberingCounter::BlockParamsReplaced, numbering.block_params_replaced);
+    context->count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
+    context->count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
+    context->count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
   }
 }
 

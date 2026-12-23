@@ -21,7 +21,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <variant>
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
@@ -30,11 +29,6 @@
 
 namespace pepp::tc::ssa {
 namespace {
-// Indexed by LibcallCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 1> counter_names{"strength_reductions"};
-static_assert(counter_names.size() == std::to_underlying(LibcallCounter::Count) - first_pass_counter,
-              "expand_libcalls: name every LibcallCounter");
-
 // The compiler-rt function of an operation. Its name is the prefix, a letter for the width, and "i3".
 struct Libcall {
   Op op;
@@ -144,12 +138,10 @@ u64 expand(Module &module, Function &fn) {
 }
 } // namespace
 
-std::string_view libcall_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 void expand_libcalls(Module &module, PassContext *context) {
   for (const auto &fn : module.functions) {
     const u64 strength_reductions = expand(module, *fn);
-    if (context) context->count(*fn, std::to_underlying(LibcallCounter::StrengthReductions), strength_reductions);
+    if (context) context->count(*fn, LibcallCounter::StrengthReductions, strength_reductions);
   }
 }
 

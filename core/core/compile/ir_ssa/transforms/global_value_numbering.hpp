@@ -38,7 +38,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/langs/c/data_layout.hpp"
@@ -57,8 +56,9 @@ enum class GlobalValueNumberingCounter : u32 {
   Count,
 };
 
-// Returns the name of a GlobalValueNumberingCounter, or an empty view for any other index.
-std::string_view global_value_numbering_counter_name(u32 index) noexcept;
+inline constexpr auto global_value_numbering_counter_names = pass_counter_names<GlobalValueNumberingCounter>(
+    "instructions_merged", "copies_replaced", "block_params_replaced", "instructions_folded", "instructions_simplified",
+    "instructions_reassociated");
 
 // Redirects the uses of each copy, redundant block parameter, foldable instruction, and simplifiable or repeated
 // unpinned instruction to one equal value, after QBE's gvn. Also rewrites a sub of an integer constant as an add, and

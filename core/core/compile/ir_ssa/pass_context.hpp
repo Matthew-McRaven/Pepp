@@ -17,7 +17,9 @@
 #pragma once
 
 #include <string>
+#include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/ins.hpp"
 #include "core/compile/observe/pass_log.hpp"
@@ -46,7 +48,11 @@ public:
   void start_pass(Pass pass);
   // Adds an amount to a function's counter. The counter must be one of the pass's own, numbered from
   // first_pass_counter.
-  void count(const Function &fn, u32 counter, u64 amount = 1);
+  template <typename Counter>
+    requires std::is_enum_v<Counter>
+  void count(const Function &fn, Counter counter, u64 amount = 1) {
+    count(fn, std::to_underlying(counter), amount);
+  }
   // Returns true if the log keeps the running pass's remarks. If false, remark() throws, so check before formatting a
   // message.
   bool keeps_remarks() const noexcept { return _keeps_remarks; }
@@ -57,6 +63,8 @@ public:
   void finish_pass(observe::PassRun &run, const Module &module);
 
 private:
+  void count(const Function &fn, u32 counter, u64 amount);
+
   struct FunctionEntry {
     // Index 0 holds counter first_pass_counter.
     std::vector<u64> counters;

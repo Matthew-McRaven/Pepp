@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <array>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -54,6 +55,13 @@ inline constexpr u32 first_pass_counter = std::to_underlying(IlCounter::Count);
 // Returns the name of a pass counter, given the pass's names in counter order from first_pass_counter. Returns an
 // empty view for any other index.
 std::string_view pass_counter_name(std::span<const std::string_view> names, u32 index) noexcept;
+
+// Callers must pass the names in enumerator order.
+template <typename Counter, typename... Names> consteval auto pass_counter_names(Names... names) {
+  static_assert(sizeof...(names) == std::to_underlying(Counter::Count) - first_pass_counter,
+                "pass_counter_names: pass one name per counter");
+  return std::array<std::string_view, sizeof...(names)>{names...};
+}
 
 // Returns the index of the counter for an operation.
 constexpr u32 op_counter(Op op) noexcept { return std::to_underlying(IlCounter::FirstOp) + std::to_underlying(op); }

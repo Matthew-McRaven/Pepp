@@ -39,7 +39,6 @@
 
 #include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
 #include <algorithm>
-#include <array>
 #include <expected>
 #include <map>
 #include <optional>
@@ -60,11 +59,6 @@
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Indexed by RedundantLoadsCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"loads_replaced", "block_params_inserted", "loads_inserted"};
-static_assert(counter_names.size() == std::to_underlying(RedundantLoadsCounter::Count) - first_pass_counter,
-              "eliminate_redundant_loads: name every RedundantLoadsCounter");
 
 // A value holding the bytes of a location.
 struct AvailableValue {
@@ -432,8 +426,6 @@ void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, B
 
 } // namespace
 
-std::string_view redundant_loads_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
@@ -456,9 +448,9 @@ void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassCo
         replace_load(fn, state, layout, *block, i, *location);
     }
   if (context) {
-    context->count(fn, std::to_underlying(RedundantLoadsCounter::LoadsReplaced), state.loads_replaced);
-    context->count(fn, std::to_underlying(RedundantLoadsCounter::BlockParamsInserted), state.params_inserted);
-    context->count(fn, std::to_underlying(RedundantLoadsCounter::LoadsInserted), state.loads_inserted);
+    context->count(fn, RedundantLoadsCounter::LoadsReplaced, state.loads_replaced);
+    context->count(fn, RedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
+    context->count(fn, RedundantLoadsCounter::LoadsInserted, state.loads_inserted);
   }
 }
 

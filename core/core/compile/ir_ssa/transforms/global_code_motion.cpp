@@ -38,7 +38,6 @@
  */
 
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
-#include <array>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -50,12 +49,6 @@
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Indexed by GlobalCodeMotionCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"instructions_moved", "instructions_removed",
-                                                        "block_params_removed"};
-static_assert(counter_names.size() == std::to_underlying(GlobalCodeMotionCounter::Count) - first_pass_counter,
-              "global_code_motion: name every GlobalCodeMotionCounter");
 
 // Returns a schedule that outlives the temporary analyses. Callers must first remove unreachable blocks.
 GlobalSchedule schedule_function(const Function &fn) {
@@ -153,8 +146,6 @@ void order_instructions(Function &fn) {
 
 } // namespace
 
-std::string_view global_code_motion_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 void global_code_motion(Function &fn, PassContext *context) {
   remove_unreachable_blocks(fn);
   const GlobalSchedule schedule = schedule_function(fn);
@@ -162,9 +153,9 @@ void global_code_motion(Function &fn, PassContext *context) {
   const MotionCounts motion = move_instructions(fn, schedule);
   order_instructions(fn);
   if (context) {
-    context->count(fn, std::to_underlying(GlobalCodeMotionCounter::InstructionsMoved), motion.moved);
-    context->count(fn, std::to_underlying(GlobalCodeMotionCounter::InstructionsRemoved), motion.removed);
-    context->count(fn, std::to_underlying(GlobalCodeMotionCounter::BlockParamsRemoved), params_removed);
+    context->count(fn, GlobalCodeMotionCounter::InstructionsMoved, motion.moved);
+    context->count(fn, GlobalCodeMotionCounter::InstructionsRemoved, motion.removed);
+    context->count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, params_removed);
   }
 }
 

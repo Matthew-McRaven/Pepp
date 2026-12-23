@@ -39,7 +39,6 @@
 
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include <algorithm>
-#include <array>
 #include <optional>
 #include <span>
 #include <utility>
@@ -51,11 +50,6 @@
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Indexed by SimplifyCFGCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"block_params_removed", "blocks_merged", "jumps_replaced"};
-static_assert(counter_names.size() == std::to_underlying(SimplifyCFGCounter::Count) - first_pass_counter,
-              "simplify_cfg: name every SimplifyCFGCounter");
 
 // Replaces the parameters of each block with one incoming edge by copies of the edge's arguments, and returns the
 // number replaced. We keep the uses of a parameter, since an argument may be a constant, which has no class, and a
@@ -128,8 +122,6 @@ u64 replace_jumps(Function &fn) {
 
 } // namespace
 
-std::string_view simplify_cfg_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 void simplify_cfg(Function &fn, PassContext *context) {
   u64 merged = 0;
   u64 replaced = 0;
@@ -141,9 +133,9 @@ void simplify_cfg(Function &fn, PassContext *context) {
     merged = merge_blocks(fn, incoming);
     replaced = replace_jumps(fn);
     if (context) {
-      context->count(fn, std::to_underlying(SimplifyCFGCounter::BlockParamsRemoved), params_removed);
-      context->count(fn, std::to_underlying(SimplifyCFGCounter::BlocksMerged), merged);
-      context->count(fn, std::to_underlying(SimplifyCFGCounter::JumpsReplaced), replaced);
+      context->count(fn, SimplifyCFGCounter::BlockParamsRemoved, params_removed);
+      context->count(fn, SimplifyCFGCounter::BlocksMerged, merged);
+      context->count(fn, SimplifyCFGCounter::JumpsReplaced, replaced);
     }
   } while (merged || replaced);
 }

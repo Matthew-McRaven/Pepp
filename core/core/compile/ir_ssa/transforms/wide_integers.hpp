@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 
@@ -30,8 +29,8 @@ enum class WideIntegerCounter : u32 {
   Count,
 };
 
-// Returns the name of a WideIntegerCounter, or an empty view for any other index.
-std::string_view wide_integer_counter_name(u32 index) noexcept;
+inline constexpr auto wide_integer_counter_names =
+    pass_counter_names<WideIntegerCounter>("tmps_split", "instructions_split");
 
 // The size of each word holding part of a split integer.
 inline constexpr u32 word_bytes = 2;

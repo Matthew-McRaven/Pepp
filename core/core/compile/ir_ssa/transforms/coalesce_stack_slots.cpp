@@ -39,12 +39,10 @@
 
 #include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include <algorithm>
-#include <array>
 #include <numeric>
 #include <optional>
 #include <span>
 #include <tuple>
-#include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/alias.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
@@ -58,11 +56,6 @@
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Indexed by CoalesceStackSlotsCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 3> counter_names{"stores_removed", "slots_fused", "blits_removed"};
-static_assert(counter_names.size() == std::to_underlying(CoalesceStackSlotsCounter::Count) - first_pass_counter,
-              "coalesce_stack_slots: name every CoalesceStackSlotsCounter");
 
 // A blit whose source and destination lie in stack slots.
 struct SlotBlit {
@@ -198,10 +191,6 @@ void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std
 
 } // namespace
 
-std::string_view coalesce_stack_slots_counter_name(u32 index) noexcept {
-  return pass_counter_name(counter_names, index);
-}
-
 void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
@@ -223,9 +212,9 @@ void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext
   if (!context) return;
   u32 slots_fused = 0;
   for (u32 slot = 0; slot < leaders.size(); ++slot) slots_fused += leaders[slot] != slot;
-  context->count(fn, std::to_underlying(CoalesceStackSlotsCounter::StoresRemoved), lifetime.dead_stores().size());
-  context->count(fn, std::to_underlying(CoalesceStackSlotsCounter::SlotsFused), slots_fused);
-  context->count(fn, std::to_underlying(CoalesceStackSlotsCounter::BlitsRemoved), blits_removed);
+  context->count(fn, CoalesceStackSlotsCounter::StoresRemoved, lifetime.dead_stores().size());
+  context->count(fn, CoalesceStackSlotsCounter::SlotsFused, slots_fused);
+  context->count(fn, CoalesceStackSlotsCounter::BlitsRemoved, blits_removed);
 }
 
 } // namespace pepp::tc::ssa

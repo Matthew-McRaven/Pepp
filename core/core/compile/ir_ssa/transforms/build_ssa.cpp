@@ -39,11 +39,9 @@
 
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include <algorithm>
-#include <array>
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominance_frontier.hpp"
@@ -60,11 +58,6 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Indexed by BuildSSACounter minus first_pass_counter.
-constexpr std::array<std::string_view, 1> counter_names{"block_params_inserted"};
-static_assert(counter_names.size() == std::to_underlying(BuildSSACounter::Count) - first_pass_counter,
-              "build_ssa: name every BuildSSACounter");
-
 // One SSA name on a temporary's stack.
 struct Name {
   Ref ref;
@@ -235,8 +228,6 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
 }
 } // namespace
 
-std::string_view build_ssa_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext *context) {
   remove_unreachable_blocks(fn);
   if (fn.blocks.empty()) return {};
@@ -261,7 +252,7 @@ std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassCon
     const std::span<Block *const> children = tree.children(block);
     stack.insert(stack.end(), children.rbegin(), children.rend());
   }
-  if (context) context->count(fn, std::to_underlying(BuildSSACounter::BlockParamsInserted), renaming.params_inserted);
+  if (context) context->count(fn, BuildSSACounter::BlockParamsInserted, renaming.params_inserted);
   return {};
 }
 

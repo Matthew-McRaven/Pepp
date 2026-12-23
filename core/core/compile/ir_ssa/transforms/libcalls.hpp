@@ -30,8 +30,7 @@ enum class LibcallCounter : u32 {
   Count,
 };
 
-// Returns the name of a LibcallCounter, or an empty view for any other index.
-std::string_view libcall_counter_name(u32 index) noexcept;
+inline constexpr auto libcall_counter_names = pass_counter_names<LibcallCounter>("strength_reductions");
 
 // The compiler includes implementations for integer multiplication, division, remainder, non-constant shifts, etc.
 // On platforms missing these instructions, the compiler will replace an SSA instruction with a call to these functions.

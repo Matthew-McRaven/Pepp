@@ -29,11 +29,6 @@
 
 namespace pepp::tc::ssa {
 namespace {
-// Indexed by WideIntegerCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 2> counter_names{"tmps_split", "instructions_split"};
-static_assert(counter_names.size() == std::to_underlying(WideIntegerCounter::Count) - first_pass_counter,
-              "expand_wide_integers: name every WideIntegerCounter");
-
 constexpr i64 word_bits = 8 * word_bytes;
 
 [[noreturn]] void unsupported(std::string_view what) {
@@ -504,8 +499,6 @@ void Expansion::expand_arguments(BlockCall &target) {
 }
 } // namespace
 
-std::string_view wide_integer_counter_name(u32 index) noexcept { return pass_counter_name(counter_names, index); }
-
 void expand_wide_integers(Module &module, PassContext *context) {
   for (auto &declaration : module.declarations)
     declaration.signature = widen_signature(declaration.signature, module.layout, module.arena);
@@ -513,8 +506,8 @@ void expand_wide_integers(Module &module, PassContext *context) {
     Expansion expansion(module, *fn);
     expansion.run();
     if (context) {
-      context->count(*fn, std::to_underlying(WideIntegerCounter::TmpsSplit), expansion.tmps_split());
-      context->count(*fn, std::to_underlying(WideIntegerCounter::InstructionsSplit), expansion.instructions_split());
+      context->count(*fn, WideIntegerCounter::TmpsSplit, expansion.tmps_split());
+      context->count(*fn, WideIntegerCounter::InstructionsSplit, expansion.instructions_split());
     }
   }
 }

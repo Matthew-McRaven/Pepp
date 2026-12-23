@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <string_view>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 
@@ -31,8 +30,8 @@ enum class SimplifyCFGCounter : u32 {
   Count,
 };
 
-// Returns the name of a SimplifyCFGCounter, or an empty view for any other index.
-std::string_view simplify_cfg_counter_name(u32 index) noexcept;
+inline constexpr auto simplify_cfg_counter_names =
+    pass_counter_names<SimplifyCFGCounter>("block_params_removed", "blocks_merged", "jumps_replaced");
 
 // Replaces the parameters of each block with one incoming edge by copies of the edge's arguments, and appends the block
 // to a predecessor ending in a `jump` to it. Replaces a `brif` or `switch` with one jump if its targets are one block
