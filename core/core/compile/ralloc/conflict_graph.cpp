@@ -40,6 +40,13 @@ std::vector<ssa::TmpID> find_variables(const ssa::Function &fn, const ssa::BaseO
   return ret;
 }
 
+// Returns each listed temporary's position, indexed by TmpID. Unlisted temporaries hold nullopt.
+std::vector<std::optional<u32>> tmp_positions(const ssa::Function &fn, std::span<const ssa::TmpID> tmps) {
+  std::vector<std::optional<u32>> ret(fn.tmps.size());
+  for (u32 position = 0; position < tmps.size(); ++position) ret[tmps[position].value] = position;
+  return ret;
+}
+
 void sort_unique(std::vector<u32> &variables) {
   std::ranges::sort(variables);
   variables.erase(std::ranges::unique(variables).begin(), variables.end());
@@ -85,14 +92,41 @@ void check_connected(const InstructionCFG &cfg, const VecGraph<u32> &alive, std:
 }
 } // namespace
 
+UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
+                                         const ssa::InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps) {
+  const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
+  // The listed temporaries holding a value at the current vertex, or on entry.
+  std::vector<u32> point;
+  const auto add_tmp = [&](ssa::TmpID tmp) {
+    if (const std::optional<u32> position = positions[tmp.value]) point.push_back(*position);
+  };
+
+  UndirectedGraph ret(tmps.size());
+  // Every parameter holds a value on entry without an instruction writing it, so add their edges before the walk.
+  if (const ssa::Block *start = fn.start()) std::ranges::for_each(start->params, add_tmp);
+  add_clique(ret, point);
+
+  for (const ssa::InsSite site : cfg.sites) {
+    point.clear();
+    std::ranges::for_each(liveness.live_after(site), add_tmp);
+    // Add the result even if nothing reads it, since writing it still overwrites its storage. Dying operands are absent
+    // from the live temporaries, so a result does not conflict with them.
+    if (site.index < site.block->ins.size()) {
+      const ssa::Ref to = site.block->ins[site.index].to;
+      if (to.is_tmp()) add_tmp(to.tmp_id());
+    }
+    add_clique(ret, point);
+  }
+  return ret;
+}
+
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
                                    const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets) {
   std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets);
-  // Indexed by TmpID.
-  std::vector<std::optional<u32>> variable_of(fn.tmps.size());
-  for (u32 variable = 0; variable < tmps.size(); ++variable) variable_of[tmps[variable].value] = variable;
+  const std::vector<std::optional<u32>> variable_of = tmp_positions(fn, tmps);
+  UndirectedGraph graph = build_tmp_conflict_graph(fn, cfg, liveness, tmps);
 
-  // The variables of the current vertex, or the parameters on entry.
+  // The variables of the current vertex.
   std::vector<u32> point_variables;
   const auto add_variable = [&](ssa::TmpID tmp) {
     if (const std::optional<u32> variable = variable_of[tmp.value]) point_variables.push_back(*variable);
@@ -101,11 +135,6 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
     if (ref.is_tmp()) add_variable(ref.tmp_id());
   };
 
-  UndirectedGraph graph(tmps.size());
-  // Every parameter holds a value on entry without an instruction writing it, so add their edges here.
-  if (const ssa::Block *start = fn.start()) std::ranges::for_each(start->params, add_variable);
-  add_clique(graph, point_variables);
-
   // (vertex, variable) pairs.
   std::vector<std::pair<u32, u32>> alive;
   for (u32 vertex = 0; vertex < cfg.sites.size(); ++vertex) {
@@ -113,14 +142,12 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
     const ssa::Ins *ins = site.index < site.block->ins.size() ? &site.block->ins[site.index] : nullptr;
     point_variables.clear();
     std::ranges::for_each(liveness.live_after(site), add_variable);
-    // Add the result even if nothing reads it, since writing it still overwrites a register.
-    if (ins) add_ref(ins->to);
-    sort_unique(point_variables);
-    add_clique(graph, point_variables);
-
-    // Add operands after the edges, so that a result may reuse a dying operand's register.
-    if (ins) ssa::for_each_operand(fn, *ins, add_ref);
-    else ssa::for_each_operand(site.block->jump, add_ref);
+    if (ins) {
+      add_ref(ins->to);
+      ssa::for_each_operand(fn, *ins, add_ref);
+    } else {
+      ssa::for_each_operand(site.block->jump, add_ref);
+    }
     sort_unique(point_variables);
     for (const u32 variable : point_variables) alive.emplace_back(vertex, variable);
   }

@@ -93,6 +93,25 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
   CHECK(std::ranges::equal(cmp_conflicts.alive.successors(3), std::vector<u32>{0, 1}));
   CHECK(std::ranges::equal(cmp_conflicts.graph.neighbors(0), std::vector<u32>{1}));
 
+  // Wide temporaries have no variables, so pass them directly. %a, %b, %s and %t are TmpIDs 1 to 4, listed with %s
+  // first. %b dies at the instruction writing %s, and %s and %a die at the one writing %t.
+  ssa::Module wide_module;
+  const ssa::Function &wide = parse_function(R"(define @f(%a: i32, %b: i32) -> i32 {
+^start:
+  %s = add %a, %b : (i32, i32) -> i32
+  %t = add %s, %a : (i32, i32) -> i32
+  ret %t
+}
+)",
+                                             wide_module, sources);
+  const ssa::ControlFlowGraph wide_flow(wide);
+  const auto wide_graph = ralloc::build_tmp_conflict_graph(
+      wide, ralloc::build_instruction_cfg(wide), ssa::InstructionLiveness(wide, ssa::Liveness(wide, wide_flow)),
+      std::vector<TmpID>{TmpID{3}, TmpID{1}, TmpID{2}, TmpID{4}});
+  const std::vector<std::vector<u32>> wide_neighbors{{1}, {0, 2}, {1}, {}};
+  for (u32 position = 0; position < wide_neighbors.size(); ++position)
+    CHECK(std::ranges::equal(wide_graph.neighbors(position), wide_neighbors[position]));
+
   // The live ranges of %t in ^then and ^else are not connected.
   ssa::Module split_module;
   const ssa::Function &split = parse_function(R"(define @f(%c: i16) -> i16 {

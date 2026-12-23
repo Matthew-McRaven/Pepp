@@ -20,6 +20,8 @@
 #include <array>
 #include <catch.hpp>
 #include <stdexcept>
+#include <vector>
+#include "core/ds/graph/chaitin_coloring.hpp"
 
 TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
   pepp::UndirectedGraph graph(4);
@@ -39,4 +41,11 @@ TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!th
   CHECK_FALSE(graph.has_edge(0, 2));
   CHECK_THROWS_AS(graph.add_edge(0, 4), std::out_of_range);
   CHECK(std::ranges::equal(graph.neighbors(0), std::array{1u}));
+
+  // A path 0-2-3-1. Coloring the nodes in numeric order would give 3 a third color.
+  pepp::UndirectedGraph path(4);
+  path.add_edge(0, 2);
+  path.add_edge(2, 3);
+  path.add_edge(3, 1);
+  CHECK(pepp::chaitin_coloring(path) == std::vector<u32>{0, 1, 1, 0});
 }
