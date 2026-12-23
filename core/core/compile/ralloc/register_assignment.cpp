@@ -27,7 +27,6 @@
 #include <cmath>
 #include <compare>
 #include <iterator>
-#include <map>
 #include <numeric>
 #include <ranges>
 #include <stdexcept>
@@ -38,74 +37,149 @@
 namespace pepp::tc::ralloc {
 
 namespace {
-// A candidate register assignment for the subtree of a node.
-struct Assignment {
-  // The cost sums only the vertices forgotten in the subtree.
-  RegisterAssignment partial;
-  // Indexed by position in the node's bag.
-  std::vector<float> bag_costs;
-};
-
-// The candidates at a node.
+// The candidate register assignments for the subtree of a node, one in each row of two arrays.
 struct AssignmentList {
   // The variables alive at some vertex of the node's bag, in increasing order.
   std::vector<u32> variables;
-  // The first candidate places every listed variable in memory, and drop_worst_assignments() relies on that placement.
-  std::vector<Assignment> assignments;
+  // A row holds tmp_count registers, indexed by TmpID. The first row places every listed variable in memory, and
+  // drop_worst_assignments() relies on that placement.
+  std::vector<RegisterID> registers;
+  // A row holds cost_count costs. The first sums only the vertices forgotten in the subtree, and each later one is the
+  // cost of one vertex in the node's bag, in bag order.
+  std::vector<float> costs;
+  std::size_t size = 0;
+  std::size_t tmp_count = 0;
+  std::size_t cost_count = 1;
   // False once drop_worst_assignments() drops a candidate in this node's subtree.
   bool optimal = true;
+
+  // Returns a row's registers.
+  std::span<RegisterID> register_row(std::size_t row) {
+    return std::span(registers).subspan(row * tmp_count, tmp_count);
+  }
+  // Returns a row's costs.
+  std::span<float> cost_row(std::size_t row) { return std::span(costs).subspan(row * cost_count, cost_count); }
+  // Removes every row, keeping the memory.
+  void clear_rows(std::size_t new_cost_count) {
+    registers.clear();
+    costs.clear();
+    size = 0;
+    cost_count = new_cost_count;
+  }
+  // Appends a row holding another list's registers. Callers must then append the row's costs.
+  void append_registers(std::span<const RegisterID> row) {
+    registers.insert(registers.end(), row.begin(), row.end());
+    ++size;
+  }
+  // Appends to the costs of the last row.
+  void append_costs(std::span<const float> values) { costs.insert(costs.end(), values.begin(), values.end()); }
+  // Appends a copy of another list's row. Both lists must have the same number of costs in a row.
+  void append_row(AssignmentList &from, std::size_t row) {
+    append_registers(from.register_row(row));
+    append_costs(from.cost_row(row));
+  }
+  // Appends a copy of a row and returns the copy's row number.
+  std::size_t duplicate_row(std::size_t row) {
+    // Grow the arrays before taking spans into them, since growing may move them.
+    registers.resize(registers.size() + tmp_count);
+    costs.resize(costs.size() + cost_count);
+    std::ranges::copy(register_row(row), register_row(size).begin());
+    std::ranges::copy(cost_row(row), cost_row(size).begin());
+    return size++;
+  }
+  // Exchanges the rows of two lists, but not their variables or whether they are optimal.
+  void swap_rows(AssignmentList &other) {
+    registers.swap(other.registers);
+    costs.swap(other.costs);
+    std::swap(size, other.size);
+    std::swap(cost_count, other.cost_count);
+  }
 };
 
-// Orders two candidates by the registers of the variables.
-std::strong_ordering compare_registers(const Assignment &a, const Assignment &b, std::span<const u32> variables,
-                                       std::span<const ssa::TmpID> tmps) {
+// Memory reused by the steps of assign_registers().
+struct Spare {
+  // Receives the rows kept by a step, then swaps them with the step's list.
+  AssignmentList list;
+  // Row numbers to sort. Only join() uses other_rows.
+  std::vector<std::size_t> rows, other_rows;
+  // The introduced vertex's cost for each row, indexed by row number.
+  std::vector<float> vertex_costs;
+};
+
+// Orders two rows of registers by the registers of the variables.
+std::strong_ordering compare_registers(std::span<const RegisterID> a, std::span<const RegisterID> b,
+                                       std::span<const u32> variables, std::span<const ssa::TmpID> tmps) {
   for (const u32 variable : variables) {
     const u32 tmp = tmps[variable].value;
-    if (const auto order = a.partial.registers[tmp] <=> b.partial.registers[tmp]; order != 0) return order;
+    if (const auto order = a[tmp] <=> b[tmp]; order != 0) return order;
   }
   return std::strong_ordering::equal;
 }
 
-// Returns the list of a leaf, with one candidate placing every temporary in memory.
-AssignmentList leaf(std::size_t tmp_count) { return {{}, {Assignment{{std::vector<RegisterID>(tmp_count)}, {}}}}; }
+// Fills the vector with the row numbers below the count.
+void number_rows(std::vector<std::size_t> &rows, std::size_t count) {
+  rows.resize(count);
+  std::iota(rows.begin(), rows.end(), std::size_t{0});
+}
 
-// Keeps at most the given number of candidates, starting with the first one and then the cheapest of the rest.
-void drop_worst_assignments(AssignmentList &list, std::size_t max_kept) {
-  if (list.assignments.size() <= max_kept) return;
-  const auto cost_so_far = [](const Assignment &assignment) {
-    return std::accumulate(assignment.bag_costs.begin(), assignment.bag_costs.end(), assignment.partial.cost);
+// Resets the list to a leaf's, with one row placing every temporary in memory.
+void make_leaf(AssignmentList &list, std::size_t tmp_count) {
+  list.variables.clear();
+  list.registers.assign(tmp_count, RegisterID{});
+  list.costs.assign(1, 0.f);
+  list.size = 1;
+  list.tmp_count = tmp_count;
+  list.cost_count = 1;
+  list.optimal = true;
+}
+
+// Keeps at most the given number of rows, starting with the first one and then the cheapest of the rest.
+void drop_worst_assignments(AssignmentList &list, std::size_t max_kept, Spare &spare) {
+  if (list.size <= max_kept) return;
+  const auto cost_so_far = [&](std::size_t row) {
+    const std::span<const float> costs = list.cost_row(row);
+    return std::accumulate(costs.begin(), costs.end(), 0.f);
   };
-  // Leave the first candidate in place. It has every variable in memory, so the cost function accepts it at later
-  // vertices. As in forget(), use a stable sort.
-  std::ranges::stable_sort(list.assignments | std::views::drop(1), {}, cost_so_far);
-  list.assignments.erase(list.assignments.begin() + max_kept, list.assignments.end());
+  number_rows(spare.rows, list.size);
+  // Leave the first row in place. It has every variable in memory, so the cost function accepts it at later vertices.
+  // As in forget(), use a stable sort.
+  std::ranges::stable_sort(spare.rows | std::views::drop(1), {}, cost_so_far);
+  spare.list.clear_rows(list.cost_count);
+  for (const std::size_t row : std::span(spare.rows).first(max_kept)) spare.list.append_row(list, row);
+  list.swap_rows(spare.list);
   list.optimal = false;
+}
+
+// Sets the vector to the variables alive at some vertex of the bag, in increasing order.
+void set_bag_variables(std::vector<u32> &variables, const ConflictGraph &conflicts, std::span<const u32> bag) {
+  variables.clear();
+  for (const u32 vertex : bag) std::ranges::copy(conflicts.alive.successors(vertex), std::back_inserter(variables));
+  std::ranges::sort(variables);
+  variables.erase(std::ranges::unique(variables).begin(), variables.end());
 }
 
 // Turns a child's list into its parent's, whose bag adds a vertex. Takes the vertex's position in the parent's bag.
 void introduce(AssignmentList &list, u32 vertex, std::size_t position, const ConflictGraph &conflicts,
                u8 register_count, const std::function<float(u32, std::span<const RegisterID>)> &cost,
-               std::size_t max_assignments) {
+               std::size_t max_assignments, Spare &spare) {
   // Adding a variable multiplies the number of candidates by at most this, one for memory and one for each register.
   const std::size_t growth = register_count + std::size_t{1};
   for (const u32 variable : conflicts.alive.successors(vertex)) {
     if (std::ranges::binary_search(list.variables, variable)) continue;
-    if (list.assignments.size() * growth > max_assignments)
-      drop_worst_assignments(list, std::max<std::size_t>(1, max_assignments / growth));
+    if (list.size * growth > max_assignments)
+      drop_worst_assignments(list, std::max<std::size_t>(1, max_assignments / growth), spare);
     // Each candidate already has the variable in memory. Also append one copy per register unused by conflicting
     // variables.
-    const std::size_t count = list.assignments.size();
+    const std::size_t count = list.size;
     for (std::size_t i = 0; i < count; ++i) {
       for (u32 number = 1; number <= register_count; ++number) {
         const RegisterID id{static_cast<u8>(number)};
         const auto blocks_register = [&](u32 other) {
-          return list.assignments[i].partial.registers[conflicts.tmps[other].value] == id &&
-                 conflicts.graph.has_edge(variable, other);
+          return list.register_row(i)[conflicts.tmps[other].value] == id && conflicts.graph.has_edge(variable, other);
         };
         if (std::ranges::none_of(list.variables, blocks_register)) {
-          Assignment copy = list.assignments[i];
-          copy.partial.registers[conflicts.tmps[variable].value] = id;
-          list.assignments.push_back(std::move(copy));
+          const std::size_t copy = list.duplicate_row(i);
+          list.register_row(copy)[conflicts.tmps[variable].value] = id;
         }
       }
     }
@@ -116,77 +190,93 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
   // registers of the variables alive at the vertex, so candidates that agree on those registers share one call.
   const std::span<const u32> alive = conflicts.alive.successors(vertex);
   const auto less = [&](std::size_t a, std::size_t b) {
-    return compare_registers(list.assignments[a], list.assignments[b], alive, conflicts.tmps) < 0;
+    return compare_registers(list.register_row(a), list.register_row(b), alive, conflicts.tmps) < 0;
   };
-  // Maps a candidate's index to its cost, with one entry for each choice of registers for the alive variables.
-  std::map<std::size_t, float, decltype(less)> choice_costs(less);
-  for (std::size_t i = 0; i < list.assignments.size(); ++i) {
-    Assignment &assignment = list.assignments[i];
-    auto found = choice_costs.find(i);
-    if (found == choice_costs.end()) found = choice_costs.emplace(i, cost(vertex, assignment.partial.registers)).first;
-    assignment.bag_costs.insert(assignment.bag_costs.begin() + position, found->second);
+  number_rows(spare.rows, list.size);
+  std::ranges::sort(spare.rows, less);
+  spare.vertex_costs.resize(list.size);
+  float price = 0;
+  for (std::size_t i = 0; i < list.size; ++i) {
+    const std::size_t row = spare.rows[i];
+    if (i == 0 || less(spare.rows[i - 1], row)) price = cost(vertex, list.register_row(row));
+    spare.vertex_costs[row] = price;
   }
-  std::erase_if(list.assignments,
-                [&](const Assignment &assignment) { return std::isinf(assignment.bag_costs[position]); });
+  spare.list.clear_rows(list.cost_count + 1);
+  for (std::size_t row = 0; row < list.size; ++row) {
+    // Omit a row rejected by the cost function.
+    if (std::isinf(spare.vertex_costs[row])) continue;
+    const std::span<const float> costs = list.cost_row(row);
+    spare.list.append_registers(list.register_row(row));
+    spare.list.append_costs(costs.first(position + 1));
+    spare.list.costs.push_back(spare.vertex_costs[row]);
+    spare.list.append_costs(costs.subspan(position + 1));
+  }
+  list.swap_rows(spare.list);
 }
 
 // Turns a child's list into its parent's, whose bag drops a vertex. Takes the vertex's position in the child's bag and
-// the variables alive in the parent's bag.
-void forget(AssignmentList &list, std::size_t position, std::vector<u32> variables, std::span<const ssa::TmpID> tmps) {
+// the parent's bag.
+void forget(AssignmentList &list, std::size_t position, std::span<const u32> bag, const ConflictGraph &conflicts,
+            Spare &spare) {
   // Add each vertex's cost at its single forget node, so that a join can sum the totals of its children. SDCC instead
   // adds it on introduction and subtracts the double count at joins.
-  for (Assignment &assignment : list.assignments) {
-    assignment.partial.cost += assignment.bag_costs[position];
-    assignment.bag_costs.erase(assignment.bag_costs.begin() + position);
-  }
-  list.variables = std::move(variables);
+  for (std::size_t row = 0; row < list.size; ++row) list.cost_row(row)[0] += list.cost_row(row)[position + 1];
+  set_bag_variables(list.variables, conflicts, bag);
 
-  // Keep the cheapest candidate for each choice of registers for the remaining variables. Use a stable sort, since the
-  // order of ties from an unstable sort differs between standard libraries.
-  std::ranges::stable_sort(list.assignments, [&](const Assignment &a, const Assignment &b) {
-    const auto order = compare_registers(a, b, list.variables, tmps);
-    return order < 0 || (order == 0 && a.partial.cost < b.partial.cost);
+  // Keep the cheapest row for each choice of registers for the remaining variables. Use a stable sort, since an
+  // unstable one orders ties differently across standard libraries.
+  const auto compare = [&](std::size_t a, std::size_t b) {
+    return compare_registers(list.register_row(a), list.register_row(b), list.variables, conflicts.tmps);
+  };
+  number_rows(spare.rows, list.size);
+  std::ranges::stable_sort(spare.rows, [&](std::size_t a, std::size_t b) {
+    const auto order = compare(a, b);
+    return order < 0 || (order == 0 && list.cost_row(a)[0] < list.cost_row(b)[0]);
   });
-  const auto tail = std::ranges::unique(list.assignments, [&](const Assignment &a, const Assignment &b) {
-    return compare_registers(a, b, list.variables, tmps) == 0;
-  });
-  list.assignments.erase(tail.begin(), tail.end());
+  const auto tail = std::ranges::unique(spare.rows, [&](std::size_t a, std::size_t b) { return compare(a, b) == 0; });
+  spare.rows.erase(tail.begin(), tail.end());
+
+  spare.list.clear_rows(list.cost_count - 1);
+  for (const std::size_t row : spare.rows) {
+    const std::span<const float> costs = list.cost_row(row);
+    spare.list.append_registers(list.register_row(row));
+    spare.list.append_costs(costs.first(position + 1));
+    spare.list.append_costs(costs.subspan(position + 2));
+  }
+  list.swap_rows(spare.list);
 }
 
 // Keeps the candidates on which both children of a join agree, and sums their two costs.
-void join(AssignmentList &list, AssignmentList other, std::span<const ssa::TmpID> tmps) {
-  const auto less = [&](const Assignment &a, const Assignment &b) {
-    return compare_registers(a, b, list.variables, tmps) < 0;
+void join(AssignmentList &list, AssignmentList &other, std::span<const ssa::TmpID> tmps, Spare &spare) {
+  const auto sort_rows = [&](AssignmentList &from, std::vector<std::size_t> &rows) {
+    number_rows(rows, from.size);
+    std::ranges::stable_sort(rows, [&](std::size_t a, std::size_t b) {
+      return compare_registers(from.register_row(a), from.register_row(b), list.variables, tmps) < 0;
+    });
   };
-  std::ranges::stable_sort(list.assignments, less);
-  std::ranges::stable_sort(other.assignments, less);
+  sort_rows(list, spare.rows);
+  sort_rows(other, spare.other_rows);
 
-  std::vector<Assignment> joined;
-  for (auto a = list.assignments.begin(), b = other.assignments.begin();
-       a != list.assignments.end() && b != other.assignments.end();) {
-    if (less(*a, *b)) ++a;
-    else if (less(*b, *a)) ++b;
+  spare.list.clear_rows(list.cost_count);
+  for (auto a = spare.rows.begin(), b = spare.other_rows.begin();
+       a != spare.rows.end() && b != spare.other_rows.end();) {
+    const std::span<RegisterID> kept = list.register_row(*a);
+    const auto order = compare_registers(kept, other.register_row(*b), list.variables, tmps);
+    if (order < 0) ++a;
+    else if (order > 0) ++b;
     else {
-      a->partial.cost += b->partial.cost;
       // A variable outside the bag is alive in only one child's subtree, so take its register from that child.
-      std::ranges::transform(a->partial.registers, b->partial.registers, a->partial.registers.begin(),
+      std::ranges::transform(kept, other.register_row(*b), kept.begin(),
                              [](RegisterID x, RegisterID y) { return x ? x : y; });
-      joined.push_back(std::move(*a));
+      list.cost_row(*a)[0] += other.cost_row(*b)[0];
+      spare.list.append_row(list, *a);
       ++a, ++b;
     }
   }
-  list.assignments = std::move(joined);
+  list.swap_rows(spare.list);
   list.optimal = list.optimal && other.optimal;
 }
 
-// Returns the variables alive at some vertex of the bag, in increasing order.
-std::vector<u32> bag_variables(const ConflictGraph &conflicts, std::span<const u32> bag) {
-  std::vector<u32> ret;
-  for (const u32 vertex : bag) std::ranges::copy(conflicts.alive.successors(vertex), std::back_inserter(ret));
-  std::ranges::sort(ret);
-  ret.erase(std::ranges::unique(ret).begin(), ret.end());
-  return ret;
-}
 } // namespace
 
 RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
@@ -198,10 +288,19 @@ RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCF
 
   // A stack of lists, one for each visited subtree with an unvisited parent.
   std::vector<AssignmentList> lists;
+  // Lists consumed by joins, whose memory later leaves reuse.
+  std::vector<AssignmentList> free_lists;
+  Spare spare{.list = {.tmp_count = fn.tmps.size()}};
   // Walk the nodes backward, since every node precedes its children.
   for (const TreeDecomposition::Node &node : tree.nodes | std::views::reverse) {
-    if (node.children.empty()) lists.push_back(leaf(fn.tmps.size()));
-    else if (node.children.size() == 1) {
+    if (node.children.empty()) {
+      if (free_lists.empty()) lists.emplace_back();
+      else {
+        lists.push_back(std::move(free_lists.back()));
+        free_lists.pop_back();
+      }
+      make_leaf(lists.back(), fn.tmps.size());
+    } else if (node.children.size() == 1) {
       const std::vector<u32> &child_bag = tree.nodes[node.children.front()].bag;
       const bool introduces = node.bag.size() > child_bag.size();
       const std::vector<u32> &larger = introduces ? node.bag : child_bag;
@@ -209,22 +308,21 @@ RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCF
       // The bags differ by one vertex.
       const auto at = std::ranges::mismatch(larger, smaller).in1;
       const auto position = static_cast<std::size_t>(at - larger.begin());
-      if (introduces) introduce(lists.back(), *at, position, conflicts, register_count, cost, max_assignments);
-      else forget(lists.back(), position, bag_variables(conflicts, node.bag), conflicts.tmps);
+      if (introduces) introduce(lists.back(), *at, position, conflicts, register_count, cost, max_assignments, spare);
+      else forget(lists.back(), position, node.bag, conflicts, spare);
     } else {
       // build_nice_tree_decomposition numbers nodes depth first, so the last two lists belong to the two children.
-      AssignmentList other = std::move(lists.back());
+      join(lists[lists.size() - 2], lists.back(), conflicts.tmps, spare);
+      free_lists.push_back(std::move(lists.back()));
       lists.pop_back();
-      join(lists.back(), std::move(other), conflicts.tmps);
     }
   }
 
-  // The root's bag is empty, so its list holds at most one candidate.
+  // The root's bag is empty, so its list holds at most one row.
   AssignmentList &root = lists.back();
-  if (root.assignments.empty()) throw std::logic_error("assign_registers: the cost function rejects every assignment");
-  RegisterAssignment ret = std::move(root.assignments.front().partial);
-  ret.optimal = root.optimal;
-  return ret;
+  if (root.size == 0) throw std::logic_error("assign_registers: the cost function rejects every assignment");
+  const std::span<const RegisterID> registers = root.register_row(0);
+  return {.registers = {registers.begin(), registers.end()}, .cost = root.cost_row(0)[0], .optimal = root.optimal};
 }
 
 } // namespace pepp::tc::ralloc
