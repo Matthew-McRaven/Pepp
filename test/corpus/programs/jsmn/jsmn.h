@@ -21,10 +21,17 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
+
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from jsmn.h of https://github.com/zserge/jsmn at commit
+   25647e692c79. The first version of this file in Pepp's git history is the unmodified original.
+
+   - Replaced `#include <stddef.h>` with definitions of size_t and NULL. */
+
 #ifndef JSMN_H
 #define JSMN_H
 
-#include <stddef.h>
+typedef typeof(sizeof 0) size_t;
+#define NULL ((void *)0)
 
 #ifdef __cplusplus
 extern "C" {
