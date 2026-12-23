@@ -310,10 +310,18 @@ void InstructionSelector::select_function() {
 }
 
 u32 InstructionSelector::size_in_bytes(ssa::InsSite site) {
+  return trial_size_in_bytes([&] { select(site); });
+}
+
+u32 InstructionSelector::prologue_size_in_bytes() {
+  return trial_size_in_bytes([&] { place_prologue(); });
+}
+
+u32 InstructionSelector::trial_size_in_bytes(const std::function<void()> &place_code) {
   const AsmbContext &ctx = _streamer.context();
   StreamerBase::Checkpoint trial(_streamer);
   const std::size_t first = ctx.lines().size(), first_label = _next_local_label;
-  select(site);
+  place_code();
   u32 ret = 0;
   // A label line has no size.
   for (const MachineIR *line : ctx.lines().subspan(first)) ret += static_cast<u32>(line->object_size(0).value_or(0));

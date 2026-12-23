@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <span>
 #include <vector>
 #include "core/compile/backend/pep10/frame_layout.hpp"
@@ -67,6 +68,8 @@ public:
   // Returns the size of the code selected for an instruction or jump, and leaves the context's lines unchanged. Callers
   // may change the assignment between calls. Throws std::runtime_error as select_function() does.
   u32 size_in_bytes(ssa::InsSite site);
+  // Like size_in_bytes(), but for the prologue, which reserves the frame and moves each parameter.
+  u32 prologue_size_in_bytes();
 
 private:
   // A register to compute in.
@@ -76,6 +79,8 @@ private:
     bool pushed = false;
   };
 
+  // Returns the size of the code that a callback places, then rolls back the lines and rewinds the local label index.
+  u32 trial_size_in_bytes(const std::function<void()> &place_code);
   // Reserves the frame, then copies each incoming argument to its parameter's register or slot.
   void place_prologue();
   // Places the code of an instruction or jump.
@@ -252,7 +257,8 @@ private:
   std::vector<core::symbol::Entry *> _block_labels;
   // Labels for branches inside the code of one IL instruction.
   std::vector<core::symbol::Entry *> _local_labels;
-  // Indexes _local_labels. A rollback keeps a trial's symbols, so size_in_bytes() rewinds the index to reuse them.
+  // Indexes _local_labels. A rollback keeps a trial's symbols, so trial_size_in_bytes() rewinds the index to reuse
+  // them.
   std::size_t _next_local_label = 0;
   // The bytes below the frame from pushes and call arguments. slot_location() adds them to each slot's offset.
   u32 _pushed = 0;

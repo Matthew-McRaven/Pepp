@@ -31,6 +31,7 @@
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
+#include "core/compile/backend/pep10/lower_function.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
@@ -134,11 +135,11 @@ inline constexpr std::string_view call_f = R"(main:    CALL    f
          RET
 )";
 
-// Selects @f, the first function of the IL text, under random assignments. Appends each result and the module's data
-// to the caller's assembly, runs it, and checks that A equals the IL interpreter's result for @main. Three values that
-// live throughout a function have 13 possible assignments to memory, A and X. If those values are the first variables,
-// 50 seeds reach all of them. A test of wide values may pass fewer seeds, since only its other values vary between
-// assignments.
+// Selects @f, the first function of the IL text, under random assignments and then with lower_function(). Appends each
+// selection's code and the module's data to the caller's assembly, runs it, and checks that A equals the IL
+// interpreter's result for @main. Three values that live throughout a function have 13 possible assignments to memory,
+// A and X. If those values are the first variables, 50 seeds reach all of them. A test of wide values may pass fewer
+// seeds, since only its other values vary between assignments.
 inline void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 50) {
   DiagnosticTable diag;
   ssa::Module module;
@@ -152,10 +153,17 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   const ralloc::ConflictGraph conflicts =
       ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), fixture.liveness, fixture.base_offsets);
   const std::string data = data_source(module);
-  for (u32 seed = 0; seed < seed_count; ++seed) {
-    CAPTURE(seed);
-    const std::string code = select_source(fn, module, random_assignment(fn, conflicts, seed));
+  const auto check = [&](const std::string &code) {
     const std::string source = std::string(assembly) + code + "\n" + data;
     CHECK(run_main(source).a == static_cast<u16>(expected));
+  };
+  for (u32 seed = 0; seed < seed_count; ++seed) {
+    CAPTURE(seed);
+    check(select_source(fn, module, random_assignment(fn, conflicts, seed)));
   }
+  AsmbContext ctx;
+  Streamer<PepInstruction> streamer{ctx};
+  backend::pep10::define_symbols(ctx, module);
+  backend::pep10::lower_function(fn, module, streamer);
+  check(context_source(ctx));
 }

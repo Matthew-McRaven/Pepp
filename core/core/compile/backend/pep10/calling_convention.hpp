@@ -27,6 +27,7 @@ namespace pepp::tc::backend::pep10 {
 
 // The registers that can hold a value, numbered for register allocation.
 inline constexpr ralloc::RegisterID register_a{1}, register_x{2};
+inline constexpr u8 register_count = 2;
 
 inline constexpr u8 word_bytes = 2;
 
