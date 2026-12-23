@@ -193,6 +193,14 @@ u32 promoted_size(ssa::DataType type, const c::DataLayout &layout) {
   return ssa::size_of(ssa::promoted_class(type, layout).value());
 }
 
+// Returns true for a signed or unsigned type narrower than its promoted class. A caller extends an argument of such a
+// type, and a callee extends such a result, so the receiver may read every bit of the class.
+bool needs_extension(ssa::DataType type, const c::DataLayout &layout) {
+  using namespace bits;
+  const bool has_signedness = any(type.encoding & (ssa::Encoding::Signed | ssa::Encoding::Unsigned));
+  return has_signedness && type.bits < 8 * promoted_size(type, layout);
+}
+
 bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
   const auto integer = ssa::integer_constant(fn, ref);
   return integer && (*integer & bits::mask(word_bytes)) == bits::mask(word_bytes);
@@ -901,8 +909,12 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const u32 scratch_offset = locations.stack_bytes + discarded_result_bytes;
   const u32 reserved_bytes = scratch_offset + (is_indirect ? word_bytes : 0);
   reserve_bytes(reserved_bytes);
-  // An undef argument needs no store, since any value will do.
-  const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && call.args[i] != ssa::undef; };
+  // Any word will do for an undef argument that needs no extension. For one that does, location_of() supplies an
+  // extended 0.
+  const auto needs_placement = [&](std::size_t i) {
+    return call.args[i] != ssa::undef || needs_extension(params[i].type, layout);
+  };
+  const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && needs_placement(i); };
   const auto store_argument = [&](std::size_t i, ralloc::RegisterID reg) {
     place(store_row(reg), pep::AddrMode::S, word_immediate(locations.arguments[i].stack_offset));
   };
@@ -945,7 +957,7 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   if (reload_reg) {
     const ValueLocation saved = saved_register_location(reload_reg, x_pushed, reserved_bytes);
     place(load_row(register_a), saved.mode, saved.operand);
-  } else if (arrives_in_a && call.args[0] != ssa::undef) load(call.args[0], register_a);
+  } else if (arrives_in_a && needs_placement(0)) load(call.args[0], register_a);
 
   if (is_indirect) {
     // Locate the pointer only now, since pushes and the reservation move SP. X holds SP, so an indexed CALL jumps to
@@ -1016,7 +1028,9 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
   const ssa::Block *next = next_id < fn.blocks.size() ? fn.blocks[next_id] : nullptr;
   switch (jump.op) {
   case ssa::JumpOp::Ret:
-    if (jump.arg && jump.arg != ssa::undef) place_return_value(jump.arg);
+    // Any word will do for an undef result that needs no extension.
+    if (jump.arg && (jump.arg != ssa::undef || needs_extension(fn.signature.result.type, _info.module.layout)))
+      place_return_value(jump.arg);
     if (_info.frame.size != 0) place(ADDSP, pep::AddrMode::I, word_immediate(_info.frame.size));
     return place(RET);
   case ssa::JumpOp::Jump: return place_jump(*jump.targets[0].block, next);

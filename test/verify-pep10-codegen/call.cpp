@@ -102,6 +102,40 @@ define @main() -> i16 {
   CHECK(fixture.ctx.lines().empty());
 }
 
+TEST_CASE("Pep/10 extends a narrow undef", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // The first call of @g leaves stale bits in A and in its stack argument, and @g would add them if the second call
+  // passed nothing. @f returns undef while A holds the sum, so an unplaced result would make @main add the sum twice.
+  constexpr std::string_view il = R"(@sum = global <{ i16 0 }>
+define @f() -> u8 {
+^start:
+  %x = call @g(-100, 200) : (s8, u8) -> i16
+  %y = call @g(undef, undef) : (s8, u8) -> i16
+  %s = add %x, %y : (i16, i16) -> i16
+  store %s, @sum : (i16, i16) -> ()
+  ret undef
+}
+define @g(%a: s8, %b: u8) -> i16 {
+^start:
+  %t = add %a, %b : (i16, i16) -> i16
+  ret %t
+}
+define @main() -> i16 {
+^start:
+  %r = call @f() : () -> u8
+  %o = load @sum : (i16) -> i16
+  %t = add %r, %o : (i16, i16) -> i16
+  ret %t
+}
+)";
+  constexpr std::string_view caller = R"(main:    CALL    f
+         ADDA    sum,d
+         RET
+g:       ADDA    2,s
+         RET
+)";
+  check_random_assignments(il, caller);
+}
+
 TEST_CASE("Pep/10 indirect call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // @f calls @g and @h through pointers loaded from a table, @r through the parameter %p, and @k through a pointer with
   // an unknown base. @h returns 2 * %a + %b, so passing %h as %a and subtracting %h twice from the result leaves %v2,
