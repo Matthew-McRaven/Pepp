@@ -43,10 +43,12 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/analysis/dominators.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
@@ -85,16 +87,26 @@ std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, cons
   return ret;
 }
 
+// A temporary's proven value in every block dominated by `block`. A null constant means only that the temporary is
+// nonzero.
+struct BranchFact {
+  const Block *block;
+  Ref constant;
+};
+
 // The state of one walk over a function.
 struct ValueNumbering {
   Function &fn;
   const c::DataLayout &layout;
+  const DominatorTree &dominators;
   // Indexed by TmpID, null for no replacement. We store one resolved value per temporary, so every chain ends.
   std::vector<Ref> replacements;
   // The first instruction seen with each operation, class and operands.
   std::unordered_set<Ins *, InsHash, InsEqual> first_instructions{};
   // Indexed by TmpID. Null unless first_instructions holds the defining instruction.
   std::vector<const Ins *> definitions = std::vector<const Ins *>(fn.tmps.size());
+  // Keyed by TmpID. Few temporaries have a fact.
+  std::unordered_map<u32, std::vector<BranchFact>> facts{};
   u64 instructions_merged = 0;
   u64 copies_replaced = 0;
   u64 block_params_replaced = 0;
@@ -102,12 +114,87 @@ struct ValueNumbering {
   u64 instructions_simplified = 0;
   u64 instructions_reassociated = 0;
   u64 jumps_folded = 0;
+  u64 equalities_propagated = 0;
 
   Ref resolve(Ref ref) const {
     while (ref.is_tmp() && replacements[ref.index]) ref = replacements[ref.index];
     return ref;
   }
 };
+
+// Returns an equality fact holding in the block for the value, otherwise a nonzero fact, otherwise null.
+const BranchFact *find_fact(const ValueNumbering &numbering, Ref ref, const Block &block) {
+  if (!ref.is_tmp()) return nullptr;
+  const auto found = numbering.facts.find(ref.index);
+  if (found == numbering.facts.end()) return nullptr;
+  const BranchFact *ret = nullptr;
+  for (const BranchFact &fact : found->second)
+    if (!numbering.dominators.dominates(fact.block, &block)) continue;
+    else if (fact.constant) return &fact;
+    else ret = &fact;
+  return ret;
+}
+
+// Returns the resolved operand, or a constant proven equal to it in the block.
+Ref value_in(const ValueNumbering &numbering, Ref ref, const Block &block) {
+  const Ref resolved = numbering.resolve(ref);
+  const BranchFact *fact = find_fact(numbering, resolved, block);
+  return fact && fact->constant ? fact->constant : resolved;
+}
+
+void rewrite_operand(ValueNumbering &numbering, Ref &arg, const Block &block) {
+  const Ref value = value_in(numbering, arg, block);
+  if (value != numbering.resolve(arg)) ++numbering.equalities_propagated;
+  arg = value;
+}
+
+// Returns true if the only fact holding in the block is that the value is nonzero.
+bool is_known_nonzero(const ValueNumbering &numbering, Ref ref, const Block &block) {
+  const BranchFact *fact = find_fact(numbering, ref, block);
+  return fact && !fact->constant;
+}
+
+Ref one_con(Function &fn) { return Builder(fn).get_con(Con{i64{1}}); }
+
+// Returns true for eq and ne, as LLVM's ICmpInst::isEquality does.
+bool is_equality(Predicate predicate) { return predicate == Predicate::Eq || predicate == Predicate::Ne; }
+
+// Records the facts implied in the block by a zero or nonzero condition.
+void record_condition(ValueNumbering &numbering, const Block &block, Ref condition, bool is_nonzero) {
+  const Ins *cmp = numbering.definitions[condition.index];
+  if (cmp && cmp->op.op != Op::Cmp) cmp = nullptr;
+  Ref constant = zero_con;
+  // A cmp yields 0 or 1.
+  if (is_nonzero) constant = cmp ? one_con(numbering.fn) : Ref{};
+  numbering.facts[condition.index].push_back({&block, constant});
+  if (!cmp || !is_equality(cmp->op.predicate())) return;
+  const Ref lhs = cmp->args[0];
+  const std::optional<i64> rhs = integer_constant(numbering.fn, cmp->args[1]);
+  if (!lhs.is_tmp() || !rhs || !is_integer(numbering.fn.tmps[lhs.index].cls)) return;
+  const bool is_equal = is_nonzero == (cmp->op.predicate() == Predicate::Eq);
+  if (*rhs == 0) record_condition(numbering, block, lhs, !is_equal);
+  else if (is_equal) numbering.facts[lhs.index].push_back({&block, cmp->args[1]});
+}
+
+// Records facts from the brif or switch ending the block, as LLVM's propagateEquality does. Only a target with one
+// reachable incoming edge gets facts, since another edge may enter with a different value.
+void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
+  const Jump &jump = block.jump;
+  const Ref value = value_in(numbering, jump.arg, block);
+  if (!value.is_tmp()) return;
+  const auto targets = jump.successors();
+  for (std::size_t i = 0; i < targets.size(); ++i) {
+    const Block &target = *targets[i].block;
+    if (reachable_edges(cfg, target).size() != 1) continue;
+    else if (jump.op == JumpOp::Brif) record_condition(numbering, target, value, i == 0);
+    // Skips targets[0], the default, which many values reach.
+    else if (jump.op == JumpOp::Switch && i > 0) {
+      const ValueClass cls = class_of(numbering.fn, value);
+      const Con constant{sign_extend(static_cast<u64>(jump.case_values[i - 1]), cls)};
+      numbering.facts[value.index].push_back({&target, Builder(numbering.fn).get_con(constant)});
+    }
+  }
+}
 
 // Returns the one value passed to the parameter, ignoring edges passing it back, or null if the values differ.
 Ref only_argument(const ValueNumbering &numbering, std::span<const BlockCall *const> edges, const Block &block,
@@ -148,17 +235,27 @@ void replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, cons
 
 // Reassociates (y op c1) op c2 as y op (c1 op c2), a two-constant case of LLVM's Reassociate. Reverse postorder
 // visits the inner instruction first, so one step collapses a longer chain.
-void reassociate(ValueNumbering &numbering, Ins &ins) {
+void reassociate(ValueNumbering &numbering, Ins &ins, const Block &block) {
   const Ref lhs = ins.args[0], rhs = ins.args[1];
   if (!is_integer(ins.cls) || !op_info(ins.op.op).associative || !lhs.is_tmp() || rhs.kind != RefKind::Con) return;
   const Ins *inner = numbering.definitions[lhs.index];
   // Two reads of undef may differ, so never move undef out of the inner instruction.
   if (!inner || inner->op != ins.op || inner->args[0] == undef || inner->args[1].kind != RefKind::Con) return;
+  // number() folds before reassociating, so an operand proven constant here would end up in an unfolded instruction.
+  else if (value_in(numbering, inner->args[0], block) != inner->args[0]) return;
   const auto constant =
       fold_constants(ins.op, ins.cls, numbering.fn.cons[inner->args[1].index], numbering.fn.cons[rhs.index]);
   if (!constant) return;
   ins.args = {inner->args[0], Builder(numbering.fn).get_con(*constant)};
   ++numbering.instructions_reassociated;
+}
+
+// Folds an eq or ne between 0 and a value known nonzero in the block. Returns null for other instructions.
+Ref fold_nonzero_compare(ValueNumbering &numbering, const Ins &ins, const Block &block) {
+  if (ins.op.op != Op::Cmp || integer_constant(numbering.fn, ins.args[1]) != 0) return {};
+  const Predicate predicate = ins.op.predicate();
+  if (!is_equality(predicate) || !is_known_nonzero(numbering, ins.args[0], block)) return {};
+  return predicate == Predicate::Ne ? one_con(numbering.fn) : zero_con;
 }
 
 // Reuses the result of an equal earlier instruction, and clears the earlier one's source location if the two differ.
@@ -174,11 +271,11 @@ void merge(ValueNumbering &numbering, Ins &ins) {
   ++numbering.instructions_merged;
 }
 
-// Resolves the operands, then records a replacement for the result of a copy or foldable instruction, except a copy
-// of undef. Rewrites or merges only unpinned instructions.
-void number(ValueNumbering &numbering, Ins &ins) {
+// Rewrites the operands, then records a replacement for the result of a copy or foldable instruction, except a copy of
+// undef. Rewrites or merges only unpinned instructions.
+void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
   Function &fn = numbering.fn;
-  for_each_operand(fn, ins, [&](Ref &arg) { arg = numbering.resolve(arg); });
+  for_each_operand(fn, ins, [&](Ref &arg) { rewrite_operand(numbering, arg, block); });
   if (!ins.to) return;
   if (is_commutative(ins.op) && is_out_of_order(ins.args[0], ins.args[1])) std::swap(ins.args[0], ins.args[1]);
   if (ins.op.op == Op::Copy && ins.args[0] != undef) {
@@ -189,19 +286,26 @@ void number(ValueNumbering &numbering, Ins &ins) {
     ++numbering.instructions_folded;
   } else if (!is_pinned(fn, ins)) {
     canonicalize_constants(fn, ins, numbering.layout);
-    reassociate(numbering, ins);
-    if (const Ref operand = simplify_instruction(fn, ins)) {
+    reassociate(numbering, ins, block);
+    if (const Ref result = fold_nonzero_compare(numbering, ins, block)) {
+      numbering.replacements[ins.to.index] = result;
+      ++numbering.instructions_folded;
+    } else if (const Ref operand = simplify_instruction(fn, ins)) {
       numbering.replacements[ins.to.index] = operand;
       ++numbering.instructions_simplified;
     } else merge(numbering, ins);
   }
 }
 
-// Resolves the operand of the jump, and folds a brif or switch on an integer constant. A switch tests only a temporary,
-// so it keeps one holding an address.
-void rewrite_jump(ValueNumbering &numbering, Jump &jump) {
-  const Ref value = numbering.resolve(jump.arg);
-  const std::optional<i64> constant = integer_constant(numbering.fn, value);
+// Rewrites the operand of the block's jump, and folds a brif or switch on a known value. A switch tests only a
+// temporary, so if the operand resolves to an address, the switch keeps its temporary.
+void rewrite_jump(ValueNumbering &numbering, Block &block) {
+  Jump &jump = block.jump;
+  Ref value = jump.arg;
+  rewrite_operand(numbering, value, block);
+  std::optional<i64> constant = integer_constant(numbering.fn, value);
+  // brif tests only for zero, so fold a known-nonzero condition as 1.
+  if (jump.op == JumpOp::Brif && is_known_nonzero(numbering, value, block)) constant = 1;
   if (constant && (jump.op == JumpOp::Brif || jump.op == JumpOp::Switch)) {
     // A constant has no class, so take the class of the unresolved operand.
     fold_jump(jump, static_cast<u64>(*constant), class_of(numbering.fn, jump.arg));
@@ -212,10 +316,10 @@ void rewrite_jump(ValueNumbering &numbering, Jump &jump) {
 // Rewrites every operand and jump, since the walk skips unreachable blocks and reaches a loop's parameters before
 // numbering back-edge arguments.
 void rewrite_uses(ValueNumbering &numbering) {
-  const auto rewrite = [&](Ref &arg) { arg = numbering.resolve(arg); };
   for (Block *block : numbering.fn.blocks) {
+    const auto rewrite = [&](Ref &arg) { rewrite_operand(numbering, arg, *block); };
     for (Ins &ins : block->ins) for_each_operand(numbering.fn, ins, rewrite);
-    rewrite_jump(numbering, block->jump);
+    rewrite_jump(numbering, *block);
     for (BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, rewrite);
   }
 }
@@ -253,11 +357,13 @@ void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
 
 void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
-  ValueNumbering numbering{fn, layout, std::vector<Ref>(fn.tmps.size())};
+  const DominatorTree dominators(fn, cfg);
+  ValueNumbering numbering{fn, layout, dominators, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
     if (block != fn.start()) replace_params(numbering, cfg, *block);
-    for (Ins &ins : block->ins) number(numbering, ins);
+    for (Ins &ins : block->ins) number(numbering, ins, *block);
+    record_facts(numbering, cfg, *block);
   }
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
@@ -270,6 +376,7 @@ void global_value_numbering(Function &fn, const c::DataLayout &layout, PassConte
     context->count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
     context->count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
     context->count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
+    context->count(fn, GlobalValueNumberingCounter::EqualitiesPropagated, numbering.equalities_propagated);
   }
 }
 
