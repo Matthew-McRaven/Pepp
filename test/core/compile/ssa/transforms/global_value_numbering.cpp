@@ -398,4 +398,39 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   CHECK(counter_value(facts_record, GlobalValueNumberingCounter::EqualitiesPropagated) == 5);
 
   check_repairs_dominance(*facts_record.text);
+
+  // %a, %b and %c equal their operands. %s is too wide for %d, and %e has a wider class than %u.
+  const auto widths_record = rewrite(R"(define @k(%p: i16) -> i32 {
+^start:
+  %u = load.u8 %p : (i16) -> i16
+  %s = load.s8 %p : (i16) -> i16
+  %a = ext.u8 %u : (i16) -> i16
+  %b = ext.s8 %s : (i16) -> i16
+  %c = and %u, 255 : (i16, i16) -> i16
+  %d = ext.u8 %s : (i16) -> i16
+  %e = ext.u16 %u : (i16) -> i32
+  store %a, %p : (i16, i16) -> ()
+  store %b, %p : (i16, i16) -> ()
+  store %c, %p : (i16, i16) -> ()
+  store %d, %p : (i16, i16) -> ()
+  ret %e
+}
+)");
+  CHECK(*widths_record.text == R"(define @k(%p: i16) -> i32 {
+^start:
+  %u = load.u8 %p : (i16) -> i16
+  %s = load.s8 %p : (i16) -> i16
+  %a = ext.u8 %u : (i16) -> i16
+  %b = ext.s8 %s : (i16) -> i16
+  %c = and %u, 255 : (i16, i16) -> i16
+  %d = ext.u8 %s : (i16) -> i16
+  %e = ext.u16 %u : (i16) -> i32
+  store %u, %p : (i16, i16) -> ()
+  store %s, %p : (i16, i16) -> ()
+  store %u, %p : (i16, i16) -> ()
+  store %d, %p : (i16, i16) -> ()
+  ret %e
+}
+)");
+  CHECK(counter_value(widths_record, GlobalValueNumberingCounter::InstructionsSimplified) == 3);
 }

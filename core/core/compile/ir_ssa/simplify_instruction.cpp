@@ -42,6 +42,7 @@
 #include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/op.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
+#include "core/math/bitmanip/log2.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -67,6 +68,23 @@ void rewrite_sub_as_add(Function &fn, Ins &ins) {
   ins.args[1] = Builder(fn).get_con(*negation);
 }
 
+// Returns true if the widths show that an ext yields its operand. Rejects an operand of another class, which cannot
+// replace the result.
+bool is_redundant_extension(const Function &fn, const Ins &ins, const KnownWidths &widths) {
+  if (class_of(fn, ins.args[0]) != ins.cls) return false;
+  const DataType type = ins.op.type();
+  const Widths operand = widths.resolve(ins.args[0], ins.cls);
+  return (type.encoding == Encoding::Signed ? operand.significant_bits : operand.active_bits) <= type.bits;
+}
+
+// Returns true if a mask of 2^k - 1 keeps every active bit of the first operand.
+bool is_redundant_mask(const Function &fn, const Ins &ins, const KnownWidths &widths) {
+  const auto constant = integer_constant(fn, ins.args[1]);
+  if (!constant) return false;
+  const u64 mask = static_cast<u64>(*constant) & mask_of(ins.cls);
+  return (mask & (mask + 1)) == 0 && widths.resolve(ins.args[0], ins.cls).active_bits <= bits::unsigned_bitcount(mask);
+}
+
 } // namespace
 
 std::optional<Con> fold_instruction(const Function &fn, const Ins &ins) {
@@ -82,13 +100,16 @@ void canonicalize_constants(Function &fn, Ins &ins, const c::DataLayout &layout)
   rewrite_sub_as_add(fn, ins);
 }
 
-Ref simplify_instruction(const Function &fn, const Ins &ins) {
+Ref simplify_instruction(const Function &fn, const Ins &ins, const KnownWidths &widths) {
   const Ref lhs = ins.args[0], rhs = ins.args[1];
   // Skip floats, since -0.0 + 0.0 is +0.0, and undef, since two reads of it may differ.
   if (!is_integer(ins.cls) || lhs == undef) return {};
   const OpInfo &info = op_info(ins.op.op);
   const bool rhs_is_identity = info.identity && integer_constant(fn, rhs) == info.identity;
-  return rhs_is_identity || (info.idempotent && lhs == rhs) ? lhs : Ref{};
+  if (rhs_is_identity || (info.idempotent && lhs == rhs)) return lhs;
+  else if (ins.op.op == Op::Ext && is_redundant_extension(fn, ins, widths)) return lhs;
+  else if (ins.op.op == Op::And && is_redundant_mask(fn, ins, widths)) return lhs;
+  return {};
 }
 
 } // namespace pepp::tc::ssa

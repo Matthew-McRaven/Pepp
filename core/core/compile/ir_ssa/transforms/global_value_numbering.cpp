@@ -49,6 +49,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominators.hpp"
+#include "core/compile/ir_ssa/analysis/known_widths.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
@@ -99,6 +100,8 @@ struct ValueNumbering {
   Function &fn;
   const c::DataLayout &layout;
   const DominatorTree &dominators;
+  // The walk keeps the value of every temporary, so bounds computed before it hold throughout.
+  const KnownWidths &widths;
   // Indexed by TmpID, null for no replacement. We store one resolved value per temporary, so every chain ends.
   std::vector<Ref> replacements;
   // The first instruction seen with each operation, class and operands.
@@ -290,7 +293,7 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
     if (const Ref result = fold_nonzero_compare(numbering, ins, block)) {
       numbering.replacements[ins.to.index] = result;
       ++numbering.instructions_folded;
-    } else if (const Ref operand = simplify_instruction(fn, ins)) {
+    } else if (const Ref operand = simplify_instruction(fn, ins, numbering.widths)) {
       numbering.replacements[ins.to.index] = operand;
       ++numbering.instructions_simplified;
     } else merge(numbering, ins);
@@ -358,7 +361,8 @@ void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
 void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
-  ValueNumbering numbering{fn, layout, dominators, std::vector<Ref>(fn.tmps.size())};
+  const KnownWidths widths(fn, cfg);
+  ValueNumbering numbering{fn, layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
     if (block != fn.start()) replace_params(numbering, cfg, *block);

@@ -17,6 +17,7 @@
 #pragma once
 
 #include <optional>
+#include "core/compile/ir_ssa/analysis/known_widths.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/langs/c/data_layout.hpp"
 
@@ -31,8 +32,9 @@ std::optional<Con> fold_instruction(const Function &fn, const Ins &ins);
 // an unpinned instruction, since sign extension would make an i16 alloc size of 32768 negative.
 void canonicalize_constants(Function &fn, Ins &ins, const c::DataLayout &layout);
 
-// Returns the first operand if OpInfo::identity or OpInfo::idempotent reduces an integer instruction to that operand
-// (e.g., x + 0 or x & x). Otherwise returns null.
-Ref simplify_instruction(const Function &fn, const Ins &ins);
+// Returns the first operand of an integer instruction if OpInfo::identity (e.g., x + 0), OpInfo::idempotent (e.g.,
+// x & x) or the known widths (e.g., ext.u8 of a load.u8) show that the result equals it. Otherwise returns null.
+// Callers must pass widths which hold for the function.
+Ref simplify_instruction(const Function &fn, const Ins &ins, const KnownWidths &widths);
 
 } // namespace pepp::tc::ssa

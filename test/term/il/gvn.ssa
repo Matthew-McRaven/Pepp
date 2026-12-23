@@ -20,7 +20,7 @@
 ; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ; SOFTWARE.
 
-; The functions of QBE's test/gvn1.ssa, test/gvn2.ssa and test/fold1.ssa.
+; The functions of QBE's test/gvn1.ssa, test/gvn2.ssa, test/fold1.ssa and test/copy.ssa.
 define @gvn1(%p1: i32, %p2: i32) -> i32 {
 ^start:
   jump ^entry
@@ -109,6 +109,35 @@ define @f6() -> i32 {
   ret %x
 }
 
+@a = global <{ i8 -1 }>
+
+define @copy_f() -> i32 {
+^start:
+  %x0 = load.s8 @a : (i16) -> i16
+  %x1 = ext.s8 %x0 : (i16) -> i64
+  %c = cmp.eq %x1, -1 : (i64, i64) -> i32
+  ret %c
+}
+
+define @copy_g(%arg: i32) -> i32 {
+^start:
+  %t0 = trunc %arg : (i32) -> i16
+  %a0 = ext.u16 %t0 : (i16) -> i32
+  %a1 = or 65536, %a0 : (i32, i32) -> i32
+  jump ^loop(%a1)
+
+^loop(%a2: i32):
+  brif %arg, ^end, ^loop(%a2)
+
+^end:
+  %a3 = shr %a2, 1 : (i32, i16) -> i32
+  %a4 = or %a2, 1 : (i32, i32) -> i32
+  %a5 = or %a3, %a4 : (i32, i32) -> i32
+  %t5 = trunc %a5 : (i32) -> i16
+  %ret = ext.u16 %t5 : (i16) -> i32
+  ret %ret
+}
+
 define @main() -> i16 {
 ^start:
   %sum = call @gvn1(1, 2) : (i32, i32) -> i32
@@ -120,6 +149,8 @@ define @main() -> i16 {
   %f4 = call @f4() : () -> i32
   %f5 = call @f5() : () -> i32
   %f6 = call @f6() : () -> i32
+  %f = call @copy_f() : () -> i32
+  %g = call @copy_g(1) : (i32) -> i32
   %bad1 = cmp.ne %sum, 3 : (i32, i32) -> i32
   %bad2 = cmp.ne %zero, 0 : (i32, i32) -> i32
   %bad3 = cmp.ne %one, 1 : (i32, i32) -> i32
@@ -129,6 +160,8 @@ define @main() -> i16 {
   %bad7 = cmp.ne %f4, 0 : (i32, i32) -> i32
   %bad8 = cmp.ne %f5, 1 : (i32, i32) -> i32
   %bad9 = cmp.ne %f6, 0 : (i32, i32) -> i32
+  %bad10 = cmp.ne %f, 1 : (i32, i32) -> i32
+  %bad11 = cmp.ne %g, 32769 : (i32, i32) -> i32
   %any2 = or %bad1, %bad2 : (i32, i32) -> i32
   %any3 = or %any2, %bad3 : (i32, i32) -> i32
   %any4 = or %any3, %bad4 : (i32, i32) -> i32
@@ -137,7 +170,9 @@ define @main() -> i16 {
   %any7 = or %any6, %bad7 : (i32, i32) -> i32
   %any8 = or %any7, %bad8 : (i32, i32) -> i32
   %any9 = or %any8, %bad9 : (i32, i32) -> i32
-  brif %any9, ^wrong, ^pass
+  %any10 = or %any9, %bad10 : (i32, i32) -> i32
+  %any11 = or %any10, %bad11 : (i32, i32) -> i32
+  brif %any11, ^wrong, ^pass
 
 ^wrong:
   trap
