@@ -27,13 +27,15 @@ namespace {
 static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
-TEST_CASE("Pepp ASM codegen .ORG pads to an offset", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
+TEST_CASE("Pepp ASM codegen .ORG and .ALIGN pad to an offset",
+          "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using Parser = pepp::tc::parser::PepParser;
   pepp::tc::AsmbContext ctx;
-  // A section may have several .ORGs, and each section counts from 0.
+  // A section may have several .ORGs, and each section counts from 0. The second .ALIGN needs no padding.
   pepp::tc::DiagnosticTable diag;
   auto p = Parser(ctx, data(".WORD 10\n.ORG 0x0008\na: .WORD 20\n.ORG 0x000C\n"
-                            ".SECTION \"b\", \"rw\"\n.ORG 0x0004\nb: .BYTE 1\n"));
+                            ".SECTION \"b\", \"rw\"\n.ORG 0x0004\nb: .BYTE 1\n"
+                            ".ALIGN 2\nc: .ALIGN 2\n.BYTE 2\n"));
   auto code = pepp::tc::parser::flatten_macros(ctx, p.parse(diag));
   auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   auto addresses = pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
@@ -42,13 +44,14 @@ TEST_CASE("Pepp ASM codegen .ORG pads to an offset", "[scope:core][scope:core.la
   const auto address = [&](const char *name) { return ctx.symbol_table()->get(name).value()->value->value()(); };
   CHECK(address("a") == 8);
   CHECK(address("b") == 4);
+  CHECK(address("c") == 6);
   // The padding is zeros, so offsets into the object code equal addresses.
   const auto bytes_of = [&](size_t it) {
     const auto bytes = object_code.section_slices.at(it).get(0, object_code.section_slices.at(it).size());
     return std::vector<u8>(bytes.begin(), bytes.end());
   };
   CHECK(bytes_of(0) == std::vector<u8>{0, 10, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0});
-  CHECK(bytes_of(1) == std::vector<u8>{0, 0, 0, 0, 1});
+  CHECK(bytes_of(1) == std::vector<u8>{0, 0, 0, 0, 1, 0, 2});
 }
 
 TEST_CASE("Pepp ASM codegen, .ORG always increases", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
