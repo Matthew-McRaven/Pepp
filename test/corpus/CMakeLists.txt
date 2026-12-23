@@ -8,10 +8,15 @@ endif()
 # target.
 set(_emu "")
 set(_emu_rows "")
+set(_check_emu "")
 if(TARGET csample-programs)
   set(_emu --emu --runtime
            "${PROJECT_BINARY_DIR}/test/3rd/c_samples/programs")
   set(_emu_rows "\n  text_bytes +[1-9].*\n  emu_steps +[1-9]")
+  # Debug builds are too slow to compile and simulate every program in CI, so
+  # run the programs only in ilemu. Must start with a semicolon, or debug builds
+  # pass an empty argument.
+  set(_check_emu "$<$<NOT:$<CONFIG:Debug>>:;${_emu}>")
 endif()
 # Adds one test per program that the manifest neither skips nor checks only
 # through io fixtures.
@@ -56,7 +61,8 @@ foreach(_index RANGE ${_last})
     add_test(
       NAME "corpus/${_name}"
       COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py"
-              check "${_name}" ${_emu})
+              check "${_name}${_check_emu}"
+      COMMAND_EXPAND_LISTS)
     set_tests_properties(
       "corpus/${_name}" PROPERTIES ENVIRONMENT
                                    "PEPP_TERM=$<TARGET_FILE:pepp-term>")
