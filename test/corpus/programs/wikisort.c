@@ -14,27 +14,28 @@
    Originally from https://github.com/BonzaiThePenguin/WikiSort and placed
    into public domain. */
 
-#include <string.h>
-#include "support.h"
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/wikisort/libwikisort.c of
+   https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
+   is the unmodified original.
 
-/* This scale factor will be changed to equalise the runtime of the
-   benchmarks. */
-#define LOCAL_SCALE_FACTOR 2
+   - Replaced the #include directives with definitions of memcpy and memmove, included from core/crt/libc.
+   - Removed the definitions of true, false and bool, which are keywords in C23.
+   - Added SquareRoot, and replaced the call of sqrt with it.
+   - Copied rand_beebs from support/beebsc.c. Replaced the call of srand_beebs with an initializer.
+   - Replaced `rand_beebs () * (RAND_MAX / 5)` with `rand_beebs () % 5`, and
+     `rand_beebs () / (RAND_MAX - RAND_MAX / 10) <= 1` with `rand_beebs () % 10 < 9`. The product exceeds a 16-bit int,
+     and the comparison was always true.
+   - Lowered the number of elements from 400 to 150, and the size of the cache from 512 to 8. Every merge fits in the
+     larger cache, so most of WikiSort never ran.
+   - Replaced the benchmark harness, with its scale factors and table of expected results, by a main which returns a
+     checksum of the sorted arrays.
+   - Removed the editor settings at the end.
+   - Added a description of the program. */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <stdint.h>
-#include <stdarg.h>
-#include <string.h>
-#include <math.h>
-#include <limits.h>
+// Sorts records with a stable merge sort, passing records by value and comparing them through a function pointer.
 
-/* various #defines for the C code */
-#ifndef true
-#define true 1
-#define false 0
-typedef uint8_t bool;
-#endif
+#include "../../../core/crt/libc/memcpy.c"
+#include "../../../core/crt/libc/memmove.c"
 
 #define Var(name, value, type) type name = value
 
@@ -123,6 +124,16 @@ FloorPowerOfTwo (const long value)
   x = x | (x >> 32);
 #endif
   return x - (x >> 1);
+}
+
+/* find the largest integer whose square does not exceed the argument, which must not be negative */
+long
+SquareRoot (const long value)
+{
+  long root = 0;
+  while ((root + 1) * (root + 1) <= value)
+    root++;
+  return root;
 }
 
 /* find the index of the first value within the range that is equal to array[index] */
@@ -339,7 +350,7 @@ WikiSort (Test array[], const long size, const Comparison compare)
 
   /* also, if you change this to dynamically allocate a full-size buffer, */
   /* the algorithm seamlessly degenerates into a standard merge sort! */
-#define CACHE_SIZE 512
+#define CACHE_SIZE 8
   const long cache_size = CACHE_SIZE;
   Test cache[CACHE_SIZE];
 
@@ -383,7 +394,7 @@ WikiSort (Test array[], const long size, const Comparison compare)
   /* then merge sort the higher levels, which can be 32-63, 64-127, 128-255, etc. */
   for (merge_size = 16; merge_size < power_of_two; merge_size += merge_size)
     {
-      long block_size = sqrt (decimal_step);
+      long block_size = SquareRoot (decimal_step);
       long buffer_size = decimal_step / block_size + 1;
 
       /* as an optimization, we really only need to pull out an internal buffer once for each level of merges */
@@ -880,6 +891,16 @@ WikiSort (Test array[], const long size, const Comparison compare)
 
 
 
+static unsigned long int seed = 0;
+
+/* yield a sequence of random numbers in the range [0, 2^15-1] */
+int
+rand_beebs (void)
+{
+  seed = (seed * 1103515245UL + 12345UL) & ((1UL << 31) - 1UL);
+  return (int) (seed >> 16);
+}
+
 long
 TestingPathological (long index, long total)
 {
@@ -901,13 +922,13 @@ TestingRandom (long index, long total)
 long
 TestingMostlyDescending (long index, long total)
 {
-  return total - index + rand_beebs () * (RAND_MAX / 5) - 2;
+  return total - index + rand_beebs () % 5 - 2;
 }
 
 long
 TestingMostlyAscending (long index, long total)
 {
-  return index + rand_beebs () * (RAND_MAX / 5) - 2;
+  return index + rand_beebs () % 5 - 2;
 }
 
 long
@@ -931,7 +952,7 @@ TestingEqual (long index, long total)
 long
 TestingJittered (long index, long total)
 {
-  return (rand_beebs () / (RAND_MAX - RAND_MAX / 10) <= 1) ? index : (index - 2);
+  return (rand_beebs () % 10 < 9) ? index : (index - 2);
 }
 
 long
@@ -941,130 +962,15 @@ TestingMostlyEqual (long index, long total)
 }
 
 
-const long max_size = 400;
-Test array1[400];
-
-
-/* This benchmark does not support verification */
-
-int
-verify_benchmark (int res __attribute ((unused)))
-{
-  Test exp[] = {
-    {1000, 1}, {1000, 2}, {1000, 13}, {1000, 18}, {1000, 19},
-    {1000, 26}, {1000, 31}, {1000, 32}, {1000, 35}, {1000, 36},
-    {1000, 37}, {1000, 46}, {1000, 49}, {1000, 55}, {1000, 61},
-    {1000, 62}, {1000, 66}, {1000, 72}, {1000, 73}, {1000, 74},
-    {1000, 75}, {1000, 76}, {1000, 77}, {1000, 81}, {1000, 82},
-    {1000, 83}, {1000, 87}, {1000, 89}, {1000, 91}, {1000, 92},
-    {1000, 95}, {1000, 99}, {1000, 101}, {1000, 105}, {1000, 108},
-    {1000, 109}, {1000, 114}, {1000, 119}, {1000, 120}, {1000, 128},
-    {1000, 137}, {1000, 143}, {1000, 144}, {1000, 151}, {1000, 158},
-    {1000, 161}, {1000, 162}, {1000, 165}, {1000, 169}, {1000, 181},
-    {1000, 182}, {1000, 187}, {1000, 188}, {1000, 190}, {1000, 195},
-    {1000, 196}, {1000, 198}, {1000, 200}, {1000, 201}, {1000, 205},
-    {1000, 206}, {1000, 211}, {1000, 212}, {1000, 213}, {1000, 214},
-    {1000, 215}, {1000, 217}, {1000, 221}, {1000, 223}, {1000, 225},
-    {1000, 226}, {1000, 227}, {1000, 233}, {1000, 242}, {1000, 245},
-    {1000, 249}, {1000, 250}, {1000, 266}, {1000, 270}, {1000, 271},
-    {1000, 273}, {1000, 274}, {1000, 280}, {1000, 287}, {1000, 291},
-    {1000, 295}, {1000, 299}, {1000, 303}, {1000, 304}, {1000, 312},
-    {1000, 328}, {1000, 330}, {1000, 333}, {1000, 339}, {1000, 342},
-    {1000, 346}, {1000, 350}, {1000, 361}, {1000, 371}, {1000, 376},
-    {1000, 378}, {1000, 382}, {1000, 384}, {1000, 385}, {1000, 390},
-    {1000, 396}, {1001, 5}, {1001, 7}, {1001, 8}, {1001, 11},
-    {1001, 16}, {1001, 20}, {1001, 21}, {1001, 22}, {1001, 29},
-    {1001, 34}, {1001, 39}, {1001, 40}, {1001, 41}, {1001, 42},
-    {1001, 47}, {1001, 54}, {1001, 63}, {1001, 68}, {1001, 71},
-    {1001, 78}, {1001, 84}, {1001, 85}, {1001, 93}, {1001, 96},
-    {1001, 97}, {1001, 103}, {1001, 104}, {1001, 107}, {1001, 117},
-    {1001, 129}, {1001, 139}, {1001, 140}, {1001, 148}, {1001, 156},
-    {1001, 160}, {1001, 167}, {1001, 172}, {1001, 174}, {1001, 175},
-    {1001, 179}, {1001, 185}, {1001, 186}, {1001, 193}, {1001, 194},
-    {1001, 207}, {1001, 208}, {1001, 216}, {1001, 219}, {1001, 224},
-    {1001, 228}, {1001, 229}, {1001, 235}, {1001, 237}, {1001, 240},
-    {1001, 246}, {1001, 252}, {1001, 255}, {1001, 256}, {1001, 257},
-    {1001, 259}, {1001, 260}, {1001, 261}, {1001, 265}, {1001, 267},
-    {1001, 269}, {1001, 275}, {1001, 286}, {1001, 288}, {1001, 289},
-    {1001, 294}, {1001, 301}, {1001, 302}, {1001, 308}, {1001, 309},
-    {1001, 314}, {1001, 322}, {1001, 323}, {1001, 325}, {1001, 326},
-    {1001, 327}, {1001, 334}, {1001, 337}, {1001, 341}, {1001, 347},
-    {1001, 352}, {1001, 357}, {1001, 360}, {1001, 363}, {1001, 365},
-    {1001, 366}, {1001, 369}, {1001, 375}, {1001, 379}, {1001, 381},
-    {1001, 393}, {1001, 394}, {1001, 398}, {1002, 9}, {1002, 17},
-    {1002, 23}, {1002, 24}, {1002, 30}, {1002, 33}, {1002, 38},
-    {1002, 43}, {1002, 45}, {1002, 53}, {1002, 57}, {1002, 59},
-    {1002, 60}, {1002, 64}, {1002, 69}, {1002, 70}, {1002, 79},
-    {1002, 88}, {1002, 94}, {1002, 98}, {1002, 100}, {1002, 110},
-    {1002, 111}, {1002, 115}, {1002, 118}, {1002, 123}, {1002, 125},
-    {1002, 127}, {1002, 130}, {1002, 131}, {1002, 134}, {1002, 136},
-    {1002, 138}, {1002, 142}, {1002, 146}, {1002, 149}, {1002, 150},
-    {1002, 152}, {1002, 153}, {1002, 157}, {1002, 163}, {1002, 166},
-    {1002, 168}, {1002, 170}, {1002, 171}, {1002, 173}, {1002, 176},
-    {1002, 177}, {1002, 180}, {1002, 183}, {1002, 184}, {1002, 189},
-    {1002, 191}, {1002, 197}, {1002, 202}, {1002, 203}, {1002, 204},
-    {1002, 210}, {1002, 218}, {1002, 220}, {1002, 232}, {1002, 236},
-    {1002, 238}, {1002, 241}, {1002, 243}, {1002, 244}, {1002, 251},
-    {1002, 253}, {1002, 254}, {1002, 258}, {1002, 264}, {1002, 272},
-    {1002, 277}, {1002, 279}, {1002, 282}, {1002, 283}, {1002, 284},
-    {1002, 290}, {1002, 292}, {1002, 296}, {1002, 297}, {1002, 298},
-    {1002, 300}, {1002, 306}, {1002, 307}, {1002, 310}, {1002, 311},
-    {1002, 315}, {1002, 316}, {1002, 319}, {1002, 321}, {1002, 324},
-    {1002, 331}, {1002, 335}, {1002, 340}, {1002, 344}, {1002, 349},
-    {1002, 353}, {1002, 354}, {1002, 358}, {1002, 362}, {1002, 364},
-    {1002, 370}, {1002, 374}, {1002, 380}, {1002, 383}, {1002, 386},
-    {1002, 389}, {1002, 391}, {1002, 392}, {1002, 397}, {1003, 0},
-    {1003, 3}, {1003, 4}, {1003, 6}, {1003, 10}, {1003, 12},
-    {1003, 14}, {1003, 15}, {1003, 25}, {1003, 27}, {1003, 28},
-    {1003, 44}, {1003, 48}, {1003, 50}, {1003, 51}, {1003, 52},
-    {1003, 56}, {1003, 58}, {1003, 65}, {1003, 67}, {1003, 80},
-    {1003, 86}, {1003, 90}, {1003, 102}, {1003, 106}, {1003, 112},
-    {1003, 113}, {1003, 116}, {1003, 121}, {1003, 122}, {1003, 124},
-    {1003, 126}, {1003, 132}, {1003, 133}, {1003, 135}, {1003, 141},
-    {1003, 145}, {1003, 147}, {1003, 154}, {1003, 155}, {1003, 159},
-    {1003, 164}, {1003, 178}, {1003, 192}, {1003, 199}, {1003, 209},
-    {1003, 222}, {1003, 230}, {1003, 231}, {1003, 234}, {1003, 239},
-    {1003, 247}, {1003, 248}, {1003, 262}, {1003, 263}, {1003, 268},
-    {1003, 276}, {1003, 278}, {1003, 281}, {1003, 285}, {1003, 293},
-    {1003, 305}, {1003, 313}, {1003, 317}, {1003, 318}, {1003, 320},
-    {1003, 329}, {1003, 332}, {1003, 336}, {1003, 338}, {1003, 343},
-    {1003, 345}, {1003, 348}, {1003, 351}, {1003, 355}, {1003, 356},
-    {1003, 359}, {1003, 367}, {1003, 368}, {1003, 372}, {1003, 373},
-    {1003, 377}, {1003, 387}, {1003, 388}, {1003, 395}, {1003, 399}
-  };
-
-  return 0 == memcmp (array1, exp, max_size * sizeof (array1[0]));
-}
-
-
-void
-initialise_benchmark (void)
-{
-}
-
-
-static int  benchmark_body(unsigned int lsf, unsigned int gsf);
-
-void
-warm_caches (int  heat)
-{
-  int  res = benchmark_body (1, heat);
-
-  return;
-}
+const long max_size = 150;
+Test array1[150];
 
 
 int
-benchmark (void)
-{
-  return benchmark_body (LOCAL_SCALE_FACTOR, GLOBAL_SCALE_FACTOR);
-}
-
-
-static int __attribute__ ((noinline))
-benchmark_body(unsigned int lsf, unsigned int gsf)
+main (void)
 {
   long total, index, test_case;
+  long checksum = 0;
   Comparison compare = TestCompare;
 
   TestCasePtr test_cases[9] =
@@ -1077,42 +983,27 @@ benchmark_body(unsigned int lsf, unsigned int gsf)
       &TestingDescending,
       &TestingEqual, &TestingJittered, &TestingMostlyEqual};
 
-  int i;
+  total = max_size;
+  for (test_case = 0; test_case < 9; test_case++)
+    {
+      for (index = 0; index < total; index++)
+	{
+	  Test item;
 
-  for (unsigned int lsf_cnt = 0; lsf_cnt < lsf; lsf_cnt++)
-    for (unsigned int gsf_cnt = 0; gsf_cnt < gsf; gsf_cnt++)
-      {
-	/* initialize the random-number generator. */
-	/* The original code used srand here, we use a value that will fit in
-	   a 16-bit unsigned int. */
-	srand_beebs (0);
-	/*srand(10141985); *//* in case you want the same random numbers */
+	  item.value = test_cases[test_case] (index, total);
+	  item.index = index;
 
-	total = max_size;
-	for (test_case = 0; test_case < 9; test_case++)
-	  {
+	  array1[index] = item;
+	}
 
-	    for (index = 0; index < total; index++)
-	      {
-		Test item;
+      WikiSort (array1, total, compare);
 
-		item.value = test_cases[test_case] (index, total);
-		item.index = index;
+      for (index = 0; index < total; index++)
+	{
+	  checksum = (checksum * 31 + array1[index].value) % 32749;
+	  checksum = (checksum * 31 + array1[index].index) % 32749;
+	}
+    }
 
-		array1[index] = item;
-	      }
-
-	    WikiSort (array1, total, compare);
-	  }
-      }
-
-  return 0;
+  return (int) checksum;
 }
-
-
-/*
-   Local Variables:
-   mode: C
-   c-file-style: "gnu"
-   End:
-*/

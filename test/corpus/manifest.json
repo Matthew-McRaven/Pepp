@@ -159,6 +159,12 @@
       "benchmark": true
     },
     {
+      "name": "wikisort",
+      "source": "programs/wikisort.c",
+      "result": 25648,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
