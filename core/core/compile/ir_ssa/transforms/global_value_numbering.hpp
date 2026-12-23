@@ -53,19 +53,20 @@ enum class GlobalValueNumberingCounter : u32 {
   BlockParamsReplaced,
   InstructionsFolded,
   InstructionsSimplified,
+  InstructionsReassociated,
   Count,
 };
 
 // Returns the name of a GlobalValueNumberingCounter, or an empty view for any other index.
 std::string_view global_value_numbering_counter_name(u32 index) noexcept;
 
-// Redirects to one equal value the uses of each copy, each redundant block parameter, and each instruction which folds,
-// simplifies or repeats an earlier one, after QBE's gvn. Never replaces a temporary with undef, a switch's operand with
-// a constant, or the result of an instruction pinned according to is_pinned() unless it folds. Leaves replaced
-// instructions and parameters for global_code_motion() to remove, and changes no block or jump target. A merged
-// instruction loses its source location if the two locations differ. Callers must pass the layout of the module and a
-// function in SSA form which verify() accepts. Afterward, verify() accepts the function, but a definition need not
-// dominate its uses. If given a context, counts each kind of replacement.
+// Redirects to one equal value the uses of each copy, redundant block parameter, and instruction which folds,
+// simplifies or repeats an earlier one, after QBE's gvn. Rewrites a sub of an integer constant as an add, and
+// reassociates constants. Never replaces a temporary with undef, a switch's operand with a constant, or the result of a
+// pinned instruction unless it folds. Leaves replaced instructions and parameters for global_code_motion() to remove,
+// and changes no block or jump target. Clears a merged instruction's location if the two differ. Callers must pass the
+// module's layout and a function in SSA form which verify() accepts. Afterward, verify() accepts the function, but a
+// definition need not dominate its uses. If given a context, counts each kind of rewrite.
 void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

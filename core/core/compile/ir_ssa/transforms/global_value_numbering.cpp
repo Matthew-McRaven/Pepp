@@ -60,9 +60,9 @@ namespace pepp::tc::ssa {
 namespace {
 
 // Indexed by GlobalValueNumberingCounter minus first_pass_counter.
-constexpr std::array<std::string_view, 5> counter_names{"instructions_merged", "copies_replaced",
-                                                        "block_params_replaced", "instructions_folded",
-                                                        "instructions_simplified"};
+constexpr std::array<std::string_view, 6> counter_names{"instructions_merged",     "copies_replaced",
+                                                        "block_params_replaced",   "instructions_folded",
+                                                        "instructions_simplified", "instructions_reassociated"};
 static_assert(counter_names.size() == std::to_underlying(GlobalValueNumberingCounter::Count) - first_pass_counter,
               "global_value_numbering: name every GlobalValueNumberingCounter");
 
@@ -104,11 +104,14 @@ struct ValueNumbering {
   std::vector<Ref> replacements;
   // The first instruction seen with each operation, class and operands.
   std::unordered_set<Ins *, InsHash, InsEqual> first_instructions{};
+  // Indexed by TmpID. Null unless first_instructions holds the defining instruction.
+  std::vector<const Ins *> definitions = std::vector<const Ins *>(fn.tmps.size());
   u64 instructions_merged = 0;
   u64 copies_replaced = 0;
   u64 block_params_replaced = 0;
   u64 instructions_folded = 0;
   u64 instructions_simplified = 0;
+  u64 instructions_reassociated = 0;
 
   // Returns the value at the end of the operand's chain of replacements.
   Ref resolve(Ref ref) const {
@@ -173,6 +176,30 @@ struct ValueNumbering {
     }
   }
 
+  // Rewrites x - c as x + -c for an integer c, so that x - 1 merges with x + -1 and only add needs reassociating.
+  void rewrite_sub_as_add(Ins &ins) {
+    const Ref rhs = ins.args[1];
+    if (ins.op.op != Op::Sub || rhs.kind != RefKind::Con) return;
+    const auto negation = fold_constants(Op::Sub, ins.cls, fn.cons[zero_con.index], fn.cons[rhs.index]);
+    if (!negation) return;
+    ins.op = Op::Add;
+    ins.args[1] = Builder(fn).get_con(*negation);
+  }
+
+  // Reassociates (y op c1) op c2 as y op (c1 op c2) for an associative op, after LLVM's Reassociate but only for two
+  // constants. Reverse postorder visits the inner instruction first, so one step collapses a longer chain.
+  void reassociate(Ins &ins) {
+    const Ref lhs = ins.args[0], rhs = ins.args[1];
+    if (!is_integer(ins.cls) || !op_info(ins.op.op).associative || !lhs.is_tmp() || rhs.kind != RefKind::Con) return;
+    const Ins *inner = definitions[lhs.index];
+    // Two reads of undef may differ, so never move undef out of the inner instruction.
+    if (!inner || inner->op != ins.op || inner->args[0] == undef || inner->args[1].kind != RefKind::Con) return;
+    const auto constant = fold_constants(ins.op, ins.cls, fn.cons[inner->args[1].index], fn.cons[rhs.index]);
+    if (!constant) return;
+    ins.args = {inner->args[0], Builder(fn).get_con(*constant)};
+    ++instructions_reassociated;
+  }
+
   // Returns the first operand if OpInfo::identity or OpInfo::idempotent makes the instruction yield that operand.
   // Otherwise returns null.
   Ref simplify(const Ins &ins) const {
@@ -186,18 +213,22 @@ struct ValueNumbering {
   }
 
   // Records a replacement for the result if an earlier instruction computes the same value. Otherwise adds the
-  // instruction to first_instructions.
+  // instruction to first_instructions and definitions.
   void merge(Ins &ins) {
     const auto [found, added] = first_instructions.insert(&ins);
-    if (added) return;
+    if (added) {
+      definitions[ins.to.index] = &ins;
+      return;
+    }
     Ins &kept = **found;
     if (kept.location() != ins.location()) kept.set_location({});
     replacements[ins.to.index] = kept.to;
     ++instructions_merged;
   }
 
-  // Rewrites the operands, and sign-extends the constants of an unpinned instruction. Then records a replacement for
-  // the result of a copy, or of an instruction which folds, simplifies or repeats an earlier one.
+  // Rewrites the operands, then records a replacement for the result of a copy or a foldable instruction. Otherwise, if
+  // the instruction is unpinned, sign-extends its constants, rewrites a sub as an add, reassociates, and records a
+  // replacement if the result simplifies or repeats an earlier one.
   void number(Ins &ins) {
     for_each_operand(fn, ins, [&](Ref &arg) { arg = resolve(arg); });
     if (!ins.to) return;
@@ -213,6 +244,8 @@ struct ValueNumbering {
       // Sign extension would make an i16 alloc size of 32768 negative, so extend only the constants of unpinned
       // instructions.
       sign_extend_constants(ins);
+      rewrite_sub_as_add(ins);
+      reassociate(ins);
       if (const Ref operand = simplify(ins)) {
         replacements[ins.to.index] = operand;
         ++instructions_simplified;
@@ -270,6 +303,8 @@ void global_value_numbering(Function &fn, const c::DataLayout &layout, PassConte
                    numbering.instructions_folded);
     context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsSimplified),
                    numbering.instructions_simplified);
+    context->count(fn, std::to_underlying(GlobalValueNumberingCounter::InstructionsReassociated),
+                   numbering.instructions_reassociated);
   }
 }
 

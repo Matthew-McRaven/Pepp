@@ -189,6 +189,9 @@ struct OpInfo {
   std::optional<i64> identity{};
   // An integer instruction with two equal operands yields that operand.
   bool idempotent = false;
+  // Integer (x op y) op z equals x op (y op z). We leave mul unset, since rewriting x * 3 * 4 as x * 12 replaces a
+  // shift with a second runtime call if x * 3 has another use.
+  bool associative = false;
 
   // Returns the constraints on the two operands, in order.
   constexpr std::array<OperandConstraint, 2> operand_constraints() const noexcept {

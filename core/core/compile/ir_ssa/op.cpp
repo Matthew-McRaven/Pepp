@@ -84,9 +84,15 @@ constexpr OpInfo idempotent(OpInfo row) {
   return row;
 }
 
+// Sets OpInfo::associative without listing the members before it.
+constexpr OpInfo associative(OpInfo row) {
+  row.associative = true;
+  return row;
+}
+
 // Indexed by Op.
 constexpr std::array table{
-    identity(commutative(OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult}), 0),
+    associative(identity(commutative(OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult}), 0)),
     identity(OpInfo{Op::Sub, "sub", all_classes, SameAsResult, SameAsResult}, 0),
     OpInfo{Op::Neg, "neg", all_classes, SameAsResult, None},
     identity(OpInfo{Op::Div, "div", all_classes, SameAsResult, SameAsResult}, 1),
@@ -94,9 +100,10 @@ constexpr std::array table{
     identity(OpInfo{Op::Udiv, "udiv", integer_classes, SameAsResult, SameAsResult}, 1),
     OpInfo{Op::Urem, "urem", integer_classes, SameAsResult, SameAsResult},
     identity(commutative(OpInfo{Op::Mul, "mul", all_classes, SameAsResult, SameAsResult}), 1),
-    idempotent(commutative(OpInfo{Op::And, "and", integer_classes, SameAsResult, SameAsResult})),
-    idempotent(identity(commutative(OpInfo{Op::Or, "or", integer_classes, SameAsResult, SameAsResult}), 0)),
-    identity(commutative(OpInfo{Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult}), 0),
+    associative(idempotent(commutative(OpInfo{Op::And, "and", integer_classes, SameAsResult, SameAsResult}))),
+    associative(
+        idempotent(identity(commutative(OpInfo{Op::Or, "or", integer_classes, SameAsResult, SameAsResult}), 0))),
+    associative(identity(commutative(OpInfo{Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult}), 0)),
     identity(OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, Int}, 0),
     identity(OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int}, 0),
     identity(OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int}, 0),

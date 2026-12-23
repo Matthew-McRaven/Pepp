@@ -57,12 +57,12 @@ enum class GlobalCodeMotionCounter : u32 {
 std::string_view global_code_motion_counter_name(u32 index) noexcept;
 
 // Moves each instruction to the block chosen by GlobalSchedule, then orders the instructions of each block so that
-// every definition precedes its uses. Removes nops, unreachable blocks, unused instructions, and unused block
-// parameters with their arguments. Pinned instructions keep their block and relative order. Clears the source location
-// of each moved instruction. The function must pass verify() and be in SSA form, though its definitions need not
-// dominate their uses. Afterward, it passes verify_ssa(). Throws std::logic_error if GlobalSchedule rejects the
-// function, or if ordering a block would move one pinned instruction past another. If given a context, counts the moved
-// and removed instructions and the removed parameters.
+// every definition precedes its uses. These moves include loop-invariant code motion (LICM). Removes nops, unreachable
+// blocks, unused instructions, and unused block parameters with their arguments. Pinned instructions (e.g., loads) keep
+// their block and relative order. Clears the source location of each moved instruction. The function must pass verify()
+// and be in SSA form, though its definitions need not dominate their uses. Afterward, it passes verify_ssa(). Throws
+// std::logic_error if GlobalSchedule rejects the function, or if ordering a block would move one pinned instruction
+// past another. If given a context, counts the moved and removed instructions and the removed parameters.
 void global_code_motion(Function &fn, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

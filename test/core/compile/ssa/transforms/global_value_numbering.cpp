@@ -151,6 +151,7 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   CHECK(verify_ssa(fn, module).empty());
 
   // %six folds only after %three does. %q divides by zero and %u reads undef, so the store of each keeps its operand.
+  // The pass merges %s with %m after rewriting it as an add, and simplifies %t after reassociating it.
   Module folding_module;
   Function &folding_fn = parse_function(R"(define @g(%p: i16, %x: i16) -> i16 {
 ^start:
@@ -162,12 +163,22 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   %n = add %x, 65535 : (i16, i16) -> i16
   %q = div 6, 0 : (i16, i16) -> i16
   %u = and undef, undef : (i16, i16) -> i16
+  %s = sub %x, 1 : (i16, i16) -> i16
+  %o = add %x, 3 : (i16, i16) -> i16
+  %r = add %o, 4 : (i16, i16) -> i16
+  %t = sub %o, 3 : (i16, i16) -> i16
+  %w = and %x, 12 : (i16, i16) -> i16
+  %y = and %w, 10 : (i16, i16) -> i16
   %e = cmp.eq %x, %x : (i16, i16) -> i16
   store %six, %p : (i16, i16) -> ()
   store %b, %p : (i16, i16) -> ()
   store %n, %p : (i16, i16) -> ()
   store %q, %p : (i16, i16) -> ()
   store %u, %p : (i16, i16) -> ()
+  store %s, %p : (i16, i16) -> ()
+  store %r, %p : (i16, i16) -> ()
+  store %t, %p : (i16, i16) -> ()
+  store %y, %p : (i16, i16) -> ()
   brif %e, ^yes, ^no
 
 ^yes:
@@ -192,12 +203,22 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   %n = add %x, -1 : (i16, i16) -> i16
   %q = div 6, 0 : (i16, i16) -> i16
   %u = and undef, undef : (i16, i16) -> i16
+  %s = add %x, -1 : (i16, i16) -> i16
+  %o = add %x, 3 : (i16, i16) -> i16
+  %r = add %x, 7 : (i16, i16) -> i16
+  %t = add %x, 0 : (i16, i16) -> i16
+  %w = and %x, 12 : (i16, i16) -> i16
+  %y = and %x, 8 : (i16, i16) -> i16
   %e = cmp.eq %x, %x : (i16, i16) -> i16
   store 6, %p : (i16, i16) -> ()
   store %x, %p : (i16, i16) -> ()
   store %m, %p : (i16, i16) -> ()
   store %q, %p : (i16, i16) -> ()
   store %u, %p : (i16, i16) -> ()
+  store %m, %p : (i16, i16) -> ()
+  store %r, %p : (i16, i16) -> ()
+  store %x, %p : (i16, i16) -> ()
+  store %y, %p : (i16, i16) -> ()
   brif 1, ^yes, ^no
 
 ^yes:
@@ -209,7 +230,8 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
 )");
   const auto folding_record = record_pass(folding_context, pepp::tc::Pass::GlobalValueNumbering, folding_module);
   CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsFolded) == 3);
-  CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsSimplified) == 2);
+  CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsSimplified) == 3);
+  CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsReassociated) == 3);
 
   global_code_motion(folding_fn);
   CHECK(verify_ssa(folding_fn, folding_module).empty());
