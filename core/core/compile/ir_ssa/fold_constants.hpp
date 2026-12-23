@@ -23,12 +23,9 @@
 
 namespace pepp::tc::ssa {
 
-// Computes an operation on two constants in a value class. Returns nullopt for undef, a floating-point operand or
-// class, a zero divisor, a signed division or remainder of the class's minimum value by -1, a shift count of at least
-// the class's width, or any operation which evaluate() rejects. Sign-extends an integer result, or the offset of an
-// address result, from the class's width. Folds an address only to add an integer to it, to subtract an integer from
-// it, or to subtract from it an address of the same symbol. Callers must pass zero as the second operand of a unary
-// operation.
+// Computes an operation on two constants in a value class, sign-extending the result from the class's width. Returns
+// nullopt for undef, a floating-point operand or class, an operation that may trap, and one without a constant result
+// (e.g., the sum of two addresses). Callers must pass zero as the second operand of a unary operation.
 std::optional<Con> fold_constants(const Operation &operation, ValueClass cls, const Con &lhs, const Con &rhs);
 
 } // namespace pepp::tc::ssa

@@ -60,13 +60,10 @@ enum class GlobalValueNumberingCounter : u32 {
 // Returns the name of a GlobalValueNumberingCounter, or an empty view for any other index.
 std::string_view global_value_numbering_counter_name(u32 index) noexcept;
 
-// Redirects to one equal value the uses of each copy, redundant block parameter, and instruction which folds,
-// simplifies or repeats an earlier one, after QBE's gvn. Rewrites a sub of an integer constant as an add, and
-// reassociates constants. Never replaces a temporary with undef, a switch's operand with a constant, or the result of a
-// pinned instruction unless it folds. Leaves replaced instructions and parameters for global_code_motion() to remove,
-// and changes no block or jump target. Clears a merged instruction's location if the two differ. Callers must pass the
-// module's layout and a function in SSA form which verify() accepts. Afterward, verify() accepts the function, but a
-// definition need not dominate its uses. If given a context, counts each kind of rewrite.
+// Redirects the uses of each copy, redundant block parameter, foldable instruction, and simplifiable or repeated
+// unpinned instruction to one equal value, after QBE's gvn. Also rewrites a sub of an integer constant as an add, and
+// reassociates constants. Callers must pass the module's layout, and must run global_code_motion() later to remove the
+// replaced definitions and restore dominance.
 void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

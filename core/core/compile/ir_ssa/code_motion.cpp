@@ -43,8 +43,6 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Returns true if the instruction may trap. An integer division or remainder may, unless its divisor is a constant
-// other than 0 and -1. A shift may, unless its count is a constant less than the width of the instruction's class.
 bool may_trap(const Function &fn, const Ins &ins) {
   const std::optional<i64> right = integer_constant(fn, ins.args[1]);
   switch (ins.op.op) {
@@ -70,6 +68,7 @@ bool may_trap(const Function &fn, const Ins &ins) {
 
 } // namespace
 
+// Trapping instructions are pinned, since a hoisted one would also trap on paths that skip its block.
 bool is_pinned(const Function &fn, const Ins &ins) { return op_info(ins.op.op).pinned || may_trap(fn, ins); }
 
 bool is_removable(const Ins &ins) {

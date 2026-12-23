@@ -45,8 +45,8 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Calls f on each operand which escapes through the instruction. Callers must skip a non-call instruction whose result
-// has a known base.
+// Calls f on each operand escaping through the instruction. Callers must skip a non-call instruction whose result has a
+// known base.
 template <typename F> void for_each_escaping_operand(const Function &fn, const Ins &ins, F &&f) {
   switch (ins.op.op) {
   // A load or blit only reads or writes the memory at an address.
@@ -67,7 +67,6 @@ template <typename F> void for_each_escaping_operand(const Function &fn, const I
   }
 }
 
-// Calls f on each operand which escapes through the jump.
 template <typename F> void for_each_escaping_operand(const Function &fn, const Jump &jump, F &&f) {
   // Returning an aggregate copies the bytes, so the operand of that Ret does not escape.
   if (jump.op != JumpOp::Ret || !fn.signature.result.aggregate) f(jump.arg);
@@ -78,7 +77,6 @@ template <typename F> void for_each_escaping_operand(const Function &fn, const J
 // Compares two locations with a common base, wrapping their distance at the pointer's width.
 AliasResult compare_offsets(const MemoryLocation &first, const MemoryLocation &second, u8 pointer_bytes) {
   const u64 difference = static_cast<u64>(first.address.offset) - static_cast<u64>(second.address.offset);
-  // Forward distances between the two starting addresses, wrapped at the pointer's width.
   const u64 second_to_first = difference & bits::mask(pointer_bytes);
   const u64 first_to_second = (0 - difference) & bits::mask(pointer_bytes);
   if (second_to_first < second.size) return {Aliasing::MustAlias, static_cast<i64>(second_to_first)};

@@ -48,9 +48,8 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Returns flags indexed by TmpID. A flag is true for a parameter of the start block, and if a jump or a non-removable
-// instruction reads the temporary, directly or through other instructions and parameters. Parameters that only pass
-// values to each other stay false.
+// Returns flags indexed by TmpID, true for the start block's parameters and for temporaries read, even indirectly, by a
+// jump or non-removable instruction. Parameters that only pass values to each other stay false.
 std::vector<bool> find_used(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists) {
   std::vector<bool> used(fn.tmps.size());
   std::vector<TmpID> work;
@@ -81,8 +80,7 @@ std::vector<bool> find_used(const Function &fn, const ControlFlowGraph &cfg, con
   return used;
 }
 
-// The early schedule, which places each unpinned instruction in the earliest block dominated by its operands'
-// definitions.
+// The early schedule, with each unpinned instruction in the earliest block dominated by its operands' definitions.
 struct EarlyScheduler {
   const Function &fn;
   const DominatorTree &dominators;
@@ -92,8 +90,6 @@ struct EarlyScheduler {
   // Indexed by TmpID. True once schedule() enters the temporary, to detect a cycle.
   std::vector<bool> visited;
 
-  // Returns the defining block of a parameter or pinned instruction. For any other instruction, returns the operand
-  // block deepest in the dominator tree, or the start block if no operand is a temporary.
   Block *schedule(TmpID tmp) {
     if (blocks[tmp.value]) return blocks[tmp.value];
     else if (visited[tmp.value]) throw std::logic_error("global_schedule: a definition depends on its own result");
@@ -115,7 +111,7 @@ struct EarlyScheduler {
   }
 };
 
-// The late schedule, which moves each used, unpinned instruction from its earliest block toward its uses.
+// The late schedule, moving each used, unpinned instruction from its earliest block toward its uses.
 struct LateScheduler {
   const Function &fn;
   const DominatorTree &dominators;
@@ -127,8 +123,7 @@ struct LateScheduler {
   // Indexed by TmpID. Null until scheduled, and for a removed definition.
   std::vector<Block *> &blocks;
 
-  // Stores and returns the block chosen for the temporary's definition. Returns null for an unused parameter or
-  // removable instruction.
+  // Returns null for an unused parameter or removable instruction.
   Block *schedule(TmpID tmp) {
     if (blocks[tmp.value]) return blocks[tmp.value];
     const Ins *ins = lists.def_ins(tmp);
@@ -141,8 +136,8 @@ struct LateScheduler {
     return blocks[tmp.value] = best_block(early_blocks[tmp.value], latest);
   }
 
-  // Returns the block that reads the temporary at the use, or null if the pass removes the reader. Schedules a reader
-  // with a result first.
+  // Returns the block reading the temporary at the use, or null if the pass removes the reader. Schedules a reader with
+  // a result first.
   Block *use_block(TmpID tmp, const Use &use) {
     Block *block = fn.blocks[use.site.block->id];
     switch (use.kind) {
@@ -158,7 +153,6 @@ struct LateScheduler {
     PEPP_UNREACHABLE();
   }
 
-  // Returns true if the jump passes the temporary to a used parameter of any target.
   bool passes_to_used_param(const Jump &jump, TmpID tmp) const {
     for (const BlockCall &target : jump.successors())
       for (std::size_t i = 0; i < target.args.size(); ++i)
@@ -166,9 +160,8 @@ struct LateScheduler {
     return false;
   }
 
-  // Walks up the dominator tree from the nearest common dominator of the uses to the earliest block, and returns the
-  // block of least loop weight. A tie goes to the block nearer the uses. Throws std::logic_error if the earliest block
-  // does not dominate that common dominator.
+  // Returns the block of least loop weight on the dominator tree path from the uses' nearest common dominator up to the
+  // earliest block. A tie goes to the block nearer the uses.
   Block *best_block(Block *earliest, Block *latest) const {
     if (!dominators.dominates(earliest, latest))
       throw std::logic_error("global_schedule: the operands of a definition do not dominate its uses");
@@ -189,8 +182,7 @@ GlobalSchedule::GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, 
   if (cfg.rpo.size() != fn.blocks.size())
     throw std::logic_error("global_schedule: the function has an unreachable block");
   EarlyScheduler early{fn, dominators, lists, std::vector<Block *>(fn.tmps.size()), std::vector<bool>(fn.tmps.size())};
-  // Reverse postorder visits most definitions before their uses, so most calls to schedule() find the operands already
-  // scheduled and recurse no further.
+  // Visiting blocks in reverse postorder schedules most operands before their readers, keeping the recursion shallow.
   for (const Block *block : cfg.rpo) {
     for (const TmpID param : block->params) early.schedule(param);
     for (const Ins &ins : block->ins)

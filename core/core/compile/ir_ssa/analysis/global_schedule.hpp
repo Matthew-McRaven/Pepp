@@ -47,10 +47,9 @@
 
 namespace pepp::tc::ssa {
 
-// A block for each definition, chosen by global code motion. A parameter or pinned instruction never moves. Every other
-// instruction moves to the block of least loop weight on the dominator tree path from the nearest common dominator of
-// its uses up to the deepest block of its operands. Changing blocks, jumps, parameters or instructions invalidates the
-// schedule.
+// A block for each definition, chosen by global code motion. An unpinned instruction goes to the block of least loop
+// weight on the dominator tree path from its uses up to its operands, and other definitions never move. Changing
+// blocks, jumps, parameters or instructions invalidates the schedule.
 // From Click, "Global Code Motion / Global Value Numbering", PLDI 1995.
 class GlobalSchedule {
 public:

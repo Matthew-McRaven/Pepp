@@ -48,8 +48,7 @@ namespace {
 // A u64 holds one bit for each byte of a slot.
 constexpr i64 max_slot_size = 64;
 
-// Returns a flag for each temporary, indexed by TmpID. The flag is true if a volatile load or store accesses memory
-// based on the temporary.
+// Returns flags indexed by TmpID, true for each base of a volatile load or store.
 std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
   std::vector<bool> ret(fn.tmps.size());
   for (const Block *block : fn.blocks)
@@ -60,7 +59,6 @@ std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &off
   return ret;
 }
 
-// Returns the slots allocated by the start block, each with an empty live range.
 std::vector<StackSlot> find_slots(const Function &fn, const BaseOffsets &offsets, const AliasAnalysis &aliases) {
   const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   std::vector<StackSlot> ret;
@@ -86,7 +84,7 @@ std::vector<pepp::core::Interval<u32>> number_positions(const ControlFlowGraph &
   return ret;
 }
 
-// Returns the mask of a slot's bytes accessed at an offset from the start of the slot. Bit i stands for byte i.
+// Returns the mask of the slot's bytes in an access at an offset from the slot's start. Bit i stands for byte i.
 u64 accessed_bytes(i64 offset, u64 size, u32 slot_size) {
   // Negate as u64, since -INT64_MIN overflows.
   const u64 before = offset < 0 ? 0 - static_cast<u64>(offset) : 0;
@@ -95,7 +93,7 @@ u64 accessed_bytes(i64 offset, u64 size, u32 slot_size) {
   return bits::mask_bits(static_cast<u8>(std::min<u64>(size - before, slot_size - first))) << first;
 }
 
-// Returns one mask per slot of the bytes written by stores and blits in reachable blocks. Indexed like the slots.
+// Returns the bytes written in reachable blocks, as masks indexed like the slots.
 std::vector<u64> find_written_bytes(const ControlFlowGraph &cfg, const StackLifetime &lifetime) {
   std::vector<u64> ret(lifetime.slots().size());
   const auto record = [&](Ref address, u64 size) {
@@ -128,7 +126,7 @@ struct LifetimeWalk {
   // Indexed like slots. Bit i is set if a store or blit writes byte i of the slot. Reading any other byte gives an
   // unspecified value, so read_bytes() never marks it live.
   std::vector<u64> written;
-  // Indexed like slots. Bit i is set if byte i of the slot is live at the walk's position.
+  // Indexed like slots. Bit i is set if byte i is live at the walk's position.
   std::vector<u64> live;
   std::vector<DeadStoreCandidate> candidates{};
 
@@ -164,11 +162,10 @@ struct LifetimeWalk {
     } else candidates.push_back({at->slot, position, site});
   }
 
-  // Makes each slot live at the block's end if its range holds the start of a later successor.
   void read_live_out(const Block &block, std::size_t number) {
     std::ranges::fill(live, 0);
-    // Skip a successor at or before the block in reverse postorder, i.e., the target of a back edge. The extension over
-    // the whole loop at that header covers the edge.
+    // Skip each back edge, to a successor at or before the block in reverse postorder. extend_live_in() covers it at
+    // the loop header.
     for (const BlockCall &target : block.jump.successors()) {
       const u32 successor = cfg.rpo_number(target.block).value();
       for (u32 slot = 0; slot < slots.size(); ++slot)
@@ -177,7 +174,6 @@ struct LifetimeWalk {
     }
   }
 
-  // Walks the jump and instructions of a block from the bottom up.
   void walk_block(const Block &block, std::size_t number) {
     const u32 first = positions[number].lower();
     const auto read_position = [first](std::size_t index) { return first + 2 * static_cast<u32>(index); };

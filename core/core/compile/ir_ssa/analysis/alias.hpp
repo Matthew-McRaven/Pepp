@@ -55,8 +55,9 @@ struct MemoryLocation {
   bool operator==(const MemoryLocation &) const = default;
 };
 
-// The overlap of two memory locations. MustAlias locations share a base and at least one byte, even if their first
-// bytes differ. MayAlias locations have different bases, which may hold the same address.
+// The overlap of two memory locations. As in QBE, MustAlias locations share a base and at least one byte, while
+// LLVM's MustAlias also requires equal start addresses. MayAlias locations have different bases that may hold the same
+// address.
 enum class Aliasing : u8 { NoAlias, MayAlias, MustAlias };
 
 struct AliasResult {
@@ -67,27 +68,25 @@ struct AliasResult {
   bool operator==(const AliasResult &) const = default;
 };
 
-// The locals of a function which escape, for comparing memory locations. A local is an Alloc result or a byval
-// parameter. It escapes if its address has any use other than addressing a load, store or blit, passing or returning an
-// aggregate, or computing a known offset. Changing instructions, parameters or a jump, or adding or removing a block,
-// invalidates the analysis.
+// The escaped locals of a function, for comparing memory locations. A local is an Alloc result or a byval parameter.
+// Changing instructions, parameters or a jump, or adding or removing a block, invalidates the analysis.
 class AliasAnalysis {
 public:
   // Callers must pass a function in SSA form and offsets built from its current state.
   AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout);
 
-  // Returns false if the address is based on a local which does not escape. No call can write such a local, and a call
+  // Returns false if the address is based on an unescaped local. No call can write such a local, and a call
   // reads it only as a StructArgument. A Ret of an aggregate also reads it.
   bool escapes(const BaseOffset &address) const;
   // Returns how the locations overlap. Offsets wrap at the pointer's width. Callers must compare them only where each
-  // base holds a single value (e.g., not across iterations of a loop which redefines a base).
+  // base holds a single value (e.g., not across iterations of a loop that redefines a base).
   AliasResult alias(const MemoryLocation &first, const MemoryLocation &second) const;
 
 private:
   enum class LocalState : u8 { NotLocal, Unescaped, Escaped };
 
   LocalState state_of(const BaseOffset &address) const;
-  // Returns true for a temporary base which is not a local.
+  // Returns true for a temporary base other than a local.
   bool is_unknown(const BaseOffset &address) const;
 
   // Indexed by TmpID.

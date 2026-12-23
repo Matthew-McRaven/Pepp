@@ -34,12 +34,10 @@ enum class SimplifyCFGCounter : u32 {
 // Returns the name of a SimplifyCFGCounter, or an empty view for any other index.
 std::string_view simplify_cfg_counter_name(u32 index) noexcept;
 
-// In each block with one incoming edge, replaces the parameters with copies of the edge's arguments. If that edge is a
-// `jump`, appends the block to its predecessor. Replaces a `brif` or `switch` with a `jump` if its targets are all one
-// block with equal arguments. If instead every target is an empty block (no parameters, only nops) with the same
-// `jump`, `ret` or `trap`, replaces the `brif` or `switch` with that jump. Removes unreachable blocks, and repeats
-// until no block merges and no jump changes. Preserves SSA form. The function must pass verify(). If given a context,
-// counts the removed parameters, merged blocks and replaced jumps.
+// Replaces the parameters of each block with one incoming edge by copies of the edge's arguments, and appends the block
+// to a predecessor ending in a `jump` to it. Replaces a `brif` or `switch` with one jump if its targets are one block
+// with equal arguments, or empty blocks sharing a `jump`, `ret` or `trap`. Removes unreachable blocks, and repeats
+// until no block merges and no jump changes.
 void simplify_cfg(Function &fn, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

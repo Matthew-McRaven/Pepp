@@ -69,18 +69,18 @@ static_assert(counter_names.size() == std::to_underlying(RedundantLoadsCounter::
 // A value holding the bytes of a location.
 struct AvailableValue {
   Ref value;
-  // The operation of the load producing the value, or nullopt for a stored value. For a block parameter, the operation
-  // common to every value of the join which added the parameter, or nullopt if they differ.
+  // The producing load's operation, or nullopt for a stored value. For a block parameter, the operation shared by all
+  // its joined values, or nullopt if their operations differ.
   std::optional<Operation> load_op;
 };
 
-// A block parameter added by the pass, holding the location's value at the top of its block.
+// A block parameter added by the pass to hold a location's value.
 struct AddedParam {
   MemoryLocation location;
   AvailableValue available;
 };
 
-// One run of the pass over a function. The analyses predate the pass, so a new temporary has no entry in them.
+// One run of the pass over a function. The analyses predate the pass and lack new temporaries.
 struct PassState {
   const ControlFlowGraph &cfg;
   const DominatorTree &dominators;
@@ -91,14 +91,13 @@ struct PassState {
   std::vector<u32> incoming_edges;
   // Indexed by Block::id.
   std::vector<std::vector<AddedParam>> added_params;
-  // The base and offset of each address computed by an inserted instruction.
   std::map<TmpID, BaseOffset> inserted_addresses{};
   u64 loads_replaced = 0;
   u64 loads_inserted = 0;
   u64 params_inserted = 0;
 };
 
-// Returns the bytes accessed through an address, or nullopt if the address does not resolve (e.g., undef).
+// Returns nullopt for an unresolved address (e.g., undef).
 std::optional<MemoryLocation> location_of(const PassState &state, Ref address, u64 size) {
   if (address.is_tmp())
     if (const auto it = state.inserted_addresses.find(address.tmp_id()); it != state.inserted_addresses.end())
@@ -107,7 +106,7 @@ std::optional<MemoryLocation> location_of(const PassState &state, Ref address, u
   return std::nullopt;
 }
 
-// Returns true if an access covers exactly the bytes of the location.
+// A load or store makes a value available only if it covers exactly the location's bytes.
 bool covers_exactly(const AliasAnalysis &aliases, const MemoryLocation &access, const MemoryLocation &location) {
   return access.size == location.size && aliases.alias(access, location) == AliasResult{Aliasing::MustAlias, 0};
 }
@@ -123,14 +122,14 @@ struct Clobbered {};
 // The value available at a point, or nullopt if the search continues above it.
 using SearchStep = std::expected<std::optional<AvailableValue>, Clobbered>;
 
-// Returns the value made available by the instruction, nullopt if the search continues above it, or Clobbered if the
-// location may change there or its base is defined there.
+// Returns Clobbered if the instruction may change the location or defines its base. A volatile access makes no value
+// available.
 SearchStep search_instruction(const PassState &state, const Ins &ins, const MemoryLocation &location) {
   const TmpID base = base_tmp(location.address);
   // AliasAnalysis requires a base to hold one value, so end the search at its definition.
   if (base && ins.to == Ref::tmp(base)) return std::unexpected(Clobbered{});
   switch (ins.op.op) {
-  // A replaced load is no longer a Load. The search passes it and finds its value again higher up.
+  // A replaced load is no longer a Load, so the search finds its value again higher up.
   case Op::Load: {
     const auto read = location_of(state, ins.args[0], load_store_size(ins));
     if (!is_volatile(ins.op) && read && covers_exactly(state.aliases, *read, location))
@@ -157,8 +156,8 @@ SearchStep search_instruction(const PassState &state, const Ins &ins, const Memo
   }
 }
 
-// Returns the source of the location's bytes if the instruction is a blit writing all of them. Otherwise, or for an
-// unresolved source, returns nullopt.
+// Returns where a blit copies the location's bytes from, if the instruction writes all of them and that address
+// resolves.
 std::optional<MemoryLocation> blit_source(const PassState &state, const Ins &ins, const MemoryLocation &location) {
   if (ins.op.op != Op::Blit) return std::nullopt;
   const auto written = location_of(state, ins.args[1], ins.op.size());
@@ -174,14 +173,14 @@ std::optional<MemoryLocation> blit_source(const PassState &state, const Ins &ins
   return ret;
 }
 
-// Whether a search takes the values of the loads which it meets, or passes them.
+// Whether a search takes the value of each load or skips the load.
 enum class LoadValues : u8 { Use, Skip };
 
 SearchStep search_above(const PassState &state, const Block &block, std::size_t end, const MemoryLocation &location);
 
-// Searches a range of the block's instructions from the bottom up, stopping at the first to make a value available or
-// clobber the location. A caller may skip the loads, since a load writes nothing. At a blit writing the whole location,
-// returns the result of search_above() for the source, which takes the values of loads and may leave the range.
+// Searches a range of the block's instructions from the bottom up, stopping at a value or a clobber. Callers may skip
+// loads, since loads write nothing. At a blit writing the whole location, returns search_above() for the source. That
+// search takes the values of loads and may leave the range.
 SearchStep search_instructions(const PassState &state, const Block &block, std::size_t first, std::size_t end,
                                const MemoryLocation &location, LoadValues loads) {
   SearchStep ret;
@@ -193,8 +192,7 @@ SearchStep search_instructions(const PassState &state, const Block &block, std::
   return ret;
 }
 
-// Returns the value of a parameter already added at the block's top. Returns nullopt if the search continues into the
-// predecessors, and Clobbered if it cannot continue.
+// Searches the parameters at the block's top. Returns Clobbered if the search cannot continue into the predecessors.
 SearchStep search_top(const PassState &state, const Block &block, const MemoryLocation &location) {
   const TmpID base = base_tmp(location.address);
   if (base && std::ranges::contains(block.params, base)) return std::unexpected(Clobbered{});
@@ -207,15 +205,14 @@ SearchStep search_top(const PassState &state, const Block &block, const MemoryLo
   return std::nullopt;
 }
 
-// Searches a block upward from an index, and then the parameters at the block's top.
 SearchStep search_block(const PassState &state, const Block &block, std::size_t end, const MemoryLocation &location) {
   SearchStep ret = search_instructions(state, block, 0, end, location, LoadValues::Use);
   if (ret && !*ret) ret = search_top(state, block, location);
   return ret;
 }
 
-// Searches upward from an index in the block for the location's value, continuing into the predecessor of each block
-// with one incoming edge. Returns Clobbered if the search finds no value.
+// Searches upward for the location's value, continuing only through blocks with one incoming edge. Returns Clobbered if
+// it finds none.
 SearchStep search_above(const PassState &state, const Block &block, std::size_t end, const MemoryLocation &location) {
   const SearchStep ret = search_block(state, block, end, location);
   if (!ret || *ret) return ret;
@@ -224,19 +221,19 @@ SearchStep search_above(const PassState &state, const Block &block, std::size_t 
   return search_above(state, pred, pred.ins.size(), location);
 }
 
-// The values reaching a load, and the predecessors which need an inserted load.
+// The values reaching a load, and the predecessors needing an inserted load.
 struct SearchResult {
-  // The value found above the load on a straight line, or in a parameter at the top of the load's block.
+  // A value found on a straight line above the load, or in a parameter at the top of its block.
   std::optional<AvailableValue> above;
-  // The blocks inheriting the value at their top from predecessors, the load's block first.
+  // The blocks inheriting the value from their predecessors, the load's block first.
   std::vector<Block *> inherited;
   // The values available at block ends, keyed by Block::id.
   std::map<u32, AvailableValue> end_values;
-  // The predecessors ending a path, whose value comes from an inserted load.
+  // The predecessors ending a path with an inserted load.
   std::vector<Block *> load_preds;
 };
 
-// Returns the predecessors which may take an inserted load. Each has a lower loop weight than the block, and jumps only
+// Returns the predecessors eligible for an inserted load. Each has a lower loop weight than the block, and jumps only
 // to a join from which execution always reaches the block.
 std::vector<Block *> find_load_preds(const PassState &state, const Block &block) {
   const Block *join = &block;
@@ -249,8 +246,8 @@ std::vector<Block *> find_load_preds(const PassState &state, const Block &block)
   return ret;
 }
 
-// Searches every path backward from a load for the value of its location, and ends a path at each predecessor where the
-// caller allows an inserted load. Returns nullopt if some path lacks the value. Changes nothing.
+// Searches every path backward from a load for the value of its location, ending a path at each predecessor where the
+// caller allows an inserted load. Returns nullopt if a path lacks the value.
 std::optional<SearchResult> search_backward(const PassState &state, Block &block, std::size_t index,
                                             const MemoryLocation &location, LoadValues dominated,
                                             std::span<Block *const> load_preds) {
@@ -279,8 +276,8 @@ std::optional<SearchResult> search_backward(const PassState &state, Block &block
       ret.load_preds.push_back(&next);
       continue;
     }
-    // A loop leads back to the load's block. Search only below the load there, since the search above it already ran.
-    // Through blits which copy the location's bytes back to it, the load's own value may still reach the back edge.
+    // A loop leads back to the load's block. Search only below the load there, since the search above it already ran. A
+    // blit copying the location's bytes back may carry the load's own value to the back edge.
     const bool is_load_block = &next == &block;
     const bool is_dominated = is_load_block || state.dominators.properly_dominates(&block, &next);
     const LoadValues loads = is_dominated ? dominated : LoadValues::Use;
@@ -294,9 +291,9 @@ std::optional<SearchResult> search_backward(const PassState &state, Block &block
   return ret;
 }
 
-// Returns the first successful search, or nullopt if all fail. Allows inserted loads only if every search without them
-// fails. Either way, first searches past the loads dominated by this one, and takes their values only if that fails.
-// Above a blit, every search takes them.
+// Returns the first successful search, or nullopt. Inserts loads only if every search without them fails. Either way,
+// first skips the loads dominated by this load, and takes their values only if that fails. Above a blit, every search
+// takes them.
 std::optional<SearchResult> search_for_value(const PassState &state, Block &block, std::size_t index,
                                              const MemoryLocation &location) {
   const std::vector<Block *> load_preds = find_load_preds(state, block);
@@ -313,8 +310,8 @@ std::vector<AvailableValue> available_values(const SearchResult &result) {
   return ret;
 }
 
-// Returns the class required by a temporary or floating-point constant. Returns nullopt for undef, which every class
-// accepts, and for other constants, which any integer class accepts.
+// Returns nullopt for undef, accepted by every class, and for an integer or address constant, accepted by any integer
+// class.
 std::optional<ValueClass> required_class(const Function &fn, Ref value) {
   if (value.is_tmp()) return fn.tmps[value.index].cls;
   const Con &con = fn.cons[value.index];
@@ -328,18 +325,15 @@ struct Replacement {
   Operation op;
   // The class of the operand, of any block parameter joining the values, and of any inserted load.
   ValueClass cls;
-  // The operation of any inserted load.
   Operation load_op;
 };
 
-// Returns how to replace the load, or nullopt if no single operation converts every value to its result. If the search
-// found no value, inserted loads repeat the load's operation and class, and the load copies their result.
+// Returns nullopt if no single operation converts every value to the load's result.
 std::optional<Replacement> choose_replacement(const Function &fn, const c::DataLayout &layout, const Ins &load,
                                               std::span<const AvailableValue> values) {
   if (values.empty()) return Replacement{Op::Copy, load.cls, load.op};
   const auto integer_operand_class =
       is_extending(load) ? promoted_class(load.op.type(), layout) : integer_class(size_of(load.cls));
-  // Start from the class of an integer operand, which a temporary or floating-point constant overrides.
   ValueClass cls = integer_operand_class.value();
   for (const AvailableValue &available : values)
     if (const auto required = required_class(fn, available.value)) cls = *required;
@@ -358,8 +352,7 @@ std::optional<Replacement> choose_replacement(const Function &fn, const c::DataL
   return Replacement{load_replacement(load, cls), cls, load_op};
 }
 
-// Returns the value at the load. If the values differ, adds a parameter to each inherited block with several incoming
-// edges, and an argument along each edge.
+// Returns the value at the load, adding parameters and arguments at joins if the values differ.
 Ref join_values(Function &fn, PassState &state, const SearchResult &result, std::span<const AvailableValue> values,
                 const Block &block, const MemoryLocation &location, ValueClass cls) {
   const AvailableValue &first = values.front();
@@ -377,7 +370,7 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
       state.added_params[to->id].push_back({location, {params[to->id], same_op ? first.load_op : std::nullopt}});
       ++state.params_inserted;
     }
-  // Returns the value at the end of a block, following single incoming edges upward to a found value or new parameter.
+  // Follows single incoming edges up to a found value or new parameter.
   const auto value_at_end = [&](const Block *at) {
     while (!result.end_values.contains(at->id) && !params[at->id]) at = state.cfg.preds(at).front();
     const auto found = result.end_values.find(at->id);
@@ -393,8 +386,8 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
   return params[block.id] ? params[block.id] : value_at_end(state.cfg.preds(&block).front());
 }
 
-// Returns an operand holding a load's address for use in the builder's block. Returns a constant unchanged, and
-// otherwise rebuilds the address from its base and offset. A temporary base must dominate the block.
+// Returns an operand holding a load's address for use in the builder's block. A temporary base must dominate that
+// block.
 Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
                   const c::DataLayout &layout) {
   if (address.kind == RefKind::Con) return address;
@@ -409,8 +402,8 @@ Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOff
   return ret;
 }
 
-// Replaces a load if every path yields a value, found or inserted, and one operation converts all of the values. Then
-// tries to replace each inserted load, which may reuse an earlier value or need another load outside the next loop.
+// Replaces a load if every path yields a value and one operation converts them all. Then tries each inserted load,
+// which may reuse an earlier value or need another load outside the next loop.
 void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, Block &block, std::size_t index,
                   const MemoryLocation &location) {
   std::optional<SearchResult> result = search_for_value(state, block, index, location);

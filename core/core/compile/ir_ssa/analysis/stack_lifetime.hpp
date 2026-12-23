@@ -51,14 +51,14 @@
 
 namespace pepp::tc::ssa {
 
-// An Alloc in the start block of a constant size from 1 to 64 bytes, with no volatile access and an address which does
-// not escape, after QBE's Slot.
+// An Alloc in the start block of a constant size from 1 to 64 bytes, unescaped and without volatile access, after QBE's
+// Slot.
 struct StackSlot {
   // The result of the Alloc.
   TmpID alloc;
   // In bytes.
   u32 size = 0;
-  // The smallest interval containing every position at which a byte of the slot is live. Only bytes written by a store
+  // The smallest interval containing every position where a byte of the slot is live. Only bytes written by a store
   // or blit are ever live. Empty if nothing reads such a byte.
   pepp::core::Interval<u32> live_range{};
 };
@@ -75,9 +75,8 @@ struct SlotOffset {
 // a jump, or adding or removing a block, invalidates the lifetimes.
 class StackLifetime {
 public:
-  // Callers must pass a function in SSA form and analyses built from its current state. Callers must build the loops
-  // from the passed graph, since the walk skips each back edge and relies on the loop headed by the edge's target. The
-  // offsets must outlive this StackLifetime, since find_slot() reads them.
+  // Callers must pass a function in SSA form, analyses built from its current state, and loops built from the passed
+  // graph. The offsets must outlive this StackLifetime.
   StackLifetime(const Function &fn, const ControlFlowGraph &cfg, const LoopInfo &loops, const BaseOffsets &offsets,
                 const AliasAnalysis &aliases);
 
