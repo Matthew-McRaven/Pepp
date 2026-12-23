@@ -1,6 +1,27 @@
-#include <stdio.h>
-#include <string.h>
-#include <stdint.h>
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from test.c of https://github.com/kokke/tiny-AES-c at commit
+   23856752fbd1, under the Unlicense in data/about/dep/tiny-aes.txt. The first version of this file in Pepp's git
+   history is the unmodified original.
+
+   - Replaced the #include directives of stdio.h, string.h and stdint.h with memcmp and memcpy from core/crt/libc and
+     a definition of uint8_t. Replaced the #include of aes.h with one of tiny_aes/aes.c.
+   - Added a checksum, and record and record_bytes, which update it.
+   - Removed the calls of printf in main, which print headings and an error for a missing key size. The #if on the key
+     size keeps its branches.
+   - Split the sum of the six test calls into one statement per call, in the same order. C does not specify which
+     call of a sum runs first (C23 6.5.2.2p8), and each call now updates the checksum.
+   - main records the count of failures and returns the low 15 bits of the checksum instead of the count.
+   - phex records each byte instead of printing it. Removed the comment above it.
+   - Removed the headings and newlines printed by test_encrypt_ecb_verbose, with their comments.
+   - In each test, replaced the printed heading with a record of the computed bytes, SUCCESS with a record of 0 and
+     FAILURE with a record of 1.
+   - Added a description of the program. */
+
+// Checks AES-128 in ECB, CBC and CTR mode against NIST's test vectors, in nested loops over a 4 by 4 byte state.
+
+#include "../../../core/crt/libc/memcmp.c"
+#include "../../../core/crt/libc/memcpy.c"
+
+typedef unsigned char uint8_t;
 
 // Enable ECB, CTR and CBC mode. Note this can be done before including aes.h or at compile-time.
 // E.g. with GCC by using the -D flag: gcc -c aes.c -DCBC=0 -DCTR=1 -DECB=1
@@ -8,7 +29,7 @@
 #define CTR 1
 #define ECB 1
 
-#include "aes.h"
+#include "tiny_aes/aes.c"
 
 
 static void phex(uint8_t* str);
@@ -20,32 +41,46 @@ static int test_encrypt_ecb(void);
 static int test_decrypt_ecb(void);
 static void test_encrypt_ecb_verbose(void);
 
+static unsigned short checksum;
+
+// Extends the checksum with a byte or a count of failures.
+static void record(unsigned value)
+{
+    checksum = (unsigned short)(checksum * 31 + value);
+}
+
+// Extends the checksum with each byte.
+static void record_bytes(const uint8_t* bytes, unsigned length)
+{
+    for (unsigned i = 0; i < length; ++i)
+        record(bytes[i]);
+}
+
 
 int main(void)
 {
     int exit;
 
 #if defined(AES256)
-    printf("\nTesting AES256\n\n");
 #elif defined(AES192)
-    printf("\nTesting AES192\n\n");
 #elif defined(AES128)
-    printf("\nTesting AES128\n\n");
 #else
-    printf("You need to specify a symbol between AES128, AES192 or AES256. Exiting");
     return 0;
 #endif
 
-    exit = test_encrypt_cbc() + test_decrypt_cbc() +
-	test_encrypt_ctr() + test_decrypt_ctr() +
-	test_decrypt_ecb() + test_encrypt_ecb();
+    exit = test_encrypt_cbc();
+    exit += test_decrypt_cbc();
+    exit += test_encrypt_ctr();
+    exit += test_decrypt_ctr();
+    exit += test_decrypt_ecb();
+    exit += test_encrypt_ecb();
     test_encrypt_ecb_verbose();
 
-    return exit;
+    record(exit);
+    return checksum & 0x7FFF;
 }
 
 
-// prints string as hex
 static void phex(uint8_t* str)
 {
 
@@ -59,8 +94,7 @@ static void phex(uint8_t* str)
 
     unsigned char i;
     for (i = 0; i < len; ++i)
-        printf("%.2x", str[i]);
-    printf("\n");
+        record(str[i]);
 }
 
 static void test_encrypt_ecb_verbose(void)
@@ -77,22 +111,13 @@ static void test_encrypt_ecb_verbose(void)
                                (uint8_t) 0x30, (uint8_t) 0xc8, (uint8_t) 0x1c, (uint8_t) 0x46, (uint8_t) 0xa3, (uint8_t) 0x5c, (uint8_t) 0xe4, (uint8_t) 0x11, (uint8_t) 0xe5, (uint8_t) 0xfb, (uint8_t) 0xc1, (uint8_t) 0x19, (uint8_t) 0x1a, (uint8_t) 0x0a, (uint8_t) 0x52, (uint8_t) 0xef,
                                (uint8_t) 0xf6, (uint8_t) 0x9f, (uint8_t) 0x24, (uint8_t) 0x45, (uint8_t) 0xdf, (uint8_t) 0x4f, (uint8_t) 0x9b, (uint8_t) 0x17, (uint8_t) 0xad, (uint8_t) 0x2b, (uint8_t) 0x41, (uint8_t) 0x7b, (uint8_t) 0xe6, (uint8_t) 0x6c, (uint8_t) 0x37, (uint8_t) 0x10 };
 
-    // print text to encrypt, key and IV
-    printf("ECB encrypt verbose:\n\n");
-    printf("plain text:\n");
     for (i = (uint8_t) 0; i < (uint8_t) 4; ++i)
     {
         phex(plain_text + i * (uint8_t) 16);
     }
-    printf("\n");
 
-    printf("key:\n");
     phex(key);
-    printf("\n");
 
-    // print the resulting cipher as 4 x 16 byte strings
-    printf("ciphertext:\n");
-    
     struct AES_ctx ctx;
     AES_init_ctx(&ctx, key);
 
@@ -101,7 +126,6 @@ static void test_encrypt_ecb_verbose(void)
       AES_ECB_encrypt(&ctx, plain_text + (i * 16));
       phex(plain_text + (i * 16));
     }
-    printf("\n");
 }
 
 
@@ -126,13 +150,13 @@ static int test_encrypt_ecb(void)
     AES_init_ctx(&ctx, key);
     AES_ECB_encrypt(&ctx, in);
 
-    printf("ECB encrypt: ");
+    record_bytes(in, 16);
 
     if (0 == memcmp((char*) out, (char*) in, 16)) {
-        printf("SUCCESS!\n");
+        record(0);
 	return(0);
     } else {
-        printf("FAILURE!\n");
+        record(1);
 	return(1);
     }
 }
@@ -171,13 +195,13 @@ static int test_decrypt_cbc(void)
     AES_init_ctx_iv(&ctx, key, iv);
     AES_CBC_decrypt_buffer(&ctx, in, 64);
 
-    printf("CBC decrypt: ");
+    record_bytes(in, 64);
 
     if (0 == memcmp((char*) out, (char*) in, 64)) {
-        printf("SUCCESS!\n");
+        record(0);
 	return(0);
     } else {
-        printf("FAILURE!\n");
+        record(1);
 	return(1);
     }
 }
@@ -214,13 +238,13 @@ static int test_encrypt_cbc(void)
     AES_init_ctx_iv(&ctx, key, iv);
     AES_CBC_encrypt_buffer(&ctx, in, 64);
 
-    printf("CBC encrypt: ");
+    record_bytes(in, 64);
 
     if (0 == memcmp((char*) out, (char*) in, 64)) {
-        printf("SUCCESS!\n");
+        record(0);
 	return(0);
     } else {
-        printf("FAILURE!\n");
+        record(1);
 	return(1);
     }
 }
@@ -269,13 +293,13 @@ static int test_xcrypt_ctr(const char* xcrypt)
     AES_init_ctx_iv(&ctx, key, iv);
     AES_CTR_xcrypt_buffer(&ctx, in, 64);
   
-    printf("CTR %s: ", xcrypt);
+    record_bytes(in, 64);
   
     if (0 == memcmp((char *) out, (char *) in, 64)) {
-        printf("SUCCESS!\n");
+        record(0);
 	return(0);
     } else {
-        printf("FAILURE!\n");
+        record(1);
 	return(1);
     }
 }
@@ -302,13 +326,13 @@ static int test_decrypt_ecb(void)
     AES_init_ctx(&ctx, key);
     AES_ECB_decrypt(&ctx, in);
 
-    printf("ECB decrypt: ");
+    record_bytes(in, 16);
 
     if (0 == memcmp((char*) out, (char*) in, 16)) {
-        printf("SUCCESS!\n");
+        record(0);
 	return(0);
     } else {
-        printf("FAILURE!\n");
+        record(1);
 	return(1);
     }
 }

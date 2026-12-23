@@ -1,8 +1,11 @@
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from aes.h of https://github.com/kokke/tiny-AES-c at commit
+   23856752fbd1, under the Unlicense in data/about/dep/tiny-aes.txt. The first version of this file in Pepp's git
+   history is the unmodified original.
+
+   - Removed the #include directives of stdint.h and stddef.h. */
+
 #ifndef _AES_H_
 #define _AES_H_
-
-#include <stdint.h>
-#include <stddef.h>
 
 // #define the macros below to 1/0 to enable/disable the mode of operation.
 //

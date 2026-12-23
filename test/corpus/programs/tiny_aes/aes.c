@@ -31,11 +31,16 @@ NOTE:   String length must be evenly divisible by 16byte (str_len % 16 == 0)
 
 */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from aes.c of https://github.com/kokke/tiny-AES-c at commit
+   23856752fbd1, under the Unlicense in data/about/dep/tiny-aes.txt. The first version of this file in Pepp's git
+   history is the unmodified original.
+
+   - Removed the #include directive of string.h. */
+
 
 /*****************************************************************************/
 /* Includes:                                                                 */
 /*****************************************************************************/
-#include <string.h> // CBC mode, for memset
 #include "aes.h"
 
 /*****************************************************************************/

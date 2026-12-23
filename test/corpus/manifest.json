@@ -202,6 +202,12 @@
       "skip": "Switches on a 32-bit value, which expand_wide_integers rejects."
     },
     {
+      "name": "tiny_aes",
+      "source": "programs/tiny_aes.c",
+      "result": 16979,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
