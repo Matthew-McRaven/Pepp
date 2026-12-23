@@ -3,12 +3,13 @@
 
 inline,strength_reduction,expand_libcalls,expand_wide_integers
 BISECT: running pass \(1\) inline
-BISECT: NOT running pass \(2\) promote
-BISECT: NOT running pass \(3\) ssa
-BISECT: NOT running pass \(4\) gvn
-BISECT: NOT running pass \(5\) gcm
-BISECT: NOT running pass \(6\) loadopt
-BISECT: NOT running pass \(7\) coalesce
-BISECT: NOT running pass \(8\) gvn
-BISECT: NOT running pass \(9\) simplcfg
-BISECT: NOT running pass \(10\) gcm
+BISECT: NOT running pass \(2\) sroa
+BISECT: NOT running pass \(3\) promote
+BISECT: NOT running pass \(4\) ssa
+BISECT: NOT running pass \(5\) gvn
+BISECT: NOT running pass \(6\) gcm
+BISECT: NOT running pass \(7\) loadopt
+BISECT: NOT running pass \(8\) coalesce
+BISECT: NOT running pass \(9\) gvn
+BISECT: NOT running pass \(10\) simplcfg
+BISECT: NOT running pass \(11\) gcm

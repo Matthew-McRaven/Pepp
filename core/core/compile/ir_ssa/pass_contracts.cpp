@@ -93,6 +93,8 @@ const auto contracts = [] {
   rows[std::to_underlying(Pass::Promote)] = {
       .forms = general_output, .predecessors = {}, .preserved = cfg_analyses, .introduces_undef = true};
   rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving_with_tac, {}};
+  rows[std::to_underlying(Pass::ScalarReplacementOfAggregates)] = {
+      .forms = preserving, .predecessors = {}, .preserved = cfg_analyses, .introduces_undef = true};
   rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, {}};
   rows[std::to_underlying(Pass::SimplifyJumps)] = {requires_tac, {}};
   rows[std::to_underlying(Pass::StrengthReduction)] = {preserving, {}, cfg_analyses};

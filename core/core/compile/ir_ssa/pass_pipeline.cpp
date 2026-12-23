@@ -31,9 +31,11 @@ std::vector<Pass> legalization_passes(const c::DataLayout &target) {
 
 std::vector<Pass> optimization_passes(OptimizationLevel level) {
   if (level == OptimizationLevel::O0) return {Pass::BuildSSA};
-  // inline runs first, so every later pass optimizes each inlined body along with its caller. The first gvn gives equal
-  // addresses one temporary, so loadopt matches more loads. loadopt needs the dominance repaired by gcm.
+  // inline runs first, so every later pass optimizes each inlined body along with its caller. sroa splits aggregates
+  // into slots for promote. The first gvn gives equal addresses one temporary, so loadopt matches more loads. loadopt
+  // needs the dominance repaired by gcm.
   return {Pass::Inline,
+          Pass::ScalarReplacementOfAggregates,
           Pass::Promote,
           Pass::BuildSSA,
           Pass::GlobalValueNumbering,

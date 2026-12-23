@@ -49,18 +49,6 @@ namespace {
 // A u64 holds one bit for each byte of a slot.
 constexpr i64 max_slot_size = 64;
 
-// Returns flags indexed by TmpID, true for each base of a volatile load or store.
-std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
-  std::vector<bool> ret(fn.tmps.size());
-  for (const Block *block : fn.blocks)
-    for (const Ins &ins : block->ins)
-      if (is_volatile(ins.op))
-        for (const auto &access : {read_access(ins), write_access(ins)})
-          if (access)
-            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
-  return ret;
-}
-
 std::vector<StackSlot> find_slots(const Function &fn, const BaseOffsets &offsets, const AliasAnalysis &aliases) {
   const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   std::vector<StackSlot> ret;
@@ -209,6 +197,17 @@ struct LifetimeWalk {
 };
 
 } // namespace
+
+std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
+  std::vector<bool> ret(fn.tmps.size());
+  for (const Block *block : fn.blocks)
+    for (const Ins &ins : block->ins)
+      if (is_volatile(ins.op))
+        for (const auto &access : {read_access(ins), write_access(ins)})
+          if (access)
+            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
+  return ret;
+}
 
 std::optional<SlotOffset> StackLifetime::find_slot(Ref address) const {
   const auto resolved = _offsets.resolve(address);

@@ -39,6 +39,7 @@
 #include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
+#include "core/compile/ir_ssa/transforms/sroa.hpp"
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/transforms/wide_integers.hpp"
@@ -89,6 +90,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::RemoveUnreachableBlocks:
     for (const auto &fn : module.functions) remove_unreachable_blocks(*fn);
+    break;
+  case Pass::ScalarReplacementOfAggregates:
+    for (const auto &fn : module.functions) sroa(*fn, module.layout, &context);
     break;
   case Pass::SimplifyCFG:
     for (const auto &fn : module.functions) simplify_cfg(*fn, &context);
@@ -212,6 +216,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   case Pass::GlobalValueNumbering: return pass_counter_name(global_value_numbering_counter_names, index);
   case Pass::Inline: return pass_counter_name(inline_counter_names, index);
   case Pass::Promote: return pass_counter_name(promote_counter_names, index);
+  case Pass::ScalarReplacementOfAggregates: return pass_counter_name(sroa_counter_names, index);
   case Pass::SimplifyCFG: return pass_counter_name(simplify_cfg_counter_names, index);
   case Pass::StrengthReduction: return pass_counter_name(strength_reduction_counter_names, index);
   default: return {};

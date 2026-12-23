@@ -71,7 +71,8 @@ struct AliasResult {
 // Changing instructions, parameters or a jump, or adding or removing a block, invalidates the analysis.
 class AliasAnalysis {
 public:
-  // Callers must pass a function in SSA form and offsets built from its current state.
+  // Callers must pass offsets built from the function's current state. escapes() accepts general IL, but alias()
+  // requires SSA form.
   AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout);
 
   // Returns false if the address is based on an unescaped local. No call can write such a local, and a call
