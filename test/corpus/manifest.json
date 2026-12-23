@@ -99,6 +99,24 @@
       "benchmark": true
     },
     {
+      "name": "regex",
+      "source": "programs/regex.c",
+      "result": 17868,
+      "benchmark": true
+    },
+    {
+      "name": "stack_vm",
+      "source": "programs/stack_vm.c",
+      "result": 21245,
+      "benchmark": true
+    },
+    {
+      "name": "search_tree",
+      "source": "programs/search_tree.c",
+      "result": 7843,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
