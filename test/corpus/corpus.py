@@ -65,6 +65,8 @@ class Program:
     result: int | None
     # Why harnesses skip the program, or None.
     skip: str | None
+    # True for a program written independently of the compiler's passes.
+    benchmark: bool
 
 
 def read_manifest(path):
@@ -72,7 +74,7 @@ def read_manifest(path):
     data = json.loads(path.read_text())
     if data["version"] != 1: sys.exit(f"corpus.py: {path}: unsupported version {data['version']}")
     return [Program(name=entry["name"], source=path.parent / entry["source"], result=entry.get("result"),
-                    skip=entry.get("skip")) for entry in data["programs"]]
+                    skip=entry.get("skip"), benchmark=entry.get("benchmark", False)) for entry in data["programs"]]
 
 
 class CommandFailed(Exception):

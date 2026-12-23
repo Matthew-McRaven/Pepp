@@ -29,3 +29,4 @@ RapidXML (FLXML),https://github.com/dwd/rapidxml,Boost Software License 1.0,BSL-
 slimcc,https://github.com/fuhsnn/slimcc,MIT License,MIT,:/about/dep/slimcc.txt, 1
 qbe,https://c9x.me/git/qbe.git,MIT License,MIT,:/about/dep/qbe.txt, 1
 zstd,https://github.com/meta/zstd/, BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/zstd.txt, 0
+Embench-IoT,https://github.com/embench/embench-iot,GNU General Public License v3.0 or later,GPL-3.0-or-later,:/about/dep/gpl-3.0.txt, 1

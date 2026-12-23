@@ -87,6 +87,18 @@
       "result": 9011
     },
     {
+      "name": "ud",
+      "source": "programs/ud.c",
+      "result": 29313,
+      "benchmark": true
+    },
+    {
+      "name": "qrduino",
+      "source": "programs/qrduino.c",
+      "result": 25652,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [
