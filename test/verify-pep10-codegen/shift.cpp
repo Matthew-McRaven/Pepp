@@ -55,14 +55,8 @@ void check_wide_shifts(std::vector<u16> negative, const std::vector<u16> &positi
   add_shift("%y", "sar %y, 5");
   add_shift("%y", "shr %y, 21");
 
-  std::string globals, data = "main:    CALL    f\n         RET\n";
-  std::string_view label = "mem:";
-  for (const u16 word : mem) {
-    globals += fmt::format("{}i16 {}", globals.empty() ? "" : ", ", static_cast<i16>(word));
-    data += fmt::format("{:9}.WORD   0x{:04X}\n", label, word);
-    label = "";
-  }
-  data += fmt::format("res:     .BLOCK  {}\n", stored);
+  std::string globals;
+  for (const u16 word : mem) globals += fmt::format("{}i16 {}", globals.empty() ? "" : ", ", static_cast<i16>(word));
 
   const std::string il = fmt::format(R"(@mem = global <{{ {0} }}>
 @res = global <{{ [{1} x i8] zeroinitializer }}>
@@ -97,7 +91,7 @@ define @main() -> i16 {{
 }}
 )",
                                      globals, stored, cls, bytes, 2 * bytes, 2 * bytes + 2, body);
-  check_random_assignments(il, data, 25);
+  check_random_assignments(il, call_f, 25);
 }
 } // namespace
 

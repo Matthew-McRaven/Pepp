@@ -123,23 +123,7 @@ define @main() -> i16 {
   ret %r
 }
 )";
-  constexpr std::string_view caller = R"(main:    CALL    f
-         RET
-mem:     .WORD   0x5A80
-         .WORD   0xA57F
-         .WORD   0x8AD0
-         .WORD   0x1234
-         .WORD   0x8765
-         .WORD   0x4321
-         .WORD   0x1234
-         .WORD   0x5678
-         .WORD   0x0123
-         .WORD   0x4567
-         .WORD   0x89AB
-         .WORD   0xCDEF
-res:     .BLOCK  150
-)";
-  check_random_assignments(il, caller, 25);
+  check_random_assignments(il, call_f, 25);
 
   // Selects only LDBr and STWr for an ext.u8 of a value in a slot.
   ssa::Module module;

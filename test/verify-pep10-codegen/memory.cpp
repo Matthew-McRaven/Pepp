@@ -62,8 +62,6 @@ define @main() -> i16 {
          CALL    f
          ADDSP   2,i
          RET
-g:       .WORD   1000
-         .WORD   2000
 )";
   check_random_assignments(il, caller);
 
@@ -146,8 +144,6 @@ define @main() -> i16 {
          CALL    f
          ADDSP   2,i
          RET
-g:       .WORD   1000
-         .WORD   2000
 )";
   check_random_assignments(il, caller);
 }

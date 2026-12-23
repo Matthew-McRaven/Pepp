@@ -77,7 +77,6 @@ define @main() -> i16 {
          CALL    f
          ADDSP   6,i
          RET
-g:       .BLOCK  2
 )";
   check_random_assignments(il, caller);
 
@@ -182,8 +181,6 @@ define @main() -> i16 {
          CALL    f
          ADDSP   2,i
          RET
-table:   .WORD   g
-         .WORD   h
 g:       SUBA    2,s
          RET
 h:       ASLA

@@ -114,7 +114,6 @@ define @main() -> i16 {
          CALL    f
          ADDSP   2,i
          RET
-g:       .BLOCK  10
 )";
   check_random_assignments(il, caller);
 

@@ -126,7 +126,6 @@ define @main() -> i16 {
          CALL    f
          ADDSP   50,i
          RET
-out:     .BLOCK  4
 )";
   check_random_assignments(il, caller, 25);
 }
@@ -222,43 +221,7 @@ define @main() -> i16 {
   ret %r
 }
 )";
-  constexpr std::string_view caller = R"(main:    CALL    f
-         RET
-pairs:   .WORD   0xE247
-         .WORD   0xFFFF
-         .WORD   0x0000
-         .WORD   0x369C
-         .WORD   0xD136
-         .WORD   0xFFFF
-         .WORD   0xFFFF
-         .WORD   0xFFFF
-         .WORD   0x7ADF
-         .WORD   0x1357
-         .WORD   0xFFFF
-         .WORD   0xBE14
-         .WORD   0x2468
-         .WORD   0x0000
-         .WORD   0x9CE2
-         .WORD   0xFFFF
-         .WORD   0x69CF
-         .WORD   0x0000
-         .WORD   0x47AD
-         .WORD   0x8BD1
-         .WORD   0x0000
-         .WORD   0xFFFF
-         .WORD   0xFFFF
-         .WORD   0x58BE
-         .WORD   0xCF25
-         .WORD   0xFFFF
-         .WORD   0x1234
-         .WORD   0xADF3
-         .WORD   0x9ABC
-         .WORD   0x0000
-         .WORD   0x1234
-         .WORD   0xFFFF
-res:     .BLOCK  96
-)";
-  check_random_assignments(il, caller, 25);
+  check_random_assignments(il, call_f, 25);
 
   // With every operand in a slot and a register free, the code is 9 bytes for word 0. For the last word, it is 13 bytes
   // in an add and 15 in a sub.
@@ -292,15 +255,10 @@ TEST_CASE("Pep/10 wide comparison selection", "[scope:core][scope:core.compile][
                                                       {0x0000'8000'0000'0000, 0x0000'0001'0000'0000},
                                                       {0x0000'0000'8000'0000, 0x0000'0000'0001'0000},
                                                       {0x0000'0000'0000'8000, 0x0000'0000'0000'0001}}};
-  std::string il_items, word_lines;
-  for (const auto &[a, b] : pairs) {
+  std::string il_items;
+  for (const auto &[a, b] : pairs)
     il_items +=
         fmt::format("{}\n  i64 {}, i64 {}", il_items.empty() ? "" : ",", static_cast<i64>(a), static_cast<i64>(b));
-    for (const u64 value : {a, b})
-      for (const u32 shift : {48, 32, 16, 0})
-        word_lines +=
-            fmt::format("{:9}.WORD   0x{:04X}\n", word_lines.empty() ? "pairs:" : "", (value >> shift) & 0xFFFF);
-  }
 
   // @f compares each pair as i64 and its low halves as i32. Each block before the last triples %r and adds 1 if its
   // brif holds, and the last triples %r and adds each cmp's result. Since 3 is odd, one wrong result always changes %r.
@@ -370,7 +328,7 @@ define @main() -> i16 {
   ret %s
 }
 )";
-  check_random_assignments(il, "main:    CALL    f\n         RET\n" + word_lines, 25);
+  check_random_assignments(il, call_f, 25);
 
   // Storing the result from the flags takes 10 bytes for ult, and 14 for slt and eq, which must first move N or Z into
   // C.

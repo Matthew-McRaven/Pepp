@@ -76,6 +76,10 @@ struct SelectorFixture {
   std::vector<pepp::core::symbol::Entry *> labels;
 };
 
+inline std::string context_source(const AsmbContext &ctx) {
+  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+}
+
 // Returns Pep/10 source for the function, using the assignment's registers.
 inline std::string select_source(const ssa::Function &fn, const ssa::Module &module,
                                  const ralloc::RegisterAssignment &assignment) {
@@ -83,7 +87,7 @@ inline std::string select_source(const ssa::Function &fn, const ssa::Module &mod
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
   backend::pep10::InstructionSelector(fixture.info(frame, assignment), fixture.streamer).select_function();
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
-  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), fixture.ctx.lines()), "\n"));
+  return context_source(fixture.ctx);
 }
 
 // Returns Pep/10 source for the module's data definitions.
@@ -92,7 +96,7 @@ inline std::string data_source(const ssa::Module &module) {
   Streamer<PepInstruction> streamer{ctx};
   backend::pep10::define_symbols(ctx, module);
   backend::pep10::place_data(module, streamer);
-  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+  return context_source(ctx);
 }
 
 // Returns a random assignment of the function's variables to memory, A and X. A variable stays in memory if a
@@ -125,10 +129,16 @@ inline void check_main(std::string_view il) {
   CHECK(run_main(source).a == static_cast<u16>(expected));
 }
 
-// Selects @f, the first function of the IL text, under random assignments. Appends each result to the caller's
-// assembly, runs it, and checks that A equals the IL interpreter's result for @main. Three values live throughout a
-// function have 13 possible assignments to memory, A and X, and 50 seeds reach all of them if those values are the
-// first variables. A test of wide values may pass fewer seeds, since only its other values vary between assignments.
+// Calls @f without arguments.
+inline constexpr std::string_view call_f = R"(main:    CALL    f
+         RET
+)";
+
+// Selects @f, the first function of the IL text, under random assignments. Appends each result and the module's data
+// to the caller's assembly, runs it, and checks that A equals the IL interpreter's result for @main. Three values that
+// live throughout a function have 13 possible assignments to memory, A and X. If those values are the first variables,
+// 50 seeds reach all of them. A test of wide values may pass fewer seeds, since only its other values vary between
+// assignments.
 inline void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 50) {
   DiagnosticTable diag;
   ssa::Module module;
@@ -140,9 +150,11 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   const ssa::Function &fn = *module.functions[0];
   const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
   const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness);
+  const std::string data = data_source(module);
   for (u32 seed = 0; seed < seed_count; ++seed) {
     CAPTURE(seed);
-    const auto source = std::string(assembly) + select_source(fn, module, random_assignment(fn, conflicts, seed));
+    const std::string code = select_source(fn, module, random_assignment(fn, conflicts, seed));
+    const std::string source = std::string(assembly) + code + "\n" + data;
     CHECK(run_main(source).a == static_cast<u16>(expected));
   }
 }
