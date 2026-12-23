@@ -27,6 +27,7 @@
 #include <cmath>
 #include <compare>
 #include <iterator>
+#include <map>
 #include <numeric>
 #include <ranges>
 #include <stdexcept>
@@ -111,9 +112,20 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
     list.variables.insert(std::ranges::lower_bound(list.variables, variable), variable);
   }
 
-  // Compute the cost here, so that later introductions copy only usable candidates.
-  for (Assignment &assignment : list.assignments)
-    assignment.bag_costs.insert(assignment.bag_costs.begin() + position, cost(vertex, assignment.partial.registers));
+  // Compute the cost here, so that later introductions copy only usable candidates. The cost must depend only on the
+  // registers of the variables alive at the vertex, so candidates that agree on those registers share one call.
+  const std::span<const u32> alive = conflicts.alive.successors(vertex);
+  const auto less = [&](std::size_t a, std::size_t b) {
+    return compare_registers(list.assignments[a], list.assignments[b], alive, conflicts.tmps) < 0;
+  };
+  // Maps a candidate's index to its cost, with one entry for each choice of registers for the alive variables.
+  std::map<std::size_t, float, decltype(less)> choice_costs(less);
+  for (std::size_t i = 0; i < list.assignments.size(); ++i) {
+    Assignment &assignment = list.assignments[i];
+    auto found = choice_costs.find(i);
+    if (found == choice_costs.end()) found = choice_costs.emplace(i, cost(vertex, assignment.partial.registers)).first;
+    assignment.bag_costs.insert(assignment.bag_costs.begin() + position, found->second);
+  }
   std::erase_if(list.assignments,
                 [&](const Assignment &assignment) { return std::isinf(assignment.bag_costs[position]); });
 }
