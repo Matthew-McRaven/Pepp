@@ -29,3 +29,5 @@
 unsigned __udivmodhi4(unsigned num, unsigned den, int modwanted);
 unsigned long __udivmodsi4(unsigned long num, unsigned long den, int modwanted);
 unsigned long long __udivmoddi4(unsigned long long num, unsigned long long den, int modwanted);
+
+int __mulhi3(int a, int b);
