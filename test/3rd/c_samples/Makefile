@@ -46,7 +46,7 @@ $(BUILD)/obj/%.pep: $(HERE)%.c $(HEADERS) $(PEPP_BIN)
 
 $(BUILD)/obj/rt/%.pep: $(RTDIR)/%.c $(HEADERS) $(PEPP_BIN)
 	@mkdir -p $(dir $@)
-	$(PEPP) cc $(CFLAGS) -I$(RTDIR) $< -S $@
+	$(PEPP) cc $(CFLAGS) -O2 -I$(RTDIR) $< -S $@
 
 $(BUILD)/obj/%.o: $(BUILD)/obj/%.pep
 	$(PEPP) as -march pep10 $< -o $@
