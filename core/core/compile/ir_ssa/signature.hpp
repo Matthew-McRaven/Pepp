@@ -36,6 +36,8 @@ struct AbiParam {
   // The aggregate passed by a StructArgument or returned by a function, otherwise null. With an aggregate, the data
   // type is the i type as wide as a pointer.
   TypeID aggregate;
+
+  bool operator==(const AbiParam &) const = default;
 };
 
 // The type of a function, after Cranelift's Signature.

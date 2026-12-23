@@ -26,8 +26,11 @@ TEST_CASE("IL inlining of a function called once", "[scope:core][scope:core.comp
   pepp::tc::support::SourceFileTable sources;
   pepp::tc::DiagnosticTable diag;
   parse(diag, module, sources, R"(!pair = {i16, i16}
+!triple = {i16, i16, i16}
+!huge = {[16777216 x i8]}
 declare @sink(i16)
 @total = global <{i16 0}>
+@zero = global <{i16 0, i16 0}>
 
 define @main() -> i16 {
 ^start:
@@ -85,6 +88,36 @@ define internal @c(%x: i16) -> i16 {
   ret %r
 }
 
+define @aggregates(%p: i16) {
+^start:
+  call @by(%p) {loc = ["f.c", 3, 7]} : (i16 {byval = !pair}) -> ()
+  %r = call @pick(%p) {loc = ["f.c", 4, 1]} : (i16) -> !pair
+  call @sink(%r) : (i16) -> ()
+  call @drop() : () -> !pair
+  ret
+}
+
+define internal @by(%q: i16 {byval = !pair}) {
+^start:
+  store 1, %q : (i16, i16) -> ()
+  ret
+}
+
+define internal @pick(%c: i16) -> !pair {
+^start:
+  %own = alloc 4 {align = 2} : (i16) -> i16
+  store %c, %own : (i16, i16) -> ()
+  brif %c, ^left, ^right
+
+^left:
+  ret %own
+
+^right:
+  ret @zero
+}
+
+define internal @drop() -> !pair { ^start: ret @zero }
+
 define @keep(%n: i16) {
 ^start:
   call @twice() : () -> ()
@@ -93,10 +126,11 @@ define @keep(%n: i16) {
   call @taken() : () -> ()
   store @taken, @total : (i16, i16) -> ()
   call @wide(%n) : (i16) -> ()
-  call @by(%n) : (i16 {byval = !pair}) -> ()
   call @dynamic(%n) : (i16) -> ()
   call @var(%n) : (i16) -> ()
   call @framed() : () -> ()
+  call @other(%n) : (i16 {byval = !triple}) -> ()
+  call @big(%n) : (i16 {byval = !huge}) -> ()
   ret
 }
 
@@ -104,7 +138,6 @@ define internal @twice() { ^start: ret }
 define @exported() { ^start: ret }
 define internal @taken() { ^start: ret }
 define internal @wide(%x: i32) { ^start: ret }
-define internal @by(%p: i16 {byval = !pair}) { ^start: ret }
 define internal @dynamic(%n: i16) {
 ^start:
   %p = alloc %n {align = 2} : (i16) -> i16
@@ -119,6 +152,8 @@ define internal @framed() {
   %p = alloc 2 {align = 2} : (i16) -> i16
   ret
 }
+define internal @other(%q: i16 {byval = !pair}) { ^start: ret }
+define internal @big(%q: i16 {byval = !huge}) { ^start: ret }
 define internal @self() {
 ^start:
   call @self() : () -> ()
@@ -132,10 +167,13 @@ define internal @self() {
   CHECK(to_string(module, sources) == R"(target pep10
 
 !pair = { i16, i16 }
+!triple = { i16, i16, i16 }
+!huge = { [16777216 x i8] }
 
 declare @sink(i16)
 
 @total = global <{ i16 0 }>
+@zero = global <{ i16 0, i16 0 }>
 
 define @main() -> i16 {
 ^start:
@@ -185,6 +223,38 @@ define @a(%x: i16) -> i16 {
   ret %r.2
 }
 
+define @aggregates(%p: i16) {
+^start:
+  %q = alloc 4 {align = 2} : (i16) -> i16
+  %r = alloc 4 {align = 2} : (i16) -> i16
+  %own = alloc 4 {align = 2} : (i16) -> i16
+  blit %p, %q {size = 4, loc = ["f.c", 3, 7]} : (i16, i16) -> ()
+  %q.1 = copy %q {loc = ["f.c", 3, 7]} : (i16) -> i16
+  store 1, %q.1 : (i16, i16) -> ()
+  jump ^start.1
+
+^start.1:
+  %c = copy %p {loc = ["f.c", 4, 1]} : (i16) -> i16
+  store %c, %own : (i16, i16) -> ()
+  brif %c, ^left, ^right
+
+^left:
+  blit %own, %r {size = 4, loc = ["f.c", 4, 1]} : (i16, i16) -> ()
+  jump ^start.2
+
+^right:
+  blit @zero, %r {size = 4, loc = ["f.c", 4, 1]} : (i16, i16) -> ()
+  jump ^start.2
+
+^start.2:
+  %r.1 = copy %r {loc = ["f.c", 4, 1]} : (i16) -> i16
+  call @sink(%r.1) : (i16) -> ()
+  jump ^start.3
+
+^start.3:
+  ret
+}
+
 define @keep(%n: i16) {
 ^start:
   call @twice() : () -> ()
@@ -193,10 +263,11 @@ define @keep(%n: i16) {
   call @taken() : () -> ()
   store @taken, @total : (i16, i16) -> ()
   call @wide(%n) : (i16) -> ()
-  call @by(%n) : (i16 {byval = !pair}) -> ()
   call @dynamic(%n) : (i16) -> ()
   call @var(%n) : (i16) -> ()
   call @framed() : () -> ()
+  call @other(%n) : (i16 {byval = !triple}) -> ()
+  call @big(%n) : (i16 {byval = !huge}) -> ()
   ret
 }
 
@@ -216,11 +287,6 @@ define internal @taken() {
 }
 
 define internal @wide(%x: i32) {
-^start:
-  ret
-}
-
-define internal @by(%p: i16 {byval = !pair}) {
 ^start:
   ret
 }
@@ -245,6 +311,16 @@ define internal @framed() {
   ret
 }
 
+define internal @other(%q: i16 {byval = !pair}) {
+^start:
+  ret
+}
+
+define internal @big(%q: i16 {byval = !huge}) {
+^start:
+  ret
+}
+
 define internal @self() {
 ^start:
   call @self() : () -> ()
@@ -256,5 +332,6 @@ define internal @self() {
   CHECK(counter_value(functions[0], InlineCounter::CallsInlined) == 2);
   // @a holds the body of @b, so the count for @a includes the inlined call of @c.
   CHECK(counter_value(functions[1], InlineCounter::CallsInlined) == 2);
-  CHECK(counter_value(functions[2], InlineCounter::CallsInlined) == 0);
+  CHECK(counter_value(functions[2], InlineCounter::CallsInlined) == 3);
+  CHECK(counter_value(functions[3], InlineCounter::CallsInlined) == 0);
 }

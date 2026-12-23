@@ -505,9 +505,7 @@ std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ss
   const auto layout = object_layout(type.type, state.layout());
   if (!layout || layout->size > ssa::Operation::max_size)
     return std::unexpected(Unimplemented{site, "a type with no layout or a size of 2^24 bytes or more"});
-  // A blit has no result, so its class is I16, the only class its OpInfo allows.
-  state.builder.place({ssa::Operation::blit(static_cast<u32>(layout->size)), ssa::ValueClass::I16, {},
-                       {source, destination}});
+  state.builder.place_blit(static_cast<u32>(layout->size), source, destination);
   return {};
 }
 

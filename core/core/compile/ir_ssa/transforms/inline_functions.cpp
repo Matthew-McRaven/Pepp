@@ -31,16 +31,28 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Returns true if the signatures have the same types, without aggregates or variable arguments.
-bool same_scalar_signature(const Signature &call, const Signature &function) {
-  const auto same_scalar = [](const AbiParam &a, const AbiParam &b) {
-    return a.type == b.type && !a.aggregate && !b.aggregate;
-  };
-  return !call.variadic && !function.variadic && same_scalar(call.result, function.result) &&
-         std::ranges::equal(call.params, function.params, same_scalar);
+struct InlineFunctionInfo {
+  const Module &module;
+  Function &caller;
+  // inline_calls() inserts these at the top of the caller's start block after inlining every call.
+  std::vector<Ins> allocs = {};
+};
+
+// Returns true if the signatures have the same parameters and result, and neither takes variable arguments.
+bool same_signature(const Signature &call, const Signature &function) {
+  return !call.variadic && !function.variadic && call.result == function.result &&
+         std::ranges::equal(call.params, function.params);
 }
 
-// Returns true if inline_call() can move every alloc to the caller's start block, as LLVM's isStaticAlloca requires.
+// Returns true if each aggregate parameter and result fits in one blit.
+bool aggregates_fit_blit(const Module &module, const Signature &signature) {
+  const auto fits_blit = [&](const AbiParam &param) {
+    return !param.aggregate || module.types[param.aggregate.value].layout.size <= Operation::max_size;
+  };
+  return fits_blit(signature.result) && std::ranges::all_of(signature.params, fits_blit);
+}
+
+// Returns true if inline_call() can move every alloc to the caller's start block.
 bool has_only_static_allocs(const Function &fn) {
   return std::ranges::all_of(fn.blocks, [&](const Block *block) {
     return std::ranges::all_of(block->ins, [&](const Ins &ins) {
@@ -50,15 +62,15 @@ bool has_only_static_allocs(const Function &fn) {
 }
 
 // Returns true if a copy of a function's body can replace the instruction, which must be the only direct call of it.
-bool can_inline(const CallGraph &graph, const Function &caller, const Ins &ins) {
-  const Function *callee = graph.direct_callee(caller, ins);
+bool can_inline(const CallGraph &graph, const InlineFunctionInfo &info, const Ins &ins) {
+  const Function *callee = graph.direct_callee(info.caller, ins);
   return callee && callee->linkage == Linkage::Internal && graph.direct_call_count(*callee) == 1 &&
          !graph.is_recursive(*callee) && !graph.has_address_taken(*callee) &&
-         same_scalar_signature(caller.calls[ins.args[1].index].signature, callee->signature) &&
-         has_only_static_allocs(*callee);
+         same_signature(info.caller.calls[ins.args[1].index].signature, callee->signature) &&
+         aggregates_fit_blit(info.module, callee->signature) && has_only_static_allocs(*callee);
 }
 
-// A mapping of a callee's Refs into its caller, after LLVM's ValueMapper.
+// A new temporary in the caller for each temporary of a callee.
 class ValueMapper {
 public:
   ValueMapper(Builder &builder, const Function &callee)
@@ -83,17 +95,37 @@ private:
   std::vector<Ref> _tmps;
 };
 
-// Removes a call and moves everything after it, jump included, into a new block. Returns that block, which takes any
-// result of the call as a parameter.
+// Removes a call, and returns a new block holding everything after it, jump included.
 Block *split_after_call(Builder &builder, Block &block, std::size_t ins_index) {
-  const Ref result = block.ins[ins_index].to;
   Block *rest = builder.new_block(block.name);
   const auto call = std::next(block.ins.begin(), ins_index);
   rest->ins.assign(std::next(call), block.ins.end());
   block.ins.erase(call, block.ins.end());
   rest->jump = std::exchange(block.jump, {});
-  if (result) builder.append_block_param(rest, result);
   return rest;
+}
+
+// Returns the address of a new slot for an aggregate. Appends the alloc to info.allocs.
+Ref add_slot(InlineFunctionInfo &info, Builder &builder, TypeID type, bts::StringID name) {
+  const ObjectLayout &layout = info.module.types[type.value].layout;
+  const ValueClass pointer = pointer_class(info.module.layout).value();
+  info.allocs.push_back(builder.new_alloc(pointer, layout.size, layout.align, name));
+  return info.allocs.back().to;
+}
+
+// Defines a call's scalar result as a parameter of the following block. For an aggregate result, defines it there as a
+// copy of a new slot's address and returns the slot. Returns the null Ref otherwise.
+Ref define_result(InlineFunctionInfo &info, Builder &builder, const Ins &call, TypeID aggregate, Block &rest) {
+  if (!call.to) return {};
+  else if (!aggregate) {
+    builder.append_block_param(&rest, call.to);
+    return {};
+  }
+  const Ref slot = add_slot(info, builder, aggregate, info.caller.tmps[call.to.index].name);
+  Ins copy{{Op::Copy}, call.cls, call.to, {slot}};
+  copy.set_location(call.location());
+  rest.ins.insert(rest.ins.begin(), copy);
+  return slot;
 }
 
 void place_copy(Builder &builder, ValueMapper &values, const Function &callee, const Ins &ins) {
@@ -109,7 +141,7 @@ void place_copy(Builder &builder, ValueMapper &values, const Function &callee, c
 Jump copy_jump(ValueMapper &values, const Jump &jump, std::span<Block *const> copies, Block *rest) {
   if (jump.op == JumpOp::Ret) {
     Jump to_rest{.op = JumpOp::Jump, .targets = {{.block = rest}}};
-    // The block after a call has a parameter only if the call has a result.
+    // Only a scalar result gives the block after the call a parameter.
     if (!rest->params.empty()) to_rest.targets[0].args = {values.map_value(jump.arg)};
     return to_rest;
   }
@@ -122,16 +154,36 @@ Jump copy_jump(ValueMapper &values, const Jump &jump, std::span<Block *const> co
   return copy;
 }
 
-// Replaces a call by the callee's body, and appends the copied allocs to a list for the start block. Returns the index
-// of the block holding the instructions after the call.
-std::size_t inline_call(Function &caller, std::size_t block_index, std::size_t ins_index, const Function &callee,
-                        std::vector<Ins> &allocs) {
+// Defines each parameter of the callee as a copy of its argument or, for byval, of the address of a new slot.
+void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &values, const Function &callee,
+                    std::span<const Ref> args) {
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const TmpID param = callee.start()->params[i];
+    const AbiParam &abi = callee.signature.params[i];
+    Ref value = args[i];
+    // The callee may write to its byval parameter, so blit the argument into a new slot and pass that address.
+    if (abi.purpose == ArgumentPurpose::StructArgument) {
+      value = add_slot(info, builder, abi.aggregate, callee.tmps[param.value].name);
+      builder.place_blit(info.module.types[abi.aggregate.value].layout.size, args[i], value);
+    }
+    // General IL may reassign a parameter, so give each one its own temporary.
+    builder.place(Ins{{Op::Copy}, callee.tmps[param.value].cls, values.map_value(Ref::tmp(param)), {value}});
+  }
+}
+
+// Replaces a call by the callee's body, and appends the new allocs to info.allocs. Returns the index of the block
+// holding the instructions after the call.
+std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::size_t ins_index,
+                        const Function &callee) {
+  Function &caller = info.caller;
   Builder builder(caller);
   Block &block = *caller.blocks[block_index];
   const Ins call = block.ins[ins_index];
   // New call sites may move Function::calls, but the span points into the arena.
   const std::span<const Ref> args = caller.calls[call.args[1].index].args;
   Block *rest = split_after_call(builder, block, ins_index);
+  const TypeID result_aggregate = callee.signature.result.aggregate;
+  const Ref result_slot = define_result(info, builder, call, result_aggregate, *rest);
 
   ValueMapper values(builder, callee);
   // Indexed by the callee's Block::id. Entry 0, the copy of the callee's start, is the block holding the call.
@@ -145,45 +197,50 @@ std::size_t inline_call(Function &caller, std::size_t block_index, std::size_t i
   // switch_to_block() appends a block again unless Block::id gives its position.
   renumber_blocks(caller);
 
+  // Copy the location, since the set_current_location() calls below may reallocate Function::locations.
+  const support::SourceLocation location = caller.locations[call.location().value];
   builder.switch_to_block(&block);
-  builder.set_current_location(caller.locations[call.location().value]);
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const TmpID param = callee.start()->params[i];
-    builder.place(Ins{{Op::Copy}, callee.tmps[param.value].cls, values.map_value(Ref::tmp(param)), {args[i]}});
-  }
+  builder.set_current_location(location);
+  copy_arguments(info, builder, values, callee, args);
   for (std::size_t i = 0; i < copies.size(); ++i) {
     builder.switch_to_block(copies[i]);
     for (const Ins &ins : callee.blocks[i]->ins) {
       place_copy(builder, values, callee, ins);
       if (ins.op.op == Op::Alloc) {
-        allocs.push_back(copies[i]->ins.back());
+        info.allocs.push_back(copies[i]->ins.back());
         copies[i]->ins.pop_back();
       }
     }
-    builder.place_jump(copy_jump(values, callee.blocks[i]->jump, copies, rest));
+    const Jump &jump = callee.blocks[i]->jump;
+    if (result_slot && jump.op == JumpOp::Ret) {
+      builder.set_current_location(location);
+      const u32 size = info.module.types[result_aggregate.value].layout.size;
+      builder.place_blit(size, values.map_value(jump.arg), result_slot);
+    }
+    builder.place_jump(copy_jump(values, jump, copies, rest));
   }
   return block_index + copies.size();
 }
 
-// Inlines the caller's calls accepted by can_inline(), and moves the copied allocs to the start block. Returns the
+// Inlines the caller's calls accepted by can_inline(), and places the new allocs in the start block. Returns the
 // inlined callees.
-std::vector<const Function *> inline_calls(const CallGraph &graph, Function &caller) {
+std::vector<const Function *> inline_calls(const CallGraph &graph, const Module &module, Function &caller) {
   std::vector<const Function *> inlined;
-  std::vector<Ins> allocs;
+  InlineFunctionInfo info{.module = module, .caller = caller};
   std::size_t block_index = 0;
   while (block_index < caller.blocks.size()) {
     Block &block = *caller.blocks[block_index];
-    const auto call = std::ranges::find_if(block.ins, [&](const Ins &ins) { return can_inline(graph, caller, ins); });
+    const auto call = std::ranges::find_if(block.ins, [&](const Ins &ins) { return can_inline(graph, info, ins); });
     if (call == block.ins.end()) ++block_index;
     else {
       const Function &callee = *graph.direct_callee(caller, *call);
       inlined.push_back(&callee);
       // Skips the copied blocks, whose calls can_inline() rejected during the callee's visit.
-      block_index = inline_call(caller, block_index, std::distance(block.ins.begin(), call), callee, allocs);
+      block_index = inline_call(info, block_index, std::distance(block.ins.begin(), call), callee);
     }
   }
   std::vector<Ins> &start = caller.start()->ins;
-  start.insert(start.begin(), allocs.begin(), allocs.end());
+  start.insert(start.begin(), info.allocs.begin(), info.allocs.end());
   return inlined;
 }
 } // namespace
@@ -197,7 +254,7 @@ void inline_functions(Module &module, PassContext *context) {
   std::unordered_set<const Function *> removed;
   for (u32 component = 0; component < graph.component_count(); ++component)
     for (Function *caller : graph.component(component))
-      for (const Function *callee : inline_calls(graph, *caller)) {
+      for (const Function *callee : inline_calls(graph, module, *caller)) {
         calls_inlined[caller] += 1 + calls_inlined[callee];
         removed.insert(callee);
       }
