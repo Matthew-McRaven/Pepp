@@ -1,8 +1,11 @@
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/umm_integrity.c of
+   https://github.com/rhempel/umm_malloc at commit 6c78f70b6ee3, under the MIT license in
+   data/about/dep/umm-malloc.txt. The first version of this file in Pepp's git history is the unmodified original.
+
+   - Removed the #include directives of stdint.h and stdbool.h. */
+
 /* integrity check (UMM_INTEGRITY_CHECK) {{{ */
 #ifdef UMM_INTEGRITY_CHECK
-
-#include <stdint.h>
-#include <stdbool.h>
 
 extern umm_heap umm_heap_current;
 

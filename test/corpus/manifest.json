@@ -195,6 +195,13 @@
       "benchmark": true
     },
     {
+      "name": "umm_malloc",
+      "source": "programs/umm_malloc.c",
+      "result": 28593,
+      "benchmark": true,
+      "skip": "Switches on a 32-bit value, which expand_wide_integers rejects."
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [

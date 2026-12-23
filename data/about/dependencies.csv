@@ -37,3 +37,4 @@ TACLeBench jfdctint,https://github.com/tacle/tacle-bench,Independent JPEG Group 
 jsmn,https://github.com/zserge/jsmn,MIT License,MIT,:/about/dep/jsmn.txt, 1
 uBASIC,https://github.com/adamdunkels/ubasic,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/ubasic.txt, 1
 Protothreads,http://dunkels.com/adam/pt/,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/protothreads.txt, 1
+umm_malloc,https://github.com/rhempel/umm_malloc,MIT License,MIT,:/about/dep/umm-malloc.txt, 1

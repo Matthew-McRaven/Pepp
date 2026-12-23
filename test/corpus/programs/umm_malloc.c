@@ -1,20 +1,40 @@
-#include <stdbool.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <time.h>
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from cpputest/support_umm_malloc.cpp of
+   https://github.com/rhempel/umm_malloc at commit 6c78f70b6ee3, under the MIT license in
+   data/about/dep/umm-malloc.txt. The first version of this file in Pepp's git history is the unmodified original.
 
-#include "umm_malloc_cfg.h"
-#include "umm_malloc.h"
+   - Replaced the #include directives. The file now includes memcpy, memmove and memset from core/crt/libc, defines
+     UMM_MALLOC_CFGFILE as umm_malloc_cfgport.h, and includes the configuration, the allocator and
+     support_umm_malloc.h from umm_malloc/.
+   - Shrank test_umm_heap from 0x2000 blocks to 0x200. Moved UMM_MALLOC_CFG_HEAP_SIZE below test_umm_heap and
+     initialized the size with sizeof(test_umm_heap). C does not accept the upstream initializer, a member of another
+     object, as a constant expression.
+   - Removed check_block, its message buffers and check_blocks, which need snprintf and CppUTest.
+   - Added failures, the count of failed checks, and umm_corruption, called by the allocator for a corrupted heap.
+   - Lowered STRESS_TEST_ENTRIES from 256 to 32, since the array of pointers is on the stack.
+   - Removed UMM_TEST_GETTIME, UMM_TEST_DIFFTIME and the timing in stress_test.
+   - Replaced the commented-out null assertions, and the commented-out call of check_all_bytes after calloc, with
+     increments of failures. Removed the commented-out integrity and poison checks.
+   - Replaced the time returned by stress_test with a checksum of the block index of each iteration's allocation.
+   - Added main, which calls umm_init, runs stress_test for 1000 iterations through umm_test_functions, checks the
+     integrity of the heap, adds the final block list to the checksum and returns the low 15 bits of the sum of the
+     checksum and failures.
+   - Added a description of the program. */
 
-#include "support_umm_malloc.h"
+// Stress-tests umm_malloc's best-fit allocator through a table of function pointers, and walks the block list.
 
-#include "CppUTest/TestHarness.h"
+#include "../../../core/crt/libc/memcpy.c"
+#include "../../../core/crt/libc/memmove.c"
+#include "../../../core/crt/libc/memset.c"
+
+#define UMM_MALLOC_CFGFILE "umm_malloc_cfgport.h"
+#include "umm_malloc/umm_malloc_cfg.h"
+#include "umm_malloc/umm_malloc.c"
+
+#include "umm_malloc/support_umm_malloc.h"
 
 /* Start addresses and the size of the heap */
-uint32_t UMM_MALLOC_CFG_HEAP_SIZE = SUPPORT_UMM_MALLOC_HEAP_SIZE;
-
-char test_umm_heap[0x2000][UMM_BLOCK_BODY_SIZE];
+char test_umm_heap[0x200][UMM_BLOCK_BODY_SIZE];
+uint32_t UMM_MALLOC_CFG_HEAP_SIZE = sizeof(test_umm_heap);
 void *UMM_MALLOC_CFG_HEAP_ADDR = &test_umm_heap;
 
 struct umm_heap_config umm_test_heap_config = {
@@ -66,33 +86,11 @@ uint16_t get_block_prev_free(umm_heap *h, int b) {
     return ((uint16_t *)(((char (*)[UMM_BLOCK_BODY_SIZE])(h->pheap))[b]))[3];
 }
 
-char block_test_msg[TEST_MSG_LEN];
-char block_actual_msg[TEST_MSG_LEN];
-char test_msg[256];
+// The number of failed null, zero-fill and integrity checks.
+static uint16_t failures;
 
-bool check_block(umm_heap *h, struct block_test_values *t) {
-    snprintf(block_test_msg,   TEST_MSG_LEN, "\nTest__: Block %04d f %d n %04d p %04d nf %04d pf %04d", t->block
-        , t->is_free
-        , t->next
-        , t->prev
-        , t->next_free
-        , t->prev_free);
-    snprintf(block_actual_msg, TEST_MSG_LEN, "\nActual: Block %04d f %d n %04d p %04d nf %04d pf %04d\n", t->block
-        , get_block_is_free(h, t->block)
-        , get_block_next(h, t->block)
-        , get_block_prev(h, t->block)
-        , get_block_next_free(h, t->block)
-        , get_block_prev_free(h, t->block));
-    strncpy(test_msg, block_test_msg, 256);
-    strncat(test_msg, block_actual_msg, 256);
-
-    CHECK_EQUAL_TEXT(t->is_free,   get_block_is_free(h, t->block), test_msg);
-    CHECK_EQUAL_TEXT(t->next,      get_block_next(h, t->block), test_msg);
-    CHECK_EQUAL_TEXT(t->prev,      get_block_prev(h, t->block), test_msg);
-    CHECK_EQUAL_TEXT(t->next_free, get_block_next_free(h, t->block), test_msg);
-    CHECK_EQUAL_TEXT(t->prev_free, get_block_prev_free(h, t->block), test_msg);
-
-    return true;
+void umm_corruption(void) {
+    ++failures;
 }
 
 size_t normalize_allocation_size(size_t s) {
@@ -121,14 +119,6 @@ size_t normalize_allocation_size(size_t s) {
     return first_block * UMM_FIRST_BLOCK_BODY_SIZE + full_blocks * UMM_BLOCK_BODY_SIZE + extra_bytes;
 }
 
-bool check_blocks(umm_heap *h,struct block_test_values *t, size_t n) {
-    int i;
-    for (i = 0; i < n; ++i) {
-        CHECK_TRUE(check_block(h, &t[i]));
-    }
-    return true;
-}
-
 static uint64_t seed = 0;
 
 void srand32(uint32_t s) {
@@ -141,7 +131,7 @@ uint32_t rand32(void) {
     return seed >> 10;
 }
 
-#define STRESS_TEST_ENTRIES (256)
+#define STRESS_TEST_ENTRIES (32)
 
 #ifdef UMM_POISON_CHECK
 struct umm_test_functions umm_test_functions = {
@@ -165,19 +155,12 @@ struct umm_test_functions umm_test_functions = {
 };
 #endif
 
-#define UMM_TEST_GETTIME(a) (clock_gettime(CLOCK_REALTIME, &a))
-
-#define UMM_TEST_DIFFTIME(a,b) ((b.tv_sec - a.tv_sec) * (uint64_t)(1000 * 1000 * 1000) \
-    + (b.tv_nsec - a.tv_nsec + 100))
-
 uint64_t stress_test(int iterations, struct umm_test_functions *f) {
     void *p[STRESS_TEST_ENTRIES];
     int i,j,k;
     size_t s;
 
-    uint64_t umm_malloc_time = 0;
-
-    struct timespec start, end;
+    uint16_t checksum = 0;
 
     srand32(0);
 
@@ -197,27 +180,21 @@ uint64_t stress_test(int iterations, struct umm_test_functions *f) {
             case  4:
             case  5:
             case  6: {
-                UMM_TEST_GETTIME(start);
                 p[j] = f->umm_test_realloc(p[j], 0);
-                UMM_TEST_GETTIME(end);
-                umm_malloc_time += UMM_TEST_DIFFTIME(start,end);
 
-//                TEST_ASSERT_NULL(p[j]);
+                failures += p[j] != NULL;
                 break;
             }
             case  7:
             case  8: {
                 s = normalize_allocation_size(rand32() % 64);
-//                UMM_TEST_GETTIME(start);
                 p[j] = f->umm_test_realloc(p[j], s);
-//                UMM_TEST_GETTIME(end);
-                umm_malloc_time += UMM_TEST_DIFFTIME(start,end);
 
                 if (s) {
-//                    TEST_ASSERT_NOT_NULL(p[j]);
+                    failures += p[j] == NULL;
                     memset(p[j], 0xfe, s);
                 } else {
-//                    TEST_ASSERT_NULL(p[j]);
+                    failures += p[j] != NULL;
                 }
                 break;
             }
@@ -227,16 +204,13 @@ uint64_t stress_test(int iterations, struct umm_test_functions *f) {
             case 11:
             case 12: {
                 s = normalize_allocation_size(rand32() % 100);
-//                UMM_TEST_GETTIME(start);
                 p[j] = f->umm_test_realloc(p[j], s);
-//                UMM_TEST_GETTIME(end);
-                umm_malloc_time += UMM_TEST_DIFFTIME(start,end);
 
                 if (s) {
-//                    TEST_ASSERT_NOT_NULL(p[j]);
+                    failures += p[j] == NULL;
                     memset(p[j], 0xfe, s);
                 } else {
-//                    TEST_ASSERT_NULL(p[j]);
+                    failures += p[j] != NULL;
                 }
                 break;
             }
@@ -244,43 +218,54 @@ uint64_t stress_test(int iterations, struct umm_test_functions *f) {
             case 13:
             case 14: {
                 s = normalize_allocation_size(rand32() % 200);
-//                UMM_TEST_GETTIME(start);
                 f->umm_test_free(p[j]);
                 p[j] = f->umm_test_calloc(1, s);
-//                UMM_TEST_GETTIME(end);
-                umm_malloc_time += UMM_TEST_DIFFTIME(start,end);
 
                 if (s) {
-//                    TEST_ASSERT_NOT_NULL(p[j]);
-//                    TEST_ASSERT_TRUE(check_all_bytes(p[j], s, 0x00));
+                    failures += p[j] == NULL;
+                    failures += !check_all_bytes(p[j], s, 0x00);
                     memset(p[j], 0xfe, s);
                 } else {
-//                    TEST_ASSERT_NULL(p[j]);
+                    failures += p[j] != NULL;
                 }
                 break;
             }
 
             default: {
                 s = normalize_allocation_size(rand32() % 400);
-//                UMM_TEST_GETTIME(start);
                 f->umm_test_free(p[j]);
                 p[j] = f->umm_test_malloc(s);
-//                UMM_TEST_GETTIME(end);
-                umm_malloc_time += UMM_TEST_DIFFTIME(start,end);
 
                 if (s) {
-//                    TEST_ASSERT_NOT_NULL(p[j]);
+                    failures += p[j] == NULL;
                     memset(p[j], 0xfe, s);
                 } else {
-//                    TEST_ASSERT_NULL(p[j]);
+                    failures += p[j] != NULL;
                 }
                 break;
             }
         }
 
-//        TEST_ASSERT_NOT_EQUAL(0, INTEGRITY_CHECK());
-//        TEST_ASSERT_NOT_EQUAL(0, POISON_CHECK());
+        size_t block = p[j] ? (size_t)((char *)p[j] - (char *)test_umm_heap) / UMM_BLOCK_BODY_SIZE : 0;
+        checksum = checksum * 31 + block;
     }
 
-    return umm_malloc_time;
+    return checksum;
+}
+
+// Returns the low 15 bits of the failure count plus a checksum of each iteration's block index and the final list.
+int main(void) {
+    umm_init();
+    uint16_t checksum = stress_test(1000, &umm_test_functions);
+    umm_integrity_check();
+
+    int b = 0;
+    do {
+        checksum = checksum * 31 + get_block_next(&umm_test_heap_config, b);
+        checksum = checksum * 31 + get_block_prev(&umm_test_heap_config, b);
+        checksum = checksum * 31 + get_block_is_free(&umm_test_heap_config, b);
+        b = get_block_next(&umm_test_heap_config, b);
+    } while (b);
+
+    return (checksum + failures) & 0x7FFF;
 }

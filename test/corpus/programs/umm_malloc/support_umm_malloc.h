@@ -1,10 +1,15 @@
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from cpputest/support_umm_malloc.h of
+   https://github.com/rhempel/umm_malloc at commit 6c78f70b6ee3, under the MIT license in
+   data/about/dep/umm-malloc.txt. The first version of this file in Pepp's git history is the unmodified original.
+
+   - Removed the #include directives of stdbool.h and stdint.h. Changed <umm_malloc_cfg.h> to "umm_malloc_cfg.h",
+     since Pepp's compiler searches only the -I directories for a header name in <>.
+   - Removed the declarations of check_block and check_blocks. */
+
 #ifndef _SUPPORT_UMM_MALLOC_H
 #define _SUPPORT_UMM_MALLOC_H
 
-#include <stdbool.h>
-#include <stdint.h>
-
-#include <umm_malloc_cfg.h>
+#include "umm_malloc_cfg.h"
 /* Use the default DBGLOG_LEVEL and DBGLOG_FUNCTION */
 
 #ifdef UMM_DBGLOG_ENABLE
@@ -30,8 +35,6 @@ struct block_test_values {
 };
 
 extern size_t normalize_allocation_size(size_t);
-extern bool check_block(umm_heap *h, struct block_test_values *);
-extern bool check_blocks(umm_heap *h, struct block_test_values *, size_t);
 
 extern void srand32(uint32_t);
 extern uint32_t rand32(void);
