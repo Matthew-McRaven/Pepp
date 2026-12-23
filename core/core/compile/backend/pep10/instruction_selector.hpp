@@ -82,6 +82,15 @@ private:
   void select(ssa::InsSite site);
   // Places a jump's code, omitting any BR to the block that follows in layout order.
   void select(const ssa::Jump &jump, ssa::InsSite site);
+  // Branches through a table of target addresses, indexed by the value. Preserves the registers live after the site.
+  // Throws std::runtime_error for a wide value or a switch without cases.
+  void select_switch(const ssa::Jump &jump, ssa::InsSite site);
+  // Loads the value into X and branches to the label if it is outside the range of the cases. Otherwise leaves in X the
+  // byte offset of the value's table entry. Callers must pass the lowest case value and the number of values in the
+  // range.
+  void place_jump_table_header(ssa::Ref value, i16 low, u32 size, core::symbol::Entry *outside);
+  // Places the label, then one address for each value in the range. A value without a case gets the default's address.
+  void place_jump_table(const ssa::Jump &jump, core::symbol::Entry *table, i16 low, u32 size);
   // Compares two operands of one integer class and returns the predicate to test on the flags, which may differ from
   // the predicate passed. Pops any register that it pushes. Throws std::runtime_error for a wide address operand.
   ssa::Predicate select_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,

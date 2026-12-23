@@ -158,4 +158,57 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
 }
 )";
   check_random_assignments(std::string(conditions) + std::string(main_il), caller);
+
+  // %i counts from -4 to 6 by %k, passing below and above the cases of both switches. Each iteration triples %r, and
+  // each case block adds its own number, so one wrong target always changes the result.
+  std::string switches = R"(define @f(%i: i16, %k: i16) -> i16 {
+^start:
+  %r = copy 0 : (i16) -> i16
+  jump ^loop
+
+^loop:
+  %t = add %r, %r : (i16, i16) -> i16
+  %r = add %t, %r : (i16, i16) -> i16
+  switch %i, ^c0, [65534: ^c1, -1: ^c2, 1: ^c3, 2: ^c4]
+
+^second:
+  switch %i, ^c5, [0: ^c6, 1: ^c7, 3: ^c8, 4: ^c9]
+
+^latch:
+  %i = add %i, %k : (i16, i16) -> i16
+  brif cmp.sle %i, 6 : (i16, i16), ^loop, ^done
+
+^done:
+  ret %r
+)";
+  for (u32 block = 0; block < 10; ++block)
+    switches += fmt::format("^c{}:\n  %r = add %r, {} : (i16, i16) -> i16\n  jump ^{}\n", block, block + 1,
+                            block < 5 ? "second" : "latch");
+  switches += R"(}
+define @main() -> i16 {
+^start:
+  %r = call @f(-4, 1) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view counter_caller = R"(main:    LDWA    1,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    -4,i
+         CALL    f
+         ADDSP   2,i
+         RET
+)";
+  check_random_assignments(switches, counter_caller);
+
+  // With every value in memory, a switch takes 16 bytes and 2 per table entry.
+  ssa::Module module;
+  support::SourceFileTable sources;
+  parse_module(switches, module, sources);
+  const ssa::Function &fn = *module.functions[0];
+  SelectorFixture fixture(fn, module);
+  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.blocks[1], 2}) == 16 + 2 * 5);
 }

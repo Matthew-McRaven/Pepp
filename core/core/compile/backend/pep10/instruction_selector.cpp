@@ -228,6 +228,11 @@ bool is_zero(const ValueLocation &location) {
 
 ValueLocation stack_top_location() { return {{}, pep::AddrMode::S, word_immediate(0)}; }
 
+// Returns an immediate location for the label's address.
+ValueLocation label_location(core::symbol::Entry *label) {
+  return {{}, pep::AddrMode::I, SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
+}
+
 // Returns the location of a pushed register. Callers must push A before X, and pass the count of any bytes they
 // reserved afterward.
 ValueLocation saved_register_location(ralloc::RegisterID reg, bool x_pushed, u32 reserved = 0) {
@@ -280,6 +285,9 @@ bool can_copy_by_pieces(const ValueLocation &source, const ValueLocation &destin
 }
 
 bool is_byval(const ssa::AbiParam &param) { return param.purpose == ssa::ArgumentPurpose::StructArgument; }
+
+// Returns a case value of a switch as an i16, since 65535 and -1 are the same word.
+i16 case_word(i64 value) { return static_cast<i16>(value); }
 } // namespace
 
 InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer)
@@ -1018,8 +1026,64 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
     const ssa::Ref right = jump.has_comparison() ? jump.rhs : ssa::zero_con;
     return place_branches(select_comparison(cls, predicate, jump.arg, right, site), if_true, if_false, next);
   }
+  case ssa::JumpOp::Switch: return select_switch(jump, site);
   default: unsupported(fmt::format("the jump {}", ssa::jump_info(jump.op).name));
   }
+}
+
+void InstructionSelector::select_switch(const ssa::Jump &jump, ssa::InsSite site) {
+  if (ssa::is_wide(_info.fn.tmps[jump.arg.index].cls)) unsupported("a switch on a wide value");
+  else if (jump.case_values.empty()) unsupported("a switch without cases");
+  const auto [low, high] = std::ranges::minmax(jump.case_values | std::views::transform(case_word));
+  const u32 size = high - low + 1;
+  core::symbol::Entry *table = next_local_label(), *default_label = _block_labels[jump.targets[0].block->id];
+  const ValueLocation entry = indexed_memory_location(label_location(table));
+
+  // Indexing the table overwrites X. If a target reads X, save X, store the target's address in a word above the saved
+  // X, pop X and RET to the target.
+  if (is_register_used(register_x, site)) {
+    reserve_bytes(2 * word_bytes);
+    const ValueLocation saved = stack_top_location(), address = {{}, pep::AddrMode::S, word_immediate(word_bytes)};
+    place(STWX, saved.mode, saved.operand);
+    core::symbol::Entry *outside = next_local_label(), *chosen = next_local_label();
+    place_jump_table_header(jump.arg, low, size, outside);
+    place(LDWX, entry.mode, entry.operand);
+    place_branch(BR, chosen);
+    _streamer.append_label(outside);
+    const ValueLocation fallback = label_location(default_label);
+    place(LDWX, fallback.mode, fallback.operand);
+    _streamer.append_label(chosen);
+    place(STWX, address.mode, address.operand);
+    pop(register_x);
+    place(RET);
+    // RET pops the word that holds the target's address.
+    _pushed -= word_bytes;
+  } else {
+    place_jump_table_header(jump.arg, low, size, default_label);
+    place(BR, entry.mode, entry.operand);
+  }
+  place_jump_table(jump, table, low, size);
+}
+
+void InstructionSelector::place_jump_table_header(ssa::Ref value, i16 low, u32 size, core::symbol::Entry *outside) {
+  load(value, register_x);
+  if (low != 0) {
+    const ValueLocation lowest = immediate_location(low);
+    place(SUBX, lowest.mode, lowest.operand);
+  }
+  place(CPWX, pep::AddrMode::I, word_immediate(size));
+  // The comparison is unsigned, so BRC also takes a value below the lowest case, which wraps to a large number.
+  place_branch(BRC, outside);
+  place(ASLX);
+}
+
+void InstructionSelector::place_jump_table(const ssa::Jump &jump, core::symbol::Entry *table, i16 low, u32 size) {
+  std::vector<core::symbol::Entry *> entries(size, _block_labels[jump.targets[0].block->id]);
+  for (std::size_t i = 0; i < jump.case_values.size(); ++i)
+    entries[case_word(jump.case_values[i]) - low] = _block_labels[jump.targets[i + 1].block->id];
+  _streamer.append_label(table);
+  for (core::symbol::Entry *entry : entries)
+    _streamer.append_data(DotLiteral::Which::Byte2, label_location(entry).operand);
 }
 
 ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left,
@@ -1160,8 +1224,8 @@ void InstructionSelector::place_branch(const pep::InstructionDefinition &row, co
 }
 
 void InstructionSelector::place_branch(const pep::InstructionDefinition &row, core::symbol::Entry *label) {
-  const SymbolReference reference{.target = {.symbol = label}, .size = word_bytes};
-  place(row, pep::AddrMode::I, reference);
+  const ValueLocation target = label_location(label);
+  place(row, target.mode, target.operand);
 }
 
 core::symbol::Entry *InstructionSelector::next_local_label() {
