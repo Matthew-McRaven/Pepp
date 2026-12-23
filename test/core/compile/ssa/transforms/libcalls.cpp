@@ -18,17 +18,14 @@
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include <catch/catch.hpp>
 #include <string>
+#include <string_view>
 #include <utility>
 #include "../parse_function.hpp"
-#include "../record_pass.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
 TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
-  Module module;
-  pepp::tc::support::SourceFileTable sources;
-  Function &fn = parse_function(R"(define @f(%a: i16, %b: i16) -> i16 {
+  constexpr std::string_view source = R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
   %mul4 = mul %a, 4 : (i16, i16) -> i16
   %mul = mul 3, %a : (i16, i16) -> i16
@@ -48,15 +45,10 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   %udivmin = udiv %a, -32768 : (i16, i16) -> i16
   ret %mul4
 }
-)",
-                                module, sources);
-  PassContext context(sources);
-  context.start_pass(pepp::tc::Pass::ExpandLibcalls);
-  expand_libcalls(module, &context);
-  CHECK(verify(fn, module).empty());
-  const auto record = record_pass(context, pepp::tc::Pass::ExpandLibcalls, module);
+)";
+  const auto record = run_pass(source, pepp::tc::Pass::ExpandLibcalls, {});
   CHECK(counter_value(record, LibcallCounter::StrengthReductions) == 4);
-  CHECK(to_string(fn, module, sources) == R"(define @f(%a: i16, %b: i16) -> i16 {
+  CHECK(*record.text == R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
   %mul4 = shl %a, 2 : (i16, i16) -> i16
   %mul = call @__mulhi3(3, %a) : (i16, i16) -> i16
@@ -79,6 +71,10 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
 )");
 
   // Each function is declared once, and expanding again declares nothing more.
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  parse_function(source, module, sources);
+  expand_libcalls(module);
   CHECK(module.declarations.size() == 10);
   expand_libcalls(module);
   CHECK(module.declarations.size() == 10);

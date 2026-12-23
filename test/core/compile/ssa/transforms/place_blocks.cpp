@@ -15,25 +15,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../parse_function.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
 TEST_CASE("IL block placement", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
-
-  // Parses one function, runs place_blocks() on it, and returns its printed text.
   const auto rewrite = [](std::string_view text) {
-    Module module;
-    pepp::tc::support::SourceFileTable sources;
-    Function &fn = parse_function(text, module, sources);
-    place_blocks(fn);
-    CHECK(verify(fn, module).empty());
-    CHECK(verify_tac(fn, module).empty());
-    return to_string(fn, module, sources);
+    return *run_pass(text, pepp::tc::Pass::PlaceBlocks, {pepp::tc::Pass::BuildSSA, pepp::tc::Pass::BuildTAC}).text;
   };
 
   // The brif lists the exit first and ^back is last in the text, but ^back has the larger loop weight, so ^back follows

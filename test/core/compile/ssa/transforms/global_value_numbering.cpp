@@ -17,19 +17,21 @@
 
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include <catch/catch.hpp>
-#include "../parse_function.hpp"
-#include "../record_pass.hpp"
-#include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include <string_view>
+#include "../run_pass.hpp"
 
 TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
-  Module module;
-  pepp::tc::support::SourceFileTable sources;
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::GlobalValueNumbering); };
+  // Fails the test unless global_code_motion() restores SSA dominance to the text.
+  const auto check_repairs_dominance = [](std::string_view text) {
+    CHECK_NOTHROW(run_pass(text, pepp::tc::Pass::GlobalCodeMotion,
+                           {pepp::tc::Pass::BuildSSA, pepp::tc::Pass::GlobalValueNumbering}));
+  };
+
   // ^right precedes ^left in reverse postorder, so ^left's repeated computations merge into ^right's. %d.1 receives the
   // same arguments as %d, and the back edge swaps %l and %l.1.
-  Function &fn = parse_function(R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
+  const auto record = rewrite(R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
 ^start:
   %k = copy 8 : (i16) -> i16
   %k.1 = copy %k : (i16) -> i16
@@ -82,13 +84,8 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
 ^dead:
   jump ^join(%c, %k.1, %x)
 }
-)",
-                                module, sources);
-  PassContext context(sources);
-  context.start_pass(pepp::tc::Pass::GlobalValueNumbering);
-  global_value_numbering(fn, module.layout, &context);
-  CHECK(verify(fn, module).empty());
-  CHECK(to_string(fn, module, sources) == R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
+)");
+  CHECK(*record.text == R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
 ^start:
   %k = copy 8 : (i16) -> i16
   %k.1 = copy 8 : (i16) -> i16
@@ -142,18 +139,15 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   jump ^join(%c, 8, %x)
 }
 )");
-  const auto record = record_pass(context, pepp::tc::Pass::GlobalValueNumbering, module);
   CHECK(counter_value(record, GlobalValueNumberingCounter::InstructionsMerged) == 4);
   CHECK(counter_value(record, GlobalValueNumberingCounter::CopiesReplaced) == 4);
   CHECK(counter_value(record, GlobalValueNumberingCounter::BlockParamsReplaced) == 4);
 
-  global_code_motion(fn);
-  CHECK(verify_ssa(fn, module).empty());
+  check_repairs_dominance(*record.text);
 
   // %six folds only after %three does. %q divides by zero and %u reads undef, so the store of each keeps its operand.
   // The pass merges %s with %m after rewriting it as an add, and simplifies %t after reassociating it.
-  Module folding_module;
-  Function &folding_fn = parse_function(R"(define @g(%p: i16, %x: i16) -> i16 {
+  const auto folding_record = rewrite(R"(define @g(%p: i16, %x: i16) -> i16 {
 ^start:
   %three = add 1, 2 : (i16, i16) -> i16
   %six = mul %three, 2 : (i16, i16) -> i16
@@ -187,13 +181,8 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
 ^no:
   ret %b
 }
-)",
-                                        folding_module, sources);
-  PassContext folding_context(sources);
-  folding_context.start_pass(pepp::tc::Pass::GlobalValueNumbering);
-  global_value_numbering(folding_fn, folding_module.layout, &folding_context);
-  CHECK(verify(folding_fn, folding_module).empty());
-  CHECK(to_string(folding_fn, folding_module, sources) == R"(define @g(%p: i16, %x: i16) -> i16 {
+)");
+  CHECK(*folding_record.text == R"(define @g(%p: i16, %x: i16) -> i16 {
 ^start:
   %three = add 1, 2 : (i16, i16) -> i16
   %six = mul 2, 3 : (i16, i16) -> i16
@@ -228,11 +217,9 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   ret %x
 }
 )");
-  const auto folding_record = record_pass(folding_context, pepp::tc::Pass::GlobalValueNumbering, folding_module);
   CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsFolded) == 3);
   CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsSimplified) == 3);
   CHECK(counter_value(folding_record, GlobalValueNumberingCounter::InstructionsReassociated) == 3);
 
-  global_code_motion(folding_fn);
-  CHECK(verify_ssa(folding_fn, folding_module).empty());
+  check_repairs_dominance(*folding_record.text);
 }

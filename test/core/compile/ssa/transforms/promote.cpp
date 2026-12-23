@@ -20,35 +20,19 @@
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 #include "../parse_function.hpp"
-#include "../record_pass.hpp"
+#include "../run_pass.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  // Parses one function, runs promote() on it, and returns the error messages and the printed text. Also
-  // stores the function's counters and remarks in the caller's record, if any.
-  const auto rewrite = [](std::string_view text, pepp::tc::observe::FunctionRecord *record = nullptr) {
-    Module module;
-    pepp::tc::support::SourceFileTable sources;
-    Function &fn = parse_function(text, module, sources);
-    PassContext context(sources, {pepp::tc::Pass::Promote});
-    context.start_pass(pepp::tc::Pass::Promote);
-    std::vector<std::string> messages;
-    for (const VerifierError &error : promote(fn, module, &context))
-      messages.push_back(to_string(error.code, error.argument));
-    CHECK(verify(fn, module).empty());
-    if (record) *record = record_pass(context, pepp::tc::Pass::Promote, module);
-    return std::pair{messages, to_string(fn, module, sources)};
-  };
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::Promote, {}); };
 
   // The call takes the address in %p, and the load and store of %m differ in size.
-  pepp::tc::observe::FunctionRecord record;
-  const auto [messages, text] = rewrite(R"(define @f(%v: f32) -> i32 {
+  const auto record = rewrite(R"(define @f(%v: f32) -> i32 {
 ^start:
   %x = alloc 4 {align = 4} : (i16) -> i16
   %h = alloc 2 {align = 2} : (i16) -> i16
@@ -67,13 +51,11 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   %d = load.s16 %m : (i16) -> i32
   ret %a
 }
-)",
-                                        &record);
-  CHECK(messages.empty());
+)");
   CHECK(counter_value(record, PromoteCounter::SlotsPromoted) == 3);
   const auto remark_names = record.remarks | std::views::transform(&pepp::tc::observe::Remark::name);
   CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotMixedSizes"}));
-  CHECK(text == R"(define @f(%v: f32) -> i32 {
+  CHECK(*record.text == R"(define @f(%v: f32) -> i32 {
 ^start:
   nop : () -> ()
   nop : () -> ()
@@ -102,9 +84,14 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   ret %a
 }
 )";
-  const auto [errors, unchanged] = rewrite(never_stored);
-  CHECK(errors == std::vector{to_string(VerifierErrorCode::Slot_NeverStored, "s")});
-  CHECK(unchanged == never_stored);
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  Function &fn = parse_function(never_stored, module, sources);
+  std::vector<std::string> messages;
+  for (const VerifierError &error : promote(fn, module)) messages.push_back(to_string(error.code, error.argument));
+  CHECK(messages == std::vector{to_string(VerifierErrorCode::Slot_NeverStored, "s")});
+  CHECK(verify(fn, module).empty());
+  CHECK(to_string(fn, module, sources) == never_stored);
 
   // A volatile store leaves its slot, and the load from it, in memory.
   const std::string_view volatile_slot = R"(define @h() -> i16 {
@@ -115,12 +102,10 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   ret %a
 }
 )";
-  const auto [volatile_errors, volatile_text] = rewrite(volatile_slot);
-  CHECK(volatile_errors.empty());
-  CHECK(volatile_text == volatile_slot);
+  CHECK(*rewrite(volatile_slot).text == volatile_slot);
 
   // The path from ^start to ^end loads %s before any store, so promote() replaces the alloc with a copy of undef.
-  const auto [undef_errors, undef_text] = rewrite(R"(define @k(%c: i16) -> i16 {
+  const auto undef_slot = rewrite(R"(define @k(%c: i16) -> i16 {
 ^start:
   %s = alloc 2 {align = 2} : (i16) -> i16
   brif %c, ^then, ^end
@@ -134,8 +119,7 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   ret %a
 }
 )");
-  CHECK(undef_errors.empty());
-  CHECK(undef_text == R"(define @k(%c: i16) -> i16 {
+  CHECK(*undef_slot.text == R"(define @k(%c: i16) -> i16 {
 ^start:
   %s = copy undef : (i16) -> i16
   brif %c, ^then, ^end

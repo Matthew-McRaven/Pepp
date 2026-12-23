@@ -18,21 +18,18 @@
 #include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../parse_function.hpp"
-#include "../record_pass.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "../run_pass.hpp"
 
 TEST_CASE("IL stack slot coalescing", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  Module module;
-  pepp::tc::support::SourceFileTable sources;
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::CoalesceStackSlots); };
+
   // Nothing reads %unread. The second store to %twice overwrites the first, and the store.i8 overwrites one byte of the
   // second store's value. On the next iteration, ^head reads the value stored to %carried by ^latch. No store or blit
   // writes the last two bytes of %sent, so those bytes are never live, and %twice and %carried share the memory of
   // %sent. Reverse postorder numbers ^latch before ^done, so %late also shares that memory.
-  Function &fn = parse_function(R"(!pair = { i16, i16 }
+  const auto record = rewrite(R"(!pair = { i16, i16 }
 define @locals(%v: i16, %n: i16) -> !pair {
 ^start:
   %unread = alloc 2 {align = 2} : (i16) -> i16
@@ -70,14 +67,8 @@ define @locals(%v: i16, %n: i16) -> !pair {
   %last = load %late : (i16) -> i16
   ret %returned
 }
-)",
-                                module, sources);
-  PassContext context(sources);
-  context.start_pass(pepp::tc::Pass::CoalesceStackSlots);
-  coalesce_stack_slots(fn, module.layout, &context);
-  CHECK(verify(fn, module).empty());
-  CHECK(verify_ssa(fn, module).empty());
-  CHECK(to_string(fn, module, sources) == R"(define @locals(%v: i16, %n: i16) -> !pair {
+)");
+  CHECK(*record.text == R"(define @locals(%v: i16, %n: i16) -> !pair {
 ^start:
   %unread = alloc 2 {align = 2} : (i16) -> i16
   %sent = alloc 4 {align = 2} : (i16) -> i16
@@ -115,15 +106,13 @@ define @locals(%v: i16, %n: i16) -> !pair {
   ret %returned
 }
 )");
-  const auto record = record_pass(context, pepp::tc::Pass::CoalesceStackSlots, module);
   CHECK(counter_value(record, CoalesceStackSlotsCounter::StoresRemoved) == 3);
   CHECK(counter_value(record, CoalesceStackSlotsCounter::SlotsFused) == 3);
   CHECK(counter_value(record, CoalesceStackSlotsCounter::BlitsRemoved) == 0);
 
-  Module shared;
   // Sibling blocks access %left and %right, and %left has the larger alignment. %from is dead after the blit into %to.
   // Fusing %low and %high would make the regions of the blit between them overlap.
-  Function &fused = parse_function(R"(define @share(%c: i16, %v: i32) -> i16 {
+  const auto shared_record = rewrite(R"(define @share(%c: i16, %v: i32) -> i16 {
 ^start:
   %left = alloc 2 {align = 4} : (i16) -> i16
   %right = alloc 4 {align = 2} : (i16) -> i16
@@ -154,14 +143,8 @@ define @locals(%v: i16, %n: i16) -> !pair {
   %sum = add %n, %second : (i16, i16) -> i16
   ret %sum
 }
-)",
-                                   shared, sources);
-  PassContext shared_context(sources);
-  shared_context.start_pass(pepp::tc::Pass::CoalesceStackSlots);
-  coalesce_stack_slots(fused, shared.layout, &shared_context);
-  CHECK(verify(fused, shared).empty());
-  CHECK(verify_ssa(fused, shared).empty());
-  CHECK(to_string(fused, shared, sources) == R"(define @share(%c: i16, %v: i32) -> i16 {
+)");
+  CHECK(*shared_record.text == R"(define @share(%c: i16, %v: i32) -> i16 {
 ^start:
   %right = alloc 4 {align = 4} : (i16) -> i16
   nop : () -> ()
@@ -193,7 +176,6 @@ define @locals(%v: i16, %n: i16) -> !pair {
   ret %sum
 }
 )");
-  const auto shared_record = record_pass(shared_context, pepp::tc::Pass::CoalesceStackSlots, shared);
   CHECK(counter_value(shared_record, CoalesceStackSlotsCounter::SlotsFused) == 4);
   CHECK(counter_value(shared_record, CoalesceStackSlotsCounter::BlitsRemoved) == 1);
 
@@ -227,10 +209,5 @@ define @locals(%v: i16, %n: i16) -> !pair {
   ret %c
 }
 )";
-  Module irreducible_module;
-  Function &irreducible = parse_function(two_entry_source, irreducible_module, sources);
-  coalesce_stack_slots(irreducible, irreducible_module.layout);
-  CHECK(verify(irreducible, irreducible_module).empty());
-  CHECK(verify_ssa(irreducible, irreducible_module).empty());
-  CHECK(to_string(irreducible, irreducible_module, sources) == two_entry_source);
+  CHECK(*rewrite(two_entry_source).text == two_entry_source);
 }

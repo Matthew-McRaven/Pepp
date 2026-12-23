@@ -20,9 +20,12 @@
 #include <stdexcept>
 #include <utility>
 #include "../parse_function.hpp"
-#include "../record_pass.hpp"
+#include "../run_pass.hpp"
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
+#include "core/compile/observe/pass_log.hpp"
 
 namespace {
 using namespace pepp::tc::ssa;
@@ -49,6 +52,16 @@ bool uses_wide(const Function &fn) {
         if (is_wide(fn, arg)) return true;
   }
   return false;
+}
+
+// Returns the log record of the module's only function, including the counters and remarks in the context. Call after
+// running the pass.
+pepp::tc::observe::FunctionRecord record_pass(PassContext &context, pepp::tc::Pass pass, const Module &module) {
+  pepp::tc::observe::PassLog log;
+  record_run(log, pass, module);
+  context.finish_pass(log.runs.back(), module);
+  REQUIRE(log.runs.back().functions.size() == 1);
+  return std::move(log.runs.back().functions[0]);
 }
 } // namespace
 
