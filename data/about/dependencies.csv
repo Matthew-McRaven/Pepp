@@ -35,3 +35,4 @@ TACLeBench lift,https://github.com/tacle/tacle-bench,GNU General Public License 
 TACLeBench g723_enc,https://github.com/tacle/tacle-bench,Sun Microsystems unrestricted use notice,,:/about/dep/sun-g723.txt, 1
 TACLeBench jfdctint,https://github.com/tacle/tacle-bench,Independent JPEG Group License,IJG,:/about/dep/ijg.txt, 1
 jsmn,https://github.com/zserge/jsmn,MIT License,MIT,:/about/dep/jsmn.txt, 1
+uBASIC,https://github.com/adamdunkels/ubasic,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/ubasic.txt, 1

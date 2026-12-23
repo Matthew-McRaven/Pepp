@@ -28,6 +28,17 @@
  *
  */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from ubasic.c of https://github.com/adamdunkels/ubasic at commit
+   cc07193c231e. The first version of this file in Pepp's git history is the unmodified original.
+
+   - Removed the #include directives of the standard headers. ../ubasic.c defines NULL.
+   - Replaced each call of printf outside DEBUG_PRINTF with a call of record or record_string from ../ubasic.c.
+   - Replaced malloc and free with the array line_index_pool. index_add skips a line if the array is full, and
+     jump_linenum_slow finds the skipped line.
+   - Replaced each call of exit with an assignment to ended.
+   - Replaced <= with < in the bounds checks of ubasic_set_variable and ubasic_get_variable, since the array
+     `variables` has MAX_VARNUM elements. */
+
 #define DEBUG 0
 
 #if DEBUG
@@ -38,9 +49,6 @@
 
 #include "ubasic.h"
 #include "tokenizer.h"
-
-#include <stdio.h> /* printf() */
-#include <stdlib.h> /* exit() */
 
 static char const *program_ptr;
 #define MAX_STRINGLEN 40
@@ -66,6 +74,9 @@ struct line_index {
 };
 struct line_index *line_index_head = NULL;
 struct line_index *line_index_current = NULL;
+#define MAX_LINE_INDEX 16
+static struct line_index line_index_pool[MAX_LINE_INDEX];
+static int line_index_count;
 
 #define MAX_VARNUM 26
 static VARIABLE_TYPE variables[MAX_VARNUM];
@@ -110,7 +121,7 @@ accept(int token)
     DEBUG_PRINTF("Token not what was expected (expected %d, got %d)\n",
                 token, tokenizer_token());
     tokenizer_error_print();
-    exit(1);
+    ended = 1;
   }
   DEBUG_PRINTF("Expected %d, got it\n", token);
   tokenizer_next();
@@ -257,7 +268,7 @@ index_free(void) {
       DEBUG_PRINTF("Freeing index for line %d.\n", line_index_current);
       line_index_head = line_index_current;
       line_index_current = line_index_current->next;
-      free(line_index_head);
+      --line_index_count;
     } while (line_index_current != NULL);
     line_index_head = NULL;
   }
@@ -297,10 +308,13 @@ index_add(int linenum, char const* sourcepos) {
   if(line_index_head != NULL && index_find(linenum)) {
     return;
   }
+  if(line_index_count == MAX_LINE_INDEX) {
+    return;
+  }
 
   struct line_index *new_lidx;
 
-  new_lidx = malloc(sizeof(struct line_index));
+  new_lidx = &line_index_pool[line_index_count++];
   new_lidx->line_number = linenum;
   new_lidx->program_text_position = sourcepos;
   new_lidx->next = NULL;
@@ -363,22 +377,22 @@ print_statement(void)
     DEBUG_PRINTF("Print loop\n");
     if(tokenizer_token() == TOKENIZER_STRING) {
       tokenizer_string(string, sizeof(string));
-      printf("%s", string);
+      record_string(string);
       tokenizer_next();
     } else if(tokenizer_token() == TOKENIZER_COMMA) {
-      printf(" ");
+      record(' ');
       tokenizer_next();
     } else if(tokenizer_token() == TOKENIZER_SEMICOLON) {
       tokenizer_next();
     } else if(tokenizer_token() == TOKENIZER_VARIABLE ||
           tokenizer_token() == TOKENIZER_NUMBER) {
-      printf("%d", expr());
+      record(expr());
     } else {
       break;
     }
   } while(tokenizer_token() != TOKENIZER_CR &&
       tokenizer_token() != TOKENIZER_ENDOFINPUT);
-  printf("\n");
+  record('\n');
   DEBUG_PRINTF("End of print\n");
   tokenizer_next();
 }
@@ -591,7 +605,7 @@ statement(void)
     break;
   default:
     DEBUG_PRINTF("ubasic.c: statement(): not implemented %d\n", token);
-    exit(1);
+    ended = 1;
   }
 }
 /*---------------------------------------------------------------------------*/
@@ -625,7 +639,7 @@ ubasic_finished(void)
 void
 ubasic_set_variable(int varnum, VARIABLE_TYPE value)
 {
-  if(varnum >= 0 && varnum <= MAX_VARNUM) {
+  if(varnum >= 0 && varnum < MAX_VARNUM) {
     variables[varnum] = value;
   }
 }
@@ -633,7 +647,7 @@ ubasic_set_variable(int varnum, VARIABLE_TYPE value)
 VARIABLE_TYPE
 ubasic_get_variable(int varnum)
 {
-  if(varnum >= 0 && varnum <= MAX_VARNUM) {
+  if(varnum >= 0 && varnum < MAX_VARNUM) {
     return variables[varnum];
   }
   return 0;

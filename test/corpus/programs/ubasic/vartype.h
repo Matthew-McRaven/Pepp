@@ -28,9 +28,15 @@
  * SUCH DAMAGE.
  *
  */
+
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from vartype.h of https://github.com/adamdunkels/ubasic at commit
+   cc07193c231e. The first version of this file in Pepp's git history is the unmodified original.
+
+   - Changed VARIABLE_TYPE from char to int, so BASIC variables hold 16 bits on Pep/10. */
+
 #ifndef __VARTYPE_H__
 #define __VARTYPE_H__
 
-#define VARIABLE_TYPE char
+#define VARIABLE_TYPE int
 
 #endif /* __VARTYPE_H__ */

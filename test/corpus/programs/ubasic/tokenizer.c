@@ -28,6 +28,12 @@
  *
  */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from tokenizer.c of https://github.com/adamdunkels/ubasic at
+   commit cc07193c231e. The first version of this file in Pepp's git history is the unmodified original.
+
+   - Removed the #include directives of the standard headers. ../ubasic.c includes the library functions and defines
+     NULL. */
+
 #define DEBUG 0
 
 #if DEBUG
@@ -37,9 +43,6 @@
 #endif
 
 #include "tokenizer.h"
-#include <string.h>
-#include <ctype.h>
-#include <stdlib.h>
 
 static char const *ptr, *nextptr;
 
