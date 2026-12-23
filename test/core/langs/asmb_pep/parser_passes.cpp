@@ -409,11 +409,12 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".WORD") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".WORD 0xFFFF"));
+    auto p = Parser(ctx, data(".WORD 0xFFFF\n.WORD arr+4"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
+    REQUIRE(results.size() == 2);
     CHECK(dynamic_cast<DotLiteral *>(results[0]));
+    CHECK(dynamic_cast<DotLiteral *>(results[1]));
   }
 
   SECTION("Trivial true .IF") {

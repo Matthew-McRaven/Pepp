@@ -92,7 +92,9 @@ pepp::tc::Operand pepp::tc::parser::PepParser::numeric_argument() {
 
 pepp::tc::Operand pepp::tc::parser::PepParser::literal_argument() {
   auto arg = argument();
-  return std::holds_alternative<Immediate>(arg) || is_symbol(arg) ? arg : Operand{};
+  return std::holds_alternative<Immediate>(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg)
+             ? arg
+             : Operand{};
 }
 
 pepp::tc::Operand pepp::tc::parser::PepParser::hex_argument() {
