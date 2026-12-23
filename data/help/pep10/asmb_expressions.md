@@ -8,7 +8,7 @@ An expression combines the following operands with the operators listed under Op
 
 * **Integers** — Decimal integers (e.g., `10`) and hexadecimal integers (e.g., `0x1F`).
 * **Character constants** — A single character in single quotes (e.g., `'A'`, `'\n'`, `'\x41'`).
-* **Symbols** — Any symbol in your program.
+* **Symbols** — Any symbol in your program. A symbol starts with a letter, `_`, or `$` and may continue with letters, digits, `_`, `$`, or `.`. Letters include accented letters and letters of other alphabets (e.g., `é`, `π`).
 * **Location counter** — The character `.`, which stands for the address of the current statement.
 
 ## Constant and Non-Constant Expressions

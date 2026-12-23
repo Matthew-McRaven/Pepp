@@ -20,9 +20,10 @@
 
 TEST_CASE("Pep/10 static data placement", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // @main computes a weighted sum of every byte in the objects listed by @table. @arr+4 tests an address inside an
-  // object. @odd is one byte at an even offset in .data, so only .ALIGN puts @even at an even address.
+  // object. @odd is one byte at an even offset in .data, so only .ALIGN puts @even at an even address. @"größe$"
+  // tests non-ASCII letters and a $ in a name, from the label to the linker.
   check_main(R"(@table = constant <{
-  i16 @data, i16 44, i16 @.str, i16 6, i16 @arr+4, i16 4, i16 @bss, i16 4, i16 @odd, i16 1, i16 @even, i16 2,
+  i16 @data, i16 44, i16 @.str, i16 6, i16 @arr+4, i16 4, i16 @"größe$", i16 4, i16 @odd, i16 1, i16 @even, i16 2,
   i16 0, i16 0
 }>
 @data = global <{
@@ -33,10 +34,10 @@ TEST_CASE("Pep/10 static data placement", "[scope:core][scope:core.compile][kind
 @odd = global <{ i8 7 }>
 @even = global <{ i16 -2 }> {align = 2}
 @arr = internal global <{ i16 1000, i16 -1000, i16 12345, i16 -12345 }>
-@bss = global <{ [4 x i8] zeroinitializer }>
+@"größe$" = global <{ [4 x i8] zeroinitializer }>
 define @main() -> i16 {
 ^start:
-  store -23456, @bss+2 : (i16, i16) -> ()
+  store -23456, @"größe$"+2 : (i16, i16) -> ()
   %s = and @even, 1 : (i16, i16) -> i16
   %entry = copy @table : (i16) -> i16
   jump ^object

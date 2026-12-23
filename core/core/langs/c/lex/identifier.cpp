@@ -39,42 +39,11 @@
  */
 
 #include "core/langs/c/lex/identifier.hpp"
-#include "core/ds/unicode/code_point_range.hpp"
+#include "core/ds/unicode/identifier.hpp"
 #include "core/ds/unicode/utf8.hpp"
-#include "core/ds/unicode/xid.hpp"
 #include "core/langs/c/lex/escape.hpp"
 
 namespace pepp::tc::c {
-namespace {
-
-// Additional identifier characters accepted by C.
-// clang-format off
-constexpr bts::CodePointRange math_start[] = {
-  {0x2202, 0x2202},   {0x2207, 0x2207},   {0x221E, 0x221E},   {0x1D6C1, 0x1D6C1},
-  {0x1D6DB, 0x1D6DB}, {0x1D6FB, 0x1D6FB}, {0x1D715, 0x1D715}, {0x1D735, 0x1D735},
-  {0x1D74F, 0x1D74F}, {0x1D76F, 0x1D76F}, {0x1D789, 0x1D789}, {0x1D7A9, 0x1D7A9},
-  {0x1D7C3, 0x1D7C3},
-};
-
-constexpr bts::CodePointRange math_cont[] = {
-  {0xB2, 0xB3}, {0xB9, 0xB9}, {0x2070, 0x2070}, {0x2074, 0x207E}, {0x2080, 0x208E},
-};
-// clang-format on
-
-static_assert(bts::are_sorted_disjoint(math_start));
-static_assert(bts::are_sorted_disjoint(math_cont));
-
-} // namespace
-
-bool is_extended_ident_start(char32_t code_point) noexcept {
-  return bts::is_xid_start(code_point) || bts::contains_code_point(math_start, code_point);
-}
-
-bool is_extended_ident_continue(char32_t code_point) noexcept {
-  return bts::is_xid_continue(code_point) || bts::contains_code_point(math_start, code_point) ||
-         bts::contains_code_point(math_cont, code_point);
-}
-
 ScannedIdentifier scan_identifier(std::string_view text) noexcept {
   if (text.empty() || bits::is_ascii_digit(text.front())) return {0, false, true};
   std::size_t length = 0;
@@ -82,7 +51,7 @@ ScannedIdentifier scan_identifier(std::string_view text) noexcept {
   while (length < text.size()) {
     if (is_ident_char(text[length])) ++length;
     else if (const auto ext = read_extended_char(text.substr(length))) {
-      const auto is_allowed = length == 0 ? is_extended_ident_start : is_extended_ident_continue;
+      const auto is_allowed = length == 0 ? bts::is_extended_ident_start : bts::is_extended_ident_continue;
       if (!ext->code_point || !is_allowed(*ext->code_point)) valid = false;
       has_ucn |= ext->is_ucn, length += ext->length;
     } else break;

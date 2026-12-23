@@ -15,6 +15,8 @@
  */
 #include "core/langs/expr/lexer.hpp"
 #include "core/compile/lex/literal_length.hpp"
+#include "core/ds/unicode/identifier.hpp"
+#include "core/ds/unicode/utf8.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -29,8 +31,13 @@ namespace {
 using Identifiers = Options::Identifiers;
 using Integers = Options::Integers;
 
-bool is_name_start(char c, Identifiers identifiers) noexcept {
-  return bits::is_ascii_alpha(c) || c == '_' || (identifiers == Identifiers::Dotted && (c == '.' || c == '$'));
+// Returns the byte length of the UTF-8 character starting the text if the identifier set is Gas and the predicate
+// accepts its code point, or 0.
+std::size_t extended_length(std::string_view text, Identifiers identifiers,
+                            bool (*is_allowed)(char32_t) noexcept) noexcept {
+  if (identifiers != Identifiers::Gas) return 0;
+  const auto decoded = bts::decode_utf8(text);
+  return decoded && is_allowed(decoded->code_point) ? decoded->length : 0;
 }
 
 // Returns the length of the identifier starting the text, or 0 if there is none. A leading % marks a function name
@@ -41,12 +48,13 @@ std::size_t identifier_length(std::string_view text, Identifiers identifiers) no
   std::size_t len = 0;
   if ((identifiers == Identifiers::LeadingDot || identifiers == Identifiers::Gas) && name.starts_with('.')) {
     // A . not followed by a name is the location counter, which a % cannot precede.
-    if (name.size() == 1 || !is_name_start(name[1], identifiers)) return percent ? 0 : 1;
+    if (name_start_length(name.substr(1), identifiers) == 0) return percent ? 0 : 1;
     len = 1;
   }
-  if (len == name.size() || !is_name_start(name[len], identifiers)) return 0;
-  ++len;
-  while (len < name.size() && is_name_part(name[len], identifiers)) ++len;
+  const std::size_t head = name_start_length(name.substr(len), identifiers);
+  if (head == 0) return 0;
+  len += head;
+  while (const std::size_t part = name_part_length(name.substr(len), identifiers)) len += part;
   return percent + len;
 }
 
@@ -94,6 +102,23 @@ const PunctText *match_punct(std::string_view rest) noexcept {
   return nullptr;
 }
 } // namespace
+
+std::size_t name_start_length(std::string_view text, Options::Identifiers identifiers) noexcept {
+  using enum Options::Identifiers;
+  if (text.empty()) return 0;
+  const char c = text.front();
+  if (static_cast<u8>(c) > 0x7F) return extended_length(text, identifiers, bts::is_extended_ident_start);
+  const bool dot = c == '.' && identifiers == Dotted;
+  const bool dollar = c == '$' && (identifiers == Dotted || identifiers == Gas);
+  return bits::is_ascii_alpha(c) || c == '_' || dot || dollar ? 1 : 0;
+}
+
+std::size_t name_part_length(std::string_view text, Options::Identifiers identifiers) noexcept {
+  if (text.empty()) return 0;
+  else if (static_cast<u8>(text.front()) > 0x7F)
+    return extended_length(text, identifiers, bts::is_extended_ident_continue);
+  else return is_name_part(text.front(), identifiers) ? 1 : 0;
+}
 
 std::optional<UnaryOp> unary_op(Punct p) noexcept {
   switch (p) {
