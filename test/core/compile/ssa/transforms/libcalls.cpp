@@ -27,7 +27,6 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   using namespace pepp::tc::ssa;
   constexpr std::string_view source = R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
-  %mul4 = mul %a, 4 : (i16, i16) -> i16
   %mul = mul 3, %a : (i16, i16) -> i16
   %div = div %a, %b : (i16, i16) -> i16
   %udiv = udiv %a, %b : (i16, i16) -> i16
@@ -39,18 +38,13 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   %shr = shr %a, %b : (i16, i16) -> i16
   %wideshl = shl %wide, %b : (i32, i16) -> i32
   %keep = shl %a, 3 : (i16, i16) -> i16
-  %udiv8 = udiv %a, 8 : (i16, i16) -> i16
-  %urem8 = urem %a, 8 : (i16, i16) -> i16
   %rem8 = rem %a, 8 : (i16, i16) -> i16
-  %udivmin = udiv %a, -32768 : (i16, i16) -> i16
-  ret %mul4
+  ret %mul
 }
 )";
   const auto record = run_pass(source, pepp::tc::Pass::ExpandLibcalls, {});
-  CHECK(counter_value(record, LibcallCounter::StrengthReductions) == 4);
   CHECK(*record.text == R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
-  %mul4 = shl %a, 2 : (i16, i16) -> i16
   %mul = call @__mulhi3(3, %a) : (i16, i16) -> i16
   %div = call @__divhi3(%a, %b) : (i16, i16) -> i16
   %udiv = call @__udivhi3(%a, %b) : (i16, i16) -> i16
@@ -62,11 +56,8 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   %shr = call @__lshrhi3(%a, %b) : (i16, i16) -> i16
   %wideshl = call @__ashlsi3(%wide, %b) : (i32, i16) -> i32
   %keep = shl %a, 3 : (i16, i16) -> i16
-  %udiv8 = shr %a, 3 : (i16, i16) -> i16
-  %urem8 = and %a, 7 : (i16, i16) -> i16
   %rem8 = call @__modhi3(%a, 8) : (i16, i16) -> i16
-  %udivmin = shr %a, 15 : (i16, i16) -> i16
-  ret %mul4
+  ret %mul
 }
 )");
 

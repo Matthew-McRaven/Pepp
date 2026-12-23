@@ -38,6 +38,7 @@
 #include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
+#include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/transforms/wide_integers.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -72,7 +73,7 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   case Pass::EliminateRedundantLoads:
     for (const auto &fn : module.functions) eliminate_redundant_loads(*fn, module.layout, &context);
     break;
-  case Pass::ExpandLibcalls: expand_libcalls(module, &context); break;
+  case Pass::ExpandLibcalls: expand_libcalls(module); break;
   case Pass::ExpandWideIntegers: expand_wide_integers(module, &context); break;
   case Pass::GlobalCodeMotion:
     for (const auto &fn : module.functions) global_code_motion(*fn, &context);
@@ -92,6 +93,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::SimplifyJumps:
     for (const auto &fn : module.functions) simplify_jumps(*fn);
+    break;
+  case Pass::StrengthReduction:
+    for (const auto &fn : module.functions) strength_reduction(*fn, &context);
     break;
   case Pass::PlaceBlocks:
     for (const auto &fn : module.functions) place_blocks(*fn);
@@ -201,12 +205,12 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   case Pass::BuildSSA: return pass_counter_name(build_ssa_counter_names, index);
   case Pass::CoalesceStackSlots: return pass_counter_name(coalesce_stack_slots_counter_names, index);
   case Pass::EliminateRedundantLoads: return pass_counter_name(redundant_loads_counter_names, index);
-  case Pass::ExpandLibcalls: return pass_counter_name(libcall_counter_names, index);
   case Pass::ExpandWideIntegers: return pass_counter_name(wide_integer_counter_names, index);
   case Pass::GlobalCodeMotion: return pass_counter_name(global_code_motion_counter_names, index);
   case Pass::GlobalValueNumbering: return pass_counter_name(global_value_numbering_counter_names, index);
   case Pass::Promote: return pass_counter_name(promote_counter_names, index);
   case Pass::SimplifyCFG: return pass_counter_name(simplify_cfg_counter_names, index);
+  case Pass::StrengthReduction: return pass_counter_name(strength_reduction_counter_names, index);
   default: return {};
   }
 }

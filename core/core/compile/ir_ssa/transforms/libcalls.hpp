@@ -18,25 +18,14 @@
 
 #include <optional>
 #include <string_view>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 
-class PassContext;
-
-enum class LibcallCounter : u32 {
-  StrengthReductions = first_pass_counter,
-  Count,
-};
-
-inline constexpr auto libcall_counter_names = pass_counter_names<LibcallCounter>("strength_reductions");
-
 // The compiler includes implementations for integer multiplication, division, remainder, non-constant shifts, etc.
 // On platforms missing these instructions, the compiler will replace an SSA instruction with a call to these functions.
-// Function names are modeled after GCC's runtime methods. If given a context, counts the instructions rewritten as
-// shifts or masks instead of calls.
-void expand_libcalls(Module &module, PassContext *context = nullptr);
+// Function names are modeled after GCC's runtime methods.
+void expand_libcalls(Module &module);
 // An integer operation performed by a compiler-rt function.
 struct LibcallOperation {
   Op op;

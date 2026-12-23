@@ -66,6 +66,7 @@ constexpr std::array pass_names{
     PassName{Pass::SimplifyCFG, "simplcfg"},
     PassName{Pass::SimplifyForTarget, "simpl"},
     PassName{Pass::SimplifyJumps, "simpljmp"},
+    PassName{Pass::StrengthReduction, "strength_reduction"},
     PassName{Pass::TailMerge, "tail_merge"},
     PassName{Pass::TailRecursionElimination, "tail_recursion_elimination"},
     PassName{Pass::WrapConstantCalls, "wrap_constant_calls"},

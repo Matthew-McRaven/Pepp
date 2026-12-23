@@ -21,9 +21,10 @@ namespace pepp::tc::ssa {
 
 std::vector<Pass> legalization_passes(const c::DataLayout &target) {
   switch (target.arch) {
+  // Reduce strength first, since a shift or mask needs no call to compiler-rt.
   case Architecture::PEP8: [[fallthrough]];
   case Architecture::PEP9: [[fallthrough]];
-  case Architecture::PEP10: return {Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
+  case Architecture::PEP10: return {Pass::StrengthReduction, Pass::ExpandLibcalls, Pass::ExpandWideIntegers};
   default: return {};
   }
 }

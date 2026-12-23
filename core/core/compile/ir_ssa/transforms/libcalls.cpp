@@ -17,15 +17,10 @@
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <variant>
-#include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -67,39 +62,6 @@ bool is_constant_shift(const Function &fn, const Ins &ins) {
   return (op == Op::Shl || op == Op::Sar || op == Op::Shr) && integer_constant(fn, ins.args[1]).has_value();
 }
 
-// Returns the base-2 logarithm of a constant truncated to the class's width, or nullopt if the truncated value is no
-// power of two.
-std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
-  const auto value = integer_constant(fn, ref);
-  if (!value) return std::nullopt;
-  // Mask first, since -32768 in i16 is also 32768.
-  const u64 masked = static_cast<u64>(*value) & mask_of(cls);
-  if (!std::has_single_bit(masked)) return std::nullopt;
-  return std::countr_zero(masked);
-}
-
-// Rewrites a multiplication, unsigned division or unsigned remainder by a power of two as a left shift, right shift or
-// mask. Returns false for any other instruction or operand.
-bool strength_reduce(Builder &builder, const Function &fn, Ins &ins) {
-  const auto rewrite = [&](Op op, Ref value, i64 operand) {
-    ins.op = Operation{op};
-    ins.args = {value, builder.get_con(Con{operand})};
-    return true;
-  };
-  if (ins.op.op == Op::Mul) {
-    for (std::size_t i = 0; i < 2; ++i)
-      if (const auto exponent = power_of_two(fn, ins.args[i], ins.cls))
-        return rewrite(Op::Shl, ins.args[1 - i], *exponent);
-    return false;
-  }
-  const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
-  if (!exponent) return false;
-  if (ins.op.op == Op::Udiv) return rewrite(Op::Shr, ins.args[0], *exponent);
-  else if (ins.op.op == Op::Urem)
-    return rewrite(Op::And, ins.args[0], static_cast<i64>(bits::mask_bits(static_cast<u8>(*exponent))));
-  return false;
-}
-
 // Declares the function unless the module already has it.
 void declare(Module &module, bts::StringID name, const Signature &signature) {
   const auto has_name = [&](const auto &entry) { return entry.name == name; };
@@ -108,20 +70,12 @@ void declare(Module &module, bts::StringID name, const Signature &signature) {
   module.declarations.push_back({name, {module.arena.copy_array<AbiParam>(signature.params), signature.result}});
 }
 
-// Expands the function's operations into calls, and returns the number rewritten as shifts or masks instead.
-u64 expand(Module &module, Function &fn) {
+void expand(Module &module, Function &fn) {
   Builder builder(fn);
-  u64 strength_reductions = 0;
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
       const Libcall *libcall = find_libcall(ins.op.op);
       if (!libcall || !is_integer(ins.cls) || is_constant_shift(fn, ins)) continue;
-      // Shifts and masks are inline, so a power of two avoids a call.
-      if (strength_reduce(builder, fn, ins)) {
-        ++strength_reductions;
-        continue;
-      }
-
       const bts::StringID symbol = module.names.intern(libcall_name(*libcall, ins.cls));
       const AbiParam param{.type = data_type_of(ins.cls)};
       const AbiParam count{.type = data_type_of(ValueClass::I16)};
@@ -134,15 +88,11 @@ u64 expand(Module &module, Function &fn) {
       ins.op = Operation{Op::Call};
       ins.args = {builder.get_con(Con{SymbolAddress{symbol, 0}}), site};
     }
-  return strength_reductions;
 }
 } // namespace
 
-void expand_libcalls(Module &module, PassContext *context) {
-  for (const auto &fn : module.functions) {
-    const u64 strength_reductions = expand(module, *fn);
-    if (context) context->count(*fn, LibcallCounter::StrengthReductions, strength_reductions);
-  }
+void expand_libcalls(Module &module) {
+  for (const auto &fn : module.functions) expand(module, *fn);
 }
 
 std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol) {

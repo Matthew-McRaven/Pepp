@@ -93,6 +93,7 @@ const auto contracts = [] {
   rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving_with_tac, {}};
   rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form, {}};
   rows[std::to_underlying(Pass::SimplifyJumps)] = {requires_tac, {}};
+  rows[std::to_underlying(Pass::StrengthReduction)] = {preserving, {}, cfg_analyses};
   return rows;
 }();
 
