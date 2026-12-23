@@ -33,14 +33,26 @@
  * $Id: example-buffer.c,v 1.5 2005/10/07 05:21:33 adam Exp $
  */
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <unistd.h>
-#endif
-#include <stdio.h>
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from example-buffer.c of Protothreads 1.4
+   (http://dunkels.com/adam/download/pt-1.4.tar.gz), under the BSD license above. The first version of this file in
+   Pepp's git history is the unmodified original.
 
-#include "pt-sem.h"
+   - Removed the #include directives of windows.h, unistd.h and stdio.h, with the #ifdef around the first two. Changed
+     the path of pt-sem.h to protothreads/pt-sem.h.
+   - Added a checksum, and record, which updates it from an event, an item and a place. Replaced each call of printf
+     with a call of record, passing the first letter of the message's verb as the event, and 0 as the place of a
+     produced or consumed item.
+   - Added producer_then_consumer, which calls producer and then consumer and returns the & of their results. Replaced
+     the two calls joined by & in driver_thread with a call of it. C does not specify which call runs first
+     (C23 6.5.2.2p8), and both update the checksum, so compilers could compute different results.
+   - Removed the calls of usleep and Sleep from the loop of main, with their #ifdef and comment.
+   - main counts the iterations of that loop, adds the count to the checksum, and returns the low 15 bits of the
+     checksum instead of 0.
+   - Added a description of the program. */
+
+// A producer and a consumer share a bounded buffer, and each resumes inside its loop through a switch.
+
+#include "protothreads/pt-sem.h"
  
 #define NUM_ITEMS 32
 #define BUFSIZE 8
@@ -48,10 +60,21 @@
 static int buffer[BUFSIZE];
 static int bufptr;
 
+static unsigned short checksum;
+
+// Extends the checksum with an item, its place and the first letter of added, retrieved, produced or consumed.
+static void
+record(char event, int item, int place)
+{
+  checksum = (unsigned short)(checksum * 31 + event);
+  checksum = (unsigned short)(checksum * 31 + item);
+  checksum = (unsigned short)(checksum * 31 + place);
+}
+
 static void
 add_to_buffer(int item)
 {
-  printf("Item %d added to buffer at place %d\n", item, bufptr);  
+  record('a', item, bufptr);
   buffer[bufptr] = item;
   bufptr = (bufptr + 1) % BUFSIZE;
 }
@@ -60,8 +83,7 @@ get_from_buffer(void)
 {
   int item;
   item = buffer[bufptr];
-  printf("Item %d retrieved from buffer at place %d\n",
-	 item, bufptr);
+  record('r', item, bufptr);
   bufptr = (bufptr + 1) % BUFSIZE;
   return item;
 }
@@ -70,14 +92,14 @@ static int
 produce_item(void)
 {
   static int item = 0;
-  printf("Item %d produced\n", item);
+  record('p', item, 0);
   return item++;
 }
 
 static void
 consume_item(int item)
 {
-  printf("Item %d consumed\n", item);
+  record('c', item, 0);
 }
 
 static struct pt_sem full, empty;
@@ -120,6 +142,13 @@ PT_THREAD(consumer(struct pt *pt))
   PT_END(pt);
 }
  
+static int
+producer_then_consumer(struct pt *pt_producer, struct pt *pt_consumer)
+{
+  int producer_state = producer(pt_producer);
+  return producer_state & consumer(pt_consumer);
+}
+
 static 
 PT_THREAD(driver_thread(struct pt *pt))
 {
@@ -133,8 +162,8 @@ PT_THREAD(driver_thread(struct pt *pt))
   PT_INIT(&pt_producer);
   PT_INIT(&pt_consumer);
  
-  PT_WAIT_THREAD(pt, producer(&pt_producer) &
-		     consumer(&pt_consumer));
+  PT_WAIT_THREAD(pt, producer_then_consumer(&pt_producer,
+		     &pt_consumer));
  
   PT_END(pt);
 }
@@ -144,22 +173,13 @@ int
 main(void)
 {
   struct pt driver_pt;
+  int iterations = 0;
 
   PT_INIT(&driver_pt);
 
   while(PT_SCHEDULE(driver_thread(&driver_pt))) {
-
-    /*
-     * When running this example on a multitasking system, we must
-     * give other processes a chance to run too and therefore we call
-     * usleep() resp. Sleep() here. On a dedicated embedded system,
-     * we usually do not need to do this.
-     */
-#ifdef _WIN32
-    Sleep(0);
-#else
-    usleep(10);
-#endif
+    ++iterations;
   }
-  return 0;
+  checksum = (unsigned short)(checksum + iterations);
+  return checksum & 0x7FFF;
 }
