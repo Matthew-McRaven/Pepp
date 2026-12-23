@@ -153,6 +153,12 @@
       "benchmark": true
     },
     {
+      "name": "jfdctint",
+      "source": "programs/jfdctint.c",
+      "result": 15052,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [

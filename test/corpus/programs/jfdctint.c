@@ -45,6 +45,19 @@
 
 */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from bench/kernel/jfdctint of
+   https://github.com/tacle/tacle-bench at commit c6a0d73e47bb. The first version of this file in Pepp's git history is
+   the unmodified original. The README cited above is data/about/dep/ijg.txt.
+
+   - Declared the temporaries of the transform, the seed and the checksum as long, since products exceed a 16-bit int.
+   - Replaced a left shift of values which can be negative with a multiplication.
+   - Reduced the input to samples from -128 to 127, since the products of larger ones overflow a 32-bit long.
+   - Returned a checksum of the coefficients instead of comparing their sum with a constant.
+   - Removed the `_Pragma` annotations, and replaced empty parameter lists with `(void)`.
+   - Added a description of the program. */
+
+// Transforms one block of 8x8 samples, multiplying many `long` values by constants.
+
 
 /*  COMMENTS: Long calculation sequences (i.e., long basic blocks),      */
 /*            single-nested loops.                                       */
@@ -98,9 +111,9 @@
   Forward declaration of functions
 */
 
-void jfdctint_init();
-int jfdctint_return();
-void jfdctint_main();
+void jfdctint_init( void );
+int jfdctint_return( void );
+void jfdctint_main( void );
 int main( void );
 
 
@@ -139,33 +152,30 @@ int main( void );
 int jfdctint_data[ 64 ];
 
 
-const int jfdctint_CHECKSUM = 1668124;
-
-void jfdctint_init()
+void jfdctint_init( void )
 {
-  int i, seed;
+  int i;
+  long seed;
 
   /* Worst case settings */
   /* Set array to random values */
   seed = 1;
 
-  _Pragma( "loopbound min 64 max 64" )
   for ( i = 0; i < 64; i++ ) {
     seed = ( ( seed * 133 ) + 81 ) % 65535;
-    jfdctint_data[ i ] = seed;
+    jfdctint_data[ i ] = ( int ) ( seed % 256 ) - 128;
   }
 
 }
 
 
-int jfdctint_return()
+int jfdctint_return( void )
 {
-  int checksum = 0;
+  long checksum = 0;
   int i;
-  _Pragma( "loopbound min 64 max 64" )
   for ( i = 0; i < 64; ++i )
-    checksum += jfdctint_data[ i ];
-  return ( ( checksum == jfdctint_CHECKSUM ) ? 0 : -1 );
+    checksum = ( checksum * 31 + jfdctint_data[ i ] + 32768L ) % 32749;
+  return ( ( int ) checksum );
 }
 
 
@@ -175,9 +185,9 @@ int jfdctint_return()
 
 void jfdctint_jpeg_fdct_islow( void )
 {
-  int tmp0, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7;
-  int tmp10, tmp11, tmp12, tmp13;
-  int z1, z2, z3, z4, z5;
+  long tmp0, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7;
+  long tmp10, tmp11, tmp12, tmp13;
+  long z1, z2, z3, z4, z5;
   int *dataptr;
   int ctr;
 
@@ -186,7 +196,6 @@ void jfdctint_jpeg_fdct_islow( void )
   /* furthermore, we scale the results by 2**PASS1_BITS. */
 
   dataptr = jfdctint_data;
-  _Pragma( "loopbound min 8 max 8" )
   for ( ctr = DCTSIZE - 1; ctr >= 0; ctr-- ) {
 
     tmp0 = dataptr[ 0 ] + dataptr[ 7 ];
@@ -203,8 +212,8 @@ void jfdctint_jpeg_fdct_islow( void )
     tmp11 = tmp1 + tmp2;
     tmp12 = tmp1 - tmp2;
 
-    dataptr[ 0 ] = ( int ) ( ( tmp10 + tmp11 ) << PASS1_BITS );
-    dataptr[ 4 ] = ( int ) ( ( tmp10 - tmp11 ) << PASS1_BITS );
+    dataptr[ 0 ] = ( int ) ( ( tmp10 + tmp11 ) * ( 1 << PASS1_BITS ) );
+    dataptr[ 4 ] = ( int ) ( ( tmp10 - tmp11 ) * ( 1 << PASS1_BITS ) );
 
     z1 = ( tmp12 + tmp13 ) * FIX_0_541196100;
     dataptr[ 2 ] = ( int ) DESCALE( z1 + tmp13 * FIX_0_765366865,
@@ -239,7 +248,6 @@ void jfdctint_jpeg_fdct_islow( void )
   }
 
   dataptr = jfdctint_data;
-  _Pragma( "loopbound min 8 max 8" )
   for ( ctr = DCTSIZE - 1; ctr >= 0; ctr-- ) {
     tmp0 = dataptr[ DCTSIZE * 0 ] + dataptr[ DCTSIZE * 7 ];
     tmp7 = dataptr[ DCTSIZE * 0 ] - dataptr[ DCTSIZE * 7 ];
@@ -304,7 +312,7 @@ void jfdctint_jpeg_fdct_islow( void )
    The switching latency, including the function call/return time,
    is measured to be equal to 1.1us (22 clock cycles).
 */
-void _Pragma ( "entrypoint" ) jfdctint_main( void )
+void jfdctint_main( void )
 {
   jfdctint_jpeg_fdct_islow();
 }
