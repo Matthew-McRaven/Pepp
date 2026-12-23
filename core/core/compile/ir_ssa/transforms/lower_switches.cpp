@@ -17,7 +17,7 @@
 
 #include "core/compile/ir_ssa/transforms/lower_switches.hpp"
 #include <algorithm>
-#include <ranges>
+#include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
@@ -42,37 +42,85 @@ void drop_default_cases(Jump &jump) {
   jump.targets.resize(kept + 1);
 }
 
-// Returns true if the switch is suitable for a jump table, with a value that is not wide and enough dense cases.
-bool is_suitable_for_jump_table(const Jump &jump, ValueClass cls) {
-  const std::size_t cases = jump.case_values.size();
-  if (is_wide(cls) || cases < min_jump_table_entries) return false;
-  // Two spellings of a case value can denote one value of the class (e.g., 65535 and -1 as an i16).
-  const auto signed_value = [&](i64 value) {
-    return static_cast<i64>(bits::sign_extend(static_cast<u64>(value), size_of(cls)));
-  };
-  const auto [low, high] = std::ranges::minmax(jump.case_values | std::views::transform(signed_value));
-  return cases * 100 >= static_cast<u64>(high - low + 1) * optsize_jump_table_density;
+// Returns true if this many cases, from the lowest value to the highest, are enough and dense enough for a jump table.
+bool is_suitable_for_jump_table(std::size_t cases, i64 low, i64 high) {
+  return cases >= min_jump_table_entries &&
+         cases * 100 >= static_cast<u64>(high - low + 1) * optsize_jump_table_density;
 }
 
-// Replaces the switch ending the block with a chain of comparisons, adding a block for each case after the first.
-void lower_to_chain(Function &fn, Block &block, ValueClass cls) {
+// Returns the case indices of each test of the switch. The jump tables come first, in ascending order, then the single
+// cases in the order of the switch. Finds the fewest tests with the dynamic program of LLVM's
+// SwitchLowering::findJumpTables.
+std::vector<std::vector<std::size_t>> find_jump_tables(const Jump &jump, ValueClass cls) {
+  const std::size_t n = jump.case_values.size();
+  // Each case's sign-extended value and index. Two spellings of a case value can denote one value of the class (e.g.,
+  // 65535 and -1 as an i16).
+  std::vector<std::pair<i64, std::size_t>> cases(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    const u64 value = bits::sign_extend(static_cast<u64>(jump.case_values[i]), size_of(cls));
+    cases[i] = {static_cast<i64>(value), i};
+  }
+  std::ranges::sort(cases);
+
+  // tests[i] is the fewest tests for the sorted cases from i on. The first of those tests holds the cases from i to
+  // last_element[i].
+  std::vector<std::size_t> tests(n + 1, 0), last_element(n);
+  for (std::size_t i = n; i-- > 0;) {
+    tests[i] = 1 + tests[i + 1];
+    last_element[i] = i;
+    // A wide class gets no jump table. On a tie, a longer table wins over a shorter one or a comparison.
+    if (!is_wide(cls))
+      for (std::size_t j = i; j < n; ++j)
+        if (is_suitable_for_jump_table(j - i + 1, cases[i].first, cases[j].first) && 1 + tests[j + 1] <= tests[i]) {
+          tests[i] = 1 + tests[j + 1];
+          last_element[i] = j;
+        }
+  }
+
+  std::vector<std::vector<std::size_t>> ret;
+  std::vector<bool> is_single(n);
+  for (std::size_t i = 0; i < n; i = last_element[i] + 1)
+    if (last_element[i] == i) is_single[cases[i].second] = true;
+    else {
+      std::vector<std::size_t> &table = ret.emplace_back();
+      for (std::size_t j = i; j <= last_element[i]; ++j) table.push_back(cases[j].second);
+    }
+  for (std::size_t i = 0; i < n; ++i)
+    if (is_single[i]) ret.push_back({i});
+  return ret;
+}
+
+// Replaces the switch ending the block with a chain of tests, adding a block for each test after the first.
+void lower_to_chain(Function &fn, Block &block) {
   const Jump jump = block.jump;
   Block *const default_block = jump.targets.front().block;
-  if (jump.case_values.empty()) {
+  const ValueClass cls = fn.tmps[jump.arg.index].cls;
+  const std::vector<std::vector<std::size_t>> tests = find_jump_tables(jump, cls);
+  if (tests.empty()) {
     block.jump = {JumpOp::Jump, {}, {BlockCall{default_block}}};
     return;
   }
   const Operation equal{Op::Cmp, Predicate::Eq, data_type_of(cls)};
   Builder builder(fn);
   Block *current = &block;
-  for (std::size_t i = 0; i < jump.case_values.size(); ++i) {
-    Block *const next = i + 1 < jump.case_values.size() ? builder.new_block(block.name) : default_block;
+  for (std::size_t i = 0; i < tests.size(); ++i) {
+    Block *const next = i + 1 < tests.size() ? builder.new_block(block.name) : default_block;
     builder.switch_to_block(current);
-    builder.place_jump({.op = JumpOp::Brif,
-                        .arg = jump.arg,
-                        .targets = {jump.targets[i + 1], BlockCall{next}},
-                        .comparison = equal,
-                        .rhs = builder.get_con(Con{jump.case_values[i]})});
+    const std::size_t first = tests[i].front();
+    if (tests[i].size() == 1) {
+      builder.place_jump({.op = JumpOp::Brif,
+                          .arg = jump.arg,
+                          .targets = {jump.targets[first + 1], BlockCall{next}},
+                          .comparison = equal,
+                          .rhs = builder.get_con(Con{jump.case_values[first]})});
+    } else {
+      Jump table{.op = JumpOp::Switch, .arg = jump.arg, .targets = {BlockCall{next}}};
+      for (const std::size_t index : tests[i]) {
+        table.targets.push_back(jump.targets[index + 1]);
+        table.case_values.push_back(jump.case_values[index]);
+      }
+      builder.place_jump(table);
+    }
     current = next;
   }
 }
@@ -85,8 +133,7 @@ void lower_switches(Function &fn) {
   for (Block *block : blocks)
     if (block->jump.op == JumpOp::Switch) {
       drop_default_cases(block->jump);
-      const ValueClass cls = fn.tmps[block->jump.arg.index].cls;
-      if (!is_suitable_for_jump_table(block->jump, cls)) lower_to_chain(fn, *block, cls);
+      lower_to_chain(fn, *block);
     }
 }
 
