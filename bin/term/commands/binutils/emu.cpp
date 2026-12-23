@@ -181,15 +181,18 @@ int PeppEmulator::do_run(System &system) {
     u64 steps = 0;
     bool running = true;
     while (running) {
-      if (_opts.max_steps != 0 && steps++ == _opts.max_steps) {
+      if (_opts.max_steps != 0 && steps == _opts.max_steps) {
         std::cerr << "Error: Simulation stopped: the program did not halt within " << _opts.max_steps << " ticks\n";
         return 1;
       }
       const auto line = echo_from != nullptr ? echo_from->stringize_next_instruction() : std::string{};
       running = std::get<0>(system.tick()) != Device::ID{};
+      // The last tick finds every clock disabled, and executes nothing.
+      if (running) ++steps;
       // TODO: should output stringized content from the core that just steppd, not out "loadable"
       if (running && echo_from != nullptr) std::cout << line << '\n';
     }
+    if (_opts.print_steps) std::cerr << "steps: " << steps << '\n';
   } catch (const std::exception &e) {
     std::cerr << "Error: Simulation stopped: " << e.what() << "\n";
     return 1;

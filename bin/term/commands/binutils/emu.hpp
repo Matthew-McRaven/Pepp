@@ -44,6 +44,8 @@ public:
     std::vector<std::string> print_registers;
     // Print instructions before the execute.
     bool echo_instructions = false;
+    // Print the number of executed instructions to stderr.
+    bool print_steps = false;
     // Record the run into a trace buffer and report its footprint afterwards.
     bool trace_stats = false;
     // Fail after this many system ticks. 0 means no limit.
@@ -116,6 +118,7 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->take_all();
   pemu->add_flag("--echo-instructions", opts.echo_instructions,
                  "Print each instruction to stdout as a listing line before it executes.");
+  pemu->add_flag("--print-steps", opts.print_steps, "Print the number of executed instructions to stderr.");
   pemu->add_flag("--trace-stats", opts.trace_stats,
                  "Record the program into a trace buffer while it runs, then report the trace's size per "
                  "instruction to stderr. Tracing slows the simulation so it is off by default.");
