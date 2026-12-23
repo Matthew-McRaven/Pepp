@@ -165,6 +165,12 @@
       "benchmark": true
     },
     {
+      "name": "picojpeg",
+      "source": "programs/picojpeg.c",
+      "result": 9675,
+      "benchmark": true
+    },
+    {
       "name": "cs5e-0519",
       "source": "../../data/books/cs5e/ch05/fig0519/0519.c",
       "io": [

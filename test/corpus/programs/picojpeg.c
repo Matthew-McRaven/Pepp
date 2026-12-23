@@ -11,14 +11,21 @@
 
    SPDX-License-Identifier: GPL-3.0-or-later */
 
-#include "support.h"
-#include "picojpeg.h"
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/picojpeg/picojpeg_test.c of
+   https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
+   is the unmodified original.
 
-#include <string.h>
+   - Replaced the #include directives with includes of memcpy.c from core/crt/libc and of the decoder, libpicojpeg.c.
+   - Replaced the benchmark harness, with its scale factors and expected last block, by a main which returns a checksum
+     of every decoded block and the final status.
+   - Changed the decoding loop to stop at any nonzero status, since it never ended after an error.
+   - Removed the editor settings at the end.
+   - Added a description of the program. */
 
-/* This scale factor will be changed to equalise the runtime of the
-   benchmarks. */
-#define LOCAL_SCALE_FACTOR 5
+// Decodes a color JPEG image of 51x64 pixels, using mostly 8-bit and 16-bit arithmetic on global arrays.
+
+#include "../../../core/crt/libc/memcpy.c"
+#include "picojpeg/libpicojpeg.c"
 
 const unsigned char jpeg_data[] = {
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
@@ -117,99 +124,25 @@ pjpeg_need_bytes_callback (unsigned char *pBuf,
 pjpeg_image_info_t pInfo;
 
 int
-verify_benchmark (int res __attribute ((unused)))
+main (void)
 {
-  static const unsigned char r_ref[64] = {
-    33, 33, 33, 33, 33, 33, 33, 33,
-    32, 32, 32, 32, 32, 32, 32, 32,
-    29, 29, 29, 29, 29, 29, 29, 29,
-    25, 25, 25, 25, 25, 25, 25, 25,
-    21, 21, 21, 21, 21, 21, 21, 21,
-    17, 17, 17, 17, 17, 17, 17, 17,
-    14, 14, 14, 14, 14, 14, 14, 14,
-    13, 13, 13, 13, 13, 13, 13, 13
-  };
-  static const unsigned char g_ref[64] = {
-    53, 53, 53, 53, 53, 53, 53, 53,
-    52, 52, 52, 52, 52, 52, 52, 52,
-    49, 49, 49, 49, 49, 49, 49, 49,
-    45, 45, 45, 45, 45, 45, 45, 45,
-    41, 41, 41, 41, 41, 41, 41, 41,
-    37, 37, 37, 37, 37, 37, 37, 37,
-    34, 34, 34, 34, 34, 34, 34, 34,
-    33, 33, 33, 33, 33, 33, 33, 33
-  };
-  static const unsigned char b_ref[64] = {
-    67, 67, 67, 67, 67, 67, 67, 67,
-    66, 66, 66, 66, 66, 66, 66, 66,
-    63, 63, 63, 63, 63, 63, 63, 63,
-    59, 59, 59, 59, 59, 59, 59, 59,
-    55, 55, 55, 55, 55, 55, 55, 55,
-    51, 51, 51, 51, 51, 51, 51, 51,
-    48, 48, 48, 48, 48, 48, 48, 48,
-    47, 47, 47, 47, 47, 47, 47, 47
-  };
-
-  return (0 == memcmp (pInfo.m_pMCUBufR, r_ref, 64))
-    && (0 == memcmp (pInfo.m_pMCUBufG, g_ref, 64))
-    && (0 == memcmp (pInfo.m_pMCUBufB, b_ref, 64));
-}
-
-
-void
-initialise_benchmark (void)
-{
-}
-
-
-static int  benchmark_body(unsigned int lsf, unsigned int gsf);
-
-void
-warm_caches (int  heat)
-{
-  int  res = benchmark_body (1, heat);
-
-  return;
-}
-
-
-int
-benchmark (void)
-{
-  return benchmark_body (LOCAL_SCALE_FACTOR, GLOBAL_SCALE_FACTOR);
-}
-
-
-static int __attribute__ ((noinline))
-benchmark_body(unsigned int lsf, unsigned int gsf)
-{
+  unsigned char status;
+  unsigned short checksum = 0;
   int i;
 
-  for (unsigned int lsf_cnt = 0; lsf_cnt < lsf; lsf_cnt++)
-    for (unsigned int gsf_cnt = 0; gsf_cnt < gsf; gsf_cnt++)
-      {
-	unsigned char status;
+  status = pjpeg_decode_init (&pInfo, pjpeg_need_bytes_callback, 0, 0);
 
-	jpeg_off = 0;
+  while (status == 0)
+    {
+      status = pjpeg_decode_mcu ();
 
-	status = pjpeg_decode_init (&pInfo, pjpeg_need_bytes_callback, 0, 0);
+      if (status == 0)
+	for (i = 0; i < pInfo.m_MCUWidth * pInfo.m_MCUHeight; i++)
+	  checksum =
+	    (unsigned short) (checksum * 31 + pInfo.m_pMCUBufR[i] +
+			      2 * pInfo.m_pMCUBufG[i] +
+			      4 * pInfo.m_pMCUBufB[i]);
+    }
 
-	for (;;)
-	  {
-	    status = pjpeg_decode_mcu ();
-
-	    if (status == PJPG_NO_MORE_BLOCKS)
-	      break;
-	  }
-      }
-
-  return 0;
+  return (checksum * 31 + status) & 0x7FFF;
 }
-
-
-/*
-   Local Variables:
-   mode: C
-   c-file-style: "gnu"
-   End:
-*/

@@ -10,6 +10,13 @@
 
    SPDX-License-Identifier: GPL-3.0-or-later */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/picojpeg/libpicojpeg.c of
+   https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
+   is the unmodified original.
+
+   - Replaced 1U with 1 in PJPG_DESCALE. With a 16-bit int, 1U makes the sum unsigned, so shifting a negative sum gives
+     a large positive value. */
+
 //------------------------------------------------------------------------------
 // picojpeg.c v1.1 - Public domain, Rich Geldreich <richgel99@gmail.com>
 // Nov. 27, 2010 - Initial release
@@ -1344,7 +1351,7 @@ initFrame (void)
 
 #define PJPG_DCT_SCALE (1U << PJPG_DCT_SCALE_BITS)
 
-#define PJPG_DESCALE(x) PJPG_ARITH_SHIFT_RIGHT_N_16(((x) + (1U << (PJPG_DCT_SCALE_BITS - 1))), PJPG_DCT_SCALE_BITS)
+#define PJPG_DESCALE(x) PJPG_ARITH_SHIFT_RIGHT_N_16(((x) + (1 << (PJPG_DCT_SCALE_BITS - 1))), PJPG_DCT_SCALE_BITS)
 
 #define PJPG_WINOGRAD_QUANT_SCALE_BITS 10
 
