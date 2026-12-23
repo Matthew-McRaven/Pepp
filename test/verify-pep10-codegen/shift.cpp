@@ -112,8 +112,8 @@ TEST_CASE("Pep/10 shift selection", "[scope:core][scope:core.compile][kind:int][
 )";
   const auto add_shift = [&il](std::string_view shift) {
     il += fmt::format(R"(  %r = {} : (i16, i16) -> i16
-  %d = add %s, %s : (i16, i16) -> i16
-  %s = add %d, %s : (i16, i16) -> i16
+  %r = add %r, %s : (i16, i16) -> i16
+  %s = add %s, %s : (i16, i16) -> i16
   %s = add %s, %r : (i16, i16) -> i16
 )",
                       shift);

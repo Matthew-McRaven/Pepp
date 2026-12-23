@@ -27,9 +27,9 @@
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/arch/pepx/uarch/pep_uarch.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
+#include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -83,7 +83,6 @@ constexpr const auto &SUBX = *pep::row_of(pep::pep10::instructions, "SUBX");
 constexpr const auto &XORA = *pep::row_of(pep::pep10::instructions, "XORA");
 constexpr const auto &XORX = *pep::row_of(pep::pep10::instructions, "XORX");
 
-constexpr u8 word_bytes = 2;
 constexpr u32 word_bits = 8 * word_bytes;
 
 [[noreturn]] void unsupported(std::string_view what) {
@@ -283,11 +282,6 @@ bool can_copy_by_pieces(const ValueLocation &source, const ValueLocation &destin
 bool is_byval(const ssa::AbiParam &param) { return param.purpose == ssa::ArgumentPurpose::StructArgument; }
 } // namespace
 
-void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
-  for (const auto &fn : module.functions) ctx.symbol_table()->define(module.names.text(fn->name));
-  for (const ssa::DataDefinition &data : module.data) ctx.symbol_table()->define(module.names.text(data.name));
-}
-
 InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer)
     : _info(info), _streamer(streamer), _block_labels(info.fn.blocks.size()) {
   // The verifier rejects a jump to the start block, so only later blocks need a label.
@@ -297,14 +291,8 @@ InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Strea
 void InstructionSelector::select_function() {
   const ssa::Function &fn = _info.fn;
 
-  const auto name = _info.module.names.text(fn.name);
-  core::symbol::Entry *symbol = _streamer.context().symbol_table()->get(name).value().get();
-  if (fn.linkage != ssa::Linkage::Internal) {
-    symbol->binding = core::symbol::Binding::Global;
-    const SymbolReference reference{.target = {.symbol = symbol}, .size = word_bytes};
-    _streamer.allocate_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{reference});
-  }
-  _streamer.append_label(symbol);
+  if (fn.section.name) unsupported("a function in a non-default section");
+  place_label(_streamer, _info.module.names.text(fn.name), fn.linkage);
 
   place_prologue();
   for (const ssa::Block *block : fn.blocks) {
@@ -1232,9 +1220,7 @@ ValueLocation InstructionSelector::slot_location(ssa::TmpID tmp, i64 offset) con
 }
 
 ValueLocation InstructionSelector::symbol_location(bts::StringID name, i64 offset) const {
-  const auto symbol = _streamer.context().symbol_table()->reference(_info.module.names.text(name));
-  const SymbolReference reference{.target = {.symbol = symbol.get(), .addend = offset}, .size = word_bytes};
-  return {{}, pep::AddrMode::I, reference};
+  return {{}, pep::AddrMode::I, symbol_reference(_streamer.context(), _info.module.names.text(name), offset)};
 }
 
 InstructionSelector::ScratchRegister InstructionSelector::work_register(const ssa::Ins &ins, ssa::InsSite site) {

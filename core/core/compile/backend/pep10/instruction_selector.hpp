@@ -30,10 +30,6 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Defines each function and object of the module in the context's symbol table. Callers must call it before selecting,
-// since a body may use a later definition.
-void define_symbols(AsmbContext &ctx, const ssa::Module &module);
-
 // The data that instruction selection reads for one TAC function. Callers must build every member from the function's
 // current state.
 struct FunctionLoweringInfo {
@@ -65,7 +61,8 @@ public:
   // Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
   InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer);
 
-  // Places the function's label and code. Throws std::runtime_error for an unsupported instruction, jump or operand.
+  // Places the function's label and code. Throws std::runtime_error for a non-default section or an unsupported
+  // instruction, jump or operand.
   void select_function();
   // Returns the size of the code selected for an instruction or jump, and leaves the context's lines unchanged. Callers
   // may change the assignment between calls. Throws std::runtime_error as select_function() does.

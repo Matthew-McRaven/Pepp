@@ -32,6 +32,8 @@
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
+#include "core/compile/backend/pep10/static_data.hpp"
+#include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
@@ -84,6 +86,15 @@ inline std::string select_source(const ssa::Function &fn, const ssa::Module &mod
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), fixture.ctx.lines()), "\n"));
 }
 
+// Returns Pep/10 source for the module's data definitions.
+inline std::string data_source(const ssa::Module &module) {
+  AsmbContext ctx;
+  Streamer<PepInstruction> streamer{ctx};
+  backend::pep10::define_symbols(ctx, module);
+  backend::pep10::place_data(module, streamer);
+  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+}
+
 // Returns a random assignment of the function's variables to memory, A and X. A variable stays in memory if a
 // conflicting variable already has the drawn register.
 inline ralloc::RegisterAssignment random_assignment(const ssa::Function &fn, const ralloc::ConflictGraph &conflicts,
@@ -101,8 +112,8 @@ inline ralloc::RegisterAssignment random_assignment(const ssa::Function &fn, con
   return ret;
 }
 
-// Selects instructions for the @main of the IL text with every value in memory, runs the program, and checks that A
-// equals the IL interpreter's result.
+// Selects instructions for the @main of the IL text with every value in memory, appends the module's data, runs the
+// program, and checks that A equals the IL interpreter's result.
 inline void check_main(std::string_view il) {
   INFO(il);
   ssa::Module module;
@@ -110,7 +121,8 @@ inline void check_main(std::string_view il) {
   const ssa::Function &fn = parse_function(il, module, sources);
   const i64 expected = ssa::run(module, "main").value().value();
 
-  CHECK(run_main(select_source(fn, module, in_memory(fn))).a == static_cast<u16>(expected));
+  const std::string source = select_source(fn, module, in_memory(fn)) + "\n" + data_source(module);
+  CHECK(run_main(source).a == static_cast<u16>(expected));
 }
 
 // Selects @f, the first function of the IL text, under random assignments. Appends each result to the caller's
