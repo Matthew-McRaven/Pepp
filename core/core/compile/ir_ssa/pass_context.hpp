@@ -17,6 +17,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -34,6 +35,12 @@ namespace pepp::tc::ssa {
 
 struct Function;
 struct Module;
+
+struct MissedRemark {
+  std::string_view name;
+  // Completes a message ending in "because".
+  std::string_view reason;
+};
 
 // The counters and remarks of the running pass. finish_pass() moves them into the log.
 class PassContext {

@@ -1,4 +1,4 @@
-; Checks that inline preserves a program's results. It removes every function but @main, each called once.
+; Checks that inline preserves a program's results. inline removes every function but @main.
 ; @main traps on a bad result, and otherwise returns 0.
 !pair = { i16, i16 }
 
@@ -66,13 +66,19 @@ define @main() -> i16 {
   %bad11 = cmp.ne %right, 4 : (i16, i16) -> i16
   %kept = load @fallback : (i16) -> i16
   %bad12 = cmp.ne %kept, 7 : (i16, i16) -> i16
+  %under = call @bound(7) : (i16) -> i16
+  %bad13 = cmp.ne %under, 8 : (i16, i16) -> i16
+  %over = call @bound(20) : (i16) -> i16
+  %bad14 = cmp.ne %over, 10 : (i16, i16) -> i16
   %any6 = or %any5, %bad7 : (i16, i16) -> i16
   %any7 = or %any6, %bad8 : (i16, i16) -> i16
   %any8 = or %any7, %bad9 : (i16, i16) -> i16
   %any9 = or %any8, %bad10 : (i16, i16) -> i16
   %any10 = or %any9, %bad11 : (i16, i16) -> i16
   %any11 = or %any10, %bad12 : (i16, i16) -> i16
-  brif %any11, ^wrong, ^right
+  %any12 = or %any11, %bad13 : (i16, i16) -> i16
+  %any13 = or %any12, %bad14 : (i16, i16) -> i16
+  brif %any13, ^wrong, ^right
 
 ^wrong:
   trap
@@ -194,4 +200,21 @@ define internal @choose(%x: i16) -> !pair {
 
 ^fallback:
   ret @fallback
+}
+
+; Returns min(x + 1, 10). @main calls it twice, so inline copies its blocks and alloc for each call.
+define internal @bound(%x: i16) -> i16 {
+^start:
+  %slot = alloc 2 {align = 2} : (i16) -> i16
+  %y = add %x, 1 : (i16, i16) -> i16
+  store %y, %slot : (i16, i16) -> ()
+  %big = cmp.sgt %y, 10 : (i16, i16) -> i16
+  brif %big, ^high, ^low
+
+^high:
+  ret 10
+
+^low:
+  %v = load %slot : (i16) -> i16
+  ret %v
 }

@@ -17,30 +17,66 @@
 
 #include "core/compile/ir_ssa/transforms/inline_functions.hpp"
 #include <algorithm>
+#include <array>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <span>
+#include <string>
+#include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/call_graph.hpp"
+#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::ssa {
 namespace {
 
+// The largest inline_cost() of an inlined callee which is external, address-taken or called more than once.
+constexpr u32 inline_threshold = 15;
+
+// Why the pass keeps a direct call of a function with a body.
+enum class MissedReason : u8 {
+  Recursive,
+  CommonLinkage,
+  Variadic,
+  SignatureMismatch,
+  AggregateTooLarge,
+  DynamicAlloc,
+  TooCostly,
+};
+
+// Indexed by MissedReason. Each reason completes "@<callee> not inlined because ...", and replacement fields receive
+// the cost, then the threshold.
+constexpr std::array missed_remarks{
+    MissedRemark{"Recursive", "it is recursive"},
+    MissedRemark{"CommonLinkage", "the linker may pick another common definition"},
+    MissedRemark{"Variadic", "it takes variable arguments"},
+    MissedRemark{"SignatureMismatch", "the call's signature differs from the definition's"},
+    MissedRemark{"AggregateTooLarge", "an aggregate is too large for one blit"},
+    MissedRemark{"DynamicAlloc", "it has a non-static alloc"},
+    MissedRemark{"TooCostly", "its cost {} exceeds the threshold {}"},
+};
+static_assert(missed_remarks.size() == std::to_underlying(MissedReason::TooCostly) + 1,
+              "inline: give every MissedReason a remark");
+
 struct InlineFunctionInfo {
+  const CallGraph &graph;
   const Module &module;
+  // The inline_cost() of each function visited before the caller.
+  const std::unordered_map<const Function *, u32> &costs;
+  PassContext *context;
   Function &caller;
   // inline_calls() inserts these at the top of the caller's start block after inlining every call.
   std::vector<Ins> allocs = {};
 };
 
-// Returns true if the signatures have the same parameters and result, and neither takes variable arguments.
 bool same_signature(const Signature &call, const Signature &function) {
-  return !call.variadic && !function.variadic && call.result == function.result &&
+  return call.variadic == function.variadic && call.result == function.result &&
          std::ranges::equal(call.params, function.params);
 }
 
@@ -61,13 +97,77 @@ bool has_only_static_allocs(const Function &fn) {
   });
 }
 
-// Returns true if a copy of a function's body can replace the instruction, which must be the only direct call of it.
-bool can_inline(const CallGraph &graph, const InlineFunctionInfo &info, const Ins &ins) {
-  const Function *callee = graph.direct_callee(info.caller, ins);
-  return callee && callee->linkage == Linkage::Internal && graph.direct_call_count(*callee) == 1 &&
-         !graph.is_recursive(*callee) && !graph.has_address_taken(*callee) &&
-         same_signature(info.caller.calls[ins.args[1].index].signature, callee->signature) &&
-         aggregates_fit_blit(info.module, callee->signature) && has_only_static_allocs(*callee);
+// Returns the number of instructions likely to survive the later passes. Does not count loads and stores of slots,
+// since promote removes most slots.
+u32 inline_cost(const Function &fn) {
+  const UseDefLists lists(fn);
+  const auto is_slot = [&](Ref address) {
+    if (!address.is_tmp() || lists.def_count(address.tmp_id()) != 1) return false;
+    const Ins *definition = lists.def_ins(address.tmp_id());
+    return definition && definition->op.op == Op::Alloc;
+  };
+  const auto counts = [&](const Ins &ins) {
+    const Op op = ins.op.op;
+    if (op == Op::Nop || op == Op::Alloc || op == Op::Copy) return false;
+    else if (op == Op::Load) return !is_slot(ins.args[0]);
+    else if (op == Op::Store) return !is_slot(ins.args[1]);
+    return true;
+  };
+  u32 cost = 0;
+  for (const Block *block : fn.blocks) cost += static_cast<u32>(std::ranges::count_if(block->ins, counts));
+  return cost;
+}
+
+// Returns true if the function is internal and its only use is one direct call.
+bool is_sole_call_to_internal(const CallGraph &graph, const Function &callee) {
+  return callee.linkage == Linkage::Internal && graph.direct_call_count(callee) == 1 &&
+         !graph.has_address_taken(callee);
+}
+
+// Returns why the pass keeps a direct call, or nullopt if a copy of the callee's body can replace it.
+std::optional<MissedReason> missed_reason(const InlineFunctionInfo &info, const Ins &call, const Function &callee) {
+  const Signature &call_signature = info.caller.calls[call.args[1].index].signature;
+  if (info.graph.is_recursive(callee)) return MissedReason::Recursive;
+  else if (callee.linkage == Linkage::Common) return MissedReason::CommonLinkage;
+  else if (callee.signature.variadic) return MissedReason::Variadic;
+  else if (!same_signature(call_signature, callee.signature)) return MissedReason::SignatureMismatch;
+  else if (!aggregates_fit_blit(info.module, callee.signature)) return MissedReason::AggregateTooLarge;
+  else if (!has_only_static_allocs(callee)) return MissedReason::DynamicAlloc;
+  else if (!is_sole_call_to_internal(info.graph, callee) && info.costs.at(&callee) > inline_threshold)
+    return MissedReason::TooCostly;
+  return std::nullopt;
+}
+
+void remark_missed(const InlineFunctionInfo &info, const Ins &call, const Function &callee, MissedReason reason) {
+  const auto &remark = missed_remarks[std::to_underlying(reason)];
+  // A recursive callee may lack a cost.
+  const u32 cost = reason == MissedReason::TooCostly ? info.costs.at(&callee) : 0;
+  info.context->remark(info.caller, observe::RemarkType::Missed, std::string(remark.name),
+                       fmt::format("@{} not inlined because {}", info.module.names.text(callee.name),
+                                   fmt::format(fmt::runtime(remark.reason), cost, inline_threshold)),
+                       call.location());
+}
+
+void remark_inlined(const InlineFunctionInfo &info, const Ins &call, const Function &callee) {
+  const std::string_view name = info.module.names.text(callee.name);
+  const u32 cost = info.costs.at(&callee);
+  std::string message = is_sole_call_to_internal(info.graph, callee)
+                            ? fmt::format("@{} inlined with cost {} as its only use", name, cost)
+                            : fmt::format("@{} inlined with cost {} and threshold {}", name, cost, inline_threshold);
+  info.context->remark(info.caller, observe::RemarkType::Applied, "Inlined", std::move(message), call.location());
+}
+
+// Returns the index of the first call to inline in the block, or the block's size if there is none. Reports a missed
+// remark for each call kept before it.
+std::size_t find_call_to_inline(const InlineFunctionInfo &info, const Block &block) {
+  for (std::size_t i = 0; i < block.ins.size(); ++i) {
+    const Function *callee = info.graph.direct_callee(info.caller, block.ins[i]);
+    if (!callee) continue;
+    const auto reason = missed_reason(info, block.ins[i], *callee);
+    if (!reason) return i;
+    else if (info.context && info.context->keeps_remarks()) remark_missed(info, block.ins[i], *callee, *reason);
+  }
+  return block.ins.size();
 }
 
 // A new temporary in the caller for each temporary of a callee.
@@ -222,21 +322,23 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   return block_index + copies.size();
 }
 
-// Inlines the caller's calls accepted by can_inline(), and places the new allocs in the start block. Returns the
-// inlined callees.
-std::vector<const Function *> inline_calls(const CallGraph &graph, const Module &module, Function &caller) {
+// Inlines each call in the caller for which missed_reason() returns nullopt, and places the new allocs in the start
+// block. Returns the callee of each inlined call.
+std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
   std::vector<const Function *> inlined;
-  InlineFunctionInfo info{.module = module, .caller = caller};
+  Function &caller = info.caller;
   std::size_t block_index = 0;
   while (block_index < caller.blocks.size()) {
-    Block &block = *caller.blocks[block_index];
-    const auto call = std::ranges::find_if(block.ins, [&](const Ins &ins) { return can_inline(graph, info, ins); });
-    if (call == block.ins.end()) ++block_index;
+    const Block &block = *caller.blocks[block_index];
+    const std::size_t ins_index = find_call_to_inline(info, block);
+    if (ins_index == block.ins.size()) ++block_index;
     else {
-      const Function &callee = *graph.direct_callee(caller, *call);
+      const Ins &call = block.ins[ins_index];
+      const Function &callee = *info.graph.direct_callee(caller, call);
+      if (info.context && info.context->keeps_remarks()) remark_inlined(info, call, callee);
       inlined.push_back(&callee);
-      // Skips the copied blocks, whose calls can_inline() rejected during the callee's visit.
-      block_index = inline_call(info, block_index, std::distance(block.ins.begin(), call), callee);
+      // Skips the copied blocks, since the pass kept their calls while visiting the callee.
+      block_index = inline_call(info, block_index, ins_index, callee);
     }
   }
   std::vector<Ins> &start = caller.start()->ins;
@@ -246,19 +348,28 @@ std::vector<const Function *> inline_calls(const CallGraph &graph, const Module 
 } // namespace
 
 void inline_functions(Module &module, PassContext *context) {
-  // Inlining moves the calls and address uses in a callee's body into the caller, then removes the callee. Queries
-  // about every other function stay correct.
+  // One graph suffices. inline_calls() skips copied calls, which the pass also kept in their original functions, so
+  // each of their callees has fewer inlined calls than direct_call_count().
   const CallGraph graph(module);
+  std::unordered_map<const Function *, u32> costs;
   // Each count includes the calls inlined into the function's callees.
   std::unordered_map<const Function *, u64> calls_inlined;
-  std::unordered_set<const Function *> removed;
+  // The number of inlined direct calls of each callee.
+  std::unordered_map<const Function *, u32> inlined_calls;
   for (u32 component = 0; component < graph.component_count(); ++component)
-    for (Function *caller : graph.component(component))
-      for (const Function *callee : inline_calls(graph, module, *caller)) {
+    for (Function *caller : graph.component(component)) {
+      InlineFunctionInfo info{.graph = graph, .module = module, .costs = costs, .context = context, .caller = *caller};
+      for (const Function *callee : inline_calls(info)) {
         calls_inlined[caller] += 1 + calls_inlined[callee];
-        removed.insert(callee);
+        ++inlined_calls[callee];
       }
-  std::erase_if(module.functions, [&](const auto &fn) { return removed.contains(fn.get()); });
+      costs.emplace(caller, inline_cost(*caller));
+    }
+  std::erase_if(module.functions, [&](const auto &fn) {
+    const auto found = inlined_calls.find(fn.get());
+    return found != inlined_calls.end() && fn->linkage == Linkage::Internal && !graph.has_address_taken(*fn) &&
+           found->second == graph.direct_call_count(*fn);
+  });
   if (context)
     for (const auto &fn : module.functions) context->count(*fn, InlineCounter::CallsInlined, calls_inlined[fn.get()]);
 }

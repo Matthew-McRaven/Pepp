@@ -23,7 +23,7 @@ namespace pepp::tc::ssa {
 
 class PassContext;
 
-// Credit each inlined call to the function holding its body after all inlining.
+// A caller's count includes the count of each callee inlined into it.
 enum class InlineCounter : u32 {
   CallsInlined = first_pass_counter,
   Count,
@@ -31,9 +31,10 @@ enum class InlineCounter : u32 {
 
 inline constexpr auto inline_counter_names = pass_counter_names<InlineCounter>("calls_inlined");
 
-// Replaces the only direct call of each internal function by a copy of its body, after LLVM's inliner, and removes the
-// function. Keeps recursive, variadic and address-taken functions, and functions with a non-static alloc. Also keeps a
-// callee whose only call disagrees with its signature, or which passes or returns an aggregate too large for one blit.
+// Replaces calls with copies of the callee's body, after LLVM's inliner. Inlines an internal function used by one call
+// at any size, and other callees up to a cost threshold. Removes an internal function after replacing all its uses.
+// Keeps calls of recursive, variadic and common functions and of functions with a non-static alloc, and calls with a
+// mismatched signature or an aggregate too large for one blit.
 void inline_functions(Module &module, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

@@ -58,13 +58,7 @@ namespace {
 // The reason a stack slot stays in memory.
 enum class MissedReason : u8 { Redefined, Escapes, Volatile, MixedClasses, MixedSizes, ExtendsFloat };
 
-struct MissedRemark {
-  std::string_view name;
-  // Completes "%<slot> stays in memory because ...".
-  std::string_view reason;
-};
-
-// Indexed by MissedReason.
+// Indexed by MissedReason. Each reason completes "%<slot> stays in memory because ...".
 constexpr std::array missed_remarks{
     MissedRemark{"SlotRedefined", "it has more than one definition"},
     MissedRemark{"SlotEscapes", "an instruction uses its address other than to load or store through it"},
