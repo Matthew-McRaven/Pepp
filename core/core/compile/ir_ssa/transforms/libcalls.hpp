@@ -30,8 +30,6 @@ void expand_libcalls(Module &module);
 struct LibcallOperation {
   Op op;
   ValueClass cls;
-  // A shift takes its count as an int, whatever the width of the value.
-  bool is_shift;
 };
 // Returns the operation replaced by calls to a compiler-rt function (e.g., mul in i16 for __mulhi3), or nullopt for any
 // other symbol.

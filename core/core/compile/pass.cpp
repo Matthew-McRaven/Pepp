@@ -41,7 +41,6 @@ constexpr std::array pass_names{
     PassName{Pass::DeadStoreElimination, "dead_store_elimination"},
     PassName{Pass::EliminateRedundantLoads, "loadopt"},
     PassName{Pass::ExpandLibcalls, "expand_libcalls"},
-    PassName{Pass::ExpandWideIntegers, "expand_wide_integers"},
     PassName{Pass::FunctionMemoryEffects, "function_memory_effects"},
     PassName{Pass::GlobalCodeMotion, "gcm"},
     PassName{Pass::GlobalValueNumbering, "gvn"},

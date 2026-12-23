@@ -198,8 +198,7 @@
       "name": "umm_malloc",
       "source": "programs/umm_malloc.c",
       "result": 28593,
-      "benchmark": true,
-      "skip": "Switches on a 32-bit value, which expand_wide_integers rejects."
+      "benchmark": true
     },
     {
       "name": "tiny_aes",

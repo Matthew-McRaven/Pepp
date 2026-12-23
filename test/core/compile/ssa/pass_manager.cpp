@@ -56,10 +56,9 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 0);
   CHECK(log.runs[2].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 1);
 
-  constexpr std::array continuation{Pass::ExpandWideIntegers, Pass::BuildSSA, Pass::RemoveUnreachableBlocks,
-                                    Pass::Promote, Pass::BuildSSA};
+  constexpr std::array continuation{Pass::BuildSSA, Pass::RemoveUnreachableBlocks, Pass::Promote, Pass::BuildSSA};
   CHECK(check_pass_pipeline(continuation, log) ==
-        std::vector{IlForm::General, IlForm::SSA, IlForm::SSA, IlForm::General, IlForm::SSA});
+        std::vector{IlForm::SSA, IlForm::SSA, IlForm::General, IlForm::SSA});
 }
 
 TEST_CASE("SSA checks the full pipeline before recording runs",
@@ -70,11 +69,6 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
   pepp::tc::observe::PassLog log;
   pepp::tc::support::SourceFileTable sources;
   PassContext context(sources);
-
-  constexpr std::array wrong_order{Pass::RemoveUnreachableBlocks, Pass::ExpandWideIntegers, Pass::ExpandLibcalls};
-  CHECK_THROWS_WITH(run_passes(module, wrong_order, log, context),
-                    "run 2 (expand_wide_integers): requires expand_libcalls to run first");
-  CHECK(log.runs.empty());
 
   constexpr std::array unimplemented{Pass::BuildSSA, Pass::DeadCodeElimination};
   CHECK_THROWS_WITH(run_passes(module, unimplemented, log, context),
@@ -123,8 +117,8 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
 )", module, sources);
 
   constexpr std::array passes{
-      Pass::Promote,       Pass::BuildSSA,      Pass::ExpandLibcalls, Pass::ExpandWideIntegers,     Pass::BuildTAC,
-      Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks,    Pass::RemoveUnreachableBlocks};
+      Pass::Promote,       Pass::BuildSSA,    Pass::ExpandLibcalls,         Pass::BuildTAC, Pass::SimplifyJumps,
+      Pass::LowerSwitches, Pass::PlaceBlocks, Pass::RemoveUnreachableBlocks};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
   // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any

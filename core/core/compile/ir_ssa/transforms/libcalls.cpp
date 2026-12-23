@@ -98,7 +98,7 @@ void expand_libcalls(Module &module) {
 std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol) {
   for (const Libcall &libcall : libcalls)
     for (const ValueClass cls : {ValueClass::I16, ValueClass::I32, ValueClass::I64})
-      if (libcall_name(libcall, cls) == symbol) return LibcallOperation{libcall.op, cls, libcall.is_shift};
+      if (libcall_name(libcall, cls) == symbol) return LibcallOperation{libcall.op, cls};
   return std::nullopt;
 }
 

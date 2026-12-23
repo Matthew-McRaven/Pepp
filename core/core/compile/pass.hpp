@@ -35,7 +35,6 @@ enum class Pass {
   DeadStoreElimination,
   EliminateRedundantLoads,
   ExpandLibcalls,
-  ExpandWideIntegers,
   FunctionMemoryEffects,
   GlobalCodeMotion,
   GlobalValueNumbering,

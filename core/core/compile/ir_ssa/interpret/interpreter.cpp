@@ -29,20 +29,12 @@
 #include "core/compile/ir_ssa/interpret/memory.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
-#include "core/compile/ir_ssa/transforms/wide_integers.hpp"
 #include "core/langs/c/data_layout.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Returns the integer formed by the words, high word first.
-u64 join_words(std::span<const u64> words) {
-  u64 value = 0;
-  for (const u64 word : words) value = value << 8 * word_bytes | (word & bits::mask(word_bytes));
-  return value;
-}
 
 // Returns the number of bytes occupied by a data item.
 u64 item_size(const DataItem &item, const Module &module) {
@@ -108,8 +100,6 @@ private:
   // Returns the values of both operands, with 0 for a missing operand.
   std::expected<std::array<u64, 2>, RunError> operands(const Frame &frame, const Ins &ins) const;
   void assign(Frame &frame, Ref to, u64 value) const;
-  // Writes the words of the value at the address, high word first.
-  std::expected<void, RunError> write_words(const Frame &frame, u64 address, u64 value, u8 words);
   std::expected<void, RunError> step(const Frame &frame);
   std::expected<void, RunError> execute(Frame &frame, const Ins &ins);
   std::expected<void, RunError> load(Frame &frame, const Ins &ins);
@@ -118,9 +108,7 @@ private:
   std::expected<u64, RunError> allocate_aggregate(const Frame &frame, TypeID type);
   // Copies the aggregate into new bytes, and returns where the copy starts.
   std::expected<u64, RunError> copy_aggregate(const Frame &frame, TypeID type, u64 source);
-  // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function. After
-  // expand_wide_integers(), a call for a wide operation passes a pointer to a result slot and then each operand's
-  // words, but a shift count stays one int.
+  // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
   // Fails if the call site passes too few arguments, disagrees on a byval or aggregate type, takes a result the callee
@@ -351,32 +339,10 @@ std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins 
   const auto name = std::string(_module.names.text(callee.name));
   const auto operation = find_libcall_operation(name);
   if (!operation) return std::unexpected(fail(RunErrorCode::UndefinedSymbol, frame, name));
-  const auto evaluate_libcall = [&](u64 lhs, u64 rhs) {
-    return evaluate(Operation{operation->op}, operation->cls, lhs, rhs).transform_error([&](RunErrorCode code) {
-      return fail(code, frame);
-    });
-  };
-  if (args.size() == 2)
-    return evaluate_libcall(args[0], args[1]).transform([&](u64 result) {
-      if (ins.to) assign(frame, ins.to, result);
-    });
-
-  const u8 words = word_count(operation->cls);
-  if (words == 1 || ins.to || args.size() != 1u + words + (operation->is_shift ? 1u : words))
-    return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
-  const u64 lhs = join_words(args.subspan(1, words));
-  const u64 rhs = operation->is_shift ? args.back() : join_words(args.subspan(1 + words, words));
-  const auto result = evaluate_libcall(lhs, rhs);
-  if (!result) return std::unexpected(result.error());
-  return write_words(frame, args[0], *result, words);
-}
-
-std::expected<void, RunError> Interpreter::write_words(const Frame &frame, u64 address, u64 value, u8 words) {
-  for (u8 i = 0; i < words; ++i) {
-    const u64 word = value >> (8 * word_bytes * (words - 1 - i));
-    const auto written = _memory.write(address + i * word_bytes, word_bytes, word);
-    if (!written) return std::unexpected(fail(written.error(), frame));
-  }
+  else if (args.size() != 2) return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
+  const auto result = evaluate(Operation{operation->op}, operation->cls, args[0], args[1]);
+  if (!result) return std::unexpected(fail(result.error(), frame));
+  if (ins.to) assign(frame, ins.to, *result);
   return {};
 }
 

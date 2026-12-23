@@ -26,9 +26,9 @@ TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]
   pepp::tc::support::SourceFileTable sources;
   pepp::tc::DiagnosticTable diagnostics;
   // @fact calls itself through a pointer stored in @table, and multiplies with @__mulhi3, which has no definition.
-  // @wide divides 0x60003 by 3 with the word-split form of @__udivsi3, and returns the high word times 16 plus the
-  // low word. It first copies the quotient onto itself, since equal regions are legal. @overlap copies 4 bytes to an
-  // address 2 bytes past the source, and the copy fails.
+  // @wide divides 0x60003 by 3 with @__udivsi3, and returns the high word times 16 plus the low word. It first copies
+  // the quotient onto itself, since equal regions are legal. @overlap copies 4 bytes to an address 2 bytes past the
+  // source, and the copy fails.
   // @records passes the pair (3, 4) to @swap, which zeroes the first member of its copy and returns (4, 3) in its
   // alloc. @records returns 100 times its first member, plus 10 times the result's first member, plus the result's
   // second. @unpaired passes the pair to @swap without byval.
@@ -39,7 +39,7 @@ TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]
 !pair = { i16, i16 }
 @table = constant <{ i16 @fact }>
 declare @__mulhi3(i16, i16) -> i16
-declare @__udivsi3(i16, i16, i16, i16, i16)
+declare @__udivsi3(i32, i32) -> i32
 declare @__umodhi3(i16, i16, i16) -> i16
 
 define @fact(%n: i16) -> i16 {
@@ -68,7 +68,8 @@ define @main() -> i16 {
 define @wide() -> i16 {
 ^start:
   %slot = alloc 4 {align = 2} : (i16) -> i16
-  call @__udivsi3(%slot, 6, 3, 0, 3) : (i16, i16, i16, i16, i16) -> ()
+  %quotient = call @__udivsi3(393219, 3) : (i32, i32) -> i32
+  store %quotient, %slot : (i32, i16) -> ()
   blit %slot, %slot {size = 4} : (i16, i16) -> ()
   %high = load %slot : (i16) -> i16
   %low_address = add %slot, 2 : (i16, i16) -> i16
