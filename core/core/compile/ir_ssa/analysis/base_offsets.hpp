@@ -45,10 +45,10 @@ inline TmpID base_tmp(const BaseOffset &address) {
 
 // The bases and offsets of a function's operands. A temporary with a known base and offset is an integer, or the
 // address of an Alloc, a byval argument or a symbol plus an offset. It needs neither a register nor a stack slot, since
-// code can compute it again at each use. A byval argument must be on the stack, as in LLVM. Any other temporary is an
-// offset from an unknown base. The base may be the temporary (e.g., a load's result). A temporary without an integer
-// class, or with several definitions, is its own base at offset 0. Adding or removing a block, or changing
-// instructions, parameters or a jump, invalidates the offsets.
+// code can compute it again at each use. A byval argument must be on the stack. Any other temporary is an offset from
+// an unknown base. The base may be the temporary (e.g., a load's result). A temporary without an integer class, or with
+// several definitions, is its own base at offset 0. Adding or removing a block, or changing instructions, parameters or
+// a jump, invalidates the offsets.
 class BaseOffsets {
 public:
   // Callers must build both analyses from the function's current state. The function must outlive the offsets.

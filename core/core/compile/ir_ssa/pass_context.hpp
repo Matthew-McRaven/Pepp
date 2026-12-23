@@ -35,7 +35,7 @@ namespace pepp::tc::ssa {
 struct Function;
 struct Module;
 
-// The state shared by the passes of one compilation.
+// The counters and remarks of the running pass. finish_pass() moves them into the log.
 class PassContext {
 public:
   // The source table must hold every file cited by IL locations. The log keeps remarks only from the given passes, so

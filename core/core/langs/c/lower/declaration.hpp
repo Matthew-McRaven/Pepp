@@ -27,10 +27,9 @@ namespace pepp::tc::c {
 // std::logic_error if the type is neither a record nor of a value class.
 void lower_parameter(FunctionState &state, const Parameter &parameter);
 
-// Returns the address of the object designated by a compound literal, after EmitCompoundLiteralLValue in Clang. An
-// automatic literal gets a new slot. A static or thread literal becomes a data object. Callers must pass a
-// CompoundLiteral expression. Returns Unimplemented for an initializer rejected by a local declaration or, for a static
-// or thread literal, by a file-scope definition.
+// Returns the address of the object designated by a compound literal. An automatic literal gets a new slot. A static or
+// thread literal becomes a data object. Callers must pass a CompoundLiteral expression. Returns Unimplemented for an
+// initializer rejected by a local declaration or, for a static or thread literal, by a file-scope definition.
 std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &state, const Expression &expression);
 
 // Gives each automatic object a slot, stored with its initializer or undef (C23 6.7.10p11). Returns Unimplemented for a

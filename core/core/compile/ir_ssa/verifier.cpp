@@ -56,7 +56,7 @@ namespace pepp::tc::ssa {
 
 namespace {
 // Returns true for a constant, which takes the class of its use, or a temporary of that class. Returns false for the
-// null Ref. Unlike QBE's usecheck(), rejects an i64 temporary used as i32.
+// null Ref, and for an i64 temporary used as i32.
 bool accepts_use(const Function &fn, Ref ref, std::optional<ValueClass> cls) {
   return ref.kind != RefKind::Tmp || (ref && fn.tmps[ref.index].cls == cls);
 }

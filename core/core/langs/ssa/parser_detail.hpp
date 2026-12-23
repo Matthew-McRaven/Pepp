@@ -70,8 +70,8 @@ struct AttributeInfo {
 // Returns the table entry for an attribute name, or nullopt for an unknown name.
 std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept;
 
-// A value or block name seen in the function being read, as in ForwardRefVals of LLVM's LLParser. A Ref is an index, so
-// a use before the definition needs no rewriting.
+// A value or block name seen in the function being read. A Ref is an index, so a use before the definition needs no
+// rewriting.
 template <typename T> struct NameEntry {
   T target{};
   bool defined = false;
@@ -88,7 +88,7 @@ struct LiteralArgument {
   Token literal;
 };
 
-// The state of the function being read.
+// A partly read function. Its names and literals may depend on later text (e.g., a value used before its definition).
 struct Body {
   Function &fn;
   Builder builder;

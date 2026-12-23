@@ -21,7 +21,6 @@
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/langs/c/data_layout.hpp"
 
-// The names follow LLVM's ConstantFoldInstruction, InstCombine's canonicalization and InstructionSimplify.
 namespace pepp::tc::ssa {
 
 // Returns the constant to which the instruction folds, or nullopt. Callers must try folding before testing is_pinned(),

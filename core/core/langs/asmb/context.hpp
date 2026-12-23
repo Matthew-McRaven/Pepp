@@ -48,7 +48,7 @@ struct SectionDescriptor {
 
 inline const SectionDescriptor default_descriptor = {.name = ".text", .flags = SectionFlags(true, true, true, false)};
 
-// The state of one assembly.
+// Create one context per assembly.
 class AsmbContext {
 public:
   AsmbContext();

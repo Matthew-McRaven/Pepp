@@ -22,15 +22,15 @@
 
 namespace pepp::tc::ssa {
 
-// How a parameter receives its argument, after Cranelift's ArgumentPurpose. StructArgument, LLVM's byval, passes an
-// aggregate by value through a pointer to it. The callee receives the address of its own copy.
+// How a parameter receives its argument. StructArgument, written byval in the IL, passes an aggregate by value through
+// a pointer to it. The callee receives the address of its own copy.
 enum class ArgumentPurpose : u8 { Normal, StructArgument };
 
-// The type of one parameter or result, after Cranelift's AbiParam.
+// The type of one parameter or result.
 struct AbiParam {
   // A parameter's temporary has the class promoted_class(type). If a Signed or Unsigned type is narrower than the
-  // class, the caller must sign- or zero-extend an argument to the class, and the callee a result, after LLVM's signext
-  // and zeroext. If a Bits type is narrower, the bits above it are unspecified.
+  // class, the caller must sign- or zero-extend an argument to the class, and the callee a result. If a Bits type is
+  // narrower, the bits above it are unspecified.
   DataType type;
   ArgumentPurpose purpose = ArgumentPurpose::Normal;
   // The aggregate passed by a StructArgument or returned by a function, otherwise null. With an aggregate, the data
@@ -40,7 +40,6 @@ struct AbiParam {
   bool operator==(const AbiParam &) const = default;
 };
 
-// The type of a function, after Cranelift's Signature.
 struct Signature {
   std::span<AbiParam> params;
   // The type has zero bits if the function returns no value.

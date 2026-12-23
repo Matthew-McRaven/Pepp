@@ -24,8 +24,7 @@
 
 namespace pepp::tc::ssa {
 
-// Upper bounds on the bits needed by an integer value, as counted by LLVM's APInt::getActiveBits and
-// getSignificantBits. The defaults are exact for zero.
+// Upper bounds on the bits needed by an integer value. The defaults are exact for zero.
 struct Widths {
   // The value, read as unsigned, is below 2^active_bits.
   u8 active_bits = 0;

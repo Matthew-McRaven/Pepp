@@ -31,10 +31,9 @@ enum class InlineCounter : u32 {
 
 inline constexpr auto inline_counter_names = pass_counter_names<InlineCounter>("calls_inlined");
 
-// Replaces the only direct call of each internal function by a copy of its body, after LLVM's InlineFunction, and
-// removes the function. Keeps recursive, variadic and address-taken functions, and functions with a non-static alloc.
-// Also keeps a callee whose only call disagrees with its signature, or which passes or returns an aggregate too large
-// for one blit.
+// Replaces the only direct call of each internal function by a copy of its body, after LLVM's inliner, and removes the
+// function. Keeps recursive, variadic and address-taken functions, and functions with a non-static alloc. Also keeps a
+// callee whose only call disagrees with its signature, or which passes or returns an aggregate too large for one blit.
 void inline_functions(Module &module, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

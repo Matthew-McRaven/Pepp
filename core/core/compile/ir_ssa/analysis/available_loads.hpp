@@ -51,7 +51,7 @@
 
 namespace pepp::tc::ssa {
 
-// A value holding the bytes of a location, after LLVM's AvailableValue.
+// A value holding the bytes of a location.
 struct AvailableValue {
   Ref value;
   // The producing load's operation, or nullopt for a stored value. A block parameter takes the operation shared by all

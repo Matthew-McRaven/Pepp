@@ -51,8 +51,7 @@
 
 namespace pepp::tc::ssa {
 
-// An Alloc in the start block of a constant size from 1 to 64 bytes, unescaped and without volatile access, after QBE's
-// Slot.
+// An Alloc in the start block of a constant size from 1 to 64 bytes, unescaped and without volatile access.
 struct StackSlot {
   // The result of the Alloc.
   TmpID alloc;

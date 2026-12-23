@@ -49,8 +49,8 @@ public:
   // std::logic_error if the alignment is not a power of two.
   Ins new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name = {});
 
-  // Sets the location for later place() calls, like IRBuilder::SetCurrentDebugLocation in LLVM. Appends the location to
-  // Function::locations only if no entry equals it. A default SourceLocation clears the current location.
+  // Sets the location for later place() calls. Appends the location to Function::locations only if no entry equals it.
+  // A default SourceLocation clears the current location.
   void set_current_location(const support::SourceLocation &location);
   // Makes the block current. On first entry, appends the block to Function::blocks and assigns its id, so layout follows
   // entry order and the first block entered is the start block. Throws std::logic_error if the block is null.

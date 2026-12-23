@@ -63,7 +63,6 @@ bool is_extended(DataType type, u64 value, const c::DataLayout &layout) noexcept
   return !extended || ((*extended ^ value) & mask_of(promoted_class(type, layout).value())) == 0;
 }
 
-// The state of one call.
 struct Frame {
   const Function &fn;
   // Indexed by TmpID. Each value is masked to the temporary's class.

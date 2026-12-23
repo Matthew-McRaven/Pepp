@@ -66,9 +66,8 @@ struct SlotBlit {
   u32 size;
 };
 
-// Returns a graph built by a depth-first search that visits successors by increasing loop weight, after porec in QBE's
-// cfg.c. Reverse postorder then numbers a loop's body before its exit, so a live range spanning the body stops before
-// the exit.
+// Returns a graph built by a depth-first search that visits successors by increasing loop weight. Reverse postorder
+// then numbers a loop's body before its exit, so a live range spanning the body stops before the exit.
 ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loops) {
   return ControlFlowGraph(fn, [&](const Block &block) {
     std::vector<Block *> ret = successor_blocks(fn, block.jump);

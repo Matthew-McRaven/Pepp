@@ -27,7 +27,7 @@ namespace pepp::tc::c {
 
 class CompileContext;
 
-// The state of #pragma pack.
+// The effect of the #pragma pack directives read so far.
 struct PackState {
   // The cap on a member's alignment in bytes, or 0 for none.
   u8 maximum_field_alignment = 0;

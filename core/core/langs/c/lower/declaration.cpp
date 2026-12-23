@@ -57,8 +57,8 @@ std::expected<void, Unimplemented> store_non_constant_element(FunctionState &sta
   return {};
 }
 
-// Initializes the object in the slot, as EmitExprAsInit does in Clang. Returns Unimplemented for a braced scalar with
-// elements, and for a volatile aggregate, since a blit has no flags.
+// Initializes the object in the slot. Returns Unimplemented for a braced scalar with elements, and for a volatile
+// aggregate, since a blit has no flags.
 std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType type,
                                                             const Initializer &initializer, SourceSite site) {
   const auto *expression = std::get_if<Expression>(&initializer);

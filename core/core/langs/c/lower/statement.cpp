@@ -238,8 +238,7 @@ const BreakContinue &innermost_break_continue(const FunctionState &state) {
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
-  // A label or compound statement needs no block of its own, so it comes before the guard below, as Clang's
-  // EmitSimpleStmt comes before EnsureInsertPoint.
+  // A label or compound statement needs no block of its own, so it comes before the guard below.
   if (const auto *labeled = std::get_if<LabeledStatement>(&statement.node))
     return lower_labeled_statement(state, *labeled);
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))

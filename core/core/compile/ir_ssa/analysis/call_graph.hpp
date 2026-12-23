@@ -34,8 +34,8 @@ public:
   // Returns the functions of a strongly connected component. A call between two components goes from the higher index
   // to the lower, so visit indices in ascending order to reach callees first.
   std::span<Function *const> component(u32 index) const { return _components.successors(index); }
-  // Returns the callee of a direct call from the caller, after Clang's CallExpr::getDirectCallee. Returns null if the
-  // Module lacks the callee's body, or for any other instruction.
+  // Returns the callee of a direct call from the caller. Returns null if the Module lacks the callee's body, or for any
+  // other instruction.
   Function *direct_callee(const Function &caller, const Ins &ins) const;
 
   // The queries below throw std::out_of_range if the Module lacks a function with the argument's name.
@@ -43,8 +43,8 @@ public:
   u32 direct_call_count(const Function &fn) const { return node(fn).direct_calls; }
   // Returns true if a chain of direct calls leads from the function back to itself.
   bool is_recursive(const Function &fn) const { return node(fn).recursive; }
-  // Returns true if the Module uses the function's symbol other than as the callee of a direct call, after LLVM's
-  // Function::hasAddressTaken. A call to a nonzero offset from the symbol is not direct.
+  // Returns true if the Module uses the function's symbol other than as the callee of a direct call. A call to a
+  // nonzero offset from the symbol is not direct.
   bool has_address_taken(const Function &fn) const { return node(fn).address_taken; }
 
 private:

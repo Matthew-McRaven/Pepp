@@ -95,7 +95,6 @@ struct BranchFact {
   Ref constant;
 };
 
-// The state of one walk over a function.
 struct ValueNumbering {
   Function &fn;
   const c::DataLayout &layout;
@@ -159,7 +158,6 @@ bool is_known_nonzero(const ValueNumbering &numbering, Ref ref, const Block &blo
 
 Ref one_con(Function &fn) { return Builder(fn).get_con(Con{i64{1}}); }
 
-// Returns true for eq and ne, as LLVM's ICmpInst::isEquality does.
 bool is_equality(Predicate predicate) { return predicate == Predicate::Eq || predicate == Predicate::Ne; }
 
 // Records the facts implied in the block by a zero or nonzero condition.
@@ -179,8 +177,8 @@ void record_condition(ValueNumbering &numbering, const Block &block, Ref conditi
   else if (is_equal) numbering.facts[lhs.index].push_back({&block, cmp->args[1]});
 }
 
-// Records facts from the brif or switch ending the block, as LLVM's propagateEquality does. Only a target with one
-// reachable incoming edge gets facts, since another edge may enter with a different value.
+// Records facts from the brif or switch ending the block. Only a target with one reachable incoming edge gets facts,
+// since another edge may enter with a different value.
 void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
   const Jump &jump = block.jump;
   const Ref value = value_in(numbering, jump.arg, block);

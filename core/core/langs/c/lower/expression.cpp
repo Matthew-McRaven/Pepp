@@ -430,8 +430,8 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_assignment(FunctionState &
   return update->stored;
 }
 
-// Places a load of a scalar member of a record rvalue (e.g., f().m), after EmitLValueForField on a materialized base in
-// Clang. Returns Unimplemented for a bit-field and for a member of record or array type.
+// Places a load of a scalar member of a record rvalue (e.g., f().m). Returns Unimplemented for a bit-field and for a
+// member of record or array type.
 std::expected<ssa::Ref, Unimplemented> lower_rvalue_member(FunctionState &state, const Expression &expression,
                                                            const MemberAccessExpression &access) {
   const auto object = object_access(expression.type.type, state.layout());
@@ -484,8 +484,8 @@ std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, con
   return is_postfix ? update->loaded : update->stored;
 }
 
-// Lowers the left operand of a comma operation before the right (C23 6.5.17p2), after VisitBinComma in Clang. Returns
-// the Ref of the right operand's value, or of its address for a record.
+// Lowers the left operand of a comma operation before the right (C23 6.5.17p2). Returns the Ref of the right operand's
+// value, or of its address for a record.
 std::expected<ssa::Ref, Unimplemented> lower_comma(FunctionState &state, const CommaExpression &comma) {
   const auto discarded = lower_any_expression(state, *comma.lhs);
   if (!discarded) return discarded;

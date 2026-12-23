@@ -46,7 +46,7 @@
 
 namespace pepp::tc::ssa {
 
-// The bytes of memory starting at an address, after LLVM's MemoryLocation.
+// The bytes of memory starting at an address.
 struct MemoryLocation {
   BaseOffset address;
   // In bytes.
@@ -55,9 +55,8 @@ struct MemoryLocation {
   bool operator==(const MemoryLocation &) const = default;
 };
 
-// The overlap of two memory locations. As in QBE, MustAlias locations share a base and at least one byte, while
-// LLVM's MustAlias also requires equal start addresses. MayAlias locations have different bases that may hold the same
-// address.
+// The overlap of two memory locations. MustAlias locations share a base and at least one byte, but may start at
+// different addresses. MayAlias locations have different bases that may hold the same address.
 enum class Aliasing : u8 { NoAlias, MayAlias, MustAlias };
 
 struct AliasResult {

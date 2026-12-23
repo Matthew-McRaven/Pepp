@@ -36,7 +36,7 @@ namespace pepp::tc::c {
 class BuiltinTypes;
 class TypeInfo;
 
-// The state and resources of one compilation run.
+// One compilation run. Call reset() to reuse the layout, options and virtual files for the next.
 class CompileContext {
 public:
   explicit CompileContext(DataLayout layout, CompileOptions options = {});

@@ -28,8 +28,7 @@ namespace pepp::tc::ssa {
 
 struct Block;
 
-// How a block ends. None marks a block with no jump yet. Jump, Brif and Trap come from Cranelift, Ret and Switch from
-// LLVM.
+// How a block ends. None marks a block with no jump yet.
 enum class JumpOp : u8 { None, Ret, Jump, Brif, Switch, Trap };
 
 struct JumpInfo {
@@ -74,7 +73,7 @@ struct Jump {
 // std::logic_error for any other jump.
 const BlockCall &taken_target(const Jump &jump, u64 value, ValueClass cls);
 
-// Replaces a brif or switch by a jump to the target taken on the value, as LLVM's ConstantFoldTerminator does.
+// Replaces a brif or switch by a jump to the target taken on the value.
 void fold_jump(Jump &jump, u64 value, ValueClass cls);
 
 } // namespace pepp::tc::ssa
