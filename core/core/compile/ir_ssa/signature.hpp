@@ -28,8 +28,9 @@ enum class ArgumentPurpose : u8 { Normal, StructArgument };
 
 // The type of one parameter or result, after Cranelift's AbiParam.
 struct AbiParam {
-  // A parameter's temporary has the class promoted_class(type). If the type is narrower than the class, the bits
-  // above it are unspecified.
+  // A parameter's temporary has the class promoted_class(type). If a Signed or Unsigned type is narrower than the
+  // class, the caller must sign- or zero-extend an argument to the class, and the callee a result, after LLVM's signext
+  // and zeroext. If a Bits type is narrower, the bits above it are unspecified.
   DataType type;
   ArgumentPurpose purpose = ArgumentPurpose::Normal;
   // The aggregate passed by a StructArgument or returned by a function, otherwise null. With an aggregate, the data

@@ -30,7 +30,8 @@ TEST_CASE("IL known widths", "[scope:core][scope:core.compile][kind:unit][arch:*
   Module module;
   pepp::tc::support::SourceFileTable sources;
   // Both edges pass %narrow a value of 8 active bits, and %grow counts up.
-  const Function &fn = parse_function(R"(define @f(%p: i16, %n: i16, %q: i32, %w: i64) -> i16 {
+  const Function &fn =
+      parse_function(R"(define @f(%p: i16, %n: i16, %q: i32, %w: i64, %s8param: s8, %u8param: u8) -> i16 {
 ^start:
   %u8 = load.u8 %p : (i16) -> i16
   %s8 = load.s8 %p : (i16) -> i16
@@ -70,6 +71,7 @@ TEST_CASE("IL known widths", "[scope:core][scope:core.compile][kind:unit][arch:*
   %sexts = ext.s16 %s8 : (i16) -> i32
   %trunc = trunc %q : (i32) -> i16
   %truncu = trunc %zext : (i32) -> i16
+  %called = call %p() : () -> s8
   jump ^loop(%u8, %u8)
 
 ^loop(%narrow: i16, %grow: i16):
@@ -82,7 +84,7 @@ TEST_CASE("IL known widths", "[scope:core][scope:core.compile][kind:unit][arch:*
   ret %n
 }
 )",
-                                      module, sources);
+                     module, sources);
   CHECK(verify(fn, module).empty());
   const ControlFlowGraph cfg(fn);
   const KnownWidths known(fn, cfg);
@@ -90,15 +92,15 @@ TEST_CASE("IL known widths", "[scope:core][scope:core.compile][kind:unit][arch:*
 
   // Each row is a temporary with its active and significant bits.
   const std::pair<std::string_view, Widths> expected[]{
-      {"n", {16, 16}},    {"u8", {8, 9}},      {"s8", {16, 8}},     {"copy", {8, 9}},   {"undefined", {16, 16}},
-      {"zero", {0, 1}},   {"minus", {16, 1}},  {"min", {16, 16}},   {"wide", {64, 1}},  {"lt", {1, 2}},
-      {"neg", {16, 16}},  {"and", {4, 5}},     {"or", {16, 9}},     {"xor", {9, 10}},   {"add", {9, 10}},
-      {"carry", {64, 3}}, {"sub", {16, 10}},   {"mul", {10, 11}},   {"shl", {12, 13}},  {"shl15", {16, 16}},
-      {"shr", {4, 5}},    {"shr0", {16, 16}},  {"shr63", {1, 2}},   {"sar", {16, 4}},   {"saru", {4, 5}},
-      {"udiv", {5, 6}},   {"udivtop", {1, 2}}, {"div", {16, 6}},    {"div1", {8, 9}},   {"divtop", {16, 16}},
-      {"urem", {7, 8}},   {"rem", {16, 5}},    {"remu", {4, 5}},    {"zext", {8, 9}},   {"sext", {16, 8}},
-      {"sextu", {8, 9}},  {"sexts", {32, 8}},  {"trunc", {16, 16}}, {"truncu", {8, 9}}, {"narrow", {8, 9}},
-      {"kept", {8, 9}},   {"grow", {16, 16}},
+      {"n", {16, 16}},    {"u8", {8, 9}},      {"s8", {16, 8}},      {"copy", {8, 9}},    {"undefined", {16, 16}},
+      {"zero", {0, 1}},   {"minus", {16, 1}},  {"min", {16, 16}},    {"wide", {64, 1}},   {"lt", {1, 2}},
+      {"neg", {16, 16}},  {"and", {4, 5}},     {"or", {16, 9}},      {"xor", {9, 10}},    {"add", {9, 10}},
+      {"carry", {64, 3}}, {"sub", {16, 10}},   {"mul", {10, 11}},    {"shl", {12, 13}},   {"shl15", {16, 16}},
+      {"shr", {4, 5}},    {"shr0", {16, 16}},  {"shr63", {1, 2}},    {"sar", {16, 4}},    {"saru", {4, 5}},
+      {"udiv", {5, 6}},   {"udivtop", {1, 2}}, {"div", {16, 6}},     {"div1", {8, 9}},    {"divtop", {16, 16}},
+      {"urem", {7, 8}},   {"rem", {16, 5}},    {"remu", {4, 5}},     {"zext", {8, 9}},    {"sext", {16, 8}},
+      {"sextu", {8, 9}},  {"sexts", {32, 8}},  {"trunc", {16, 16}},  {"truncu", {8, 9}},  {"narrow", {8, 9}},
+      {"kept", {8, 9}},   {"grow", {16, 16}},  {"s8param", {16, 8}}, {"u8param", {8, 9}}, {"called", {16, 8}},
   };
   for (const auto &[name, widths] : expected) {
     INFO(name);

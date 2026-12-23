@@ -36,7 +36,8 @@ struct Widths {
 };
 
 // Upper bounds on the widths of each integer temporary, after LLVM's ValueTracking. They also hold after a rewrite
-// which preserves every value.
+// which preserves every value. The bounds assume that every function extends narrow arguments and results as AbiParam
+// requires.
 class KnownWidths {
 public:
   // Callers must pass a function in SSA form and a graph built from its current state. The function must outlive the

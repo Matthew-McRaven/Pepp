@@ -35,6 +35,7 @@ enum class RunErrorCode : u8 {
   UndefinedSymbol,
   NotAFunction,
   CallMismatch,
+  UnextendedValue,
   Unsupported,
 };
 

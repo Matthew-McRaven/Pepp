@@ -64,11 +64,8 @@ std::expected<u64, RunErrorCode> compare(const Operation &operation, u64 lhs, u6
   }
 }
 
-// Returns the operand sign- or zero-extended from the width of the data type, as the type's encoding says.
 std::expected<u64, RunErrorCode> extend(const Operation &operation, u64 lhs) {
-  const DataType type = operation.type();
-  if (type.encoding == Encoding::Signed) return bits::sign_extend_bits(lhs, type.bits);
-  else if (type.encoding == Encoding::Unsigned) return zero_extend(lhs, type.bits);
+  if (const auto extended = extended_value(operation.type(), lhs)) return *extended;
   return std::unexpected(RunErrorCode::Unsupported);
 }
 
@@ -101,6 +98,12 @@ std::expected<u64, RunErrorCode> unmasked_result(const Operation &operation, Val
 }
 
 } // namespace
+
+std::optional<u64> extended_value(DataType type, u64 value) noexcept {
+  if (type.encoding == Encoding::Signed) return bits::sign_extend_bits(value, type.bits);
+  else if (type.encoding == Encoding::Unsigned) return zero_extend(value, type.bits);
+  return std::nullopt;
+}
 
 std::expected<u64, RunErrorCode> evaluate(const Operation &operation, ValueClass cls, u64 lhs, u64 rhs) {
   return unmasked_result(operation, cls, lhs, rhs).transform([cls](u64 value) {

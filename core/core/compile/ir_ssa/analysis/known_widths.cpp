@@ -43,7 +43,7 @@ Widths constant_widths(i64 value, ValueClass cls) {
                       bits::signed_bitcount(sign_extend(value, cls)), cls);
 }
 
-// Returns the widths of a typed load or an ext, given those of the bits it extends.
+// Returns the widths of a value extended from a data type, given the widths of the source bits.
 Widths extended_widths(DataType type, Widths source, ValueClass cls) {
   const int type_bits = type.bits;
   if (type.encoding == Encoding::Unsigned)
@@ -53,6 +53,9 @@ Widths extended_widths(DataType type, Widths source, ValueClass cls) {
   const int active = source.active_bits < type_bits ? source.active_bits : width_of(cls);
   return clamp_widths(active, std::min<int>(type_bits, source.significant_bits), cls);
 }
+
+// Returns the widths of a load, parameter or call result from the data type alone.
+Widths extended_widths(DataType type, ValueClass cls) { return extended_widths(type, class_widths(cls), cls); }
 
 // Returns the widths of `and`, `or` or `xor`.
 Widths bitwise_widths(Op op, Widths lhs, Widths rhs, ValueClass cls) {
@@ -106,7 +109,8 @@ Widths result_widths(const Function &fn, const KnownWidths &known, const Ins &in
   switch (op) {
   case Op::Copy: [[fallthrough]];
   case Op::Trunc: return clamp_widths(operand(0).active_bits, operand(0).significant_bits, cls);
-  case Op::Load: return extended_widths(ins.op.type(), class_widths(cls), cls);
+  case Op::Load: return extended_widths(ins.op.type(), cls);
+  case Op::Call: return extended_widths(fn.calls[ins.args[1].index].signature.result.type, cls);
   case Op::Ext: return extended_widths(ins.op.type(), operand(0), cls);
   case Op::Cmp: return constant_widths(1, cls);
   case Op::And: [[fallthrough]];
@@ -138,7 +142,10 @@ Widths result_widths(const Function &fn, const KnownWidths &known, const Ins &in
 
 KnownWidths::KnownWidths(const Function &fn, const ControlFlowGraph &cfg) : _fn(fn), _widths(fn.tmps.size()) {
   if (const Block *start = fn.start())
-    for (const TmpID param : start->params) _widths[param.value] = class_widths(fn.tmps[param.value].cls);
+    for (std::size_t i = 0; i < start->params.size(); ++i) {
+      const TmpID param = start->params[i];
+      _widths[param.value] = extended_widths(fn.signature.params[i].type, fn.tmps[param.value].cls);
+    }
   bool changed = false;
   const auto join = [&](TmpID id, Widths widths) {
     Widths &current = _widths[id.value];

@@ -56,6 +56,13 @@ bool passes_differently(const AbiParam &caller, const AbiParam &callee) noexcept
   return caller.purpose != callee.purpose || caller.aggregate != callee.aggregate;
 }
 
+// Returns true if extension from the data type leaves the bits of the value's class unchanged. Also returns true for a
+// type that is neither Signed nor Unsigned.
+bool is_extended(DataType type, u64 value, const c::DataLayout &layout) noexcept {
+  const auto extended = extended_value(type, value);
+  return !extended || ((*extended ^ value) & mask_of(promoted_class(type, layout).value())) == 0;
+}
+
 // The state of one call.
 struct Frame {
   const Function &fn;
@@ -89,6 +96,9 @@ private:
   RunError fail(RunErrorCode code, const Frame &frame, std::string argument = {}) const {
     return RunError{code, &frame.fn, frame.block, std::move(argument)};
   }
+  RunError fail(RunErrorCode code, const Frame &frame, bts::StringID symbol) const {
+    return fail(code, frame, std::string(_module.names.text(symbol)));
+  }
   // Allocates bytes for the symbol, and records and returns their address.
   std::expected<u64, RunError> place(bts::StringID name, u64 size, u64 alignment);
   std::expected<void, RunError> place_function(bts::StringID name, const Function *fn);
@@ -114,10 +124,10 @@ private:
   // words, but a shift count stays one int.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
-  // Fails if the call site passes too few arguments, disagrees on a byval or aggregate type, or takes a result the
-  // callee does not return.
+  // Fails if the call site passes too few arguments, disagrees on a byval or aggregate type, takes a result the callee
+  // does not return, or does not extend an argument as the callee's parameter type requires.
   std::expected<void, RunError> check_call(const Frame &frame, const CallSite &site, const Ins &ins,
-                                           const Callee &callee) const;
+                                           std::span<const u64> args, const Callee &callee) const;
   // Returns the next block, or null after a ret.
   std::expected<const Block *, RunError> jump(Frame &frame);
   // Assigns the arguments of a jump to its target's parameters, and returns the target.
@@ -306,9 +316,7 @@ std::expected<void, RunError> Interpreter::load(Frame &frame, const Ins &ins) {
   const DataType type = ins.op.type();
   const u8 size = load_store_size(ins);
   return _memory.read(*address, size)
-      .transform([&](u64 raw) {
-        assign(frame, ins.to, type.encoding == Encoding::Signed ? bits::sign_extend(raw, size) : raw);
-      })
+      .transform([&](u64 raw) { assign(frame, ins.to, extended_value(type, raw).value_or(raw)); })
       .transform_error([&](RunErrorCode code) { return fail(code, frame); });
 }
 
@@ -327,10 +335,15 @@ std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins 
     args.push_back(*read);
   }
   if (!callee->second.fn) return call_runtime(frame, ins, callee->second, args);
-  else if (const auto checked = check_call(frame, site, ins, callee->second); !checked) return checked;
+  else if (const auto checked = check_call(frame, site, ins, args, callee->second); !checked) return checked;
   const auto result = call(*callee->second.fn, args, frame.depth + 1);
   if (!result) return std::unexpected(result.error());
-  if (ins.to) assign(frame, ins.to, result->value_or(0));
+  if (!ins.to) return {};
+  const u64 value = result->value_or(0);
+  // jump() checks the result against the callee's type, which may differ from the call site's.
+  if (!is_extended(site.signature.result.type, value, _module.layout))
+    return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, callee->second.name));
+  assign(frame, ins.to, value);
   return {};
 }
 
@@ -369,14 +382,17 @@ std::expected<void, RunError> Interpreter::write_words(const Frame &frame, u64 a
 }
 
 std::expected<void, RunError> Interpreter::check_call(const Frame &frame, const CallSite &site, const Ins &ins,
-                                                     const Callee &callee) const {
+                                                      std::span<const u64> args, const Callee &callee) const {
   const Signature &signature = callee.fn->signature;
   const auto &site_params = site.signature.params;
   const auto agrees = [](const AbiParam &caller, const AbiParam &param) { return !passes_differently(caller, param); };
   if (site.args.size() < signature.params.size() || site_params.size() < signature.params.size() ||
       (ins.to && signature.result.type.bits == 0) || passes_differently(site.signature.result, signature.result) ||
       !std::ranges::equal(site_params.first(signature.params.size()), signature.params, agrees))
-    return std::unexpected(fail(RunErrorCode::CallMismatch, frame, std::string(_module.names.text(callee.name))));
+    return std::unexpected(fail(RunErrorCode::CallMismatch, frame, callee.name));
+  for (std::size_t i = 0; i < signature.params.size(); ++i)
+    if (!is_extended(signature.params[i].type, args[i], _module.layout))
+      return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, callee.name));
   return {};
 }
 
@@ -388,8 +404,10 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
   switch (terminator.op) {
   case JumpOp::Ret:
     if (terminator.arg) {
-      const auto cls = promoted_class(frame.fn.signature.result.type, _module.layout);
-      frame.result = *arg & mask_of(cls.value());
+      const DataType type = frame.fn.signature.result.type;
+      frame.result = *arg & mask_of(promoted_class(type, _module.layout).value());
+      if (!is_extended(type, *frame.result, _module.layout))
+        return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, frame.fn.name));
     }
     return nullptr;
   case JumpOp::Jump: return enter(frame, terminator.targets[0]);
@@ -430,6 +448,8 @@ std::string message(const RunError &error) {
   case RunErrorCode::NotAFunction: return "a call to an address without a function";
   case RunErrorCode::CallMismatch:
     return fmt::format("a call that disagrees with the signature of @{}", error.argument);
+  case RunErrorCode::UnextendedValue:
+    return fmt::format("a narrow argument or result of @{} is not sign- or zero-extended", error.argument);
   case RunErrorCode::Unsupported: return fmt::format("the interpreter does not support {}", error.argument);
   }
   throw std::logic_error("message: unknown RunErrorCode");
