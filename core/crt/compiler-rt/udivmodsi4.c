@@ -25,22 +25,49 @@
  */
 #include "int_lib.h"
 
+// Like __udivmodsi4, but for a nonzero divisor of one word. Uses short division on 16-bit digits, since 16-bit shifts
+// and comparisons cost less than 32-bit ones.
+static unsigned long divide_by_word(unsigned long num, unsigned den, int modwanted) {
+  const unsigned high = (unsigned)(num >> 16);
+  unsigned low = (unsigned)num, remainder = high, quotient_high = 0;
+  if (!high) return __udivmodhi4(low, den, modwanted);
+  if (high >= den) {
+    remainder = __udivmodhi4(high, den, 1);
+    if (!modwanted) quotient_high = __udivmodhi4(high, den, 0);
+  }
+  // Move each bit of the low word into the remainder, and shift a bit of the quotient into its place.
+  for (int i = 16; i; --i) {
+    const int carry = (int)remainder < 0;
+    remainder <<= 1;
+    if ((int)low < 0) ++remainder;
+    low <<= 1;
+    if (carry || remainder >= den) {
+      remainder -= den;
+      ++low;
+    }
+  }
+  return modwanted ? remainder : (unsigned long)quotient_high << 16 | low;
+}
+
 // Division by zero returns a quotient of 0 and the dividend as the remainder.
 unsigned long __udivmodsi4(unsigned long num, unsigned long den, int modwanted) {
-  unsigned long bit = 1, quotient = 0;
+  if (!den) return modwanted ? num : 0;
+  else if (den < 65536) return divide_by_word(num, (unsigned)den, modwanted);
+  unsigned long quotient = 0;
+  int shift = 0;
   // Shift the divisor left until it lines up under the dividend's leading bit.
-  while (den < num && bit && !(den & 0x80000000ul)) {
+  while (den < num && (long)den >= 0) {
     den <<= 1;
-    bit <<= 1;
+    ++shift;
   }
   // Subtract the divisor at each position, from the leading bit down.
-  while (bit) {
+  do {
+    quotient <<= 1;
     if (num >= den) {
       num -= den;
-      quotient |= bit;
+      ++quotient;
     }
     den >>= 1;
-    bit >>= 1;
-  }
+  } while (shift--);
   return modwanted ? num : quotient;
 }

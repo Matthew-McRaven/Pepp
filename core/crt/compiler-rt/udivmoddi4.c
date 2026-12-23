@@ -27,20 +27,22 @@
 
 // Division by zero returns a quotient of 0 and the dividend as the remainder.
 unsigned long long __udivmoddi4(unsigned long long num, unsigned long long den, int modwanted) {
-  unsigned long long bit = 1, quotient = 0;
+  if (!den) return modwanted ? num : 0;
+  unsigned long long quotient = 0;
+  int shift = 0;
   // Shift the divisor left until it lines up under the dividend's leading bit.
-  while (den < num && bit && !(den & 0x8000000000000000ull)) {
+  while (den < num && (long long)den >= 0) {
     den <<= 1;
-    bit <<= 1;
+    ++shift;
   }
   // Subtract the divisor at each position, from the leading bit down.
-  while (bit) {
+  do {
+    quotient <<= 1;
     if (num >= den) {
       num -= den;
-      quotient |= bit;
+      ++quotient;
     }
     den >>= 1;
-    bit >>= 1;
-  }
+  } while (shift--);
   return modwanted ? num : quotient;
 }
