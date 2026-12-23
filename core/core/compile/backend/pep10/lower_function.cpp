@@ -17,7 +17,9 @@
 
 #include "core/compile/backend/pep10/lower_function.hpp"
 #include <algorithm>
+#include <fmt/format.h>
 #include <span>
+#include <stdexcept>
 #include <vector>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/frame_layout.hpp"
@@ -31,8 +33,20 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend::pep10 {
+
+namespace {
+// Rejects a stack frame with bytes that a 16-bit offset cannot reach.
+void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame) {
+  const u32 size = frame.size + return_address_bytes + locate_arguments(fn.signature, module).stack_bytes;
+  constexpr auto limit = bits::mask(word_bytes);
+  if (size > limit)
+    throw std::runtime_error(fmt::format("@{}: stack frame size ({}) exceeds limit ({})", module.names.text(fn.name),
+                                         size, limit));
+}
+} // namespace
 
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
                                           Streamer<PepInstruction> &streamer) {
@@ -68,6 +82,7 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
   };
   assignment = ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost);
   frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);
+  check_stack_frame_size(fn, module, frame);
 
   selector.select_function();
   append_slot_equates(fn, module, frame, labels, streamer);
