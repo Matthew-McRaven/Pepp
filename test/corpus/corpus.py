@@ -24,6 +24,7 @@
                                           pass the flags after -- to cc
   corpus.py check collatz --keep          also write each program's IL to ./corpus/NAME.O<level>.ssa, and its Pep/10
                                           assembly to ./corpus/NAME.O<level>.pep
+  corpus.py check collatz --emu           also run each program's assembly on the Pep/10 simulator
   corpus.py check --each-pass             add one optional pass at a time, and report the first that makes a
                                           program fail
   corpus.py count collatz -O 1            print collatz's IL counters after each pass, and its final IL's step count
@@ -35,6 +36,11 @@ either after --. If the backend rejects a program, --keep reports the error with
 passes -O for each level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its
 own. --each-pass limits cc with --pass-limit, which never skips legalization, and discards the stderr of each command
 that exits with 0.
+
+--emu links each program with compiler-rt and runs it under the Pep/10 OS, so a failure that appears only there points
+to a bug in the backend, the assembler or the linker. It needs make, and builds compiler-rt and the OS in a temporary
+directory. To build them once, give a directory with --runtime. --keep then also writes each object file and executable
+to ./corpus.
 
 count also runs the final IL in ilemu, and lists the number of executed instructions and jumps as the steps counter of
 the last pass. A compiler-rt call is one step.
@@ -48,12 +54,15 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 MANIFEST = pathlib.Path(__file__).resolve().parent / "manifest.json"
 KEEP = pathlib.Path("corpus")
+# The Makefile here builds compiler-rt, the OS and the linker script of a user program.
+C_SAMPLES = pathlib.Path(__file__).resolve().parents[1] / "3rd" / "c_samples"
 LEVELS = [0, 1, 2]
 
 
@@ -106,21 +115,49 @@ def write_assembly(program, level, asm, flags, arguments):
         print(f"NOTE: {program.name} -O{level}: no assembly: {error}")
 
 
+def build_runtime(build, arguments):
+    """Builds compiler-rt, the OS and the linker script for a user program in the directory."""
+    pepp_term = shutil.which(arguments.pepp_term)
+    if not pepp_term: sys.exit(f"corpus.py: cannot run {arguments.pepp_term}")
+    make = subprocess.run(["make", f"-j{os.cpu_count()}", "-C", C_SAMPLES, f"PEPP={pathlib.Path(pepp_term).resolve()}",
+                           f"BUILD={build}", "runtime"], capture_output=True, text=True)
+    if make.returncode != 0: sys.exit(f"corpus.py: cannot build the runtime:\n{make.stderr.rstrip()}")
+
+
+def run_assembly(asm, arguments, quiet):
+    """Assembles and links the program, runs it on the simulator, and returns main's result."""
+    obj, elf, runtime = asm.with_suffix(".o"), asm.with_suffix(".elf"), arguments.runtime
+    # as warns about each name too long for its column in a listing.
+    run_pepp(arguments.pepp_term, ["as", "-march", "pep10", asm, "-o", obj], quiet=True)
+    run_pepp(arguments.pepp_term, ["ld", "-T", runtime / "user.ld", "-R", runtime / "os.elf", "-o", elf, obj,
+                                   runtime / "librt.a"], quiet)
+    printed = run_pepp(arguments.pepp_term, ["emu", "--system", "pep10", "--max-steps", 30_000_000, runtime / "os.elf",
+                                             elf, "--mmo", "charOut=-"], quiet).stdout.strip()
+    # The OS prints main's result unless it is 0.
+    return printed.removeprefix("Main failed with return value ") or "0"
+
+
 def check_program(program, level, out, arguments, limit=None):
-    """Compiles the program at the level into the output directory and interprets the IL. If limit is set, runs only
-    that many optional passes and captures stderr. Returns the failure, or None if main returns the expected result."""
+    """Compiles the program at the level into the output directory and interprets the IL. If --emu is given, also
+    runs the assembly on the simulator. If limit is set, runs only that many optional passes and captures stderr.
+    Returns the failure, or None if main returns the expected result."""
     il = out / f"{program.name}.O{level}.ssa"
+    asm = il.with_suffix(".pep")
     quiet = limit is not None
     limits = [] if limit is None else [f"--pass-limit={limit}"]
     flags = [f"-O{level}", *limits, *arguments.cc_args]
     try:
         run_pepp(arguments.pepp_term, ["cc", *flags, "-o", il, program.source], quiet)
         # cc writes neither output if one fails, so the assembly takes a second run.
-        if arguments.keep: write_assembly(program, level, il.with_suffix(".pep"), flags, arguments)
+        if arguments.keep: write_assembly(program, level, asm, flags, arguments)
         returned = run_pepp(arguments.pepp_term, ["ilemu", il], quiet).stdout.strip()
+        if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
+        if arguments.emu:
+            run_pepp(arguments.pepp_term, ["cc", *flags, "-S", asm, program.source], quiet)
+            returned = run_assembly(asm, arguments, quiet)
+            if returned != str(program.result): return f"emu returned {returned}, expected {program.result}"
     except CommandFailed as error:
         return str(error)
-    if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
     return None
 
 
@@ -151,6 +188,9 @@ def check_programs(programs, arguments):
     with tempfile.TemporaryDirectory() as scratch:
         out = KEEP.resolve() if arguments.keep else pathlib.Path(scratch)
         out.mkdir(exist_ok=True)
+        if arguments.emu:
+            arguments.runtime = (arguments.runtime or pathlib.Path(scratch) / "runtime").resolve()
+            build_runtime(arguments.runtime, arguments)
         check = check_each_pass if arguments.each_pass else check_program
         for program in programs:
             if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
@@ -229,6 +269,9 @@ def parse_arguments(argv):
     check.add_argument("-O", dest="levels", type=int, choices=LEVELS, action="append",
                        help="repeatable optimization level (default: 0, 1 and 2)")
     check.add_argument("--keep", action="store_true", help="write the IL and assembly to ./corpus/")
+    check.add_argument("--emu", action="store_true", help="also run the assembly on the Pep/10 simulator")
+    check.add_argument("--runtime", type=pathlib.Path, metavar="DIR",
+                       help="directory where --emu builds compiler-rt and the OS (default: a temporary directory)")
     check.add_argument("--each-pass", action="store_true",
                        help="report the first optional pass that makes a program fail")
     count = commands.add_parser("count", parents=[common],

@@ -34,7 +34,7 @@ RT_SRC     := $(wildcard $(RTDIR)/*.c)
 RT_OBJ     := $(addprefix $(BUILD)/obj/rt/,$(notdir $(RT_SRC:.c=.o)))
 LIBRT      := $(BUILD)/librt.a
 
-.PHONY: all expected clean
+.PHONY: all runtime expected clean
 # Keep the .pep files, which show what the compiler produced.
 .SECONDARY:
 all:
@@ -71,6 +71,9 @@ $(BUILD)/os.elf: $(BUILD)/os.o $(BUILD)/os.ld
 $(BUILD)/user.ld: $(HERE)Makefile
 	@mkdir -p $(dir $@)
 	printf 'SECTIONS {\n  . = 0;\n  .text : { *(.text) }\n  .rodata : { *(.rodata) }\n  .data : { *(.data) }\n  .bss : { *(.bss) }\n}\n' > $@
+
+# Builds what each user program links against besides its own objects, for test/corpus/corpus.py.
+runtime: $(LIBRT) $(BUILD)/user.ld $(BUILD)/os.elf
 
 # Copy the program, the OS and the expected output into one directory, since a test runs in a copy of it. -R takes the
 # OS's symbols (e.g., charOut) without linking the OS into the program.
