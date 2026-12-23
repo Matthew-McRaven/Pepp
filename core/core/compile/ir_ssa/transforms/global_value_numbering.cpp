@@ -50,6 +50,7 @@
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/simplify_instruction.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/hash/fnv.hpp"
 
@@ -104,155 +105,118 @@ struct ValueNumbering {
     while (ref.is_tmp() && replacements[ref.index]) ref = replacements[ref.index];
     return ref;
   }
-
-  // Returns the one value passed to the parameter, ignoring edges passing it back, or null if the values differ.
-  Ref only_argument(std::span<const BlockCall *const> edges, const Block &block, std::size_t index) const {
-    const Ref param = Ref::tmp(block.params[index]);
-    Ref ret;
-    for (const BlockCall *edge : edges) {
-      const Ref arg = resolve(edge->args[index]);
-      if (arg == param) continue;
-      else if (ret && ret != arg) return {};
-      ret = arg;
-    }
-    return ret;
-  }
-
-  // Returns the value of an earlier parameter with equal arguments on every edge, or null.
-  Ref earlier_param(std::span<const BlockCall *const> edges, const Block &block, std::size_t index) const {
-    for (std::size_t earlier = 0; earlier < index; ++earlier)
-      if (std::ranges::all_of(
-              edges, [&](const BlockCall *edge) { return resolve(edge->args[earlier]) == resolve(edge->args[index]); }))
-        return resolve(Ref::tmp(block.params[earlier]));
-    return {};
-  }
-
-  void replace_params(const ControlFlowGraph &cfg, const Block &block) {
-    const std::vector<const BlockCall *> edges = reachable_edges(cfg, block);
-    for (std::size_t i = 0; i < block.params.size(); ++i) {
-      Ref value = only_argument(edges, block, i);
-      // A temporary holds one value, but two reads of undef may differ, so undef cannot replace a parameter.
-      if (!value || value == undef) value = earlier_param(edges, block, i);
-      if (!value) continue;
-      replacements[block.params[i].value] = value;
-      ++block_params_replaced;
-    }
-  }
-
-  std::optional<Con> fold(const Ins &ins) const {
-    Ref lhs = ins.args[0], rhs = ins.args[1] ? ins.args[1] : zero_con;
-    // x compares with itself as 0 does with 0. fold_constants() rejects a float cmp, whose result may differ for a NaN.
-    if (ins.op.op == Op::Cmp && lhs.is_tmp() && lhs == rhs) lhs = rhs = zero_con;
-    if (lhs.kind != RefKind::Con || rhs.kind != RefKind::Con) return std::nullopt;
-    return fold_constants(ins.op, ins.cls, fn.cons[lhs.index], fn.cons[rhs.index]);
-  }
-
-  // Sign-extends each integer constant, since merge() compares constants by index, and -1 and 65535 are one i16 value.
-  void sign_extend_constants(Ins &ins) {
-    const auto constraints = op_info(ins.op.op).operand_constraints();
-    for (std::size_t i = 0; i < constraints.size(); ++i) {
-      const std::optional<i64> value = integer_constant(fn, ins.args[i]);
-      const auto cls = operand_class(constraints[i], ins.cls, layout, ins.op.unchecked_type());
-      if (!value || !cls || is_floating(*cls)) continue;
-      ins.args[i] = Builder(fn).get_con(Con{sign_extend(static_cast<u64>(*value), *cls)});
-    }
-  }
-
-  // Rewrites x - c as x + -c, so that x - 1 merges with x + -1 and only add needs reassociating.
-  void rewrite_sub_as_add(Ins &ins) {
-    const Ref rhs = ins.args[1];
-    if (ins.op.op != Op::Sub || rhs.kind != RefKind::Con) return;
-    const auto negation = fold_constants(Op::Sub, ins.cls, fn.cons[zero_con.index], fn.cons[rhs.index]);
-    if (!negation) return;
-    ins.op = Op::Add;
-    ins.args[1] = Builder(fn).get_con(*negation);
-  }
-
-  // Reassociates (y op c1) op c2 as y op (c1 op c2), a two-constant case of LLVM's Reassociate. Reverse postorder
-  // visits the inner instruction first, so one step collapses a longer chain.
-  void reassociate(Ins &ins) {
-    const Ref lhs = ins.args[0], rhs = ins.args[1];
-    if (!is_integer(ins.cls) || !op_info(ins.op.op).associative || !lhs.is_tmp() || rhs.kind != RefKind::Con) return;
-    const Ins *inner = definitions[lhs.index];
-    // Two reads of undef may differ, so never move undef out of the inner instruction.
-    if (!inner || inner->op != ins.op || inner->args[0] == undef || inner->args[1].kind != RefKind::Con) return;
-    const auto constant = fold_constants(ins.op, ins.cls, fn.cons[inner->args[1].index], fn.cons[rhs.index]);
-    if (!constant) return;
-    ins.args = {inner->args[0], Builder(fn).get_con(*constant)};
-    ++instructions_reassociated;
-  }
-
-  Ref simplify(const Ins &ins) const {
-    const Ref lhs = ins.args[0], rhs = ins.args[1];
-    // Skip floats, since -0.0 + 0.0 is +0.0, and undef, since two reads of it may differ.
-    if (!is_integer(ins.cls) || lhs == undef) return {};
-    const OpInfo &info = op_info(ins.op.op);
-    const bool rhs_is_identity = info.identity && integer_constant(fn, rhs) == info.identity;
-    return rhs_is_identity || (info.idempotent && lhs == rhs) ? lhs : Ref{};
-  }
-
-  // Reuses the result of an equal earlier instruction, and clears the earlier one's source location if the two differ.
-  void merge(Ins &ins) {
-    const auto [found, added] = first_instructions.insert(&ins);
-    if (added) {
-      definitions[ins.to.index] = &ins;
-      return;
-    }
-    Ins &kept = **found;
-    if (kept.location() != ins.location()) kept.set_location({});
-    replacements[ins.to.index] = kept.to;
-    ++instructions_merged;
-  }
-
-  // Resolves the operands, then records a replacement for the result of a copy or foldable instruction, except a copy
-  // of undef. Rewrites or merges only unpinned instructions.
-  void number(Ins &ins) {
-    for_each_operand(fn, ins, [&](Ref &arg) { arg = resolve(arg); });
-    if (!ins.to) return;
-    if (is_commutative(ins.op) && is_out_of_order(ins.args[0], ins.args[1])) std::swap(ins.args[0], ins.args[1]);
-    if (ins.op.op == Op::Copy && ins.args[0] != undef) {
-      replacements[ins.to.index] = ins.args[0];
-      ++copies_replaced;
-    } else if (const std::optional<Con> constant = fold(ins)) {
-      // Fold first, since is_pinned() returns true for every division by -1, including one that cannot trap.
-      replacements[ins.to.index] = Builder(fn).get_con(*constant);
-      ++instructions_folded;
-    } else if (!is_pinned(fn, ins)) {
-      // Sign extension would make an i16 alloc size of 32768 negative, so extend only the constants of unpinned
-      // instructions.
-      sign_extend_constants(ins);
-      rewrite_sub_as_add(ins);
-      reassociate(ins);
-      if (const Ref operand = simplify(ins)) {
-        replacements[ins.to.index] = operand;
-        ++instructions_simplified;
-      } else merge(ins);
-    }
-  }
-
-  Ref jump_value(const Jump &jump) {
-    const Ref value = resolve(jump.arg);
-    if (value == jump.arg) return value;
-    // A switch cannot test a constant, so keep the temporary holding the constant.
-    else if (jump.op == JumpOp::Switch && value.kind == RefKind::Con) return jump.arg;
-    const std::optional<i64> constant = integer_constant(fn, value);
-    if (jump.op != JumpOp::Brif || !constant) return value;
-    // A constant has no class, and the Pep/10 backend reads only its low word (0 in an i32 65536), so test 0 or 1.
-    const bool is_nonzero = static_cast<u64>(*constant) & mask_of(fn.tmps[jump.arg.index].cls);
-    return is_nonzero ? Builder(fn).get_con(Con{i64{1}}) : zero_con;
-  }
-
-  // Rewrites every operand and jump, since the walk skips unreachable blocks and reaches a loop's parameters before
-  // numbering back-edge arguments.
-  void rewrite_uses() {
-    const auto rewrite = [&](Ref &arg) { arg = resolve(arg); };
-    for (Block *block : fn.blocks) {
-      for (Ins &ins : block->ins) for_each_operand(fn, ins, rewrite);
-      block->jump.arg = jump_value(block->jump);
-      for (BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, rewrite);
-    }
-  }
 };
+
+// Returns the one value passed to the parameter, ignoring edges passing it back, or null if the values differ.
+Ref only_argument(const ValueNumbering &numbering, std::span<const BlockCall *const> edges, const Block &block,
+                  std::size_t index) {
+  const Ref param = Ref::tmp(block.params[index]);
+  Ref ret;
+  for (const BlockCall *edge : edges) {
+    const Ref arg = numbering.resolve(edge->args[index]);
+    if (arg == param) continue;
+    else if (ret && ret != arg) return {};
+    ret = arg;
+  }
+  return ret;
+}
+
+// Returns the value of an earlier parameter with equal arguments on every edge, or null.
+Ref earlier_param(const ValueNumbering &numbering, std::span<const BlockCall *const> edges, const Block &block,
+                  std::size_t index) {
+  for (std::size_t earlier = 0; earlier < index; ++earlier)
+    if (std::ranges::all_of(edges, [&](const BlockCall *edge) {
+          return numbering.resolve(edge->args[earlier]) == numbering.resolve(edge->args[index]);
+        }))
+      return numbering.resolve(Ref::tmp(block.params[earlier]));
+  return {};
+}
+
+void replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
+  const std::vector<const BlockCall *> edges = reachable_edges(cfg, block);
+  for (std::size_t i = 0; i < block.params.size(); ++i) {
+    Ref value = only_argument(numbering, edges, block, i);
+    // A temporary holds one value, but two reads of undef may differ, so undef cannot replace a parameter.
+    if (!value || value == undef) value = earlier_param(numbering, edges, block, i);
+    if (!value) continue;
+    numbering.replacements[block.params[i].value] = value;
+    ++numbering.block_params_replaced;
+  }
+}
+
+// Reassociates (y op c1) op c2 as y op (c1 op c2), a two-constant case of LLVM's Reassociate. Reverse postorder
+// visits the inner instruction first, so one step collapses a longer chain.
+void reassociate(ValueNumbering &numbering, Ins &ins) {
+  const Ref lhs = ins.args[0], rhs = ins.args[1];
+  if (!is_integer(ins.cls) || !op_info(ins.op.op).associative || !lhs.is_tmp() || rhs.kind != RefKind::Con) return;
+  const Ins *inner = numbering.definitions[lhs.index];
+  // Two reads of undef may differ, so never move undef out of the inner instruction.
+  if (!inner || inner->op != ins.op || inner->args[0] == undef || inner->args[1].kind != RefKind::Con) return;
+  const auto constant =
+      fold_constants(ins.op, ins.cls, numbering.fn.cons[inner->args[1].index], numbering.fn.cons[rhs.index]);
+  if (!constant) return;
+  ins.args = {inner->args[0], Builder(numbering.fn).get_con(*constant)};
+  ++numbering.instructions_reassociated;
+}
+
+// Reuses the result of an equal earlier instruction, and clears the earlier one's source location if the two differ.
+void merge(ValueNumbering &numbering, Ins &ins) {
+  const auto [found, added] = numbering.first_instructions.insert(&ins);
+  if (added) {
+    numbering.definitions[ins.to.index] = &ins;
+    return;
+  }
+  Ins &kept = **found;
+  if (kept.location() != ins.location()) kept.set_location({});
+  numbering.replacements[ins.to.index] = kept.to;
+  ++numbering.instructions_merged;
+}
+
+// Resolves the operands, then records a replacement for the result of a copy or foldable instruction, except a copy
+// of undef. Rewrites or merges only unpinned instructions.
+void number(ValueNumbering &numbering, Ins &ins) {
+  Function &fn = numbering.fn;
+  for_each_operand(fn, ins, [&](Ref &arg) { arg = numbering.resolve(arg); });
+  if (!ins.to) return;
+  if (is_commutative(ins.op) && is_out_of_order(ins.args[0], ins.args[1])) std::swap(ins.args[0], ins.args[1]);
+  if (ins.op.op == Op::Copy && ins.args[0] != undef) {
+    numbering.replacements[ins.to.index] = ins.args[0];
+    ++numbering.copies_replaced;
+  } else if (const std::optional<Con> constant = fold_instruction(fn, ins)) {
+    numbering.replacements[ins.to.index] = Builder(fn).get_con(*constant);
+    ++numbering.instructions_folded;
+  } else if (!is_pinned(fn, ins)) {
+    canonicalize_constants(fn, ins, numbering.layout);
+    reassociate(numbering, ins);
+    if (const Ref operand = simplify_instruction(fn, ins)) {
+      numbering.replacements[ins.to.index] = operand;
+      ++numbering.instructions_simplified;
+    } else merge(numbering, ins);
+  }
+}
+
+Ref jump_value(ValueNumbering &numbering, const Jump &jump) {
+  const Ref value = numbering.resolve(jump.arg);
+  if (value == jump.arg) return value;
+  // A switch cannot test a constant, so keep the temporary holding the constant.
+  else if (jump.op == JumpOp::Switch && value.kind == RefKind::Con) return jump.arg;
+  const std::optional<i64> constant = integer_constant(numbering.fn, value);
+  if (jump.op != JumpOp::Brif || !constant) return value;
+  // A constant has no class, and the Pep/10 backend reads only its low word (0 in an i32 65536), so test 0 or 1.
+  const bool is_nonzero = static_cast<u64>(*constant) & mask_of(numbering.fn.tmps[jump.arg.index].cls);
+  return is_nonzero ? Builder(numbering.fn).get_con(Con{i64{1}}) : zero_con;
+}
+
+// Rewrites every operand and jump, since the walk skips unreachable blocks and reaches a loop's parameters before
+// numbering back-edge arguments.
+void rewrite_uses(ValueNumbering &numbering) {
+  const auto rewrite = [&](Ref &arg) { arg = numbering.resolve(arg); };
+  for (Block *block : numbering.fn.blocks) {
+    for (Ins &ins : block->ins) for_each_operand(numbering.fn, ins, rewrite);
+    block->jump.arg = jump_value(numbering, block->jump);
+    for (BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, rewrite);
+  }
+}
 
 } // namespace
 
@@ -261,10 +225,10 @@ void global_value_numbering(Function &fn, const c::DataLayout &layout, PassConte
   ValueNumbering numbering{fn, layout, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
-    if (block != fn.start()) numbering.replace_params(cfg, *block);
-    for (Ins &ins : block->ins) numbering.number(ins);
+    if (block != fn.start()) replace_params(numbering, cfg, *block);
+    for (Ins &ins : block->ins) number(numbering, ins);
   }
-  numbering.rewrite_uses();
+  rewrite_uses(numbering);
   if (context) {
     context->count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
     context->count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
