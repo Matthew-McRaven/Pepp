@@ -288,9 +288,10 @@ ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
   return state.builder.get_con({ssa::SymbolAddress{symbol}});
 }
 
-// Returns the address of an lvalue of any object type, or Unimplemented unless the lvalue is an identifier with a slot
-// or static storage duration, the result of '*' (C23 6.5.3.2p4), a string literal (C23 6.5.1p4), a compound literal
-// (C23 6.5.2.5p6), or a member of such an lvalue that is not a bit-field (C23 6.5.2.3p3).
+// Returns the address of an lvalue of any object type, or of the function designated by '*'. Returns Unimplemented
+// unless the expression is an identifier with a slot or static storage duration, an indirection (C23 6.5.3.2p4), a
+// string literal (C23 6.5.1p4), a compound literal (C23 6.5.2.5p6), or a member of such an lvalue that is not a
+// bit-field (C23 6.5.2.3p3).
 std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
@@ -335,11 +336,11 @@ std::optional<ssa::Ref> function_address(FunctionState &state, const Expression 
   return symbol_address(state, symbol);
 }
 
-// Returns the Ref of the address that '&' yields (C23 6.5.3.2p3). For '&*E', neither operator is evaluated, so the
-// result is the value of E even if E is null.
-std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, const AddressOfExpression &address_of) {
-  if (const auto address = function_address(state, *address_of.operand)) return *address;
-  else return lower_lvalue_address(state, *address_of.operand);
+// Returns the address yielded by '&' (C23 6.5.3.2p3) or decay (C23 6.3.2.1p3, p4) for an operand. For '&*E', neither
+// operator is evaluated, so the result is the value of E even if E is null.
+std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, const Expression &operand) {
+  if (const auto address = function_address(state, operand)) return *address;
+  else return lower_lvalue_address(state, operand);
 }
 
 // Returns the Ref of a load from the object designated by an lvalue.
@@ -379,10 +380,7 @@ std::expected<ssa::Ref, Unimplemented> lower_conversion(FunctionState &state, co
     const auto discarded = lower_any_expression(state, operand);
     if (!discarded) return discarded;
     else return ssa::Ref{};
-  } else if (conversion.kind == ConversionKind::Decay) {
-    if (const auto address = function_address(state, operand)) return *address;
-    else if (is_array(operand.type.type)) return lower_lvalue_address(state, operand);
-  }
+  } else if (conversion.kind == ConversionKind::Decay) return lower_address_of(state, operand);
   const auto value = lower_operand(state, operand);
   if (!value) return value;
   return lower_scalar_conversion(state, expression, *value, operand.type.type, expression.type.type);
@@ -533,7 +531,7 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
   else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return lower_conditional_operator(state, expression, *conditional);
   else if (const auto *address_of = std::get_if<AddressOfExpression>(&expression.node))
-    return lower_address_of(state, *address_of);
+    return lower_address_of(state, *address_of->operand);
   else if (const auto *call = std::get_if<CallExpression>(&expression.node))
     return lower_call(state, expression, *call);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&expression.node))
