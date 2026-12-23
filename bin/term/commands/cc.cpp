@@ -59,10 +59,10 @@ std::optional<CStd> parse_std(std::string_view name) {
 }
 
 // Returns the Pep/10 assembly of the module.
-std::string assembly_of(const ssa::Module &module) {
+std::string assembly_of(const ssa::Module &module, std::size_t max_assignments) {
   AsmbContext asm_ctx;
   Streamer<PepInstruction> streamer{asm_ctx};
-  backend::pep10::lower_module(module, streamer);
+  backend::pep10::lower_module(module, streamer, max_assignments);
   return fmt::format("{}\n", fmt::join(format_source(pep::pep10::dialect(), asm_ctx.lines()), "\n"));
 }
 
@@ -150,7 +150,7 @@ int CcTask::run() {
   try {
     term::run_pass_pipeline(module, passes, log, context, pass_options, snapshots);
     if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (!_opts.asm_file.empty()) assembly = assembly_of(module);
+    if (!_opts.asm_file.empty()) assembly = assembly_of(module, _opts.max_assignments);
   } catch (const std::exception &error) {
     std::cerr << "error: " << error.what() << '\n';
     return 1;
@@ -185,6 +185,10 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("-D", opts.defines, "Define a macro (NAME or NAME=VALUE)")
       ->option_text("<macro>")
       ->allow_extra_args(false);
+  cmd->add_option("--max-allocs-per-node", opts.max_assignments,
+                  "Limit the register assignments kept at each node of the tree decomposition (with -S)")
+      ->capture_default_str()
+      ->option_text("<count>");
   term::add_pass_options(*cmd, opts.pass_options);
 
   cmd->callback([&]() {

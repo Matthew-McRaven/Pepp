@@ -49,7 +49,7 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 } // namespace
 
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
-                                          Streamer<PepInstruction> &streamer) {
+                                          Streamer<PepInstruction> &streamer, std::size_t max_assignments) {
   const ssa::ControlFlowGraph cfg(fn);
   const ssa::UseDefLists use_defs(fn);
   const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
@@ -80,10 +80,11 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
     const float prologue = vertex == 0 ? selector.prologue_size_in_bytes() : 0;
     return prologue + static_cast<float>(loops.loop_weight(site.block)) * selector.size_in_bytes(site);
   };
-  assignment = ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost);
+  assignment = ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost, max_assignments);
   frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);
   check_stack_frame_size(fn, module, frame);
 
+  if (!assignment.optimal) streamer.append_comment("Register assignment might be sub-optimal.");
   selector.select_function();
   append_slot_equates(fn, module, frame, labels, streamer);
   return assignment;

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
@@ -26,10 +27,13 @@ namespace pepp::tc::backend::pep10 {
 
 // Allocates registers, then places the function's label, code and slot equates. Returns the assignment, whose cost is
 // the size of the prologue in bytes, plus the size of each instruction times the LoopInfo::loop_weight() of its block.
-// Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
+// Limits register allocation as assign_registers() does. If the limit may have dropped a cheaper assignment, also places
+// a comment before the function. Callers must pass a function in TAC form and a streamer on a context given to
+// define_symbols().
 // Throws std::runtime_error if the stack frame, with its return address and stack arguments, exceeds 0xFFFF bytes. Also
 // throws as InstructionSelector, compute_frame_layout() and build_conflict_graph() do.
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
-                                          Streamer<PepInstruction> &streamer);
+                                          Streamer<PepInstruction> &streamer,
+                                          std::size_t max_assignments = ralloc::default_max_assignments);
 
 } // namespace pepp::tc::backend::pep10

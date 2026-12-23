@@ -54,6 +54,7 @@ TEST_CASE("Pep/10 function lowering", "[scope:core][scope:core.compile][kind:int
     cost += static_cast<u32>(line->object_size(0).value_or(0)) * (labels == 2 ? 10 : 1);
   }
   CHECK(assignment.cost == static_cast<float>(cost));
+  CHECK(assignment.optimal);
 }
 
 TEST_CASE("Pep/10 stack frame limit", "[scope:core][scope:core.compile][kind:int][arch:pep10][!throws]") {

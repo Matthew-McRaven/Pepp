@@ -40,11 +40,11 @@ void place_startup(Streamer<PepInstruction> &streamer) {
 }
 } // namespace
 
-void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer) {
+void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer, std::size_t max_assignments) {
   define_symbols(streamer.context(), module);
   const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
   if (std::ranges::any_of(module.functions, is_main)) place_startup(streamer);
-  for (const auto &fn : module.functions) lower_function(*fn, module, streamer);
+  for (const auto &fn : module.functions) lower_function(*fn, module, streamer, max_assignments);
   place_data(module, streamer);
 }
 

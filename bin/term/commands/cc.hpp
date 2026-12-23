@@ -18,10 +18,12 @@
 #pragma once
 
 #include <CLI11.hpp>
+#include <cstddef>
 #include <string>
 #include <vector>
 #include "../shared.hpp"
 #include "../task.hpp"
+#include "core/compile/ralloc/register_assignment.hpp"
 #include "pass_options.hpp"
 
 class CcTask : public Task {
@@ -36,6 +38,7 @@ public:
     std::string std_name = "c23";
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
+    std::size_t max_assignments = pepp::tc::ralloc::default_max_assignments;
     term::PassOptions pass_options;
   };
 

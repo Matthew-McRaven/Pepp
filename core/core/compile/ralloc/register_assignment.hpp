@@ -40,12 +40,14 @@ struct RegisterAssignment {
   bool optimal = false;
 };
 
+// The default limit on the assignments kept at each node, as in SDCC.
+inline constexpr std::size_t default_max_assignments = 3000;
+
 // Returns the assignment with the lowest total cost over the vertices among the candidates it keeps. Places conflicting
 // variables in different registers or in memory, and keeps temporaries without a variable in memory.
 //
 // Keeps up to the given number of assignments at each node of the tree decomposition, or one more than the number of
-// registers if that is larger. A lower limit makes the search faster but may miss the cheapest assignment. The default,
-// 3000, is SDCC's.
+// registers if that is larger. A lower limit makes the search faster but may miss the cheapest assignment.
 //
 // Callers must pass a cost function returning infinity for assignments unusable by the target, and a finite cost when
 // every variable alive at the vertex is in memory. Its result must depend only on the registers of those variables.
@@ -53,6 +55,6 @@ struct RegisterAssignment {
 RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
                                     u8 register_count,
                                     const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost,
-                                    std::size_t max_assignments = 3000);
+                                    std::size_t max_assignments = default_max_assignments);
 
 } // namespace pepp::tc::ralloc
