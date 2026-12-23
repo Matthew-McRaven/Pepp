@@ -7,9 +7,11 @@ endif()
 # --emu links against the runtime that csample-programs builds, so it needs that
 # target.
 set(_emu "")
+set(_emu_rows "")
 if(TARGET csample-programs)
   set(_emu --emu --runtime
            "${PROJECT_BINARY_DIR}/test/3rd/c_samples/programs")
+  set(_emu_rows "\n  text_bytes +[1-9].*\n  emu_steps +[1-9]")
 endif()
 # Adds one test per program that the manifest neither skips nor checks only
 # through io fixtures.
@@ -60,9 +62,9 @@ foreach(_index RANGE ${_last})
                                    "PEPP_TERM=$<TARGET_FILE:pepp-term>")
   endif()
 endforeach()
-# count exits with 0 even if cc or ilemu fails, so require cc's instructions row and ilemu's steps row.
+# count exits with 0 even if a command fails, so require cc's instructions row, ilemu's steps row and the rows of --emu.
 add_test(NAME corpus/count COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" count -O 1
-                                    collatz)
+                                    collatz ${_emu})
 set_tests_properties(
   corpus/count PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
-                          PASS_REGULAR_EXPRESSION "\n  instructions +[0-9].*\n  steps +[0-9]")
+                          PASS_REGULAR_EXPRESSION "\n  instructions +[0-9].*\n  steps +[0-9].*${_emu_rows}")

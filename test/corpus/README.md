@@ -4,10 +4,11 @@
 by listing a directory. `corpus.py list` prints the programs, and `corpus.py check` compiles each one, runs it in
 `ilemu` and compares the result of `main`. With `--emu`, it also runs the assembly on the Pep/10 simulator.
 `corpus.py count` prints the IL counters after each pass. It also runs the final IL in `ilemu` and reports the number of
-executed instructions and jumps as `steps`. `compare_counts.py` compares two files written by `corpus.py count --save`.
-For each counter that changed, it prints the programs' counts and the harmonic means of their before / after ratios, one
-for the benchmarks and one for the other programs. `corpus.py --help` shows how to select programs, pass flags to `cc`
-and keep the IL and assembly.
+executed instructions and jumps as `steps`. With `--emu`, it adds the size of the Pep/10 code as `text_bytes`, and the
+number of Pep/10 instructions executed as `emu_steps`. `compare_counts.py` compares two files written by `corpus.py
+count --save`. For each counter that changed, it prints the programs' counts and the harmonic means of their before /
+after ratios, one for the benchmarks and one for the other programs. `corpus.py --help` shows how to select programs,
+pass flags to `cc` and keep the IL and assembly.
 
 Each entry gives a `name`, a `source` path relative to this directory, and either the `result` returned by `main` or
 the `io` fixture directories of a program that reads and writes characters. For an entry with `skip`, harnesses report

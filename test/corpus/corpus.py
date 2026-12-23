@@ -29,6 +29,8 @@
                                           program fail
   corpus.py count collatz -O 1            print collatz's IL counters after each pass, and its final IL's step count
   corpus.py count --save before.json      also save the counters to before.json, for compare_counts.py
+  corpus.py count --emu                   also count the bytes of each program's Pep/10 code and the instructions it
+                                          executes
 
 check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the
 fuzz build's. Both run a skipped program only if it is named. Both pass -o to cc, and --keep passes -S, so don't pass
@@ -43,9 +45,11 @@ directory. To build them once, give a directory with --runtime. --keep then also
 to ./corpus.
 
 count also runs the final IL in ilemu, and lists the number of executed instructions and jumps as the steps counter of
-the last pass. A compiler-rt call is one step.
+the last pass. A compiler-rt call is one step. --emu adds two counters to the last pass: text_bytes is the size of the
+program's code without compiler-rt, and emu_steps is the number of Pep/10 instructions executed, including those of
+compiler-rt and the OS.
 
-The exit code of check is 0 if every program that runs passes. count exits with 0 even if cc or ilemu fails.
+The exit code of check is 0 if every program that runs passes. count exits with 0 even if a command fails.
 """
 
 import argparse
@@ -115,26 +119,33 @@ def write_assembly(program, level, asm, flags, arguments):
         print(f"NOTE: {program.name} -O{level}: no assembly: {error}")
 
 
-def build_runtime(build, arguments):
-    """Builds compiler-rt, the OS and the linker script for a user program in the directory."""
+def build_runtime(scratch, arguments):
+    """Builds compiler-rt, the OS and the linker script of a user program in --runtime's directory, or in a new
+    subdirectory if it was not given. Stores the path in arguments.runtime."""
+    arguments.runtime = (arguments.runtime or pathlib.Path(scratch) / "runtime").resolve()
     pepp_term = shutil.which(arguments.pepp_term)
     if not pepp_term: sys.exit(f"corpus.py: cannot run {arguments.pepp_term}")
     make = subprocess.run(["make", f"-j{os.cpu_count()}", "-C", C_SAMPLES, f"PEPP={pathlib.Path(pepp_term).resolve()}",
-                           f"BUILD={build}", "runtime"], capture_output=True, text=True)
+                           f"BUILD={arguments.runtime}", "runtime"], capture_output=True, text=True)
     if make.returncode != 0: sys.exit(f"corpus.py: cannot build the runtime:\n{make.stderr.rstrip()}")
 
 
-def run_assembly(asm, arguments, quiet):
-    """Assembles and links the program, runs it on the simulator, and returns main's result."""
+def build_executable(program, asm, flags, arguments, quiet):
+    """Compiles the program to the assembly file, assembles it and links it. Returns the paths of the object file and
+    the executable, both beside asm."""
     obj, elf, runtime = asm.with_suffix(".o"), asm.with_suffix(".elf"), arguments.runtime
+    run_pepp(arguments.pepp_term, ["cc", *flags, "-S", asm, program.source], quiet)
     # as warns about each name too long for its column in a listing.
     run_pepp(arguments.pepp_term, ["as", "-march", "pep10", asm, "-o", obj], quiet=True)
     run_pepp(arguments.pepp_term, ["ld", "-T", runtime / "user.ld", "-R", runtime / "os.elf", "-o", elf, obj,
                                    runtime / "librt.a"], quiet)
-    printed = run_pepp(arguments.pepp_term, ["emu", "--system", "pep10", "--max-steps", 30_000_000, runtime / "os.elf",
-                                             elf, "--mmo", "charOut=-"], quiet).stdout.strip()
-    # The OS prints main's result unless it is 0.
-    return printed.removeprefix("Main failed with return value ") or "0"
+    return obj, elf
+
+
+def run_executable(elf, arguments, *options, quiet):
+    """Returns the completed emu run of the executable under the OS. The options go to emu."""
+    return run_pepp(arguments.pepp_term, ["emu", "--system", "pep10", "--max-steps", 30_000_000, *options,
+                                          arguments.runtime / "os.elf", elf, "--mmo", "charOut=-"], quiet)
 
 
 def check_program(program, level, out, arguments, limit=None):
@@ -153,8 +164,10 @@ def check_program(program, level, out, arguments, limit=None):
         returned = run_pepp(arguments.pepp_term, ["ilemu", il], quiet).stdout.strip()
         if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
         if arguments.emu:
-            run_pepp(arguments.pepp_term, ["cc", *flags, "-S", asm, program.source], quiet)
-            returned = run_assembly(asm, arguments, quiet)
+            _, elf = build_executable(program, asm, flags, arguments, quiet)
+            printed = run_executable(elf, arguments, quiet=quiet).stdout.strip()
+            # The OS prints main's result unless it is 0.
+            returned = printed.removeprefix("Main failed with return value ") or "0"
             if returned != str(program.result): return f"emu returned {returned}, expected {program.result}"
     except CommandFailed as error:
         return str(error)
@@ -188,9 +201,7 @@ def check_programs(programs, arguments):
     with tempfile.TemporaryDirectory() as scratch:
         out = KEEP.resolve() if arguments.keep else pathlib.Path(scratch)
         out.mkdir(exist_ok=True)
-        if arguments.emu:
-            arguments.runtime = (arguments.runtime or pathlib.Path(scratch) / "runtime").resolve()
-            build_runtime(arguments.runtime, arguments)
+        if arguments.emu: build_runtime(scratch, arguments)
         check = check_each_pass if arguments.each_pass else check_program
         for program in programs:
             if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
@@ -206,27 +217,43 @@ def check_programs(programs, arguments):
     return 1 if failures else 0
 
 
-def count_steps(il, arguments):
-    """Interprets the IL file with ilemu, and returns the number of instructions and jumps executed."""
-    ran = run_pepp(arguments.pepp_term, ["ilemu", "--print-steps", il], quiet=True)
+def read_steps(ran):
+    """Returns the step count printed by a run of ilemu or emu with --print-steps."""
     return int(re.search(r"^steps: (\d+)$", ran.stderr, re.M)[1])
+
+
+def count_text_bytes(obj, arguments):
+    """Returns the size of the object file's .text section."""
+    headers = run_pepp(arguments.pepp_term, ["readelf", "-S", obj], quiet=True).stdout
+    # readelf prints the size after the type, address and offset.
+    return int(re.search(r" \.text +\S+ +\S+ +\S+ +([0-9a-f]+) ", headers)[1], 16)
+
+
+def count_code(program, asm, flags, arguments):
+    """Returns the text_bytes and emu_steps counters of the program's Pep/10 code."""
+    obj, elf = build_executable(program, asm, flags, arguments, quiet=True)
+    ran = run_executable(elf, arguments, "--print-steps", quiet=True)
+    return {"text_bytes": count_text_bytes(obj, arguments), "emu_steps": read_steps(ran)}
 
 
 def count_program(program, arguments):
     """Returns the pass name and nonzero module counters of each run in cc's pass log. Run 0 is the input. Also
-    interprets the final IL, and stores its step count in the last run's counters. If ilemu fails, prints the error and
-    returns the counters without steps."""
-    levels = [] if arguments.level is None else [f"-O{arguments.level}"]
+    interprets the final IL, and stores the number of instructions and jumps executed in the last run's counters. With
+    --emu, adds the counters of the Pep/10 code there. If a program fails to run, prints the error and returns the
+    other counters."""
+    flags = [*([] if arguments.level is None else [f"-O{arguments.level}"]), *arguments.cc_args]
     with tempfile.TemporaryDirectory() as scratch:
         il = pathlib.Path(scratch) / f"{program.name}.ssa"
         ran = run_pepp(arguments.pepp_term,
-                       ["cc", *levels, *arguments.cc_args, "--save-log=-", "-o", il, program.source], quiet=True)
+                       ["cc", *flags, "--save-log=-", "-o", il, program.source], quiet=True)
         runs = [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
                 for run in json.loads(ran.stdout)["runs"]]
         try:
-            runs[-1]["counters"]["steps"] = count_steps(il, arguments)
+            runs[-1]["counters"]["steps"] = read_steps(
+                run_pepp(arguments.pepp_term, ["ilemu", "--print-steps", il], quiet=True))
+            if arguments.emu: runs[-1]["counters"] |= count_code(program, il.with_suffix(".pep"), flags, arguments)
         except CommandFailed as error:
-            print(f"{program.name}: cannot count steps: {error}")
+            print(f"{program.name}: cannot run: {error}")
     return runs
 
 
@@ -242,14 +269,16 @@ def print_table(title, runs):
 
 def count_programs(programs, arguments):
     tables = {}
-    for program in programs:
-        if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
-        else:
-            try:
-                tables[program.name] = count_program(program, arguments)
-                print_table(program.name, tables[program.name])
-            except CommandFailed as error:
-                print(f"SKIP: {program.name}: {error}")
+    with tempfile.TemporaryDirectory() as scratch:
+        if arguments.emu: build_runtime(scratch, arguments)
+        for program in programs:
+            if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
+            else:
+                try:
+                    tables[program.name] = count_program(program, arguments)
+                    print_table(program.name, tables[program.name])
+                except CommandFailed as error:
+                    print(f"SKIP: {program.name}: {error}")
     if arguments.save: pathlib.Path(arguments.save).write_text(json.dumps(tables, indent=1) + "\n")
     return 0
 
@@ -264,14 +293,14 @@ def parse_arguments(argv):
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("programs", nargs="*", metavar="PROGRAM", help="programs to compile (default: all)")
     common.add_argument("--pepp-term", default=os.environ.get("PEPP_TERM", "pepp-term"), help="pepp-term executable")
+    common.add_argument("--emu", action="store_true", help="also run the assembly on the Pep/10 simulator")
+    common.add_argument("--runtime", type=pathlib.Path, metavar="DIR",
+                        help="directory where --emu builds compiler-rt and the OS (default: a temporary directory)")
     check = commands.add_parser("check", parents=[common], help="compile and run programs, and compare each result",
                                 epilog="Arguments after -- go to cc.")
     check.add_argument("-O", dest="levels", type=int, choices=LEVELS, action="append",
                        help="repeatable optimization level (default: 0, 1 and 2)")
     check.add_argument("--keep", action="store_true", help="write the IL and assembly to ./corpus/")
-    check.add_argument("--emu", action="store_true", help="also run the assembly on the Pep/10 simulator")
-    check.add_argument("--runtime", type=pathlib.Path, metavar="DIR",
-                       help="directory where --emu builds compiler-rt and the OS (default: a temporary directory)")
     check.add_argument("--each-pass", action="store_true",
                        help="report the first optional pass that makes a program fail")
     count = commands.add_parser("count", parents=[common],
