@@ -25,14 +25,13 @@
 
 namespace pepp::tc::ssa {
 
-namespace {
-// Returns a direct call's callee symbol, or the null ID for any other instruction.
 bts::StringID callee_symbol(const Function &fn, const Ins &ins) {
   if (ins.op.op != Op::Call) return {};
   const SymbolAddress *address = symbol_address(fn, ins.args[0]);
   return address && address->offset == 0 ? address->symbol : bts::StringID{};
 }
 
+namespace {
 // Passes the symbol of each direct callee to the first callback, and the symbol of every other address among the
 // function's operands to the second.
 template <typename F, typename G> void for_each_symbol_use(const Function &fn, F &&on_call, G &&on_address) {

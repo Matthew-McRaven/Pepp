@@ -31,6 +31,7 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
@@ -75,26 +76,12 @@ struct InlineFunctionInfo {
   std::vector<Ins> allocs = {};
 };
 
-bool same_signature(const Signature &call, const Signature &function) {
-  return call.variadic == function.variadic && call.result == function.result &&
-         std::ranges::equal(call.params, function.params);
-}
-
 // Returns true if each aggregate parameter and result fits in one blit.
 bool aggregates_fit_blit(const Module &module, const Signature &signature) {
   const auto fits_blit = [&](const AbiParam &param) {
     return !param.aggregate || module.types[param.aggregate.value].layout.size <= Operation::max_size;
   };
   return fits_blit(signature.result) && std::ranges::all_of(signature.params, fits_blit);
-}
-
-// Returns true if inline_call() can move every alloc to the caller's start block.
-bool has_only_static_allocs(const Function &fn) {
-  return std::ranges::all_of(fn.blocks, [&](const Block *block) {
-    return std::ranges::all_of(block->ins, [&](const Ins &ins) {
-      return ins.op.op != Op::Alloc || (block == fn.start() && integer_constant(fn, ins.args[0]));
-    });
-  });
 }
 
 // Returns the number of instructions likely to survive the later passes. Does not count loads and stores of slots,

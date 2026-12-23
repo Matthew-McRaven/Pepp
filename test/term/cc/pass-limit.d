@@ -8,8 +8,9 @@ BISECT: NOT running pass \(3\) promote
 BISECT: NOT running pass \(4\) ssa
 BISECT: NOT running pass \(5\) gvn
 BISECT: NOT running pass \(6\) gcm
-BISECT: NOT running pass \(7\) loadopt
-BISECT: NOT running pass \(8\) coalesce
-BISECT: NOT running pass \(9\) gvn
-BISECT: NOT running pass \(10\) simplcfg
-BISECT: NOT running pass \(11\) gcm
+BISECT: NOT running pass \(7\) tail_recursion_elimination
+BISECT: NOT running pass \(8\) loadopt
+BISECT: NOT running pass \(9\) coalesce
+BISECT: NOT running pass \(10\) gvn
+BISECT: NOT running pass \(11\) simplcfg
+BISECT: NOT running pass \(12\) gcm

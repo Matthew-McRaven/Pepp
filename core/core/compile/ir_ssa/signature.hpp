@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <span>
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/ir_ssa/ref.hpp"
@@ -46,5 +47,9 @@ struct Signature {
   AbiParam result;
   bool variadic = false;
 };
+
+inline bool same_signature(const Signature &lhs, const Signature &rhs) {
+  return lhs.variadic == rhs.variadic && lhs.result == rhs.result && std::ranges::equal(lhs.params, rhs.params);
+}
 
 } // namespace pepp::tc::ssa

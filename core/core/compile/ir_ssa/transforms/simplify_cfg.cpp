@@ -87,9 +87,7 @@ u64 merge_blocks(Function &fn, std::span<const u32> incoming) {
   return ret;
 }
 
-bool is_empty(const Block &block) {
-  return block.params.empty() && std::ranges::all_of(block.ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
-}
+bool is_empty(const Block &block) { return block.params.empty() && has_only_nops(block); }
 
 bool is_conditional(const Jump &jump) { return jump.op == JumpOp::Brif || jump.op == JumpOp::Switch; }
 

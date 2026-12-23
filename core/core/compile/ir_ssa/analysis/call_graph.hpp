@@ -24,6 +24,9 @@
 
 namespace pepp::tc::ssa {
 
+// Returns a direct call's callee symbol, or the null ID for any other instruction.
+bts::StringID callee_symbol(const Function &fn, const Ins &ins);
+
 // The direct calls between the functions of a Module. Adding or removing a function, or changing a use of its symbol,
 // invalidates the graph.
 class CallGraph {

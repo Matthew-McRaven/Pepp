@@ -41,6 +41,7 @@
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include "core/compile/ir_ssa/transforms/sroa.hpp"
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
+#include "core/compile/ir_ssa/transforms/tail_recursion.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/transforms/wide_integers.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -102,6 +103,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::StrengthReduction:
     for (const auto &fn : module.functions) strength_reduction(*fn, &context);
+    break;
+  case Pass::TailRecursionElimination:
+    for (const auto &fn : module.functions) eliminate_tail_recursion(*fn, module.layout, &context);
     break;
   case Pass::PlaceBlocks:
     for (const auto &fn : module.functions) place_blocks(*fn);
@@ -219,6 +223,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   case Pass::ScalarReplacementOfAggregates: return pass_counter_name(sroa_counter_names, index);
   case Pass::SimplifyCFG: return pass_counter_name(simplify_cfg_counter_names, index);
   case Pass::StrengthReduction: return pass_counter_name(strength_reduction_counter_names, index);
+  case Pass::TailRecursionElimination: return pass_counter_name(tail_recursion_counter_names, index);
   default: return {};
   }
 }
