@@ -29,8 +29,9 @@ TEST_CASE("IL stack slot coalescing", "[scope:core][scope:core.compile][kind:uni
   Module module;
   pepp::tc::support::SourceFileTable sources;
   // Nothing reads %unread. The second store to %twice overwrites the first, and the store.i8 overwrites one byte of the
-  // second store's value. On the next iteration, ^head reads the value stored to %carried by ^latch. %carried shares
-  // %sent's memory. %twice does not, since the unwritten bytes of %sent are live from the start of the function.
+  // second store's value. On the next iteration, ^head reads the value stored to %carried by ^latch. No store or blit
+  // writes the last two bytes of %sent, so those bytes are never live, and %twice and %carried share the memory of
+  // %sent. Reverse postorder numbers ^latch before ^done, so %late also shares that memory.
   Function &fn = parse_function(R"(!pair = { i16, i16 }
 define @locals(%v: i16, %n: i16) -> !pair {
 ^start:
@@ -40,6 +41,7 @@ define @locals(%v: i16, %n: i16) -> !pair {
   %returned = alloc 4 {align = 2} : (i16) -> i16
   %watched = alloc 2 {align = 2} : (i16) -> i16
   %carried = alloc 2 {align = 2} : (i16) -> i16
+  %late = alloc 2 {align = 2} : (i16) -> i16
   store %v, %unread : (i16, i16) -> ()
   store 1, %twice : (i16, i16) -> ()
   store %v, %twice : (i16, i16) -> ()
@@ -64,6 +66,8 @@ define @locals(%v: i16, %n: i16) -> !pair {
   jump ^head
 
 ^done:
+  store %n, %late : (i16, i16) -> ()
+  %last = load %late : (i16) -> i16
   ret %returned
 }
 )",
@@ -76,16 +80,17 @@ define @locals(%v: i16, %n: i16) -> !pair {
   CHECK(to_string(fn, module, sources) == R"(define @locals(%v: i16, %n: i16) -> !pair {
 ^start:
   %unread = alloc 2 {align = 2} : (i16) -> i16
-  %twice = alloc 2 {align = 2} : (i16) -> i16
   %sent = alloc 4 {align = 2} : (i16) -> i16
+  nop : () -> ()
   %returned = alloc 4 {align = 2} : (i16) -> i16
   %watched = alloc 2 {align = 2} : (i16) -> i16
   nop : () -> ()
   nop : () -> ()
   nop : () -> ()
-  store %v, %twice : (i16, i16) -> ()
-  store.i8 7, %twice : (i16, i16) -> ()
-  blit %twice, %returned {size = 2} : (i16, i16) -> ()
+  nop : () -> ()
+  store %v, %sent : (i16, i16) -> ()
+  store.i8 7, %sent : (i16, i16) -> ()
+  blit %sent, %returned {size = 2} : (i16, i16) -> ()
   nop : () -> ()
   store %v, %sent : (i16, i16) -> ()
   call @take(%sent) : (i16 {byval = !pair}) -> ()
@@ -105,12 +110,14 @@ define @locals(%v: i16, %n: i16) -> !pair {
   jump ^head
 
 ^done:
+  store %n, %sent : (i16, i16) -> ()
+  %last = load %sent : (i16) -> i16
   ret %returned
 }
 )");
   const auto record = record_pass(context, pepp::tc::Pass::CoalesceStackSlots, module);
   CHECK(counter_value(record, CoalesceStackSlotsCounter::StoresRemoved) == 3);
-  CHECK(counter_value(record, CoalesceStackSlotsCounter::SlotsFused) == 1);
+  CHECK(counter_value(record, CoalesceStackSlotsCounter::SlotsFused) == 3);
   CHECK(counter_value(record, CoalesceStackSlotsCounter::BlitsRemoved) == 0);
 
   Module shared;
@@ -189,4 +196,41 @@ define @locals(%v: i16, %n: i16) -> !pair {
   const auto shared_record = record_pass(shared_context, pepp::tc::Pass::CoalesceStackSlots, shared);
   CHECK(counter_value(shared_record, CoalesceStackSlotsCounter::SlotsFused) == 4);
   CHECK(counter_value(shared_record, CoalesceStackSlotsCounter::BlitsRemoved) == 1);
+
+  // The loop of ^left and ^right has two entries, so target order and loop-weight order disagree on its back edge.
+  // %carried is live through ^left, so %temp must not share its memory. Loops built in target order would miss that
+  // part of the live range of %carried.
+  constexpr std::string_view two_entry_source = R"(define @entries(%c: i16, %v: i16) -> i16 {
+^start:
+  %carried = alloc 2 {align = 2} : (i16) -> i16
+  %temp = alloc 2 {align = 2} : (i16) -> i16
+  store %v, %carried : (i16, i16) -> ()
+  brif %c, ^spin, ^side
+
+^spin:
+  brif %c, ^spin, ^left
+
+^side:
+  jump ^right
+
+^left:
+  store %c, %carried : (i16, i16) -> ()
+  store %v, %temp : (i16, i16) -> ()
+  %t = load %temp : (i16) -> i16
+  brif %t, ^right, ^exit
+
+^right:
+  %r = load %carried : (i16) -> i16
+  brif %r, ^left, ^exit
+
+^exit:
+  ret %c
+}
+)";
+  Module irreducible_module;
+  Function &irreducible = parse_function(two_entry_source, irreducible_module, sources);
+  coalesce_stack_slots(irreducible, irreducible_module.layout);
+  CHECK(verify(irreducible, irreducible_module).empty());
+  CHECK(verify_ssa(irreducible, irreducible_module).empty());
+  CHECK(to_string(irreducible, irreducible_module, sources) == two_entry_source);
 }

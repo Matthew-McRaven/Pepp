@@ -104,7 +104,12 @@ std::vector<Block *> post_order(const Function &fn,
   return ret;
 }
 
-ControlFlowGraph::ControlFlowGraph(const Function &fn) : rpo(post_order(fn)), _rpo_numbers(fn.blocks.size()) {
+ControlFlowGraph::ControlFlowGraph(const Function &fn)
+    : ControlFlowGraph(fn, [&](const Block &block) { return successor_blocks(fn, block.jump); }) {}
+
+ControlFlowGraph::ControlFlowGraph(const Function &fn,
+                                   const std::function<std::vector<Block *>(const Block &)> &successors)
+    : rpo(post_order(fn, successors)), _rpo_numbers(fn.blocks.size()) {
   std::ranges::reverse(rpo);
   for (u32 number = 0; number < rpo.size(); ++number) _rpo_numbers[rpo[number]->id] = number;
   // preds() returns layout order, so add the edges in it.

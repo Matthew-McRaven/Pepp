@@ -95,6 +95,20 @@ u64 accessed_bytes(i64 offset, u64 size, u32 slot_size) {
   return bits::mask_bits(static_cast<u8>(std::min<u64>(size - before, slot_size - first))) << first;
 }
 
+// Returns one mask per slot of the bytes written by stores and blits in reachable blocks. Indexed like the slots.
+std::vector<u64> find_written_bytes(const ControlFlowGraph &cfg, const StackLifetime &lifetime) {
+  std::vector<u64> ret(lifetime.slots().size());
+  const auto record = [&](Ref address, u64 size) {
+    if (const auto at = lifetime.find_slot(address))
+      ret[at->slot] |= accessed_bytes(at->offset, size, lifetime.slots()[at->slot].size);
+  };
+  for (const Block *block : cfg.rpo)
+    for (const Ins &ins : block->ins)
+      if (ins.op.op == Op::Store) record(ins.args[1], load_store_size(ins));
+      else if (ins.op.op == Op::Blit) record(ins.args[1], ins.op.size());
+  return ret;
+}
+
 // A store reached by the walk while no byte of its slot is live.
 struct DeadStoreCandidate {
   u32 slot;
@@ -111,6 +125,9 @@ struct LifetimeWalk {
   std::vector<StackSlot> &slots;
   // Indexed by reverse postorder number.
   std::vector<pepp::core::Interval<u32>> positions;
+  // Indexed like slots. Bit i is set if a store or blit writes byte i of the slot. Reading any other byte gives an
+  // unspecified value, so read_bytes() never marks it live.
+  std::vector<u64> written;
   // Indexed like slots. Bit i is set if byte i of the slot is live at the walk's position.
   std::vector<u64> live;
   std::vector<DeadStoreCandidate> candidates{};
@@ -120,7 +137,7 @@ struct LifetimeWalk {
   }
 
   void read_bytes(u32 slot, u64 bytes, u32 position) {
-    live[slot] |= bytes;
+    live[slot] |= bytes & written[slot];
     if (live[slot]) extend(slot, position);
   }
 
@@ -215,7 +232,14 @@ StackLifetime::StackLifetime(const Function &fn, const ControlFlowGraph &cfg, co
                              const BaseOffsets &offsets, const AliasAnalysis &aliases)
     : _offsets(offsets), _slots(find_slots(fn, offsets, aliases)), _slot_indices(fn.tmps.size()) {
   for (u32 slot = 0; slot < _slots.size(); ++slot) _slot_indices[_slots[slot].alloc.value] = slot;
-  LifetimeWalk walk{fn, cfg, loops, *this, _slots, number_positions(cfg), std::vector<u64>(_slots.size())};
+  LifetimeWalk walk{fn,
+                    cfg,
+                    loops,
+                    *this,
+                    _slots,
+                    number_positions(cfg),
+                    find_written_bytes(cfg, *this),
+                    std::vector<u64>(_slots.size())};
 
   for (std::size_t end = cfg.rpo.size(); end > 0; --end) {
     const std::size_t number = end - 1;

@@ -75,6 +75,17 @@ struct SlotBlit {
   u32 size;
 };
 
+// Returns a graph built by a depth-first search which visits successors in order of increasing loop weight, after porec
+// in QBE's cfg.c. Reverse postorder then numbers a loop's body before its exit, so a live range spanning the body stops
+// before the exit.
+ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loops) {
+  return ControlFlowGraph(fn, [&](const Block &block) {
+    std::vector<Block *> ret = successor_blocks(fn, block.jump);
+    std::ranges::stable_sort(ret, {}, [&](const Block *successor) { return loops.loop_weight(successor); });
+    return ret;
+  });
+}
+
 // Overwrites the instruction at a site with a Nop.
 void overwrite_with_nop(Function &fn, const InsSite &site) { fn.blocks[site.block->id]->ins[site.index] = nop; }
 
@@ -200,10 +211,13 @@ std::string_view coalesce_stack_slots_counter_name(u32 index) noexcept {
 
 void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext *context) {
   const ControlFlowGraph cfg(fn);
-  const LoopInfo loops(fn, cfg);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
-  const StackLifetime lifetime(fn, cfg, loops, offsets, aliases);
+  // Numbering a loop's body before its exit shortens the live ranges. StackLifetime needs loops built from the same
+  // graph.
+  const ControlFlowGraph lifetime_cfg = loop_weight_ordered_cfg(fn, LoopInfo(fn, cfg));
+  const LoopInfo lifetime_loops(fn, lifetime_cfg);
+  const StackLifetime lifetime(fn, lifetime_cfg, lifetime_loops, offsets, aliases);
   const std::vector<SlotBlit> blits = find_slot_blits(fn, lifetime);
   const std::vector<std::vector<u32>> groups = group_slots(lifetime.slots(), blits);
   const std::vector<u32> leaders = find_leaders(lifetime.slots().size(), groups);
