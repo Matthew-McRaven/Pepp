@@ -478,6 +478,15 @@ std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, con
   const bool is_postfix = op == IncrementOp::PostfixIncrement || op == IncrementOp::PostfixDecrement;
   return is_postfix ? update->loaded : update->stored;
 }
+
+// Lowers the left operand of a comma operation before the right (C23 6.5.17p2), after VisitBinComma in Clang. Returns
+// the Ref of the right operand's value, or of its address for a record.
+std::expected<ssa::Ref, Unimplemented> lower_comma(FunctionState &state, const CommaExpression &comma) {
+  const auto discarded = lower_operand(state, *comma.lhs);
+  if (!discarded) return discarded;
+  else if (is_record(comma.rhs->type.type)) return lower_record_value(state, *comma.rhs);
+  else return lower_expression(state, *comma.rhs);
+}
 } // namespace
 
 ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset) {
@@ -518,6 +527,7 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
     return lower_assignment(state, expression, *assignment);
   else if (const auto *increment = std::get_if<IncrementExpression>(&expression.node))
     return lower_increment(state, expression, *increment);
+  else if (const auto *comma = std::get_if<CommaExpression>(&expression.node)) return lower_comma(state, *comma);
   else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return lower_conditional_operator(state, expression, *conditional);
   else if (const auto *address_of = std::get_if<AddressOfExpression>(&expression.node))
@@ -539,7 +549,8 @@ std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, 
     if (value->type.qualifiers.is_volatile) return std::unexpected(Unimplemented{value->site, "a volatile record"});
     return lower_lvalue_address(state, *value);
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
-             std::holds_alternative<CallExpression>(value->node))
+             std::holds_alternative<CallExpression>(value->node) ||
+             std::holds_alternative<CommaExpression>(value->node))
     return lower_expression(state, *value);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&value->node)) {
     const auto record = lower_record_value(state, *access->operand);

@@ -35,7 +35,7 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
                  "int get(struct S *p) { return p->i; }\n"
                  "void set(void) { struct S s; s.i = 3; }\n"
                  "int first(union U *u) { return u->c; }\n"
-                 "void copy(struct S *p) { struct S a; a = *p; struct S c = a; }\n"
+                 "void copy(struct S *p) { struct S a; a = *p; struct S c = a, d; d = (a.i, c); }\n"
                  "int measure(struct S *p) { return sizeof p->i + alignof(struct S); }\n",
                  module);
     REQUIRE(module.functions.size() == 5);
@@ -56,8 +56,8 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
                                                   int_size, 2 * int_size, int_bits));
     // A union member is at offset zero, so the access adds nothing.
     CHECK_FALSE(function_text(module, 2).contains(" = add "));
-    // The assignment copies the record loaded through the parameter into the first local. The initializer copies that
-    // local into the second.
+    // The first assignment copies the record loaded through the parameter into a. The initializer copies a into c, and
+    // the second assignment copies c, the right operand of a comma, into d.
     const std::string copy = function_text(module, 3);
     const auto blit = [&](std::string_view source, std::string_view destination) {
       return fmt::format("blit {0}, %{1} {{size = {2}}} : (i{3}, i{3}) -> ()", source, destination, 2 * int_size,
@@ -65,6 +65,7 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
     };
     CHECK(copy.contains(blit("%0", "a")));
     CHECK(copy.contains(blit("%a", "c")));
+    CHECK(copy.contains(blit("%c", "d")));
     // sizeof does not evaluate p->i, so no load appears.
     const std::string measure = function_text(module, 4);
     CHECK(measure.contains(fmt::format("add {0}, {0} :", int_size)));
