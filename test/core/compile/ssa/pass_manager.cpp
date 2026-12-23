@@ -121,8 +121,9 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
 }
 )", module, sources);
 
-  constexpr std::array passes{Pass::Promote,  Pass::BuildSSA,      Pass::ExpandLibcalls, Pass::ExpandWideIntegers,
-                              Pass::BuildTAC, Pass::SimplifyJumps, Pass::PlaceBlocks,    Pass::RemoveUnreachableBlocks};
+  constexpr std::array passes{
+      Pass::Promote,       Pass::BuildSSA,      Pass::ExpandLibcalls, Pass::ExpandWideIntegers,     Pass::BuildTAC,
+      Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks,    Pass::RemoveUnreachableBlocks};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
   // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any

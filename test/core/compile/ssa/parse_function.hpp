@@ -20,12 +20,18 @@
 #include <string_view>
 #include "core/langs/ssa/parser.hpp"
 
-// Parses text holding one function without errors into the Module, and returns the function.
-inline pepp::tc::ssa::Function &parse_function(std::string_view text, pepp::tc::ssa::Module &module,
-                                               pepp::tc::support::SourceFileTable &sources) {
+// Parses text without errors into the Module.
+inline void parse_module(std::string_view text, pepp::tc::ssa::Module &module,
+                         pepp::tc::support::SourceFileTable &sources) {
   pepp::tc::DiagnosticTable diag;
   pepp::tc::ssa::parse(diag, module, sources, text);
   REQUIRE(diag.count() == 0);
+}
+
+// Parses text holding one function without errors into the Module, and returns the function.
+inline pepp::tc::ssa::Function &parse_function(std::string_view text, pepp::tc::ssa::Module &module,
+                                               pepp::tc::support::SourceFileTable &sources) {
+  parse_module(text, module, sources);
   REQUIRE(module.functions.size() == 1);
   return *module.functions[0];
 }

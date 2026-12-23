@@ -53,6 +53,7 @@ constexpr std::array pass_names{
     PassName{Pass::LoopMemoryPromotion, "loop_memory_promotion"},
     PassName{Pass::LoopRotation, "loop_rotation"},
     PassName{Pass::LoopStrengthReduction, "loop_strength_reduction"},
+    PassName{Pass::LowerSwitches, "lowerswitch"},
     PassName{Pass::MarkColdBlocks, "mark_cold_blocks"},
     PassName{Pass::NamedReturnValueOptimization, "nrvo"},
     PassName{Pass::NarrowWidthPropagation, "narrow_width_propagation"},

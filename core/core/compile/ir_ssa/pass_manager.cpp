@@ -30,6 +30,7 @@
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/transforms/lower_switches.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
@@ -72,6 +73,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     break;
   case Pass::SimplifyJumps:
     for (const auto &fn : module.functions) simplify_jumps(*fn);
+    break;
+  case Pass::LowerSwitches:
+    for (const auto &fn : module.functions) lower_switches(*fn);
     break;
   case Pass::PlaceBlocks:
     for (const auto &fn : module.functions) place_blocks(*fn);
