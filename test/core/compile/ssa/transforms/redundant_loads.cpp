@@ -134,6 +134,32 @@ TEST_CASE("IL redundant load elimination in a block", "[scope:core][scope:core.c
 }
 )";
   CHECK(*rewrite(stops).text == stops);
+
+  // The stores to @g and through %q cannot write @hidden, internal data whose address never escapes. The call may
+  // write it.
+  auto internal = rewrite(R"(@hidden = internal global <{i16 0}>
+define @statics(%v: i16, %q: i16) {
+^start:
+  store %v, @hidden : (i16, i16) -> ()
+  store 1, @g : (i16, i16) -> ()
+  store 2, %q : (i16, i16) -> ()
+  %a = load @hidden : (i16) -> i16
+  call @h() : () -> ()
+  %b = load @hidden : (i16) -> i16
+  ret
+}
+)");
+  CHECK(*internal.text == R"(define @statics(%v: i16, %q: i16) {
+^start:
+  store %v, @hidden : (i16, i16) -> ()
+  store 1, @g : (i16, i16) -> ()
+  store 2, %q : (i16, i16) -> ()
+  %a = copy %v : (i16) -> i16
+  call @h() : () -> ()
+  %b = load @hidden : (i16) -> i16
+  ret
+}
+)");
 }
 
 TEST_CASE("IL redundant load elimination at joins", "[scope:core][scope:core.compile][kind:unit][arch:*]") {

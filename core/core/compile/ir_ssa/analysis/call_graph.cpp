@@ -18,7 +18,6 @@
 #include "core/compile/ir_ssa/analysis/call_graph.hpp"
 #include <algorithm>
 #include <utility>
-#include <variant>
 #include <vector>
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/graph/strongly_connected_components.hpp"
@@ -49,14 +48,6 @@ template <typename F, typename G> void for_each_symbol_use(const Function &fn, F
     for (const BlockCall &target : block->jump.successors())
       for (const Ref arg : target.args) visit(arg);
   }
-}
-
-// Calls f on the symbol of each address in the data definitions.
-template <typename F> void for_each_address_use(std::span<const DataDefinition> data, F &&f) {
-  for (const DataDefinition &definition : data)
-    for (const DataItem &item : definition.items)
-      if (const auto *value = std::get_if<DataValue>(&item))
-        if (const auto *address = std::get_if<SymbolAddress>(&value->value.value)) f(address->symbol);
 }
 } // namespace
 

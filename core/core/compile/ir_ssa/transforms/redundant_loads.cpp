@@ -48,6 +48,7 @@
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominators.hpp"
+#include "core/compile/ir_ssa/analysis/global_alias.hpp"
 #include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
@@ -143,8 +144,8 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
 Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
                   const c::DataLayout &layout) {
   if (address.kind == RefKind::Con) return address;
-  else if (const auto *symbol = std::get_if<bts::StringID>(&resolved.base))
-    return builder.get_con(Con{SymbolAddress{*symbol, resolved.offset}});
+  else if (const bts::StringID symbol = base_symbol(resolved))
+    return builder.get_con(Con{SymbolAddress{symbol, resolved.offset}});
   const TmpID base = base_tmp(resolved);
   if (!base) return builder.get_con(Con{resolved.offset});
   else if (resolved.offset == 0) return Ref::tmp(base);
@@ -181,14 +182,13 @@ void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, c
   for (const SearchPoint &added : inserted) replace_load(fn, state, layout, added);
 }
 
-} // namespace
-
-void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassContext *context) {
+void replace_function_loads(Function &fn, const c::DataLayout &layout, const GlobalAliasAnalysis &globals,
+                            PassContext *context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
   const LoopInfo loops(fn, cfg);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
-  const AliasAnalysis aliases(fn, offsets, layout);
+  const AliasAnalysis aliases(fn, offsets, layout, &globals);
   PassState state{{cfg, dominators, loops, offsets, aliases, count_incoming_edges(fn),
                    std::vector<std::vector<AddedParam>>(fn.blocks.size())}};
   // Visit blocks in reverse postorder, so a later search finds the parameters added for earlier loads.
@@ -204,6 +204,15 @@ void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassCo
     context->count(fn, RedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
     context->count(fn, RedundantLoadsCounter::LoadsInserted, state.loads_inserted);
   }
+}
+
+} // namespace
+
+void eliminate_redundant_loads(Module &module, PassContext *context) {
+  // Rewriting a function never invalidates the analysis. The pass adds no store and reuses only values already loaded
+  // or stored, so no further address escapes.
+  const GlobalAliasAnalysis globals(module);
+  for (const auto &fn : module.functions) replace_function_loads(*fn, module.layout, globals, context);
 }
 
 } // namespace pepp::tc::ssa

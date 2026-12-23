@@ -39,8 +39,7 @@
 #pragma once
 
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
-#include "core/compile/ir_ssa/function.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -58,6 +57,6 @@ inline constexpr auto redundant_loads_counter_names =
 
 // Replaces each load whose value is already available on every path, after QBE's loadopt. Joins differing values with
 // block parameters. If only the paths entering a loop lack the value, loads it before the loop. Keeps volatile loads.
-void eliminate_redundant_loads(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
+void eliminate_redundant_loads(Module &module, PassContext *context = nullptr);
 
 } // namespace pepp::tc::ssa

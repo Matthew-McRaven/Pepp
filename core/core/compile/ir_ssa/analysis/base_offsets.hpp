@@ -43,6 +43,12 @@ inline TmpID base_tmp(const BaseOffset &address) {
   return base ? *base : TmpID{};
 }
 
+// Returns the base of an address if it is a symbol, or the null ID otherwise.
+inline bts::StringID base_symbol(const BaseOffset &address) {
+  const auto *base = std::get_if<bts::StringID>(&address.base);
+  return base ? *base : bts::StringID{};
+}
+
 // The bases and offsets of a function's operands. A temporary with a known base and offset is an integer, or the
 // address of an Alloc, a byval argument or a symbol plus an offset. It needs neither a register nor a stack slot, since
 // code can compute it again at each use. A byval argument must be on the stack. Any other temporary is an offset from

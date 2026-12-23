@@ -38,6 +38,7 @@
  */
 
 #include "core/compile/ir_ssa/analysis/alias.hpp"
+#include "core/compile/ir_ssa/analysis/global_alias.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -86,16 +87,10 @@ AliasResult compare_offsets(const MemoryLocation &first, const MemoryLocation &s
 
 } // namespace
 
-AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout)
-    : _locals(fn.tmps.size(), LocalState::NotLocal), _pointer_bytes(size_of(pointer_class(layout).value())) {
-  // A local is the base of its own address.
-  for (u32 index = 1; index < fn.tmps.size(); ++index)
-    if (const BaseOffset *entry = offsets.find(TmpID{index}); entry && *entry == BaseOffset{TmpID{index}, 0})
-      _locals[index] = LocalState::Unescaped;
-
+void for_each_escaping_address(const Function &fn, const BaseOffsets &offsets,
+                               const std::function<void(const BaseOffset &)> &f) {
   const auto escape = [&](Ref ref) {
-    const auto address = offsets.resolve(ref);
-    if (address && state_of(*address) != LocalState::NotLocal) _locals[base_tmp(*address).value] = LocalState::Escaped;
+    if (const auto address = offsets.resolve(ref)) f(*address);
   };
   // BaseOffsets already resolved every temporary, so any block order works.
   for (const Block *block : fn.blocks) {
@@ -108,11 +103,27 @@ AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, con
   }
 }
 
+AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout,
+                             const GlobalAliasAnalysis *globals)
+    : _locals(fn.tmps.size(), LocalState::NotLocal), _globals(globals),
+      _pointer_bytes(size_of(pointer_class(layout).value())) {
+  // A local is the base of its own address.
+  for (u32 index = 1; index < fn.tmps.size(); ++index)
+    if (const BaseOffset *entry = offsets.find(TmpID{index}); entry && *entry == BaseOffset{TmpID{index}, 0})
+      _locals[index] = LocalState::Unescaped;
+
+  for_each_escaping_address(fn, offsets, [&](const BaseOffset &address) {
+    if (state_of(address) != LocalState::NotLocal) _locals[base_tmp(address).value] = LocalState::Escaped;
+  });
+}
+
 bool AliasAnalysis::escapes(const BaseOffset &address) const { return state_of(address) != LocalState::Unescaped; }
 
 AliasResult AliasAnalysis::alias(const MemoryLocation &first, const MemoryLocation &second) const {
   if (first.address.base == second.address.base) return compare_offsets(first, second, _pointer_bytes);
-  // Two bases may be equal if neither is a local (e.g., a symbol and a constant address).
+  else if (never_aliases(first.address, second.address) || never_aliases(second.address, first.address))
+    return {Aliasing::NoAlias};
+  // Any remaining bases may be equal if neither is a local (e.g., an external symbol and a constant address).
   else if (state_of(first.address) == LocalState::NotLocal && state_of(second.address) == LocalState::NotLocal)
     return {Aliasing::MayAlias};
   // An escaped local may share an address only with an unknown base.
@@ -129,6 +140,14 @@ AliasAnalysis::LocalState AliasAnalysis::state_of(const BaseOffset &address) con
 
 bool AliasAnalysis::is_unknown(const BaseOffset &address) const {
   return base_tmp(address) && state_of(address) == LocalState::NotLocal;
+}
+
+bool AliasAnalysis::never_aliases(const BaseOffset &address, const BaseOffset &other) const {
+  const bts::StringID symbol = base_symbol(address);
+  if (!_globals || !symbol) return false;
+  // Internal data never overlaps another symbol, even if its address escapes.
+  else if (base_symbol(other)) return _globals->is_internal_data(symbol);
+  return !_globals->address_escapes(symbol);
 }
 
 } // namespace pepp::tc::ssa

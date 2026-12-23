@@ -73,9 +73,7 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   case Pass::CoalesceStackSlots:
     for (const auto &fn : module.functions) coalesce_stack_slots(*fn, module.layout, &context);
     break;
-  case Pass::EliminateRedundantLoads:
-    for (const auto &fn : module.functions) eliminate_redundant_loads(*fn, module.layout, &context);
-    break;
+  case Pass::EliminateRedundantLoads: eliminate_redundant_loads(module, &context); break;
   case Pass::ExpandLibcalls: expand_libcalls(module); break;
   case Pass::ExpandWideIntegers: expand_wide_integers(module, &context); break;
   case Pass::GlobalCodeMotion:
