@@ -1,4 +1,6 @@
-# The tests need pepp-term and Python.
+pepp_add_run_tests(csample)
+
+# The runtime build needs pepp-term. The corpus tests also need Python.
 if(NOT TARGET pepp-term
    OR NOT Python_FOUND
    OR IOS
@@ -6,36 +8,20 @@ if(NOT TARGET pepp-term
   return()
 endif()
 
-# A Makefile compiles and links the Pep/10 programs.
+# A Makefile builds the Pep/10 OS and compiler-rt, which the corpus programs link against.
+# TODO: remove when corpus.py links with cc.
 find_program(MAKE_PROGRAM NAMES make gmake)
 if(NOT MAKE_PROGRAM)
-  message(STATUS "make not found, so the C sample programs are skipped")
+  message(STATUS "make not found, so the corpus programs do not run on Pep/10")
   return()
 endif()
 
-set(CSAMPLE_BUILDS "${CMAKE_CURRENT_BINARY_DIR}/programs")
 add_custom_target(
   csample-programs ALL
   COMMAND
     "${MAKE_PROGRAM}" -C "${CMAKE_CURRENT_SOURCE_DIR}"
-    "PEPP=$<TARGET_FILE:pepp-term>" "BUILD=${CSAMPLE_BUILDS}"
-    "RTDIR=${PROJECT_SOURCE_DIR}/core/crt/compiler-rt"
-  COMMENT "Building the C sample programs")
+    "PEPP=$<TARGET_FILE:pepp-term>"
+    "BUILD=${CMAKE_CURRENT_BINARY_DIR}/programs"
+    "RTDIR=${PROJECT_SOURCE_DIR}/core/crt/compiler-rt" runtime
+  COMMENT "Building the Pep/10 runtime for the corpus programs")
 add_dependencies(csample-programs pepp-term)
-
-# Register one test per .d file. Each runs against the program the Makefile builds in the same directory.
-file(
-  GLOB tests
-  RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
-  CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*/*.d")
-foreach(test IN LISTS tests)
-  get_filename_component(name "${test}" NAME_WE)
-  add_test(
-    NAME "csample-${name}"
-    COMMAND
-      ${Python_EXECUTABLE} -I "${PROJECT_SOURCE_DIR}/test/run_dump_test.py"
-      "${CSAMPLE_BUILDS}/${test}")
-  set_tests_properties(
-    "csample-${name}" PROPERTIES ENVIRONMENT
-                                 "PEPP_TERM=$<TARGET_FILE:pepp-term>")
-endforeach()
