@@ -19,20 +19,24 @@
 #include <fmt/format.h>
 #include <stdexcept>
 #include "core/compile/backend/pep10/lower_function.hpp"
+#include "core/compile/backend/pep10/peephole.hpp"
+#include "core/compile/backend/pep10/redundant_loads.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
 void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
-                  std::size_t max_assignments) {
+                  const CodeGenOptions &options) {
   define_symbols(streamer.context(), module);
   // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
   for (const auto &fn : module.functions) {
     try {
       const auto first = streamer.context().lines().size();
-      lower_function(*fn, module, streamer, max_assignments);
-      streamer.context().make_function(first);
+      lower_function(*fn, module, streamer, options.max_assignments);
+      auto *function = streamer.context().make_function(first);
+      if (options.remove_redundant_loads) remove_redundant_loads(*function, streamer.context());
+      if (options.peephole) run_peephole(*function, streamer.context());
     } catch (const std::runtime_error &error) {
       diagnostics.add_message(support::SourceLocation{},
                               fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),

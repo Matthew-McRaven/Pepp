@@ -21,41 +21,13 @@
 #include <vector>
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
+#include "core/compile/backend/pep10/target.hpp"
 #include "core/compile/peephole/peephole_optimizer.hpp"
 #include "core/langs/asmb_pep/pep_control_flow.hpp"
 
 namespace pepp::tc::backend::pep10 {
 namespace {
 
-pep::Operation operation_of(const PepInstructionLine &line) {
-  const PepInstruction &instruction = line.instruction;
-  return {.opcode = instruction.row->behavior, .addr_mode = instruction.mode, .target = instruction.row->target};
-}
-
-struct Pep10Target : PepControlFlow {
-  using RegisterMask = u8;
-  static u8 opcode(const MachineIR &line) {
-    const Line *instruction_line = as_instruction<PepControlFlow>(line);
-    if (!instruction_line) return 0;
-    const PepInstruction &instruction = instruction_line->instruction;
-    if (instruction.is_volatile || control_flow(*instruction_line).jump_table) return 0;
-    else return pep::encode(*instruction.row, instruction.mode);
-  }
-  // A callee may read its first argument from A. A caller may read a result from A and X.
-  static u8 registers_read(const Line &line) {
-    using enum pep::SharedOpBehavior;
-    const pep::SharedOpBehavior behavior = line.instruction.row->behavior;
-    const u8 ret = pep::registers_read(operation_of(line));
-    if (behavior == CALL) return ret | pep::mask_of(pep::Register::A);
-    else if (behavior == RET) return ret | pep::mask_of(pep::Register::A) | pep::mask_of(pep::Register::X);
-    else return ret;
-  }
-  // A callee may overwrite A, X and the flags.
-  static u8 registers_written(const Line &line) {
-    if (line.instruction.row->behavior == pep::SharedOpBehavior::CALL) return pep::all_bits;
-    else return pep::registers_written(operation_of(line));
-  }
-};
 static_assert(PeepholeTarget<Pep10Target>);
 
 consteval u8 opcode_of(std::string_view mnemonic, pep::AddrMode mode) {
@@ -82,29 +54,6 @@ std::vector<PeepholeEdit<Pep10Target>> combine_stack_adjustments(const PeepholeM
   return {{.index = 0, .replacement = ctx.make_line<PepInstructionLine>(combined)}, {.index = 1}};
 }
 
-// Returns each opcode sequence with a store between two equal immediate loads. Their operands may differ.
-std::vector<std::vector<u8>> redundant_load_sequences() {
-  constexpr u8 loads[] = {immediate_opcode("LDWA"), immediate_opcode("LDWX"), immediate_opcode("LDBA"),
-                          immediate_opcode("LDBX")};
-  std::vector<std::vector<u8>> ret;
-  for (std::size_t opcode = 0; opcode < pep::pep10::opcode_plane.size(); ++opcode)
-    if (pep::is_store(pep::pep10::opcode_plane[opcode].opcode))
-      for (const u8 load : loads) ret.push_back({load, static_cast<u8>(opcode), load});
-  return ret;
-}
-
-// A store writes only memory, so the register and flags still hold the first load's result.
-std::vector<PeepholeEdit<Pep10Target>> remove_redundant_load(const PeepholeMatch<Pep10Target> &match, AsmbContext &) {
-  if (match.lines[0]->instruction.operand != match.lines[2]->instruction.operand) return {};
-  else return {{.index = 2}};
-}
-
-std::vector<PeepholeEdit<Pep10Target>> promote_load_from_store(const PeepholeMatch<Pep10Target> &match, AsmbContext &) {
-  const PepInstruction &store = match.lines[0]->instruction, &load = match.lines[1]->instruction;
-  if (store.operand != load.operand || !match.is_dead(pep::nz_bits)) return {};
-  else return {{.index = 1}};
-}
-
 // Returns each sequence of an operation writing N, Z and a register, then a compare of that register.
 std::vector<std::vector<u8>> redundant_compare_sequences() {
   constexpr u8 compares[] = {immediate_opcode("CPWA"), immediate_opcode("CPWX")};
@@ -119,11 +68,6 @@ std::vector<std::vector<u8>> redundant_compare_sequences() {
     }
   }
   return ret;
-}
-
-bool is_zero(const Operand &operand) {
-  const auto *immediate = std::get_if<Immediate>(&operand);
-  return immediate && immediate->value == 0;
 }
 
 // The first line already sets the N and Z of a compare with 0, so removing the compare changes only V and C.
@@ -189,13 +133,6 @@ void run_peephole(MachineFunction &function, AsmbContext &ctx) {
       {"combine-stack-adjustments",
        {{add_sp, add_sp}, {add_sp, sub_sp}, {sub_sp, add_sp}, {sub_sp, sub_sp}},
        combine_stack_adjustments},
-      {"remove-redundant-load", redundant_load_sequences(), remove_redundant_load},
-      // Matches only words in mode s. A byte load clears the register's high byte, and a store through a pointer may
-      // overwrite that pointer.
-      {"promote-load-from-store",
-       {{stack_relative_opcode("STWA"), stack_relative_opcode("LDWA")},
-        {stack_relative_opcode("STWX"), stack_relative_opcode("LDWX")}},
-       promote_load_from_store},
       {"remove-redundant-compare", redundant_compare_sequences(), remove_redundant_compare},
       {"fold-into-addr-mode", indexed_access_sequences(), fold_into_addr_mode},
       {"remove-redundant-jump", branch_sequences(), remove_redundant_jump},

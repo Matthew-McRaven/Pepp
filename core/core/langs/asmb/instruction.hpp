@@ -83,6 +83,11 @@ static_assert(std::is_trivially_destructible_v<Operand>, "Operand must be trivia
 static_assert(std::is_trivially_copyable_v<Operand>, "Operand must be trivially copyable");
 
 inline bool is_empty(const Operand &operand) { return std::holds_alternative<std::monostate>(operand); }
+// Returns false for a symbol or expression with the value 0.
+inline bool is_zero(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  return immediate && immediate->value == 0;
+}
 // Returns the operand's symbol if the operand is a symbol without an offset, otherwise null.
 const core::symbol::Entry *lone_symbol(const Operand &operand);
 

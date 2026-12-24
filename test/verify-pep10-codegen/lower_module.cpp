@@ -90,13 +90,18 @@ define @twice(%x: i32) -> i32 {
   ssa::PassContext context(sources);
   ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context);
 
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
-  DiagnosticTable diagnostics;
-  backend::pep10::lower_module(diagnostics, module, streamer);
-  REQUIRE(diagnostics.count() == 0);
-  const std::string text = context_source(ctx);
-  CHECK(run_main(text).a == static_cast<u16>(expected));
+  // Lowers the module, checks the result of main, and returns the assembly.
+  const auto lower = [&](const backend::pep10::CodeGenOptions &options) {
+    AsmbContext ctx;
+    Streamer<PepInstruction> streamer{ctx};
+    DiagnosticTable diagnostics;
+    backend::pep10::lower_module(diagnostics, module, streamer, options);
+    REQUIRE(diagnostics.count() == 0);
+    std::string text = context_source(ctx);
+    CHECK(run_main(text).a == static_cast<u16>(expected));
+    return text;
+  };
+  CHECK(lower({.remove_redundant_loads = true, .peephole = true}).size() < lower({}).size());
 }
 
 TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
+#include "core/ds/sort_unique.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -54,8 +55,7 @@ Block *target_block(const Function &fn, const BlockCall &target) {
 // Returns the blocks targeted by a jump, each once.
 std::vector<Block *> unique_successors(const Function &fn, const Jump &jump) {
   std::vector<Block *> ret = successor_blocks(fn, jump);
-  std::ranges::sort(ret);
-  ret.erase(std::ranges::unique(ret).begin(), ret.end());
+  sort_unique(ret);
   return ret;
 }
 } // namespace

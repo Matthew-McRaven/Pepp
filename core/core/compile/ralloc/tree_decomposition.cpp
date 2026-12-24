@@ -29,13 +29,9 @@
 #include <stdexcept>
 #include <utility>
 #include "core/ds/graph/undirected_graph.hpp"
+#include "core/ds/insert_sorted.hpp"
 
 namespace pepp::tc::ralloc {
-
-namespace {
-// Adds a vertex to a bag that lacks it, keeping the bag sorted.
-void insert_sorted(std::vector<u32> &bag, u32 vertex) { bag.insert(std::ranges::lower_bound(bag, vertex), vertex); }
-} // namespace
 
 TreeDecomposition build_tree_decomposition(const VecGraph<u32> &cfg, std::span<const u32> elimination_ordering) {
   UndirectedGraph graph(cfg.size());
