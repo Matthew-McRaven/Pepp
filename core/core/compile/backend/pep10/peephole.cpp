@@ -105,6 +105,35 @@ std::vector<PeepholeEdit<Pep10Target>> promote_load_from_store(const PeepholeMat
   else return {{.index = 1}};
 }
 
+// Returns each sequence of an operation writing N, Z and a register, then a compare of that register.
+std::vector<std::vector<u8>> redundant_compare_sequences() {
+  constexpr u8 compares[] = {immediate_opcode("CPWA"), immediate_opcode("CPWX")};
+  std::vector<std::vector<u8>> ret;
+  for (std::size_t opcode = 0; opcode < pep::pep10::opcode_plane.size(); ++opcode) {
+    const pep::Operation operation = pep::pep10::opcode_plane[opcode];
+    for (const u8 compare : compares) {
+      const pep::Register reg = pep::pep10::opcode_plane[compare].target;
+      const u8 required = pep::mask_of(reg) | pep::nz_bits;
+      if (operation.target == reg && (pep::registers_written(operation) & required) == required)
+        ret.push_back({static_cast<u8>(opcode), compare});
+    }
+  }
+  return ret;
+}
+
+bool is_zero(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  return immediate && immediate->value == 0;
+}
+
+// The first line already sets the N and Z of a compare with 0, so removing the compare changes only V and C.
+std::vector<PeepholeEdit<Pep10Target>> remove_redundant_compare(const PeepholeMatch<Pep10Target> &match,
+                                                                AsmbContext &) {
+  constexpr u8 vc_bits = pep::mask_of(pep::StatusBit::V) | pep::mask_of(pep::StatusBit::C);
+  if (!is_zero(match.lines[1]->instruction.operand) || !match.is_dead(vc_bits)) return {};
+  else return {{.index = 1}};
+}
+
 // Returns a one-opcode sequence for each branch in immediate mode.
 std::vector<std::vector<u8>> branch_sequences() {
   std::vector<std::vector<u8>> ret;
@@ -143,6 +172,7 @@ void run_peephole(MachineFunction &function, AsmbContext &ctx) {
        {{stack_relative_opcode("STWA"), stack_relative_opcode("LDWA")},
         {stack_relative_opcode("STWX"), stack_relative_opcode("LDWX")}},
        promote_load_from_store},
+      {"remove-redundant-compare", redundant_compare_sequences(), remove_redundant_compare},
       {"remove-redundant-jump", branch_sequences(), remove_redundant_jump},
       {"replace-jump-to-return", {{br}}, replace_jump_to_return},
   });
