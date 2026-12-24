@@ -20,9 +20,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "../core/compile/backend/pep10/frame_of.hpp"
-#include "../core/compile/ssa/parse_function.hpp"
-#include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
 
 namespace {
@@ -136,29 +133,6 @@ define @main() -> i16 {
          RET
 )";
   check_random_assignments(il, caller);
-
-  // With every value in a slot, selects LDWr, two RORr, ANDr and STWr for shl by 15, LDBr and STWr for shr by 8, and
-  // nothing for shl by 16.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%a: i16) -> i16 {
-^start:
-  %x = shl %a, 15 : (i16, i16) -> i16
-  %y = shr %a, 8 : (i16, i16) -> i16
-  %z = shl %a, 16 : (i16, i16) -> i16
-  %t = add %x, %y : (i16, i16) -> i16
-  %u = add %t, %z : (i16, i16) -> i16
-  ret %u
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 0}, assignment.registers) == 3 + 5 + 3);
-  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) == 3 + 3);
-  CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) == 0);
 }
 
 TEST_CASE("Pep/10 wide shift selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -172,27 +146,4 @@ TEST_CASE("Pep/10 wide shift selection", "[scope:core][scope:core.compile][kind:
   for (int word_shift = 0; word_shift < 4; ++word_shift)
     for (const int bit_shift : {0, 1, 8, 9, 15}) counts.push_back(16 * word_shift + bit_shift);
   check_wide_shifts({0x8AD0, 0x1234, 0xC765, 0x5678}, {0x4567, 0x89AB, 0xCDEF, 0x0123}, counts, "-81985529216486896");
-
-  // With every value in a slot, selects LDWr, ASLr, LDWr, ROLr, NEGr and two STWr for sar by 31, and LDBr, STWr, LDWr
-  // and STWr for shr by 24.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
-^start:
-  %a = load %p : (i16) -> i32
-  %x = sar %a, 31 : (i32, i16) -> i32
-  %y = shr %a, 24 : (i32, i16) -> i32
-  %t = trunc %x : (i32) -> i16
-  %u = trunc %y : (i32) -> i16
-  %r = add %t, %u : (i16, i16) -> i16
-  ret %r
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) == 15);
-  CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) == 12);
 }

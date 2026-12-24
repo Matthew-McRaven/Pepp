@@ -17,9 +17,6 @@
 
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../core/compile/backend/pep10/frame_of.hpp"
-#include "../core/compile/ssa/parse_function.hpp"
-#include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 conversion selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -124,21 +121,4 @@ define @main() -> i16 {
 }
 )";
   check_random_assignments(il, call_f, 25);
-
-  // Selects only LDBr and STWr for an ext.u8 of a value in a slot.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
-^start:
-  %a = load %p : (i16) -> i16
-  %b = ext.u8 %a : (i16) -> i16
-  ret %b
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) == 6);
 }

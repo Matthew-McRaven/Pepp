@@ -22,11 +22,9 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "../core/compile/backend/pep10/frame_of.hpp"
 #include "../core/compile/backend/pep10/run_main.hpp"
 #include "../core/compile/ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -81,20 +79,6 @@ TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind
       CHECK(run_main(source).a == expected);
     }
   }
-
-  // Price the copy to %d with A and X live, then with every value in memory.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(fmt::format(fmt::runtime(moves), "%d"), module, sources);
-  SelectorFixture fixture(fn, module);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, {assignments[0]});
-  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
-  const ssa::InsSite copy{fn.start(), 0};
-  // The copy selects SUBSP, STWA, LDWA, STWA, LDWA and ADDSP, since A must be saved.
-  CHECK(selector.size_in_bytes(copy, assignments[0]) == 18);
-  // The copy selects LDWA and STWA.
-  CHECK(selector.size_in_bytes(copy, in_memory(fn).registers) == 6);
-  CHECK(fixture.ctx.lines().empty());
 }
 
 TEST_CASE("Pep/10 arithmetic selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

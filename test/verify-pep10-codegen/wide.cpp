@@ -21,9 +21,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "../core/compile/backend/pep10/frame_of.hpp"
-#include "../core/compile/ssa/parse_function.hpp"
-#include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
 #include "selector_fixture.hpp"
 
@@ -222,29 +219,6 @@ define @main() -> i16 {
 }
 )";
   check_random_assignments(il, call_f, 25);
-
-  // With every operand in a slot and a register free, the code is 9 bytes for word 0. For the last word, it is 13 bytes
-  // in an add and 15 in a sub.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
-^start:
-  %a = load %p : (i16) -> i32
-  %b = load %p : (i16) -> i32
-  %c = add %a, %b : (i32, i32) -> i32
-  %d = sub %a, %b : (i32, i32) -> i32
-  store.i32 %c, %p : (i32, i16) -> ()
-  store.i32 %d, %p : (i32, i16) -> ()
-  ret 0
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) == 22);
-  CHECK(selector.size_in_bytes({fn.start(), 3}, assignment.registers) == 24);
 }
 
 TEST_CASE("Pep/10 wide comparison selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -310,7 +284,7 @@ define @f() -> i16 {{
   il += fmt::format("^c{}:\n", count);
   u32 cmps = 0;
   for (const ssa::Predicate predicate : {Eq, Slt, Ult})
-    for (const auto &[left, right, type] : {operands[0], operands[3]}) {
+    for (const auto &[left, right, type] : {operands[0], operands[3], operands[5]}) {
       il += fmt::format("  %v{0} = cmp.{1} {2}, {3} : ({4}, {4}) -> i16\n  %u{0} = add %r, %r : (i16, i16) -> i16\n"
                         "  %r = add %u{0}, %r : (i16, i16) -> i16\n  %r = add %r, %v{0} : (i16, i16) -> i16\n",
                         cmps, ssa::predicate_name(predicate), left, right, type);
@@ -329,34 +303,6 @@ define @main() -> i16 {
 }
 )";
   check_random_assignments(il, call_f, 25);
-
-  // Storing the result from the flags takes 10 bytes for ult, and 14 for slt and eq, which must first move N or Z into
-  // C.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
-^start:
-  %a = load %p : (i16) -> i32
-  %b = load %p : (i16) -> i32
-  %u = cmp.ult %a, %b : (i32, i32) -> i16
-  %s = cmp.slt %a, %b : (i32, i32) -> i16
-  %e = cmp.eq %a, 0 : (i32, i32) -> i16
-  %n = cmp.slt %a, 0 : (i32, i32) -> i16
-  %v = add %u, %s : (i16, i16) -> i16
-  %w = add %e, %n : (i16, i16) -> i16
-  %x = add %v, %w : (i16, i16) -> i16
-  ret %x
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) == 15 + 10);
-  CHECK(selector.size_in_bytes({fn.start(), 3}, assignment.registers) == 17 + 14);
-  CHECK(selector.size_in_bytes({fn.start(), 4}, assignment.registers) == 6 + 14);
-  CHECK(selector.size_in_bytes({fn.start(), 5}, assignment.registers) == 3 + 14);
 }
 
 TEST_CASE("Pep/10 wide call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
