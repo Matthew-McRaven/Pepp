@@ -22,10 +22,7 @@ namespace pepp::tc {
 
 struct PepControlFlow {
   using Line = PepInstructionLine;
-  static ControlFlow control_flow(const Line &line);
-  static const core::symbol::Entry *branch_target(const Line &line);
-  static Operand operand(const Line &line);
-  static const core::symbol::Entry *jump_table(const Line &line);
+  static LineControlFlow control_flow(const Line &line);
 };
 static_assert(ControlFlowTarget<PepControlFlow>);
 

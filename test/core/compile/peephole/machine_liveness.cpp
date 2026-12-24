@@ -26,12 +26,10 @@ using pepp::core::symbol::Entry;
 namespace {
 struct TestLine : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::FirstUser);
-  TestLine(u8 read, u8 written, ControlFlow flow, const Entry *target, const Entry *table)
-      : read(read), written(written), flow(flow), target(target), table(table) {}
+  TestLine(u8 read, u8 written, LineControlFlow control) : read(read), written(written), control(control) {}
   int type() const override { return TYPE; }
   u8 read, written;
-  ControlFlow flow;
-  const Entry *target, *table;
+  LineControlFlow control;
 };
 
 struct TestTarget {
@@ -39,10 +37,7 @@ struct TestTarget {
   using RegisterMask = u8;
   static u8 registers_read(const TestLine &line) { return line.read; }
   static u8 registers_written(const TestLine &line) { return line.written; }
-  static ControlFlow control_flow(const TestLine &line) { return line.flow; }
-  static const Entry *branch_target(const TestLine &line) { return line.target; }
-  static Operand operand(const TestLine &) { return {}; }
-  static const Entry *jump_table(const TestLine &line) { return line.table; }
+  static LineControlFlow control_flow(const TestLine &line) { return line.control; }
 };
 } // namespace
 
@@ -55,7 +50,8 @@ TEST_CASE("MachineLiveness propagates live registers across branches to a fixed 
   const auto label = [&](Entry *entry) { ctx.append_line(ctx.make_line<SymbolLine>(SymbolDeclaration(entry))); };
   const auto append = [&](u8 read, u8 written, ControlFlow flow = FallThrough, const Entry *target = nullptr,
                           const Entry *jump_table = nullptr) {
-    ctx.append_line(ctx.make_line<TestLine>(read, written, flow, target, jump_table));
+    const LineControlFlow control{.flow = flow, .operand = {}, .branch_target = target, .jump_table = jump_table};
+    ctx.append_line(ctx.make_line<TestLine>(read, written, control));
   };
   const auto word = [&](const Entry *entry) {
     const SymbolReference reference{.target = {.symbol = entry}, .size = 2};

@@ -38,26 +38,29 @@ constexpr bool is_branch(ControlFlow flow) {
 // Returns true if the line occupies or may skip addresses.
 bool takes_space(const MachineIR &line);
 
-// MachineCFG calls branch_target and jump_table only for branches.
+// Both labels must be null unless the line is a branch.
+struct LineControlFlow {
+  // Must be FallThrough for a call.
+  ControlFlow flow = ControlFlow::FallThrough;
+  Operand operand;
+  // The label of a direct branch, or null (e.g., for a label plus an offset).
+  const core::symbol::Entry *branch_target = nullptr;
+  // The label of the jump table read by the branch, or null.
+  const core::symbol::Entry *jump_table = nullptr;
+};
+
 template <typename Target>
 concept ControlFlowTarget =
     std::is_base_of_v<MachineIR, typename Target::Line> && requires(const typename Target::Line &line) {
       { Target::Line::TYPE } -> std::convertible_to<int>;
-      // Must return FallThrough for a call.
-      { Target::control_flow(line) } -> std::same_as<ControlFlow>;
-      // Must return the label of a direct branch, or null (e.g., for a label plus an offset).
-      { Target::branch_target(line) } -> std::same_as<const core::symbol::Entry *>;
-      { Target::operand(line) } -> std::same_as<Operand>;
-      // Must return the label of the jump table read by the branch, or null.
-      { Target::jump_table(line) } -> std::same_as<const core::symbol::Entry *>;
+      { Target::control_flow(line) } -> std::same_as<LineControlFlow>;
     };
 
-// Both labels are null unless the instruction is a branch.
-struct LineControlFlow {
-  ControlFlow flow = ControlFlow::FallThrough;
-  Operand operand;
-  const core::symbol::Entry *branch_target = nullptr, *jump_table = nullptr;
-};
+// Returns null if the line is not a Target::Line.
+template <ControlFlowTarget Target> const typename Target::Line *as_instruction(const MachineIR &line) {
+  if (line.type() != Target::Line::TYPE) return nullptr;
+  return static_cast<const typename Target::Line *>(&line);
+}
 
 // A run of lines that control enters only at the first and leaves only after the last.
 struct MachineBlock {
@@ -93,14 +96,7 @@ private:
 template <ControlFlowTarget Target> MachineCFG MachineCFG::from_lines(std::span<MachineIR *const> lines) {
   std::vector<std::optional<LineControlFlow>> flows(lines.size());
   for (std::size_t i = 0; i < lines.size(); ++i)
-    if (lines[i]->type() == Target::Line::TYPE) {
-      const auto &line = static_cast<const typename Target::Line &>(*lines[i]);
-      const ControlFlow flow = Target::control_flow(line);
-      flows[i] = LineControlFlow{.flow = flow,
-                                 .operand = Target::operand(line),
-                                 .branch_target = is_branch(flow) ? Target::branch_target(line) : nullptr,
-                                 .jump_table = is_branch(flow) ? Target::jump_table(line) : nullptr};
-    }
+    if (const auto *line = as_instruction<Target>(*lines[i])) flows[i] = Target::control_flow(*line);
   return MachineCFG(lines, flows);
 }
 

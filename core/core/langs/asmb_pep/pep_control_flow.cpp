@@ -18,9 +18,11 @@
 
 namespace pepp::tc {
 
-ControlFlow PepControlFlow::control_flow(const Line &line) {
+namespace {
+// Returns FallThrough for a call, since control returns to the next line.
+ControlFlow control_flow_of(pep::SharedOpBehavior behavior) {
   using enum pep::SharedOpBehavior;
-  switch (line.instruction.row->behavior) {
+  switch (behavior) {
   case BR: return ControlFlow::UnconditionalBranch;
   case BRLE: [[fallthrough]];
   case BRLT: [[fallthrough]];
@@ -38,15 +40,15 @@ ControlFlow PepControlFlow::control_flow(const Line &line) {
   default: return ControlFlow::FallThrough;
   }
 }
+} // namespace
 
-const core::symbol::Entry *PepControlFlow::branch_target(const Line &line) {
-  return line.instruction.mode == pep::AddrMode::I ? lone_symbol(line.instruction.operand) : nullptr;
-}
-
-Operand PepControlFlow::operand(const Line &line) { return line.instruction.operand; }
-
-const core::symbol::Entry *PepControlFlow::jump_table(const Line &line) {
-  return line.instruction.mode == pep::AddrMode::X ? lone_symbol(line.instruction.operand) : nullptr;
+LineControlFlow PepControlFlow::control_flow(const Line &line) {
+  const Operand &operand = line.instruction.operand;
+  LineControlFlow ret{.flow = control_flow_of(line.instruction.row->behavior), .operand = operand};
+  if (!is_branch(ret.flow)) return ret;
+  else if (line.instruction.mode == pep::AddrMode::I) ret.branch_target = lone_symbol(operand);
+  else if (line.instruction.mode == pep::AddrMode::X) ret.jump_table = lone_symbol(operand);
+  return ret;
 }
 
 } // namespace pepp::tc

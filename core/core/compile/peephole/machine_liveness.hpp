@@ -52,8 +52,6 @@ public:
 
 private:
   static constexpr RegisterMask all_registers = std::numeric_limits<RegisterMask>::max();
-  // Returns null if the line is not a Target::Line.
-  static const typename Target::Line *as_instruction(const MachineIR &line);
   RegisterMask live_out(u32 block) const;
 
   MachineCFG _graph;
@@ -85,12 +83,6 @@ MachineLiveness<Target>::MachineLiveness(std::span<MachineIR *const> lines)
   } while (changed);
 }
 
-template <LivenessTarget Target>
-const typename Target::Line *MachineLiveness<Target>::as_instruction(const MachineIR &line) {
-  if (line.type() != Target::Line::TYPE) return nullptr;
-  return static_cast<const typename Target::Line *>(&line);
-}
-
 template <LivenessTarget Target> typename Target::RegisterMask MachineLiveness<Target>::live_out(u32 block) const {
   RegisterMask ret = _graph.blocks()[block].has_unknown_successors ? all_registers : 0;
   for (const u32 successor : _graph.successors(block)) ret |= _live_in[successor];
@@ -104,19 +96,19 @@ typename Target::RegisterMask MachineLiveness<Target>::live_after(std::size_t in
 
 template <LivenessTarget Target>
 typename Target::RegisterMask MachineLiveness<Target>::live_after(const MachineIR &line, RegisterMask next) const {
-  const auto *instruction = as_instruction(line);
+  const auto *instruction = as_instruction<Target>(line);
   if (!instruction) return next;
-  const ControlFlow flow = Target::control_flow(*instruction);
-  if (flow == ControlFlow::FallThrough) return next;
-  else if (flow == ControlFlow::Return) return 0;
-  const auto block = _graph.find_block(Target::branch_target(*instruction));
+  const LineControlFlow control = Target::control_flow(*instruction);
+  if (control.flow == ControlFlow::FallThrough) return next;
+  else if (control.flow == ControlFlow::Return) return 0;
+  const auto block = _graph.find_block(control.branch_target);
   const RegisterMask taken = block ? _live_in[*block] : all_registers;
-  return flow == ControlFlow::ConditionalBranch ? static_cast<RegisterMask>(next | taken) : taken;
+  return control.flow == ControlFlow::ConditionalBranch ? static_cast<RegisterMask>(next | taken) : taken;
 }
 
 template <LivenessTarget Target>
 typename Target::RegisterMask MachineLiveness<Target>::live_before(const MachineIR &line, RegisterMask after) {
-  const auto *instruction = as_instruction(line);
+  const auto *instruction = as_instruction<Target>(line);
   if (!instruction) return takes_space(line) ? all_registers : after;
   return static_cast<RegisterMask>((after & ~Target::registers_written(*instruction)) |
                                    Target::registers_read(*instruction));
