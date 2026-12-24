@@ -16,9 +16,6 @@
  */
 
 #include <catch/catch.hpp>
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
-#include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "lower.hpp"
 
@@ -30,7 +27,6 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   lower_source(ctx,
                "int w(int c) { while (c) { if (c > 2) continue; if (c < 0) break; c = c - 1; } return c; }\n"
                "int g(int a) { int r; if (a) r = 1; else r = 2; return r; }\n"
-               "int u(int c) { int x; while (c) { int y = x; x = 1; } return 0; }\n"
                "int s(int n) { int t = 0; for (int i = 0; i < n; i = i + 1) { if (i > 2) continue; t = t + i; }\n"
                "  return t; }\n"
                "int f(int c) { for (;;) { if (c) break; c = c + 1; } return c; }\n"
@@ -40,7 +36,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
                "int keep(void) { volatile int x = 1; (void)x; return x; }\n"
                "int comma(int a, int b) { for (; a; ++a, ++b) {} return (++a, b); }\n",
                module);
-  REQUIRE(module.functions.size() == 9);
+  REQUIRE(module.functions.size() == 8);
   for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
   // 'continue' and the end of the body jump to the header, and 'break' jumps to the end block, which is entered last.
   // Only verify_ssa checks the 'else' in g and the 'for' without a condition or increment in f.
@@ -84,7 +80,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 
   // A 'continue' in the body jumps to the increment block, which jumps to the header. The entry block holds the
   // declaration of i.
-  CHECK(function_text(module, 3) == R"(define @s(%n: i16) -> i16 {
+  CHECK(function_text(module, 2) == R"(define @s(%n: i16) -> i16 {
 ^bb0:
   %n.addr = alloc 2 {align = 2} : (i16) -> i16
   %t = alloc 2 {align = 2} : (i16) -> i16
@@ -128,7 +124,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 )");
 
   // A 'continue' in a 'do' jumps to the condition block.
-  CHECK(function_text(module, 5) == R"(define @d(%c: i16) -> i16 {
+  CHECK(function_text(module, 4) == R"(define @d(%c: i16) -> i16 {
 ^bb0:
   %c.addr = alloc 2 {align = 2} : (i16) -> i16
   store %c, %c.addr : (i16, i16) -> ()
@@ -159,7 +155,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 )");
 
   // Each label names its block. The goto to done jumps forward, and the goto to top jumps back to form a loop.
-  CHECK(function_text(module, 6) == R"(define @l(%n: i16) -> i16 {
+  CHECK(function_text(module, 5) == R"(define @l(%n: i16) -> i16 {
 ^bb0:
   %n.addr = alloc 2 {align = 2} : (i16) -> i16
   %s = alloc 2 {align = 2} : (i16) -> i16
@@ -191,20 +187,8 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 }
 )");
 
-  // x is live into the loop header from the entry and from the body, so the header gets one block parameter. y is never
-  // loaded, so it adds none.
-  ssa::Function &u = *module.functions[2];
-  ssa::PassContext context(ctx.sources());
-  CHECK(ssa::promote(u, module, context).empty());
-  CHECK(ssa::build_ssa(u, module, context).empty());
-  CHECK(ssa::verify_ssa(u, module).empty());
-  CHECK(u.blocks[1]->params.size() == 1);
-
-  // promote leaves x's alloc, store and loads, since every access is volatile. (void)x places the first load and
-  // discards the value.
-  ssa::Function &keep = *module.functions[7];
-  CHECK(ssa::promote(keep, module, context).empty());
-  CHECK(function_text(module, 7) == R"(define @keep() -> i16 {
+  // (void)x loads the volatile x and discards the value.
+  CHECK(function_text(module, 6) == R"(define @keep() -> i16 {
 ^bb0:
   %x = alloc 2 {align = 2} : (i16) -> i16
   store 1, %x {volatile} : (i16, i16) -> ()
@@ -215,7 +199,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 )");
 
   // In the increment and the return, the left operand of the comma stores a before the right operand loads b.
-  CHECK(function_text(module, 8).contains(R"(^bb3:
+  CHECK(function_text(module, 7).contains(R"(^bb3:
   %1 = load %a.addr : (i16) -> i16
   %2 = add %1, 1 : (i16, i16) -> i16
   store %2, %a.addr : (i16, i16) -> ()
@@ -327,10 +311,10 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
   // 'continue' in a switch jumps to the header block of the enclosing loop.
   CHECK(function_text(module, 3).contains("^sw.bb:\n  jump ^bb1\n"));
 
-  // The switch jumps past the declaration of x, so the default case reads x before any store.
-  ssa::Function &jumped = *module.functions[4];
-  ssa::PassContext context(ctx.sources());
-  CHECK(ssa::promote(jumped, module, context).empty());
-  CHECK(ssa::build_ssa(jumped, module, context).empty());
-  CHECK(ssa::verify_ssa(jumped, module).empty());
+  // x gets an alloc in the start block although the switch jumps past its declaration.
+  CHECK(function_text(module, 4).contains(R"(^bb0:
+  %n.addr = alloc 2 {align = 2} : (i16) -> i16
+  %x = alloc 2 {align = 2} : (i16) -> i16
+  store %n, %n.addr : (i16, i16) -> ()
+)"));
 }

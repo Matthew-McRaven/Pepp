@@ -13,28 +13,6 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- *
- * Portions of this file are derived from QBE under the MIT License.
- *
- * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in all
- * copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- * SOFTWARE.
  */
 
 #include "core/compile/ir_ssa/analysis/global_schedule.hpp"
@@ -63,61 +41,6 @@ TEST_CASE("IL global schedule", "[scope:core][scope:core.compile][kind:unit][arc
     }
     return ret;
   };
-
-  // @ifmv of QBE's _gcm1. Each arm of the brif reads only one of %rt and %rf, so the add and sub sink into those arms.
-  CHECK(schedule(R"(define @ifmv(%p1: i32, %p2: i32, %p3: i32) -> i32 {
-^start:
-  jump ^entry
-
-^entry:
-  %rt = add %p2, %p3 : (i32, i32) -> i32
-  %rf = sub %p2, %p3 : (i32, i32) -> i32
-  brif %p1, ^true, ^false
-
-^true:
-  %r.1 = copy %rt : (i32) -> i32
-  jump ^exit(%r.1)
-
-^false:
-  %r.2 = copy %rf : (i32) -> i32
-  jump ^exit(%r.2)
-
-^exit(%r: i32):
-  ret %r
-}
-)") == std::map<std::string, std::string>{{"p1", "start"},
-                                          {"p2", "start"},
-                                          {"p3", "start"},
-                                          {"rt", "true"},
-                                          {"rf", "false"},
-                                          {"r.1", "true"},
-                                          {"r.2", "false"},
-                                          {"r", "exit"}});
-
-  // Figure 1 of QBE's _gcm2. %b is loop-invariant and moves above the loop. Only ^end reads %c, which moves below the
-  // loop.
-  CHECK(schedule(R"(define @gcm_test(%a: i32) -> i32 {
-^start:
-  %i.0 = copy 0 : (i32) -> i32
-  jump ^loop(%i.0)
-
-^loop(%i.1: i32):
-  %b = add %a, 1 : (i32, i32) -> i32
-  %i.2 = add %i.1, %b : (i32, i32) -> i32
-  %c = mul %i.2, 2 : (i32, i32) -> i32
-  %x = cmp.slt %i.2, 10 : (i32, i32) -> i32
-  brif %x, ^loop(%i.2), ^end
-
-^end:
-  ret %c
-}
-)") == std::map<std::string, std::string>{{"a", "start"},
-                                          {"i.0", "start"},
-                                          {"i.1", "loop"},
-                                          {"b", "start"},
-                                          {"i.2", "loop"},
-                                          {"c", "end"},
-                                          {"x", "loop"}});
 
   // The definition of %t in ^a does not dominate the use in ^b, so %t moves to the nearest common dominator of both
   // uses. %unused stays in ^start with the other parameters of the function.

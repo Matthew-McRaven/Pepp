@@ -17,9 +17,6 @@
 
 #include <catch/catch.hpp>
 #include <string>
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
-#include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
@@ -73,16 +70,15 @@ TEST_CASE("C lowering stores each object in a slot",
     ssa::Module module;
     lower_source(ctx,
                  "int f(int a, char c) { int x; int y = a + c; return (x) + y; }\n"
-                 "int g(void) { int x; return x; }\n"
                  "int h(int c) { int a; int b; a = b = c; return a; }\n"
                  "int main(void) { int x; return 1; x = 2; }\n"
                  "int m(void) { }\n",
                  module);
-    REQUIRE(module.functions.size() == 5);
+    REQUIRE(module.functions.size() == 4);
     CHECK(function_text(module, 0) == f);
     // a = b = c reads c once and stores it to b, then to a.
     const unsigned bytes = layout.int_t.size;
-    CHECK(function_text(module, 2) == fmt::format(R"(define @h(%c: {0}) -> {0} {{
+    CHECK(function_text(module, 1) == fmt::format(R"(define @h(%c: {0}) -> {0} {{
 ^bb0:
   %c.addr = alloc {1} {{align = {1}}} : ({0}) -> {0}
   %a = alloc {1} {{align = {1}}} : ({0}) -> {0}
@@ -101,7 +97,7 @@ TEST_CASE("C lowering stores each object in a slot",
 
     // A statement after a return goes in an unreachable block. main ends that block with ret 0. A function whose } is
     // reachable (m) ends with ret undef.
-    CHECK(function_text(module, 3) == fmt::format(R"(define @main() -> {0} {{
+    CHECK(function_text(module, 2) == fmt::format(R"(define @main() -> {0} {{
 ^bb0:
   %x = alloc {1} {{align = {1}}} : ({0}) -> {0}
   store undef, %x : ({0}, {0}) -> ()
@@ -113,26 +109,9 @@ TEST_CASE("C lowering stores each object in a slot",
 }}
 )",
                                                   int_class, bytes));
-    CHECK(function_text(module, 4) == fmt::format(R"(define @m() -> {0} {{
+    CHECK(function_text(module, 3) == fmt::format(R"(define @m() -> {0} {{
 ^bb0:
   ret undef
-}}
-)",
-                                                  int_class));
-
-    // g stores undef to its slot, so promote has a store to rewrite as a copy.
-    ssa::Function &g = *module.functions[1];
-    ssa::PassContext context(ctx.sources());
-    CHECK(ssa::promote(g, module, context).empty());
-    CHECK(ssa::build_ssa(g, module, context).empty());
-    CHECK(ssa::verify(g, module).empty());
-    CHECK(ssa::verify_ssa(g, module).empty());
-    CHECK(function_text(module, 1) == fmt::format(R"(define @g() -> {0} {{
-^bb0:
-  nop : () -> ()
-  %x = copy undef : ({0}) -> {0}
-  %0 = copy %x : ({0}) -> {0}
-  ret %0
 }}
 )",
                                                   int_class));

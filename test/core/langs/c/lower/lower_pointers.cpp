@@ -16,9 +16,6 @@
  */
 
 #include <catch/catch.hpp>
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
-#include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
@@ -100,8 +97,6 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
 }}
 )",
                                                   pointer_class, bytes));
-    // &x stores the address of x in p. The pointer is stored, so p's alloc is the one promote removes. nullptr needs no
-    // conversion, and &*p yields p without a load through it.
     CHECK(function_text(module, 4) == fmt::format(R"(define @e() -> {0} {{
 ^bb0:
   %x = alloc {1} {{align = {1}}} : ({0}) -> {0}
@@ -115,6 +110,7 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
 }}
 )",
                                                   pointer_class, bytes));
+    // nullptr needs no conversion, and &*p yields p without a load through it.
     CHECK(function_text(module, 5) == fmt::format("define @n() -> {0} {{\n^bb0:\n  ret 0\n}}\n", pointer_class));
     CHECK(function_text(module, 6) == fmt::format(R"(define @a(%p: {0}) -> {0} {{
 ^bb0:
@@ -138,14 +134,6 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
 }}
 )",
                                                   pointer_class, bytes));
-    // x's address is stored, so promote keeps x's alloc and turns p's alloc into a Nop.
-    ssa::Function &e = *module.functions[4];
-    ssa::PassContext context(ctx.sources());
-    CHECK(ssa::promote(e, module, context).empty());
-    CHECK(ssa::build_ssa(e, module, context).empty());
-    CHECK(ssa::verify_ssa(e, module).empty());
-    CHECK(e.start()->ins[0].op.op == ssa::Op::Alloc);
-    CHECK(e.start()->ins[1].op.op == ssa::Op::Nop);
   }
 }
 

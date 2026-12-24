@@ -31,13 +31,15 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 
   const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::Promote, IlForm::General); };
 
-  // The call takes the address in %p, and the load and store of %m differ in size.
+  // The call takes the address in %p, a store writes the address in %q to memory, and the load and store of %m differ
+  // in size.
   const auto record = rewrite(R"(define @f(%v: f32) -> i32 {
 ^start:
   %x = alloc 4 {align = 4} : (i16) -> i16
   %h = alloc 2 {align = 2} : (i16) -> i16
   %f = alloc 4 {align = 4} : (i16) -> i16
   %p = alloc 2 {align = 2} : (i16) -> i16
+  %q = alloc 2 {align = 2} : (i16) -> i16
   %m = alloc 4 {align = 4} : (i16) -> i16
   store 1, %x : (i32, i16) -> ()
   store 2, %h : (i16, i16) -> ()
@@ -45,6 +47,7 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   store 3, %p : (i16, i16) -> ()
   store 4, %m : (i32, i16) -> ()
   call @g(%p) : (i16) -> ()
+  store %q, @word : (i16, i16) -> ()
   %a = load %x : (i16) -> i32
   %b = load.s16 %h : (i16) -> i32
   %c = load %f : (i16) -> i32
@@ -54,13 +57,14 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 )");
   CHECK(counter_value(record, PromoteCounter::SlotsPromoted) == 3);
   const auto remark_names = record.remarks | std::views::transform(&pepp::tc::observe::Remark::name);
-  CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotMixedSizes"}));
+  CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotEscapes", "SlotMixedSizes"}));
   CHECK(*record.text == R"(define @f(%v: f32) -> i32 {
 ^start:
   nop : () -> ()
   nop : () -> ()
   nop : () -> ()
   %p = alloc 2 {align = 2} : (i16) -> i16
+  %q = alloc 2 {align = 2} : (i16) -> i16
   %m = alloc 4 {align = 4} : (i16) -> i16
   %x = copy 1 : (i32) -> i32
   %h = copy 2 : (i16) -> i16
@@ -68,6 +72,7 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   store 3, %p : (i16, i16) -> ()
   store 4, %m : (i32, i16) -> ()
   call @g(%p) : (i16) -> ()
+  store %q, @word : (i16, i16) -> ()
   %a = copy %x : (i32) -> i32
   %b = ext.s16 %h : (i16) -> i32
   %c = bitcast %f : (f32) -> i32
