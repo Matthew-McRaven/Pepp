@@ -99,8 +99,7 @@ struct Operation {
     }
     return static_cast<MemFlags>(properties[2]);
   }
-  // Returns the data type without checking the OperationFormat. accepts_type() uses it to reject a data type on an
-  // operation such as Add.
+  // Skips the OperationFormat check, so accepts_type() can reject a data type on an operation such as Add.
   constexpr DataType unchecked_type() const noexcept {
     return std::bit_cast<DataType>(std::array{properties[0], properties[1]});
   }
@@ -114,19 +113,19 @@ bool is_volatile(const Operation &operation) noexcept;
 // Returns true for an OpInfo::commutative operation, and for an eq, ne, o or uo cmp.
 bool is_commutative(const Operation &operation) noexcept;
 
-// Returns true if the operation's text form needs a data type suffix. If the data type is Bits or Float and as wide as
-// a value class, returns false, since the operand classes already show it.
+// Returns true if the operation's text form needs a data type suffix. A Bits or Float type as wide as a value class
+// needs none, since the operand classes show it.
 bool has_type_suffix(const Operation &operation) noexcept;
 
-// Returns the data type implied by the first operand's class, for an operation written without a suffix. If the
-// operation accepts no Bits or Float type, returns 0 bits.
+// Returns the data type of an operation written without a suffix, or 0 bits if the operation accepts no Bits or Float
+// type.
 DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept;
 
-// Returns true if an instruction of the operation may have the class, by its result_classes and result_constraint.
-bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept;
+// Returns true if an instruction of the operation may have the class. None passes unless OpInfo requires a result.
+bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout &layout) noexcept;
 
-// Returns true if the data type passes is_valid() and has an encoding accepted by the operation. If the type is
-// missing, returns true only if the operation takes no type or may omit it.
+// Returns false for a type failing is_valid() or with an encoding the operation rejects. Returns true for alloc and
+// blit, which hold no type. A missing type passes only if the operation takes none or may omit it.
 bool accepts_type(const Operation &operation) noexcept;
 
 } // namespace pepp::tc::ssa

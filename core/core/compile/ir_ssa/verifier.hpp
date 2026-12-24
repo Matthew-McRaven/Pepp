@@ -37,18 +37,18 @@ enum class VerifierErrorCode : u8 {
   Return_Mismatch,
   Block_Expected,
   Jump_Expected, // Argument is the block's name without its sigil.
-  // Only for the start block, which must match the signature's parameter count. Argument is the block's name without
+  // Only for the start block, whose parameter count must match the signature's. Argument is the block's name without
   // its sigil.
   Parameter_Count,
-  // A start block parameter's class differs from the promoted_class() of its signature type. Argument is the
-  // parameter's name without its sigil.
+  // A start block parameter's class is not the promoted_class() of its signature type. Argument is the parameter's name
+  // without its sigil.
   Parameter_Mismatch,
   Parameter_Repeated, // Argument is the parameter's name without its sigil.
   // Only for a missing second operand, since any other invalid one is Value_Invalid.
   CallSite_Invalid,
   CallArgument_Count,
-  // A temporary passed to a Call differs in class from the promoted_class() of its parameter's type. Argument is the
-  // temporary's name without its sigil.
+  // A Call argument's class is not the promoted_class() of its parameter's type. Argument is the temporary's name
+  // without its sigil.
   CallArgument_Mismatch,
   // A Call's result class differs from the promoted_class() of its signature type.
   CallResult_Mismatch,
@@ -70,8 +70,8 @@ enum class VerifierErrorCode : u8 {
   // For the next two, the argument is the temporary's name without its sigil.
   Operand_Mismatch,
   Argument_Mismatch,
-  // A ret's temporary differs in class from the promoted_class() of the signature's result type. Argument is the
-  // temporary's name without its sigil.
+  // A ret temporary's class is not the result type's promoted_class(). Argument is the temporary's name without its
+  // sigil.
   ReturnValue_Mismatch,
   // verify() also reports this code for a brif without a condition.
   Condition_Mismatch,
@@ -81,14 +81,16 @@ enum class VerifierErrorCode : u8 {
   CaseValue_Invalid,
   // Two case values of a switch are equal in the class of the switched value.
   CaseValue_Repeated,
-  // Only verify_ssa() reports the three codes below. Each argument is the temporary's name without its sigil.
+  // For the next three, the argument is the temporary's name without its sigil.
   Definition_Repeated,
   Value_Undefined,
   Use_NotDominated,
-  // Only verify_ssa() reports this code, for a brif with a comparison.
+  // Only verify() reports this code. Outside TAC, a brif cannot have a comparison.
   Comparison_Unexpected,
   // Only verify_tac() reports this code. The argument is the parameter's name without its sigil.
   Parameter_Unexpected,
+  // Only verify_tac() reports this code, for a non-static alloc.
+  Alloc_Dynamic,
   // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
   Value_Uninitialized,
   // Only promote() reports this code. The argument is the slot's name without its sigil.
@@ -119,20 +121,20 @@ struct VerifierError {
 // Returns the block of a Block or InsSite subject. Returns null for any other subject.
 const Block *block_of(const VerifierErrorSubject &subject);
 
-// Returns the function's errors in block order, after those of its signature. The Module must hold the function's
-// names.
+// The Module must hold the function's names. Errors come in block order, after the signature's.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
 // Returns the definition's errors in item order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
 // Returns the errors of an entry of Module::types in field order. A field may use only the types before the entry.
 std::vector<VerifierError> verify(TypeID type, const Module &module);
-// Returns one error per brif with a comparison, followed by the SSA errors of the temporaries in TmpID order. Reports a
-// temporary defined more than once at its last definition, and each use error at the use. Reports no dominance error
-// for a use in an unreachable block. The function must pass verify(), and the Module must hold its names.
+// Returns an error for each repeated definition and undefined use, in TmpID order. The function must pass verify().
+std::vector<VerifierError> verify_definitions(const Function &fn, const Module &module);
+// Returns verify_definitions() errors, then dominance errors of reachable uses. The function must pass verify().
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
-// Returns the errors in block order, one for each parameter outside the start block. The function must pass verify(),
-// and the Module must hold its names.
+// Returns an error for each dynamic alloc and each parameter outside the start block. The function must pass verify().
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module);
+// Returns the function's errors under Module::form. The function must pass verify().
+std::vector<VerifierError> verify_form(const Function &fn, const Module &module);
 std::string to_string(VerifierErrorCode code, std::string_view argument = {});
 
 } // namespace pepp::tc::ssa

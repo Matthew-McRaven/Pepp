@@ -32,8 +32,7 @@
 
 namespace pepp::tc::ssa {
 
-// A function of the IL. Allocate from the arena each Block and every array spanned by a block, signature or call site.
-// Intern strings in the Module.
+// Allocate from the arena each Block and the arrays spanned by signatures and call sites. Intern strings in the Module.
 struct Function {
   bts::ObjectArena arena;
   bts::StringID name;
@@ -68,7 +67,6 @@ struct Function {
   }
 };
 
-// Sets each Block::id to the block's position in Function::blocks.
 inline void renumber_blocks(Function &fn) {
   for (u32 id = 0; id < fn.blocks.size(); ++id) fn.blocks[id]->id = id;
 }
@@ -85,10 +83,15 @@ inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
   return value ? std::optional{*value} : std::nullopt;
 }
 
-// Returns the value of a symbol address constant, or null for any other operand. Changing Function::cons invalidates
-// the pointer.
+// Returns null unless the operand is a symbol address. Changing Function::cons invalidates the pointer.
 inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
   return ref.kind == RefKind::Con ? std::get_if<SymbolAddress>(&fn.cons[ref.index].value) : nullptr;
 }
+
+// Callers must pass a call. Changing Function::calls invalidates the reference.
+inline const CallSite &call_site(const Function &fn, const Ins &ins) { return fn.calls[ins.args[1].index]; }
+
+// Callers must not pass a jump's site. Adding or erasing an instruction in the block invalidates the reference.
+inline Ins &ins_at(Function &fn, const InsSite &site) { return fn.blocks[site.block->id]->ins[site.index]; }
 
 } // namespace pepp::tc::ssa

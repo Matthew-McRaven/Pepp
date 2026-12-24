@@ -17,32 +17,15 @@
 
 #include "core/ds/alloc/object_arena.hpp"
 #include <algorithm>
-
-// Poison unused arena memory so ASan reports use of freed memory and overruns into padding.
-#if defined(__SANITIZE_ADDRESS__)
-#define PEPP_ARENA_ASAN 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define PEPP_ARENA_ASAN 1
-#endif
-#endif
-
-#ifdef PEPP_ARENA_ASAN
-#include <sanitizer/asan_interface.h>
-#define PEPP_ARENA_POISON(addr, size) ASAN_POISON_MEMORY_REGION(addr, size)
-#define PEPP_ARENA_UNPOISON(addr, size) ASAN_UNPOISON_MEMORY_REGION(addr, size)
-#else
-#define PEPP_ARENA_POISON(addr, size) ((void)(addr), (void)(size))
-#define PEPP_ARENA_UNPOISON(addr, size) ((void)(addr), (void)(size))
-#endif
+#include "core/ds/alloc/asan.hpp"
 
 pepp::bts::ObjectArena::ObjectArena(std::size_t chunk_size) : _chunk_size(chunk_size) {}
 
 pepp::bts::ObjectArena::~ObjectArena() {
   reset();
-#ifdef PEPP_ARENA_ASAN
+#ifdef PEPP_ASAN
   // Memory returned to the system must not stay poisoned, or a later malloc would trip over it.
-  for (const auto &c : _chunks) PEPP_ARENA_UNPOISON(c.data.get(), c.size);
+  for (const auto &c : _chunks) PEPP_ASAN_UNPOISON(c.data.get(), c.size);
 #endif
 }
 
@@ -62,15 +45,15 @@ void pepp::bts::ObjectArena::release(const Mark &mark) noexcept {
   for (; f && mark_of(f) >= mark; f = f->next) f->destroy(f->object);
   _finalizers = f;
   // Unpoison before erasing, since the allocator reuses this memory.
-#ifdef PEPP_ARENA_ASAN
-  for (auto i = mark.chunk_count; i < _chunks.size(); i++) PEPP_ARENA_UNPOISON(_chunks[i].data.get(), _chunks[i].size);
+#ifdef PEPP_ASAN
+  for (auto i = mark.chunk_count; i < _chunks.size(); i++) PEPP_ASAN_UNPOISON(_chunks[i].data.get(), _chunks[i].size);
 #endif
   _chunks.erase(_chunks.begin() + mark.chunk_count, _chunks.end());
   std::byte *const base = _chunks.empty() ? nullptr : _chunks.back().data.get();
   _cursor = base + mark.offset;
   _end = base ? base + _chunks.back().size : nullptr;
-#ifdef PEPP_ARENA_ASAN
-  PEPP_ARENA_POISON(_cursor, static_cast<std::size_t>(_end - _cursor));
+#ifdef PEPP_ASAN
+  PEPP_ASAN_POISON(_cursor, static_cast<std::size_t>(_end - _cursor));
 #endif
   ++_generation.value;
 }
@@ -100,8 +83,8 @@ void *pepp::bts::ObjectArena::bump(std::size_t size, std::size_t align) {
   if (_cursor == nullptr || padding + size > static_cast<std::size_t>(_end - _cursor)) return nullptr;
   std::byte *result = _cursor + padding;
   _cursor = result + size;
-#ifdef PEPP_ARENA_ASAN
-  PEPP_ARENA_UNPOISON(result, size);
+#ifdef PEPP_ASAN
+  PEPP_ASAN_UNPOISON(result, size);
 #endif
   return result;
 }
@@ -111,7 +94,7 @@ void pepp::bts::ObjectArena::add_chunk(std::size_t size) {
   _chunks.push_back({std::make_unique_for_overwrite<std::byte[]>(size), size});
   _cursor = _chunks.back().data.get();
   _end = _cursor + size;
-#ifdef PEPP_ARENA_ASAN
-  PEPP_ARENA_POISON(_cursor, size);
+#ifdef PEPP_ASAN
+  PEPP_ASAN_POISON(_cursor, size);
 #endif
 }

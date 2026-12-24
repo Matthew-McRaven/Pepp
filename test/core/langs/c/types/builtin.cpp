@@ -23,6 +23,7 @@
 #include "core/langs/c/types/builtin.hpp"
 
 TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto &layout : {pep10(), rv32()}) {
@@ -91,6 +92,7 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
 }
 
 TEST_CASE("C integer literals resolve to canonical types", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto &layout : {pep10(), rv32()}) {

@@ -80,7 +80,7 @@ public:
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
   // Return an expression placeholder spanning the text consumed by the sub-parser.
-  Token *resume_after(support::SeekableData after, support::Location start);
+  Token *resume_after(support::SeekableData after, const support::SeekableData &start);
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().

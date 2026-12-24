@@ -22,6 +22,7 @@
 #include "core/langs/c/types/builtin.hpp"
 
 TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto &layout : {pep10(), rv32()}) {
@@ -68,6 +69,7 @@ TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:c
 
 TEST_CASE("C usual arithmetic conversions use rank and representability",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto &layout : {pep10(), rv32()}) {

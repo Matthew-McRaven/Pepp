@@ -21,223 +21,131 @@
 #include <string_view>
 #include "../run_pass.hpp"
 
-TEST_CASE("IL scalar replacement of aggregates", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
+namespace {
+using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) {
-    return run_pass(text, pepp::tc::Pass::ScalarReplacementOfAggregates, {});
+pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
+  return run_pass(text, pepp::tc::Pass::ScalarReplacementOfAggregates, IlForm::General);
+}
+
+// A body for a function with the 4-byte locals %s and %t, and the counts expected from it.
+struct Row {
+  std::string_view body;
+  u64 slots_split = 0, blits_split = 0;
+};
+} // namespace
+
+TEST_CASE("IL scalar replacement of aggregates chooses the locals to split",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  const Row rows[] = {
+      // promote rejects the store through %c, so sroa splits %s.
+      {.body = "%c = copy %s : (i16) -> i16 store %v, %c : (i16, i16) -> ()", .slots_split = 1},
+      // The blit from %s to %t carries the field of %t back to %s.
+      {.body = "blit %p, %s {size = 4} : (i16, i16) -> () blit %s, %t {size = 4} : (i16, i16) -> () "
+               "%t2 = add %t, 2 : (i16, i16) -> i16 store %v, %t2 : (i16, i16) -> ()",
+       .slots_split = 2,
+       .blits_split = 2},
+      // The field of %u reaches %t on the second round over the blits.
+      {.body = "%u = alloc 4 {align = 2} : (i16) -> i16 blit %s, %t {size = 4} : (i16, i16) -> () "
+               "blit %u, %s {size = 4} : (i16, i16) -> () %u2 = add %u, 2 : (i16, i16) -> i16 "
+               "store %v, %u2 : (i16, i16) -> ()",
+       .slots_split = 3,
+       .blits_split = 2},
+      // sroa leaves %s for promote to report as never stored.
+      {.body = "%x = load %s : (i16) -> i16"},
+      // Adding to %o before its alloc makes %o escape.
+      {.body = "%a = add %o, 2 : (i16, i16) -> i16 %o = alloc 4 {align = 2} : (i16) -> i16 "
+               "store %v, %o : (i16, i16) -> () store %v, %a : (i16, i16) -> ()"},
+      {.body = "store 3, %s : (i32, i16) -> () %s2 = add %s, 2 : (i16, i16) -> i16 store %v, %s2 : (i16, i16) -> ()"},
+      // The blit ends inside the field at byte 2.
+      {.body = "store %v, %s : (i16, i16) -> () %s2 = add %s, 2 : (i16, i16) -> i16 store %v, %s2 : (i16, i16) -> () "
+               "blit %s, %p {size = 3} : (i16, i16) -> ()"},
+      {.body = "%s2 = add %s, 2 : (i16, i16) -> i16 store %v, %s2 : (i16, i16) -> () call @by(%s) : (i16 {byval = "
+               "!pair}) -> ()"},
+      {.body = "store %v, %s : (i16, i16) -> () %a = add %s, 4 : (i16, i16) -> i16 "
+               "store %v, %a : (i16, i16) -> ()"},
+      {.body = "store %v, %s : (i16, i16) -> () %a = sub %s, 2 : (i16, i16) -> i16 "
+               "store %v, %a : (i16, i16) -> ()"},
+      {.body = "%s2 = add %s, 2 : (i16, i16) -> i16 %x = load %s2 {volatile} : (i16) -> i16"},
+      // A blit adds no field, so %s has none.
+      {.body = "blit %p, %s {size = 4} : (i16, i16) -> () blit %s, %p {size = 4} : (i16, i16) -> ()"},
+      {.body = "%s2 = add %s, 2 : (i16, i16) -> i16 store %v, %s2 : (i16, i16) -> () brif %v, ^returned, ^exit "
+               "^returned: ret %s ^exit:"},
   };
+  for (const Row &row : rows) {
+    INFO(row.body);
+    const std::string text = "!pair = { i16, i16 } define @f(%v: i16, %p: i16) -> !pair { ^start: "
+                             "%s = alloc 4 {align = 2} : (i16) -> i16 %t = alloc 4 {align = 2} : (i16) -> i16 " +
+                             std::string(row.body) + " ret %p }";
+    const auto record = rewrite(text);
+    CHECK(counter_value(record, SroaCounter::SlotsSplit) == row.slots_split);
+    CHECK(counter_value(record, SroaCounter::BlitsSplit) == row.blits_split);
+  }
+}
 
-  // %s has fields at bytes 0, 2 and 6, and a gap between the last two. Nothing stores to the field at byte 6. %n has
-  // one field, but a store goes through a copy of its address, so sroa replaces it too.
-  const auto fields = rewrite(R"(define @fields(%v: i16) -> i16 {
+TEST_CASE("IL scalar replacement of aggregates splits blits", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  // The blit to %b gives %b the fields of %a. No instruction stores the i16 at byte 8 of %a, so %b receives undef.
+  // The blit to %whole ends inside a gap. The byval argument stops the split of %whole, so the pass adds offsets to it.
+  // The pass copies %a into %c as the i32 loaded from %c, not as the f32 stored to %a.
+  const auto record = rewrite(R"(!bytes = { [12 x i8] }
+define @fields(%f: f32, %v: i16) -> i32 {
 ^start:
-  %s = alloc 8 {align = 2} : (i16) -> i16
-  %n = alloc 2 {align = 2} : (i16) -> i16
-  %p = copy %n : (i16) -> i16
-  %q = add %s, 2 : (i16, i16) -> i16
-  store %v, %s : (i16, i16) -> ()
-  store.i8 1, %q : (i16, i16) -> ()
-  store %v, %p : (i16, i16) -> ()
-  %a = load %s : (i16) -> i16
-  %b = load.u8 %q : (i16) -> i16
-  %r = add %s, 6 : (i16, i16) -> i16
-  %c = load %r : (i16) -> i16
-  %d = load %n : (i16) -> i16
-  %ab = add %a, %b : (i16, i16) -> i16
-  %cd = add %c, %d : (i16, i16) -> i16
-  %sum = add %ab, %cd : (i16, i16) -> i16
-  ret %sum
-}
-)");
-  CHECK(*fields.text == R"(define @fields(%v: i16) -> i16 {
-^start:
-  %s = alloc 2 {align = 2} : (i16) -> i16
-  %s.1 = alloc 1 {align = 1} : (i16) -> i16
-  %s.2 = alloc 3 {align = 1} : (i16) -> i16
-  %s.3 = alloc 2 {align = 2} : (i16) -> i16
-  nop : () -> ()
-  %n = alloc 2 {align = 2} : (i16) -> i16
-  nop : () -> ()
-  nop : () -> ()
-  nop : () -> ()
-  store %v, %s : (i16, i16) -> ()
-  store.i8 1, %s.1 : (i16, i16) -> ()
-  store %v, %n : (i16, i16) -> ()
-  %a = load %s : (i16) -> i16
-  %b = load.u8 %s.1 : (i16) -> i16
-  nop : () -> ()
-  %c = copy undef : (i16) -> i16
-  %d = load %n : (i16) -> i16
-  %ab = add %a, %b : (i16, i16) -> i16
-  %cd = add %c, %d : (i16, i16) -> i16
-  %sum = add %ab, %cd : (i16, i16) -> i16
-  ret %sum
-}
-)");
-  CHECK(counter_value(fields, SroaCounter::SlotsSplit) == 2);
-  CHECK(counter_value(fields, SroaCounter::BlitsSplit) == 0);
-
-  // The first two bytes of %s are a gap, so a smaller blit copies them from @g.
-  const auto global = rewrite(R"(@g = global <{i16 0, i16 0}>
-define @global() -> i16 {
-^start:
-  %s = alloc 4 {align = 2} : (i16) -> i16
-  blit @g, %s {size = 4} : (i16, i16) -> ()
-  %q = add %s, 2 : (i16, i16) -> i16
-  %y = load %q : (i16) -> i16
-  ret %y
-}
-)");
-  CHECK(*global.text == R"(define @global() -> i16 {
-^start:
-  %s = alloc 2 {align = 1} : (i16) -> i16
-  %s.1 = alloc 2 {align = 2} : (i16) -> i16
-  nop : () -> ()
-  blit @g, %s {size = 2} : (i16, i16) -> ()
-  %0 = add @g, 2 : (i16, i16) -> i16
-  %1 = load %0 : (i16) -> i16
-  store %1, %s.1 : (i16, i16) -> ()
-  nop : () -> ()
-  %y = load %s.1 : (i16) -> i16
-  ret %y
-}
-)");
-  CHECK(counter_value(global, SroaCounter::BlitsSplit) == 1);
-
-  // The blit ends at the end of the gap of %a, while the gap of %b continues to byte 5.
-  const auto tails = rewrite(R"(define @tails(%v: i16) -> i16 {
-^start:
-  %a = alloc 6 {align = 2} : (i16) -> i16
-  %b = alloc 6 {align = 2} : (i16) -> i16
-  store %v, %b : (i16, i16) -> ()
-  blit %b, %a {size = 4} : (i16, i16) -> ()
-  %a4 = add %a, 4 : (i16, i16) -> i16
-  store %v, %a4 : (i16, i16) -> ()
-  %x = load %a4 : (i16) -> i16
-  ret %x
-}
-)");
-  CHECK(*tails.text == R"(define @tails(%v: i16) -> i16 {
-^start:
-  %a = alloc 2 {align = 2} : (i16) -> i16
-  %a.1 = alloc 2 {align = 1} : (i16) -> i16
-  %a.2 = alloc 2 {align = 2} : (i16) -> i16
-  nop : () -> ()
-  %b = alloc 2 {align = 2} : (i16) -> i16
-  %b.1 = alloc 4 {align = 1} : (i16) -> i16
-  nop : () -> ()
-  store %v, %b : (i16, i16) -> ()
-  %0 = load %b : (i16) -> i16
-  store %0, %a : (i16, i16) -> ()
-  blit %b.1, %a.1 {size = 2} : (i16, i16) -> ()
-  nop : () -> ()
-  store %v, %a.2 : (i16, i16) -> ()
-  %x = load %a.2 : (i16) -> i16
-  ret %x
-}
-)");
-
-  // promote reports %x as read but never stored, so sroa leaves it.
-  constexpr std::string_view unset_function = R"(define @unset() -> i16 {
-^start:
-  %x = alloc 4 {align = 2} : (i16) -> i16
-  %v = load %x : (i16) -> i16
-  ret %v
-}
-)";
-  CHECK(*rewrite(unset_function).text == unset_function);
-
-  // Only blits access %b, so it takes the fields of %a, including the f32 field. Nothing stores to byte 4 of %a, so the
-  // blit to %b and the load into %x get undef for it.
-  const auto carried = rewrite(R"(@g = global <{i16 0, i16 0, i16 0}>
-define @carried(%f: f32) -> i16 {
-^start:
-  %a = alloc 6 {align = 2} : (i16) -> i16
-  %b = alloc 6 {align = 2} : (i16) -> i16
+  %a = alloc 12 {align = 2} : (i16) -> i16  %b = alloc 12 {align = 2} : (i16) -> i16
+  %whole = alloc 12 {align = 2} : (i16) -> i16  %c = alloc 4 {align = 2} : (i16) -> i16
   store %f, %a : (f32, i16) -> ()
-  blit %a, %b {size = 6} : (i16, i16) -> ()
-  blit %b, @g {size = 6} : (i16, i16) -> ()
-  %a4 = add %a, 4 : (i16, i16) -> i16
-  %x = load %a4 : (i16) -> i16
+  %a4 = add %a, 4 : (i16, i16) -> i16  store.i8 %v, %a4 : (i16, i16) -> ()  %n = load.u8 %a4 : (i16) -> i16
+  %a8 = add %a, 8 : (i16, i16) -> i16  %u = load %a8 : (i16) -> i16
+  blit %a, %b {size = 12} : (i16, i16) -> ()
+  blit %b, %whole {size = 7} : (i16, i16) -> ()  call @by(%whole) : (i16 {byval = !bytes}) -> ()
+  blit %a, %c {size = 4} : (i16, i16) -> ()  %x = load %c : (i16) -> i32
   ret %x
 }
 )");
-  CHECK(*carried.text == R"(define @carried(%f: f32) -> i16 {
+  CHECK(*record.text == R"(define @fields(%f: f32, %v: i16) -> i32 {
 ^start:
   %a = alloc 4 {align = 2} : (i16) -> i16
-  %a.1 = alloc 2 {align = 2} : (i16) -> i16
+  %a.1 = alloc 1 {align = 1} : (i16) -> i16
+  %a.2 = alloc 3 {align = 1} : (i16) -> i16
+  %a.3 = alloc 2 {align = 2} : (i16) -> i16
+  %a.4 = alloc 2 {align = 1} : (i16) -> i16
   nop : () -> ()
   %b = alloc 4 {align = 2} : (i16) -> i16
-  %b.1 = alloc 2 {align = 2} : (i16) -> i16
+  %b.1 = alloc 1 {align = 1} : (i16) -> i16
+  %b.2 = alloc 3 {align = 1} : (i16) -> i16
+  %b.3 = alloc 2 {align = 2} : (i16) -> i16
+  %b.4 = alloc 2 {align = 1} : (i16) -> i16
+  nop : () -> ()
+  %whole = alloc 12 {align = 2} : (i16) -> i16
+  %c = alloc 4 {align = 2} : (i16) -> i16
   nop : () -> ()
   store %f, %a : (f32, i16) -> ()
+  nop : () -> ()
+  store.i8 %v, %a.1 : (i16, i16) -> ()
+  %n = load.u8 %a.1 : (i16) -> i16
+  nop : () -> ()
+  %u = copy undef : (i16) -> i16
   %0 = load %a : (i16) -> f32
   store %0, %b : (f32, i16) -> ()
-  %1 = copy undef : (i16) -> i16
-  store %1, %b.1 : (i16, i16) -> ()
-  %2 = load %b : (i16) -> f32
-  store %2, @g : (f32, i16) -> ()
-  %3 = load %b.1 : (i16) -> i16
-  %4 = add @g, 4 : (i16, i16) -> i16
-  store %3, %4 : (i16, i16) -> ()
-  nop : () -> ()
-  %x = copy undef : (i16) -> i16
+  %1 = load.u8 %a.1 : (i16) -> i16
+  store.i8 %1, %b.1 : (i16, i16) -> ()
+  blit %a.2, %b.2 {size = 3} : (i16, i16) -> ()
+  %2 = copy undef : (i16) -> i16
+  store %2, %b.3 : (i16, i16) -> ()
+  blit %a.4, %b.4 {size = 2} : (i16, i16) -> ()
+  %3 = load %b : (i16) -> f32
+  store %3, %whole : (f32, i16) -> ()
+  %4 = load.u8 %b.1 : (i16) -> i16
+  %5 = add %whole, 4 : (i16, i16) -> i16
+  store.i8 %4, %5 : (i16, i16) -> ()
+  %6 = add %whole, 5 : (i16, i16) -> i16
+  blit %b.2, %6 {size = 2} : (i16, i16) -> ()
+  call @by(%whole) : (i16 {byval = !bytes}) -> ()
+  %7 = load %a : (i16) -> i32
+  store %7, %c : (i32, i16) -> ()
+  %x = load %c : (i16) -> i32
   ret %x
 }
 )");
-  CHECK(counter_value(carried, SroaCounter::SlotsSplit) == 2);
-  CHECK(counter_value(carried, SroaCounter::BlitsSplit) == 2);
-
-  // Each local stays whole. %crosses has a blit ending inside its second field, %watched a volatile load, and %opaque
-  // no load or store. %ordered has an address computed before its alloc, so that address escapes.
-  constexpr std::string_view whole_function =
-      R"(define @whole(%i: i16, %p: i16) -> !pair {
-^start:
-  %early = add %ordered, 2 : (i16, i16) -> i16
-  %ordered = alloc 4 {align = 2} : (i16) -> i16
-  store 10, %ordered : (i16, i16) -> ()
-  store 11, %early : (i16, i16) -> ()
-  %escapes = alloc 4 {align = 2} : (i16) -> i16
-  %indexed = alloc 4 {align = 2} : (i16) -> i16
-  %overlaps = alloc 4 {align = 2} : (i16) -> i16
-  %crosses = alloc 4 {align = 2} : (i16) -> i16
-  %passed = alloc 4 {align = 2} : (i16) -> i16
-  %beyond = alloc 4 {align = 2} : (i16) -> i16
-  %watched = alloc 4 {align = 2} : (i16) -> i16
-  %opaque = alloc 4 {align = 2} : (i16) -> i16
-  %returned = alloc 4 {align = 2} : (i16) -> i16
-  %escapes2 = add %escapes, 2 : (i16, i16) -> i16
-  store 1, %escapes2 : (i16, i16) -> ()
-  call @take(%escapes) : (i16) -> ()
-  %at = add %indexed, %i : (i16, i16) -> i16
-  store 2, %at : (i16, i16) -> ()
-  store 3, %overlaps : (i32, i16) -> ()
-  %overlaps2 = add %overlaps, 2 : (i16, i16) -> i16
-  store 4, %overlaps2 : (i16, i16) -> ()
-  store 5, %crosses : (i16, i16) -> ()
-  %crosses2 = add %crosses, 2 : (i16, i16) -> i16
-  store 6, %crosses2 : (i16, i16) -> ()
-  blit %crosses, %p {size = 3} : (i16, i16) -> ()
-  %passed2 = add %passed, 2 : (i16, i16) -> i16
-  store 7, %passed2 : (i16, i16) -> ()
-  call @by(%passed) : (i16 {byval = !pair}) -> ()
-  %beyond4 = add %beyond, 4 : (i16, i16) -> i16
-  store 8, %beyond4 : (i16, i16) -> ()
-  store 9, %beyond : (i16, i16) -> ()
-  %watched2 = add %watched, 2 : (i16, i16) -> i16
-  %w = load %watched2 {volatile} : (i16) -> i16
-  blit %p, %opaque {size = 4} : (i16, i16) -> ()
-  blit %opaque, %p {size = 4} : (i16, i16) -> ()
-  %returned2 = add %returned, 2 : (i16, i16) -> i16
-  store %w, %returned2 : (i16, i16) -> ()
-  ret %returned
-}
-)";
-  const std::string source =
-      "!pair = {i16, i16}\ndeclare @take(i16)\ndeclare @by(i16 {byval = !pair})\n" + std::string(whole_function);
-  const auto whole = rewrite(source);
-  CHECK(*whole.text == whole_function);
-  CHECK(counter_value(whole, SroaCounter::SlotsSplit) == 0);
-  CHECK(counter_value(whole, SroaCounter::BlitsSplit) == 0);
+  CHECK(counter_value(record, SroaCounter::SlotsSplit) == 3);
+  CHECK(counter_value(record, SroaCounter::BlitsSplit) == 3);
 }

@@ -51,38 +51,47 @@ function(pepp_add_embedded_blob target)
                CXX_CLANG_TIDY "")
 endfunction()
 
-# Compress a TAR archive at zstd level 19 and embed it into a C11 static library.
-function(pepp_embed_compressed_tar target)
-  set(_one_value TAR ZST SYMBOL ZST_TARGET)
-  cmake_parse_arguments(ARG "" "${_one_value}" "" ${ARGN})
+# Pack files into a TAR archive, compress it at zstd level 19, and embed it into the static library pepp-<name>-data.
+# Pass INPUTS to scripts/pack_archive.py as arguments.
+function(pepp_embed_archive name)
+  cmake_parse_arguments(ARG "" "" "INPUTS;DEPENDS" ${ARGN})
+
+  set(_pack_archive "${PROJECT_SOURCE_DIR}/scripts/pack_archive.py")
+  set(_tar "${CMAKE_BINARY_DIR}/${name}.tar")
+  add_custom_command(
+    OUTPUT "${_tar}"
+    COMMAND "${Python_EXECUTABLE}" "${_pack_archive}" --output "${_tar}"
+            ${ARG_INPUTS}
+    DEPENDS "${_pack_archive}" ${ARG_DEPENDS}
+    COMMENT "Packing ${name} into TAR archive"
+    VERBATIM)
+  add_custom_target(pepp-${name}-tar ALL DEPENDS "${_tar}")
 
   if(CMAKE_CROSSCOMPILING OR NOT TARGET zstd)
     find_program(_pepp_zstd zstd REQUIRED)
-    set(_pepp_zstd_depends "${ARG_TAR}")
+    set(_pepp_zstd_depends "${_tar}")
   else()
     set(_pepp_zstd zstd)
-    set(_pepp_zstd_depends "${ARG_TAR}" zstd)
+    set(_pepp_zstd_depends "${_tar}" zstd)
   endif()
 
+  set(_zst "${_tar}.zst")
   add_custom_command(
-    OUTPUT "${ARG_ZST}"
-    COMMAND "${_pepp_zstd}" -19 -k -f -q -o "${ARG_ZST}" "${ARG_TAR}"
+    OUTPUT "${_zst}"
+    COMMAND "${_pepp_zstd}" -19 -k -f -q -o "${_zst}" "${_tar}"
     DEPENDS ${_pepp_zstd_depends}
-    COMMENT "Compressing ${ARG_TAR} with zstd"
+    COMMENT "Compressing ${_tar} with zstd"
     VERBATIM)
+  add_custom_target(pepp-${name}-tar-zst ALL DEPENDS "${_zst}")
 
-  add_custom_target(${ARG_ZST_TARGET} ALL DEPENDS "${ARG_ZST}")
   pepp_add_embedded_blob(
-    ${target}
-    INPUT "${ARG_ZST}"
-    SYMBOL "${ARG_SYMBOL}"
-    DEPENDS ${ARG_ZST_TARGET})
+    pepp-${name}-data
+    INPUT "${_zst}"
+    SYMBOL pepp_${name}_tar_zst
+    DEPENDS pepp-${name}-tar-zst)
 endfunction()
 
-set(_pepp_pack_archive "${PROJECT_SOURCE_DIR}/scripts/pack_archive.py")
-
 if(EXISTS "${PROJECT_DATA_DIR}/books")
-  set(PEPP_BOOKS_TAR "${CMAKE_BINARY_DIR}/books.tar")
   set(_pepp_book_dirs
       "${PROJECT_DATA_DIR}/books/cs4e"
       "${PROJECT_DATA_DIR}/books/cs5e"
@@ -92,56 +101,41 @@ if(EXISTS "${PROJECT_DATA_DIR}/books")
     "${PROJECT_DATA_DIR}/books/cs4e/*"
     "${PROJECT_DATA_DIR}/books/cs5e/*"
     "${PROJECT_DATA_DIR}/books/cs6e/*")
-
-  add_custom_command(
-    OUTPUT "${PEPP_BOOKS_TAR}"
-    COMMAND "${Python_EXECUTABLE}" "${_pepp_pack_archive}" --output
-            "${PEPP_BOOKS_TAR}" ${_pepp_book_dirs}
-    DEPENDS "${_pepp_pack_archive}" ${_pepp_book_files}
-    COMMENT "Packing books into TAR archive"
-    VERBATIM)
-
-  add_custom_target(pepp-books-tar ALL DEPENDS "${PEPP_BOOKS_TAR}")
-
-  set(PEPP_BOOKS_TAR_ZST "${CMAKE_BINARY_DIR}/books.tar.zst")
-  pepp_embed_compressed_tar(
-    pepp-books-data
-    TAR "${PEPP_BOOKS_TAR}"
-    ZST "${PEPP_BOOKS_TAR_ZST}"
-    ZST_TARGET pepp-books-tar-zst
-    SYMBOL pepp_books_tar_zst)
+  pepp_embed_archive(books INPUTS ${_pepp_book_dirs} DEPENDS
+                     ${_pepp_book_files})
 else()
   pepp_add_embedded_blob(pepp-books-data SYMBOL pepp_books_tar_zst)
 endif()
 
 if(EXISTS "${PROJECT_DATA_DIR}/about")
-  set(PEPP_ABOUT_TAR "${CMAKE_BINARY_DIR}/about.tar")
   file(GLOB_RECURSE _pepp_about_files CONFIGURE_DEPENDS
        "${PROJECT_DATA_DIR}/about/*")
-
-  add_custom_command(
-    OUTPUT "${PEPP_ABOUT_TAR}"
-    COMMAND
-      "${Python_EXECUTABLE}" "${_pepp_pack_archive}" --output "${PEPP_ABOUT_TAR}"
-      --file "about/LICENSE_FULL=${PROJECT_SOURCE_DIR}/LICENSE"
-      --file "about/LICENSE_NOTICE=${PROJECT_SOURCE_DIR}/NOTICE"
-      "${PROJECT_DATA_DIR}/about"
-    DEPENDS "${_pepp_pack_archive}"
-            "${PROJECT_SOURCE_DIR}/LICENSE"
-            "${PROJECT_SOURCE_DIR}/NOTICE"
-            ${_pepp_about_files}
-    COMMENT "Packing about and license data into TAR archive"
-    VERBATIM)
-
-  add_custom_target(pepp-about-tar ALL DEPENDS "${PEPP_ABOUT_TAR}")
-
-  set(PEPP_ABOUT_TAR_ZST "${CMAKE_BINARY_DIR}/about.tar.zst")
-  pepp_embed_compressed_tar(
-    pepp-about-data
-    TAR "${PEPP_ABOUT_TAR}"
-    ZST "${PEPP_ABOUT_TAR_ZST}"
-    ZST_TARGET pepp-about-tar-zst
-    SYMBOL pepp_about_tar_zst)
+  pepp_embed_archive(
+    about
+    INPUTS
+    --file
+    "about/LICENSE_FULL=${PROJECT_SOURCE_DIR}/LICENSE"
+    --file
+    "about/LICENSE_NOTICE=${PROJECT_SOURCE_DIR}/NOTICE"
+    "${PROJECT_DATA_DIR}/about"
+    DEPENDS
+    "${PROJECT_SOURCE_DIR}/LICENSE"
+    "${PROJECT_SOURCE_DIR}/NOTICE"
+    ${_pepp_about_files})
 else()
   pepp_add_embedded_blob(pepp-about-data SYMBOL pepp_about_tar_zst)
 endif()
+
+# The C runtime ships as source, since Pepp compiles it for each target.
+file(GLOB_RECURSE _pepp_crt_files CONFIGURE_DEPENDS
+     "${PROJECT_SOURCE_DIR}/core/crt/*")
+pepp_embed_archive(
+  crt
+  INPUTS
+  --file
+  "COPYING.RUNTIME=${PROJECT_SOURCE_DIR}/core/crt/COPYING.RUNTIME"
+  "${PROJECT_SOURCE_DIR}/core/crt/compiler-rt"
+  "${PROJECT_SOURCE_DIR}/core/crt/libc"
+  "${PROJECT_SOURCE_DIR}/core/crt/pep10"
+  DEPENDS
+  ${_pepp_crt_files})

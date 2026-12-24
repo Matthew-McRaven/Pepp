@@ -28,6 +28,7 @@
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/ir_ssa/memory_access.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/math/geom/interval.hpp"
 
@@ -36,7 +37,6 @@ namespace {
 
 using ByteRange = pepp::core::Interval<i64>;
 
-// Returns the closed interval of the bytes starting at an offset.
 ByteRange byte_range(i64 offset, i64 size) { return {offset, offset + size - 1}; }
 
 i64 length_of(const ByteRange &range) { return range.upper() - range.lower() + 1; }
@@ -48,11 +48,9 @@ struct Partition {
   DataType type{};
   // True if a store or blit writes the field.
   bool stored = false;
-  // The address of the slot.
   Ref slot{};
 };
 
-// Returns true for a gap.
 bool is_gap(const Partition &partition) { return !partition.type.bits; }
 
 // A local considered for splitting.
@@ -70,7 +68,6 @@ struct Candidate {
   std::vector<Ins> allocs{};
 };
 
-// An address operand of a load, store or blit.
 struct AddressOperand {
   Ref address;
   // Null for plain memory, i.e., memory outside every candidate.
@@ -81,7 +78,6 @@ struct AddressOperand {
 
 struct Candidates {
   const BaseOffsets &offsets;
-  // In the order of their allocs.
   std::vector<Candidate> list{};
   // Indexed by TmpID. For the result of a candidate's alloc, the index of the candidate. Otherwise nullopt.
   std::vector<std::optional<u32>> indices;
@@ -109,23 +105,17 @@ struct Blit {
   i64 size = 0;
 };
 
-// Returns as candidates the start block's allocs with a constant size, no escaping address and no volatile access.
+// Returns each unescaped, non-volatile alloc of constant size as a candidate.
 Candidates find_candidates(const Function &fn, const BaseOffsets &offsets, const AliasAnalysis &aliases) {
-  const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   Candidates ret{.offsets = offsets, .indices = std::vector<std::optional<u32>>(fn.tmps.size())};
-  for (const Ins &ins : fn.start()->ins) {
-    if (ins.op.op != Op::Alloc) continue;
-    const TmpID alloc = ins.to.tmp_id();
-    const auto size = integer_constant(fn, ins.args[0]);
-    if (!size || aliases.escapes({alloc, 0}) || volatile_bases[alloc.value]) continue;
-    ret.indices[alloc.value] = static_cast<u32>(ret.list.size());
-    ret.list.push_back({.alloc = ins, .size = *size});
+  for (const Ins *alloc : find_unescaped_allocs(fn, offsets, aliases)) {
+    ret.indices[alloc->to.index] = static_cast<u32>(ret.list.size());
+    ret.list.push_back({.alloc = *alloc, .size = integer_constant(fn, alloc->args[0]).value()});
   }
   return ret;
 }
 
-// Returns the operand for a number of bytes at an address. If they extend past either end of their candidate, keeps it
-// whole and returns plain memory.
+// Treats an out-of-bounds access as plain memory, and keeps that candidate whole.
 AddressOperand in_bounds_operand(Candidates &candidates, Ref address, i64 size) {
   const AddressOperand ret = candidates.find(address);
   if (!ret.candidate || (ret.offset >= 0 && ret.offset <= ret.candidate->size - size)) return ret;
@@ -140,7 +130,6 @@ Partition &find_or_add_field(Candidate &candidate, const ByteRange &bytes, DataT
   return candidate.partitions.emplace_back(Partition{.bytes = bytes, .type = type});
 }
 
-// Returns the data type of the bytes accessed by a load or store.
 DataType access_type(const Ins &ins) {
   if (ins.op.op == Op::Store) return ins.op.type();
   else if (is_extending(ins)) return {Encoding::Bits, ins.op.type().bits};
@@ -158,7 +147,7 @@ void add_access(Candidates &candidates, const Ins &ins) {
   find_or_add_field(*at.candidate, bytes, access_type(ins)).stored |= is_store;
 }
 
-// Adds the field of each load and store, keeps whole each candidate passed or returned by value, and returns the blits.
+// Also keeps whole each candidate passed or returned by value.
 std::vector<Blit> collect_fields(const Function &fn, Candidates &candidates) {
   std::vector<Blit> ret;
   const auto keep_whole = [&](Ref address) {
@@ -175,9 +164,9 @@ std::vector<Blit> collect_fields(const Function &fn, Candidates &candidates) {
           if (operand.candidate) operand.candidate->needs_rewrite = true;
         ret.push_back(blit);
       } else if (ins.op.op == Op::Call) {
-        const CallSite &call = fn.calls[ins.args[1].index];
+        const CallSite &call = call_site(fn, ins);
         for (std::size_t i = 0; i < call.args.size(); ++i)
-          if (call.signature.params[i].purpose == ArgumentPurpose::StructArgument) keep_whole(call.args[i]);
+          if (call.signature.params[i].is_byval()) keep_whole(call.args[i]);
       }
     }
     if (block->jump.op == JumpOp::Ret && fn.signature.result.aggregate) keep_whole(block->jump.arg);
@@ -221,6 +210,7 @@ void reject_conflicts(Candidates &candidates, const std::vector<Blit> &blits) {
         std::ranges::adjacent_find(candidate.partitions, [](const Partition &left, const Partition &right) {
           return pepp::core::intersects(left.bytes, right.bytes);
         });
+    // Leaves a local needing no rewrite to promote, which reports a load with no store.
     if (candidate.partitions.empty() || overlapping != candidate.partitions.end() || !candidate.needs_rewrite)
       candidate.whole = true;
   }
@@ -235,7 +225,7 @@ void reject_conflicts(Candidates &candidates, const std::vector<Blit> &blits) {
     }
 }
 
-// Marks each field written by a blit as stored, since rewrite() turns a load of a field never stored into undef.
+// Needed because rewrite() turns a load of a field never stored into undef.
 void mark_blit_stores(const std::vector<Blit> &blits) {
   for (const Blit &blit : blits)
     if (Candidate *candidate = blit.destination.candidate)
@@ -243,8 +233,8 @@ void mark_blit_stores(const std::vector<Blit> &blits) {
         if (pepp::core::contains(byte_range(blit.destination.offset, blit.size), field.bytes)) field.stored = true;
 }
 
-// Adds a gap for each maximal run of bytes outside the fields, and gives each field and gap a slot with an unplaced
-// alloc. Callers must pass disjoint fields sorted by offset.
+// Also adds a gap for each run of bytes outside the fields, and leaves the new allocs unplaced. Callers must pass
+// disjoint fields sorted by offset.
 void create_slots(Builder &builder, ValueClass pointer, bts::StringID name, Candidate &candidate) {
   std::vector<Partition> partitions;
   i64 end = 0;
@@ -266,14 +256,13 @@ void create_slots(Builder &builder, ValueClass pointer, bts::StringID name, Cand
   candidate.partitions = std::move(partitions);
 }
 
-// Returns the field or gap holding a byte. Callers must pass an offset inside a split candidate.
+// Callers must pass an offset inside a split candidate.
 const Partition &partition_at(const Candidate &candidate, i64 offset) {
   return *std::ranges::find_if(
       candidate.partitions, [&](const Partition &partition) { return pepp::core::contains(partition.bytes, offset); });
 }
 
-// Returns the address of the byte a number of bytes past an operand. For a split candidate, the address lies in the
-// slot of that byte. Places an add for a nonzero offset.
+// For a split candidate, returns an address in the slot holding the byte. Places an add for a nonzero offset.
 Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &operand, i64 distance) {
   Ref base = operand.address;
   if (operand.candidate) {
@@ -281,13 +270,11 @@ Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &opera
     base = partition.slot;
     distance += operand.offset - partition.bytes.lower();
   }
-  if (distance == 0) return base;
-  return builder.place(Operation{Op::Add}, pointer, {base, builder.get_con(Con{distance})});
+  return builder.place_offset_address(pointer, base, distance);
 }
 
-// Returns the value of a field of the source: undef if nothing writes the field, otherwise a load of the type.
-Ref load_field(Builder &builder, const c::DataLayout &layout, const AddressOperand &source, i64 distance,
-               DataType type) {
+// Returns undef for a candidate's never-stored field.
+Ref load_field(Builder &builder, const DataLayout &layout, const AddressOperand &source, i64 distance, DataType type) {
   const ValueClass cls = promoted_class(type, layout).value();
   if (source.candidate && !partition_at(*source.candidate, source.offset + distance).stored)
     return builder.place(Operation{Op::Copy}, cls, {undef});
@@ -297,9 +284,9 @@ Ref load_field(Builder &builder, const c::DataLayout &layout, const AddressOpera
   return builder.place(load, cls, {address_at(builder, pointer, source, distance)});
 }
 
-// Replaces a blit by a load and a store for each field inside it, and a smaller blit for each gap. Callers must pass at
-// least one split operand.
-void split_blit(Builder &builder, const c::DataLayout &layout, const AddressOperand &source,
+// Places a load and a store for each field inside the blit, and a smaller blit for each gap. Callers must pass at least
+// one split operand.
+void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand &source,
                 const AddressOperand &destination, i64 size) {
   const ValueClass pointer = pointer_class(layout).value();
   // Two split candidates have the same fields inside the blit, so divide the blit by either one's.
@@ -318,7 +305,7 @@ void split_blit(Builder &builder, const c::DataLayout &layout, const AddressOper
           destination.candidate ? partition_at(*destination.candidate, destination.offset + done).type : partition.type;
       const Ref value = load_field(builder, layout, source, done, type);
       const Ref to = address_at(builder, pointer, destination, done);
-      builder.place(Ins{{Op::Store, type}, ValueClass::I16, {}, {value, to}});
+      builder.place(Ins{{Op::Store, type}, ValueClass::None, {}, {value, to}});
     }
     done += length;
   }
@@ -346,36 +333,30 @@ void rewrite_ins(Builder &builder, Candidates &candidates, Ins &ins) {
   }
 }
 
-// Rewrites the instructions using split candidates, and returns the number of blits replaced.
-u32 rewrite(Builder &builder, Function &fn, const c::DataLayout &layout, Candidates &candidates) {
+// Returns the number of blits replaced.
+u32 rewrite(Builder &builder, Function &fn, const DataLayout &layout, Candidates &candidates) {
   u32 ret = 0;
-  for (Block *block : fn.blocks) {
-    const std::vector<Ins> old = std::move(block->ins);
-    block->ins.clear();
-    builder.switch_to_block(block);
-    for (Ins ins : old) {
-      // Instructions placed for this one take its location.
-      builder.set_current_location(fn.locations[ins.location().value]);
-      AddressOperand source, destination;
-      if (ins.op.op == Op::Blit) {
-        source = candidates.find_split(ins.args[0]);
-        destination = candidates.find_split(ins.args[1]);
-      }
-      if (source.candidate || destination.candidate) {
-        split_blit(builder, layout, source, destination, ins.op.size());
-        ++ret;
-      } else {
-        rewrite_ins(builder, candidates, ins);
-        builder.place(ins);
-      }
+  rewrite_instructions(fn, builder, [&](Ins &ins) {
+    AddressOperand source, destination;
+    if (ins.op.op == Op::Blit) {
+      source = candidates.find_split(ins.args[0]);
+      destination = candidates.find_split(ins.args[1]);
     }
-  }
+    if (source.candidate || destination.candidate) {
+      split_blit(builder, layout, source, destination, ins.op.size());
+      ++ret;
+    } else {
+      rewrite_ins(builder, candidates, ins);
+      builder.place(ins);
+    }
+  });
   return ret;
 }
 
 } // namespace
 
-void sroa(Function &fn, const c::DataLayout &layout, PassContext *context) {
+void sroa(Function &fn, const Module &module, PassContext &context) {
+  const auto &layout = module.layout;
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
@@ -394,9 +375,8 @@ void sroa(Function &fn, const c::DataLayout &layout, PassContext *context) {
     ++slots_split;
   }
   const u32 blits_split = rewrite(builder, fn, layout, candidates);
-  if (!context) return;
-  context->count(fn, SroaCounter::SlotsSplit, slots_split);
-  context->count(fn, SroaCounter::BlitsSplit, blits_split);
+  context.count(fn, SroaCounter::SlotsSplit, slots_split);
+  context.count(fn, SroaCounter::BlitsSplit, blits_split);
 }
 
 } // namespace pepp::tc::ssa

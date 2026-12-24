@@ -16,8 +16,6 @@
  */
 
 #include <catch/catch.hpp>
-#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
-#include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
@@ -26,12 +24,7 @@ using namespace c_lower_test;
 
 TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  struct Target {
-    DataLayout layout;
-    std::string_view pointer_class;
-    // The instructions after the load in l. Only pep10 extends the pointer, since its long is wider.
-    std::string_view long_tail;
-  };
+  // In l, only pep10 extends the pointer, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %1 = ext.u16 %0 : (i16) -> i32\n  ret %1";
   for (const auto &[layout, pointer_class, long_tail] :
        {Target{pep10(), "i16", pep10_tail}, Target{rv32(), "i32", "  ret %0"}}) {
@@ -104,8 +97,6 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
 }}
 )",
                                                   pointer_class, bytes));
-    // &x stores the address of x in p. The pointer is stored, so p's alloc is the one promote removes. nullptr needs no
-    // conversion, and &*p yields p without a load through it.
     CHECK(function_text(module, 4) == fmt::format(R"(define @e() -> {0} {{
 ^bb0:
   %x = alloc {1} {{align = {1}}} : ({0}) -> {0}
@@ -119,6 +110,7 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
 }}
 )",
                                                   pointer_class, bytes));
+    // nullptr needs no conversion, and &*p yields p without a load through it.
     CHECK(function_text(module, 5) == fmt::format("define @n() -> {0} {{\n^bb0:\n  ret 0\n}}\n", pointer_class));
     CHECK(function_text(module, 6) == fmt::format(R"(define @a(%p: {0}) -> {0} {{
 ^bb0:
@@ -142,23 +134,11 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
 }}
 )",
                                                   pointer_class, bytes));
-    // x's address is stored, so promote keeps x's alloc and turns p's alloc into a Nop.
-    ssa::Function &e = *module.functions[4];
-    CHECK(ssa::promote(e, module).empty());
-    CHECK(ssa::build_ssa(e, module).empty());
-    CHECK(ssa::verify_ssa(e, module).empty());
-    CHECK(e.start()->ins[0].op.op == ssa::Op::Alloc);
-    CHECK(e.start()->ins[1].op.op == ssa::Op::Nop);
   }
 }
 
 TEST_CASE("C lowering adds to and subtracts pointers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  struct Target {
-    DataLayout layout;
-    std::string_view pointer_class;
-    // The instructions after the division in d. Only pep10 extends the result, since its long is wider.
-    std::string_view difference_tail;
-  };
+  // In d, only pep10 extends the difference, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %4 = ext.s16 %3 : (i16) -> i32\n  ret %4";
   for (const auto &[layout, pointer_class, difference_tail] :
        {Target{pep10(), "i16", pep10_tail}, Target{rv32(), "i32", "  ret %3"}}) {

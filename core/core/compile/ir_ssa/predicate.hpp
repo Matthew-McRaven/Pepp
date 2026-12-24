@@ -45,9 +45,8 @@
 
 namespace pepp::tc::ssa {
 
-// The relation a comparison tests. None is the predicate of an Operation constructed without one, and must stay zero,
-// since Operation stores it in unused bytes. Eq and Ne compare integers or floats, the S and U predicates compare
-// integers, and the others compare floats.
+// None, the predicate of an Operation built without one, must stay zero, since Operation stores it in unused bytes.
+// Eq and Ne compare integers or floats, the S and U predicates integers, and the others floats.
 enum class Predicate : u8 { None, Eq, Ne, Sge, Sgt, Sle, Slt, Uge, Ugt, Ule, Ult, Ge, Gt, Le, Lt, O, Uo };
 
 // Returns the text form of the predicate (e.g., slt).

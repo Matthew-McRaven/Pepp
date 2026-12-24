@@ -21,16 +21,16 @@
 TEST_CASE("IL value classes on IP16L32 and ILP32", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::ssa;
-  const auto pep = c::pep10();
-  const auto rv = c::rv32();
+  const auto pep = pep10();
+  const auto rv = rv32();
 
   CHECK(is_integer(ValueClass::I64));
   CHECK(is_floating(ValueClass::F32));
 
   CHECK(pointer_class(pep) == ValueClass::I16);
   CHECK(pointer_class(rv) == ValueClass::I32);
-  CHECK(integer_class(pep, c::IntKind::Int) == ValueClass::I16);
-  CHECK(integer_class(rv, c::IntKind::Int) == ValueClass::I32);
-  CHECK(integer_class(rv, c::IntKind::LLong) == ValueClass::I64);
-  CHECK(integer_class(rv, c::IntKind::SChar) == std::nullopt);
+  CHECK(integer_class(pep, IntKind::Int) == ValueClass::I16);
+  CHECK(integer_class(rv, IntKind::Int) == ValueClass::I32);
+  CHECK(integer_class(rv, IntKind::LLong) == ValueClass::I64);
+  CHECK(integer_class(rv, IntKind::SChar) == std::nullopt);
 }

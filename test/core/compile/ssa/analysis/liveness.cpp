@@ -63,7 +63,7 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   std::array params{AbiParam{{Encoding::Float, 64}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref call = builder.new_call_site({.args = passed, .signature = {.params = params}});
   builder.switch_to_block(done);
-  builder.place({Op::Call, ValueClass::I16, {}, {zero_con, call}});
+  builder.place({Op::Call, ValueClass::None, {}, {zero_con, call}});
   builder.place_jump({JumpOp::Ret});
 
   const Liveness liveness(fn, ControlFlowGraph(fn));

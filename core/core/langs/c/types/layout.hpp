@@ -18,7 +18,7 @@
 #include <expected>
 #include <optional>
 #include <span>
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/types/type_info.hpp"
 
 namespace pepp::tc::c {

@@ -18,8 +18,8 @@
 #include <cstddef>
 #include <expected>
 #include <string_view>
+#include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/types/builtin.hpp"
 

@@ -134,6 +134,26 @@ constexpr bool is_trap(Operation op) { return is_trap(op.opcode); }
 // Calls and traps both push a return address, which matters to the debugger's step modes.
 constexpr bool is_call(SharedOpBehavior op) { return op == SharedOpBehavior::CALL || is_trap(op); }
 constexpr bool is_store(SharedOpBehavior op) { return op == SharedOpBehavior::STW || op == SharedOpBehavior::STB; }
+// Returns true if execution may continue somewhere other than the following instruction.
+constexpr bool is_control_transfer(SharedOpBehavior op) {
+  using enum SharedOpBehavior;
+  switch (op) {
+  case RET: [[fallthrough]];
+  case RETN: [[fallthrough]];
+  case SRET: [[fallthrough]];
+  case RETTR: [[fallthrough]];
+  case BR: [[fallthrough]];
+  case BRLE: [[fallthrough]];
+  case BRLT: [[fallthrough]];
+  case BREQ: [[fallthrough]];
+  case BRNE: [[fallthrough]];
+  case BRGE: [[fallthrough]];
+  case BRGT: [[fallthrough]];
+  case BRV: [[fallthrough]];
+  case BRC: return true;
+  default: return is_call(op);
+  }
+}
 constexpr u8 operand_width(Operation op) {
   if (is_unary(op)) return 0;
   switch (op.opcode) {

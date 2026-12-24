@@ -30,14 +30,14 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
     : _fn(fn), _offsets(fn.tmps.size()), _offsets_from_unknown(fn.tmps.size()) {
   const auto known_operand = [&](Ref ref) { return ref.is_tmp() ? _offsets[ref.index] : resolve(ref); };
   const auto any_operand = [&](Ref ref) { return resolve(ref); };
-  // Returns the base and offset of an instruction's result, before truncation, or nullopt if the result is not a base
-  // plus an offset. Adds and subtracts offsets as u64, since signed overflow is undefined.
+  // Returns nullopt unless the result is a base plus offset. Offsets are untruncated u64 sums, since signed overflow is
+  // undefined.
   const auto evaluate = [&](const Ins &ins, const auto &operand) -> std::optional<BaseOffset> {
     switch (ins.op.op) {
     case Op::Alloc: return BaseOffset{ins.to.tmp_id(), 0};
     // The result of a call returning an aggregate is an address in the caller's frame, like an Alloc's.
     case Op::Call:
-      if (fn.calls[ins.args[1].index].signature.result.aggregate) return BaseOffset{ins.to.tmp_id(), 0};
+      if (call_site(fn, ins).signature.result.aggregate) return BaseOffset{ins.to.tmp_id(), 0};
       else return std::nullopt;
     case Op::Copy: return operand(ins.args[0]);
     case Op::Add: {
@@ -58,7 +58,7 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
 
   // A byval parameter holds the address of its argument.
   for (std::size_t i = 0; i < fn.signature.params.size(); ++i)
-    if (fn.signature.params[i].purpose == ArgumentPurpose::StructArgument) {
+    if (fn.signature.params[i].is_byval()) {
       const TmpID param = fn.start()->params.at(i);
       if (lists.def_count(param) == 1) _offsets[param.value] = BaseOffset{param, 0};
     }

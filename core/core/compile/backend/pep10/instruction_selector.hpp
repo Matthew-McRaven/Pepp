@@ -20,10 +20,9 @@
 #include <span>
 #include <vector>
 #include "core/compile/backend/pep10/frame_layout.hpp"
+#include "core/compile/backend/pep10/function_lowering_info.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
@@ -31,45 +30,30 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// The data that instruction selection reads for one TAC function. Callers must build every member from the function's
-// current state.
-struct FunctionLoweringInfo {
-  const ssa::Function &fn;
-  const ssa::Module &module;
-  // Selection reads only the size, so a trial may pass a provisional frame.
-  const FrameLayout &frame;
-  // Selection reads the registers at each call.
-  const ralloc::RegisterAssignment &assignment;
-  // The labels that create_slot_labels() returns, indexed by TmpID. A null label marks a temporary without memory.
-  std::span<core::symbol::Entry *const> labels;
-  const ssa::BaseOffsets &base_offsets;
-  const ssa::InstructionLiveness &liveness;
-};
-
-// The location of a value in a register, an immediate or memory.
+// The location of a value. Operands in s, sf, sx and sfx modes count from SP after the prologue.
 struct ValueLocation {
   // Null unless the value is in a register.
   ralloc::RegisterID reg;
   pep::AddrMode mode = pep::AddrMode::INVALID;
   Operand operand = {};
-  // True if the value is a stack address (i.e., SP plus the operand).
+  // True if the value is the stack address itself, not the word stored there.
   bool is_slot_address = false;
 };
 
 // A selector of Pep/10 instructions for one TAC function.
 class InstructionSelector {
 public:
-  // Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
-  InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer);
+  // Callers must pass a TAC function and a streamer on a define_symbols() context. Arguments must outlive the selector.
+  InstructionSelector(const FunctionLoweringInfo &info, const FrameLayout &frame,
+                      std::span<core::symbol::Entry *const> labels, Streamer<PepInstruction> &streamer);
 
-  // Places the function's label and code. Throws std::runtime_error for a non-default section or an unsupported
-  // instruction, jump or operand.
-  void select_function();
-  // Returns the size of the code selected for an instruction or jump, and leaves the context's lines unchanged. Callers
-  // may change the assignment between calls. Throws std::runtime_error as select_function() does.
-  u32 size_in_bytes(ssa::InsSite site);
+  // Places the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
+  // non-default section or an unsupported instruction, jump or operand.
+  void select_function(std::span<const ralloc::RegisterID> registers);
+  // Returns the maximum code size of an instruction or jump, and rolls the code back. Throws as select_function() does.
+  u32 size_in_bytes(ssa::InsSite site, std::span<const ralloc::RegisterID> registers);
   // Like size_in_bytes(), but for the prologue, which reserves the frame and moves each parameter.
-  u32 prologue_size_in_bytes();
+  u32 prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers);
 
 private:
   // A register to compute in.
@@ -80,7 +64,7 @@ private:
   };
 
   // Returns the size of the code that a callback places, then rolls back the lines and rewinds the local label index.
-  u32 trial_size_in_bytes(const std::function<void()> &place_code);
+  u32 trial_size_in_bytes(std::span<const ralloc::RegisterID> registers, const std::function<void()> &place_code);
   // Reserves the frame, then copies each incoming argument to its parameter's register or slot.
   void place_prologue();
   // Places the code of an instruction or jump.
@@ -130,9 +114,7 @@ private:
   // Loads or stores more than a word, preserving the registers live after the site. Throws std::runtime_error for a
   // float constant.
   void select_wide_access(const ssa::Ins &ins, ssa::InsSite site);
-  // Copies each word of a load or store, overwriting the register. For an extending load, also stores the high words of
-  // the result. A load whose result has no slot only reads memory. Callers must pass the memory operand of the value's
-  // first byte.
+  // Copies each word of a load or store, overwriting the register. Callers must pass the first byte's memory operand.
   void place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory);
   // Copies each word of a wide value to memory, overwriting the register. Callers must pass the memory operand of the
   // value's first byte.
@@ -192,8 +174,8 @@ private:
   // Copies the returned scalar, record or array to where the caller expects it. Overwrites A and X. Callers must not
   // hold a live value in either.
   void place_return_value(ssa::Ref value);
-  // Computes in A the address a number of bytes above SP.
-  void place_stack_address(const Operand &offset);
+  // Computes in A the address of a stack location.
+  void place_stack_address(const ValueLocation &location);
   // Copies a byte or word between two locations, overwriting the register.
   void place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
 
@@ -204,9 +186,13 @@ private:
   // for an address or a float constant, and std::logic_error for a temporary with a register.
   ValueLocation word_location(ssa::Ref ref, u32 word) const;
   // Places an instruction whose operand is one word of a value. Throws as word_location() does.
-  void place_word(const pep::InstructionDefinition &row, ssa::Ref ref, u32 word);
+  void place_word(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, ssa::Ref ref, u32 word);
   // Returns the stack location a number of bytes into the temporary's slot.
   ValueLocation slot_location(ssa::TmpID tmp, i64 offset = 0) const;
+  // Returns the stack location a number of bytes above the current SP.
+  ValueLocation stack_location(u32 offset = 0) const;
+  // Returns the word just pushed for a value in a register, and otherwise the location. Callers must push A before X.
+  ValueLocation saved_location(const ValueLocation &location, bool x_pushed) const;
   // Returns an immediate location for the symbol's address plus a byte offset.
   ValueLocation symbol_location(bts::StringID name, i64 offset) const;
   // Returns the result's register if it has one. Otherwise, reuses the register of an operand dying at the site, or
@@ -217,6 +203,10 @@ private:
   ScratchRegister scavenge_register(ssa::InsSite site);
   // Returns true if the register holds a value live after the site. Ignores the result of the instruction there.
   bool is_register_used(ralloc::RegisterID reg, ssa::InsSite site) const;
+  bool is_read(ssa::TmpID tmp) const;
+  // Returns true if the operand and the temporary are in memory in one slot. Returns false in a trial, since the final
+  // frame may give them two slots.
+  bool shares_slot(ssa::Ref ref, ssa::TmpID tmp) const;
   // Returns the value's register if it has one, and otherwise scavenges one, since STWr and CPWr read a register.
   // Callers must load the value into it and pop a pushed register.
   ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
@@ -245,14 +235,26 @@ private:
                       const ssa::Block *next);
   // Places a BR to the target unless it is the next block.
   void place_jump(const ssa::Block &target, const ssa::Block *next);
-  void place_branch(const pep::InstructionDefinition &row, const ssa::Block &target);
-  void place_branch(const pep::InstructionDefinition &row, core::symbol::Entry *label);
+  void place_branch(pep::SharedOpBehavior behavior, const ssa::Block &target);
+  void place_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label);
   // Returns the next unused label for a branch inside the code of one IL instruction.
   core::symbol::Entry *next_local_label();
-  void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
+  // Callers must count an s, sf, sx or sfx operand from SP after the prologue.
+  void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode = pep::AddrMode::Unary,
+             Operand operand = {});
+  void place(pep::SharedOpBehavior behavior, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
+  // Places an instruction whose operand is an immediate or in memory. Callers must not pass a slot address.
+  void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location);
+  void place(pep::SharedOpBehavior behavior, const ValueLocation &location);
 
-  FunctionLoweringInfo _info;
+  const FunctionLoweringInfo &_info;
+  // Trials read only the size. Callers must assign the final layout before select_function().
+  const FrameLayout &_frame;
+  // The labels from create_slot_labels(), indexed by TmpID. A null label marks a temporary without memory.
+  std::span<core::symbol::Entry *const> _labels;
   Streamer<PepInstruction> &_streamer;
+  // Indexed by TmpID. Valid only during the public call that passed the span.
+  std::span<const ralloc::RegisterID> _registers;
   // Indexed by Block::id. Null for the start block.
   std::vector<core::symbol::Entry *> _block_labels;
   // Labels for branches inside the code of one IL instruction.
@@ -260,8 +262,10 @@ private:
   // Indexes _local_labels. A rollback keeps a trial's symbols, so trial_size_in_bytes() rewinds the index to reuse
   // them.
   std::size_t _next_local_label = 0;
-  // The bytes below the frame from pushes and call arguments. slot_location() adds them to each slot's offset.
+  // The count of bytes reserved below the frame by reserve_bytes().
   u32 _pushed = 0;
+  // True while selecting a volatile load or store.
+  bool _is_volatile = false;
 };
 
 } // namespace pepp::tc::backend::pep10

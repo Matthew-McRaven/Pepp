@@ -6,3 +6,5 @@
 #run: ilemu inline.opt.ssa
 
 0
+0
+0

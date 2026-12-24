@@ -15,12 +15,7 @@ std::optional<u64> pepp::tc::DotAlign::object_size(u64 base_address) const {
   case Which::ByteCount: align = value; break;
   case Which::Pow2: align = 1 << value; break;
   }
-  auto ret = (align - (base_address % align)) % align;
-  // If return value would be 0, choose nullopt to prevent useless address in listing.
-  return ret == 0 ? std::nullopt : std::optional<u64>(ret);
-  // if (direction == Direction::Forward) return (align - (base_address % align)) % align;
-  // else if (direction == Direction::Backward) return base_address % align;
-  // else return 0;
+  return (align - (base_address % align)) % align;
 }
 
 int pepp::tc::DotAlign::type() const { return TYPE; }

@@ -34,11 +34,11 @@ using SourceLocationID = pepp::OpaqueHandle<struct SourceLocationTag, u32>;
 // A three-address instruction.
 struct Ins {
   Operation op;
-  // The class of the result, or I16 if the instruction has no result.
+  // The class of the result. None without a result, except in Jump::comparison_ins().
   ValueClass cls;
   // A 24-bit SourceLocationID, in padding before the result. Use location() and set_location().
   std::array<u8, 3> location_bytes{};
-  // Receives the result. The null Ref if the instruction has no result.
+  // Null without a result.
   Ref to;
   std::array<Ref, 2> args;
 
@@ -64,6 +64,6 @@ inline u32 load_store_size(const Ins &ins) {
 }
 
 // Overwrite an instruction with nop to remove it. The later instructions keep their indices.
-inline constexpr Ins nop{Op::Nop, ValueClass::I16};
+inline constexpr Ins nop{Op::Nop, ValueClass::None};
 
 } // namespace pepp::tc::ssa

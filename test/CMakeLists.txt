@@ -23,7 +23,6 @@ endfunction()
 add_subdirectory(core)
 add_subdirectory(binutils)
 add_subdirectory(term)
-add_subdirectory(corpus)
 add_subdirectory(verify-pep10-codegen)
 
 if(PEPP_BUILD_GUI)
@@ -36,3 +35,4 @@ endif()
 
 # Individual tests of that library are responsible for providing their own include guards.
 add_subdirectory(3rd)
+add_subdirectory(corpus)

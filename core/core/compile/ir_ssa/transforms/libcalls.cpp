@@ -17,46 +17,13 @@
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include <algorithm>
 #include <array>
-#include <optional>
-#include <string>
-#include <string_view>
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/runtime_libcalls.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
-// The compiler-rt function of an operation. Its name is the prefix, a letter for the width, and "i3".
-struct Libcall {
-  Op op;
-  std::string_view prefix;
-  // A shift takes its count as an int, whatever the width of the value.
-  bool is_shift = false;
-};
-constexpr std::array libcalls{
-    Libcall{Op::Mul, "__mul"},        Libcall{Op::Div, "__div"},        Libcall{Op::Udiv, "__udiv"},
-    Libcall{Op::Rem, "__mod"},        Libcall{Op::Urem, "__umod"},      Libcall{Op::Shl, "__ashl", true},
-    Libcall{Op::Sar, "__ashr", true}, Libcall{Op::Shr, "__lshr", true},
-};
-
-const Libcall *find_libcall(Op op) {
-  const auto it = std::ranges::find(libcalls, op, &Libcall::op);
-  return it == libcalls.end() ? nullptr : &*it;
-}
-
-// Returns the compiler-rt letter for the width of an integer class (h, s or d).
-char width_letter(ValueClass cls) {
-  switch (cls) {
-  case ValueClass::I16: return 'h';
-  case ValueClass::I32: return 's';
-  default: return 'd';
-  }
-}
-
-// Returns the name of the compiler-rt function for the operation in an integer class (e.g., __mulhi3).
-std::string libcall_name(const Libcall &libcall, ValueClass cls) {
-  return std::string(libcall.prefix) + width_letter(cls) + "i3";
-}
-
-// Returns true for a shift by a constant, which the backend expands inline.
+// The backend expands a constant shift inline.
 bool is_constant_shift(const Function &fn, const Ins &ins) {
   const Op op = ins.op.op;
   return (op == Op::Shl || op == Op::Sar || op == Op::Shr) && integer_constant(fn, ins.args[1]).has_value();
@@ -93,13 +60,6 @@ void expand(Module &module, Function &fn) {
 
 void expand_libcalls(Module &module) {
   for (const auto &fn : module.functions) expand(module, *fn);
-}
-
-std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol) {
-  for (const Libcall &libcall : libcalls)
-    for (const ValueClass cls : {ValueClass::I16, ValueClass::I32, ValueClass::I64})
-      if (libcall_name(libcall, cls) == symbol) return LibcallOperation{libcall.op, cls, libcall.is_shift};
-  return std::nullopt;
 }
 
 } // namespace pepp::tc::ssa

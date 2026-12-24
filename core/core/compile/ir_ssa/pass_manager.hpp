@@ -20,6 +20,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
+#include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/pass.hpp"
 #include "core/integers.h"
 
@@ -49,16 +51,20 @@ struct PassRunOptions {
   const PassSnapshotOptions *snapshots = nullptr;
   // Must return normally.
   PassFailureHandler on_failure;
-  // Recompute the analyses preserved by each pass, and throw std::logic_error if one changed.
-  bool verify_analyses = false;
+  // If false, skip the IL counts, and set FunctionRecord::changed only under PassCaptureMode::ChangedFunctions.
+  bool records_il = true;
 };
+
+// pass_manager.cpp lists each pass's IL forms. verify() must accept each pass's input and output.
+
+// Returns the output form of each scheduled pass. Throws std::invalid_argument for an invalid sequence.
+std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form = IlForm::General);
 
 // Returns the name of a shared counter or of one of the pass's own, or an empty view for an unknown index.
 std::string_view counter_name(Pass pass, u32 index) noexcept;
 
-// Validate the pipeline before running, then verify and record each pass. An empty log starts with the input snapshot.
-// Callers must supply valid IL. A populated log must cover the pipeline from Pass::Input through the incoming module.
-// A failing pass may leave the module partly rewritten.
+// Rejects an invalid pipeline before running. An empty log starts with the input snapshot. Callers must pass valid IL,
+// and the last run of a populated log must describe the module. A failing pass may leave the module partly rewritten.
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
                 const PassRunOptions &options = {});
 

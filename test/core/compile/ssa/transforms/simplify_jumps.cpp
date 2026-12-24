@@ -21,7 +21,7 @@
 
 TEST_CASE("IL jump simplification", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   const auto rewrite = [](std::string_view text) {
-    return *run_pass(text, pepp::tc::Pass::SimplifyJumps, {pepp::tc::Pass::BuildSSA, pepp::tc::Pass::BuildTAC}).text;
+    return *run_pass(text, pepp::tc::Pass::SimplifyJumps, pepp::tc::ssa::IlForm::TAC).text;
   };
 
   // ^a and ^b are a chain of empty blocks, and ^x and ^y a cycle. ^work has an instruction and ^done ends in ret, so

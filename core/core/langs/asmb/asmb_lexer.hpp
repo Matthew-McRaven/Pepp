@@ -42,7 +42,7 @@ public:
   AsmbToken *next_token();
   // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
   // release_tokens() frees it.
-  AsmbToken *resume_after(support::SeekableData after, support::Location start);
+  AsmbToken *resume_after(support::SeekableData after, const support::SeekableData &start);
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().

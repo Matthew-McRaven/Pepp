@@ -17,7 +17,7 @@
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include <algorithm>
 #include <array>
-#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/runtime_libcalls.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -52,10 +52,12 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
   std::vector<u64> counters(std::to_underlying(IlCounter::Count), 0);
   const auto counter = [&](IlCounter id) -> u64 & { return counters[std::to_underlying(id)]; };
   counter(IlCounter::Blocks) = fn.blocks.size();
-  counter(IlCounter::Tmps) = fn.tmps.size() - 1;
+  std::vector<bool> defined(fn.tmps.size());
   for (const Block *block : fn.blocks) {
     counter(IlCounter::BlockParams) += block->params.size();
+    for (const TmpID param : block->params) defined[param.value] = true;
     for (const Ins &ins : block->ins) {
+      if (ins.to) defined[ins.to.index] = true;
       ++counters[op_counter(ins.op.op)];
       if (ins.op.op == Op::Nop) continue;
       ++counter(IlCounter::Instructions);
@@ -68,21 +70,25 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
       }
     }
   }
+  counter(IlCounter::Tmps) = std::ranges::count(defined, true);
   return counters;
 }
 
 void record_run(observe::PassLog &log, Pass pass, const Module &module) {
   observe::PassRun run;
   run.pass = pass;
-  run.counters.resize(std::to_underlying(IlCounter::Count));
   run.functions.reserve(module.functions.size());
-  for (const auto &fn : module.functions) {
-    auto &function = run.functions.emplace_back();
-    function.name = module.names.text(fn->name);
-    function.counters = count_il(*fn, module);
-    for (u32 i = 0; i < run.counters.size(); ++i) run.counters[i] += function.counters[i];
-  }
+  for (const auto &fn : module.functions) run.functions.emplace_back().name = module.names.text(fn->name);
   log.runs.push_back(std::move(run));
+}
+
+void count_run(observe::PassRun &run, const Module &module) {
+  run.counters.resize(std::to_underlying(IlCounter::Count));
+  for (std::size_t i = 0; i < module.functions.size(); ++i) {
+    auto &counters = run.functions[i].counters;
+    counters = count_il(*module.functions[i], module);
+    for (u32 j = 0; j < run.counters.size(); ++j) run.counters[j] += counters[j];
+  }
 }
 
 } // namespace pepp::tc::ssa

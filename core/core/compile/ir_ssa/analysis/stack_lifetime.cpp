@@ -49,15 +49,23 @@ namespace {
 // A u64 holds one bit for each byte of a slot.
 constexpr i64 max_slot_size = 64;
 
+// Returns flags indexed by TmpID, true for each base of a volatile access.
+std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
+  std::vector<bool> ret(fn.tmps.size());
+  for (const Block *block : fn.blocks)
+    for (const Ins &ins : block->ins)
+      if (is_volatile(ins.op))
+        for (const auto &access : {read_access(ins), write_access(ins)})
+          if (access)
+            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
+  return ret;
+}
+
 std::vector<StackSlot> find_slots(const Function &fn, const BaseOffsets &offsets, const AliasAnalysis &aliases) {
-  const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   std::vector<StackSlot> ret;
-  for (const Ins &ins : fn.start()->ins) {
-    if (ins.op.op != Op::Alloc) continue;
-    const TmpID alloc = ins.to.tmp_id();
-    const i64 size = integer_constant(fn, ins.args[0]).value_or(0);
-    if (size >= 1 && size <= max_slot_size && !aliases.escapes({alloc, 0}) && !volatile_bases[alloc.value])
-      ret.push_back({alloc, static_cast<u32>(size)});
+  for (const Ins *alloc : find_unescaped_allocs(fn, offsets, aliases)) {
+    const i64 size = integer_constant(fn, alloc->args[0]).value();
+    if (size >= 1 && size <= max_slot_size) ret.push_back({alloc->to.tmp_id(), static_cast<u32>(size)});
   }
   return ret;
 }
@@ -112,8 +120,7 @@ struct LifetimeWalk {
   std::vector<StackSlot> &slots;
   // Indexed by reverse postorder number.
   std::vector<pepp::core::Interval<u32>> positions;
-  // Indexed like slots. Bit i is set if a store or blit writes byte i of the slot. Reading any other byte gives an
-  // unspecified value, so read_bytes() never marks it live.
+  // Indexed like slots. Bit i marks byte i as written. Other bytes hold unspecified values, so they are never live.
   std::vector<u64> written;
   // Indexed like slots. Bit i is set if byte i is live at the walk's position.
   std::vector<u64> live;
@@ -153,8 +160,7 @@ struct LifetimeWalk {
 
   void read_live_out(const Block &block, std::size_t number) {
     std::ranges::fill(live, 0);
-    // Skip each back edge, to a successor at or before the block in reverse postorder. extend_live_in() covers it at
-    // the loop header.
+    // Skip back edges, since extend_live_in() covers them at the loop header.
     for (const BlockCall &target : block.jump.successors()) {
       const u32 successor = cfg.rpo_number(target.block).value();
       for (u32 slot = 0; slot < slots.size(); ++slot)
@@ -177,10 +183,9 @@ struct LifetimeWalk {
         write(destination->address, destination->size, position + 1, site);
       if (const auto source = read_access(ins)) read(source->address, source->size, position);
       else if (ins.op.op == Op::Call) {
-        const CallSite &call = fn.calls[ins.args[1].index];
+        const CallSite &call = call_site(fn, ins);
         for (std::size_t arg = 0; arg < call.args.size(); ++arg)
-          if (call.signature.params[arg].purpose == ArgumentPurpose::StructArgument)
-            read_slot(call.args[arg], position);
+          if (call.signature.params[arg].is_byval()) read_slot(call.args[arg], position);
       }
     }
   }
@@ -198,14 +203,14 @@ struct LifetimeWalk {
 
 } // namespace
 
-std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
-  std::vector<bool> ret(fn.tmps.size());
-  for (const Block *block : fn.blocks)
-    for (const Ins &ins : block->ins)
-      if (is_volatile(ins.op))
-        for (const auto &access : {read_access(ins), write_access(ins)})
-          if (access)
-            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
+std::vector<const Ins *> find_unescaped_allocs(const Function &fn, const BaseOffsets &offsets,
+                                               const AliasAnalysis &aliases) {
+  const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
+  std::vector<const Ins *> ret;
+  for (const Ins &ins : fn.start()->ins)
+    if (ins.op.op == Op::Alloc && integer_constant(fn, ins.args[0]) && !aliases.escapes({ins.to.tmp_id(), 0}) &&
+        !volatile_bases[ins.to.index])
+      ret.push_back(&ins);
   return ret;
 }
 

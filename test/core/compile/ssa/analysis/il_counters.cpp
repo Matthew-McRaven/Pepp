@@ -16,15 +16,15 @@
  */
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include <catch/catch.hpp>
-#include "core/langs/ssa/parser.hpp"
+#include "../parse_function.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL counters", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::ssa;
   Module module;
   pepp::tc::support::SourceFileTable sources;
-  pepp::tc::DiagnosticTable diag;
-  parse(diag, module, sources, R"(define @f(%a: i16) -> i16 {
+  parse_module(R"(define @f(%a: i16) -> i16 {
 ^start:
   %x = alloc 4 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
   %y = alloc 2 {align = 2} : (i16) -> i16
@@ -43,11 +43,15 @@ define @g(%a: i16) -> i16 {
 ^start:
   ret %a
 }
-)");
-  REQUIRE(diag.count() == 0);
+)",
+               module, sources);
+
+  // Tmps excludes a temporary without a definition.
+  Builder(*module.functions[0]).new_tmp(ValueClass::I16);
 
   pepp::tc::observe::PassLog log;
   record_run(log, Pass::Input, module);
+  count_run(log.runs.back(), module);
   REQUIRE(log.runs.size() == 1);
   const auto &run = log.runs[0];
   CHECK(run.pass == Pass::Input);

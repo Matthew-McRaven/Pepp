@@ -21,8 +21,7 @@
 namespace pepp::tc::ssa {
 
 // Splits each `switch` into the fewest tests and chains them, after LLVM's LowerSwitch. A test is a `brif cmp.eq` with
-// one case, or a `switch` suitable for a jump table. Drops cases that go to the default block. The function must pass
-// verify() and be in TAC.
+// one case, or a `switch` suitable for a jump table.
 void lower_switches(Function &fn);
 
 } // namespace pepp::tc::ssa

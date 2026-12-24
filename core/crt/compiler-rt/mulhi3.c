@@ -25,6 +25,13 @@
 // Signed and unsigned multiplication agree in the low 16 bits of the product.
 int __mulhi3(int a, int b) {
   unsigned multiplicand = (unsigned)a, multiplier = (unsigned)b, product = 0;
+  // The loop runs once per bit up to the multiplier's highest set bit, so multiply by the smaller operand. A negative
+  // operand has its highest bit set, and would take every iteration.
+  if (multiplier > multiplicand) {
+    unsigned larger = multiplier;
+    multiplier = multiplicand;
+    multiplicand = larger;
+  }
   while (multiplier) {
     if (multiplier & 1) product += multiplicand;
     multiplicand <<= 1;

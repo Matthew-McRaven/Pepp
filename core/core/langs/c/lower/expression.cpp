@@ -492,9 +492,8 @@ std::expected<ssa::Ref, Unimplemented> lower_comma(FunctionState &state, const C
 } // namespace
 
 ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset) {
-  if (offset == 0) return base;
-  const ssa::Ref constant = state.builder.get_con({static_cast<i64>(offset)});
-  return state.builder.place(ssa::Op::Add, ssa::pointer_class(state.layout()).value(), {base, constant});
+  const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
+  return state.builder.place_offset_address(pointer, base, static_cast<i64>(offset));
 }
 
 std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,
@@ -582,9 +581,8 @@ std::expected<ssa::Ref, Unimplemented> lower_any_expression(FunctionState &state
 
 void place_store(FunctionState &state, ssa::Ref value, const LValue &target) {
   const ssa::DataType type{ssa::Encoding::Bits, target.access.load.bits};
-  // A Store has no result, so it carries I16, the only class its row allows.
-  state.builder.place({ssa::Operation::memory(ssa::Op::Store, type, target.flags), ssa::ValueClass::I16, {},
-                       {value, target.address}});
+  state.builder.place(
+      {ssa::Operation::memory(ssa::Op::Store, type, target.flags), ssa::ValueClass::None, {}, {value, target.address}});
 }
 
 } // namespace pepp::tc::c

@@ -17,7 +17,6 @@
 
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../core/compile/backend/pep10/frame_of.hpp"
 #include "../core/compile/ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
@@ -65,12 +64,14 @@ define @main() -> i16 {
 )";
   check_random_assignments(il, caller);
 
-  // All results are unused, but each volatile load must still access memory, a word at a time.
+  // Nothing reads the loaded values, so of the loads only the volatile ones place code.
   ssa::Module module;
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
 ^start:
+  %a = alloc 2 {align = 2} : (i16) -> i16
   %x = load 4 {volatile} : (i16) -> i16
+  store 1, 4 : (i16, i16) -> ()
   %y = load 4 : (i16) -> i16
   %z = load 4 {volatile} : (i16) -> i32
   %u = load 4 : (i16) -> i32
@@ -80,12 +81,20 @@ define @main() -> i16 {
                                            module, sources);
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 0}) == 3);
-  CHECK(selector.size_in_bytes({fn.start(), 1}) == 0);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 6);
-  CHECK(selector.size_in_bytes({fn.start(), 3}) == 0);
+  const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) != 0);
+  CHECK(selector.size_in_bytes({fn.start(), 3}, assignment.registers) == 0);
+  CHECK(selector.size_in_bytes({fn.start(), 5}, assignment.registers) == 0);
+  CHECK(selector.size_in_bytes({fn.start(), 4}, assignment.registers) != 0);
+
+  selector.select_function(assignment.registers);
+  std::vector<std::string_view> volatile_mnemonics;
+  for (const MachineIR *line : fixture.ctx.lines())
+    if (const auto *code = dynamic_cast<const PepInstructionLine *>(line); code && code->instruction.is_volatile)
+      volatile_mnemonics.push_back(code->instruction.row->mnemonic);
+  // %x loads one word, and %z loads two. The trial of %z just above must not mark the prologue, which reserves %a.
+  CHECK(volatile_mnemonics == std::vector<std::string_view>{"LDWA", "LDWA", "LDWA"});
 }
 
 TEST_CASE("Pep/10 pointer selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

@@ -20,8 +20,7 @@
 
 namespace pepp::tc::ssa {
 
-// Removes the blocks unreachable from the start block, then renumbers Block::id. Must run before building a table
-// indexed by the new IDs. Throws std::logic_error if the jump of a reachable block targets one outside the function.
+// Renumbers Block::id. Throws std::logic_error if a reachable block jumps outside the function.
 void remove_unreachable_blocks(Function &fn);
 
 } // namespace pepp::tc::ssa

@@ -23,8 +23,7 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns true if the constants match in type and value. Compares floats and doubles by their bits, so -0.0 differs
-// from 0.0.
+// Compares floats and doubles by their bits, so -0.0 differs from 0.0.
 bool same_con(const Con &lhs, const Con &rhs) {
   if (lhs.value.index() != rhs.value.index()) return false;
   else if (const auto bits = float_bits(lhs)) return bits == float_bits(rhs);
@@ -111,8 +110,12 @@ Ref Builder::place(Operation op, ValueClass cls, std::array<Ref, 2> args) {
 }
 
 void Builder::place_blit(u32 size, Ref source, Ref destination) {
-  // A blit has no result, so its class is I16, the only class its OpInfo allows.
-  place({Operation::blit(size), ValueClass::I16, {}, {source, destination}});
+  place({Operation::blit(size), ValueClass::None, {}, {source, destination}});
+}
+
+Ref Builder::place_offset_address(ValueClass pointer, Ref base, i64 offset) {
+  if (offset == 0) return base;
+  return place(Op::Add, pointer, {base, get_con(Con{offset})});
 }
 
 void Builder::place_jump(const Jump &jump) {

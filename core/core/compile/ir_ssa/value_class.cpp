@@ -24,10 +24,13 @@ namespace pepp::tc::ssa {
 
 namespace {
 constexpr std::array classes{ValueClass::I16, ValueClass::I32, ValueClass::I64, ValueClass::F32, ValueClass::F64};
-static_assert(classes.size() == std::to_underlying(ValueClass::F64) + 1u);
+static_assert(classes.size() == std::to_underlying(ValueClass::F64));
 } // namespace
 
-std::string to_string(ValueClass cls) { return fmt::format("{}{}", is_integer(cls) ? 'i' : 'f', 8 * size_of(cls)); }
+std::string to_string(ValueClass cls) {
+  if (cls == ValueClass::None) return "()";
+  else return fmt::format("{}{}", is_integer(cls) ? 'i' : 'f', 8 * size_of(cls));
+}
 
 std::optional<ValueClass> find_value_class(std::string_view name) noexcept {
   for (const ValueClass cls : classes)
@@ -44,12 +47,10 @@ std::optional<ValueClass> integer_class(u8 bytes) noexcept {
   }
 }
 
-std::optional<ValueClass> integer_class(const c::DataLayout &layout, c::IntKind kind) noexcept {
+std::optional<ValueClass> integer_class(const DataLayout &layout, IntKind kind) noexcept {
   return integer_class(layout.int_spec(kind).size);
 }
 
-std::optional<ValueClass> pointer_class(const c::DataLayout &layout) noexcept {
-  return integer_class(layout.ptr_t.size);
-}
+std::optional<ValueClass> pointer_class(const DataLayout &layout) noexcept { return integer_class(layout.ptr_t.size); }
 
 } // namespace pepp::tc::ssa

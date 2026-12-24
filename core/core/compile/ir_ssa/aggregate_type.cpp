@@ -23,28 +23,27 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns the layout of a field's element. Lays out a data type as the narrowest C integer or floating type of at least
-// its width.
+// Lays out a data type as the narrowest C integer or floating type of at least its width.
 ObjectLayout element_layout(const std::variant<DataType, TypeID> &element, std::span<const AggregateType> types,
-                            const c::DataLayout &layout) {
+                            const DataLayout &layout) {
   if (const auto *id = std::get_if<TypeID>(&element)) {
     if (!*id || id->value >= types.size()) throw std::logic_error("object_layout: a field has no type");
     return types[id->value].layout;
   }
   const DataType type = std::get<DataType>(element);
   if (type.encoding == Encoding::Float) {
-    const c::TypeSpec spec = type.bits == 32 ? layout.float_t : layout.double_t;
+    const TypeSpec spec = type.bits == 32 ? layout.float_t : layout.double_t;
     return {spec.size, spec.align};
   }
-  c::TypeSpec spec = layout.llong_t;
-  for (const c::TypeSpec narrower : {layout.long_t, layout.int_t, layout.short_t, layout.char_t})
+  TypeSpec spec = layout.llong_t;
+  for (const TypeSpec narrower : {layout.long_t, layout.int_t, layout.short_t, layout.char_t})
     if (type.bits <= 8 * narrower.size) spec = narrower;
   return {spec.size, spec.align};
 }
 } // namespace
 
 std::optional<ObjectLayout> object_layout(const AggregateType &type, std::span<const AggregateType> types,
-                                          const c::DataLayout &layout) {
+                                          const DataLayout &layout) {
   constexpr u64 max_size = std::numeric_limits<u32>::max();
   u64 size = 0;
   u32 align = type.declared_alignment;

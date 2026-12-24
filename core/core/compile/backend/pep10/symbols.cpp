@@ -27,8 +27,7 @@
 namespace pepp::tc::backend::pep10 {
 
 namespace {
-// Returns the assembler's name for a name in the module. The assembler accepts a leading period only in .L, so .str
-// becomes .L.str.
+// The assembler accepts a leading period only in .L, so .str becomes .L.str.
 std::string assembler_name(std::string_view name) {
   return name.starts_with('.') ? fmt::format(".L{}", name) : std::string(name);
 }

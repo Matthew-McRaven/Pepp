@@ -21,16 +21,14 @@
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
 
-// LLVM's min-jump-table-entries, and its optsize-jump-table-density for code size, in percent.
+// LLVM's min-jump-table-entries and optsize-jump-table-density (percent).
 constexpr std::size_t min_jump_table_entries = 4;
 constexpr u64 optsize_jump_table_density = 40;
 
-// Removes the cases of a switch that go to its default block.
 void drop_default_cases(Jump &jump) {
   std::size_t kept = 0;
   for (std::size_t i = 0; i < jump.case_values.size(); ++i)
@@ -42,24 +40,18 @@ void drop_default_cases(Jump &jump) {
   jump.targets.resize(kept + 1);
 }
 
-// Returns true if this many cases, from the lowest value to the highest, are enough and dense enough for a jump table.
 bool is_suitable_for_jump_table(std::size_t cases, i64 low, i64 high) {
   return cases >= min_jump_table_entries &&
          cases * 100 >= static_cast<u64>(high - low + 1) * optsize_jump_table_density;
 }
 
-// Returns the case indices of each test of the switch. The jump tables come first, in ascending order, then the single
-// cases in the order of the switch. Finds the fewest tests with the dynamic program of LLVM's
-// SwitchLowering::findJumpTables.
+// Returns the case indices of each test of the switch, jump tables first and then single cases in switch order.
 std::vector<std::vector<std::size_t>> find_jump_tables(const Jump &jump, ValueClass cls) {
   const std::size_t n = jump.case_values.size();
   // Each case's sign-extended value and index. Two spellings of a case value can denote one value of the class (e.g.,
   // 65535 and -1 as an i16).
   std::vector<std::pair<i64, std::size_t>> cases(n);
-  for (std::size_t i = 0; i < n; ++i) {
-    const u64 value = bits::sign_extend(static_cast<u64>(jump.case_values[i]), size_of(cls));
-    cases[i] = {static_cast<i64>(value), i};
-  }
+  for (std::size_t i = 0; i < n; ++i) cases[i] = {sign_extend(static_cast<u64>(jump.case_values[i]), cls), i};
   std::ranges::sort(cases);
 
   // tests[i] is the fewest tests for the sorted cases from i on. The first of those tests holds the cases from i to
@@ -90,7 +82,7 @@ std::vector<std::vector<std::size_t>> find_jump_tables(const Jump &jump, ValueCl
   return ret;
 }
 
-// Replaces the switch ending the block with a chain of tests, adding a block for each test after the first.
+// Adds a block for each test after the first.
 void lower_to_chain(Function &fn, Block &block) {
   const Jump jump = block.jump;
   Block *const default_block = jump.targets.front().block;

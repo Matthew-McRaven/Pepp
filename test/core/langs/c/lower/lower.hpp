@@ -18,14 +18,23 @@
 #pragma once
 #include <catch/catch.hpp>
 #include <string>
+#include <string_view>
 #include "../parse/parser.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 namespace c_lower_test {
 
 using namespace c_parser_test;
+
+struct Target {
+  DataLayout layout;
+  // The class of int and of pointers.
+  std::string_view int_class;
+  std::string_view expected;
+};
 
 // Lowers the source into the module, requires no errors, then resets the context.
 inline void lower_source(CompileContext &ctx, std::string source, ssa::Module &module) {

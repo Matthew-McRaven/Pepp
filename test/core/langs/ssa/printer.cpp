@@ -57,7 +57,7 @@ TEST_CASE("IL text form", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   builder.place({Op::Copy, ValueClass::F64, wide, {builder.get_con({0.1})}});
   builder.place({Op::Copy, ValueClass::F32, single, {builder.get_con({std::bit_cast<float>(u32{0x7fc00001})})}});
   const Ref address = builder.get_con({SymbolAddress{unit.names.intern("a"), 2}});
-  builder.place({Operation{Op::Store, word}, ValueClass::I16, {}, {builder.get_con({i64{-3}}), address}});
+  builder.place({Operation{Op::Store, word}, ValueClass::None, {}, {builder.get_con({i64{-3}}), address}});
   const Ref callee = builder.get_con({SymbolAddress{unit.names.intern("g-1")}});
   std::array call_args{c, builder.get_con({i64{2}})};
   std::array call_params{AbiParam{byte}, AbiParam{word}};

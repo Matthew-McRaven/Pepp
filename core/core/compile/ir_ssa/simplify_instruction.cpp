@@ -48,7 +48,7 @@ namespace pepp::tc::ssa {
 namespace {
 
 // Sign-extends each integer constant, since gvn compares constants by index, and -1 and 65535 are one i16 value.
-void sign_extend_constants(Function &fn, Ins &ins, const c::DataLayout &layout) {
+void sign_extend_constants(Function &fn, Ins &ins, const DataLayout &layout) {
   const auto constraints = op_info(ins.op.op).operand_constraints();
   for (std::size_t i = 0; i < constraints.size(); ++i) {
     const std::optional<i64> value = integer_constant(fn, ins.args[i]);
@@ -68,8 +68,7 @@ void rewrite_sub_as_add(Function &fn, Ins &ins) {
   ins.args[1] = Builder(fn).get_con(*negation);
 }
 
-// Returns true if the widths show that an ext yields its operand. Rejects an operand of another class, which cannot
-// replace the result.
+// Returns false for an operand whose class differs from the result's, since it cannot replace the result.
 bool is_redundant_extension(const Function &fn, const Ins &ins, const KnownWidths &widths) {
   if (class_of(fn, ins.args[0]) != ins.cls) return false;
   const DataType type = ins.op.type();
@@ -95,7 +94,7 @@ std::optional<Con> fold_instruction(const Function &fn, const Ins &ins) {
   return fold_constants(ins.op, ins.cls, fn.cons[lhs.index], fn.cons[rhs.index]);
 }
 
-void canonicalize_constants(Function &fn, Ins &ins, const c::DataLayout &layout) {
+void canonicalize_constants(Function &fn, Ins &ins, const DataLayout &layout) {
   sign_extend_constants(fn, ins, layout);
   rewrite_sub_as_add(fn, ins);
 }

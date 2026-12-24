@@ -21,14 +21,13 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
-#include "core/langs/ssa/parser.hpp"
+#include "../parse_function.hpp"
 
 TEST_CASE("IL call graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
   Module module;
   pepp::tc::support::SourceFileTable sources;
-  pepp::tc::DiagnosticTable diag;
-  parse(diag, module, sources, R"(declare @ext(i16)
+  parse_module(R"(declare @ext(i16)
 @table = global <{i16 @listed}>
 
 define @main() -> i16 {
@@ -77,8 +76,8 @@ define @passed() { ^start: ret }
 define @returned() { ^start: ret }
 define @joined() { ^start: ret }
 define @shifted() { ^start: ret }
-)");
-  REQUIRE(diag.count() == 0);
+)",
+               module, sources);
   const CallGraph graph(module);
 
   std::vector<std::vector<std::string_view>> components;

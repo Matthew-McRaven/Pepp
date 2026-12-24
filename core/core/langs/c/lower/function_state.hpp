@@ -22,9 +22,9 @@
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/pp_ident.hpp"

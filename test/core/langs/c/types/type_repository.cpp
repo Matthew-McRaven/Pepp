@@ -21,6 +21,7 @@
 #include "core/langs/c/types/type_info.hpp"
 
 TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto &layout : {pep10(), rv32()}) {

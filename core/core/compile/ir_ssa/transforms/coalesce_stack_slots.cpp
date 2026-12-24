@@ -50,6 +50,7 @@
 #include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/stack_lifetime.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/math/geom/interval.hpp"
@@ -57,7 +58,6 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// A blit whose source and destination lie in stack slots.
 struct SlotBlit {
   InsSite site;
   SlotOffset source;
@@ -66,8 +66,7 @@ struct SlotBlit {
   u32 size;
 };
 
-// Returns a graph built by a depth-first search that visits successors by increasing loop weight. Reverse postorder
-// then numbers a loop's body before its exit, so a live range spanning the body stops before the exit.
+// Orders a loop's body before its exit, so that a live range spanning the body stops before the exit.
 ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loops) {
   return ControlFlowGraph(fn, [&](const Block &block) {
     std::vector<Block *> ret = successor_blocks(fn, block.jump);
@@ -75,8 +74,6 @@ ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loo
     return ret;
   });
 }
-
-void overwrite_with_nop(Function &fn, const InsSite &site) { fn.blocks[site.block->id]->ins[site.index] = nop; }
 
 std::vector<SlotBlit> find_slot_blits(const Function &fn, const StackLifetime &lifetime) {
   std::vector<SlotBlit> ret;
@@ -93,8 +90,7 @@ std::vector<SlotBlit> find_slot_blits(const Function &fn, const StackLifetime &l
   return ret;
 }
 
-// Returns true if fusing two slots would make the regions of a blit between them overlap partly. A blit's regions must
-// be disjoint or equal.
+// A blit's regions must be disjoint or equal, and fusing its two slots could make them overlap partly.
 bool blit_forbids_fusing(const std::vector<SlotBlit> &blits, u32 first, u32 second) {
   return std::ranges::any_of(blits, [&](const SlotBlit &blit) {
     const u32 from = blit.source.slot, to = blit.destination.slot;
@@ -106,7 +102,7 @@ bool blit_forbids_fusing(const std::vector<SlotBlit> &blits, u32 first, u32 seco
   });
 }
 
-// Returns groups of the slots with nonempty live ranges. Each group can share one alloc.
+// Returns groups of slots that can each share one alloc. Omits slots with empty live ranges.
 std::vector<std::vector<u32>> group_slots(std::span<const StackSlot> slots, const std::vector<SlotBlit> &blits) {
   std::vector<u32> order;
   for (u32 slot = 0; slot < slots.size(); ++slot)
@@ -130,8 +126,7 @@ std::vector<std::vector<u32>> group_slots(std::span<const StackSlot> slots, cons
   return ret;
 }
 
-// Returns each slot's leader, i.e., the first slot of its group, indexed like the slots. An ungrouped slot leads
-// itself.
+// Returns each slot's leader, the first slot of its group. An ungrouped slot leads itself.
 std::vector<u32> find_leaders(std::size_t slot_count, const std::vector<std::vector<u32>> &groups) {
   std::vector<u32> ret(slot_count);
   std::iota(ret.begin(), ret.end(), u32{0});
@@ -140,19 +135,19 @@ std::vector<u32> find_leaders(std::size_t slot_count, const std::vector<std::vec
   return ret;
 }
 
-// Overwrites with a Nop each blit that is an identity copy after fusing, and returns the count.
+// Overwrites with a nop each blit that is an identity copy after fusing, and returns the count.
 u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, const std::vector<u32> &leaders) {
   u32 ret = 0;
   for (const SlotBlit &blit : blits)
     if (leaders[blit.source.slot] == leaders[blit.destination.slot] && blit.source.offset == blit.destination.offset) {
-      overwrite_with_nop(fn, blit.site);
+      ins_at(fn, blit.site) = nop;
       ++ret;
     }
   return ret;
 }
 
-// Fuses each group into one alloc with the group's largest alignment. Places it at the group's earliest alloc, so that
-// it precedes every use.
+// Places each fused alloc at its group's earliest alloc, so that it precedes every use. Gives it the group's largest
+// alignment.
 void fuse_allocs(Function &fn, std::span<const StackSlot> slots, const std::vector<std::vector<u32>> &groups) {
   std::vector<Ins> &ins = fn.start()->ins;
   for (const auto &group : groups) {
@@ -173,7 +168,6 @@ void fuse_allocs(Function &fn, std::span<const StackSlot> slots, const std::vect
   }
 }
 
-// Skips block arguments, since passing a slot's address makes the slot escape.
 void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std::vector<u32> &leaders) {
   // Indexed by TmpID. Null for a temporary without a replacement.
   std::vector<Ref> replacements(fn.tmps.size());
@@ -182,18 +176,15 @@ void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std
   const auto replace = [&](Ref &arg) {
     if (arg.is_tmp() && replacements[arg.index]) arg = replacements[arg.index];
   };
-  for (Block *block : fn.blocks) {
-    for (Ins &ins : block->ins) for_each_operand(fn, ins, replace);
-    replace(block->jump.arg);
-  }
+  for (Block *block : fn.blocks) for_each_use(fn, *block, replace);
 }
 
 } // namespace
 
-void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext *context) {
+void coalesce_stack_slots(Function &fn, const Module &module, PassContext &context) {
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
-  const AliasAnalysis aliases(fn, offsets, layout);
+  const AliasAnalysis aliases(fn, offsets, module.layout);
   // StackLifetime needs loops built from the graph passed to it.
   const ControlFlowGraph lifetime_cfg = loop_weight_ordered_cfg(fn, LoopInfo(fn, cfg));
   const LoopInfo lifetime_loops(fn, lifetime_cfg);
@@ -202,18 +193,17 @@ void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext
   const std::vector<std::vector<u32>> groups = group_slots(lifetime.slots(), blits);
   const std::vector<u32> leaders = find_leaders(lifetime.slots().size(), groups);
 
-  // Read every analysis before editing the function, since edits invalidate the analyses.
-  for (const InsSite &site : lifetime.dead_stores()) overwrite_with_nop(fn, site);
+  // Compute every analysis before the edits below, which invalidate them.
+  for (const InsSite &site : lifetime.dead_stores()) ins_at(fn, site) = nop;
   const u32 blits_removed = remove_identity_blits(fn, blits, leaders);
   fuse_allocs(fn, lifetime.slots(), groups);
   replace_addresses(fn, lifetime.slots(), leaders);
 
-  if (!context) return;
   u32 slots_fused = 0;
   for (u32 slot = 0; slot < leaders.size(); ++slot) slots_fused += leaders[slot] != slot;
-  context->count(fn, CoalesceStackSlotsCounter::StoresRemoved, lifetime.dead_stores().size());
-  context->count(fn, CoalesceStackSlotsCounter::SlotsFused, slots_fused);
-  context->count(fn, CoalesceStackSlotsCounter::BlitsRemoved, blits_removed);
+  context.count(fn, CoalesceStackSlotsCounter::StoresRemoved, lifetime.dead_stores().size());
+  context.count(fn, CoalesceStackSlotsCounter::SlotsFused, slots_fused);
+  context.count(fn, CoalesceStackSlotsCounter::BlitsRemoved, blits_removed);
 }
 
 } // namespace pepp::tc::ssa

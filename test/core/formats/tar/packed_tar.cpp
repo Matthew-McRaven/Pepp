@@ -25,16 +25,10 @@
 #include <vector>
 #include "core/formats/tar/packed_tar.hpp"
 #include "core/math/bitmanip/strings.hpp"
+#include "make_storage.hpp"
 
 namespace {
 using namespace pepp::bts;
-
-// Wrap a string in a BlockStorage for PackedGrowableTar tests.
-std::shared_ptr<const AStorage> make_storage(std::string_view text) {
-  auto storage = std::make_shared<BlockStorage>();
-  storage->append(bits::as_u8_span(text));
-  return storage;
-}
 
 // Append a 512-byte header and its padded payload to a raw TAR buffer.
 void append_raw_entry(std::vector<u8> &out, const PackedTarHeader &header, std::string_view payload) {

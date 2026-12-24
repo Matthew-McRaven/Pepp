@@ -42,8 +42,8 @@
 #include <expected>
 #include <string_view>
 #include <variant>
+#include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/types/bit_int.hpp"

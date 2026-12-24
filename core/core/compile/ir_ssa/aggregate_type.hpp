@@ -21,8 +21,8 @@
 #include <variant>
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/ir_ssa/ref.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/ds/hashed_string_pool.hpp"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -50,10 +50,10 @@ struct AggregateType {
   ObjectLayout layout;
 };
 
-// Returns the layout of the type, or nullopt if its size does not fit in a u32. Places each field at the next multiple
-// of its alignment and pads the size to a multiple of the largest alignment, declared or of a field. Callers must pass
-// a table holding the type of every TypeID in a field.
+// Places each field at a multiple of its alignment, and pads the size to a multiple of the largest alignment, declared
+// or of a field. Returns nullopt if the size does not fit in a u32. The table must hold the type of every TypeID in a
+// field.
 std::optional<ObjectLayout> object_layout(const AggregateType &type, std::span<const AggregateType> types,
-                                          const c::DataLayout &layout);
+                                          const DataLayout &layout);
 
 } // namespace pepp::tc::ssa

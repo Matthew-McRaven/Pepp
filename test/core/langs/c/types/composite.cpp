@@ -23,6 +23,7 @@
 
 TEST_CASE("C composite types merge compatible types and reject the rest",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   CompileContext ctx(rv32());
@@ -88,6 +89,7 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
 
 TEST_CASE("C record and enum compatibility follows the tag, the members and the standard",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto standard : {CStd::C17, CStd::C23}) {

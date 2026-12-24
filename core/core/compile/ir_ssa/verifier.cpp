@@ -49,14 +49,14 @@
 #include "core/compile/ir_ssa/analysis/dominators.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/names.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns true for a constant, which takes the class of its use, or a temporary of that class. Returns false for the
-// null Ref, and for an i64 temporary used as i32.
+// A constant takes the class of its use. Rejects the null Ref and a temporary of another class, even i64 used as i32.
 bool accepts_use(const Function &fn, Ref ref, std::optional<ValueClass> cls) {
   return ref.kind != RefKind::Tmp || (ref && fn.tmps[ref.index].cls == cls);
 }
@@ -99,8 +99,7 @@ bool has_valid_refs(const Function &fn, const Jump &jump) {
          std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
 }
 
-// Returns true if every field unused by the jump's op is empty and the jump has one target per case value past its
-// op's target_count. Without a comparison, rhs is unused.
+// Rejects a non-empty field unused by the op, rhs without a comparison, and the wrong number of targets.
 bool has_only_used_fields(const Jump &jump) {
   const JumpInfo &info = jump_info(jump.op);
   const bool uses_arg = jump.op == JumpOp::Ret || jump.op == JumpOp::Brif || info.has_cases;
@@ -123,8 +122,8 @@ bool has_repeated_case(const Jump &jump, ValueClass cls) {
                              [&](i64 value) { return !seen.insert(static_cast<u64>(value) & width).second; });
 }
 
-// Returns the error code for the first rule broken by the switched value or case values of a jump, or nullopt if the op
-// has no cases or none is broken. The jump must pass has_valid_refs() and has_only_used_fields().
+// Returns nullopt if the op has no cases or no rule is broken. The jump must pass has_valid_refs() and
+// has_only_used_fields().
 std::optional<VerifierErrorCode> case_error(const Function &fn, const Jump &jump) {
   if (!jump_info(jump.op).has_cases) return std::nullopt;
   const std::optional<ValueClass> cls =
@@ -142,9 +141,7 @@ VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
   else return block;
 }
 
-// Reports each broken rule of an instruction's data type, class and operands, with the name quoted in the error
-// message. A jump's comparison has no result, so verify_ins() checks results. The instruction must pass
-// has_valid_refs().
+// Skips the result, since a jump's comparison has none. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_operands(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
@@ -169,24 +166,22 @@ void verify_operands(const Function &fn, const Module &module, NameState &names,
   }
 }
 
-// Reports a wrong result count or class, then every rule checked by verify_operands(). The instruction must pass
-// has_valid_refs().
+// Stops at a wrong result count. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
-  if ((info.result_count == ResultCount::ZeroResults && ins.to) ||
+  if (static_cast<bool>(ins.to) != (ins.cls != ValueClass::None) ||
+      (info.result_count == ResultCount::ZeroResults && ins.to) ||
       (info.result_count == ResultCount::OneResult && !ins.to))
-    report(VerifierErrorCode::Result_Count, info.name);
+    return report(VerifierErrorCode::Result_Count, info.name);
   else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
     report(VerifierErrorCode::Class_Mismatch, names.tmp(ins.to.tmp_id()));
   verify_operands(fn, module, names, ins, report);
 }
 
-// Reports the first rule broken by the aggregate type of a parameter or result, adding the index or data type quoted by
-// the message.
+// Reports only the first rule broken by the aggregate type of a parameter or result.
 template <typename Report> void verify_aggregate(const AbiParam &param, const Module &module, Report &&report) {
-  if (!param.aggregate && param.purpose == ArgumentPurpose::StructArgument)
-    report(VerifierErrorCode::Aggregate_Expected, "");
+  if (!param.aggregate && param.is_byval()) report(VerifierErrorCode::Aggregate_Expected, "");
   else if (!param.aggregate) return;
   else if (param.aggregate.value >= module.types.size())
     report(VerifierErrorCode::Aggregate_Invalid, std::to_string(param.aggregate.value));
@@ -194,8 +189,7 @@ template <typename Report> void verify_aggregate(const AbiParam &param, const Mo
     report(VerifierErrorCode::Aggregate_Mismatch, to_string(param.type));
 }
 
-// Reports each parameter or result type of the signature that fails is_valid(), adding the type quoted by the message,
-// and the first rule broken by the aggregate type of each.
+// Reports every invalid data type, and the first broken aggregate rule of each parameter and result.
 template <typename Report> void verify_signature(const Signature &signature, const Module &module, Report &&report) {
   for (const AbiParam &param : signature.params) {
     if (!is_valid(param.type)) report(VerifierErrorCode::DataType_Invalid, to_string(param.type));
@@ -207,8 +201,7 @@ template <typename Report> void verify_signature(const Signature &signature, con
   verify_aggregate(signature.result, module, report);
 }
 
-// Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class. The
-// instruction must pass has_valid_refs().
+// The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_call(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const Ref target = ins.args[1];
@@ -226,6 +219,29 @@ void verify_call(const Function &fn, const Module &module, NameState &names, con
   // For a signature without a result, promoted_class() returns nullopt, which differs from every class.
   if (ins.to && ins.cls != promoted_class(site.signature.result.type, module.layout))
     report(VerifierErrorCode::CallResult_Mismatch);
+}
+
+// Returns the index of the instruction defining the temporary, or nullopt if no instruction defines it.
+std::optional<u32> def_index(const UseDefLists &lists, TmpID tmp) {
+  const Ins *ins = lists.def_ins(tmp);
+  if (!ins) return std::nullopt;
+  return static_cast<u32>(ins - lists.def_block(tmp)->ins.data());
+}
+
+// Returns the errors of verify_definitions().
+std::vector<VerifierError> definition_errors(const Function &fn, NameState &names, const UseDefLists &lists) {
+  std::vector<VerifierError> ret;
+  for (u32 i = 1; i < fn.tmps.size(); ++i) {
+    const TmpID tmp{i};
+    const auto report = [&](VerifierErrorCode code, VerifierErrorSubject subject) {
+      ret.push_back({.code = code, .subject = subject, .argument = std::string(names.tmp(tmp))});
+    };
+    if (lists.def_count(tmp) > 1)
+      report(VerifierErrorCode::Definition_Repeated, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
+    else if (lists.def_count(tmp) == 0)
+      for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.site);
+  }
+  return ret;
 }
 } // namespace
 
@@ -285,6 +301,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     else if (jump.op == JumpOp::Brif && !jump.has_comparison() && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     else if (!has_only_used_fields(jump)) report(VerifierErrorCode::Operand_Count, jump_ins, jump_info(jump.op).name);
+    else if (jump.has_comparison() && module.form != IlForm::TAC)
+      report(VerifierErrorCode::Comparison_Unexpected, jump_ins);
     else if (jump.has_comparison()) {
       const auto report_jump = [&](VerifierErrorCode code, std::string_view argument = {}) {
         report(code, jump_ins, argument);
@@ -345,33 +363,29 @@ std::vector<VerifierError> verify(TypeID type, const Module &module) {
   return ret;
 }
 
+std::vector<VerifierError> verify_definitions(const Function &fn, const Module &module) {
+  NameState names(fn, module);
+  return definition_errors(fn, names, UseDefLists(fn));
+}
+
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);
   const UseDefLists lists(fn);
   NameState names(fn, module);
-  std::vector<VerifierError> ret;
-  for (const Block *block : fn.blocks)
-    if (block->jump.has_comparison())
-      ret.push_back({.code = VerifierErrorCode::Comparison_Unexpected,
-                     .subject = InsSite{block, static_cast<u32>(block->ins.size())}});
+  std::vector<VerifierError> ret = definition_errors(fn, names, lists);
   for (u32 i = 1; i < fn.tmps.size(); ++i) {
     const TmpID tmp{i};
-    const auto report = [&](VerifierErrorCode code, VerifierErrorSubject subject) {
-      ret.push_back({.code = code, .subject = subject, .argument = std::string(names.tmp(tmp))});
-    };
+    if (lists.def_count(tmp) != 1) continue;
     const Block *def = lists.def_block(tmp);
-    const Ins *def_ins = lists.def_ins(tmp);
-    const auto def_index = def_ins ? std::optional(static_cast<u32>(def_ins - def->ins.data())) : std::nullopt;
-    if (lists.def_count(tmp) > 1) report(VerifierErrorCode::Definition_Repeated, subject_at(def, def_index));
-    else
-      for (const Use &use : lists.uses(tmp)) {
-        if (!def) report(VerifierErrorCode::Value_Undefined, use.site);
-        // A parameter's def_index is empty, which compares less than every index.
-        else if (cfg.is_reachable(use.site.block) &&
-                 (use.site.block == def ? use.site.index <= def_index : !tree.dominates(def, use.site.block)))
-          report(VerifierErrorCode::Use_NotDominated, use.site);
-      }
+    const auto index = def_index(lists, tmp);
+    for (const Use &use : lists.uses(tmp))
+      // A parameter's index is empty, which compares less than every index.
+      if (cfg.is_reachable(use.site.block) &&
+          (use.site.block == def ? use.site.index <= index : !tree.dominates(def, use.site.block)))
+        ret.push_back({.code = VerifierErrorCode::Use_NotDominated,
+                       .subject = use.site,
+                       .argument = std::string(names.tmp(tmp))});
   }
   return ret;
 }
@@ -379,13 +393,24 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) {
   NameState names(fn, module);
   std::vector<VerifierError> ret;
-  for (const Block *block : fn.blocks)
+  for (const Block *block : fn.blocks) {
     if (block != fn.start())
       for (const TmpID param : block->params)
         ret.push_back({.code = VerifierErrorCode::Parameter_Unexpected,
                        .subject = block,
                        .argument = std::string(names.tmp(param))});
+    for (u32 i = 0; i < block->ins.size(); ++i)
+      if (block->ins[i].op.op == Op::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
+        ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = InsSite{block, i}});
+  }
   return ret;
+}
+
+std::vector<VerifierError> verify_form(const Function &fn, const Module &module) {
+  if (module.form == IlForm::SSA) return verify_ssa(fn, module);
+  else if (module.form == IlForm::SSADominanceBroken) return verify_definitions(fn, module);
+  else if (module.form == IlForm::TAC) return verify_tac(fn, module);
+  return {};
 }
 
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
@@ -442,6 +467,8 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Comparison_Unexpected: return "A comparison in a brif requires three-address code";
   case VerifierErrorCode::Parameter_Unexpected:
     return fmt::format("Parameter %{} is outside the start block", argument);
+  case VerifierErrorCode::Alloc_Dynamic:
+    return "In three-address code, an alloc must be in the start block and have a non-negative constant size";
   case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
   case VerifierErrorCode::Slot_NeverStored: return fmt::format("Slot %{} is read but never stored to", argument);
   }

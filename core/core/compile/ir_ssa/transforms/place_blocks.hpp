@@ -20,10 +20,8 @@
 
 namespace pepp::tc::ssa {
 
-// Sorts the blocks into reverse postorder, so that more jumps reach the next block and need no branch. Visits the
-// targets of each jump from the smallest loop weight to the largest, so the target with the largest weight tends to
-// follow the jump. Among equal weights, the first target tends to follow it (e.g., the then arm of an `if`). Removes
-// unreachable blocks and renumbers Block::id. The function must pass verify() and be in TAC.
+// Sorts the reachable blocks into reverse postorder, so that more jumps reach the next block and need no branch.
+// Removes the other blocks and renumbers Block::id.
 void place_blocks(Function &fn);
 
 } // namespace pepp::tc::ssa

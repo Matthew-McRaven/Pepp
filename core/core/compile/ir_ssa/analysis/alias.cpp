@@ -46,8 +46,7 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Calls f on each operand escaping through the instruction. Callers must skip a non-call instruction whose result has a
-// known base.
+// Callers must skip a non-call instruction whose result has a known base.
 template <typename F> void for_each_escaping_operand(const Function &fn, const Ins &ins, F &&f) {
   switch (ins.op.op) {
   // A load or blit only reads or writes the memory at an address.
@@ -56,11 +55,11 @@ template <typename F> void for_each_escaping_operand(const Function &fn, const I
   // A store writes its first operand to memory, so only that operand escapes.
   case Op::Store: f(ins.args[0]); break;
   case Op::Call: {
-    const CallSite &site = fn.calls[ins.args[1].index];
+    const CallSite &site = call_site(fn, ins);
     f(ins.args[0]);
     // A StructArgument passes the callee a copy, so the operand does not escape.
     for (std::size_t i = 0; i < site.args.size(); ++i)
-      if (site.signature.params[i].purpose == ArgumentPurpose::Normal) f(site.args[i]);
+      if (!site.signature.params[i].is_byval()) f(site.args[i]);
     break;
   }
   // vaarg and vastart access the argument list without a load or store, so the list's address escapes.
@@ -95,15 +94,15 @@ void for_each_escaping_address(const Function &fn, const BaseOffsets &offsets,
   // BaseOffsets already resolved every temporary, so any block order works.
   for (const Block *block : fn.blocks) {
     for (const Ins &ins : block->ins)
-      // Examine every call, since a call computes no base from its operands. Elsewhere, skip an instruction whose
-      // result has a known base, because the uses of that result decide what escapes.
+      // A call computes no base from its operands. Elsewhere, the uses of a result with a known base decide what
+      // escapes.
       if (ins.op.op == Op::Call || !ins.to || !offsets.find(ins.to.tmp_id()))
         for_each_escaping_operand(fn, ins, escape);
     for_each_escaping_operand(fn, block->jump, escape);
   }
 }
 
-AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout,
+AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const DataLayout &layout,
                              const GlobalAliasAnalysis *globals)
     : _locals(fn.tmps.size(), LocalState::NotLocal), _globals(globals),
       _pointer_bytes(size_of(pointer_class(layout).value())) {

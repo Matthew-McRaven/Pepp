@@ -16,12 +16,10 @@
  */
 
 #include "core/compile/ir_ssa/analysis/known_widths.hpp"
-#include <algorithm>
 #include <catch/catch.hpp>
 #include <string_view>
 #include <utility>
 #include "../parse_function.hpp"
-#include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 
 TEST_CASE("IL known widths", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -88,7 +86,6 @@ TEST_CASE("IL known widths", "[scope:core][scope:core.compile][kind:unit][arch:*
   CHECK(verify(fn, module).empty());
   const ControlFlowGraph cfg(fn);
   const KnownWidths known(fn, cfg);
-  const auto names = tmp_names(fn, module);
 
   // Each row is a temporary with its active and significant bits.
   const std::pair<std::string_view, Widths> expected[]{
@@ -104,9 +101,7 @@ TEST_CASE("IL known widths", "[scope:core][scope:core.compile][kind:unit][arch:*
   };
   for (const auto &[name, widths] : expected) {
     INFO(name);
-    const auto found = std::ranges::find(names, name);
-    REQUIRE(found != names.end());
-    const TmpID id{static_cast<u32>(found - names.begin())};
+    const TmpID id = find_tmp(fn, module, name);
     CHECK(known.resolve(Ref::tmp(id), fn.tmps[id.value].cls) == widths);
   }
 }

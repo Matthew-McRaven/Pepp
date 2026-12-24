@@ -51,19 +51,21 @@
 
 namespace pepp::tc::ssa {
 
-// An Alloc in the start block of a constant size from 1 to 64 bytes, unescaped and without volatile access.
+// An unescaped Alloc of 1 to 64 constant bytes in the start block, without volatile access.
 struct StackSlot {
   // The result of the Alloc.
   TmpID alloc;
   // In bytes.
   u32 size = 0;
-  // The smallest interval containing every position where a byte of the slot is live. Only bytes written by a store
-  // or blit are ever live. Empty if nothing reads such a byte.
+  // The smallest interval covering every position with a live byte. Only stored or blitted bytes are ever live. Empty
+  // if none is read.
   pepp::core::Interval<u32> live_range{};
 };
 
-// Returns flags indexed by TmpID, true for each base of a volatile load or store.
-std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets);
+// Start block allocs of constant size without volatile access, in instruction order. Changing that block invalidates
+// the pointers.
+std::vector<const Ins *> find_unescaped_allocs(const Function &fn, const BaseOffsets &offsets,
+                                               const AliasAnalysis &aliases);
 
 // A byte offset from the start of a stack slot.
 struct SlotOffset {
@@ -73,12 +75,10 @@ struct SlotOffset {
 };
 
 // The lifetimes of a function's stack slots, after LLVM's StackLifetime. Each instruction and jump of a reachable block
-// has a read position and then a write position, numbered in reverse postorder of the blocks. Changing instructions or
-// a jump, or adding or removing a block, invalidates the lifetimes.
+// has a read and then a write position, numbered in reverse postorder. Any change to the function invalidates them.
 class StackLifetime {
 public:
-  // Callers must pass a function in SSA form, analyses built from its current state, and loops built from the passed
-  // graph. The offsets must outlive this StackLifetime.
+  // Needs SSA form, and loops built from the passed graph. The offsets must outlive this StackLifetime.
   StackLifetime(const Function &fn, const ControlFlowGraph &cfg, const LoopInfo &loops, const BaseOffsets &offsets,
                 const AliasAnalysis &aliases);
 

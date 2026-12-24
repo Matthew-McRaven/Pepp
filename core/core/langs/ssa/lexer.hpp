@@ -56,6 +56,7 @@ enum class Category : u8 {
 // A word with a fixed meaning in the grammar (e.g., define). Data types and operation names are not keywords.
 enum class Keyword : u16 {
   Target,
+  Form,
   Define,
   Declare,
   Attributes,

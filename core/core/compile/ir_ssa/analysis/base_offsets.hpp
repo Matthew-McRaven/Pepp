@@ -54,22 +54,18 @@ inline bts::StringID base_symbol(const BaseOffset &address) {
   return base ? *base : bts::StringID{};
 }
 
-// The bases and offsets of a function's operands. A temporary with a known base and offset is an integer, or the
-// address of an Alloc, an aggregate call result, a byval argument or a symbol plus an offset. It needs neither a
-// register nor a stack slot, since code can compute it again at each use. A byval argument must be on the stack. Any
-// other temporary is an offset from an unknown base. The base may be the temporary (e.g., a load's result). A temporary
-// without an integer class, or with several definitions, is its own base at offset 0. Adding or removing a block, or
-// changing instructions, parameters or a jump, invalidates the offsets.
+// The bases and offsets of a function's operands. Known bases are Allocs, aggregate call results, byval arguments and
+// symbols. A byval argument must be on the stack. A temporary without an integer class, or with several definitions, is
+// its own unknown base at offset 0. Any change to the function invalidates the offsets.
 class BaseOffsets {
 public:
-  // Callers must build both analyses from the function's current state. The function must outlive the offsets.
+  // The function must outlive the offsets.
   BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists);
 
   // Returns null if the temporary has no known base and offset.
   const BaseOffset *find(TmpID tmp) const;
-  // Returns the base and offset of an operand, even if the base is unknown. Returns nullopt for a null Ref, a call
-  // site, undef or a floating-point constant. A constant keeps its offset as written. An unknown base holds a single
-  // value only in SSA form.
+  // Unlike find(), also returns unknown bases. Such a base holds a single value only in SSA form. Returns nullopt for a
+  // null Ref, a call site, undef or a floating-point constant. A constant keeps its offset as written.
   std::optional<BaseOffset> resolve(Ref ref) const;
 
 private:

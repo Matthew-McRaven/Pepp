@@ -28,8 +28,7 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Replaces the arguments of an edge with copies. Adds a block to the edge if neither its source nor its target can hold
-// the copies.
+// Clears the arguments. Adds a block to the edge if neither its source nor its target can hold the copies.
 void place_copies(Function &fn, Block &pred, BlockCall &target, std::span<const u32> incoming) {
   const std::vector<Ins> copies = sequence_copies(fn, target.block->params, target.args);
   target.args.clear();
@@ -48,17 +47,13 @@ void place_copies(Function &fn, Block &pred, BlockCall &target, std::span<const 
   }
 }
 
-// If an integer cmp computes the condition of the block's brif, moves the comparison into the jump. Does nothing if the
-// result has another read or write, or a later instruction writes an operand.
+// Moves an integer cmp into its block's brif if the brif is the only use of the result.
 void move_comparison(Block &block, const UseDefLists &lists) {
   Jump &jump = block.jump;
-  if (jump.op != JumpOp::Brif || jump.has_comparison()) return;
+  if (jump.op != JumpOp::Brif) return;
   const auto cmp = std::ranges::find(block.ins, jump.arg, &Ins::to);
   if (cmp == block.ins.end() || cmp->op.op != Op::Cmp || cmp->op.type().encoding == Encoding::Float) return;
-  const TmpID result = cmp->to.tmp_id();
-  if (lists.uses(result).size() != 1 || lists.def_count(result) != 1) return;
-  const auto writes_operand = [&](const Ins &later) { return std::ranges::contains(cmp->args, later.to); };
-  if (std::ranges::any_of(cmp + 1, block.ins.end(), writes_operand)) return;
+  if (lists.uses(cmp->to.tmp_id()).size() != 1) return;
   jump.comparison = cmp->op;
   jump.arg = cmp->args[0];
   jump.rhs = cmp->args[1];
@@ -80,8 +75,6 @@ void build_tac(Function &fn) {
     if (block != fn.start()) block->params.clear();
     std::erase_if(block->ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
   }
-  // Count after placing the copies, since each adds a use and a definition. Moving one cmp leaves every other result's
-  // counts unchanged.
   const UseDefLists lists(fn);
   for (Block *block : fn.blocks) move_comparison(*block, lists);
 }

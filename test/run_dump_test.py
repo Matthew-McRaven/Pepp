@@ -12,7 +12,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Run a sequence of pepp-term commands and check the output of the last one.
+"""Run a sequence of pepp-term commands and check their output.
 
 The test reads the environment variable PEPP_TERM to find pepp-term.
 Commands run in a temporary copy of the test file's directory.
@@ -22,7 +22,7 @@ A test definition is composed of two parts: options and expected outputs.
 
 Valid options lines are as follows:
     #name: TEST-NAME          Reported instead of the test file's path.
-    #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with non-zero after "not".
+    #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with 1 to 98 after "not".
                               Required, may repeat. Commands run in order, and the first to exit
                               unexpectedly fails the test.
     #cmp: PRODUCED EXPECTED   After the commands, PRODUCED must equal EXPECTED byte for byte.
@@ -30,7 +30,7 @@ Valid options lines are as follows:
     # <any non-: here>        Comments.
 - ARGS are split like a shell would, but there are no pipes, redirections, or substitutions.
 
-The expected outputs are matched against the stdout followed by the stderr of the last command.
+The expected outputs are matched against each command in order, its stdout before its stderr.
 The first line not starting with #, including a blank line, begins the expected outputs.
 Each line is a regular expression which must match an entire line of output.
 For this reason, regex metacharacters (e.g., +*.) need escaping.
@@ -68,6 +68,7 @@ import tempfile
 SINGLE = {"name"}
 REPEATABLE = {"run", "cmp"}
 OPTION_LINE = re.compile(r"#\s*(\w+):\s*(.*)")
+SANITIZER_EXIT = 99  # Sanitizers exit with 1 by default, as pepp-term does for an error.
 
 
 class TestError(Exception):
@@ -130,20 +131,31 @@ def regexp_diff(actual, expected):
     return list(difflib.unified_diff(expected, actual, "expected", "actual", lineterm=""))
 
 
+def sanitizer_environment():
+    """Returns a copy of the environment in which sanitizer reports exit with SANITIZER_EXIT."""
+    environment = os.environ.copy()
+    for key in ("ASAN_OPTIONS", "UBSAN_OPTIONS"):
+        environment[key] = ":".join(filter(None, [environment.get(key), f"exitcode={SANITIZER_EXIT}"]))
+    return environment
+
+
 def execute(test, scratch, argv, verbose=False):
-    """Runs the commands of test in scratch, returning the last result. argv maps ARGS to a command."""
+    """Runs the commands of test in scratch, returning their output lines. argv maps ARGS to a command."""
+    output = []
     for command in test.commands:
-        result = subprocess.run(argv(command.arguments), cwd=scratch,
+        result = subprocess.run(argv(command.arguments), cwd=scratch, env=sanitizer_environment(),
                                 capture_output=True, text=True, timeout=60)
         if verbose:
             print(f"$ {shlex.join(argv(command.arguments))}  (exit {result.returncode})", flush=True)
             sys.stdout.write(result.stdout)
             sys.stderr.write(result.stderr)
             sys.stdout.flush(), sys.stderr.flush()
-        if (result.returncode != 0) != command.fails:
+        accepted = range(1, SANITIZER_EXIT) if command.fails else (0,)
+        if result.returncode not in accepted:
             raise TestError(f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
                             f"{result.stdout}{result.stderr}")
-    return result
+        output += (result.stdout + result.stderr).splitlines()
+    return output
 
 
 def compare(scratch, produced, expected):
@@ -161,15 +173,14 @@ def run(test, argv, record=False, verbose=False):
     """Returns the failures of test, empty if it passes. If record, copies each produced file over its expected file."""
     with tempfile.TemporaryDirectory() as scratch:
         shutil.copytree(test.path.parent, scratch, dirs_exist_ok=True)
-        result = execute(test, scratch, argv, verbose)
+        output = execute(test, scratch, argv, verbose)
         if record:
             for produced, expected in test.comparisons:
                 shutil.copyfile(pathlib.Path(scratch, produced), test.path.parent / expected)
             failures = []
         else:
             failures = [failure for pair in test.comparisons if (failure := compare(scratch, *pair))]
-    output = result.stdout + result.stderr
-    return failures + regexp_diff(output.splitlines(), test.path.read_text().splitlines())
+    return failures + regexp_diff(output, test.path.read_text().splitlines())
 
 
 def main():

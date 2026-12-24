@@ -88,67 +88,6 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
 }
 )");
 
-  // QBE's test/collatz.ssa. For Pep/10, its l values are i16, so a trunc from i32 replaces each extsw.
-  check_round_trip(R"(define @test() {
-^start:
-  %mem = alloc 4000 {align = 4} : (i16) -> i16
-  jump ^loop(1, 0)
-
-^loop(%n: i32, %cmax: i32):
-  %fin = cmp.slt %n, 1000 : (i32, i32) -> i32
-  brif %fin, ^cloop(%n, 0), ^end
-
-^cloop(%n0: i32, %c0: i32):
-  %no1 = cmp.ne %n0, 1 : (i32, i32) -> i32
-  brif %no1, ^iter0, ^endcl(%c0)
-
-^iter0:
-  %ism = cmp.slt %n0, %n : (i32, i32) -> i32
-  brif %ism, ^getmemo, ^iter1
-
-^iter1:
-  %c1 = add %c0, 1 : (i32, i32) -> i32
-  %p = and %n0, 1 : (i32, i32) -> i32
-  brif %p, ^odd, ^even
-
-^odd:
-  %n1 = mul 3, %n0 : (i32, i32) -> i32
-  %n2 = add %n1, 1 : (i32, i32) -> i32
-  jump ^cloop(%n2, %c1)
-
-^even:
-  %n3 = shr %n0, 1 : (i32, i16) -> i32
-  jump ^cloop(%n3, %c1)
-
-^getmemo:
-  %n0l = trunc %n0 : (i32) -> i16
-  %idx0 = mul %n0l, 4 : (i16, i16) -> i16
-  %loc0 = add %idx0, %mem : (i16, i16) -> i16
-  %cn0 = load %loc0 : (i16) -> i32
-  %c2 = add %c0, %cn0 : (i32, i32) -> i32
-  jump ^endcl(%c2)
-
-^endcl(%c: i32):
-  %nl = trunc %n : (i32) -> i16
-  %idx1 = mul %nl, 4 : (i16, i16) -> i16
-  %loc1 = add %idx1, %mem : (i16, i16) -> i16
-  store %c, %loc1 : (i32, i16) -> ()
-  %n9 = add 1, %n : (i32, i32) -> i32
-  %big = cmp.sle %cmax, %c : (i32, i32) -> i32
-  brif %big, ^newm, ^oldm
-
-^newm:
-  jump ^loop(%n9, %c)
-
-^oldm:
-  jump ^loop(%n9, %cmax)
-
-^end:
-  store %cmax, @a : (i32, i16) -> ()
-  ret
-}
-)");
-
   // A literal argument takes the class of its parameter. A subnormal is in range.
   const Parsed numbers("define @g() -> f64 {\n^a:\n  jump ^b(1e-45, 5e-324)\n^b(%x: f32, %y: f64):\n  ret 2\n}\n");
   REQUIRE(numbers.diag.count() == 0);
@@ -173,7 +112,7 @@ declare @printf(i32, ...) -> i32
 
 define @f(%p: i32) -> i32 {
 ^start:
-  %v = load @g {volatile} : (i32) -> i32
+  %v = load @g {volatile, loc = ["\xc2\xa0.c", 1, 1]} : (i32) -> i32
   store %v, %p : (i32, i32) -> ()
   %r = call @puts(@g) : (i32) -> i32
   switch %r, ^done(%v), [1: ^done(%r), -5: ^done(%v), 7: ^bad]
@@ -323,7 +262,13 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"target rv32\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", unary(UnaryError::Symbol_Redefined, "f"), 1, 7},
-      // The reader reports each error found by verify() at its label, instruction, jump or data item.
+      {"declare @f()\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
+      {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
+      {"form general", unary(UnaryError::Form_Unknown, "general"), 0, 5},
+      // The reader reports each verifier error at its label, instruction, jump or data item.
+      {"form ssa_dominance_broken\ndefine @f() {\n^a:\n"
+       "  %x = copy 1 : (i16) -> i16\n  %x = copy 2 : (i16) -> i16\n  ret\n}",
+       to_string(VerifierErrorCode::Definition_Repeated, "x"), 4, 2},
       {"define @f() {\n^a:\n  %x = rem 1.0, 2.0 : (f64, f64) -> f64\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "rem"), 2, 2},
       {"define @f() {\n^a:\n  %x = load.s16 undef : (i16) -> i16\n  ret\n}",

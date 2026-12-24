@@ -31,8 +31,7 @@ bts::StringID callee_symbol(const Function &fn, const Ins &ins) {
 }
 
 namespace {
-// Passes the symbol of each direct callee to the first callback, and the symbol of every other address among the
-// function's operands to the second.
+// Passes direct callee symbols to the first callback, and the symbol of every other address operand to the second.
 template <typename F, typename G> void for_each_symbol_use(const Function &fn, F &&on_call, G &&on_address) {
   const auto visit = [&](Ref ref) {
     if (const SymbolAddress *address = symbol_address(fn, ref)) on_address(address->symbol);
@@ -41,12 +40,10 @@ template <typename F, typename G> void for_each_symbol_use(const Function &fn, F
     for (const Ins &ins : block->ins) {
       if (const bts::StringID callee = callee_symbol(fn, ins)) {
         on_call(callee);
-        for (const Ref arg : fn.calls[ins.args[1].index].args) visit(arg);
+        for (const Ref arg : call_site(fn, ins).args) visit(arg);
       } else for_each_operand(fn, ins, visit);
     }
-    for_each_operand(block->jump, visit);
-    for (const BlockCall &target : block->jump.successors())
-      for (const Ref arg : target.args) visit(arg);
+    for_each_use(block->jump, visit);
   }
 }
 } // namespace

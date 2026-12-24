@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+#
+# Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Mutation-test compiler-rt's Pep/10 assembly.
+
+  mutate.py                    run compiler_rt.c with the unaltered routines
+  mutate.py muldi3             also run it once for each instruction of muldi3.pep, with that instruction replaced by
+                               NOP, and list the mutants that survive
+  mutate.py udivmodsi4 divsi3  mutate several routines
+
+A mutant is the runtime with one instruction replaced by NOP. compiler_rt.c compares each routine with its C version,
+and its main returns 0 if all results match. Otherwise main returns 1000 times the number of the first failing check in
+its checks array, plus the index of the first pair of operands in that check with differing results, both counted from
+1. For example, "Main failed with return value 2005" means that the fifth pair of check_long, the second check, failed.
+Each check varies its second operand fastest, and check_shift starts that operand, the count, at -1. The value does not
+identify the routine, so read that check's comparisons.
+
+A mutant is killed if compiler_rt.c does not build with it, main returns a value other than 0, or the program does not
+halt within MAX_STEPS steps. Raise MAX_STEPS if new test values make the unaltered program exceed it. A mutant that
+survives points to a missing test value, an instruction that never changes a result (e.g., a branch to a faster path),
+or code that only test/core/driver/compiler_rt.cpp tests (e.g., the mask in mulsi3.pep, since C cannot set the byte it
+masks). Read the code to tell which. Each survivor is listed as the file, the line number and the replaced instruction.
+
+The unaltered routines run first, since a test that always fails would kill every mutant. mutate.py runs the pepp-term
+given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz build's. The routines come from
+core/crt in this repository, so a changed routine needs no rebuild.
+
+Exits with 0 if the unaltered routines pass, even if mutants survive, and with 1 if they fail.
+"""
+
+import argparse
+import concurrent.futures
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+CRT = HERE.parent.parent / "core" / "crt"
+ROUTINES = pathlib.Path("compiler-rt", "pep10")
+TEST = HERE / "compiler_rt.c"
+# The unaltered program takes about 1.2 million steps.
+MAX_STEPS = 2_000_000
+INSTRUCTION = re.compile(r"(\S+:)?\s*[A-Z]+\b.*")
+
+
+def run_test(pepp_term, crt):
+    """Returns None if the test passes with the runtime built from a directory like core/crt, or else the error."""
+    with tempfile.TemporaryDirectory() as scratch:
+        elf = pathlib.Path(scratch, "test.elf")
+        built = subprocess.run([pepp_term, "cc", "-O1", "-resource-dir", crt, "-o", elf, TEST], capture_output=True,
+                               text=True)
+        if built.returncode: return f"cc exited with {built.returncode}\n{built.stderr}"
+        ran = subprocess.run([pepp_term, "emu", "--system", "pep10", "--max-steps", str(MAX_STEPS), elf, "--mmo",
+                              "charOut=-"], capture_output=True, text=True, errors="replace")
+        # The OS prints main's result unless it is 0.
+        if ran.returncode or ran.stdout.strip(): return ran.stdout.strip() or ran.stderr
+    return None
+
+
+def survives(pepp_term, routine, index):
+    """Returns whether the test passes after NOP replaces the instruction at a line index of the routine."""
+    with tempfile.TemporaryDirectory() as scratch:
+        crt = shutil.copytree(CRT, pathlib.Path(scratch, "crt"))
+        path = crt / ROUTINES / f"{routine}.pep"
+        lines = path.read_text().splitlines()
+        lines[index] = f"{INSTRUCTION.fullmatch(lines[index])[1] or ''} NOP"
+        path.write_text("\n".join(lines) + "\n")
+        return run_test(pepp_term, crt) is None
+
+
+def main(argv):
+    names = sorted(path.stem for path in (CRT / ROUTINES).glob("*.pep"))
+    parser = argparse.ArgumentParser(prog="mutate.py", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("routines", nargs="*", metavar="ROUTINE", help=f"one of {', '.join(names)}")
+    parser.add_argument("--pepp-term", default=os.environ.get("PEPP_TERM", "pepp-term"), help="pepp-term executable")
+    parser.add_argument("-j", "--jobs", type=int, metavar="N", default=os.cpu_count(),
+                        help="number of mutants to run at once (default: the number of CPUs)")
+    arguments = parser.parse_args(argv)
+    if unknown := set(arguments.routines) - set(names): parser.error(f"no assembly for {', '.join(sorted(unknown))}")
+
+    if failure := run_test(arguments.pepp_term, CRT):
+        print(f"FAIL: unaltered routines\n{failure}")
+        return 1
+    print("PASS: unaltered routines")
+    with concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
+        for routine in arguments.routines:
+            lines = (CRT / ROUTINES / f"{routine}.pep").read_text().splitlines()
+            mutants = [index for index, line in enumerate(lines) if INSTRUCTION.fullmatch(line)]
+            passed = list(pool.map(lambda index: survives(arguments.pepp_term, routine, index), mutants))
+            survivors = [index for index, survived in zip(mutants, passed) if survived]
+            print(f"{routine}: {len(mutants)} mutants, {len(survivors)} survived")
+            for index in survivors: print(f"  {routine}.pep:{index + 1}: {lines[index]}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

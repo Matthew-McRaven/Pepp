@@ -17,15 +17,13 @@
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
 #include <bit>
 #include <optional>
-#include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
-// Returns the base-2 logarithm of a constant truncated to the class's width, or nullopt if the truncated value is no
-// power of two.
+// Returns the base-2 logarithm of a constant truncated to the class's width. Returns nullopt for any other value.
 std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
   const auto value = integer_constant(fn, ref);
   if (!value) return std::nullopt;
@@ -35,7 +33,6 @@ std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
   return std::countr_zero(masked);
 }
 
-// Returns a value with as many low bits set as the exponent.
 i64 low_mask(i64 exponent) { return static_cast<i64>(bits::mask_bits(static_cast<u8>(exponent))); }
 
 // Replaces the instruction's operation and operands, and returns true.
@@ -45,8 +42,7 @@ bool rewrite(Ins &ins, Op op, Ref lhs, Ref rhs = {}) {
   return true;
 }
 
-// Rewrites a multiplication, unsigned division or unsigned remainder by a power of two as a left shift, right shift or
-// mask. Returns false for any other instruction or operand. Callers must pass an integer instruction.
+// Returns false unless it rewrites a mul, udiv or urem by a power of two. Callers must pass an integer instruction.
 bool strength_reduce(Builder &builder, const Function &fn, Ins &ins) {
   const auto con = [&](i64 value) { return builder.get_con(Con{value}); };
   if (ins.op.op == Op::Mul) {
@@ -62,9 +58,8 @@ bool strength_reduce(Builder &builder, const Function &fn, Ins &ins) {
   return false;
 }
 
-// Rewrites a signed division or remainder by a positive power of two as a shift, subtraction or copy. Returns false
-// for any other instruction or operand. Places the instructions computing the new operands, so callers must place the
-// rewritten instruction after them. Callers must pass an integer instruction.
+// Returns false unless it rewrites a div or rem by a positive power of two. Callers must pass an integer instruction
+// and place it after this call, which places its new operands.
 bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
   if (ins.op.op != Op::Div && ins.op.op != Op::Rem) return false;
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
@@ -77,8 +72,7 @@ bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
   const auto con = [&](i64 value) { return builder.get_con(Con{value}); };
   if (*exponent == 0) return rewrite(ins, Op::Copy, is_division ? dividend : con(0));
 
-  // C division truncates toward zero (C23 6.5.5p7), but sar rounds down, so add the divisor minus 1 to a negative
-  // dividend.
+  // C division truncates toward zero (C23 6.5.5p7) and sar rounds down, so bias a negative dividend.
   const auto place = [&](Op op, Ref lhs, Ref rhs) { return builder.place(Operation{op}, ins.cls, {lhs, rhs}); };
   const i64 mask = low_mask(*exponent);
   Ref bias;
@@ -94,22 +88,15 @@ bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
 
 } // namespace
 
-void strength_reduction(Function &fn, PassContext *context) {
+void strength_reduction(Function &fn, const Module &, PassContext &context) {
   Builder builder(fn);
   u64 strength_reductions = 0;
-  for (Block *block : fn.blocks) {
-    const std::vector<Ins> old = std::move(block->ins);
-    block->ins.clear();
-    builder.switch_to_block(block);
-    for (Ins ins : old) {
-      // Give the location to any instruction placed before the original.
-      builder.set_current_location(fn.locations[ins.location().value]);
-      if (is_integer(ins.cls) && (strength_reduce(builder, fn, ins) || strength_reduce_signed(builder, fn, ins)))
-        ++strength_reductions;
-      builder.place(ins);
-    }
-  }
-  if (context) context->count(fn, StrengthReductionCounter::StrengthReductions, strength_reductions);
+  rewrite_instructions(fn, builder, [&](Ins &ins) {
+    if (is_integer(ins.cls) && (strength_reduce(builder, fn, ins) || strength_reduce_signed(builder, fn, ins)))
+      ++strength_reductions;
+    builder.place(ins);
+  });
+  context.count(fn, StrengthReductionCounter::StrengthReductions, strength_reductions);
 }
 
 } // namespace pepp::tc::ssa

@@ -42,7 +42,7 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   ret %mul
 }
 )";
-  const auto record = run_pass(source, pepp::tc::Pass::ExpandLibcalls, {});
+  const auto record = run_pass(source, pepp::tc::Pass::ExpandLibcalls, IlForm::General);
   CHECK(*record.text == R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
   %mul = call @__mulhi3(3, %a) : (i16, i16) -> i16

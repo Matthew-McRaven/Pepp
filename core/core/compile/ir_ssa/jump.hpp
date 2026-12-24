@@ -54,7 +54,6 @@ struct BlockCall {
   bool operator==(const BlockCall &) const = default;
 };
 
-// The jump that ends a block.
 struct Jump {
   JumpOp op = JumpOp::None;
   // A Brif's condition or left compared operand, a Ret's returned value, or a Switch's tested value.
@@ -71,15 +70,14 @@ struct Jump {
   Ref rhs;
 
   bool has_comparison() const noexcept { return comparison.op != Op::Nop; }
-  // Returns the comparison as an Ins without a result. Without a comparison, its op is Op::Nop.
+  // Returns the comparison as an Ins with a null `to`. Its class is I16, not None, since the jump reads the value.
   Ins comparison_ins() const noexcept { return {comparison, ValueClass::I16, {}, {arg, rhs}}; }
   std::span<const BlockCall> successors() const noexcept;
   std::span<BlockCall> successors() noexcept;
   bool operator==(const Jump &) const = default;
 };
 
-// Returns the target taken by a brif or switch on the value. Compares in the width of the value class. Throws
-// std::logic_error for any other jump.
+// Compares the value in the width of the class. Throws std::logic_error unless the jump is a brif or switch.
 const BlockCall &taken_target(const Jump &jump, u64 value, ValueClass cls);
 
 // Replaces a brif or switch by a jump to the target taken on the value.

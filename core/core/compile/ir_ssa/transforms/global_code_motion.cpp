@@ -50,7 +50,7 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Returns a schedule that outlives the temporary analyses. Callers must first remove unreachable blocks.
+// Callers must first remove unreachable blocks.
 GlobalSchedule schedule_function(const Function &fn) {
   const ControlFlowGraph cfg(fn);
   return GlobalSchedule(fn, cfg, DominatorTree(fn, cfg), LoopInfo(fn, cfg), UseDefLists(fn));
@@ -77,8 +77,7 @@ struct MotionCounts {
   u64 removed = 0;
 };
 
-// Appends each rescheduled instruction to its chosen block and clears its source location. Also removes nops and unused
-// instructions.
+// Appends moved instructions and clears their source locations. Also removes nops and unused instructions.
 MotionCounts move_instructions(Function &fn, const GlobalSchedule &schedule) {
   MotionCounts ret;
   // Indexed by Block::id.
@@ -104,7 +103,6 @@ MotionCounts move_instructions(Function &fn, const GlobalSchedule &schedule) {
   return ret;
 }
 
-// The new order of one block's instructions.
 struct InsOrder {
   const Function &fn;
   const Block &block;
@@ -129,8 +127,7 @@ struct InsOrder {
   }
 };
 
-// Moves each definition that follows a use up to just before its first reader. Other instructions keep their relative
-// order.
+// Moves each definition that follows a use up to just before its first reader. Others keep their relative order.
 void order_instructions(Function &fn) {
   std::vector<u32> unplaced(fn.tmps.size());
   for (Block *block : fn.blocks) {
@@ -146,17 +143,15 @@ void order_instructions(Function &fn) {
 
 } // namespace
 
-void global_code_motion(Function &fn, PassContext *context) {
+void global_code_motion(Function &fn, const Module &, PassContext &context) {
   remove_unreachable_blocks(fn);
   const GlobalSchedule schedule = schedule_function(fn);
   const u64 params_removed = remove_unused_params(fn, schedule);
   const MotionCounts motion = move_instructions(fn, schedule);
   order_instructions(fn);
-  if (context) {
-    context->count(fn, GlobalCodeMotionCounter::InstructionsMoved, motion.moved);
-    context->count(fn, GlobalCodeMotionCounter::InstructionsRemoved, motion.removed);
-    context->count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, params_removed);
-  }
+  context.count(fn, GlobalCodeMotionCounter::InstructionsMoved, motion.moved);
+  context.count(fn, GlobalCodeMotionCounter::InstructionsRemoved, motion.removed);
+  context.count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, params_removed);
 }
 
 } // namespace pepp::tc::ssa

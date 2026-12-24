@@ -24,25 +24,17 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "core/compile/ir_ssa/arithmetic.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
-#include "core/compile/ir_ssa/interpret/arithmetic.hpp"
 #include "core/compile/ir_ssa/interpret/memory.hpp"
 #include "core/compile/ir_ssa/names.hpp"
-#include "core/compile/ir_ssa/transforms/libcalls.hpp"
-#include "core/compile/ir_ssa/transforms/wide_integers.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/ir_ssa/runtime_libcalls.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Returns the integer formed by the words, high word first.
-u64 join_words(std::span<const u64> words) {
-  u64 value = 0;
-  for (const u64 word : words) value = value << 8 * word_bytes | (word & bits::mask(word_bytes));
-  return value;
-}
 
 // Returns the number of bytes occupied by a data item.
 u64 item_size(const DataItem &item, const Module &module) {
@@ -56,9 +48,8 @@ bool passes_differently(const AbiParam &caller, const AbiParam &callee) noexcept
   return caller.purpose != callee.purpose || caller.aggregate != callee.aggregate;
 }
 
-// Returns true if extension from the data type leaves the bits of the value's class unchanged. Also returns true for a
-// type that is neither Signed nor Unsigned.
-bool is_extended(DataType type, u64 value, const c::DataLayout &layout) noexcept {
+// A type neither Signed nor Unsigned needs no extension, so it counts as extended.
+bool is_extended(DataType type, u64 value, const DataLayout &layout) noexcept {
   const auto extended = extended_value(type, value);
   return !extended || ((*extended ^ value) & mask_of(promoted_class(type, layout).value())) == 0;
 }
@@ -83,7 +74,7 @@ struct Callee {
 class Interpreter {
 public:
   Interpreter(const Module &module, const RunLimits &limits)
-      : _module(module), _limits(limits), _memory(c::byte_order_of(module.layout), module.layout.ptr_t.size),
+      : _module(module), _limits(limits), _memory(byte_order_of(module.layout), module.layout.ptr_t.size),
         _pointer_mask(bits::mask(module.layout.ptr_t.size)) {}
 
   // Allocate the globals and one address per function, then write the data items.
@@ -108,8 +99,6 @@ private:
   // Returns the values of both operands, with 0 for a missing operand.
   std::expected<std::array<u64, 2>, RunError> operands(const Frame &frame, const Ins &ins) const;
   void assign(Frame &frame, Ref to, u64 value) const;
-  // Writes the words of the value at the address, high word first.
-  std::expected<void, RunError> write_words(const Frame &frame, u64 address, u64 value, u8 words);
   std::expected<void, RunError> step(const Frame &frame);
   std::expected<void, RunError> execute(Frame &frame, const Ins &ins);
   std::expected<void, RunError> load(Frame &frame, const Ins &ins);
@@ -118,13 +107,11 @@ private:
   std::expected<u64, RunError> allocate_aggregate(const Frame &frame, TypeID type);
   // Copies the aggregate into new bytes, and returns where the copy starts.
   std::expected<u64, RunError> copy_aggregate(const Frame &frame, TypeID type, u64 source);
-  // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function. After
-  // expand_wide_integers(), a call for a wide operation passes a pointer to a result slot and then each operand's
-  // words, but a shift count stays one int.
+  // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
-  // Fails if the call site passes too few arguments, disagrees on a byval or aggregate type, takes a result the callee
-  // does not return, or does not extend an argument as the callee's parameter type requires.
+  // Fails on too few arguments, a byval or aggregate mismatch, an unextended argument, or a used result from a callee
+  // that returns none.
   std::expected<void, RunError> check_call(const Frame &frame, const CallSite &site, const Ins &ins,
                                            std::span<const u64> args, const Callee &callee) const;
   // Returns the next block, or null after a ret.
@@ -179,7 +166,7 @@ std::expected<void, RunError> Interpreter::write_data(const DataDefinition &data
     if (const auto *value = std::get_if<DataValue>(&item)) {
       const auto raw = constant(value->value);
       if (!raw) return std::unexpected(raw.error());
-      bits::memcpy_endian(*bytes, c::byte_order_of(_module.layout), *raw);
+      bits::memcpy_endian(*bytes, byte_order_of(_module.layout), *raw);
     } else if (const auto *string = std::get_if<DataString>(&item)) {
       std::ranges::copy(_module.names.text(string->bytes), bytes->begin());
     }
@@ -242,8 +229,8 @@ std::expected<std::optional<u64>, RunError> Interpreter::call(const Function &fn
   const auto &params = frame.block->params;
   for (std::size_t i = 0; i < params.size() && i < args.size(); ++i) {
     const AbiParam &param = fn.signature.params[i];
-    const auto arg = param.purpose == ArgumentPurpose::StructArgument ? copy_aggregate(frame, param.aggregate, args[i])
-                                                                      : std::expected<u64, RunError>{args[i]};
+    const auto arg =
+        param.is_byval() ? copy_aggregate(frame, param.aggregate, args[i]) : std::expected<u64, RunError>{args[i]};
     if (!arg) return std::unexpected(arg.error());
     assign(frame, Ref::tmp(params[i]), *arg);
   }
@@ -320,7 +307,7 @@ std::expected<void, RunError> Interpreter::load(Frame &frame, const Ins &ins) {
 }
 
 std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins &ins) {
-  const CallSite &site = frame.fn.calls[ins.args[1].index];
+  const CallSite &site = call_site(frame.fn, ins);
   const auto target = value(frame, ins.args[0]);
   if (!target) return std::unexpected(target.error());
   const auto callee = _functions.find(*target);
@@ -351,32 +338,10 @@ std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins 
   const auto name = std::string(_module.names.text(callee.name));
   const auto operation = find_libcall_operation(name);
   if (!operation) return std::unexpected(fail(RunErrorCode::UndefinedSymbol, frame, name));
-  const auto evaluate_libcall = [&](u64 lhs, u64 rhs) {
-    return evaluate(Operation{operation->op}, operation->cls, lhs, rhs).transform_error([&](RunErrorCode code) {
-      return fail(code, frame);
-    });
-  };
-  if (args.size() == 2)
-    return evaluate_libcall(args[0], args[1]).transform([&](u64 result) {
-      if (ins.to) assign(frame, ins.to, result);
-    });
-
-  const u8 words = word_count(operation->cls);
-  if (words == 1 || ins.to || args.size() != 1u + words + (operation->is_shift ? 1u : words))
-    return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
-  const u64 lhs = join_words(args.subspan(1, words));
-  const u64 rhs = operation->is_shift ? args.back() : join_words(args.subspan(1 + words, words));
-  const auto result = evaluate_libcall(lhs, rhs);
-  if (!result) return std::unexpected(result.error());
-  return write_words(frame, args[0], *result, words);
-}
-
-std::expected<void, RunError> Interpreter::write_words(const Frame &frame, u64 address, u64 value, u8 words) {
-  for (u8 i = 0; i < words; ++i) {
-    const u64 word = value >> (8 * word_bytes * (words - 1 - i));
-    const auto written = _memory.write(address + i * word_bytes, word_bytes, word);
-    if (!written) return std::unexpected(fail(written.error(), frame));
-  }
+  else if (args.size() != 2) return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
+  const auto result = evaluate(Operation{operation->op}, operation->cls, args[0], args[1]);
+  if (!result) return std::unexpected(fail(result.error(), frame));
+  if (ins.to) assign(frame, ins.to, *result);
   return {};
 }
 

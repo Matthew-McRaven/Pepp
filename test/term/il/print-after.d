@@ -3,6 +3,7 @@
 
 ; \*\*\* IL Dump After ssa \*\*\*
 target pep10
+form ssa
 define @main\(\) -> i16 \{
 \^start:
   ret 0

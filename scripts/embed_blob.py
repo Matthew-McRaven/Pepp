@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import argparse
+import hashlib
 import pathlib
 import sys
 
@@ -112,8 +113,11 @@ def build_embed_source(symbol: str, input_path: pathlib.Path) -> str:
 
   escaped_path = input_path.resolve().as_posix().replace("\\", "\\\\").replace('"', '\\"')
   storage_name = f"{symbol}_storage"
+  # ccache before 4.14 ignores the contents of #embed files, so change the source whenever the input changes.
+  digest = hashlib.sha256(input_path.read_bytes()).hexdigest()
   return (
       header
+      + f"// SHA-256 of input: {digest}\n"
       + f"static const uint8_t {storage_name}[] = {{\n"
       + f'#embed "{escaped_path}"\n'
       + "};\n\n"

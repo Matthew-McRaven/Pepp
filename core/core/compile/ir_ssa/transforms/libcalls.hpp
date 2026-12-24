@@ -16,25 +16,11 @@
  */
 #pragma once
 
-#include <optional>
-#include <string_view>
-#include "core/compile/ir_ssa/module.hpp"
-
 namespace pepp::tc::ssa {
 
-// The compiler includes implementations for integer multiplication, division, remainder, non-constant shifts, etc.
-// On platforms missing these instructions, the compiler will replace an SSA instruction with a call to these functions.
-// Function names are modeled after GCC's runtime methods.
+struct Module;
+
+// Replaces integer mul, div, rem and non-constant shifts with calls to compiler-rt functions, declaring each one.
 void expand_libcalls(Module &module);
-// An integer operation performed by a compiler-rt function.
-struct LibcallOperation {
-  Op op;
-  ValueClass cls;
-  // A shift takes its count as an int, whatever the width of the value.
-  bool is_shift;
-};
-// Returns the operation replaced by calls to a compiler-rt function (e.g., mul in i16 for __mulhi3), or nullopt for any
-// other symbol.
-std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol);
 
 } // namespace pepp::tc::ssa

@@ -28,35 +28,26 @@ namespace pepp::tc::ssa {
 struct RegisterPressure {
   u32 integer = 0;
   u32 floating = 0;
-
-  bool operator==(const RegisterPressure &) const = default;
 };
 
-// The temporaries live at the head and end of each block of a function, as bit sets indexed by TmpID. An unreachable
-// block's sets are empty. Adding or removing a block, or changing instructions, parameters or a jump, invalidates the
-// liveness.
+// The temporaries live at the head and end of each block, as bit sets indexed by TmpID. An unreachable block's sets are
+// empty. Any change to the function invalidates the liveness.
 class Liveness {
 public:
-  // Callers must build the graph from the function's current state.
   Liveness(const Function &fn, const ControlFlowGraph &cfg);
 
   // Includes the block's parameters, except unused ones.
   const DynamicBitset &live_in(const Block *block) const;
   // Includes the arguments of the jump. Excludes the jump's other operands unless they are also live into a successor.
   const DynamicBitset &live_out(const Block *block) const;
-  // Returns the maximum register pressure over the points of the block. Takes each class's maximum separately, so the
-  // two may come from different points.
+  // Takes each class's maximum separately, so the two maxima may come from different points.
   RegisterPressure max_pressure(const Block *block) const;
-
-  bool operator==(const Liveness &) const = default;
 
 private:
   struct LivenessBlockInfo {
     DynamicBitset in;
     DynamicBitset out;
     RegisterPressure pressure;
-
-    bool operator==(const LivenessBlockInfo &) const = default;
   };
 
   // Indexed by Block::id.

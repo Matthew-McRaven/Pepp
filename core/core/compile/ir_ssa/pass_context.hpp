@@ -45,28 +45,25 @@ struct MissedRemark {
 // The counters and remarks of the running pass. finish_pass() moves them into the log.
 class PassContext {
 public:
-  // The source table must hold every file cited by IL locations. The log keeps remarks only from the given passes, so
-  // by default it keeps none.
+  // The table must hold every file cited by IL locations. The log keeps remarks only from the given passes.
   explicit PassContext(const support::SourceFileTable &sources, std::vector<Pass> remark_passes = {});
 
   const support::SourceFileTable &sources() const noexcept { return _sources; }
 
   // Call before each pass, and finish_pass() after it.
   void start_pass(Pass pass);
-  // Adds an amount to a function's counter. The counter must be one of the pass's own, numbered from
-  // first_pass_counter.
+  // The counter must be one of the pass's own, numbered from first_pass_counter.
   template <typename Counter>
     requires std::is_enum_v<Counter>
   void count(const Function &fn, Counter counter, u64 amount = 1) {
     count(fn, std::to_underlying(counter), amount);
   }
-  // Returns true if the log keeps the running pass's remarks. If false, remark() throws, so check before formatting a
-  // message.
+  // If false, remark() throws, so check before formatting a message.
   bool keeps_remarks() const noexcept { return _keeps_remarks; }
   void remark(const Function &fn, observe::RemarkType type, std::string name, std::string message,
               SourceLocationID location);
   // Moves the pass's counters and remarks into the run, summing counters over the module. Call after record_run(),
-  // since the run must list functions in module order.
+  // since the run must list the functions in module order.
   void finish_pass(observe::PassRun &run, const Module &module);
 
 private:

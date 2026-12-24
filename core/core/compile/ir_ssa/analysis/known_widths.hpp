@@ -34,16 +34,13 @@ struct Widths {
   bool operator==(const Widths &) const = default;
 };
 
-// Upper bounds on the widths of each integer temporary, after LLVM's ValueTracking. They also hold after a rewrite
-// which preserves every value. The bounds assume that every function extends narrow arguments and results as AbiParam
-// requires.
+// Upper bounds on the widths of each integer temporary, after LLVM's ValueTracking. The bounds survive a rewrite
+// preserving every value, and assume that every function extends narrow arguments and results as AbiParam requires.
 class KnownWidths {
 public:
-  // Callers must pass a function in SSA form and a graph built from its current state. The function must outlive the
-  // widths.
+  // The function must be in SSA form and outlive the widths.
   KnownWidths(const Function &fn, const ControlFlowGraph &cfg);
-  // Returns the widths of an integer operand. A temporary keeps the widths of its own class, and the class applies to
-  // any other operand.
+  // A temporary keeps the widths of its own class, and the passed class applies to any other operand.
   Widths resolve(Ref ref, ValueClass cls) const;
 
 private:

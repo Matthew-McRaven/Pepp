@@ -24,9 +24,9 @@
 
 namespace pepp::tc::ssa {
 
-// Call f on each of the instruction's operands, left to right, including null Refs. For a call site, calls f on each
-// argument instead of the site's Ref. Each Call Ref must be valid per Function::is_valid(). With a non-const
-// instruction, f may replace the operands, call arguments included.
+// Visits operands left to right, null Refs included, and a call site's arguments instead of its Ref. Each Call Ref must
+// pass Function::is_valid(). With a non-const instruction, the callback may replace the operands, call arguments
+// included.
 template <typename Instruction, typename F> void for_each_operand(const Function &fn, Instruction &ins, F &&f) {
   for (auto &arg : ins.args) {
     if (arg.kind == RefKind::Call)
@@ -36,11 +36,23 @@ template <typename Instruction, typename F> void for_each_operand(const Function
   }
 }
 
-// Call f on each non-null operand of the jump, left to right. Callers must visit the arguments of the targets
-// themselves.
-template <typename F> void for_each_operand(const Jump &jump, F &&f) {
-  for (const Ref operand : {jump.arg, jump.rhs})
-    if (operand) f(operand);
+// Call f on each non-null operand of the jump. for_each_use() also visits the arguments of the targets.
+template <typename Terminator, typename F> void for_each_operand(Terminator &jump, F &&f) {
+  for (auto *operand : {&jump.arg, &jump.rhs})
+    if (*operand) f(*operand);
+}
+
+// Call f on each non-null operand of the jump and on each argument of its targets.
+template <typename Terminator, typename F> void for_each_use(Terminator &jump, F &&f) {
+  for_each_operand(jump, f);
+  for (auto &target : jump.successors())
+    for (auto &arg : target.args) f(arg);
+}
+
+// Call f on each use in the block, and on the null operands of its instructions.
+template <typename BasicBlock, typename F> void for_each_use(const Function &fn, BasicBlock &block, F &&f) {
+  for (auto &ins : block.ins) for_each_operand(fn, ins, f);
+  for_each_use(block.jump, f);
 }
 
 // Calls f on the symbol of each address in the data definitions.
@@ -51,11 +63,17 @@ template <typename F> void for_each_address_use(std::span<const DataDefinition> 
         if (const auto *address = std::get_if<SymbolAddress>(&value->value.value)) f(address->symbol);
 }
 
-// Returns true if every alloc is static, i.e., has a constant size and runs once per call.
+// Returns true if the alloc has a non-negative constant size and runs once per call.
+inline bool is_static_alloc(const Function &fn, const Block &block, const Ins &ins) {
+  const auto size = integer_constant(fn, ins.args[0]);
+  // No jump targets the start block, so its instructions run once per call.
+  return &block == fn.start() && size && *size >= 0;
+}
+
 inline bool has_only_static_allocs(const Function &fn) {
   return std::ranges::all_of(fn.blocks, [&](const Block *block) {
     return std::ranges::all_of(block->ins, [&](const Ins &ins) {
-      return ins.op.op != Op::Alloc || (block == fn.start() && integer_constant(fn, ins.args[0]));
+      return ins.op.op != Op::Alloc || is_static_alloc(fn, *block, ins);
     });
   });
 }

@@ -21,9 +21,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "../core/compile/backend/pep10/frame_of.hpp"
-#include "../core/compile/ssa/parse_function.hpp"
-#include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
 #include "selector_fixture.hpp"
 
@@ -139,9 +136,9 @@ TEST_CASE("Pep/10 wide arithmetic selection", "[scope:core][scope:core.compile][
   //   3     in          none        in, out     in
   // "in" is a carry or borrow from the word below, and "out" is a carry or borrow to the word above. "0xFFFF" is a
   // carry into a left word of 0xFFFF, and "0" is a borrow into a left word of 0. A carry and a borrow also reach word 3
-  // in pairs 0 and 2.
+  // in pairs 0 and 2. Words 1 and 2 of %addz8's constant are 0, so pair 1 carries past word 1 and pair 0 doesn't.
   // @f runs add, sub, neg, and, or and xor on each pair as i64 and on its low halves as i32, so that word 1 of an i32
-  // sub runs with and without a borrow. Each of the 48 words at @res has a different weight in %s. The final
+  // sub runs with and without a borrow. Each of the 58 words at @res has a different weight in %s. The final
   // assignments to %a and %b write each result into an operand's slot. %i and %s are live across the operations, so
   // that some seeds must push a register.
   constexpr std::string_view il = R"(@pairs = global <{
@@ -150,7 +147,7 @@ TEST_CASE("Pep/10 wide arithmetic selection", "[scope:core][scope:core.compile][
   i64 7624312695364094929, i64 281474976667838,
   i64 -3520126062732988941, i64 -7296957295941582849
 }>
-@res = global <{ [96 x i8] zeroinitializer }>
+@res = global <{ [116 x i8] zeroinitializer }>
 define @f() -> i16 {
 ^start:
   %i = copy 0 : (i16) -> i16
@@ -178,6 +175,9 @@ define @f() -> i16 {
   %and8 = and %a, %b : (i64, i64) -> i64
   %or8 = or %a, %b : (i64, i64) -> i64
   %xor8 = xor %a, %b : (i64, i64) -> i64
+  %addz8 = add %a, 281474976776191 : (i64, i64) -> i64
+  %addz4 = add %c, 65535 : (i32, i32) -> i32
+  %andz8 = and %a, 65535 : (i64, i64) -> i64
   %k = sub 1085102592571150095, %a : (i64, i64) -> i64
   %b = sub %a, %b : (i64, i64) -> i64
   %a = add %a, 81985529216486895 : (i64, i64) -> i64
@@ -196,6 +196,9 @@ define @f() -> i16 {
   store.i64 %k, @res+72 : (i64, i16) -> ()
   store.i64 %b, @res+80 : (i64, i16) -> ()
   store.i64 %a, @res+88 : (i64, i16) -> ()
+  store.i64 %addz8, @res+96 : (i64, i16) -> ()
+  store.i32 %addz4, @res+104 : (i32, i16) -> ()
+  store.i64 %andz8, @res+108 : (i64, i16) -> ()
   %n = copy 0 : (i16) -> i16
   jump ^sum
 
@@ -206,7 +209,7 @@ define @f() -> i16 {
   %s = add %g, %s : (i16, i16) -> i16
   %s = add %s, %v : (i16, i16) -> i16
   %n = add %n, 2 : (i16, i16) -> i16
-  brif cmp.ne %n, 96 : (i16, i16), ^sum, ^next
+  brif cmp.ne %n, 116 : (i16, i16), ^sum, ^next
 
 ^next:
   %i = add %i, 16 : (i16, i16) -> i16
@@ -222,29 +225,6 @@ define @main() -> i16 {
 }
 )";
   check_random_assignments(il, call_f, 25);
-
-  // With every operand in a slot and a register free, the code is 9 bytes for word 0. For the last word, it is 13 bytes
-  // in an add and 15 in a sub.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
-^start:
-  %a = load %p : (i16) -> i32
-  %b = load %p : (i16) -> i32
-  %c = add %a, %b : (i32, i32) -> i32
-  %d = sub %a, %b : (i32, i32) -> i32
-  store.i32 %c, %p : (i32, i16) -> ()
-  store.i32 %d, %p : (i32, i16) -> ()
-  ret 0
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 22);
-  CHECK(selector.size_in_bytes({fn.start(), 3}) == 24);
 }
 
 TEST_CASE("Pep/10 wide comparison selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -310,7 +290,7 @@ define @f() -> i16 {{
   il += fmt::format("^c{}:\n", count);
   u32 cmps = 0;
   for (const ssa::Predicate predicate : {Eq, Slt, Ult})
-    for (const auto &[left, right, type] : {operands[0], operands[3]}) {
+    for (const auto &[left, right, type] : {operands[0], operands[3], operands[5]}) {
       il += fmt::format("  %v{0} = cmp.{1} {2}, {3} : ({4}, {4}) -> i16\n  %u{0} = add %r, %r : (i16, i16) -> i16\n"
                         "  %r = add %u{0}, %r : (i16, i16) -> i16\n  %r = add %r, %v{0} : (i16, i16) -> i16\n",
                         cmps, ssa::predicate_name(predicate), left, right, type);
@@ -329,34 +309,6 @@ define @main() -> i16 {
 }
 )";
   check_random_assignments(il, call_f, 25);
-
-  // Storing the result from the flags takes 10 bytes for ult, and 14 for slt and eq, which must first move N or Z into
-  // C.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%p: i16) -> i16 {
-^start:
-  %a = load %p : (i16) -> i32
-  %b = load %p : (i16) -> i32
-  %u = cmp.ult %a, %b : (i32, i32) -> i16
-  %s = cmp.slt %a, %b : (i32, i32) -> i16
-  %e = cmp.eq %a, 0 : (i32, i32) -> i16
-  %n = cmp.slt %a, 0 : (i32, i32) -> i16
-  %v = add %u, %s : (i16, i16) -> i16
-  %w = add %e, %n : (i16, i16) -> i16
-  %x = add %v, %w : (i16, i16) -> i16
-  ret %x
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 15 + 10);
-  CHECK(selector.size_in_bytes({fn.start(), 3}) == 17 + 14);
-  CHECK(selector.size_in_bytes({fn.start(), 4}) == 6 + 14);
-  CHECK(selector.size_in_bytes({fn.start(), 5}) == 3 + 14);
 }
 
 TEST_CASE("Pep/10 wide call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

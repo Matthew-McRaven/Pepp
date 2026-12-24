@@ -31,7 +31,6 @@ namespace pepp::tc::ralloc {
 // A register of the target, numbered from one. Zero means memory.
 using RegisterID = pepp::OpaqueHandle<struct RegisterTag, u8>;
 
-// A register allocation for the temporaries of a function.
 struct RegisterAssignment {
   // Indexed by TmpID.
   std::vector<RegisterID> registers;
@@ -40,19 +39,19 @@ struct RegisterAssignment {
   bool optimal = false;
 };
 
-// Returns the assignment with the lowest total cost over the vertices among the candidates it keeps. Places conflicting
-// variables in different registers or in memory, and keeps temporaries without a variable in memory.
+// The default limit on the assignments kept at each node, as in SDCC.
+inline constexpr std::size_t default_max_assignments = 3000;
+
+// Returns the cheapest assignment, by total cost over the vertices, among those it keeps. A temporary without a
+// variable stays in memory. Keeps up to the given number of assignments at each tree decomposition node, or one more
+// than the number of registers if that is larger, so a lower limit may miss the cheapest assignment.
 //
-// Keeps up to the given number of assignments at each node of the tree decomposition, or one more than the number of
-// registers if that is larger. A lower limit makes the search faster but may miss the cheapest assignment. The default,
-// 3000, is SDCC's.
-//
-// Callers must pass a cost function returning infinity for assignments unusable by the target, and a finite cost when
+// Callers must pass a cost function returning infinity for an assignment unusable by the target, and a finite cost when
 // every variable alive at the vertex is in memory. Its result must depend only on the registers of those variables.
 // Throws std::logic_error if no assignment has a finite cost.
 RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
                                     u8 register_count,
                                     const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost,
-                                    std::size_t max_assignments = 3000);
+                                    std::size_t max_assignments = default_max_assignments);
 
 } // namespace pepp::tc::ralloc

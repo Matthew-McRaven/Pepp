@@ -44,7 +44,6 @@
 #include <variant>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/alias.hpp"
-#include "core/compile/ir_ssa/analysis/available_loads.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominators.hpp"
@@ -54,11 +53,11 @@
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/transforms/available_loads.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
 
-// One run of the pass over a function.
 struct PassState {
   SearchState search;
   u64 loads_replaced = 0;
@@ -66,8 +65,7 @@ struct PassState {
   u64 params_inserted = 0;
 };
 
-// Returns nullopt for undef, accepted by every class, and for an integer or address constant, accepted by any integer
-// class.
+// Nullopt means any class for undef, and any integer class for an integer or address constant.
 std::optional<ValueClass> required_class(const Function &fn, Ref value) {
   if (value.is_tmp()) return fn.tmps[value.index].cls;
   const Con &con = fn.cons[value.index];
@@ -85,7 +83,7 @@ struct Replacement {
 };
 
 // Returns nullopt if no single operation converts every value to the load's result.
-std::optional<Replacement> choose_replacement(const Function &fn, const c::DataLayout &layout, const Ins &load,
+std::optional<Replacement> choose_replacement(const Function &fn, const DataLayout &layout, const Ins &load,
                                               std::span<const AvailableValue> values) {
   if (values.empty()) return Replacement{Op::Copy, load.cls, load.op};
   const auto integer_operand_class =
@@ -108,7 +106,7 @@ std::optional<Replacement> choose_replacement(const Function &fn, const c::DataL
   return Replacement{load_replacement(load, cls), cls, load_op};
 }
 
-// Returns the value at the load, adding parameters and arguments at joins if the values differ.
+// Adds parameters and arguments at joins if the values differ.
 Ref join_values(Function &fn, PassState &state, const SearchResult &result, std::span<const AvailableValue> values,
                 const Block &block, const MemoryLocation &location, ValueClass cls) {
   const AvailableValue &first = values.front();
@@ -139,25 +137,23 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
   return params[block.id] ? params[block.id] : value_at_end(state.search.cfg.preds(&block).front());
 }
 
-// Returns an operand holding a load's address for use in the builder's block. A temporary base must dominate that
-// block.
+// A temporary base must dominate the builder's block.
 Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
-                  const c::DataLayout &layout) {
+                  const DataLayout &layout) {
   if (address.kind == RefKind::Con) return address;
   else if (const bts::StringID symbol = base_symbol(resolved))
     return builder.get_con(Con{SymbolAddress{symbol, resolved.offset}});
   const TmpID base = base_tmp(resolved);
   if (!base) return builder.get_con(Con{resolved.offset});
   else if (resolved.offset == 0) return Ref::tmp(base);
-  const Ref offset = builder.get_con(Con{resolved.offset});
-  const Ref ret = builder.place(Op::Add, pointer_class(layout).value(), {Ref::tmp(base), offset});
+  const Ref ret = builder.place_offset_address(pointer_class(layout).value(), Ref::tmp(base), resolved.offset);
   state.search.inserted_addresses.emplace(ret.tmp_id(), resolved);
   return ret;
 }
 
 // Replaces a load if every path yields a value and one operation converts them all. Then tries each inserted load,
 // which may reuse an earlier value or need another load outside the next loop.
-void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, const SearchPoint &point) {
+void replace_load(Function &fn, PassState &state, const DataLayout &layout, const SearchPoint &point) {
   const auto &[block, index, location] = point;
   std::optional<SearchResult> result = search_for_value(state.search, point);
   if (!result) return;
@@ -182,8 +178,8 @@ void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, c
   for (const SearchPoint &added : inserted) replace_load(fn, state, layout, added);
 }
 
-void replace_function_loads(Function &fn, const c::DataLayout &layout, const GlobalAliasAnalysis &globals,
-                            PassContext *context) {
+void replace_function_loads(Function &fn, const DataLayout &layout, const GlobalAliasAnalysis &globals,
+                            PassContext &context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
   const LoopInfo loops(fn, cfg);
@@ -199,18 +195,15 @@ void replace_function_loads(Function &fn, const c::DataLayout &layout, const Glo
       if (const auto location = location_of(state.search, *read_access(ins)))
         replace_load(fn, state, layout, {block, i, *location});
     }
-  if (context) {
-    context->count(fn, RedundantLoadsCounter::LoadsReplaced, state.loads_replaced);
-    context->count(fn, RedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
-    context->count(fn, RedundantLoadsCounter::LoadsInserted, state.loads_inserted);
-  }
+  context.count(fn, RedundantLoadsCounter::LoadsReplaced, state.loads_replaced);
+  context.count(fn, RedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
+  context.count(fn, RedundantLoadsCounter::LoadsInserted, state.loads_inserted);
 }
 
 } // namespace
 
-void eliminate_redundant_loads(Module &module, PassContext *context) {
-  // Rewriting a function never invalidates the analysis. The pass adds no store and reuses only values already loaded
-  // or stored, so no further address escapes.
+void eliminate_redundant_loads(Module &module, PassContext &context) {
+  // The pass adds no store and reuses only loaded or stored values, so rewriting never invalidates the analysis.
   const GlobalAliasAnalysis globals(module);
   for (const auto &fn : module.functions) replace_function_loads(*fn, module.layout, globals, context);
 }

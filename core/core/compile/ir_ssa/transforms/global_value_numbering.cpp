@@ -53,6 +53,7 @@
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -76,7 +77,7 @@ struct InsEqual {
   }
 };
 
-// Returns true if the second operand sorts first. Temporaries precede constants, and lower indices precede higher.
+// Orders temporaries before constants, and lower indices before higher ones.
 bool is_out_of_order(Ref first, Ref second) {
   return std::pair{first.kind, first.index} > std::pair{second.kind, second.index};
 }
@@ -88,8 +89,7 @@ std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, cons
   return ret;
 }
 
-// A temporary's proven value in every block dominated by `block`. A null constant means only that the temporary is
-// nonzero.
+// A temporary's value in the blocks dominated by `block`. A null constant means only that it is nonzero.
 struct BranchFact {
   const Block *block;
   Ref constant;
@@ -97,17 +97,17 @@ struct BranchFact {
 
 struct ValueNumbering {
   Function &fn;
-  const c::DataLayout &layout;
+  const DataLayout &layout;
   const DominatorTree &dominators;
   // The walk keeps the value of every temporary, so bounds computed before it hold throughout.
   const KnownWidths &widths;
-  // Indexed by TmpID, null for no replacement. We store one resolved value per temporary, so every chain ends.
+  // Indexed by TmpID, null for no replacement. We store only resolved values, so every chain ends.
   std::vector<Ref> replacements;
   // The first instruction seen with each operation, class and operands.
   std::unordered_set<Ins *, InsHash, InsEqual> first_instructions{};
   // Indexed by TmpID. Null unless first_instructions holds the defining instruction.
   std::vector<const Ins *> definitions = std::vector<const Ins *>(fn.tmps.size());
-  // Keyed by TmpID. Few temporaries have a fact.
+  // Keyed by TmpID.
   std::unordered_map<u32, std::vector<BranchFact>> facts{};
   u64 instructions_merged = 0;
   u64 copies_replaced = 0;
@@ -177,8 +177,8 @@ void record_condition(ValueNumbering &numbering, const Block &block, Ref conditi
   else if (is_equal) numbering.facts[lhs.index].push_back({&block, cmp->args[1]});
 }
 
-// Records facts from the brif or switch ending the block. Only a target with one reachable incoming edge gets facts,
-// since another edge may enter with a different value.
+// Records facts from the `brif` or `switch` ending the block. Only a target with one reachable incoming edge gets
+// facts, since another edge may bring a different value.
 void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
   const Jump &jump = block.jump;
   const Ref value = value_in(numbering, jump.arg, block);
@@ -222,20 +222,24 @@ Ref earlier_param(const ValueNumbering &numbering, std::span<const BlockCall *co
   return {};
 }
 
-void replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
+// Returns true if this call replaces any parameter.
+bool replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
   const std::vector<const BlockCall *> edges = reachable_edges(cfg, block);
+  bool replaced = false;
   for (std::size_t i = 0; i < block.params.size(); ++i) {
+    if (numbering.replacements[block.params[i].value]) continue;
     Ref value = only_argument(numbering, edges, block, i);
-    // A temporary holds one value, but two reads of undef may differ, so undef cannot replace a parameter.
+    // Two reads of undef may differ, so undef cannot replace a parameter.
     if (!value || value == undef) value = earlier_param(numbering, edges, block, i);
     if (!value) continue;
     numbering.replacements[block.params[i].value] = value;
     ++numbering.block_params_replaced;
+    replaced = true;
   }
+  return replaced;
 }
 
-// Reassociates (y op c1) op c2 as y op (c1 op c2), a two-constant case of LLVM's Reassociate. Reverse postorder
-// visits the inner instruction first, so one step collapses a longer chain.
+// Reassociates (y op c1) op c2 as y op (c1 op c2), a two-constant case of LLVM's Reassociate.
 void reassociate(ValueNumbering &numbering, Ins &ins, const Block &block) {
   const Ref lhs = ins.args[0], rhs = ins.args[1];
   if (!is_integer(ins.cls) || !op_info(ins.op.op).associative || !lhs.is_tmp() || rhs.kind != RefKind::Con) return;
@@ -279,6 +283,7 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
   for_each_operand(fn, ins, [&](Ref &arg) { rewrite_operand(numbering, arg, block); });
   if (!ins.to) return;
   if (is_commutative(ins.op) && is_out_of_order(ins.args[0], ins.args[1])) std::swap(ins.args[0], ins.args[1]);
+  // Keeps a copy of undef, since two reads of undef may differ.
   if (ins.op.op == Op::Copy && ins.args[0] != undef) {
     numbering.replacements[ins.to.index] = ins.args[0];
     ++numbering.copies_replaced;
@@ -298,8 +303,7 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
   }
 }
 
-// Rewrites the operand of the block's jump, and folds a brif or switch on a known value. A switch tests only a
-// temporary, so if the operand resolves to an address, the switch keeps its temporary.
+// Folds a `brif` or `switch` on a known value. A `switch` tests only a temporary, so never give it a constant.
 void rewrite_jump(ValueNumbering &numbering, Block &block) {
   Jump &jump = block.jump;
   Ref value = jump.arg;
@@ -325,19 +329,15 @@ void rewrite_uses(ValueNumbering &numbering) {
   }
 }
 
-// Moves the definitions needed by reachable blocks out of the newly unreachable ones and into the start block, for
-// global_code_motion() to place. Callers must pass the reverse postorder from before the folds.
+// Moves the definitions needed by reachable blocks out of the newly unreachable ones and into the start block. Callers
+// must pass the reverse postorder from before the folds.
 void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
   const ControlFlowGraph folded(fn);
   std::vector<bool> needed(fn.tmps.size());
   const auto need = [&](Ref ref) {
     if (ref.is_tmp()) needed[ref.index] = true;
   };
-  for (const Block *block : folded.rpo) {
-    for (const Ins &ins : block->ins) for_each_operand(fn, ins, need);
-    need(block->jump.arg);
-    for (const BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, need);
-  }
+  for (const Block *block : folded.rpo) for_each_use(fn, *block, need);
   // One backward pass finds every needed definition, since each precedes its readers in rpo.
   std::vector<Ins> moved;
   for (Block *block : std::views::reverse(rpo)) {
@@ -356,30 +356,35 @@ void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
 
 } // namespace
 
-void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context) {
+void global_value_numbering(Function &fn, const Module &module, PassContext &context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
   const KnownWidths widths(fn, cfg);
-  ValueNumbering numbering{fn, layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
+  ValueNumbering numbering{fn, module.layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
     if (block != fn.start()) replace_params(numbering, cfg, *block);
     for (Ins &ins : block->ins) number(numbering, ins, *block);
     record_facts(numbering, cfg, *block);
   }
+  // The walk compares some parameters before replacing the values passed to them, so another round finds more.
+  bool replaced;
+  do {
+    replaced = false;
+    for (Block *block : cfg.rpo)
+      if (block != fn.start()) replaced |= replace_params(numbering, cfg, *block);
+  } while (replaced);
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
   if (numbering.jumps_folded > 0) hoist_needed_definitions(fn, cfg.rpo);
-  if (context) {
-    context->count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
-    context->count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
-    context->count(fn, GlobalValueNumberingCounter::BlockParamsReplaced, numbering.block_params_replaced);
-    context->count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
-    context->count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
-    context->count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
-    context->count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
-    context->count(fn, GlobalValueNumberingCounter::EqualitiesPropagated, numbering.equalities_propagated);
-  }
+  context.count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
+  context.count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
+  context.count(fn, GlobalValueNumberingCounter::BlockParamsReplaced, numbering.block_params_replaced);
+  context.count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
+  context.count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
+  context.count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
+  context.count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
+  context.count(fn, GlobalValueNumberingCounter::EqualitiesPropagated, numbering.equalities_propagated);
 }
 
 } // namespace pepp::tc::ssa

@@ -23,8 +23,9 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
+#include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -60,8 +61,9 @@ Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &
 }
 
 void Parser::read_module() {
-  for (bool first = true; !_cursor.peek().is_eof(); first = false) {
+  for (bool first = true, form_may_follow = true; !_cursor.peek().is_eof(); first = false) {
     try {
+      const bool form_allowed = std::exchange(form_may_follow, false);
       if (match_keyword(Keyword::Define)) {
         if (auto fn = function()) {
           _symbols.insert(fn->name);
@@ -72,7 +74,11 @@ void Parser::read_module() {
       else if (_cursor.peek().is_category(Category::TypeAlias)) type_definition();
       else if (const auto keyword = match_keyword(Keyword::Target)) {
         if (!first) throw ParserError(NullaryError::Target_Misplaced, keyword->location);
+        form_may_follow = true;
         target();
+      } else if (const auto form_keyword = match_keyword(Keyword::Form)) {
+        if (!form_allowed) throw ParserError(NullaryError::Form_Misplaced, form_keyword->location);
+        form();
       } else throw ParserError(UnaryError::Token_Invalid, token_repr(_cursor.peek()), _cursor.peek().location);
     } catch (const ParserError &e) {
       _diag.add_message(e.loc, e.what(), Severity::Error);
@@ -84,9 +90,17 @@ void Parser::read_module() {
 
 void Parser::target() {
   const Token name = expect_bare_id();
-  const auto layout = c::find_data_layout(name.text);
+  const auto layout = find_data_layout(name.text);
   if (!layout) throw ParserError(UnaryError::Target_Unknown, name.text, name.location);
   _module.layout = *layout;
+}
+
+void Parser::form() {
+  const Token name = expect_bare_id();
+  const auto il_form = find_il_form(name.text);
+  // Only an omitted form line selects general IL.
+  if (!il_form || *il_form == IlForm::General) throw ParserError(UnaryError::Form_Unknown, name.text, name.location);
+  _module.form = *il_form;
 }
 
 void Parser::declare() {

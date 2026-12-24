@@ -25,8 +25,7 @@
 
 namespace pepp::tc::ssa {
 
-// How an operation interprets the bits of a data type, as DW_AT_encoding does for a DWARF base type. Bits has no
-// signedness. Signed and Unsigned give the signedness.
+// How an operation interprets a value's bits, as DW_AT_encoding does for a DWARF base type. Bits has no signedness.
 enum class Encoding : u8 { Bits = 1 << 0, Signed = 1 << 1, Unsigned = 1 << 2, Float = 1 << 3 };
 consteval void is_bitflags(Encoding);
 
@@ -51,11 +50,10 @@ std::optional<ValueClass> value_class(DataType type) noexcept;
 // Returns the Bits or Float type as wide as the class, the inverse of value_class().
 DataType data_type_of(ValueClass cls) noexcept;
 // Returns the i data type as wide as a pointer.
-DataType pointer_type(const c::DataLayout &layout);
+DataType pointer_type(const DataLayout &layout);
 
-// Returns the class of a temporary that holds a value of the type, or nullopt if there is none. An integer narrower
-// than int takes the class of int under the layout. Any other type must have the width of a class. A type with 0 bits
-// is no type and has no class.
-std::optional<ValueClass> promoted_class(DataType type, const c::DataLayout &layout) noexcept;
+// Returns the class of a temporary holding a value of the type. An integer narrower than int takes int's class under
+// the layout. Returns nullopt for 0 bits, and for any other type with no class of its width.
+std::optional<ValueClass> promoted_class(DataType type, const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc::ssa

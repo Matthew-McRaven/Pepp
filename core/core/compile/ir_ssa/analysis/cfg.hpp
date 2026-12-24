@@ -25,19 +25,16 @@
 
 namespace pepp::tc::ssa {
 
-// Returns a jump's successor blocks in the order of its targets, keeping duplicates. Throws std::logic_error if a
-// target is outside the function.
+// Returns the blocks in target order, keeping duplicates. Throws std::logic_error if a target is outside the function.
 std::vector<Block *> successor_blocks(const Function &fn, const Jump &jump);
 
-// Returns the number of edges entering each block, indexed by Block::id. Counts two targets of one jump as two edges,
-// and counts the edges leaving unreachable blocks. Throws std::logic_error if a target is outside the function.
+// Indexed by Block::id. Counts two targets of one jump as two edges, and counts edges from unreachable blocks. Throws
+// std::logic_error if a target is outside the function.
 std::vector<u32> count_incoming_edges(const Function &fn);
 
-// Returns the blocks reachable from the start block, in postorder. Throws std::logic_error if the jump of a reachable
-// block targets one outside the function.
+// Omits unreachable blocks. Throws std::logic_error if a reachable block jumps outside the function.
 std::vector<Block *> post_order(const Function &fn);
-// Like post_order(fn), but takes each block's successors, and the order to visit them, from a callback. The callback
-// must return only blocks of the function.
+// The callback gives each block's successors in visiting order, and must return only blocks of the function.
 std::vector<Block *> post_order(const Function &fn,
                                 const std::function<std::vector<Block *>(const Block &)> &successors);
 
@@ -48,8 +45,7 @@ struct IncomingEdge {
   std::size_t target;
 };
 
-// The control flow between the blocks of a function. Adding or removing a block, or changing a jump, invalidates the
-// graph.
+// A change to the blocks or jumps invalidates the graph.
 class ControlFlowGraph {
 public:
   std::vector<Block *> rpo;
@@ -57,21 +53,16 @@ public:
   // Omits unreachable blocks from rpo, but preds() returns them. Throws std::logic_error if a jump targets a block
   // outside the function.
   explicit ControlFlowGraph(const Function &fn);
-  // Like ControlFlowGraph(fn), but orders rpo by visiting each block's successors in the order returned by a callback.
-  // The callback must return every successor of its argument and no block outside the function.
+  // The callback orders each block's successors for rpo, and must return all of them and no block outside the function.
   ControlFlowGraph(const Function &fn, const std::function<std::vector<Block *>(const Block &)> &successors);
-  // Returns the block's predecessors in layout order. Each predecessor appears once, even if several targets of its
-  // jump are the block. Throws std::out_of_range if Block::id is not less than the graph's block count.
+  // In layout order, each predecessor once. Throws std::out_of_range if Block::id is not less than the graph's block
+  // count.
   std::span<Block *const> preds(const Block *block) const;
   // Returns the edges into the block in preds() and then successors() order, including those from unreachable blocks.
   std::vector<IncomingEdge> incoming_edges(const Block *block) const;
-  // Returns true if some path leads from the start block to the argument.
   bool is_reachable(const Block *block) const;
-  // Returns the block's position in rpo, or nullopt if it is unreachable. In comparisons, nullopt is less than every
-  // position.
+  // Returns nullopt for an unreachable block. In comparisons, nullopt is less than every position.
   std::optional<u32> rpo_number(const Block *block) const;
-
-  bool operator==(const ControlFlowGraph &) const = default;
 
 private:
   // Indexed by Block::id. Each edge points from a block to a predecessor.

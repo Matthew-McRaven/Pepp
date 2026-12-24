@@ -23,15 +23,13 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Returns a word-sized reference to the assembler's name for a name in the module, plus a byte offset.
+// Returns a word-sized reference, plus a byte offset, to the symbol for a name in the module.
 SymbolReference symbol_reference(AsmbContext &ctx, std::string_view name, i64 offset);
 
-// Defines each function and object of the module in the context's symbol table. Callers must call it before instruction
-// selection and data placement, since a body or initializer may use a later definition.
+// Call before instruction selection and data placement, since a body or initializer may use a later definition.
 void define_symbols(AsmbContext &ctx, const ssa::Module &module);
 
-// Places the label of a function or object. Unless the linkage is internal, exports the symbol first. Callers must pass
-// a name from the module given to define_symbols().
+// Also exports the symbol unless the linkage is internal. Callers must pass a name defined by define_symbols().
 void place_label(StreamerBase &streamer, std::string_view name, ssa::Linkage linkage);
 
 } // namespace pepp::tc::backend::pep10

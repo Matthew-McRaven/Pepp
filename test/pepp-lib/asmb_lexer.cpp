@@ -116,13 +116,12 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     AsmbLexer lexer(pepp::tc::support::SeekableData("a: LDWA 1+2,i\n"), p10);
     CHECK(lexer.next_token()->location.span.lower() == Location(0, 0));
     CHECK(lexer.next_token()->location.span.lower() == Location(0, 3));
+    const auto start = lexer.first_character();
+    CHECK(start.location() == Location(0, 8));
     auto result = pepp::tc::expr::parse(lexer.cursor());
     auto *parsed = std::get_if<pepp::tc::expr::Parsed>(&result);
     REQUIRE(parsed);
-    const auto start = parsed->locations[parsed->tree.root()].lower();
-    CHECK(start == Location(0, 8));
-    const auto after = parsed->after;
-    const auto expression = lexer.resume_after(after, start);
+    const auto expression = lexer.resume_after(parsed->after, start);
     CHECK(expression->is_category(pepp::tc::lex::AsmbCategory::ExpressionPlaceholder));
     CHECK(expression->text == "1+2");
     CHECK(lexer.next_token()->is_punct(pepp::tc::lex::AsmbPunct::Comma));

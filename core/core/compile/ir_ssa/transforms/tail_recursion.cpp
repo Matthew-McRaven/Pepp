@@ -27,6 +27,7 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -36,13 +37,12 @@ namespace {
 
 // Returns true if a recursive call can reuse the frame, ignoring escaping locals.
 bool allows_frame_reuse(const Function &fn) {
-  const auto is_byval = [](const AbiParam &param) { return param.purpose == ArgumentPurpose::StructArgument; };
   return !fn.signature.variadic && fn.linkage != Linkage::Common && !fn.signature.result.aggregate &&
-         std::ranges::none_of(fn.signature.params, is_byval) && has_only_static_allocs(fn);
+         std::ranges::none_of(fn.signature.params, &AbiParam::is_byval) && has_only_static_allocs(fn);
 }
 
-// Returns true if the address of any local escapes. Callers must pass a function with only static allocs.
-bool has_escaping_local(const Function &fn, const c::DataLayout &layout) {
+// Callers must pass a function with only static allocs.
+bool has_escaping_local(const Function &fn, const DataLayout &layout) {
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
@@ -75,23 +75,23 @@ bool returns_value(const Function &fn, const Block &block, Ref value) {
 // Returns true if the block ends by calling the function itself and returning the result unchanged.
 bool has_tail_call(const Function &fn, const Block &block) {
   const Ins *call = last_instruction(std::span{block.ins});
-  return call && callee_symbol(fn, *call) == fn.name &&
-         same_signature(fn.calls[call->args[1].index].signature, fn.signature) && returns_value(fn, block, call->to);
+  return call && callee_symbol(fn, *call) == fn.name && same_signature(call_site(fn, *call).signature, fn.signature) &&
+         returns_value(fn, block, call->to);
 }
 
 // Returns the blocks whose tail calls can become jumps.
-std::vector<Block *> find_tail_call_blocks(const Function &fn, const c::DataLayout &layout) {
+std::vector<Block *> find_tail_call_blocks(const Function &fn, const DataLayout &layout) {
   std::vector<Block *> ret;
   if (!allows_frame_reuse(fn)) return ret;
   std::ranges::copy_if(fn.blocks, std::back_inserter(ret),
                        [&](const Block *block) { return has_tail_call(fn, *block); });
-  // Alias analysis is costly and few functions call themselves, so run it only after finding a tail call.
+  // Alias analysis is costly, so run it only after finding a tail call.
   if (!ret.empty() && has_escaping_local(fn, layout)) ret.clear();
   return ret;
 }
 
-// Returns a loop header placed second, holding the start block's parameters, jump and non-alloc instructions. In their
-// place, the start block takes fresh parameters and jumps there with them.
+// Moves the start block's parameters, jump and non-alloc instructions into a new second block, and returns it. The
+// start block takes fresh parameters and jumps there with them.
 Block *insert_header(Function &fn) {
   Builder builder(fn);
   Block &start = *fn.start();
@@ -113,19 +113,18 @@ Block *insert_header(Function &fn) {
   return header;
 }
 
-// Ends the block by passing the tail call's arguments to the header, and overwrites the call with a nop. Callers must
-// pass a block with a tail call.
+// Overwrites the tail call with a nop. Callers must pass a block with a tail call.
 void jump_to_header(const Function &fn, Block &block, Block *header) {
   Ins &call = *last_instruction(std::span{block.ins});
-  const std::span<const Ref> args = fn.calls[call.args[1].index].args;
+  const std::span<const Ref> args = call_site(fn, call).args;
   block.jump = {.op = JumpOp::Jump, .targets = {{.block = header, .args = {args.begin(), args.end()}}}};
   call = nop;
 }
 
 } // namespace
 
-void eliminate_tail_recursion(Function &fn, const c::DataLayout &layout, PassContext *context) {
-  const std::vector<Block *> tail_call_blocks = find_tail_call_blocks(fn, layout);
+void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context) {
+  const std::vector<Block *> tail_call_blocks = find_tail_call_blocks(fn, module.layout);
   if (!tail_call_blocks.empty()) {
     const Block *start = fn.start();
     Block *header = insert_header(fn);
@@ -133,7 +132,7 @@ void eliminate_tail_recursion(Function &fn, const c::DataLayout &layout, PassCon
     for (Block *block : tail_call_blocks) jump_to_header(fn, block == start ? *header : *block, header);
     remove_unreachable_blocks(fn);
   }
-  if (context) context->count(fn, TailRecursionCounter::TailCallsEliminated, tail_call_blocks.size());
+  context.count(fn, TailRecursionCounter::TailCallsEliminated, tail_call_blocks.size());
 }
 
 } // namespace pepp::tc::ssa

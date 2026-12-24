@@ -18,6 +18,8 @@
 #pragma once
 
 #include <CLI11.hpp>
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 #include "../shared.hpp"
@@ -27,15 +29,28 @@
 class CcTask : public Task {
 public:
   struct Options {
-    std::string input_file;
-    // Where to write the SSA IL and the Pep/10 assembly. Empty means not requested, and "-" means stdout. If neither
-    // is requested, the IL goes to stdout.
+    // C, assembly, object, archive and linker script files in command-line order. "-" reads C from stdin.
+    std::vector<std::string> input_files;
+    // Set by -S and -c. Like GCC, -S wins if both are passed.
+    bool stop_after_compiling = false;
+    bool stop_after_assembling = false;
+    // The -o file. With -c or -S, "-" means stdout. If empty, use GCC's default name.
+    std::string output_file;
+    // Set by -nostdlib. Omit the startup file, compiler-rt and the symbols of the OS.
+    bool no_standard_libraries = false;
+    // Set by -nostartfiles.
+    bool no_start_files = false;
+    // Set by -resource-dir to files laid out like core/crt. If empty, use the embedded runtime.
+    std::string resource_dir;
+    // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
     std::string il_file;
     std::string asm_file;
     std::string march = "pep10";
     std::string std_name = "c23";
     std::vector<std::string> include_dirs;
     std::vector<std::string> defines;
+    // Set by --max-allocs-per-node. If unset, the optimization level chooses the limit.
+    std::optional<std::size_t> max_assignments;
     term::PassOptions pass_options;
   };
 

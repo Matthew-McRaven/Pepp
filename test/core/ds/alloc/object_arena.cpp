@@ -20,17 +20,7 @@
 #include <span>
 #include <string>
 #include <vector>
-
-#if defined(__SANITIZE_ADDRESS__)
-#define TEST_ARENA_ASAN 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define TEST_ARENA_ASAN 1
-#endif
-#endif
-#ifdef TEST_ARENA_ASAN
-#include <sanitizer/asan_interface.h>
-#endif
+#include "core/ds/alloc/asan.hpp"
 
 namespace {
 struct Counted {
@@ -141,7 +131,7 @@ TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
     CHECK(std::vector<std::string_view>(copy.begin(), copy.end()) == std::vector<std::string_view>{"ab", "", "c"});
     CHECK(arena.copy_texts({}).empty());
   }
-#ifdef TEST_ARENA_ASAN
+#ifdef PEPP_ASAN
   SECTION("ASan poisons memory freed by reset and release") {
     ObjectArena arena;
     int *p = arena.make<int>(1);

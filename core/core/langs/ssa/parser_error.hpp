@@ -42,6 +42,7 @@ public:
     Size_Expected,
     LineColumn_Expected,
     Target_Misplaced,
+    Form_Misplaced,
     Global_Expected,
     Length_Expected,
     Constant_Expected,
@@ -53,6 +54,7 @@ public:
     Token_Expected,   // Argument is the missing token's characters.
     Token_Invalid,    // Argument is the token's representation.
     Target_Unknown,   // Argument is the target's name.
+    Form_Unknown,     // Argument is the form's name.
     Symbol_Redefined, // Argument is the symbol without its sigil.
     Length_Mismatch,  // Argument is the declared length.
     // For the next two, the argument is the type's name without its sigil.

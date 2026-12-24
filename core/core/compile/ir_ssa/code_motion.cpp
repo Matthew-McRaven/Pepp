@@ -55,8 +55,7 @@ bool may_trap(const Function &fn, const Ins &ins) {
     const i64 divisor = sign_extend(static_cast<u64>(*right), ins.cls);
     return divisor == 0 || divisor == -1;
   }
-  // The count is an int, so compare it without truncating to the instruction's class. A negative count then exceeds
-  // every width.
+  // The count is an int, so do not truncate it to the class. A negative count then exceeds every width.
   case Op::Sar: [[fallthrough]];
   case Op::Shr: [[fallthrough]];
   case Op::Shl: return !right || static_cast<u64>(*right) >= width_of(ins.cls);

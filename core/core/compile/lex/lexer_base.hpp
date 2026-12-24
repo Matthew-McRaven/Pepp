@@ -34,9 +34,9 @@ public:
   const support::SeekableData &cursor() const noexcept;
   // Slice the cursor's input using its row and byte-column coordinates.
   std::string_view view(support::LocationInterval interval) const noexcept;
-  // Returns the location of the first non-whitespace character, counting newlines as whitespace. Block comments are
-  // not skipped.
-  support::Location first_character() const noexcept;
+  // Returns a copy of the cursor moved to the first non-whitespace character, counting newlines as whitespace. Block
+  // comments are not skipped.
+  support::SeekableData first_character() const noexcept;
   // Reposition the cursor after a sub-parser (e.g., expr::parse) consumes input directly.
   void resume_at(support::SeekableData cursor);
 
@@ -47,6 +47,9 @@ protected:
   // nothing.
   std::optional<std::string_view> scan_block_comment();
   support::LocationInterval since(support::Location start) const noexcept;
+  // Returns the text from start, an earlier copy of the cursor, to the cursor. Slices by byte offset, since view()
+  // counts rows from the top of the input.
+  std::string_view text_since(const support::SeekableData &start) const noexcept;
   TokenHeader make_header(TokenCategory category, support::Location start, std::string_view text) const noexcept;
   TokenHeader make_header(TokenCategory category, support::LocationInterval interval,
                           std::string_view text) const noexcept;

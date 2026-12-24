@@ -32,7 +32,7 @@
 #include <unordered_map>
 #include <utility>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
-#include "core/compile/ir_ssa/pass_contracts.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/ds/line_diff.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
@@ -155,19 +155,6 @@ i64 instruction_count(const observe::PassRun &run) {
   return static_cast<i64>(run.counters[std::to_underlying(ssa::IlCounter::Instructions)]);
 }
 
-// Returns the number of functions changed since the previous run. A function the previous run lacks counts as changed.
-std::size_t count_changed_functions(const observe::PassRun &previous, const observe::PassRun &run) {
-  std::unordered_map<std::string_view, std::span<const u64>> before;
-  const auto shared = [](const std::vector<u64> &counters) {
-    return std::span(counters).first(ssa::first_pass_counter);
-  };
-  for (const auto &fn : previous.functions) before.emplace(fn.name, shared(fn.counters));
-  return static_cast<std::size_t>(std::ranges::count_if(run.functions, [&](const observe::FunctionRecord &fn) {
-    const auto found = before.find(fn.name);
-    return found == before.end() || !std::ranges::equal(found->second, shared(fn.counters));
-  }));
-}
-
 void print_pass_summary(const observe::PassLog &log) {
   if (log.runs.empty()) return;
   const auto &input = log.runs.front();
@@ -179,10 +166,10 @@ void print_pass_summary(const observe::PassLog &log) {
     const auto duration = run.duration.value_or(std::chrono::nanoseconds{0});
     total += duration;
     const auto instructions = instruction_count(run);
-    std::cerr << fmt::format("run {} ({}): {} ns, {} instructions ({:+}), {}/{} functions with changed counters\n", i,
+    const auto changed = std::ranges::count_if(run.functions, &observe::FunctionRecord::changed);
+    std::cerr << fmt::format("run {} ({}): {} ns, {} instructions ({:+}), {}/{} functions changed\n", i,
                              pass_name(run.pass), duration.count(), instructions,
-                             instructions - instruction_count(previous), count_changed_functions(previous, run),
-                             run.functions.size());
+                             instructions - instruction_count(previous), changed, run.functions.size());
   }
   const auto instructions = instruction_count(log.runs.back());
   std::cerr << fmt::format("total: {} ns, {} instructions ({:+})\n", total.count(), instructions,
@@ -230,18 +217,10 @@ void verify_determinism(std::string_view input, std::span<const Pass> passes) {
     observe::PassLog log;
     parse_printed(input, module, sources, "before the first pass");
     ssa::PassContext context(sources);
-    ssa::run_passes(module, passes, log, context);
+    ssa::run_passes(module, passes, log, context, {.records_il = false});
     result = ssa::to_string(module, sources);
   }
   require_same_text(results[0], results[1], "the passes gave different IL for two parses of the same input:");
-}
-
-// Drops the text of each unchanged function after the input run. A run_passes call stores that text in the latest
-// run to diff against, which one call over the whole list does only for the input run.
-void drop_reference_text(observe::PassLog &log) {
-  for (auto &run : log.runs | std::views::drop(1))
-    for (auto &fn : run.functions)
-      if (!fn.changed) fn.text.reset();
 }
 
 std::string pass_log_json_text(const observe::PassLog &log) {
@@ -257,8 +236,6 @@ struct VerifyFlag {
 };
 
 const std::array verify_flags{
-    VerifyFlag{"--verify-analyses", &PassOptions::verify_analyses,
-               "Recompute the analyses preserved by each pass, and fail on a difference"},
     VerifyFlag{"--verify-determinism", &PassOptions::verify_determinism,
                "Run the passes on two parses of the input, and fail if the results differ"},
     VerifyFlag{"--verify-round-trip", &PassOptions::verify_round_trip,
@@ -283,18 +260,16 @@ CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, st
 }
 } // namespace
 
-std::vector<Pass> limit_passes(std::span<const Pass> optional_passes, std::span<const Pass> required_passes,
-                               const PassOptions &options) {
-  std::vector<Pass> passes;
-  for (std::size_t i = 0; i < optional_passes.size(); ++i) {
+std::vector<Pass> limit_passes(std::span<const Pass> passes, const PassOptions &options) {
+  std::vector<Pass> ret;
+  for (std::size_t i = 0; i < passes.size(); ++i) {
     const bool runs = !options.pass_limit || i < *options.pass_limit;
     if (options.pass_limit)
       std::cerr << fmt::format("BISECT: {} pass ({}) {}\n", runs ? "running" : "NOT running", i + 1,
-                               pass_name(optional_passes[i]));
-    if (runs) passes.push_back(optional_passes[i]);
+                               pass_name(passes[i]));
+    if (runs) ret.push_back(passes[i]);
   }
-  passes.insert(passes.end(), required_passes.begin(), required_passes.end());
-  return passes;
+  return ret;
 }
 
 CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {
@@ -336,7 +311,7 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       .add_option_function<u32>(
           "--pass-limit", [&options](u32 count) { options.pass_limit = count; },
           "Run only the first <count> passes, and print which run or are skipped. Legalization appended by cc always "
-          "runs")
+          "runs. cc also restores SSA, so a limit ending after gvn tests gvn and gcm together")
       ->option_text("<count>");
   add_pass_list_option(command, "--remarks", options.remarks, "Print remarks from the listed passes");
   auto *print_after = command
@@ -370,7 +345,7 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
   command.add_flag("--stats", options.stats, "Print, for each function, the counters changed or set by each pass");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_flag("--pass-summary", options.pass_summary,
-                   "Print each pass run's duration, instruction count and functions with changed counters");
+                   "Print each pass run's duration, instruction count and number of changed functions");
   add_verify_flags(command, options);
   command.add_option("--save-log", options.log_file, "Write the pass log as JSON ('-' for stdout)")
       ->option_text("<file>");
@@ -393,10 +368,10 @@ void print_pass_list(std::span<const Pass> passes) {
 void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
                        ssa::PassContext &context, const PassOptions &options,
                        const ssa::PassSnapshotOptions &snapshots) {
-  ssa::PassRunOptions run_options{.snapshots = &snapshots, .verify_analyses = options.verify_analyses};
+  const bool records_il = options.stats || options.pass_summary || !options.log_file.empty() || options.reproducer_log;
+  ssa::PassRunOptions run_options{.snapshots = &snapshots, .records_il = records_il};
   const bool reproduce = !options.reproducer_file.empty() && !passes.empty();
   const bool stepped = options.verify_round_trip && !passes.empty();
-  const bool keeps_reference_text = stepped && snapshots.capture == ssa::PassCaptureMode::ChangedFunctions;
   const bool keep_input = reproduce || options.verify_determinism;
   const auto input = keep_input ? ssa::to_string(module, context.sources()) : std::string{};
   // Writes a reproducer that runs a prefix of the pass list.
@@ -407,7 +382,6 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
       for (const auto &flag : verify_flags)
         if (options.*flag.enabled) archive.argv.emplace_back(flag.name);
       archive.files.emplace("input.ssa", input);
-      if (keeps_reference_text) drop_reference_text(log);
       if (options.reproducer_log) archive.files.emplace("pass-log.json", pass_log_json_text(log));
       write_repro_archive(options.reproducer_file, archive);
       std::cerr << fmt::format("wrote reproducer '{}'\n", options.reproducer_file);
@@ -434,13 +408,12 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
     ssa::run_passes(module, passes, log, context, run_options);
   } else {
     // Reject an invalid pass list before any pass runs, since each run_passes call below sees one pass.
-    ssa::check_pass_pipeline(passes, log);
+    ssa::check_pass_pipeline(passes, module.form);
     for (; completed_passes < passes.size(); ++completed_passes) {
       ssa::run_passes(module, passes.subspan(completed_passes, 1), log, context, run_options);
       const auto pass = passes[completed_passes];
       check(completed_passes + 1, [&] { verify_round_trip(module, context.sources(), pass); });
     }
-    if (keeps_reference_text) drop_reference_text(log);
   }
   if (options.verify_determinism) check(passes.size(), [&] { verify_determinism(input, passes); });
 }

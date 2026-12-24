@@ -36,7 +36,7 @@ enum class IlCounter : u32 {
   Blocks,
   // Includes the start block's parameters, which are the function's.
   BlockParams,
-  // Entries in the temporary table, excluding the unused entry 0.
+  // Temporaries with at least one definition.
   Tmps,
   // Bytes reserved by allocs with a positive constant size.
   SlotBytes,
@@ -52,8 +52,7 @@ enum class IlCounter : u32 {
 // Passes reuse the indices from this one upward.
 inline constexpr u32 first_pass_counter = std::to_underlying(IlCounter::Count);
 
-// Returns the name of a pass counter, given the pass's names in counter order from first_pass_counter. Returns an
-// empty view for any other index.
+// The first name belongs to counter first_pass_counter. Returns an empty view for an index without a name.
 std::string_view pass_counter_name(std::span<const std::string_view> names, u32 index) noexcept;
 
 // Callers must pass the names in enumerator order.
@@ -70,8 +69,9 @@ std::string_view il_counter_name(u32 index) noexcept;
 
 // Compute all shared counters for a function.
 std::vector<u64> count_il(const Function &fn, const Module &module);
-// Append a new entry to the pass log, filling in module and function shared counters.
-// Call PassContext::finish_pass() next to add the pass's counters and remarks to that entry.
+// Appends an entry without counters, which count_run() adds. Call PassContext::finish_pass() last.
 void record_run(observe::PassLog &log, Pass pass, const Module &module);
+// Fill in the shared counters of a run and its functions. Call before PassContext::finish_pass().
+void count_run(observe::PassRun &run, const Module &module);
 
 } // namespace pepp::tc::ssa

@@ -25,7 +25,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "../core/compile/backend/pep10/frame_of.hpp"
 #include "../core/compile/backend/pep10/run_main.hpp"
 #include "../core/compile/ssa/parse_function.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
@@ -35,13 +34,9 @@
 #include "core/compile/backend/pep10/slot_labels.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
-#include "core/compile/ralloc/instruction_cfg.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
-#include "core/langs/ssa/parser.hpp"
 
 using namespace pepp::tc;
 
@@ -52,26 +47,12 @@ inline ralloc::RegisterAssignment in_memory(const ssa::Function &fn) {
 
 // The selection state of one function.
 struct SelectorFixture {
-  SelectorFixture(const ssa::Function &fn, const ssa::Module &module) : fn(fn), module(module) {
+  SelectorFixture(const ssa::Function &fn, const ssa::Module &module) : info{.fn = fn, .module = module} {
     backend::pep10::define_symbols(ctx, module);
-    labels = backend::pep10::create_slot_labels(frame_of(fn, module, in_memory(fn)), ctx);
-  }
-  backend::pep10::FunctionLoweringInfo info(const backend::pep10::FrameLayout &frame,
-                                            const ralloc::RegisterAssignment &assignment) const {
-    return {.fn = fn,
-            .module = module,
-            .frame = frame,
-            .assignment = assignment,
-            .labels = labels,
-            .base_offsets = base_offsets,
-            .liveness = liveness};
+    labels = backend::pep10::create_slot_labels(backend::pep10::compute_frame_layout(info, in_memory(fn)), ctx);
   }
 
-  const ssa::Function &fn;
-  const ssa::Module &module;
-  const ssa::ControlFlowGraph cfg{fn};
-  const ssa::BaseOffsets base_offsets{fn, cfg, ssa::UseDefLists(fn)};
-  const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};
+  const backend::pep10::FunctionLoweringInfo info;
   AsmbContext ctx;
   Streamer<PepInstruction> streamer{ctx};
   std::vector<pepp::core::symbol::Entry *> labels;
@@ -81,12 +62,30 @@ inline std::string context_source(const AsmbContext &ctx) {
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
 }
 
-// Returns Pep/10 source for the function, using the assignment's registers.
+// Returns true for a copy within one slot, which final selection drops and a trial counts in full.
+inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::FrameLayout &frame,
+                                const ralloc::RegisterAssignment &assignment) {
+  if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) return false;
+  const u32 from = ins.args[0].tmp_id().value, to = ins.to.tmp_id().value;
+  return !assignment.registers[from] && !assignment.registers[to] && frame.offsets[from] == frame.offsets[to];
+}
+
+// Returns Pep/10 source for the function, using the assignment's registers. Checks the trial sizes against the code.
 inline std::string select_source(const ssa::Function &fn, const ssa::Module &module,
                                  const ralloc::RegisterAssignment &assignment) {
   SelectorFixture fixture(fn, module);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector(fixture.info(frame, assignment), fixture.streamer).select_function();
+  const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
+  u32 trial_size = selector.prologue_size_in_bytes(assignment.registers);
+  for (const ssa::Block *block : fn.blocks)
+    for (u32 i = 0; i <= block->ins.size(); ++i)
+      if (i == block->ins.size() || !is_copy_within_slot(block->ins[i], frame, assignment))
+        trial_size += selector.size_in_bytes({block, i}, assignment.registers);
+  CHECK(fixture.ctx.lines().empty());
+  selector.select_function(assignment.registers);
+  u32 code_size = 0;
+  for (const MachineIR *line : fixture.ctx.lines()) code_size += static_cast<u32>(line->object_size(0).value_or(0));
+  CHECK(trial_size == code_size);
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
   return context_source(fixture.ctx);
 }
@@ -123,7 +122,7 @@ inline void check_main(std::string_view il) {
   INFO(il);
   ssa::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(il, module, sources);
+  const ssa::Function &fn = parse_function("form tac\n" + std::string(il), module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
 
   const std::string source = select_source(fn, module, in_memory(fn)) + "\n" + data_source(module);
@@ -141,17 +140,14 @@ inline constexpr std::string_view call_f = R"(main:    CALL    f
 // A and X. If those values are the first variables, 50 seeds reach all of them. A test of wide values may pass fewer
 // seeds, since only its other values vary between assignments.
 inline void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 50) {
-  DiagnosticTable diag;
   ssa::Module module;
   support::SourceFileTable sources;
-  ssa::parse(diag, module, sources, il);
-  for (const auto &[where, diagnostic] : diag) UNSCOPED_INFO(where.physical_line() << ": " << diagnostic.message);
-  REQUIRE(diag.count() == 0);
+  parse_module("form tac\n" + std::string(il), module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
   const ssa::Function &fn = *module.functions[0];
-  const SelectorFixture fixture(fn, module);
+  const backend::pep10::FunctionLoweringInfo info{.fn = fn, .module = module};
   const ralloc::ConflictGraph conflicts =
-      ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), fixture.liveness, fixture.base_offsets);
+      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets);
   const std::string data = data_source(module);
   const auto check = [&](const std::string &code) {
     const std::string source = std::string(assembly) + code + "\n" + data;

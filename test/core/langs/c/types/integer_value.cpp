@@ -22,6 +22,7 @@
 #include "core/math/bitmanip/mask.hpp"
 
 TEST_CASE("C integer values follow C semantics for each type", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
   using namespace pepp::tc::expr;
 

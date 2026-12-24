@@ -57,6 +57,6 @@ inline constexpr auto redundant_loads_counter_names =
 
 // Replaces each load whose value is already available on every path, after QBE's loadopt. Joins differing values with
 // block parameters. If only the paths entering a loop lack the value, loads it before the loop. Keeps volatile loads.
-void eliminate_redundant_loads(Module &module, PassContext *context = nullptr);
+void eliminate_redundant_loads(Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

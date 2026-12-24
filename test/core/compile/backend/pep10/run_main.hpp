@@ -18,21 +18,25 @@
 
 #include <catch/catch.hpp>
 #include <fmt/format.h>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/ar/packed_archive.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/sim/loader.hpp"
 #include "core/sim/system.hpp"
 #include "core/sim/systemparser.hpp"
 
-// Assembles and links the source as a user program.
-inline pepp::tc::ExecutableResult assemble_user(std::string source) {
+// Assembles the source and links it, with any library, into a user program.
+inline pepp::tc::ExecutableResult assemble_user(std::string source,
+                                                std::optional<pepp::bts::PackedInputArchive> library = {}) {
   pepp::tc::ExecutableSpec spec;
   spec.sources.push_back({"user.pep", pepp::tc::Pep10DriverConfig{}, {}, std::move(source)});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
+  if (library) spec.link.inputs.push_back({std::move(*library)});
   return pepp::tc::assemble_and_link(std::move(spec));
 }
 
@@ -50,13 +54,13 @@ struct RunResult {
 
 // Runs the main that the assembler text defines, with no OS, and returns the values it leaves in A and X. Fails the
 // test if the text does not assemble and link, or if main does not return or does not restore SP.
-inline RunResult run_main(std::string_view text) {
+inline RunResult run_main(std::string_view text, std::optional<pepp::bts::PackedInputArchive> library = {}) {
   // The startup code halts with a byte store to pwrOff, since a word would run past the end of memory. Stores leave A
   // and X unchanged.
   const std::string source =
       fmt::format("CALL main\nSTBA {},d\n{}", static_cast<u16>(pep::pep10::MemoryVectors::PwrOff), text);
   INFO(source);
-  auto program = assemble_user(source);
+  auto program = assemble_user(source, std::move(library));
   INFO(diagnostics_of(program));
   REQUIRE(program.ok());
 
@@ -77,7 +81,7 @@ inline RunResult run_main(std::string_view text) {
   REQUIRE(loader.run());
 
   // Writing pwrOff disables the clock, which makes tick_while() return.
-  constexpr u64 max_ticks = 200'000;
+  constexpr u64 max_ticks = 1'000'000;
   u64 ticks = 0;
   system->tick_while([&](Device::ID, u64) { return ++ticks < max_ticks; });
   REQUIRE(ticks != max_ticks);

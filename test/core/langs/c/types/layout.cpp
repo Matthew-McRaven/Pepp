@@ -26,6 +26,7 @@
 
 TEST_CASE("C object layout derives size and alignment from the target",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto &layout : {pep10(), rv32()}) {
@@ -86,6 +87,7 @@ TEST_CASE("C object layout derives size and alignment from the target",
 }
 
 TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   for (const auto &layout : {pep10(), rv32()}) {

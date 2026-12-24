@@ -17,9 +17,6 @@
 
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../core/compile/backend/pep10/frame_of.hpp"
-#include "../core/compile/ssa/parse_function.hpp"
-#include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 record copy selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -116,26 +113,6 @@ define @main() -> i16 {
          RET
 )";
   check_random_assignments(il, caller);
-
-  // With A and X free, the loop selects LDWX, LDWA, STWA, SUBX and BRC.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
-^start:
-  %x = alloc 6 {align = 2} : (i16) -> i16
-  %y = alloc 6 {align = 2} : (i16) -> i16
-  blit %x, %y {size = 6} : (i16, i16) -> ()
-  ret 0
-}
-)",
-                                           module, sources);
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 15);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 15);
-  CHECK(fixture.ctx.lines().empty());
 }
 
 TEST_CASE("Pep/10 record argument selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

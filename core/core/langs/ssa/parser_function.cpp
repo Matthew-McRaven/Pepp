@@ -68,7 +68,8 @@ std::unique_ptr<Function> Parser::function() {
   entry_block(body, params);
   while (!match_punct(Punct::RBrace)) block(body);
   if (!finish(body)) return nullptr;
-  const auto errors = verify(*ret, _module);
+  auto errors = verify(*ret, _module);
+  if (errors.empty()) errors = verify_form(*ret, _module);
   for (const VerifierError &error : errors) {
     // The grammar requires an entry block and data_type() rejects invalid types, so each subject is a Block or InsSite.
     const auto *site = std::get_if<InsSite>(&error.subject);
@@ -173,7 +174,7 @@ void Parser::call_instruction(Body &body, const std::optional<Token> &result, co
     refs.push_back(operand_ref(body, args[i], promoted_class(params[i].type, _module.layout)));
   const Ref site = body.builder.new_call_site({refs, {params, returned, false}});
   // A call may discard a result listed in its function type.
-  const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::I16;
+  const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::None;
   place(body, result, Op::Call, cls, {target, site}, attributes.location);
 }
 
@@ -185,7 +186,7 @@ void Parser::operation_instruction(Body &body, const std::optional<Token> &resul
   const auto where = _cursor.peek().location;
   const auto returned = result_class();
   if (returned.has_value() != result.has_value()) throw ParserError(NullaryError::Result_Mismatch, where);
-  const ValueClass cls = returned.value_or(ValueClass::I16);
+  const ValueClass cls = returned.value_or(ValueClass::None);
   const auto [operation, args] = bind_operands(body, name, op, operands, classes, cls, attributes);
   place(body, result, operation, cls, args, attributes.location);
 }

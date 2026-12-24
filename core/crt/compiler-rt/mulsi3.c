@@ -22,13 +22,31 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
+#include "int_lib.h"
+
 // Signed and unsigned multiplication agree in the low 32 bits of the product.
 long __mulsi3(long a, long b) {
   unsigned long multiplicand = (unsigned long)a, multiplier = (unsigned long)b, product = 0;
-  while (multiplier) {
-    if (multiplier & 1) product += multiplicand;
-    multiplicand <<= 1;
-    multiplier >>= 1;
+  // The loop runs once per bit up to the multiplier's highest set bit, so multiply by the smaller operand. A negative
+  // operand has its highest bit set, and would take every iteration.
+  if (multiplier > multiplicand) {
+    unsigned long larger = multiplier;
+    multiplier = multiplicand;
+    multiplicand = larger;
   }
+  // The smaller operand is negative only if both are, and negating both keeps the product.
+  if ((long)multiplier < 0) {
+    multiplier = 0 - multiplier;
+    multiplicand = 0 - multiplicand;
+  }
+  // Split the multiplier into words, since testing and shifting a word costs less than a 32-bit value. The high word
+  // changes only the high word of the product, so a 16-bit multiplication is enough.
+  unsigned low = (unsigned)multiplier, high = (unsigned)(multiplier >> 16), low_multiplicand = (unsigned)multiplicand;
+  while (low) {
+    if (low & 1) product += multiplicand;
+    multiplicand <<= 1;
+    low >>= 1;
+  }
+  if (high) product += (unsigned long)(unsigned)__mulhi3((int)low_multiplicand, (int)high) << 16;
   return (long)product;
 }

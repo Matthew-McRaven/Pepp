@@ -18,7 +18,6 @@
 #include <array>
 #include <catch/catch.hpp>
 #include <string>
-#include "core/langs/ssa/printer.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 
@@ -26,13 +25,7 @@ using namespace c_lower_test;
 
 TEST_CASE("C lowering selects operations by signedness and survives a context reset",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  struct Target {
-    DataLayout layout;
-    std::string_view name;
-    std::string_view int_class;
-    // Expected text of n and t, whose conversions depend on the width of int.
-    std::string_view conversions;
-  };
+  // The conversions in n and t depend on the width of int.
   constexpr std::string_view pep10_conversions = R"(define @n() -> s8 {
 ^bb0:
   %0 = ext.s8 300 : (i16) -> i16
@@ -73,8 +66,8 @@ define @t() -> i32 {
   ret %1
 }
 )";
-  for (const auto &[layout, name, int_class, conversions] :
-       {Target{pep10(), "pep10", "i16", pep10_conversions}, Target{rv32(), "rv32", "i32", rv32_conversions}}) {
+  for (const auto &[layout, int_class, conversions] :
+       {Target{pep10(), "i16", pep10_conversions}, Target{rv32(), "i32", rv32_conversions}}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
@@ -88,7 +81,6 @@ define @t() -> i32 {
                  "                             (unsigned char)(_Bool)2; }\n"
                  "int t(void) { return (long)-1 + 70000L; }\n",
                  module);
-    const support::SourceFileTable sources;
     // main's enumeration constant extends by sign to the class of int. Both targets classify long as i32 and long long
     // as i64. h narrows its shift amount to the class of int that Shl
     // takes. c's comparisons yield an int. The (unsigned char)(_Bool)2 in n gets no extension after its cast, since u8
@@ -147,8 +139,8 @@ define @c() -> {1} {{
 }}
 
 {2})",
-                                     name, int_class, conversions);
-    CHECK(ssa::to_string(module, sources) == expected);
+                                      data_layout_name(layout), int_class, conversions);
+    CHECK(module_text(module) == expected);
 
     ssa::Module unlowered;
     lower_to_ssa(ctx, parse_source(ctx, "int u(double x) { return 1; }\n"), unlowered);

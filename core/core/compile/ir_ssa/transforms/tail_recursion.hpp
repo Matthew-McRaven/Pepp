@@ -18,11 +18,11 @@
 
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
 class PassContext;
+struct Module;
 
 enum class TailRecursionCounter : u32 {
   TailCallsEliminated = first_pass_counter,
@@ -31,9 +31,7 @@ enum class TailRecursionCounter : u32 {
 
 inline constexpr auto tail_recursion_counter_names = pass_counter_names<TailRecursionCounter>("tail_calls_eliminated");
 
-// Replaces each self-recursive tail call by a jump to a new loop header, after LLVM's TailRecursionElimination. Keeps
-// every call of a function which is variadic, has common linkage, takes a byval parameter, returns an aggregate, has a
-// non-static alloc or lets the address of a local escape.
-void eliminate_tail_recursion(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
+// Replaces each self-recursive tail call by a jump to a new loop header, after LLVM's TailRecursionElimination.
+void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

@@ -19,10 +19,11 @@
 
   compare_counts.py before.json after.json
 
-Compares the last pass of each program in both files, and prints a table for each counter that differs. A ratio is
-before / after, so it exceeds 1 if the counter fell. The harmonic mean of the ratios weighs every program equally, while
-a long program dominates the total. Each table ends with a mean over the programs not marked as benchmarks in
-manifest.json, then one over the benchmarks. The files may come from different levels or cc flags. Needs no pepp-term.
+Compares the last pass of each program in both files, and prints a table for each counter that differs, or one line for
+a counter found in only one file. A ratio is before / after, so it exceeds 1 if the counter fell. The harmonic mean of
+the ratios weighs every program equally, while a long program dominates the total. Each table ends with a mean over the
+programs not marked as benchmarks in manifest.json, then one over the benchmarks. The files may come from different
+levels or cc flags. Needs no pepp-term.
 """
 
 import argparse
@@ -30,7 +31,7 @@ import json
 import pathlib
 import sys
 
-from corpus import MANIFEST, read_manifest
+from corpus import MANIFEST, harmonic_mean, print_rows, read_manifest
 
 
 def make_row(name, before, after):
@@ -43,10 +44,10 @@ def mean_rows(counts, label_suffix=""):
     """Returns a list holding the row for the harmonic mean of the ratios before / after, over the programs that do not
     start at zero. The list is empty if every ratio is undefined or infinite. The caller may extend the row's label to
     say which programs the mean covers."""
-    inverse_ratios = [after / before for before, after in counts if before]
-    if not any(inverse_ratios): return []
-    mean = sum(inverse_ratios) / len(inverse_ratios)
-    return [[f"harmonic mean of {len(inverse_ratios)}{label_suffix}", "", "", f"{mean - 1:+.1%}", f"{1 / mean:.3f}x"]]
+    mean = harmonic_mean(counts)
+    if mean is None: return []
+    averaged = sum(before != 0 for before, _ in counts)
+    return [[f"harmonic mean of {averaged}{label_suffix}", "", "", f"{1 / mean - 1:+.1%}", f"{mean:.3f}x"]]
 
 
 def print_table(counter, counts, benchmarks):
@@ -60,20 +61,25 @@ def print_table(counter, counts, benchmarks):
             make_row("total", *map(sum, zip(*counts.values()))),
             *mean_rows([pair for name, pair in counts.items() if name not in benchmarks]),
             *mean_rows([pair for name, pair in counts.items() if name in benchmarks], " (benchmarks)")]
-    widths = [max(map(len, column)) for column in zip(*rows)]
-    print(counter)
-    for name, *cells in rows:
-        print(f"  {name.ljust(widths[0])}  {'  '.join(map(str.rjust, cells, widths[1:]))}".rstrip())
+    print_rows(counter, rows)
     print()
 
 
-def compare_counters(before, after, benchmarks):
-    """Prints a table for each counter that differs in the last pass of a program in both files."""
-    for name in sorted(before.keys() ^ after.keys()):
+def print_unmatched(before, after):
+    """Prints a line for each program or counter found in only one file."""
+    for name in sorted(before ^ after):
         origin = "first" if name in before else "second"
         print(f"{name}: only in the {origin} file")
+
+
+def compare_counters(before, after, benchmarks):
+    """Prints a table for each counter that differs, and a line for each program or counter in only one file."""
+    print_unmatched(before.keys(), after.keys())
     pairs = {name: (before[name][-1]["counters"], after[name][-1]["counters"]) for name in after if name in before}
-    for counter in dict.fromkeys(counter for pair in pairs.values() for counters in pair for counter in counters):
+    before_counters = {counter for old, _ in pairs.values() for counter in old}
+    after_counters = {counter for _, new in pairs.values() for counter in new}
+    print_unmatched(before_counters, after_counters)
+    for counter in dict.fromkeys(counter for old, _ in pairs.values() for counter in old if counter in after_counters):
         counts = {name: (old.get(counter, 0), new.get(counter, 0)) for name, (old, new) in pairs.items()}
         if any(old != new for old, new in counts.values()): print_table(counter, counts, benchmarks)
 

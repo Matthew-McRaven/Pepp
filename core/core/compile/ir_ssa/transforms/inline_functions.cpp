@@ -40,7 +40,6 @@ namespace {
 // The largest inline_cost() of an inlined callee which is external, address-taken or called more than once.
 constexpr u32 inline_threshold = 15;
 
-// Why the pass keeps a direct call of a function with a body.
 enum class MissedReason : u8 {
   Recursive,
   CommonLinkage,
@@ -70,13 +69,12 @@ struct InlineFunctionInfo {
   const Module &module;
   // The inline_cost() of each function visited before the caller.
   const std::unordered_map<const Function *, u32> &costs;
-  PassContext *context;
+  PassContext &context;
   Function &caller;
   // inline_calls() inserts these at the top of the caller's start block after inlining every call.
   std::vector<Ins> allocs = {};
 };
 
-// Returns true if each aggregate parameter and result fits in one blit.
 bool aggregates_fit_blit(const Module &module, const Signature &signature) {
   const auto fits_blit = [&](const AbiParam &param) {
     return !param.aggregate || module.types[param.aggregate.value].layout.size <= Operation::max_size;
@@ -111,9 +109,9 @@ bool is_sole_call_to_internal(const CallGraph &graph, const Function &callee) {
          !graph.has_address_taken(callee);
 }
 
-// Returns why the pass keeps a direct call, or nullopt if a copy of the callee's body can replace it.
+// Returns nullopt if a copy of the callee's body can replace the direct call.
 std::optional<MissedReason> missed_reason(const InlineFunctionInfo &info, const Ins &call, const Function &callee) {
-  const Signature &call_signature = info.caller.calls[call.args[1].index].signature;
+  const Signature &call_signature = call_site(info.caller, call).signature;
   if (info.graph.is_recursive(callee)) return MissedReason::Recursive;
   else if (callee.linkage == Linkage::Common) return MissedReason::CommonLinkage;
   else if (callee.signature.variadic) return MissedReason::Variadic;
@@ -129,10 +127,10 @@ void remark_missed(const InlineFunctionInfo &info, const Ins &call, const Functi
   const auto &remark = missed_remarks[std::to_underlying(reason)];
   // A recursive callee may lack a cost.
   const u32 cost = reason == MissedReason::TooCostly ? info.costs.at(&callee) : 0;
-  info.context->remark(info.caller, observe::RemarkType::Missed, std::string(remark.name),
-                       fmt::format("@{} not inlined because {}", info.module.names.text(callee.name),
-                                   fmt::format(fmt::runtime(remark.reason), cost, inline_threshold)),
-                       call.location());
+  info.context.remark(info.caller, observe::RemarkType::Missed, std::string(remark.name),
+                      fmt::format("@{} not inlined because {}", info.module.names.text(callee.name),
+                                  fmt::format(fmt::runtime(remark.reason), cost, inline_threshold)),
+                      call.location());
 }
 
 void remark_inlined(const InlineFunctionInfo &info, const Ins &call, const Function &callee) {
@@ -141,23 +139,22 @@ void remark_inlined(const InlineFunctionInfo &info, const Ins &call, const Funct
   std::string message = is_sole_call_to_internal(info.graph, callee)
                             ? fmt::format("@{} inlined with cost {} as its only use", name, cost)
                             : fmt::format("@{} inlined with cost {} and threshold {}", name, cost, inline_threshold);
-  info.context->remark(info.caller, observe::RemarkType::Applied, "Inlined", std::move(message), call.location());
+  info.context.remark(info.caller, observe::RemarkType::Applied, "Inlined", std::move(message), call.location());
 }
 
-// Returns the index of the first call to inline in the block, or the block's size if there is none. Reports a missed
-// remark for each call kept before it.
+// Returns the block's size if it has no call to inline. Reports a missed remark for each call kept on the way.
 std::size_t find_call_to_inline(const InlineFunctionInfo &info, const Block &block) {
   for (std::size_t i = 0; i < block.ins.size(); ++i) {
     const Function *callee = info.graph.direct_callee(info.caller, block.ins[i]);
     if (!callee) continue;
     const auto reason = missed_reason(info, block.ins[i], *callee);
     if (!reason) return i;
-    else if (info.context && info.context->keeps_remarks()) remark_missed(info, block.ins[i], *callee, *reason);
+    else if (info.context.keeps_remarks()) remark_missed(info, block.ins[i], *callee, *reason);
   }
   return block.ins.size();
 }
 
-// A new temporary in the caller for each temporary of a callee.
+// Maps the values of one inlined copy of a callee.
 class ValueMapper {
 public:
   ValueMapper(Builder &builder, const Function &callee)
@@ -165,7 +162,7 @@ public:
     for (u32 i = 1; i < callee.tmps.size(); ++i) _tmps[i] = builder.new_tmp(callee.tmps[i].cls, callee.tmps[i].name);
   }
 
-  // Returns the caller's equivalent of a callee's Ref, copying any constant or call site.
+  // Copies a constant or call site into the caller.
   Ref map_value(Ref ref) {
     if (ref.kind == RefKind::Tmp) return _tmps[ref.index];
     else if (ref.kind == RefKind::Con) return _builder.get_con(_callee.cons[ref.index]);
@@ -200,8 +197,8 @@ Ref add_slot(InlineFunctionInfo &info, Builder &builder, TypeID type, bts::Strin
   return info.allocs.back().to;
 }
 
-// Defines a call's scalar result as a parameter of the following block. For an aggregate result, defines it there as a
-// copy of a new slot's address and returns the slot. Returns the null Ref otherwise.
+// Defines a scalar result as a parameter of the following block, and returns null. For an aggregate result, defines it
+// as a copy of a new slot's address and returns the slot.
 Ref define_result(InlineFunctionInfo &info, Builder &builder, const Ins &call, TypeID aggregate, Block &rest) {
   if (!call.to) return {};
   else if (!aggregate) {
@@ -224,7 +221,7 @@ void place_copy(Builder &builder, ValueMapper &values, const Function &callee, c
   builder.place(copy);
 }
 
-// Translates a callee's jump for the caller, finding targets by Block::id. A ret jumps to the block after the call.
+// Finds targets in the copies by the callee's Block::id. A ret jumps to the block after the call.
 Jump copy_jump(ValueMapper &values, const Jump &jump, std::span<Block *const> copies, Block *rest) {
   if (jump.op == JumpOp::Ret) {
     Jump to_rest{.op = JumpOp::Jump, .targets = {{.block = rest}}};
@@ -248,8 +245,8 @@ void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &val
     const TmpID param = callee.start()->params[i];
     const AbiParam &abi = callee.signature.params[i];
     Ref value = args[i];
-    // The callee may write to its byval parameter, so blit the argument into a new slot and pass that address.
-    if (abi.purpose == ArgumentPurpose::StructArgument) {
+    // The callee may write to its byval parameter, so pass it a copy of the argument.
+    if (abi.is_byval()) {
       value = add_slot(info, builder, abi.aggregate, callee.tmps[param.value].name);
       builder.place_blit(info.module.types[abi.aggregate.value].layout.size, args[i], value);
     }
@@ -258,8 +255,7 @@ void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &val
   }
 }
 
-// Replaces a call by the callee's body, and appends the new allocs to info.allocs. Returns the index of the block
-// holding the instructions after the call.
+// Appends the new allocs to info.allocs. Returns the index of the block holding the instructions after the call.
 std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::size_t ins_index,
                         const Function &callee) {
   Function &caller = info.caller;
@@ -267,7 +263,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   Block &block = *caller.blocks[block_index];
   const Ins call = block.ins[ins_index];
   // New call sites may move Function::calls, but the span points into the arena.
-  const std::span<const Ref> args = caller.calls[call.args[1].index].args;
+  const std::span<const Ref> args = call_site(caller, call).args;
   Block *rest = split_after_call(builder, block, ins_index);
   const TypeID result_aggregate = callee.signature.result.aggregate;
   const Ref result_slot = define_result(info, builder, call, result_aggregate, *rest);
@@ -309,8 +305,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   return block_index + copies.size();
 }
 
-// Inlines each call in the caller for which missed_reason() returns nullopt, and places the new allocs in the start
-// block. Returns the callee of each inlined call.
+// Places the new allocs in the start block, and returns the callee of each inlined call.
 std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
   std::vector<const Function *> inlined;
   Function &caller = info.caller;
@@ -322,7 +317,7 @@ std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
     else {
       const Ins &call = block.ins[ins_index];
       const Function &callee = *info.graph.direct_callee(caller, call);
-      if (info.context && info.context->keeps_remarks()) remark_inlined(info, call, callee);
+      if (info.context.keeps_remarks()) remark_inlined(info, call, callee);
       inlined.push_back(&callee);
       // Skips the copied blocks, since the pass kept their calls while visiting the callee.
       block_index = inline_call(info, block_index, ins_index, callee);
@@ -334,9 +329,8 @@ std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
 }
 } // namespace
 
-void inline_functions(Module &module, PassContext *context) {
-  // One graph suffices. inline_calls() skips copied calls, which the pass also kept in their original functions, so
-  // each of their callees has fewer inlined calls than direct_call_count().
+void inline_functions(Module &module, PassContext &context) {
+  // A copied call was also kept in its original function, so the erase below never removes its callee.
   const CallGraph graph(module);
   std::unordered_map<const Function *, u32> costs;
   // Each count includes the calls inlined into the function's callees.
@@ -357,8 +351,7 @@ void inline_functions(Module &module, PassContext *context) {
     return found != inlined_calls.end() && fn->linkage == Linkage::Internal && !graph.has_address_taken(*fn) &&
            found->second == graph.direct_call_count(*fn);
   });
-  if (context)
-    for (const auto &fn : module.functions) context->count(*fn, InlineCounter::CallsInlined, calls_inlined[fn.get()]);
+  for (const auto &fn : module.functions) context.count(*fn, InlineCounter::CallsInlined, calls_inlined[fn.get()]);
 }
 
 } // namespace pepp::tc::ssa

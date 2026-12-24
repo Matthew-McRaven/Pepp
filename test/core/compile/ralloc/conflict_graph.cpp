@@ -75,7 +75,8 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
   // %l and %d are loads, since constants would have no variables. The comparison in ^test's brif keeps both live from
   // their writes.
   ssa::Module cmp_module;
-  const ssa::Function &cmp_fn = parse_function(R"(define @f() {
+  const ssa::Function &cmp_fn = parse_function(R"(form tac
+define @f() {
 ^start:
   %l = load 2 : (i16) -> i16
   %d = load 4 : (i16) -> i16

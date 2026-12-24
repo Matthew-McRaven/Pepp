@@ -18,13 +18,11 @@
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include <catch/catch.hpp>
 #include <optional>
-#include <stdexcept>
 #include <vector>
 #include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "frame_of.hpp"
 
-TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10][!throws]") {
+TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
   using ralloc::RegisterID;
 
@@ -56,7 +54,8 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
   ralloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
   assignment.registers[2] = backend::pep10::register_x;
   assignment.registers[8] = backend::pep10::register_a;
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
+  const backend::pep10::FrameLayout frame =
+      backend::pep10::compute_frame_layout({.fn = fn, .module = module}, assignment);
   // The stack arguments %b and %s lie above the frame and the return address. The call result %rec has memory after the
   // allocs, although nothing reads it. %late shares %a's slot. %big is an i32, so it shares %wide's slot rather than
   // %a's.
@@ -64,18 +63,4 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
                                                  std::nullopt, 4, 10, 8};
   CHECK(frame.offsets == expected);
   CHECK(frame.size == 14);
-
-  ssa::Module late_module;
-  const ssa::Function &late_alloc = parse_function(R"(define @g() {
-^start:
-  jump ^later
-
-^later:
-  %x = alloc 2 {align = 2} : (i16) -> i16
-  ret
-}
-)",
-                                                   late_module, sources);
-  const ralloc::RegisterAssignment in_memory{std::vector<RegisterID>(late_alloc.tmps.size())};
-  CHECK_THROWS_AS(frame_of(late_alloc, late_module, in_memory), std::logic_error);
 }

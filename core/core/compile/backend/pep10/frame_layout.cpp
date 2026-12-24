@@ -27,16 +27,12 @@
 namespace pepp::tc::backend::pep10 {
 
 namespace {
-// Returns the size in bytes that an Alloc requests.
-u32 alloc_size(const ssa::Function &fn, const ssa::Block &block, const ssa::Ins &ins, u32 max_align) {
-  const auto size = ssa::integer_constant(fn, ins.args[0]);
-  // Each execution of an Alloc needs new memory, so require the start block, which no jump can target.
-  if (&block != fn.start()) throw std::logic_error("compute_frame_layout: an alloc is outside the start block");
-  else if (!size || *size < 0) throw std::logic_error("compute_frame_layout: an alloc has no constant size");
+// Returns an Alloc's size in bytes.
+u32 alloc_size(const ssa::Function &fn, const ssa::Ins &ins, u32 max_align) {
   // Calls keep the stack pointer aligned only to max_align.
-  else if (ins.op.alignment() > max_align)
+  if (ins.op.alignment() > max_align)
     throw std::logic_error("compute_frame_layout: an alloc is aligned above max_align");
-  else return static_cast<u32>(*size);
+  else return static_cast<u32>(ssa::integer_constant(fn, ins.args[0]).value());
 }
 
 // Returns the layout of a call's aggregate result.
@@ -52,10 +48,9 @@ ssa::ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa
 }
 } // namespace
 
-FrameLayout compute_frame_layout(const ssa::Function &fn, const ssa::Module &module, const ssa::UseDefLists &use_defs,
-                                 const ssa::BaseOffsets &base_offsets, const ralloc::InstructionCFG &cfg,
-                                 const ssa::InstructionLiveness &liveness,
-                                 const ralloc::RegisterAssignment &assignment) {
+FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc::RegisterAssignment &assignment) {
+  const ssa::Function &fn = info.fn;
+  const ssa::Module &module = info.module;
   const u32 max_align = module.layout.max_align;
   FrameLayout ret{std::vector<std::optional<u32>>(fn.tmps.size())};
   // Places the temporary's memory at the end of the frame, padded to the alignment.
@@ -67,10 +62,10 @@ FrameLayout compute_frame_layout(const ssa::Function &fn, const ssa::Module &mod
 
   for (const ssa::Block *block : fn.blocks)
     for (const ssa::Ins &ins : block->ins)
-      if (ins.op.op == ssa::Op::Alloc) place(ins.to.index, alloc_size(fn, *block, ins, max_align), ins.op.alignment());
+      if (ins.op.op == ssa::Op::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
       else if (ins.op.op == ssa::Op::Call && ins.to) {
         if (const ssa::TypeID type = fn.calls[ins.args[1].index].signature.result.aggregate) {
-          const ssa::ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), use_defs);
+          const ssa::ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), info.use_defs);
           place(ins.to.index, layout.size, layout.align);
         }
       }
@@ -86,13 +81,15 @@ FrameLayout compute_frame_layout(const ssa::Function &fn, const ssa::Module &mod
   std::map<u32, std::vector<ssa::TmpID>> in_memory;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
     const ssa::TmpID id{tmp};
-    if (!stack_offsets[tmp] && !use_defs.uses(id).empty() && !assignment.registers[tmp] && !base_offsets.find(id))
+    if (!stack_offsets[tmp] && !info.use_defs.uses(id).empty() && !assignment.registers[tmp] &&
+        !info.base_offsets.find(id))
       in_memory[ssa::size_of(fn.tmps[tmp].cls)].push_back(id);
   }
   // Give each color one slot, as LLVM's StackSlotColoring does. Equal slots pack without padding, since a size is a
   // multiple of its alignment.
   for (const auto &[size, tmps] : in_memory) {
-    const std::vector<u32> colors = chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, cfg, liveness, tmps));
+    const std::vector<u32> colors =
+        chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, info.instruction_cfg, info.liveness, tmps));
     const u32 first_slot = bits::align_up(ret.size, std::min(size, max_align));
     for (std::size_t i = 0; i < tmps.size(); ++i) ret.offsets[tmps[i].value] = first_slot + colors[i] * size;
     ret.size = first_slot + (std::ranges::max(colors) + 1) * size;

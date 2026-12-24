@@ -43,12 +43,11 @@
 #include <string_view>
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
-// An operation of the IL.
 enum class Op : u8 {
   Add,
   Sub,
@@ -65,19 +64,16 @@ enum class Op : u8 {
   Sar,
   Shr,
   Shl,
-  // Reads memory. The data type is the size of the memory location, and the load extends the value by its signedness.
-  // An untyped load reads a whole value of its class.
+  // Reads memory of the data type's width and extends by signedness. An untyped load reads a whole value of its class.
   Load,
   Copy,
   // Compares two values using the predicate and data type of the Operation.
   Cmp,
   // Writes a value of the Operation's data type to memory.
   Store,
-  // Widens a value of the Operation's data type to the instruction's class. Signed extends by sign, Unsigned by zero,
-  // and Float converts to the wider floating-point class.
+  // Widens a value from the data type to the instruction's class. Extends by signedness, and converts a float.
   Ext,
-  // Narrows a value of the Operation's data type to the instruction's class. Keeps the low bits of an integer, and
-  // converts a floating-point value.
+  // Narrows a value from the data type to the instruction's class. Keeps an integer's low bits, and converts a float.
   Trunc,
   // Converts an integer of the Operation's data type to the instruction's floating-point class.
   Itof,
@@ -85,28 +81,25 @@ enum class Op : u8 {
   Ftosi,
   // Converts a floating-point value of the Operation's data type to an unsigned integer of the instruction's class.
   Ftoui,
-  // Reinterprets the bits of the operand as the instruction's class. The operand's class has the same width, in the
-  // other of integer and floating-point.
+  // Reinterprets the bits. The operand's class has the result's width, in the other of integer and floating-point.
   Bitcast,
   // Allocates the number of bytes of stack memory given by the operand, at the Operation's alignment, and yields the
   // address.
   Alloc,
-  // Copies the Operation's size in bytes from the address in the first operand to the address in the second. The
-  // regions are disjoint or equal.
+  // Copies Operation::size() bytes from the first operand's address to the second's. The regions are disjoint or equal.
   Blit,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,
   // Initializes the argument list pointed to by the operand.
   Vastart,
-  // Calls the function pointed to by the first operand. The second operand is a call site, which lists the arguments
-  // and the callee's signature. If the callee returns an aggregate, the result points to it.
+  // Calls the first operand. The second is a call site. For a callee returning an aggregate, the result points to the
+  // aggregate.
   Call,
   // Does nothing. A pass that deletes an instruction overwrites it with a Nop, because erasing shifts the InsSite of
   // every later instruction.
   Nop,
 };
 
-// The constraint on the class of one operand.
 enum class OperandConstraint : u8 {
   // The operand is absent.
   None,
@@ -126,10 +119,8 @@ enum class OperandConstraint : u8 {
   Int,
 };
 
-// How the instruction's class compares with the pointer class of the layout or with the width of the operation's data
-// type. Every constraint but Any and Pointer also requires the class and type to be both integer or both
-// floating-point. If the operation has no data type, every constraint but Pointer accepts any class in
-// OpInfo::result_classes.
+// Wider and Narrower require a class and data type both integer or both floating-point. Without a data type, every
+// constraint but Pointer accepts any class in OpInfo::result_classes.
 enum class ResultConstraint : u8 {
   // No comparison.
   Any,
@@ -141,7 +132,6 @@ enum class ResultConstraint : u8 {
   Pointer,
 };
 
-// The constraint on the number of results of an instruction.
 enum class ResultCount : u8 {
   ZeroResults,
   OneResult,
@@ -169,7 +159,7 @@ constexpr bool has_type(OperationFormat format) noexcept {
 struct OpInfo {
   Op op;
   std::string_view name;
-  // The classes allowed for an instruction of the operation.
+  // The classes allowed for a result of the operation. Empty for ResultCount::ZeroResults.
   ClassSet result_classes;
   OperandConstraint first_operand;
   OperandConstraint second_operand;
@@ -178,10 +168,9 @@ struct OpInfo {
   Encoding encodings = Encoding{};
   ResultConstraint result_constraint = ResultConstraint::Any;
   ResultCount result_count = ResultCount::OneResult;
-  // The data type may be omitted.
   bool type_optional = false;
-  // Code motion must keep every instruction of this operation in its block and in order among pinned instructions.
-  // is_pinned() also returns true for a division, remainder or shift that may trap.
+  // Code motion must keep its instructions in their blocks and in order among pinned instructions. is_pinned() also
+  // returns true for a division, remainder or shift that may trap.
   bool pinned = false;
   // is_commutative() also returns true for an eq, ne, o or uo cmp.
   bool commutative = false;
@@ -189,25 +178,22 @@ struct OpInfo {
   std::optional<i64> identity{};
   // An integer instruction with two equal operands yields that operand.
   bool idempotent = false;
-  // Integer (x op y) op z equals x op (y op z). We leave mul unset, since rewriting x * 3 * 4 as x * 12 replaces a
-  // shift with a second runtime call if x * 3 has another use.
+  // Integer (x op y) op z equals x op (y op z). Unset for mul, since folding x * 3 * 4 into x * 12 adds a runtime call
+  // if x * 3 has another use.
   bool associative = false;
 
-  // Returns the constraints on the two operands, in order.
   constexpr std::array<OperandConstraint, 2> operand_constraints() const noexcept {
     return {first_operand, second_operand};
   }
 };
 
-// Returns the table entry for an operation.
 const OpInfo &op_info(Op op) noexcept;
 // Returns the operation with the given name, or nullopt if there is none.
 std::optional<Op> find_op(std::string_view name) noexcept;
 
-// Returns the operand class required by the constraint in an instruction of the given class. Returns nullopt for None
-// and CallSite, or if the layout, data type or instruction class yields no operand class (e.g., SameSizeAsResult in
-// I16). Call accepts_class() to check the instruction class.
-std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
+// Returns nullopt for None and CallSite, and if no class fits (e.g., SameSizeAsResult in I16). Callers must check the
+// instruction's class with accepts_class().
+std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const DataLayout &layout,
                                         DataType type) noexcept;
 
 } // namespace pepp::tc::ssa

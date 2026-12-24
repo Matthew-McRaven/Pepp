@@ -56,8 +56,12 @@ escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` h
 // be a keyword.
 
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
-module          ::= target? (type-def | declare | data-def | function)*
+// Give form `ssa`, `ssa_dominance_broken` or `tac`, or omit the line for general IL. In both SSA forms, define each
+// temporary once. In `ssa` form, make each definition dominate its uses. In `tac` form, put parameters and `alloc`s
+// only in the entry block, and give each `alloc` a non-negative constant size.
+module          ::= target? form? (type-def | declare | data-def | function)*
 target          ::= `target` bare-id
+form            ::= `form` bare-id
 declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` result-type)?
 type-list       ::= abi-param (`,` abi-param)* (`,` `...`)? | `...`
 function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` result-type)?

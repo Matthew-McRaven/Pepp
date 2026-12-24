@@ -1,14 +1,12 @@
 #include "as.hpp"
-#include <filesystem>
 #include <fstream>
 #include <iostream>
+#include "../frontend.hpp"
+#include "../link_os.hpp"
 #include "core/driver/figure_build.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
-#include "core/resources/figures/book.hpp"
-#include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
 
 namespace {
 // Writes each line followed by a newline to `path`, or to `default_out` when path == "-".
@@ -42,9 +40,7 @@ int AsTask::run() {
   }
   auto &cfg = *prepared;
   //  Provide names for .debug_line's units after the file parameters when they're not from standard io.
-  pepp::tc::DebugLineFiles debug_files;
-  std::error_code cwd_error;
-  if (const auto cwd = std::filesystem::current_path(cwd_error); !cwd_error) debug_files.directory = cwd.string();
+  pepp::tc::DebugLineFiles debug_files{.directory = term::current_directory()};
   if (_opts.file_sources.size() == 1 && _opts.file_sources[0] != "-") debug_files.source = _opts.file_sources[0];
   if (_opts.listing_enable && _opts.file_listing != "-") debug_files.listing = _opts.file_listing;
   std::visit([&](auto &arch_cfg) { arch_cfg.debug_files = debug_files; }, cfg);
@@ -135,12 +131,9 @@ std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Op
   using pepp::tc::MacroRegistry;
   std::shared_ptr<MacroRegistry> macros = nullptr;
   if (arch.default_macros) {
-    const pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
-    if (const auto book = books.find_book(pepp::edition_name(6))) {
-      auto book_macros = pepp::tc::pep10_book_macros(*book);
-      if (!book_macros) return std::unexpected(book_macros.error());
-      macros = std::move(*book_macros);
-    } else macros = std::make_shared<MacroRegistry>();
+    auto book_macros = pepp::tc::pep10_book_macros(term::pep10_book());
+    if (!book_macros) return std::unexpected(book_macros.error());
+    macros = std::move(*book_macros);
   }
   for (const auto &path : arch.macro_files) {
     const auto source = pepp::bts::MappedFileSource::open(path);

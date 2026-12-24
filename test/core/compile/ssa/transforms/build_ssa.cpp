@@ -28,7 +28,7 @@
 TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::BuildSSA, {}); };
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::BuildSSA, IlForm::General); };
 
   // Both ^start and ^loop assign %x and %s, so ^loop takes each as a parameter.
   CHECK(*rewrite(R"(define @f() -> i32 {
@@ -141,7 +141,8 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
 )",
                                            module, sources);
   std::vector<std::string> messages;
-  for (const VerifierError &error : build_ssa(uninitialized, module))
+  PassContext context(sources);
+  for (const VerifierError &error : build_ssa(uninitialized, module, context))
     messages.push_back(to_string(error.code, error.argument));
   CHECK(messages == std::vector{to_string(VerifierErrorCode::Value_Uninitialized, "y"),
                                 to_string(VerifierErrorCode::Value_Uninitialized, "x")});

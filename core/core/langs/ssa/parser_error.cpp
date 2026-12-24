@@ -38,6 +38,7 @@ std::string ParserError::to_string(NullaryError err) {
   case NullaryError::Size_Expected: return "Expected a size below 2^24";
   case NullaryError::LineColumn_Expected: return "Expected a line or column counting from one";
   case NullaryError::Target_Misplaced: return "Only the first item may be a target";
+  case NullaryError::Form_Misplaced: return "Only the first item, or the one after the target, may be a form";
   case NullaryError::Global_Expected: return "Expected global or constant";
   case NullaryError::Length_Expected: return "Expected an array length (e.g., 4)";
   case NullaryError::Constant_Expected: return "Expected a constant (e.g., 1 or @x)";
@@ -52,8 +53,9 @@ std::string ParserError::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Token_Expected: return fmt::format("Expected \"{}\"", arg);
   case UnaryError::Token_Invalid:
-    return fmt::format("Expected target, define, declare, a type or a symbol, not {}", arg);
+    return fmt::format("Expected target, form, define, declare, a type or a symbol, not {}", arg);
   case UnaryError::Target_Unknown: return fmt::format("Unknown target {}", arg);
+  case UnaryError::Form_Unknown: return fmt::format("Unknown form {}", arg);
   case UnaryError::Length_Mismatch: return fmt::format("Expected a string of {} bytes", arg);
   case UnaryError::Type_Unknown: return fmt::format("Type !{} is not defined", arg);
   case UnaryError::Type_Redefined: return fmt::format("Type !{} is already defined", arg);

@@ -25,8 +25,8 @@ namespace pepp::tc::ssa {
 
 namespace {
 
-// Returns the widths clamped to the class. significant_bits is also at most one above active_bits, since one zero above
-// the active bits serves as the sign.
+// Clamps the widths to the class. significant_bits is at most active_bits + 1, since a zero above the active bits
+// serves as the sign.
 Widths clamp_widths(int active, int significant, ValueClass cls) {
   const int width = width_of(cls);
   active = std::clamp(active, 0, width);
@@ -83,8 +83,7 @@ Widths shifted_widths(Op op, Widths lhs, int count, ValueClass cls) {
   return clamp_widths(may_be_negative ? width : lhs.active_bits - count, lhs.significant_bits - count, cls);
 }
 
-// Returns the widths of a udiv, div, urem or rem by a constant. A zero divisor, or a negative one in a div or rem,
-// gives class widths.
+// Returns class widths for a zero divisor, or a negative one in a div or rem.
 Widths divided_widths(Op op, Widths lhs, i64 divisor, ValueClass cls) {
   const bool is_signed = op == Op::Div || op == Op::Rem;
   const u64 unsigned_divisor = static_cast<u64>(divisor) & mask_of(cls);
@@ -110,7 +109,7 @@ Widths result_widths(const Function &fn, const KnownWidths &known, const Ins &in
   case Op::Copy: [[fallthrough]];
   case Op::Trunc: return clamp_widths(operand(0).active_bits, operand(0).significant_bits, cls);
   case Op::Load: return extended_widths(ins.op.type(), cls);
-  case Op::Call: return extended_widths(fn.calls[ins.args[1].index].signature.result.type, cls);
+  case Op::Call: return extended_widths(call_site(fn, ins).signature.result.type, cls);
   case Op::Ext: return extended_widths(ins.op.type(), operand(0), cls);
   case Op::Cmp: return constant_widths(1, cls);
   case Op::And: [[fallthrough]];

@@ -25,6 +25,8 @@
 #include <string_view>
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/arch/pepx/isa/pep10.hpp"
+#include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
@@ -37,6 +39,7 @@
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/listing.hpp"
+#include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
@@ -56,11 +59,20 @@ ELFIO::elfio read_back(pepp::tc::ElfResult &result) {
   REQUIRE(elf.load(in));
   return elf;
 }
+// The contents of a PROGBITS section, which must exist.
+bits::span<const u8> bytes_of(ELFIO::elfio &elf, const char *name) {
+  const auto *sec = elf.sections[name];
+  REQUIRE(sec != nullptr);
+  CHECK(sec->get_type() == ELFIO::SHT_PROGBITS);
+  return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
+}
+
 struct Symbol {
   std::string name;
   unsigned char bind, type;
   ELFIO::Elf_Half shndx;
   ELFIO::Elf64_Addr value;
+  bool operator==(const Symbol &) const = default;
 };
 
 std::vector<Symbol> symbols_of(ELFIO::elfio &elf) {
@@ -202,13 +214,7 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     }
 
     // The two line number sections each hold one DWARF 5 unit, mapping addresses back to 1-indexed lines.
-    const auto bytes_of = [&](const char *name) {
-      const auto *sec = elf.sections[name];
-      REQUIRE(sec != nullptr);
-      CHECK(sec->get_type() == ELFIO::SHT_PROGBITS);
-      return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
-    };
-    const auto encoded = bytes_of(pepp::tc::debugLineSection);
+    const auto encoded = bytes_of(elf, pepp::tc::debugLineSection);
     const auto source_unit = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, 0);
     REQUIRE(source_unit.has_value());
     CHECK(source_unit->header.address_size == 2);
@@ -723,6 +729,34 @@ x:.WORD loop
     REQUIRE(!words.empty());
     CHECK((*words.begin()).section == data_section);
     CHECK((*words.begin()).start == 2);
+  }
+  SECTION("Pep/10 from streamed lines") {
+    auto context = std::make_unique<AsmbContext>();
+    Streamer<PepInstruction> streamer{*context};
+    context->symbol_table()->define("long_function_name");
+    backend::pep10::place_label(streamer, "long_function_name", ssa::Linkage::External);
+    const auto row = [](std::string_view name) { return pep::row_of(pep::pep10::instructions, name); };
+    streamer.append_instruction({.row = row("ASLA"), .mode = pep::AddrMode::Unary});
+    const auto callee = backend::pep10::symbol_reference(*context, "callee", 0);
+    streamer.append_instruction({.row = row("CALL"), .mode = pep::AddrMode::I, .operand = callee});
+    streamer.append_instruction({.row = row("RET"), .mode = pep::AddrMode::Unary});
+
+    auto built = assemble_pep10({}, {.source = true}, std::move(context));
+    auto parsed = assemble_pep10({}, {.source = true}, R"(.EXPORT long_function_name
+long_function_name:
+ASLA
+CALL callee,i
+RET
+)");
+    REQUIRE(built.ok());
+    REQUIRE(parsed.ok());
+    CHECK(built.formatted_source == parsed.formatted_source);
+    auto built_elf = read_back(*built.elf()), parsed_elf = read_back(*parsed.elf());
+    CHECK(std::ranges::equal(bytes_of(built_elf, ".text"), bytes_of(parsed_elf, ".text")));
+    const auto built_symbols = symbols_of(built_elf), parsed_symbols = symbols_of(parsed_elf);
+    CHECK(built_symbols == parsed_symbols);
+    CHECK(relocations_of(built_elf, ".rela.text", built_symbols) ==
+          relocations_of(parsed_elf, ".rela.text", parsed_symbols));
   }
   // RISC-V shares the writer. Validate that the output type is respected.
   SECTION("RISC-V") {

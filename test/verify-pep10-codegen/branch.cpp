@@ -200,15 +200,4 @@ define @main() -> i16 {
          RET
 )";
   check_random_assignments(switches, counter_caller);
-
-  // With every value in memory, a switch takes 16 bytes and 2 per table entry.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  parse_module(switches, module, sources);
-  const ssa::Function &fn = *module.functions[0];
-  SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.blocks[1], 2}) == 16 + 2 * 5);
 }

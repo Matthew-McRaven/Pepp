@@ -20,7 +20,7 @@
 #include <map>
 #include <utility>
 #include <variant>
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 
 namespace pepp::bts {
