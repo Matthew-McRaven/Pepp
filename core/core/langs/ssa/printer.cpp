@@ -153,7 +153,7 @@ std::string type_name(TypeID id, const Module &module) {
 // Returns the data type. For a StructArgument, appends the byval entry.
 std::string to_string(const AbiParam &param, const Module &module) {
   auto ret = to_string(param.type);
-  if (param.purpose == ArgumentPurpose::StructArgument)
+  if (param.is_byval())
     ret += " " + dictionary(std::array{fmt::format("byval = {}", type_name(param.aggregate, module))});
   return ret;
 }

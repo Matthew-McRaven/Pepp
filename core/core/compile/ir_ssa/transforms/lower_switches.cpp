@@ -21,7 +21,6 @@
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -56,10 +55,7 @@ std::vector<std::vector<std::size_t>> find_jump_tables(const Jump &jump, ValueCl
   // Each case's sign-extended value and index. Two spellings of a case value can denote one value of the class (e.g.,
   // 65535 and -1 as an i16).
   std::vector<std::pair<i64, std::size_t>> cases(n);
-  for (std::size_t i = 0; i < n; ++i) {
-    const u64 value = bits::sign_extend(static_cast<u64>(jump.case_values[i]), size_of(cls));
-    cases[i] = {static_cast<i64>(value), i};
-  }
+  for (std::size_t i = 0; i < n; ++i) cases[i] = {sign_extend(static_cast<u64>(jump.case_values[i]), cls), i};
   std::ranges::sort(cases);
 
   // tests[i] is the fewest tests for the sorted cases from i on. The first of those tests holds the cases from i to

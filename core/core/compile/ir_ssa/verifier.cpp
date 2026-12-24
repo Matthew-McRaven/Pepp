@@ -186,8 +186,7 @@ void verify_ins(const Function &fn, const Module &module, NameState &names, cons
 // Reports the first rule broken by the aggregate type of a parameter or result, adding the index or data type quoted by
 // the message.
 template <typename Report> void verify_aggregate(const AbiParam &param, const Module &module, Report &&report) {
-  if (!param.aggregate && param.purpose == ArgumentPurpose::StructArgument)
-    report(VerifierErrorCode::Aggregate_Expected, "");
+  if (!param.aggregate && param.is_byval()) report(VerifierErrorCode::Aggregate_Expected, "");
   else if (!param.aggregate) return;
   else if (param.aggregate.value >= module.types.size())
     report(VerifierErrorCode::Aggregate_Invalid, std::to_string(param.aggregate.value));

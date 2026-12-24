@@ -37,9 +37,8 @@ namespace {
 
 // Returns true if a recursive call can reuse the frame, ignoring escaping locals.
 bool allows_frame_reuse(const Function &fn) {
-  const auto is_byval = [](const AbiParam &param) { return param.purpose == ArgumentPurpose::StructArgument; };
   return !fn.signature.variadic && fn.linkage != Linkage::Common && !fn.signature.result.aggregate &&
-         std::ranges::none_of(fn.signature.params, is_byval) && has_only_static_allocs(fn);
+         std::ranges::none_of(fn.signature.params, &AbiParam::is_byval) && has_only_static_allocs(fn);
 }
 
 // Returns true if the address of any local escapes. Callers must pass a function with only static allocs.

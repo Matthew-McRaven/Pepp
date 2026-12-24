@@ -38,6 +38,7 @@ struct AbiParam {
   // type is the i type as wide as a pointer.
   TypeID aggregate;
 
+  bool is_byval() const noexcept { return purpose == ArgumentPurpose::StructArgument; }
   bool operator==(const AbiParam &) const = default;
 };
 

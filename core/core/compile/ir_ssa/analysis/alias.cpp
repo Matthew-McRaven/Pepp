@@ -60,7 +60,7 @@ template <typename F> void for_each_escaping_operand(const Function &fn, const I
     f(ins.args[0]);
     // A StructArgument passes the callee a copy, so the operand does not escape.
     for (std::size_t i = 0; i < site.args.size(); ++i)
-      if (site.signature.params[i].purpose == ArgumentPurpose::Normal) f(site.args[i]);
+      if (!site.signature.params[i].is_byval()) f(site.args[i]);
     break;
   }
   // vaarg and vastart access the argument list without a load or store, so the list's address escapes.

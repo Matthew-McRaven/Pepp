@@ -249,7 +249,7 @@ void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &val
     const AbiParam &abi = callee.signature.params[i];
     Ref value = args[i];
     // The callee may write to its byval parameter, so blit the argument into a new slot and pass that address.
-    if (abi.purpose == ArgumentPurpose::StructArgument) {
+    if (abi.is_byval()) {
       value = add_slot(info, builder, abi.aggregate, callee.tmps[param.value].name);
       builder.place_blit(info.module.types[abi.aggregate.value].layout.size, args[i], value);
     }

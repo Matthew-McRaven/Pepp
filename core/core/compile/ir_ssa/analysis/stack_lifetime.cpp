@@ -187,8 +187,7 @@ struct LifetimeWalk {
       else if (ins.op.op == Op::Call) {
         const CallSite &call = call_site(fn, ins);
         for (std::size_t arg = 0; arg < call.args.size(); ++arg)
-          if (call.signature.params[arg].purpose == ArgumentPurpose::StructArgument)
-            read_slot(call.args[arg], position);
+          if (call.signature.params[arg].is_byval()) read_slot(call.args[arg], position);
       }
     }
   }

@@ -230,8 +230,8 @@ std::expected<std::optional<u64>, RunError> Interpreter::call(const Function &fn
   const auto &params = frame.block->params;
   for (std::size_t i = 0; i < params.size() && i < args.size(); ++i) {
     const AbiParam &param = fn.signature.params[i];
-    const auto arg = param.purpose == ArgumentPurpose::StructArgument ? copy_aggregate(frame, param.aggregate, args[i])
-                                                                      : std::expected<u64, RunError>{args[i]};
+    const auto arg =
+        param.is_byval() ? copy_aggregate(frame, param.aggregate, args[i]) : std::expected<u64, RunError>{args[i]};
     if (!arg) return std::unexpected(arg.error());
     assign(frame, Ref::tmp(params[i]), *arg);
   }
