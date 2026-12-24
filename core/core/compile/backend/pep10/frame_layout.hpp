@@ -43,10 +43,9 @@ struct FrameLayout {
 // a register nor a BaseOffsets entry. If a parameter's argument is on the stack, the parameter's offset locates that
 // argument instead. Temporaries of one size may share a slot unless build_tmp_conflict_graph() finds a conflict between
 // them. Temporaries of different sizes never share, since selection may store one word of a result before it reads the
-// next word of an operand. Callers must pass a function in TAC form, with analyses and an assignment built from its
-// current state. Throws std::logic_error for an Alloc outside the start block or without a non-negative constant size,
-// and for an aggregate call result with more than one definition. Also throws it if an Alloc or an aggregate call
-// result is aligned above module.layout.max_align.
+// next word of an operand. Callers must pass a function that passes verify_tac(), with analyses and an assignment
+// built from its current state. Throws std::logic_error for an aggregate call result with more than one definition, and
+// for an Alloc or an aggregate call result aligned above module.layout.max_align.
 FrameLayout compute_frame_layout(const ssa::Function &fn, const ssa::Module &module, const ssa::UseDefLists &use_defs,
                                  const ssa::BaseOffsets &base_offsets, const ralloc::InstructionCFG &cfg,
                                  const ssa::InstructionLiveness &liveness,

@@ -155,8 +155,11 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   std::vector<std::string> messages;
   for (const VerifierError &error : verify_ssa(broken, parsed))
     messages.push_back(to_string(error.code, error.argument));
-  CHECK(messages == std::vector{to_string(Use_NotDominated, "a"), to_string(Use_NotDominated, "b"),
-                                to_string(Definition_Repeated, "r"), to_string(Use_NotDominated, "d")});
+  CHECK(messages == std::vector{to_string(Definition_Repeated, "r"), to_string(Use_NotDominated, "a"),
+                                to_string(Use_NotDominated, "b"), to_string(Use_NotDominated, "d")});
+  const auto definition_errors = verify_definitions(broken, parsed);
+  REQUIRE(definition_errors.size() == 1);
+  CHECK(to_string(definition_errors[0].code, definition_errors[0].argument) == messages[0]);
 
   // The reader rejects an undefined value, so only a Builder can produce one.
   Function undefined_use;
@@ -169,10 +172,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   REQUIRE(use_errors.size() == 1);
   CHECK(use_errors[0].code == Value_Undefined);
 
-  // verify_tac() accepts the parameters of the start block, a temporary assigned twice and a brif with a comparison.
-  // verify_ssa() rejects the reassignment and the comparison.
   Module tac_module;
-  const Function &tac = parse_function(R"(define @f(%n: i32) -> i32 {
+  const Function &tac = parse_function(R"(form tac
+define @f(%n: i32) -> i32 {
 ^start:
   %r = copy %n : (i32) -> i32
   %r = add %r, 1 : (i32, i32) -> i32
@@ -185,23 +187,28 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
                                        tac_module, parsed_sources);
   CHECK(verify_tac(tac, tac_module).empty());
   const auto ssa_errors = verify_ssa(tac, tac_module);
-  REQUIRE(ssa_errors.size() == 2);
-  CHECK(ssa_errors[0].code == Comparison_Unexpected);
-  CHECK(ssa_errors[1].code == Definition_Repeated);
+  REQUIRE(ssa_errors.size() == 1);
+  CHECK(ssa_errors[0].code == Definition_Repeated);
+  tac_module.form = IlForm::General;
+  const auto general_errors = verify(tac, tac_module);
+  REQUIRE(general_errors.size() == 1);
+  CHECK(general_errors[0].code == Comparison_Unexpected);
   Module loop_module;
   const Function &loop = parse_function(R"(define @f() -> i32 {
 ^start:
   jump ^loop(0)
 
 ^loop(%i: i32):
+  %p = alloc 4 {align = 2} : (i16) -> i16
   ret %i
 }
 )",
                                         loop_module, parsed_sources);
   const auto tac_errors = verify_tac(loop, loop_module);
-  REQUIRE(tac_errors.size() == 1);
+  REQUIRE(tac_errors.size() == 2);
   CHECK(block_of(tac_errors[0].subject) == loop.blocks[1]);
   CHECK(to_string(tac_errors[0].code, tac_errors[0].argument) == to_string(Parameter_Unexpected, "i"));
+  CHECK(tac_errors[1].code == Alloc_Dynamic);
 }
 
 TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.compile][kind:unit][arch:*]") {

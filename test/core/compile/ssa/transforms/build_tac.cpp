@@ -113,8 +113,7 @@ TEST_CASE("IL TAC construction", "[scope:core][scope:core.compile][kind:unit][ar
 }
 )");
 
-  // The cmp of %moved and the cmp of %followed move, the latter past an add. %read is also returned, %b is written
-  // after the cmp of %written, and the last brif already has a comparison.
+  // Only %moved and %followed move into their brif. %read is also returned, and an add writes %b after %written.
   const std::string_view compares = R"(define @h(%a: i16, %b: i16) -> i16 {
 ^start:
   %moved = cmp.slt %a, %b : (i16, i16) -> i16
@@ -138,8 +137,7 @@ TEST_CASE("IL TAC construction", "[scope:core][scope:core.compile][kind:unit][ar
   brif %written, ^compared, ^done
 
 ^compared:
-  %left = cmp.eq %a, %b : (i16, i16) -> i16
-  brif cmp.ne %left, 0 : (i16, i16), ^done, ^sum
+  brif %a, ^done, ^sum
 
 ^sum:
   ret %sum

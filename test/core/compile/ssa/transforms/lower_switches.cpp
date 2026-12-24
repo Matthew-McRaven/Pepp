@@ -108,6 +108,7 @@ define @main() -> i16 {
                module, sources);
   CHECK(run(module, "main").value().value == 1827);
 
+  module.form = IlForm::TAC;
   for (const auto &fn : module.functions) {
     lower_switches(*fn);
     CHECK(verify(*fn, module).empty());

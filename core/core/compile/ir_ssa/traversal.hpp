@@ -51,11 +51,17 @@ template <typename F> void for_each_address_use(std::span<const DataDefinition> 
         if (const auto *address = std::get_if<SymbolAddress>(&value->value.value)) f(address->symbol);
 }
 
-// Returns true if every alloc is static, i.e., has a constant size and runs once per call.
+// Returns true if the alloc has a non-negative constant size and runs once per call.
+inline bool is_static_alloc(const Function &fn, const Block &block, const Ins &ins) {
+  const auto size = integer_constant(fn, ins.args[0]);
+  // No jump targets the start block, so its instructions run once per call.
+  return &block == fn.start() && size && *size >= 0;
+}
+
 inline bool has_only_static_allocs(const Function &fn) {
   return std::ranges::all_of(fn.blocks, [&](const Block *block) {
     return std::ranges::all_of(block->ins, [&](const Ins &ins) {
-      return ins.op.op != Op::Alloc || (block == fn.start() && integer_constant(fn, ins.args[0]));
+      return ins.op.op != Op::Alloc || is_static_alloc(fn, *block, ins);
     });
   });
 }

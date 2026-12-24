@@ -123,7 +123,7 @@ inline void check_main(std::string_view il) {
   INFO(il);
   ssa::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(il, module, sources);
+  const ssa::Function &fn = parse_function("form tac\n" + std::string(il), module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
 
   const std::string source = select_source(fn, module, in_memory(fn)) + "\n" + data_source(module);
@@ -144,7 +144,7 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   DiagnosticTable diag;
   ssa::Module module;
   support::SourceFileTable sources;
-  ssa::parse(diag, module, sources, il);
+  ssa::parse(diag, module, sources, "form tac\n" + std::string(il));
   for (const auto &[where, diagnostic] : diag) UNSCOPED_INFO(where.physical_line() << ": " << diagnostic.message);
   REQUIRE(diag.count() == 0);
   const i64 expected = ssa::run(module, "main").value().value.value();

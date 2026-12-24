@@ -26,7 +26,7 @@ enum class IlForm {
   General,
   SSA,
   SSADominanceBroken,
-  // Three-address code. Only the start block has parameters, and a temporary may be assigned more than once.
+  // Three-address code. Only the start block has parameters, allocs are static, and temporaries may be reassigned.
   TAC,
   Count,
 };

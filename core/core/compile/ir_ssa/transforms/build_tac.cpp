@@ -52,7 +52,7 @@ void place_copies(Function &fn, Block &pred, BlockCall &target, std::span<const 
 // result has another read or write, or a later instruction writes an operand.
 void move_comparison(Block &block, const UseDefLists &lists) {
   Jump &jump = block.jump;
-  if (jump.op != JumpOp::Brif || jump.has_comparison()) return;
+  if (jump.op != JumpOp::Brif) return;
   const auto cmp = std::ranges::find(block.ins, jump.arg, &Ins::to);
   if (cmp == block.ins.end() || cmp->op.op != Op::Cmp || cmp->op.type().encoding == Encoding::Float) return;
   const TmpID result = cmp->to.tmp_id();

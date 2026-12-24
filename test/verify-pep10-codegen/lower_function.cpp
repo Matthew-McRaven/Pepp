@@ -21,7 +21,8 @@ TEST_CASE("Pep/10 function lowering", "[scope:core][scope:core.compile][kind:int
   // TmpID 0 is unused, and %n, %i, %s, %a and %r follow.
   ssa::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%n: i16) -> i16 {
+  const ssa::Function &fn = parse_function(R"(form tac
+define @f(%n: i16) -> i16 {
 ^start:
   %i = copy 0 : (i16) -> i16
   %s = copy 0 : (i16) -> i16

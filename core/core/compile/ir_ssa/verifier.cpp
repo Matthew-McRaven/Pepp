@@ -49,6 +49,7 @@
 #include "core/compile/ir_ssa/analysis/dominators.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/names.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "fmt/format.h"
 
@@ -227,6 +228,29 @@ void verify_call(const Function &fn, const Module &module, NameState &names, con
   if (ins.to && ins.cls != promoted_class(site.signature.result.type, module.layout))
     report(VerifierErrorCode::CallResult_Mismatch);
 }
+
+// Returns the index of the instruction defining the temporary, or nullopt if no instruction defines it.
+std::optional<u32> def_index(const UseDefLists &lists, TmpID tmp) {
+  const Ins *ins = lists.def_ins(tmp);
+  if (!ins) return std::nullopt;
+  return static_cast<u32>(ins - lists.def_block(tmp)->ins.data());
+}
+
+// Returns the errors of verify_definitions().
+std::vector<VerifierError> definition_errors(const Function &fn, NameState &names, const UseDefLists &lists) {
+  std::vector<VerifierError> ret;
+  for (u32 i = 1; i < fn.tmps.size(); ++i) {
+    const TmpID tmp{i};
+    const auto report = [&](VerifierErrorCode code, VerifierErrorSubject subject) {
+      ret.push_back({.code = code, .subject = subject, .argument = std::string(names.tmp(tmp))});
+    };
+    if (lists.def_count(tmp) > 1)
+      report(VerifierErrorCode::Definition_Repeated, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
+    else if (lists.def_count(tmp) == 0)
+      for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.site);
+  }
+  return ret;
+}
 } // namespace
 
 const Block *block_of(const VerifierErrorSubject &subject) {
@@ -285,6 +309,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     else if (jump.op == JumpOp::Brif && !jump.has_comparison() && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     else if (!has_only_used_fields(jump)) report(VerifierErrorCode::Operand_Count, jump_ins, jump_info(jump.op).name);
+    else if (jump.has_comparison() && module.form != IlForm::TAC)
+      report(VerifierErrorCode::Comparison_Unexpected, jump_ins);
     else if (jump.has_comparison()) {
       const auto report_jump = [&](VerifierErrorCode code, std::string_view argument = {}) {
         report(code, jump_ins, argument);
@@ -345,33 +371,29 @@ std::vector<VerifierError> verify(TypeID type, const Module &module) {
   return ret;
 }
 
+std::vector<VerifierError> verify_definitions(const Function &fn, const Module &module) {
+  NameState names(fn, module);
+  return definition_errors(fn, names, UseDefLists(fn));
+}
+
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);
   const UseDefLists lists(fn);
   NameState names(fn, module);
-  std::vector<VerifierError> ret;
-  for (const Block *block : fn.blocks)
-    if (block->jump.has_comparison())
-      ret.push_back({.code = VerifierErrorCode::Comparison_Unexpected,
-                     .subject = InsSite{block, static_cast<u32>(block->ins.size())}});
+  std::vector<VerifierError> ret = definition_errors(fn, names, lists);
   for (u32 i = 1; i < fn.tmps.size(); ++i) {
     const TmpID tmp{i};
-    const auto report = [&](VerifierErrorCode code, VerifierErrorSubject subject) {
-      ret.push_back({.code = code, .subject = subject, .argument = std::string(names.tmp(tmp))});
-    };
+    if (lists.def_count(tmp) != 1) continue;
     const Block *def = lists.def_block(tmp);
-    const Ins *def_ins = lists.def_ins(tmp);
-    const auto def_index = def_ins ? std::optional(static_cast<u32>(def_ins - def->ins.data())) : std::nullopt;
-    if (lists.def_count(tmp) > 1) report(VerifierErrorCode::Definition_Repeated, subject_at(def, def_index));
-    else
-      for (const Use &use : lists.uses(tmp)) {
-        if (!def) report(VerifierErrorCode::Value_Undefined, use.site);
-        // A parameter's def_index is empty, which compares less than every index.
-        else if (cfg.is_reachable(use.site.block) &&
-                 (use.site.block == def ? use.site.index <= def_index : !tree.dominates(def, use.site.block)))
-          report(VerifierErrorCode::Use_NotDominated, use.site);
-      }
+    const auto index = def_index(lists, tmp);
+    for (const Use &use : lists.uses(tmp))
+      // A parameter's index is empty, which compares less than every index.
+      if (cfg.is_reachable(use.site.block) &&
+          (use.site.block == def ? use.site.index <= index : !tree.dominates(def, use.site.block)))
+        ret.push_back({.code = VerifierErrorCode::Use_NotDominated,
+                       .subject = use.site,
+                       .argument = std::string(names.tmp(tmp))});
   }
   return ret;
 }
@@ -379,17 +401,22 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) {
   NameState names(fn, module);
   std::vector<VerifierError> ret;
-  for (const Block *block : fn.blocks)
+  for (const Block *block : fn.blocks) {
     if (block != fn.start())
       for (const TmpID param : block->params)
         ret.push_back({.code = VerifierErrorCode::Parameter_Unexpected,
                        .subject = block,
                        .argument = std::string(names.tmp(param))});
+    for (u32 i = 0; i < block->ins.size(); ++i)
+      if (block->ins[i].op.op == Op::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
+        ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = InsSite{block, i}});
+  }
   return ret;
 }
 
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module) {
   if (module.form == IlForm::SSA) return verify_ssa(fn, module);
+  else if (module.form == IlForm::SSADominanceBroken) return verify_definitions(fn, module);
   else if (module.form == IlForm::TAC) return verify_tac(fn, module);
   return {};
 }
@@ -448,6 +475,8 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Comparison_Unexpected: return "A comparison in a brif requires three-address code";
   case VerifierErrorCode::Parameter_Unexpected:
     return fmt::format("Parameter %{} is outside the start block", argument);
+  case VerifierErrorCode::Alloc_Dynamic:
+    return "In three-address code, an alloc must be in the start block and have a non-negative constant size";
   case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
   case VerifierErrorCode::Slot_NeverStored: return fmt::format("Slot %{} is read but never stored to", argument);
   }

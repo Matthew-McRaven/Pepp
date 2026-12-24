@@ -204,7 +204,7 @@ define @main() -> i16 {
   // With every value in memory, a switch takes 16 bytes and 2 per table entry.
   ssa::Module module;
   support::SourceFileTable sources;
-  parse_module(switches, module, sources);
+  parse_module("form tac\n" + switches, module, sources);
   const ssa::Function &fn = *module.functions[0];
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);

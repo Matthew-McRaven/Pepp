@@ -327,7 +327,8 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form general", unary(UnaryError::Form_Unknown, "general"), 0, 5},
       // The reader reports each verifier error at its label, instruction, jump or data item.
-      {"form ssa\ndefine @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  %x = copy 2 : (i16) -> i16\n  ret\n}",
+      {"form ssa_dominance_broken\ndefine @f() {\n^a:\n"
+       "  %x = copy 1 : (i16) -> i16\n  %x = copy 2 : (i16) -> i16\n  ret\n}",
        to_string(VerifierErrorCode::Definition_Repeated, "x"), 4, 2},
       {"define @f() {\n^a:\n  %x = rem 1.0, 2.0 : (f64, f64) -> f64\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "rem"), 2, 2},

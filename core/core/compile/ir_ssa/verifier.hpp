@@ -81,14 +81,16 @@ enum class VerifierErrorCode : u8 {
   CaseValue_Invalid,
   // Two case values of a switch are equal in the class of the switched value.
   CaseValue_Repeated,
-  // Only verify_ssa() reports the three codes below. Each argument is the temporary's name without its sigil.
+  // For the next three, the argument is the temporary's name without its sigil.
   Definition_Repeated,
   Value_Undefined,
   Use_NotDominated,
-  // Only verify_ssa() reports this code, for a brif with a comparison.
+  // Only verify() reports this code. Outside TAC, a brif cannot have a comparison.
   Comparison_Unexpected,
   // Only verify_tac() reports this code. The argument is the parameter's name without its sigil.
   Parameter_Unexpected,
+  // Only verify_tac() reports this code, for a non-static alloc.
+  Alloc_Dynamic,
   // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
   Value_Uninitialized,
   // Only promote() reports this code. The argument is the slot's name without its sigil.
@@ -126,12 +128,11 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module);
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
 // Returns the errors of an entry of Module::types in field order. A field may use only the types before the entry.
 std::vector<VerifierError> verify(TypeID type, const Module &module);
-// Returns one error per brif with a comparison, followed by the SSA errors of the temporaries in TmpID order. Reports a
-// temporary defined more than once at its last definition, and each use error at the use. Reports no dominance error
-// for a use in an unreachable block. The function must pass verify(), and the Module must hold its names.
+// Returns an error for each repeated definition and undefined use, in TmpID order. The function must pass verify().
+std::vector<VerifierError> verify_definitions(const Function &fn, const Module &module);
+// Returns verify_definitions() errors, then dominance errors of reachable uses. The function must pass verify().
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
-// Returns the errors in block order, one for each parameter outside the start block. The function must pass verify(),
-// and the Module must hold its names.
+// Returns an error for each dynamic alloc and each parameter outside the start block. The function must pass verify().
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module);
 // Returns the function's errors under Module::form. The function must pass verify().
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module);
