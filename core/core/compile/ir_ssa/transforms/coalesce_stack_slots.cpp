@@ -77,8 +77,6 @@ ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loo
   });
 }
 
-void overwrite_with_nop(Function &fn, const InsSite &site) { fn.blocks[site.block->id]->ins[site.index] = nop; }
-
 std::vector<SlotBlit> find_slot_blits(const Function &fn, const StackLifetime &lifetime) {
   std::vector<SlotBlit> ret;
   for (const Block *block : fn.blocks)
@@ -146,7 +144,7 @@ u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, cons
   u32 ret = 0;
   for (const SlotBlit &blit : blits)
     if (leaders[blit.source.slot] == leaders[blit.destination.slot] && blit.source.offset == blit.destination.offset) {
-      overwrite_with_nop(fn, blit.site);
+      ins_at(fn, blit.site) = nop;
       ++ret;
     }
   return ret;
@@ -200,7 +198,7 @@ void coalesce_stack_slots(Function &fn, const Module &module, PassContext &conte
   const std::vector<u32> leaders = find_leaders(lifetime.slots().size(), groups);
 
   // Read every analysis before editing the function, since edits invalidate the analyses.
-  for (const InsSite &site : lifetime.dead_stores()) overwrite_with_nop(fn, site);
+  for (const InsSite &site : lifetime.dead_stores()) ins_at(fn, site) = nop;
   const u32 blits_removed = remove_identity_blits(fn, blits, leaders);
   fuse_allocs(fn, lifetime.slots(), groups);
   replace_addresses(fn, lifetime.slots(), leaders);

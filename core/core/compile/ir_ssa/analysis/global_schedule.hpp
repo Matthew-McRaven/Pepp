@@ -62,11 +62,11 @@ public:
   // Returns the block chosen for the temporary's definition. A parameter of the start block gets the start block, since
   // the signature lists it. Returns null for an undefined temporary, and for any other parameter or removable
   // instruction that no jump or kept instruction reads, directly or indirectly.
-  Block *block_of(TmpID tmp) const;
+  const Block *block_of(TmpID tmp) const;
 
 private:
   // Indexed by TmpID.
-  std::vector<Block *> _blocks;
+  std::vector<const Block *> _blocks;
 };
 
 } // namespace pepp::tc::ssa

@@ -94,4 +94,8 @@ inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
 // Returns the call site. Callers must pass a call. Changing Function::calls invalidates the reference.
 inline const CallSite &call_site(const Function &fn, const Ins &ins) { return fn.calls[ins.args[1].index]; }
 
+// Returns the instruction at a site for changing it. Callers must not pass the site of a jump.
+// Adding or erasing an instruction in the block invalidates the reference.
+inline Ins &ins_at(Function &fn, const InsSite &site) { return fn.blocks[site.block->id]->ins[site.index]; }
+
 } // namespace pepp::tc::ssa

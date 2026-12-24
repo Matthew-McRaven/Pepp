@@ -85,28 +85,27 @@ struct EarlyScheduler {
   const DominatorTree &dominators;
   const UseDefLists &lists;
   // Indexed by TmpID. Null until scheduled.
-  std::vector<Block *> blocks;
+  std::vector<const Block *> blocks;
   // Indexed by TmpID. True once schedule() enters the temporary, to detect a cycle.
   std::vector<bool> visited;
 
-  Block *schedule(TmpID tmp) {
+  const Block *schedule(TmpID tmp) {
     if (blocks[tmp.value]) return blocks[tmp.value];
     else if (visited[tmp.value]) throw std::logic_error("global_schedule: a definition depends on its own result");
     visited[tmp.value] = true;
     const Block *def_block = lists.def_block(tmp);
     if (!def_block) throw std::logic_error("global_schedule: an operand has no definition");
-    Block *block = fn.blocks[def_block->id];
     const Ins *ins = lists.def_ins(tmp);
-    if (!ins) return blocks[tmp.value] = block;
-    Block *deepest = fn.start();
+    if (!ins) return blocks[tmp.value] = def_block;
+    const Block *deepest = fn.start();
     for_each_operand(fn, *ins, [&](Ref arg) {
       if (!arg.is_tmp()) return;
-      Block *operand_block = schedule(arg.tmp_id());
+      const Block *operand_block = schedule(arg.tmp_id());
       if (dominators.dominates(deepest, operand_block)) deepest = operand_block;
       else if (!dominators.dominates(operand_block, deepest))
         throw std::logic_error("global_schedule: operands are defined on separate branches");
     });
-    return blocks[tmp.value] = is_pinned(fn, *ins) ? block : deepest;
+    return blocks[tmp.value] = is_pinned(fn, *ins) ? def_block : deepest;
   }
 };
 
@@ -118,18 +117,18 @@ struct LateScheduler {
   const UseDefLists &lists;
   // Indexed by TmpID.
   const std::vector<bool> used;
-  const std::vector<Block *> &early_blocks;
+  const std::vector<const Block *> &early_blocks;
   // Indexed by TmpID. Null until scheduled, and for a removed definition.
-  std::vector<Block *> &blocks;
+  std::vector<const Block *> &blocks;
 
   // Returns null for an unused parameter or removable instruction.
-  Block *schedule(TmpID tmp) {
+  const Block *schedule(TmpID tmp) {
     if (blocks[tmp.value]) return blocks[tmp.value];
     const Ins *ins = lists.def_ins(tmp);
     if (!used[tmp.value] && (!ins || is_removable(*ins))) return nullptr;
     // EarlyScheduler leaves a parameter or pinned instruction in its defining block.
     else if (!ins || is_pinned(fn, *ins)) return blocks[tmp.value] = early_blocks[tmp.value];
-    Block *latest = nullptr;
+    const Block *latest = nullptr;
     for (const Use &use : lists.uses(tmp))
       latest = dominators.find_nearest_common_dominator(latest, use_block(tmp, use));
     return blocks[tmp.value] = best_block(early_blocks[tmp.value], latest);
@@ -137,17 +136,16 @@ struct LateScheduler {
 
   // Returns the block reading the temporary at the use, or null if the pass removes the reader. Schedules a reader with
   // a result first.
-  Block *use_block(TmpID tmp, const Use &use) {
-    Block *block = fn.blocks[use.site.block->id];
+  const Block *use_block(TmpID tmp, const Use &use) {
     switch (use.kind) {
     case UseKind::Ins: {
       // Code motion keeps every instruction without a result except a nop, and a nop has no operands.
-      const Ins &reader = block->ins[use.site.index];
-      return reader.to ? schedule(reader.to.tmp_id()) : block;
+      const Ins &reader = use.site.block->ins[use.site.index];
+      return reader.to ? schedule(reader.to.tmp_id()) : use.site.block;
     }
-    case UseKind::Jump: return block;
+    case UseKind::Jump: return use.site.block;
     // The predecessor reads a jump argument at its end.
-    case UseKind::JumpArgument: return passes_to_used_param(block->jump, tmp) ? block : nullptr;
+    case UseKind::JumpArgument: return passes_to_used_param(use.site.block->jump, tmp) ? use.site.block : nullptr;
     }
     PEPP_UNREACHABLE();
   }
@@ -161,11 +159,11 @@ struct LateScheduler {
 
   // Returns the block of least loop weight on the dominator tree path from the uses' nearest common dominator up to the
   // earliest block. A tie goes to the block nearer the uses.
-  Block *best_block(Block *earliest, Block *latest) const {
+  const Block *best_block(const Block *earliest, const Block *latest) const {
     if (!dominators.dominates(earliest, latest))
       throw std::logic_error("global_schedule: the operands of a definition do not dominate its uses");
-    Block *best = latest;
-    for (Block *block = latest; block != earliest;) {
+    const Block *best = latest;
+    for (const Block *block = latest; block != earliest;) {
       block = dominators.idom(block);
       if (loops.loop_weight(block) < loops.loop_weight(best)) best = block;
     }
@@ -180,7 +178,8 @@ GlobalSchedule::GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, 
     : _blocks(fn.tmps.size()) {
   if (cfg.rpo.size() != fn.blocks.size())
     throw std::logic_error("global_schedule: the function has an unreachable block");
-  EarlyScheduler early{fn, dominators, lists, std::vector<Block *>(fn.tmps.size()), std::vector<bool>(fn.tmps.size())};
+  EarlyScheduler early{fn, dominators, lists, std::vector<const Block *>(fn.tmps.size()),
+                       std::vector<bool>(fn.tmps.size())};
   // Visiting blocks in reverse postorder schedules most operands before their readers, keeping the recursion shallow.
   for (const Block *block : cfg.rpo) {
     for (const TmpID param : block->params) early.schedule(param);
@@ -196,6 +195,6 @@ GlobalSchedule::GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, 
   }
 }
 
-Block *GlobalSchedule::block_of(TmpID tmp) const { return _blocks.at(tmp.value); }
+const Block *GlobalSchedule::block_of(TmpID tmp) const { return _blocks.at(tmp.value); }
 
 } // namespace pepp::tc::ssa

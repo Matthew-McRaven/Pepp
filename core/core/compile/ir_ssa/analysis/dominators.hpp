@@ -43,7 +43,7 @@ public:
   bool properly_dominates(const Block *a, const Block *b) const;
   // Returns the nearest common dominator of two blocks, or the non-null argument if one is null.
   // Returns null if the blocks differ and either is unreachable.
-  Block *find_nearest_common_dominator(Block *a, Block *b) const;
+  const Block *find_nearest_common_dominator(const Block *a, const Block *b) const;
 
 private:
   struct DominatorTreeNode {

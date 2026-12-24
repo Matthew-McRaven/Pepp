@@ -139,8 +139,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
   for (const auto &[alloc, info] : slots) {
     const Ref tmp = info.address;
     for (const Use &use : lists.uses(tmp.tmp_id())) {
-      // InsSite::block is const, so reach the mutable block through the function.
-      Ins &ins = fn.blocks[use.site.block->id]->ins[use.site.index];
+      Ins &ins = ins_at(fn, use.site);
       if (ins.op.op == Op::Store) {
         ins.op = Op::Copy;
         ins.cls = *info.cls;

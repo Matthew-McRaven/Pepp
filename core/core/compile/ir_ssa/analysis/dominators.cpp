@@ -95,7 +95,7 @@ bool DominatorTree::properly_dominates(const Block *a, const Block *b) const {
   return a == b;
 }
 
-Block *DominatorTree::find_nearest_common_dominator(Block *a, Block *b) const {
+const Block *DominatorTree::find_nearest_common_dominator(const Block *a, const Block *b) const {
   if (!a) return b;
   else if (!b) return a;
   while (level(a) > level(b)) a = idom(a);
