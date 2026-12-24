@@ -109,13 +109,15 @@ TEST_CASE("IL global value numbering merges across blocks and replaces parameter
   store %n, %b : (i16, i16) -> ()
   jump ^join(%b, undef)
 ^join(%addr: i16, %z: i16):
-  jump ^loop(%k, 0, %x, %y, %x, %x)
-^loop(%inv: i16, %i: i16, %l: i16, %l.1: i16, %d: i16, %d.1: i16):
+  jump ^loop(%k, 0, %x, %y, %x, %x, %x)
+^loop(%inv: i16, %i: i16, %l: i16, %l.1: i16, %d: i16, %d.1: i16, %r: i16):
+  %r.1 = copy %r : (i16) -> i16
   %i.1 = add %i, %inv : (i16, i16) -> i16
   %more = cmp.slt %i.1, %addr : (i16, i16) -> i16
-  brif %more, ^loop(%inv, %i.1, %l.1, %l, %i.1, %i.1), ^done
+  brif %more, ^loop(%inv, %i.1, %l.1, %l, %i.1, %i.1, %r.1), ^done
 ^done:
   store %z, %addr : (i16, i16) -> ()
+  store %r, %addr : (i16, i16) -> ()
   ret %d.1
 ^dead:
   jump ^join(%c, %k)
@@ -139,15 +141,17 @@ TEST_CASE("IL global value numbering merges across blocks and replaces parameter
   jump ^join(%b, undef)
 
 ^join(%addr: i16, %z: i16):
-  jump ^loop(8, 0, %x, %y, %x, %x)
+  jump ^loop(8, 0, %x, %y, %x, %x, %x)
 
-^loop(%inv: i16, %i: i16, %l: i16, %l.1: i16, %d: i16, %d.1: i16):
+^loop(%inv: i16, %i: i16, %l: i16, %l.1: i16, %d: i16, %d.1: i16, %r: i16):
+  %r.1 = copy %x : (i16) -> i16
   %i.1 = add %i, 8 : (i16, i16) -> i16
   %more = cmp.slt %i.1, %b : (i16, i16) -> i16
-  brif %more, ^loop(8, %i.1, %l.1, %l, %i.1, %i.1), ^done
+  brif %more, ^loop(8, %i.1, %l.1, %l, %i.1, %i.1, %x), ^done
 
 ^done:
   store %z, %b : (i16, i16) -> ()
+  store %x, %b : (i16, i16) -> ()
   ret %d
 
 ^dead:
@@ -155,8 +159,8 @@ TEST_CASE("IL global value numbering merges across blocks and replaces parameter
 }
 )");
   CHECK(counter_value(record, GlobalValueNumberingCounter::InstructionsMerged) == 2);
-  CHECK(counter_value(record, GlobalValueNumberingCounter::CopiesReplaced) == 1);
-  CHECK(counter_value(record, GlobalValueNumberingCounter::BlockParamsReplaced) == 3);
+  CHECK(counter_value(record, GlobalValueNumberingCounter::CopiesReplaced) == 2);
+  CHECK(counter_value(record, GlobalValueNumberingCounter::BlockParamsReplaced) == 4);
   CHECK_NOTHROW(run_pass(*record.text, pepp::tc::Pass::GlobalCodeMotion, IlForm::SSADominanceBroken));
 }
 

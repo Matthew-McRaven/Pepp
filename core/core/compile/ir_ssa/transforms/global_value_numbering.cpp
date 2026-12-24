@@ -223,16 +223,21 @@ Ref earlier_param(const ValueNumbering &numbering, std::span<const BlockCall *co
   return {};
 }
 
-void replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
+// Returns true if this call replaces any parameter.
+bool replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
   const std::vector<const BlockCall *> edges = reachable_edges(cfg, block);
+  bool replaced = false;
   for (std::size_t i = 0; i < block.params.size(); ++i) {
+    if (numbering.replacements[block.params[i].value]) continue;
     Ref value = only_argument(numbering, edges, block, i);
     // A temporary holds one value, but two reads of undef may differ, so undef cannot replace a parameter.
     if (!value || value == undef) value = earlier_param(numbering, edges, block, i);
     if (!value) continue;
     numbering.replacements[block.params[i].value] = value;
     ++numbering.block_params_replaced;
+    replaced = true;
   }
+  return replaced;
 }
 
 // Reassociates (y op c1) op c2 as y op (c1 op c2), a two-constant case of LLVM's Reassociate. Reverse postorder
@@ -364,6 +369,13 @@ void global_value_numbering(Function &fn, const Module &module, PassContext &con
     for (Ins &ins : block->ins) number(numbering, ins, *block);
     record_facts(numbering, cfg, *block);
   }
+  // The walk compares some parameters before replacing the values passed to them, so another round finds more.
+  bool replaced;
+  do {
+    replaced = false;
+    for (Block *block : cfg.rpo)
+      if (block != fn.start()) replaced |= replace_params(numbering, cfg, *block);
+  } while (replaced);
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
   if (numbering.jumps_folded > 0) hoist_needed_definitions(fn, cfg.rpo);
