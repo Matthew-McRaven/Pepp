@@ -16,15 +16,18 @@
  */
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
+#include <initializer_list>
+#include <optional>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
 #include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
@@ -45,6 +48,7 @@
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -59,57 +63,153 @@ void require_no_errors(Pass pass, const Module &module, const Function &fn, std:
                               to_string(error.code, error.argument), pass_name(pass)));
 }
 
-void run_pass(Module &module, Pass pass, PassContext &context) {
-  switch (pass) {
-  case Pass::BuildSSA:
-    for (const auto &fn : module.functions)
-      require_no_errors<std::runtime_error>(pass, module, *fn, build_ssa(*fn, module, context));
-    break;
-  case Pass::BuildTAC:
-    for (const auto &fn : module.functions) build_tac(*fn);
-    break;
-  case Pass::CoalesceStackSlots:
-    for (const auto &fn : module.functions) coalesce_stack_slots(*fn, module, context);
-    break;
-  case Pass::EliminateRedundantLoads: eliminate_redundant_loads(module, context); break;
-  case Pass::ExpandLibcalls: expand_libcalls(module); break;
-  case Pass::GlobalCodeMotion:
-    for (const auto &fn : module.functions) global_code_motion(*fn, module, context);
-    break;
-  case Pass::GlobalValueNumbering:
-    for (const auto &fn : module.functions) global_value_numbering(*fn, module, context);
-    break;
-  case Pass::Inline: inline_functions(module, context); break;
-  case Pass::Promote:
-    for (const auto &fn : module.functions)
-      require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module, context));
-    break;
-  case Pass::RemoveUnreachableBlocks:
-    for (const auto &fn : module.functions) remove_unreachable_blocks(*fn);
-    break;
-  case Pass::ScalarReplacementOfAggregates:
-    for (const auto &fn : module.functions) sroa(*fn, module, context);
-    break;
-  case Pass::SimplifyCFG:
-    for (const auto &fn : module.functions) simplify_cfg(*fn, module, context);
-    break;
-  case Pass::SimplifyJumps:
-    for (const auto &fn : module.functions) simplify_jumps(*fn);
-    break;
-  case Pass::LowerSwitches:
-    for (const auto &fn : module.functions) lower_switches(*fn);
-    break;
-  case Pass::StrengthReduction:
-    for (const auto &fn : module.functions) strength_reduction(*fn, module, context);
-    break;
-  case Pass::TailRecursionElimination:
-    for (const auto &fn : module.functions) eliminate_tail_recursion(*fn, module, context);
-    break;
-  case Pass::PlaceBlocks:
-    for (const auto &fn : module.functions) place_blocks(*fn);
-    break;
-  default: throw std::logic_error(fmt::format("validated SSA pass {} has no implementation", pass_name(pass)));
+template <void (*f)(Function &)> void run_on_functions(Module &module, PassContext &) {
+  for (const auto &fn : module.functions) f(*fn);
+}
+
+template <void (*f)(Function &, const Module &, PassContext &)>
+void run_on_functions(Module &module, PassContext &context) {
+  for (const auto &fn : module.functions) f(*fn, module, context);
+}
+
+// Throws std::runtime_error for the first error returned by the pass.
+template <Pass pass, std::vector<VerifierError> (*f)(Function &, const Module &, PassContext &)>
+void run_on_functions(Module &module, PassContext &context) {
+  for (const auto &fn : module.functions)
+    require_no_errors<std::runtime_error>(pass, module, *fn, f(*fn, module, context));
+}
+
+constexpr auto form_count = std::to_underlying(IlForm::Count);
+
+// Returns a mask with the bit of each form set.
+constexpr u32 mask(std::initializer_list<IlForm> forms) {
+  u32 bits = 0;
+  for (const auto form : forms) bits |= 1u << std::to_underlying(form);
+  return bits;
+}
+
+struct FormTransition {
+  u32 inputs = 0;
+  // An empty output preserves the input form.
+  std::optional<IlForm> output;
+};
+
+constexpr auto general_or_ssa = mask({IlForm::General, IlForm::SSA});
+constexpr std::array preserving{FormTransition{general_or_ssa, std::nullopt}};
+constexpr std::array preserving_with_tac{
+    FormTransition{mask({IlForm::General, IlForm::SSA, IlForm::TAC}), std::nullopt}};
+constexpr std::array builds_ssa{FormTransition{general_or_ssa, IlForm::SSA}};
+constexpr std::array builds_tac{FormTransition{mask({IlForm::SSA}), IlForm::TAC}};
+constexpr std::array general_output{FormTransition{general_or_ssa, IlForm::General}};
+constexpr std::array requires_ssa{FormTransition{mask({IlForm::SSA}), std::nullopt}};
+constexpr std::array requires_tac{FormTransition{mask({IlForm::TAC}), std::nullopt}};
+constexpr std::array breaks_dominance{FormTransition{mask({IlForm::SSA}), IlForm::SSADominanceBroken}};
+constexpr std::array repairs_dominance{FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), IlForm::SSA}};
+constexpr std::array preserves_ssa_form{FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), std::nullopt}};
+
+struct PassInfo {
+  Pass pass;
+  // Empty for a pass that cannot be scheduled.
+  std::span<const FormTransition> forms = {};
+  void (*run)(Module &, PassContext &) = nullptr;
+  std::span<const std::string_view> counter_names = {};
+  // If false, run_passes() rejects the pass for adding undef to a function that had none.
+  bool introduces_undef = false;
+};
+
+constexpr std::array pass_infos{
+    PassInfo{.pass = Pass::Input},
+    PassInfo{.pass = Pass::BuildSSA,
+             .forms = builds_ssa,
+             .run = run_on_functions<Pass::BuildSSA, build_ssa>,
+             .counter_names = build_ssa_counter_names},
+    PassInfo{.pass = Pass::BuildTAC, .forms = builds_tac, .run = run_on_functions<build_tac>},
+    PassInfo{.pass = Pass::CoalesceStackSlots,
+             .forms = requires_ssa,
+             .run = run_on_functions<coalesce_stack_slots>,
+             .counter_names = coalesce_stack_slots_counter_names},
+    PassInfo{.pass = Pass::EliminateRedundantLoads,
+             .forms = requires_ssa,
+             .run = eliminate_redundant_loads,
+             .counter_names = redundant_loads_counter_names},
+    PassInfo{.pass = Pass::ExpandLibcalls,
+             .forms = preserving,
+             .run = [](Module &module, PassContext &) { expand_libcalls(module); }},
+    PassInfo{.pass = Pass::GlobalCodeMotion,
+             .forms = repairs_dominance,
+             .run = run_on_functions<global_code_motion>,
+             .counter_names = global_code_motion_counter_names},
+    PassInfo{.pass = Pass::GlobalValueNumbering,
+             .forms = breaks_dominance,
+             .run = run_on_functions<global_value_numbering>,
+             .counter_names = global_value_numbering_counter_names},
+    PassInfo{.pass = Pass::Inline,
+             .forms = preserving,
+             .run = inline_functions,
+             .counter_names = inline_counter_names,
+             .introduces_undef = true},
+    PassInfo{.pass = Pass::LowerSwitches, .forms = requires_tac, .run = run_on_functions<lower_switches>},
+    PassInfo{.pass = Pass::PlaceBlocks, .forms = requires_tac, .run = run_on_functions<place_blocks>},
+    PassInfo{.pass = Pass::Promote,
+             .forms = general_output,
+             .run = run_on_functions<Pass::Promote, promote>,
+             .counter_names = promote_counter_names,
+             .introduces_undef = true},
+    PassInfo{.pass = Pass::RemoveUnreachableBlocks,
+             .forms = preserving_with_tac,
+             .run = run_on_functions<remove_unreachable_blocks>},
+    PassInfo{.pass = Pass::ScalarReplacementOfAggregates,
+             .forms = preserving,
+             .run = run_on_functions<sroa>,
+             .counter_names = sroa_counter_names,
+             .introduces_undef = true},
+    PassInfo{.pass = Pass::SimplifyCFG,
+             .forms = preserves_ssa_form,
+             .run = run_on_functions<simplify_cfg>,
+             .counter_names = simplify_cfg_counter_names},
+    PassInfo{.pass = Pass::SimplifyJumps, .forms = requires_tac, .run = run_on_functions<simplify_jumps>},
+    PassInfo{.pass = Pass::StrengthReduction,
+             .forms = preserving,
+             .run = run_on_functions<strength_reduction>,
+             .counter_names = strength_reduction_counter_names},
+    PassInfo{.pass = Pass::TailRecursionElimination,
+             .forms = requires_ssa,
+             .run = run_on_functions<eliminate_tail_recursion>,
+             .counter_names = tail_recursion_counter_names},
+};
+static_assert(bits::in_enum_order(pass_infos, &PassInfo::pass));
+static_assert(pass_infos.size() == std::to_underlying(Pass::Count));
+static_assert(std::ranges::none_of(std::span(pass_infos).subspan(1),
+                                   [](const auto &info) { return info.forms.empty(); }));
+
+const PassInfo *find_pass_info(Pass pass) noexcept {
+  const auto index = static_cast<std::size_t>(pass);
+  return index < pass_infos.size() ? &pass_infos[index] : nullptr;
+}
+
+[[noreturn]] void reject_form(Pass pass, std::size_t run_index, IlForm form,
+                              std::span<const FormTransition> transitions) {
+  u32 accepted = 0;
+  for (const auto &transition : transitions) accepted |= transition.inputs;
+  std::vector<std::string_view> names;
+  for (std::size_t i = 0; i < form_count; ++i) {
+    const auto candidate = static_cast<IlForm>(i);
+    if (accepted & mask({candidate})) names.push_back(il_form_name(candidate));
   }
+  throw std::invalid_argument(fmt::format("run {} ({}): expected {}, got {}", run_index, pass_name(pass),
+                                          fmt::join(names, " or "), il_form_name(form)));
+}
+
+// Returns the output form of the pass.
+IlForm check_pass(IlForm form, Pass pass, std::size_t run_index) {
+  const auto *info = find_pass_info(pass);
+  if (!info || info->forms.empty())
+    throw std::invalid_argument(fmt::format("run {} ({}): cannot schedule this pass", run_index, pass_name(pass)));
+
+  const auto transition =
+      std::ranges::find_if(info->forms, [&](const FormTransition &row) { return (row.inputs & mask({form})) != 0; });
+  if (transition == info->forms.end()) reject_form(pass, run_index, form, info->forms);
+  return transition->output.value_or(form);
 }
 
 void verify_after_pass(const Module &module, Pass pass) {
@@ -130,9 +230,9 @@ bool reads_undef(const Function &fn) {
 }
 
 // Returns the functions that do not read undef, or none if the pass may introduce it.
-std::unordered_set<const Function *> find_functions_without_undef(const Module &module, Pass pass) {
+std::unordered_set<const Function *> find_functions_without_undef(const Module &module, const PassInfo &info) {
   std::unordered_set<const Function *> ret;
-  if (may_introduce_undef(pass)) return ret;
+  if (info.introduces_undef) return ret;
   for (const auto &fn : module.functions)
     if (!reads_undef(*fn)) ret.insert(fn.get());
   return ret;
@@ -184,20 +284,19 @@ bool PassSnapshotOptions::selects(std::string_view function) const {
 
 std::string_view counter_name(Pass pass, u32 index) noexcept {
   if (index < first_pass_counter) return il_counter_name(index);
-  switch (pass) {
-  case Pass::BuildSSA: return pass_counter_name(build_ssa_counter_names, index);
-  case Pass::CoalesceStackSlots: return pass_counter_name(coalesce_stack_slots_counter_names, index);
-  case Pass::EliminateRedundantLoads: return pass_counter_name(redundant_loads_counter_names, index);
-  case Pass::GlobalCodeMotion: return pass_counter_name(global_code_motion_counter_names, index);
-  case Pass::GlobalValueNumbering: return pass_counter_name(global_value_numbering_counter_names, index);
-  case Pass::Inline: return pass_counter_name(inline_counter_names, index);
-  case Pass::Promote: return pass_counter_name(promote_counter_names, index);
-  case Pass::ScalarReplacementOfAggregates: return pass_counter_name(sroa_counter_names, index);
-  case Pass::SimplifyCFG: return pass_counter_name(simplify_cfg_counter_names, index);
-  case Pass::StrengthReduction: return pass_counter_name(strength_reduction_counter_names, index);
-  case Pass::TailRecursionElimination: return pass_counter_name(tail_recursion_counter_names, index);
-  default: return {};
+  const auto *info = find_pass_info(pass);
+  return info ? pass_counter_name(info->counter_names, index) : std::string_view{};
+}
+
+std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form) {
+  if (static_cast<std::size_t>(input_form) >= form_count) throw std::invalid_argument("unknown input IL form");
+  std::vector<IlForm> forms;
+  forms.reserve(passes.size());
+  for (std::size_t i = 0; i < passes.size(); ++i) {
+    input_form = check_pass(input_form, passes[i], i + 1);
+    forms.push_back(input_form);
   }
+  return forms;
 }
 
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
@@ -222,12 +321,13 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
   if (log.runs.empty()) record(Pass::Input);
   for (std::size_t i = 0; i < passes.size(); ++i) {
     const auto pass = passes[i];
+    const PassInfo &info = *find_pass_info(pass);
     std::chrono::nanoseconds duration;
     context.start_pass(pass);
     try {
-      const auto without_undef = find_functions_without_undef(module, pass);
+      const auto without_undef = find_functions_without_undef(module, info);
       const auto start = std::chrono::steady_clock::now();
-      run_pass(module, pass, context);
+      info.run(module, context);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
       module.form = forms[i];
       verify_after_pass(module, pass);

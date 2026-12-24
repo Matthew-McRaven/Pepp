@@ -18,7 +18,8 @@
 #include <catch/catch.hpp>
 #include <iterator>
 #include <vector>
-#include "core/compile/ir_ssa/pass_contracts.hpp"
+#include "core/compile/ir_ssa/il_form.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/langs/c/data_layout.hpp"
 
 TEST_CASE("SSA optimization, legalization and codegen preparation passes",

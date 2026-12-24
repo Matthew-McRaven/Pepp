@@ -20,6 +20,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
+#include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/pass.hpp"
 #include "core/integers.h"
 
@@ -50,6 +52,12 @@ struct PassRunOptions {
   // Must return normally.
   PassFailureHandler on_failure;
 };
+
+// A pass accepts and returns the IL forms in its row of pass_manager.cpp, and verify() must accept its input and
+// output. A pass given a PassContext adds to its own counters.
+
+// Returns the output form of each scheduled pass. Throws std::invalid_argument for an invalid sequence.
+std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form = IlForm::General);
 
 // Returns the name of a shared counter or of one of the pass's own, or an empty view for an unknown index.
 std::string_view counter_name(Pass pass, u32 index) noexcept;

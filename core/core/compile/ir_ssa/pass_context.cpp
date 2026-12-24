@@ -22,6 +22,7 @@
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/source/source_table.hpp"
 
 namespace pepp::tc::ssa {
@@ -68,9 +69,12 @@ void PassContext::finish_pass(observe::PassRun &run, const Module &module) {
   for (std::size_t i = 0; i < module.functions.size(); ++i) {
     const auto found = _entries.find(module.functions[i].get());
     if (found == _entries.end()) continue;
+    const auto &counters = found->second.counters;
+    if (!counters.empty() && counter_name(run.pass, static_cast<u32>(first_pass_counter + counters.size() - 1)).empty())
+      throw std::logic_error("PassContext: the pass used a counter without a name");
     auto &record = run.functions[i];
-    add_pass_counters(record.counters, found->second.counters);
-    add_pass_counters(run.counters, found->second.counters);
+    add_pass_counters(record.counters, counters);
+    add_pass_counters(run.counters, counters);
     std::ranges::move(found->second.remarks, std::back_inserter(record.remarks));
   }
   _entries.clear();
