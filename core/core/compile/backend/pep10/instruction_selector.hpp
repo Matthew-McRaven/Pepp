@@ -46,13 +46,13 @@ struct FunctionLoweringInfo {
   const ssa::InstructionLiveness &liveness;
 };
 
-// The location of a value in a register, an immediate or memory.
+// The location of a value. Operands in s, sf, sx and sfx modes count from SP after the prologue.
 struct ValueLocation {
   // Null unless the value is in a register.
   ralloc::RegisterID reg;
   pep::AddrMode mode = pep::AddrMode::INVALID;
   Operand operand = {};
-  // True if the value is a stack address (i.e., SP plus the operand).
+  // True if the value is the stack address itself, not the word stored there.
   bool is_slot_address = false;
 };
 
@@ -192,8 +192,8 @@ private:
   // Copies the returned scalar, record or array to where the caller expects it. Overwrites A and X. Callers must not
   // hold a live value in either.
   void place_return_value(ssa::Ref value);
-  // Computes in A the address a number of bytes above SP.
-  void place_stack_address(const Operand &offset);
+  // Computes in A the address of a stack location.
+  void place_stack_address(const ValueLocation &location);
   // Copies a byte or word between two locations, overwriting the register.
   void place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
 
@@ -207,6 +207,10 @@ private:
   void place_word(const pep::InstructionDefinition &row, ssa::Ref ref, u32 word);
   // Returns the stack location a number of bytes into the temporary's slot.
   ValueLocation slot_location(ssa::TmpID tmp, i64 offset = 0) const;
+  // Returns the stack location a number of bytes above the current SP.
+  ValueLocation stack_location(u32 offset = 0) const;
+  // Returns the word just pushed for a value in a register, and otherwise the location. Callers must push A before X.
+  ValueLocation saved_location(const ValueLocation &location, bool x_pushed) const;
   // Returns an immediate location for the symbol's address plus a byte offset.
   ValueLocation symbol_location(bts::StringID name, i64 offset) const;
   // Returns the result's register if it has one. Otherwise, reuses the register of an operand dying at the site, or
@@ -249,7 +253,10 @@ private:
   void place_branch(const pep::InstructionDefinition &row, core::symbol::Entry *label);
   // Returns the next unused label for a branch inside the code of one IL instruction.
   core::symbol::Entry *next_local_label();
+  // Callers must count an s, sf, sx or sfx operand from SP after the prologue.
   void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
+  // Places an instruction whose operand is an immediate or in memory. Callers must not pass a slot address.
+  void place(const pep::InstructionDefinition &row, const ValueLocation &location);
 
   FunctionLoweringInfo _info;
   Streamer<PepInstruction> &_streamer;
@@ -260,7 +267,7 @@ private:
   // Indexes _local_labels. A rollback keeps a trial's symbols, so trial_size_in_bytes() rewinds the index to reuse
   // them.
   std::size_t _next_local_label = 0;
-  // The bytes below the frame from pushes and call arguments. slot_location() adds them to each slot's offset.
+  // The count of bytes reserved below the frame by reserve_bytes().
   u32 _pushed = 0;
 };
 

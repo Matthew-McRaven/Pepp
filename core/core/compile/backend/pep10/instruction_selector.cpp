@@ -234,18 +234,9 @@ bool is_zero(const ValueLocation &location) {
   return location.mode == pep::AddrMode::I && immediate && immediate->value == 0;
 }
 
-ValueLocation stack_top_location() { return {{}, pep::AddrMode::S, word_immediate(0)}; }
-
 // Returns an immediate location for the label's address.
 ValueLocation label_location(core::symbol::Entry *label) {
   return {{}, pep::AddrMode::I, SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
-}
-
-// Returns the location of a pushed register. Callers must push A before X, and pass the count of any bytes they
-// reserved afterward.
-ValueLocation saved_register_location(ralloc::RegisterID reg, bool x_pushed, u32 reserved = 0) {
-  const u32 offset = reg == register_a && x_pushed ? word_bytes : 0;
-  return {{}, pep::AddrMode::S, word_immediate(reserved + offset)};
 }
 
 // Returns the location of the memory at an address. No mode addresses memory through A, so callers must first push an
@@ -279,11 +270,18 @@ bool is_slot_value(const ValueLocation &location) {
   return location.mode == pep::AddrMode::S && !location.is_slot_address;
 }
 
-// Returns a known address, or a memory operand in s, d or x mode, plus a byte offset. An integer sum wraps to 16 bits.
+Operand with_offset(Operand operand, u32 offset) {
+  if (auto *integer = std::get_if<Immediate>(&operand)) integer->value += offset;
+  else std::get<SymbolReference>(operand).target.addend += offset;
+  return operand;
+}
+
+// Returns a known address, or a memory operand in s, d or x mode, plus a byte offset. An integer address wraps to 16
+// bits. An s mode offset keeps all 64, since it may be negative until place() adds _pushed.
 ValueLocation with_offset(ValueLocation address, u32 offset) {
-  if (auto *integer = std::get_if<Immediate>(&address.operand))
-    integer->value = bits::sign_extend(integer->value + offset, word_bytes);
-  else std::get<SymbolReference>(address.operand).target.addend += offset;
+  address.operand = with_offset(address.operand, offset);
+  if (auto *integer = std::get_if<Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
+    integer->value = bits::sign_extend(integer->value, word_bytes);
   return address;
 }
 
@@ -352,7 +350,7 @@ void InstructionSelector::place_prologue() {
     if (argument_reg && param_reg) copy_register(argument_reg, param_reg);
     else if (argument_reg && _info.labels[param.value]) store_to_slot(argument_reg, param);
     // A stack argument is already in its slot, so only a parameter with a register needs a load.
-    else if (param_reg) place(load_row(param_reg), pep::AddrMode::S, slot_location(param).operand);
+    else if (param_reg) place(load_row(param_reg), slot_location(param));
   }
 }
 
@@ -445,11 +443,8 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
 
   if (is_complement) place(not_row(work.reg));
   else if (!right) place(arithmetic_row(ssa::Op::Neg, work.reg));
-  else {
-    // Each push changes the offsets from SP, so locate the operand only now.
-    const ValueLocation from = right_reg ? stack_top_location() : location_of(right);
-    place(arithmetic_row(negate ? ssa::Op::Add : ins.op.op, work.reg), from.mode, from.operand);
-  }
+  else
+    place(arithmetic_row(negate ? ssa::Op::Add : ins.op.op, work.reg), right_reg ? stack_location() : right_location);
 
   if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
   if (right_reg) drop_word();
@@ -467,14 +462,13 @@ void InstructionSelector::select_wide_arithmetic(const ssa::Ins &ins, ssa::InsSi
   // The result may share a slot with an operand, so store a word only after reading that word of both operands. Add and
   // sub pass C to the next word, so code placed between words must keep C.
   for (u32 word = 0; word < words; ++word) {
-    // Locate the words only now, since a push moves SP.
     const ValueLocation from_left = word_location(left, word), from_right = word_location(right, word);
     const bool is_last = word + 1 == words;
     if (word != 0 && op == ssa::Op::Add) place_add_with_carry(work.reg, from_left, from_right, is_last);
     else if (word != 0 && op == ssa::Op::Sub) place_sub_with_borrow(work.reg, from_left, from_right, is_last);
     else {
-      place(load_row(work.reg), from_left.mode, from_left.operand);
-      place(arithmetic_row(op, work.reg), from_right.mode, from_right.operand);
+      place(load_row(work.reg), from_left);
+      place(arithmetic_row(op, work.reg), from_right);
     }
     place_word(store_row(work.reg), ins.to, word);
   }
@@ -486,23 +480,23 @@ void InstructionSelector::place_add_with_carry(ralloc::RegisterID work, const Va
   // Rotate C into a zeroed register.
   place(load_row(work), pep::AddrMode::I, word_immediate(0));
   place(rol_row(work));
-  place(arithmetic_row(ssa::Op::Add, work), left.mode, left.operand);
-  if (is_last) place(arithmetic_row(ssa::Op::Add, work), right.mode, right.operand);
+  place(arithmetic_row(ssa::Op::Add, work), left);
+  if (is_last) place(arithmetic_row(ssa::Op::Add, work), right);
   else {
     // A carry in wraps only a left word of 0xFFFF. The sum then equals the right word, and C is already set.
     core::symbol::Entry *carried = next_local_label(), *done = next_local_label();
     place_branch(BRC, carried);
-    place(arithmetic_row(ssa::Op::Add, work), right.mode, right.operand);
+    place(arithmetic_row(ssa::Op::Add, work), right);
     place_branch(BR, done);
     _streamer.append_label(carried);
-    place(load_row(work), right.mode, right.operand);
+    place(load_row(work), right);
     _streamer.append_label(done);
   }
 }
 
 void InstructionSelector::place_sub_with_borrow(ralloc::RegisterID work, const ValueLocation &left,
                                                 const ValueLocation &right, bool is_last) {
-  place(load_row(work), left.mode, left.operand);
+  place(load_row(work), left);
   core::symbol::Entry *subtract = next_local_label(), *done = nullptr;
   // C is clear after a borrow from the previous word.
   place_branch(BRC, subtract);
@@ -512,25 +506,23 @@ void InstructionSelector::place_sub_with_borrow(ralloc::RegisterID work, const V
     // already clear.
     done = next_local_label();
     place_branch(BRC, subtract);
-    place(load_row(work), right.mode, right.operand);
+    place(load_row(work), right);
     place(not_row(work));
     place_branch(BR, done);
   }
   _streamer.append_label(subtract);
-  place(arithmetic_row(ssa::Op::Sub, work), right.mode, right.operand);
+  place(arithmetic_row(ssa::Op::Sub, work), right);
   if (done) _streamer.append_label(done);
 }
 
 void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
   const ssa::TmpID to = ins.to.tmp_id();
   const u8 bytes = access_bytes(ins);
-  const ssa::Ref pointer = ins.args[0];
   const ScratchRegister work = work_register(ins, site);
-  const bool pointer_pushed = location_of(pointer).reg == register_a;
+  const ValueLocation address = location_of(ins.args[0]);
+  const bool pointer_pushed = address.reg == register_a;
   if (pointer_pushed) push(register_a);
-  // Locate the address only now, since pushes move SP.
-  const ValueLocation from = memory_location(pointer_pushed ? stack_top_location() : location_of(pointer));
-  place(load_row(work.reg, bytes), from.mode, from.operand);
+  place(load_row(work.reg, bytes), memory_location(pointer_pushed ? stack_location() : address));
   if (bytes == 1 && ins.op.type().encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
   // An unread volatile load has no slot.
   if (!_info.assignment.registers[to.value] && _info.labels[to.value]) {
@@ -568,40 +560,31 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
   else if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(ins, site);
   const u8 bytes = access_bytes(ins);
 
-  const ssa::Ref pointer = ins.args[1];
   const ScratchRegister work = register_for_value(value, site);
   // Push the pointer if it is in A, or if loading the value would overwrite it.
-  const ralloc::RegisterID pointer_reg = location_of(pointer).reg;
-  const bool pointer_pushed = pointer_reg == register_a || (pointer_reg == work.reg && !location_of(value).reg);
-  if (pointer_pushed) push(pointer_reg);
+  const ValueLocation address = location_of(ins.args[1]);
+  const bool pointer_pushed = address.reg == register_a || (address.reg == work.reg && !location_of(value).reg);
+  if (pointer_pushed) push(address.reg);
   load(value, work.reg);
-  // Locate the address only now, since pushes move SP.
-  const ValueLocation to = memory_location(pointer_pushed ? stack_top_location() : location_of(pointer));
-  place(store_row(work.reg, bytes), to.mode, to.operand);
+  place(store_row(work.reg, bytes), memory_location(pointer_pushed ? stack_location() : address));
   if (pointer_pushed) drop_word();
   if (work.pushed) pop(work.reg);
 }
 
 void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::InsSite site) {
   const bool is_load = ins.op.op == ssa::Op::Load;
-  const ssa::Ref pointer = ins.args[is_load ? 0 : 1];
-  if (is_known_address(location_of(pointer))) {
+  const ValueLocation address = location_of(ins.args[is_load ? 0 : 1]);
+  if (is_known_address(address)) {
     const ScratchRegister work = scavenge_register(site);
-    // Locate the address only now, since a push moves SP.
-    place_word_moves(ins, work.reg, memory_location(location_of(pointer)));
+    place_word_moves(ins, work.reg, memory_location(address));
     if (work.pushed) pop(work.reg);
   } else {
     // No mode indexes by A, so hold the pointer in X and copy each word with A.
-    const ralloc::RegisterID pointer_reg = location_of(pointer).reg;
-    const bool a_pushed = pointer_reg == register_a || is_register_used(register_a, site);
-    const bool x_pushed = pointer_reg != register_x && is_register_used(register_x, site);
+    const bool a_pushed = address.reg == register_a || is_register_used(register_a, site);
+    const bool x_pushed = address.reg != register_x && is_register_used(register_x, site);
     if (a_pushed) push(register_a);
     if (x_pushed) push(register_x);
-    if (pointer_reg != register_x) {
-      // Locate the pointer only now, since pushes move SP.
-      const ValueLocation from = pointer_reg ? saved_register_location(pointer_reg, x_pushed) : location_of(pointer);
-      place(LDWX, from.mode, from.operand);
-    }
+    if (address.reg != register_x) place(LDWX, saved_location(address, x_pushed));
     place_word_moves(ins, register_a, memory_location({register_x}));
     if (x_pushed) restore(register_x, site);
     if (a_pushed) restore(register_a, site);
@@ -616,7 +599,7 @@ void InstructionSelector::place_word_moves(const ssa::Ins &ins, ralloc::Register
     const ValueLocation piece = with_offset(memory, word_offset(size, word));
     // An unread volatile load has no slot.
     if (_info.labels[ins.to.index]) place_move(work, piece, word_location(ins.to, word), word_bytes);
-    else place(load_row(work), piece.mode, piece.operand);
+    else place(load_row(work), piece);
   }
   // The loop leaves the highest loaded word in the register, where place_high_words() expects it.
   if (_info.labels[ins.to.index]) place_high_words(ins, work, size / word_bytes);
@@ -674,7 +657,6 @@ void InstructionSelector::select_shift(const ssa::Ins &ins, ssa::InsSite site) {
   const ssa::TmpID to = ins.to.tmp_id();
   const ssa::Ref operand = ins.args[0];
   const ScratchRegister work = work_register(ins, site);
-  // Locate the operand only now, since a push moves SP.
   const ValueLocation from = location_of(operand);
   // place_shifted_word() reads only memory and immediates, so use load() for a register or stack address.
   if (from.reg || from.is_slot_address) {
@@ -738,10 +720,10 @@ void InstructionSelector::place_shifted_word(ssa::Op op, const ValueLocation &fr
   if (op == ssa::Op::Shr && count >= 8 && count <= 14 && is_slot_value(from)) {
     // A slot holds the high byte of a word at offset 0. LDBr loads it with a zero sign bit, so ASRr finishes the shift
     // without an ANDr. A shift by 15 is shorter as a rotation.
-    place(load_row(reg, 1), from.mode, from.operand);
+    place(load_row(reg, 1), from);
     if (count > 8) place_shift(ssa::Op::Sar, reg, count - 8);
   } else {
-    place(load_row(reg), from.mode, from.operand);
+    place(load_row(reg), from);
     if (count != 0) place_shift(op, reg, count);
   }
 }
@@ -801,30 +783,21 @@ void InstructionSelector::place_high_words(const ssa::Ins &ins, ralloc::Register
 
 void InstructionSelector::select_blit(const ssa::Ins &ins, ssa::InsSite site) {
   const u32 size = ins.op.size();
-  const ssa::Ref source = ins.args[0], destination = ins.args[1];
-  if (can_copy_by_pieces(location_of(source), location_of(destination), size)) {
+  const ValueLocation source = location_of(ins.args[0]), destination = location_of(ins.args[1]);
+  if (can_copy_by_pieces(source, destination, size)) {
     const ScratchRegister work = scavenge_register(site);
-    // Locate the addresses only now, since a push moves SP.
-    place_copy_by_pieces(location_of(source), location_of(destination), size, work.reg);
+    place_copy_by_pieces(source, destination, size, work.reg);
     if (work.pushed) pop(work.reg);
   } else {
     // The loop overwrites A and X, so push either one that holds an address or a value live after the site.
-    const ralloc::RegisterID source_reg = location_of(source).reg, destination_reg = location_of(destination).reg;
     const auto must_push = [&](ralloc::RegisterID reg) {
-      return reg == source_reg || reg == destination_reg || is_register_used(reg, site);
+      return reg == source.reg || reg == destination.reg || is_register_used(reg, site);
     };
     const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
     if (a_pushed) push(register_a);
     if (x_pushed) push(register_x);
 
-    // Locate the addresses only now, since pushes move SP.
-    const auto locate = [&](ssa::Ref address) {
-      const ValueLocation location = location_of(address);
-      // We pushed each register holding an address, so read the address from the pushed word.
-      if (location.reg) return saved_register_location(location.reg, x_pushed);
-      else return location;
-    };
-    place_copy_loop(locate(source), locate(destination), size);
+    place_copy_loop(saved_location(source, x_pushed), saved_location(destination, x_pushed), size);
     if (x_pushed) restore(register_x, site);
     if (a_pushed) restore(register_a, site);
   }
@@ -864,8 +837,8 @@ void InstructionSelector::place_copy_loop(const ValueLocation &source, const Val
 
 void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to,
                                      u8 bytes) {
-  place(load_row(reg, bytes), from.mode, from.operand);
-  place(store_row(reg, bytes), to.mode, to.operand);
+  place(load_row(reg, bytes), from);
+  place(store_row(reg, bytes), to);
 }
 
 void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
@@ -894,6 +867,8 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
   if (a_pushed) push(register_a);
   if (x_pushed) push(register_x);
+  const ValueLocation saved_argument = saved_location({reload_reg}, x_pushed),
+                      saved_callee = saved_location(callee, x_pushed);
 
   // The callee writes through the hidden pointer even if nothing reads the result, so reserve memory above the
   // arguments.
@@ -916,7 +891,7 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   };
   const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && needs_placement(i); };
   const auto store_argument = [&](std::size_t i, ralloc::RegisterID reg) {
-    place(store_row(reg), pep::AddrMode::S, word_immediate(locations.arguments[i].stack_offset));
+    place(store_row(reg), stack_location(locations.arguments[i].stack_offset));
   };
   // Store stack arguments already in registers first, since the loads below overwrite A or X.
   for (std::size_t i = 0; i < call.args.size(); ++i)
@@ -931,8 +906,7 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
         load(call.args[i], work);
         store_argument(i, work);
       } else {
-        const ValueLocation to{{}, pep::AddrMode::S, word_immediate(locations.arguments[i].stack_offset)};
-        place_word_stores(call.args[i], size, to, work);
+        place_word_stores(call.args[i], size, stack_location(locations.arguments[i].stack_offset), work);
       }
     }
   for (std::size_t i = 0; i < call.args.size(); ++i)
@@ -942,30 +916,25 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
     }
   if (result_in_memory) {
     // A record's temporary holds the address of the result, but a wide scalar's slot holds the result itself.
-    if (discards_result) place_stack_address(word_immediate(locations.stack_bytes));
+    if (discards_result) place_stack_address(stack_location(locations.stack_bytes));
     else if (result_type) load(ins.to, register_a);
-    else place_stack_address(slot_location(ins.to.tmp_id()).operand);
+    else place_stack_address(slot_location(ins.to.tmp_id()));
     // locate_arguments() reserves stack offset 0 for the hidden pointer.
-    place(store_row(register_a), pep::AddrMode::S, word_immediate(0));
+    place(store_row(register_a), stack_location());
   }
   if (is_indirect) {
     // Copy SP to X before loading the first argument, since the copy overwrites A.
     place(MOVSPA);
-    place(store_row(register_a), pep::AddrMode::S, word_immediate(scratch_offset));
-    place(load_row(register_x), pep::AddrMode::S, word_immediate(scratch_offset));
+    const ValueLocation scratch = stack_location(scratch_offset);
+    place(store_row(register_a), scratch);
+    place(load_row(register_x), scratch);
   }
-  if (reload_reg) {
-    const ValueLocation saved = saved_register_location(reload_reg, x_pushed, reserved_bytes);
-    place(load_row(register_a), saved.mode, saved.operand);
-  } else if (arrives_in_a && needs_placement(0)) load(call.args[0], register_a);
+  if (reload_reg) place(load_row(register_a), saved_argument);
+  else if (arrives_in_a && needs_placement(0)) load(call.args[0], register_a);
 
-  if (is_indirect) {
-    // Locate the pointer only now, since pushes and the reservation move SP. X holds SP, so an indexed CALL jumps to
-    // the address stored at that SP offset.
-    const ValueLocation pointer =
-        callee.reg ? saved_register_location(callee.reg, x_pushed, reserved_bytes) : location_of(ins.args[0]);
-    place(CALL, pep::AddrMode::X, pointer.operand);
-  } else place(CALL, callee.mode, callee.operand);
+  // X holds SP, so CALL indexed by X jumps to the address in the pointer's stack word.
+  if (is_indirect) place(CALL, pep::AddrMode::X, with_offset(saved_callee.operand, _pushed));
+  else place(CALL, callee);
   drop_bytes(reserved_bytes);
   if (ins.to && !result_in_memory) {
     const ssa::TmpID to = ins.to.tmp_id();
@@ -985,25 +954,22 @@ void InstructionSelector::place_byval_copy(ssa::Ref argument, u32 size, u32 stac
   ValueLocation from = location_of(argument);
   // select_call() stored a register-held address at the stack offset, so read it there. The copy loop overwrites that
   // word last.
-  if (from.reg) from = {{}, pep::AddrMode::S, word_immediate(stack_offset)};
-  const ValueLocation to{{}, pep::AddrMode::S, word_immediate(stack_offset), true};
+  if (from.reg) from = stack_location(stack_offset);
+  const ValueLocation to{{}, pep::AddrMode::S, stack_location(stack_offset).operand, true};
   if (can_copy_by_pieces(from, to, size)) place_copy_by_pieces(from, to, size, register_a);
   else place_copy_loop(from, to, size);
 }
 
 void InstructionSelector::place_result_copy(ssa::Ref address) {
   const u32 size = _info.module.types.at(_info.fn.signature.result.aggregate.value).layout.size;
-  const ralloc::RegisterID reg = location_of(address).reg;
-  if (reg) push(reg);
-  // Locate the addresses only now, since a push moves SP.
-  const ValueLocation from = reg ? stack_top_location() : location_of(address);
-  place_copy_loop(from, hidden_pointer_location(), size);
-  if (reg) drop_word();
+  const ValueLocation source = location_of(address);
+  if (source.reg) push(source.reg);
+  place_copy_loop(source.reg ? stack_location() : source, hidden_pointer_location(), size);
+  if (source.reg) drop_word();
 }
 
 ValueLocation InstructionSelector::hidden_pointer_location() const {
-  const u32 offset = _info.frame.size + return_address_bytes + _pushed;
-  return {{}, pep::AddrMode::S, word_immediate(offset)};
+  return {{}, pep::AddrMode::S, word_immediate(_info.frame.size + return_address_bytes)};
 }
 
 void InstructionSelector::place_return_value(ssa::Ref value) {
@@ -1013,8 +979,7 @@ void InstructionSelector::place_return_value(ssa::Ref value) {
   const u32 size = promoted_size(signature.result.type, _info.module.layout);
   if (returns_in_memory(signature, _info.module.layout)) {
     // No mode addresses memory through A, so hold the hidden pointer in X.
-    const ValueLocation pointer = hidden_pointer_location();
-    place(LDWX, pointer.mode, pointer.operand);
+    place(LDWX, hidden_pointer_location());
     place_word_stores(value, size, memory_location({register_x}), register_a);
   } else if (size > word_bytes) {
     place_word(LDWX, value, 1);
@@ -1065,34 +1030,29 @@ void InstructionSelector::select_switch(const ssa::Jump &jump, ssa::InsSite site
   // X, pop X and RET to the target.
   if (is_register_used(register_x, site)) {
     reserve_bytes(2 * word_bytes);
-    const ValueLocation saved = stack_top_location(), address = {{}, pep::AddrMode::S, word_immediate(word_bytes)};
-    place(STWX, saved.mode, saved.operand);
+    place(STWX, stack_location());
     core::symbol::Entry *outside = next_local_label(), *chosen = next_local_label();
     place_jump_table_header(jump.arg, low, size, outside);
-    place(LDWX, entry.mode, entry.operand);
+    place(LDWX, entry);
     place_branch(BR, chosen);
     _streamer.append_label(outside);
-    const ValueLocation fallback = label_location(default_label);
-    place(LDWX, fallback.mode, fallback.operand);
+    place(LDWX, label_location(default_label));
     _streamer.append_label(chosen);
-    place(STWX, address.mode, address.operand);
+    place(STWX, stack_location(word_bytes));
     pop(register_x);
     place(RET);
     // RET pops the word that holds the target's address.
     _pushed -= word_bytes;
   } else {
     place_jump_table_header(jump.arg, low, size, default_label);
-    place(BR, entry.mode, entry.operand);
+    place(BR, entry);
   }
   place_jump_table(jump, table, low, size);
 }
 
 void InstructionSelector::place_jump_table_header(ssa::Ref value, i16 low, u32 size, core::symbol::Entry *outside) {
   load(value, register_x);
-  if (low != 0) {
-    const ValueLocation lowest = immediate_location(low);
-    place(SUBX, lowest.mode, lowest.operand);
-  }
+  if (low != 0) place(SUBX, immediate_location(low));
   place(CPWX, pep::AddrMode::I, word_immediate(size));
   // The comparison is unsigned, so BRC also takes a value below the lowest case, which wraps to a large number.
   place_branch(BRC, outside);
@@ -1117,19 +1077,19 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::
   // no load. With both operands in registers or neither, swap ugt and ule, since each tests Z and C while its swapped
   // predicate tests only C.
   const bool tests_z_and_c = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
-  const ValueLocation first = location_of(left), second = location_of(right);
+  ValueLocation from_left = location_of(left), from_right = location_of(right);
   bool swaps = tests_z_and_c;
-  if (first.reg) swaps = second.is_slot_address || (second.reg && tests_z_and_c);
-  else if (second.reg) swaps = !first.is_slot_address;
+  if (from_left.reg) swaps = from_right.is_slot_address || (from_right.reg && tests_z_and_c);
+  else if (from_right.reg) swaps = !from_left.is_slot_address;
   if (swaps) {
     std::swap(left, right);
+    std::swap(from_left, from_right);
     predicate = ssa::swapped_predicate(predicate);
   }
 
   // CPWr only reads its register, so compare in the left operand's register even if its value stays live.
   const ScratchRegister work = register_for_value(left, site);
   // CPWr reads its right operand only as an immediate or from memory, so push a register or a slot address.
-  const ValueLocation from_left = location_of(left), from_right = location_of(right);
   const bool right_pushed = from_right.reg || from_right.is_slot_address;
   if (from_right.is_slot_address) {
     load(right, work.reg);
@@ -1139,10 +1099,8 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::
 
   // A signed predicate, eq or ne tests only N and Z, and LDWr sets both as CPWr with 0 would.
   const bool loaded = !from_left.reg && !from_left.is_slot_address;
-  if (!loaded || !is_zero(from_right) || is_unsigned(predicate)) {
-    const ValueLocation from = right_pushed ? stack_top_location() : from_right;
-    place(compare_row(work.reg), from.mode, from.operand);
-  }
+  if (!loaded || !is_zero(from_right) || is_unsigned(predicate))
+    place(compare_row(work.reg), right_pushed ? stack_location() : from_right);
   // ADDSP keeps the flags.
   if (right_pushed) drop_word();
   return pop_after_comparison(predicate, work);
@@ -1157,7 +1115,6 @@ ssa::Predicate InstructionSelector::select_wide_comparison(ssa::ValueClass cls, 
     predicate = ssa::swapped_predicate(predicate);
   }
 
-  // Scavenge before locating any word, since a push moves SP.
   const ScratchRegister work = scavenge_register(site);
   const u32 words = ssa::size_of(cls) / word_bytes;
   const auto is_zero_word = [&](u32 word) { return is_zero(word_location(right, word)); };
@@ -1246,8 +1203,7 @@ void InstructionSelector::place_branch(const pep::InstructionDefinition &row, co
 }
 
 void InstructionSelector::place_branch(const pep::InstructionDefinition &row, core::symbol::Entry *label) {
-  const ValueLocation target = label_location(label);
-  place(row, target.mode, target.operand);
+  place(row, label_location(label));
 }
 
 core::symbol::Entry *InstructionSelector::next_local_label() {
@@ -1295,14 +1251,22 @@ ValueLocation InstructionSelector::word_location(ssa::Ref ref, u32 word) const {
 }
 
 void InstructionSelector::place_word(const pep::InstructionDefinition &row, ssa::Ref ref, u32 word) {
-  const ValueLocation location = word_location(ref, word);
-  place(row, location.mode, location.operand);
+  place(row, word_location(ref, word));
 }
 
 ValueLocation InstructionSelector::slot_location(ssa::TmpID tmp, i64 offset) const {
-  const SymbolReference reference{.target = {.symbol = _info.labels[tmp.value], .addend = _pushed + offset},
-                                  .size = word_bytes};
+  const SymbolReference reference{.target = {.symbol = _info.labels[tmp.value], .addend = offset}, .size = word_bytes};
   return {{}, pep::AddrMode::S, reference};
+}
+
+ValueLocation InstructionSelector::stack_location(u32 offset) const {
+  // place() adds _pushed, so subtract it here.
+  return {{}, pep::AddrMode::S, word_immediate(u64{offset} - _pushed)};
+}
+
+ValueLocation InstructionSelector::saved_location(const ValueLocation &location, bool x_pushed) const {
+  if (!location.reg) return location;
+  else return stack_location(location.reg == register_a && x_pushed ? word_bytes : 0);
 }
 
 ValueLocation InstructionSelector::symbol_location(bts::StringID name, i64 offset) const {
@@ -1339,12 +1303,12 @@ bool InstructionSelector::is_register_used(ralloc::RegisterID reg, ssa::InsSite 
 void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);
   if (from.reg) copy_register(from.reg, reg);
-  else if (!from.is_slot_address) place(load_row(reg), from.mode, from.operand);
+  else if (!from.is_slot_address) place(load_row(reg), from);
   // MOVSPA writes only A, so compute a slot address there.
-  else if (reg == register_a) place_stack_address(from.operand);
+  else if (reg == register_a) place_stack_address(from);
   else {
     push(register_a);
-    load(ref, register_a);
+    place_stack_address(from);
     copy_register(register_a, reg);
     pop(register_a);
   }
@@ -1353,7 +1317,7 @@ void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
 void InstructionSelector::load_low_byte(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);
   // A slot holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
-  if (is_slot_value(from)) place(load_row(reg, 1), from.mode, with_offset(from, 1).operand);
+  if (is_slot_value(from)) place(load_row(reg, 1), with_offset(from, 1));
   else {
     load(ref, reg);
     place(arithmetic_row(ssa::Op::And, reg), pep::AddrMode::I, word_immediate(bits::mask(1), Radix::Hexadecimal));
@@ -1374,7 +1338,7 @@ void InstructionSelector::store(ssa::Ref ref, ssa::TmpID to, ssa::InsSite site) 
 }
 
 void InstructionSelector::store_to_slot(ralloc::RegisterID reg, ssa::TmpID tmp) {
-  place(store_row(reg), pep::AddrMode::S, slot_location(tmp).operand);
+  place(store_row(reg), slot_location(tmp));
 }
 
 // Copy through the stack, since no Pep/10 instruction moves one register to the other.
@@ -1386,13 +1350,11 @@ void InstructionSelector::copy_register(ralloc::RegisterID from, ralloc::Registe
 
 void InstructionSelector::push(ralloc::RegisterID reg) {
   reserve_bytes(word_bytes);
-  const ValueLocation top = stack_top_location();
-  place(store_row(reg), top.mode, top.operand);
+  place(store_row(reg), stack_location());
 }
 
 void InstructionSelector::pop(ralloc::RegisterID reg) {
-  const ValueLocation top = stack_top_location();
-  place(load_row(reg), top.mode, top.operand);
+  place(load_row(reg), stack_location());
   drop_word();
 }
 
@@ -1403,9 +1365,9 @@ void InstructionSelector::restore(ralloc::RegisterID reg, ssa::InsSite site) {
   else drop_word();
 }
 
-void InstructionSelector::place_stack_address(const Operand &offset) {
+void InstructionSelector::place_stack_address(const ValueLocation &location) {
   place(MOVSPA);
-  place(ADDA, pep::AddrMode::I, offset);
+  place(ADDA, pep::AddrMode::I, with_offset(location.operand, _pushed));
 }
 
 void InstructionSelector::reserve_bytes(u32 bytes) {
@@ -1421,7 +1383,13 @@ void InstructionSelector::drop_bytes(u32 bytes) {
 }
 
 void InstructionSelector::place(const pep::InstructionDefinition &row, pep::AddrMode mode, Operand operand) {
+  using enum pep::AddrMode;
+  if (mode == S || mode == SF || mode == SX || mode == SFX) operand = with_offset(operand, _pushed);
   _streamer.append_instruction(PepInstruction{.row = &row, .mode = mode, .operand = operand});
+}
+
+void InstructionSelector::place(const pep::InstructionDefinition &row, const ValueLocation &location) {
+  place(row, location.mode, location.operand);
 }
 
 } // namespace pepp::tc::backend::pep10
