@@ -78,8 +78,12 @@ TEST_CASE("Pep/10 assembly division and multiplication", "[scope:core][scope:cor
 unsigned c_udivhi3(unsigned, unsigned), c_umodhi3(unsigned, unsigned);
 int c_divhi3(int, int), c_modhi3(int, int), c_mulhi3(int, int);
 long c_mulsi3(long, long);
+unsigned long c_udivsi3(unsigned long, unsigned long), c_umodsi3(unsigned long, unsigned long);
+long c_divsi3(long, long), c_modsi3(long, long);
 const unsigned values[] = {0,      1,      2,      7,      10,     255,    256,    1000,
                            0x3FFF, 0x4000, 0x4001, 0x7FFF, 0x8000, 0x8001, 0xC003, 0xFFFF};
+const unsigned long long_values[] = {0,       7,         1000,       0x4000,     0x4001,     0xC003,
+                                     0x10003, 0x2345678, 0x7ABC1234, 0x80000000, 0xFFFF0000, 0xFFFFFFF9};
 // Returns the one-based index of the first pair whose assembly and C results differ, or 0.
 int check(void) {
   const int count = sizeof values / sizeof *values;
@@ -97,8 +101,22 @@ int check(void) {
     }
   return 0;
 }
+// Returns the one-based index of the first pair of long values whose assembly and C results differ, or 0.
+int check_long(void) {
+  const int count = sizeof long_values / sizeof *long_values;
+  int index = 0;
+  for (int i = 0; i < count; ++i)
+    for (int j = 0; j < count; ++j) {
+      const unsigned long a = long_values[i], b = long_values[j];
+      ++index;
+      if (a / b != c_udivsi3(a, b) || a % b != c_umodsi3(a, b)) return index;
+      if ((long)a / (long)b != c_divsi3(a, b) || (long)a % (long)b != c_modsi3(a, b)) return index;
+    }
+  return 0;
+}
 )";
-  const std::vector<std::string> names = {"divhi3", "modhi3", "udivhi3", "umodhi3", "udivmodhi4", "mulhi3", "mulsi3"};
+  const std::vector<std::string> names = {"divhi3", "modhi3",     "udivhi3", "umodhi3", "udivmodhi4", "mulhi3",
+                                          "mulsi3", "udivmodsi4", "divsi3",  "modsi3",  "udivsi3",    "umodsi3"};
   std::string renames;
   for (const auto &name : names) renames += fmt::format("#define __{0} c_{0}\n", name);
 
@@ -115,6 +133,7 @@ int check(void) {
   const auto archive = tc::build_pep10_compiler_rt(*tar_files(files));
   REQUIRE(archive);
   CHECK(run_main("main: CALL check\nRET\n", *archive).a == 0);
+  CHECK(run_main("main: CALL check_long\nRET\n", *archive).a == 0);
 
   // The calls from C above leave 0 in the byte past the arguments, so pass -1 there to test the mask in mulsi3.pep.
   const std::string multiply = R"(
