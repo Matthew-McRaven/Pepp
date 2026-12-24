@@ -149,8 +149,7 @@ Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOff
   const TmpID base = base_tmp(resolved);
   if (!base) return builder.get_con(Con{resolved.offset});
   else if (resolved.offset == 0) return Ref::tmp(base);
-  const Ref offset = builder.get_con(Con{resolved.offset});
-  const Ref ret = builder.place(Op::Add, pointer_class(layout).value(), {Ref::tmp(base), offset});
+  const Ref ret = builder.place_offset_address(pointer_class(layout).value(), Ref::tmp(base), resolved.offset);
   state.search.inserted_addresses.emplace(ret.tmp_id(), resolved);
   return ret;
 }

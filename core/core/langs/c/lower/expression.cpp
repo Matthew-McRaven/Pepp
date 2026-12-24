@@ -492,9 +492,8 @@ std::expected<ssa::Ref, Unimplemented> lower_comma(FunctionState &state, const C
 } // namespace
 
 ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset) {
-  if (offset == 0) return base;
-  const ssa::Ref constant = state.builder.get_con({static_cast<i64>(offset)});
-  return state.builder.place(ssa::Op::Add, ssa::pointer_class(state.layout()).value(), {base, constant});
+  const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
+  return state.builder.place_offset_address(pointer, base, static_cast<i64>(offset));
 }
 
 std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,

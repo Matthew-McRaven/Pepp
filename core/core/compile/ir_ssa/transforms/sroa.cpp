@@ -282,8 +282,7 @@ Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &opera
     base = partition.slot;
     distance += operand.offset - partition.bytes.lower();
   }
-  if (distance == 0) return base;
-  return builder.place(Operation{Op::Add}, pointer, {base, builder.get_con(Con{distance})});
+  return builder.place_offset_address(pointer, base, distance);
 }
 
 // Returns the value of a field of the source: undef if nothing writes the field, otherwise a load of the type.
@@ -350,27 +349,20 @@ void rewrite_ins(Builder &builder, Candidates &candidates, Ins &ins) {
 // Rewrites the instructions using split candidates, and returns the number of blits replaced.
 u32 rewrite(Builder &builder, Function &fn, const c::DataLayout &layout, Candidates &candidates) {
   u32 ret = 0;
-  for (Block *block : fn.blocks) {
-    const std::vector<Ins> old = std::move(block->ins);
-    block->ins.clear();
-    builder.switch_to_block(block);
-    for (Ins ins : old) {
-      // Instructions placed for this one take its location.
-      builder.set_current_location(fn.locations[ins.location().value]);
-      AddressOperand source, destination;
-      if (ins.op.op == Op::Blit) {
-        source = candidates.find_split(ins.args[0]);
-        destination = candidates.find_split(ins.args[1]);
-      }
-      if (source.candidate || destination.candidate) {
-        split_blit(builder, layout, source, destination, ins.op.size());
-        ++ret;
-      } else {
-        rewrite_ins(builder, candidates, ins);
-        builder.place(ins);
-      }
+  rewrite_instructions(fn, builder, [&](Ins &ins) {
+    AddressOperand source, destination;
+    if (ins.op.op == Op::Blit) {
+      source = candidates.find_split(ins.args[0]);
+      destination = candidates.find_split(ins.args[1]);
     }
-  }
+    if (source.candidate || destination.candidate) {
+      split_blit(builder, layout, source, destination, ins.op.size());
+      ++ret;
+    } else {
+      rewrite_ins(builder, candidates, ins);
+      builder.place(ins);
+    }
+  });
   return ret;
 }
 

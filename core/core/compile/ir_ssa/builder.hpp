@@ -17,6 +17,7 @@
 #pragma once
 
 #include <array>
+#include <utility>
 #include "core/compile/ir_ssa/function.hpp"
 
 namespace pepp::tc::ssa {
@@ -66,6 +67,8 @@ public:
   // Appends a blit of bytes from one address to another. Throws std::logic_error if no block is current or the blit is
   // larger than Operation::max_size.
   void place_blit(u32 size, Ref source, Ref destination);
+  // Returns the address a number of bytes past another. Places an add only if that number is nonzero.
+  Ref place_offset_address(ValueClass pointer, Ref base, i64 offset);
   // Ends the current block with the jump, leaving no block current. Throws std::logic_error if no block is current.
   void place_jump(const Jump &jump);
 
@@ -74,5 +77,18 @@ private:
   Block *_current = nullptr;
   SourceLocationID _current_location;
 };
+
+// Empties one block at a time and passes f a copy of each removed instruction. f must place each copy it keeps.
+// Each instruction placed by f inherits the removed one's location unless it has its own.
+template <typename F> void rewrite_instructions(Function &fn, Builder &builder, F &&f) {
+  for (Block *block : fn.blocks) {
+    const std::vector<Ins> old = std::exchange(block->ins, {});
+    builder.switch_to_block(block);
+    for (Ins ins : old) {
+      builder.set_current_location(fn.locations[ins.location().value]);
+      f(ins);
+    }
+  }
+}
 
 } // namespace pepp::tc::ssa

@@ -115,6 +115,11 @@ void Builder::place_blit(u32 size, Ref source, Ref destination) {
   place({Operation::blit(size), ValueClass::I16, {}, {source, destination}});
 }
 
+Ref Builder::place_offset_address(ValueClass pointer, Ref base, i64 offset) {
+  if (offset == 0) return base;
+  return place(Op::Add, pointer, {base, get_con(Con{offset})});
+}
+
 void Builder::place_jump(const Jump &jump) {
   if (!_current) throw std::logic_error("place_jump: no current block");
   _current->jump = jump;

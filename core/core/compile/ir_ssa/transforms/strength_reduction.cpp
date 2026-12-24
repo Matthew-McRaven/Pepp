@@ -17,7 +17,6 @@
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
 #include <bit>
 #include <optional>
-#include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -97,18 +96,11 @@ bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
 void strength_reduction(Function &fn, const Module &, PassContext &context) {
   Builder builder(fn);
   u64 strength_reductions = 0;
-  for (Block *block : fn.blocks) {
-    const std::vector<Ins> old = std::move(block->ins);
-    block->ins.clear();
-    builder.switch_to_block(block);
-    for (Ins ins : old) {
-      // Give the location to any instruction placed before the original.
-      builder.set_current_location(fn.locations[ins.location().value]);
-      if (is_integer(ins.cls) && (strength_reduce(builder, fn, ins) || strength_reduce_signed(builder, fn, ins)))
-        ++strength_reductions;
-      builder.place(ins);
-    }
-  }
+  rewrite_instructions(fn, builder, [&](Ins &ins) {
+    if (is_integer(ins.cls) && (strength_reduce(builder, fn, ins) || strength_reduce_signed(builder, fn, ins)))
+      ++strength_reductions;
+    builder.place(ins);
+  });
   context.count(fn, StrengthReductionCounter::StrengthReductions, strength_reductions);
 }
 
