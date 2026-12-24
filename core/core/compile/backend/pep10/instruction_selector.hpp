@@ -50,7 +50,7 @@ public:
   // Places the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
   // non-default section or an unsupported instruction, jump or operand.
   void select_function(std::span<const ralloc::RegisterID> registers);
-  // Returns the code size of an instruction or jump, and rolls the code back. Throws as select_function() does.
+  // Returns the maximum code size of an instruction or jump, and rolls the code back. Throws as select_function() does.
   u32 size_in_bytes(ssa::InsSite site, std::span<const ralloc::RegisterID> registers);
   // Like size_in_bytes(), but for the prologue, which reserves the frame and moves each parameter.
   u32 prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers);
@@ -204,6 +204,9 @@ private:
   // Returns true if the register holds a value live after the site. Ignores the result of the instruction there.
   bool is_register_used(ralloc::RegisterID reg, ssa::InsSite site) const;
   bool is_read(ssa::TmpID tmp) const;
+  // Returns true if the operand and the temporary are in memory in one slot. Returns false in a trial, since the final
+  // frame may give them two slots.
+  bool shares_slot(ssa::Ref ref, ssa::TmpID tmp) const;
   // Returns the value's register if it has one, and otherwise scavenges one, since STWr and CPWr read a register.
   // Callers must load the value into it and pop a pushed register.
   ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
@@ -245,7 +248,7 @@ private:
   void place(pep::SharedOpBehavior behavior, const ValueLocation &location);
 
   const FunctionLoweringInfo &_info;
-  // Selection reads only the size, so callers may assign the final layout after the trials.
+  // Trials read only the size. Callers must assign the final layout before select_function().
   const FrameLayout &_frame;
   // The labels from create_slot_labels(), indexed by TmpID. A null label marks a temporary without memory.
   std::span<core::symbol::Entry *const> _labels;

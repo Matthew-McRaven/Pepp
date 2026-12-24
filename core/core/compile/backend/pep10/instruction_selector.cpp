@@ -179,8 +179,8 @@ void InstructionSelector::select(ssa::InsSite site) {
   else if (is_shift) select_shift(ins, site);
   else if (!is_move && wider_than_word) select_wide_arithmetic(ins, site);
   else if (!is_move) select_arithmetic(ins, site);
-  // Place nothing to copy undef, since any value will do.
-  else if (ins.args[0] == ssa::undef) return;
+  // Place nothing for a copy within one slot, or for a copy of undef, since any value will do.
+  else if (ins.args[0] == ssa::undef || shares_slot(ins.args[0], to)) return;
   else if (wider_than_word) select_wide_copy(ins, site);
   else if (const ralloc::RegisterID reg = _registers[to.value]) load(ins.args[0], reg);
   else store(ins.args[0], to, site);
@@ -442,6 +442,13 @@ bool InstructionSelector::is_register_used(ralloc::RegisterID reg, ssa::InsSite 
 }
 
 bool InstructionSelector::is_read(ssa::TmpID tmp) const { return !_info.use_defs.uses(tmp).empty(); }
+
+bool InstructionSelector::shares_slot(ssa::Ref ref, ssa::TmpID tmp) const {
+  if (_streamer.in_trial() || !ref.is_tmp()) return false;
+  const ssa::TmpID source = ref.tmp_id();
+  return !_registers[source.value] && !_registers[tmp.value] && !_info.base_offsets.find(source) &&
+         _frame.offsets[source.value] == _frame.offsets[tmp.value];
+}
 
 void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);

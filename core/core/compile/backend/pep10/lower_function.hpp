@@ -26,7 +26,7 @@
 namespace pepp::tc::backend::pep10 {
 
 // Allocates registers, then places the function's label, code and slot equates. Returns the assignment, whose cost is
-// the size of the prologue in bytes, plus the size of each instruction times the LoopInfo::loop_weight() of its block.
+// the size of the prologue in bytes, plus each instruction's trial size times the LoopInfo::loop_weight() of its block.
 // Limits register allocation as assign_registers() does. If the limit may have dropped a cheaper assignment, also places
 // a comment before the function. Callers must pass a function in TAC form and a streamer on a context given to
 // define_symbols().
