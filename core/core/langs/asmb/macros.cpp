@@ -23,6 +23,7 @@
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
@@ -153,7 +154,11 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span
       work_queue.insert(work_queue.begin(), expansion.begin(), expansion.end());
       continue;
     }
-    // Copy all non-macro lines to the output.
+    case MachineFunction::TYPE: {
+      const auto body = line->children();
+      work_queue.insert(work_queue.begin(), body.begin(), body.end());
+      continue;
+    }
     default: ret.emplace_back(line);
     }
   }

@@ -66,8 +66,8 @@ struct MacroComments {
   std::string_view argument_separator;
   bool list_definition = false;
 };
-// Replace each macro instantiation with its lines, and drop macro definitions unless listing them is requested. An
-// instantiation's symbol goes on its own line before its lines.
+// Replace each macro instantiation and function node with its lines, and drop macro definitions unless listing them is
+// requested. An instantiation's symbol goes on its own line before its lines.
 IRProgram flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
                          std::optional<MacroComments> comments = std::nullopt);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion

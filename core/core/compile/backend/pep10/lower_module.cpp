@@ -29,7 +29,11 @@ namespace pepp::tc::backend::pep10 {
 
 void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer, std::size_t max_assignments) {
   define_symbols(streamer.context(), module);
-  for (const auto &fn : module.functions) lower_function(*fn, module, streamer, max_assignments);
+  for (const auto &fn : module.functions) {
+    const auto first = streamer.context().lines().size();
+    lower_function(*fn, module, streamer, max_assignments);
+    streamer.context().make_function(first);
+  }
   place_data(module, streamer);
 }
 

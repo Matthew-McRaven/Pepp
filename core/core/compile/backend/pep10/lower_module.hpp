@@ -25,8 +25,8 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Places each function's code, then the data definitions. Callers must pass functions in TAC form and a streamer on a
-// new context. Throws as lower_function() and place_data() do.
+// Places each function's code in a MachineFunction, then the data definitions. Callers must pass functions in TAC form
+// and a streamer on a new context. Throws as lower_function() and place_data() do.
 void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer,
                   std::size_t max_assignments = ralloc::default_max_assignments);
 // Returns the module's assembly text. Throws as lower_module() does.
