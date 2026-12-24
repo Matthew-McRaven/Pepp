@@ -16,6 +16,7 @@
  */
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include <catch/catch.hpp>
+#include <iterator>
 #include <vector>
 #include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/langs/c/data_layout.hpp"
@@ -26,17 +27,22 @@ TEST_CASE("SSA optimization, legalization and codegen preparation passes",
   using namespace pepp::tc::ssa;
   namespace c = pepp::tc::c;
 
-  // cc runs a level's optimizations, then the target's legalization and, for assembly, codegen preparation. A pass
-  // limit of 0 runs only the legalization and the codegen preparation.
+  // Mirrors how cc builds its pass list under --pass-limit.
   for (const auto &target : {c::pep10(), c::rv32()}) {
     auto required = legalization_passes(target);
     const auto prepare = codegen_prepare_passes(target);
     required.insert(required.end(), prepare.begin(), prepare.end());
-    CHECK_NOTHROW(check_pass_pipeline(required));
     for (const auto level : {OptimizationLevel::O0, OptimizationLevel::O1, OptimizationLevel::O2}) {
-      auto passes = optimization_passes(level);
-      passes.insert(passes.end(), required.begin(), required.end());
-      CHECK_NOTHROW(check_pass_pipeline(passes));
+      const auto optimizations = optimization_passes(level);
+      for (std::ptrdiff_t limit = 0; limit <= std::ssize(optimizations); ++limit) {
+        std::vector passes(optimizations.begin(), optimizations.begin() + limit);
+        const auto forms = check_pass_pipeline(passes);
+        const auto repair = ssa_repair_passes(forms.empty() ? IlForm::General : forms.back());
+        passes.insert(passes.end(), repair.begin(), repair.end());
+        passes.insert(passes.end(), required.begin(), required.end());
+        CAPTURE(level, limit);
+        CHECK_NOTHROW(check_pass_pipeline(passes));
+      }
     }
   }
   CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});

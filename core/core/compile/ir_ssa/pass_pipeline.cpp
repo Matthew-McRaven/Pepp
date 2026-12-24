@@ -29,6 +29,12 @@ std::vector<Pass> legalization_passes(const c::DataLayout &target) {
   }
 }
 
+std::vector<Pass> ssa_repair_passes(IlForm form) {
+  if (form == IlForm::SSADominanceBroken) return {Pass::GlobalCodeMotion};
+  else if (form == IlForm::General) return {Pass::BuildSSA};
+  return {};
+}
+
 std::vector<Pass> codegen_prepare_passes(const c::DataLayout &target) {
   if (target.arch != Architecture::PEP10) return {};
   return {Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks};

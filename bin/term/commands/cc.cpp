@@ -24,6 +24,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -33,6 +34,7 @@
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/pass_contracts.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
@@ -283,7 +285,20 @@ int CcTask::run() {
     const std::vector<Pass> prepare = ssa::codegen_prepare_passes(*layout);
     required_passes.insert(required_passes.end(), prepare.begin(), prepare.end());
   }
-  settings.passes = term::limit_passes(optional_passes, required_passes, pass_options);
+  settings.passes = term::limit_passes(optional_passes, pass_options);
+  // --pass-limit can end the list outside SSA form, which the required passes reject.
+  if (settings.passes.size() < optional_passes.size()) {
+    std::vector<ssa::IlForm> forms;
+    try {
+      forms = ssa::check_pass_pipeline(settings.passes);
+    } catch (const std::invalid_argument &error) {
+      std::cerr << "error: " << error.what() << '\n';
+      return 1;
+    }
+    const auto repair = ssa::ssa_repair_passes(forms.empty() ? ssa::IlForm::General : forms.back());
+    settings.passes.insert(settings.passes.end(), repair.begin(), repair.end());
+  }
+  settings.passes.insert(settings.passes.end(), required_passes.begin(), required_passes.end());
   if (pass_options.print_pipeline) {
     term::print_pass_list(settings.passes);
     return 0;

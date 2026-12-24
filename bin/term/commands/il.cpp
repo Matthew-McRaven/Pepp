@@ -43,7 +43,7 @@ int IlTask::run() {
 std::vector<pepp::tc::Pass> IlTask::passes() const {
   // -O selects only optimization passes, so il applies no target legalization with it.
   const auto &options = _opts.pass_options;
-  return term::limit_passes(options.level ? pepp::tc::ssa::optimization_passes(*options.level) : options.passes, {},
+  return term::limit_passes(options.level ? pepp::tc::ssa::optimization_passes(*options.level) : options.passes,
                             options);
 }
 

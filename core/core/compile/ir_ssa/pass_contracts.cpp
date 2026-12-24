@@ -57,7 +57,7 @@ const auto general_or_ssa = mask({IlForm::General, IlForm::SSA});
 const std::array preserving{FormTransition{general_or_ssa, std::nullopt}};
 const std::array preserving_with_tac{FormTransition{mask({IlForm::General, IlForm::SSA, IlForm::TAC}), std::nullopt}};
 const std::array builds_ssa{FormTransition{general_or_ssa, IlForm::SSA}};
-const std::array builds_tac{FormTransition{general_or_ssa, IlForm::TAC}};
+const std::array builds_tac{FormTransition{mask({IlForm::SSA}), IlForm::TAC}};
 const std::array general_output{FormTransition{general_or_ssa, IlForm::General}};
 const std::array requires_ssa{FormTransition{mask({IlForm::SSA}), std::nullopt}};
 const std::array requires_tac{FormTransition{mask({IlForm::TAC}), std::nullopt}};

@@ -37,14 +37,15 @@ check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `s
 build's. Both run a skipped program only if it is named. Don't pass -c, -S or -o after --, since both choose cc's
 outputs. If the backend rejects a program, --keep reports the error without failing the check. check passes -O for each
 level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its own. --each-pass
-limits cc with --pass-limit, which never skips legalization, and discards the stderr of each command that exits with 0.
+limits cc with --pass-limit and discards the stderr of each command that exits with 0. cc then restores SSA form with
+gcm or ssa if needed, and always runs legalization.
 
 count --each-pass also adds steps, and with --emu text_bytes and emu_steps, to the input and to each optional pass. It
-measures a build that runs the optional passes up to that one, then the required passes. Each of these counters gets a
-table at the end, which compares each pass with the previous pass and with no optional pass. It shows the harmonic mean
-of the programs' before / after ratios, which exceeds 1 if the counter fell. Benchmarks have their own means. If any
-program fails with the passes up to some pass, that pass has no means, and those of the next pass include its effect.
-Programs that fail with no optional pass are left out.
+measures a build that runs the optional passes up to that one, then gcm or ssa if needed to restore SSA form, then the
+required passes. Each of these counters gets a table at the end, which compares each pass with the previous pass and
+with no optional pass. It shows the harmonic mean of the programs' before / after ratios, which exceeds 1 if the counter
+fell. Benchmarks have their own means. If any program fails with the passes up to some pass, that pass has no means, and
+those of the next pass include its effect. Programs that fail with no optional pass are left out.
 
 --emu links each program with compiler-rt and runs it under the Pep/10 OS, so a failure that appears only there points
 to a bug in the backend, the assembler or the linker. With --keep, it also writes each executable to ./corpus. To try a
