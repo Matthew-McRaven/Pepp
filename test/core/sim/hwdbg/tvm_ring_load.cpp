@@ -134,6 +134,18 @@ TEST_CASE("tvm::TraceBuffer: ring under sustained load", "[scope:core][scope:cor
     CHECK(blaster.regs().DP.lo == live.data.offset);
   }
 
+  SECTION("Releasing a slot keeps the payloads of the next one") {
+    tvm::TraceBuffer tb(mgr, 2);
+    const auto released = record_one(tb, 1);
+    fill_slot(tb);
+    REQUIRE(tb.cursor().slot == 1);
+    const auto kept = record_one(tb, 2);
+    tb.acknowledge({1, 0});
+
+    CHECK(mgr->find(released.data.id) == nullptr);
+    CHECK(mgr->find(kept.data.id) != nullptr);
+  }
+
   SECTION("Location buffers are released with their slot and re-acquired on demand") {
     tvm::TraceBuffer tb(mgr, 2);
     const auto idle = mgr->allocated_buffers();

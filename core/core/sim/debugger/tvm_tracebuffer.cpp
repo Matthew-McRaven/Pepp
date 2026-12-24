@@ -124,9 +124,9 @@ void TraceBuffer::begin(Device::ID initiator) {
   // By only allowing a single open recording, we eagerly claim the slot+entry after completing the other (throwing)
   // operations. Data chain lazily allocated.
   node.slot = _head;
-  rec.slot = _head;
   // Switched to a new slot, so we need to re-resolve the data chain if used.
   if (rec.slot != _head) rec.chain = nullptr;
+  rec.slot = _head;
   rec.dp = {};
 
   // The ordinal is claimed but nothing is written to it.
