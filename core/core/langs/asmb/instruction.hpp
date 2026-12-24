@@ -76,6 +76,8 @@ static_assert(std::is_trivially_destructible_v<Operand>, "Operand must be trivia
 static_assert(std::is_trivially_copyable_v<Operand>, "Operand must be trivially copyable");
 
 inline bool is_empty(const Operand &operand) { return std::holds_alternative<std::monostate>(operand); }
+// Returns the operand's symbol if the operand is a symbol without an offset, otherwise null.
+const core::symbol::Entry *lone_symbol(const Operand &operand);
 
 // Returns the object-code size of the operand, in bytes.
 u64 serialized_size(const Operand &operand);

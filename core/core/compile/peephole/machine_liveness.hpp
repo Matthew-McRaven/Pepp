@@ -23,11 +23,10 @@
 #include <unordered_map>
 #include <vector>
 #include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/ir_machine/machine_cfg.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc {
-
-enum class ControlFlow : u8 { FallThrough, ConditionalBranch, UnconditionalBranch, Return };
 
 // RegisterMask has a bit for each register, counting each status flag as a register.
 template <typename Target>

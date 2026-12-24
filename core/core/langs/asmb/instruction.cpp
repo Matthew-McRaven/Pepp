@@ -82,6 +82,11 @@ u64 pepp::tc::serialized_size(const Operand &operand) {
   return std::visit(f, operand);
 }
 
+const pepp::core::symbol::Entry *pepp::tc::lone_symbol(const Operand &operand) {
+  const auto *reference = std::get_if<SymbolReference>(&operand);
+  return reference && reference->target.addend == 0 ? reference->target.symbol : nullptr;
+}
+
 u64 pepp::tc::minimum_size(const Operand &operand, const core::symbol::LeafTable &symtab) {
   const auto f = [&](const auto &n) -> u64 {
     using T = std::decay_t<decltype(n)>;
