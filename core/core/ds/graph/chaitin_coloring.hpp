@@ -22,8 +22,8 @@
 
 namespace pepp {
 
-// Returns a color for each node, numbered from zero, with no two neighbors sharing one. Colors the nodes in the order
-// of SDCC's chaitin_salloc, giving each the lowest color its neighbors lack.
-std::vector<u32> chaitin_coloring(const UndirectedGraph &graph);
+// Returns a color for each node, numbered from zero, with no two neighbors sharing one. Colors in the order of SDCC's
+// chaitin_salloc, and prefers the color of a neighbor in `copies`, a graph of equal size (biased coloring).
+std::vector<u32> chaitin_coloring(const UndirectedGraph &graph, const UndirectedGraph &copies);
 
 } // namespace pepp

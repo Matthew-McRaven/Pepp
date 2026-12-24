@@ -89,7 +89,8 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
   // multiple of its alignment.
   for (const auto &[size, tmps] : in_memory) {
     const std::vector<u32> colors =
-        chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, info.instruction_cfg, info.liveness, tmps));
+        chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, info.instruction_cfg, info.liveness, tmps),
+                         ralloc::build_copy_graph(fn, tmps));
     const u32 first_slot = bits::align_up(ret.size, std::min(size, max_align));
     for (std::size_t i = 0; i < tmps.size(); ++i) ret.offsets[tmps[i].value] = first_slot + colors[i] * size;
     ret.size = first_slot + (std::ranges::max(colors) + 1) * size;

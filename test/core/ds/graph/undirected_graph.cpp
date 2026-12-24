@@ -47,5 +47,12 @@ TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!th
   path.add_edge(0, 2);
   path.add_edge(2, 3);
   path.add_edge(3, 1);
-  CHECK(pepp::chaitin_coloring(path) == std::vector<u32>{0, 1, 1, 0});
+  CHECK(pepp::chaitin_coloring(path, pepp::UndirectedGraph(4)) == std::vector<u32>{0, 1, 1, 0});
+
+  // Nodes 0 and 1 are copies of each other but conflict. Node 2 is a copy of node 0, and would otherwise take color 0.
+  pepp::UndirectedGraph edge(3), copies(3);
+  edge.add_edge(0, 1);
+  copies.add_edge(0, 1);
+  copies.add_edge(0, 2);
+  CHECK(pepp::chaitin_coloring(edge, copies) == std::vector<u32>{1, 0, 1});
 }

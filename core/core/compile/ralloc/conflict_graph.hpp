@@ -45,6 +45,9 @@ struct ConflictGraph {
 UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
                                          const ssa::InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps);
 
+// The graph's indices are positions in the list, and an edge joins the operand and result of a copy.
+UndirectedGraph build_copy_graph(const ssa::Function &fn, std::span<const ssa::TmpID> tmps);
+
 // Callers must pass a function in TAC form with its InstructionCFG, liveness and BaseOffsets. Throws std::logic_error
 // if the vertices where any one variable is alive are not connected.
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,

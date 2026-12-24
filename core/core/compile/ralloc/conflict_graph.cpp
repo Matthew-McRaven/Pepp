@@ -119,6 +119,18 @@ UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const Instruct
   return ret;
 }
 
+UndirectedGraph build_copy_graph(const ssa::Function &fn, std::span<const ssa::TmpID> tmps) {
+  const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
+  UndirectedGraph ret(tmps.size());
+  for (const ssa::Block *block : fn.blocks)
+    for (const ssa::Ins &ins : block->ins) {
+      if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) continue;
+      const std::optional<u32> from = positions[ins.args[0].tmp_id().value], to = positions[ins.to.tmp_id().value];
+      if (from && to) ret.add_edge(*from, *to);
+    }
+  return ret;
+}
+
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
                                    const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets) {
   std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets);
