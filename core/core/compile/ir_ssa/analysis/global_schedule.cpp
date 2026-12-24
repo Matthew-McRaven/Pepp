@@ -140,7 +140,7 @@ struct LateScheduler {
     switch (use.kind) {
     case UseKind::Ins: {
       // Code motion keeps every instruction without a result except a nop, and a nop has no operands.
-      const Ins &reader = use.point.block->ins[use.point.index];
+      const Ins &reader = *use.point.ins();
       return reader.to ? schedule(reader.to.tmp_id()) : use.point.block;
     }
     case UseKind::Jump: return use.point.block;

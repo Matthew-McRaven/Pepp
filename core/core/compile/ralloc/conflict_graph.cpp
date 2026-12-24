@@ -114,10 +114,7 @@ UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const Instruct
     clique.clear();
     std::ranges::for_each(liveness.live_after(point), add_tmp);
     // Add the result even if nothing reads it, since writing it still overwrites its storage.
-    if (point.index < point.block->ins.size()) {
-      const ssa::Ref to = point.block->ins[point.index].to;
-      if (to.is_tmp()) add_tmp(to.tmp_id());
-    }
+    if (const ssa::Ins *ins = point.ins(); ins && ins->to.is_tmp()) add_tmp(ins->to.tmp_id());
     add_clique(ret, clique);
   }
   return ret;
@@ -165,7 +162,7 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
   std::vector<std::pair<u32, u32>> alive;
   for (u32 vertex = 0; vertex < cfg.points.size(); ++vertex) {
     const ssa::ProgramPoint point = cfg.points[vertex];
-    const ssa::Ins *ins = point.index < point.block->ins.size() ? &point.block->ins[point.index] : nullptr;
+    const ssa::Ins *ins = point.ins();
     point_variables.clear();
     std::ranges::for_each(liveness.live_after(point), add_variable);
     if (ins) {

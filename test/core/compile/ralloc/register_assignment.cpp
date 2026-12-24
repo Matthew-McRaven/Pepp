@@ -81,13 +81,11 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
     const auto count = [&](ssa::Ref ref) {
       if (ref.is_tmp() && !registers[ref.index]) ret += 1;
     };
-    if (point.index == point.block->ins.size()) count(point.block->jump.arg);
-    else {
-      const ssa::Ins &ins = point.block->ins[point.index];
-      if (ins.args[1].is_tmp() && registers[ins.args[1].index] == RegisterID{2})
+    if (const ssa::Ins *ins = point.ins()) {
+      if (ins->args[1].is_tmp() && registers[ins->args[1].index] == RegisterID{2})
         return std::numeric_limits<float>::infinity();
-      for (const ssa::Ref ref : {ins.to, ins.args[0], ins.args[1]}) count(ref);
-    }
+      for (const ssa::Ref ref : {ins->to, ins->args[0], ins->args[1]}) count(ref);
+    } else count(point.block->jump.arg);
     return ret;
   };
 

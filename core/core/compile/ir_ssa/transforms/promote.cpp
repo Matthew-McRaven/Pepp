@@ -88,7 +88,7 @@ std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, con
   bool extended = false;
   for (const Use &use : lists.uses(slot)) {
     if (use.kind != UseKind::Ins) return std::unexpected(MissedReason::Escapes);
-    const Ins &ins = use.point.block->ins[use.point.index];
+    const Ins &ins = *use.point.ins();
     if (is_volatile(ins.op)) return std::unexpected(MissedReason::Volatile);
     else if (ins.op.op == Op::Load) {
       if (!ret.load) ret.load = use.point;

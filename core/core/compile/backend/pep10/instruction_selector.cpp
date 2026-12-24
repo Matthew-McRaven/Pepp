@@ -132,10 +132,9 @@ void InstructionSelector::place_prologue() {
 }
 
 void InstructionSelector::select(ssa::ProgramPoint point) {
-  const bool is_jump = point.index == point.block->ins.size();
-  _is_volatile = !is_jump && ssa::is_volatile(point.block->ins[point.index].op);
-  if (is_jump) return select(point.block->jump, point);
-  const ssa::Ins &ins = point.block->ins[point.index];
+  _is_volatile = point.ins() && ssa::is_volatile(point.ins()->op);
+  if (!point.ins()) return select(point.block->jump, point);
+  const ssa::Ins &ins = *point.ins();
   switch (ins.op.op) {
   // The frame layout already reserves an Alloc's memory.
   case ssa::Op::Alloc: [[fallthrough]];
@@ -434,7 +433,7 @@ InstructionSelector::ScratchRegister InstructionSelector::scavenge_register(ssa:
 bool InstructionSelector::is_register_used(ralloc::RegisterID reg, ssa::ProgramPoint point) const {
   // Ignore the result, since the instruction writes it last. Callers must push an operand sharing the result's register
   // before overwriting that register.
-  const ssa::Ref result = point.index < point.block->ins.size() ? point.block->ins[point.index].to : ssa::Ref{};
+  const ssa::Ref result = point.ins() ? point.ins()->to : ssa::Ref{};
   const auto holds = [&](ssa::TmpID tmp) { return ssa::Ref::tmp(tmp) != result && _registers[tmp.value] == reg; };
   return std::ranges::any_of(_info.liveness.live_after(point), holds);
 }
