@@ -17,8 +17,10 @@
 #include "core/compile/backend/pep10/redundant_loads.hpp"
 #include <algorithm>
 #include <compare>
+#include <iterator>
 #include <optional>
 #include <span>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
@@ -116,24 +118,55 @@ void transfer(const PepInstructionLine &line, std::vector<RegisterValue> &values
   std::erase_if(values, [&](const RegisterValue &held) { return (written & pep::mask_of(held.reg)) != 0; });
   if (loaded) insert_sorted(values, *loaded);
 }
+
+// Returns the values held by A and X at the start of a block, or nullopt if no predecessor is computed yet.
+std::optional<std::vector<RegisterValue>>
+held_in(const MachineCFG &graph, const std::vector<std::optional<std::vector<RegisterValue>>> &held_out, u32 block) {
+  if (graph.blocks()[block].has_unknown_predecessors) return std::vector<RegisterValue>{};
+  std::optional<std::vector<RegisterValue>> ret;
+  for (const u32 predecessor : graph.predecessors(block)) {
+    const auto &values = held_out[predecessor];
+    if (!values) continue;
+    else if (!ret) ret = values;
+    else {
+      std::vector<RegisterValue> common;
+      std::ranges::set_intersection(*ret, *values, std::back_inserter(common));
+      ret = std::move(common);
+    }
+  }
+  return ret;
+}
 } // namespace
 
 void remove_redundant_loads(MachineFunction &function, AsmbContext &ctx) {
   const MachineLiveness<Pep10Target> liveness(function.lines);
+  const MachineCFG &graph = liveness.graph();
+  const auto blocks = graph.blocks();
+  // Indexed by block, with nullopt until a block is computed.
+  std::vector<std::optional<std::vector<RegisterValue>>> held_out(blocks.size());
   // Indexed by line.
   std::vector<bool> redundant(function.lines.size());
-  for (const MachineBlock &block : liveness.graph().blocks()) {
-    std::vector<RegisterValue> values;
-    for (u32 i = block.lines.lower(); i <= block.lines.upper(); ++i) {
-      const auto *line = as_instruction<Pep10Target>(*function.lines[i]);
-      if (!line) continue;
-      const auto loaded = loaded_value(line->instruction);
-      // A later line may read the N and Z set by the load.
-      if (loaded && std::ranges::binary_search(values, *loaded) && (liveness.live_after(i) & pep::nz_bits) == 0)
-        redundant[i] = true;
-      else transfer(*line, values);
+  bool changed;
+  // The loop terminates, since recomputing a block can only remove values.
+  do {
+    changed = false;
+    for (u32 block = 0; block < blocks.size(); ++block) {
+      auto values = held_in(graph, held_out, block);
+      if (!values) continue;
+      const auto lines = blocks[block].lines;
+      for (u32 i = lines.lower(); i <= lines.upper(); ++i) {
+        const auto *line = as_instruction<Pep10Target>(*function.lines[i]);
+        if (!line) continue;
+        const auto loaded = loaded_value(line->instruction);
+        // A later line may read the N and Z set by the load.
+        redundant[i] =
+            loaded && std::ranges::binary_search(*values, *loaded) && (liveness.live_after(i) & pep::nz_bits) == 0;
+        transfer(*line, *values);
+      }
+      changed |= values != held_out[block];
+      held_out[block] = std::move(values);
     }
-  }
+  } while (changed);
   std::vector<MachineIR *> kept;
   for (std::size_t i = 0; i < function.lines.size(); ++i)
     if (!redundant[i]) kept.push_back(function.lines[i]);
