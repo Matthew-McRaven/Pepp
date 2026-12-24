@@ -62,8 +62,10 @@ struct StackSlot {
   pepp::core::Interval<u32> live_range{};
 };
 
-// Returns flags indexed by TmpID, true for each base of a volatile load or store.
-std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets);
+// Returns the start block's unescaped allocs of constant size without volatile access, in instruction order.
+// Changing the start block's instructions invalidates the pointers.
+std::vector<const Ins *> find_unescaped_allocs(const Function &fn, const BaseOffsets &offsets,
+                                               const AliasAnalysis &aliases);
 
 // A byte offset from the start of a stack slot.
 struct SlotOffset {

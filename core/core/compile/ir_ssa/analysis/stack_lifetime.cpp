@@ -49,15 +49,23 @@ namespace {
 // A u64 holds one bit for each byte of a slot.
 constexpr i64 max_slot_size = 64;
 
+// Returns flags indexed by TmpID, true for each base of a volatile access.
+std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
+  std::vector<bool> ret(fn.tmps.size());
+  for (const Block *block : fn.blocks)
+    for (const Ins &ins : block->ins)
+      if (is_volatile(ins.op))
+        for (const auto &access : {read_access(ins), write_access(ins)})
+          if (access)
+            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
+  return ret;
+}
+
 std::vector<StackSlot> find_slots(const Function &fn, const BaseOffsets &offsets, const AliasAnalysis &aliases) {
-  const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   std::vector<StackSlot> ret;
-  for (const Ins &ins : fn.start()->ins) {
-    if (ins.op.op != Op::Alloc) continue;
-    const TmpID alloc = ins.to.tmp_id();
-    const i64 size = integer_constant(fn, ins.args[0]).value_or(0);
-    if (size >= 1 && size <= max_slot_size && !aliases.escapes({alloc, 0}) && !volatile_bases[alloc.value])
-      ret.push_back({alloc, static_cast<u32>(size)});
+  for (const Ins *alloc : find_unescaped_allocs(fn, offsets, aliases)) {
+    const i64 size = integer_constant(fn, alloc->args[0]).value();
+    if (size >= 1 && size <= max_slot_size) ret.push_back({alloc->to.tmp_id(), static_cast<u32>(size)});
   }
   return ret;
 }
@@ -198,14 +206,14 @@ struct LifetimeWalk {
 
 } // namespace
 
-std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
-  std::vector<bool> ret(fn.tmps.size());
-  for (const Block *block : fn.blocks)
-    for (const Ins &ins : block->ins)
-      if (is_volatile(ins.op))
-        for (const auto &access : {read_access(ins), write_access(ins)})
-          if (access)
-            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
+std::vector<const Ins *> find_unescaped_allocs(const Function &fn, const BaseOffsets &offsets,
+                                               const AliasAnalysis &aliases) {
+  const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
+  std::vector<const Ins *> ret;
+  for (const Ins &ins : fn.start()->ins)
+    if (ins.op.op == Op::Alloc && integer_constant(fn, ins.args[0]) && !aliases.escapes({ins.to.tmp_id(), 0}) &&
+        !volatile_bases[ins.to.index])
+      ret.push_back(&ins);
   return ret;
 }
 

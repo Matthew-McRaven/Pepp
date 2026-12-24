@@ -110,17 +110,12 @@ struct Blit {
   i64 size = 0;
 };
 
-// Returns as candidates the start block's allocs with a constant size, no escaping address and no volatile access.
+// Returns each unescaped alloc as a candidate.
 Candidates find_candidates(const Function &fn, const BaseOffsets &offsets, const AliasAnalysis &aliases) {
-  const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   Candidates ret{.offsets = offsets, .indices = std::vector<std::optional<u32>>(fn.tmps.size())};
-  for (const Ins &ins : fn.start()->ins) {
-    if (ins.op.op != Op::Alloc) continue;
-    const TmpID alloc = ins.to.tmp_id();
-    const auto size = integer_constant(fn, ins.args[0]);
-    if (!size || aliases.escapes({alloc, 0}) || volatile_bases[alloc.value]) continue;
-    ret.indices[alloc.value] = static_cast<u32>(ret.list.size());
-    ret.list.push_back({.alloc = ins, .size = *size});
+  for (const Ins *alloc : find_unescaped_allocs(fn, offsets, aliases)) {
+    ret.indices[alloc->to.index] = static_cast<u32>(ret.list.size());
+    ret.list.push_back({.alloc = *alloc, .size = integer_constant(fn, alloc->args[0]).value()});
   }
   return ret;
 }
