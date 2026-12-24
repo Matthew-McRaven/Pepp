@@ -17,7 +17,6 @@
 #pragma once
 
 #include <cstddef>
-#include <string>
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
@@ -29,7 +28,5 @@ namespace pepp::tc::backend::pep10 {
 // new context. Throws as lower_function() and place_data() do.
 void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer,
                   std::size_t max_assignments = ralloc::default_max_assignments);
-// Returns the module's assembly text. Throws as lower_module() does.
-std::string lower_to_assembly(const ssa::Module &module, std::size_t max_assignments = ralloc::default_max_assignments);
 
 } // namespace pepp::tc::backend::pep10

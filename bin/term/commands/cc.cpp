@@ -20,6 +20,7 @@
 #include <expected>
 #include <filesystem>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <iostream>
 #include <iterator>
 #include <memory>
@@ -30,7 +31,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-#include "core/compile/backend/pep10/lower_module.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
@@ -138,7 +138,7 @@ struct CompileSettings {
   CompileOptions options;
   std::vector<Pass> passes;
   std::size_t max_assignments = ralloc::default_max_assignments;
-  bool needs_assembly = false;
+  bool needs_object = false;
 };
 
 // Returns the limit on register assignments for an optimization level. A lower limit compiles faster to larger code.
@@ -151,10 +151,9 @@ std::size_t default_max_assignments(ssa::OptimizationLevel level) {
   return ralloc::default_max_assignments;
 }
 
-// Returns the assembly of a C file, or nullopt after printing the errors. The assembly is empty unless
-// settings.needs_assembly. Also writes the pass reports and the --emit-il and --emit-asm files.
-std::optional<std::string> compile_file(const CcTask::Options &opts, const CompileSettings &settings,
-                                        const std::string &input_file, const std::string &output_file) {
+// Returns nullopt after printing an error. Also writes the pass reports and every IL and assembly file.
+std::optional<DriverResult> compile_file(const CcTask::Options &opts, const CompileSettings &settings,
+                                         const std::string &input_file, const std::string &output_file) {
   const auto &pass_options = opts.pass_options;
   for (const auto &file : {output_file, opts.il_file, opts.asm_file})
     if (!term::check_log_destination(pass_options.log_file, file)) return std::nullopt;
@@ -165,28 +164,31 @@ std::optional<std::string> compile_file(const CcTask::Options &opts, const Compi
   Preprocessor pp(ctx);
   for (const auto &def : opts.defines) pp.define_cli(def);
 
+  const std::string source_name = input_file == "-" ? "<stdin>" : input_file;
   std::expected<void, PPError> opened;
   if (input_file == "-") {
     std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
-    opened = pp.open_string("<stdin>", std::move(stdin_text));
+    opened = pp.open_string(source_name, std::move(stdin_text));
   } else {
     opened = pp.open_file(input_file);
   }
-
-  ssa::Module module;
-  compile_to_ssa(ctx, pp, opened, module);
-  term::print_diagnostics(ctx.diagnostics(), ctx.sources());
-  if (ctx.has_errors()) return std::nullopt;
 
   const auto snapshots = pass_options.snapshots();
   ssa::PassContext context(ctx.sources(), pass_options.remarks);
   observe::PassLog log;
   std::string il;
-  std::string assembly;
+  DriverResult result;
   try {
+    ssa::Module module;
+    compile_to_ssa(ctx, pp, opened, module);
+    term::print_diagnostics(ctx.diagnostics(), ctx.sources());
+    if (ctx.has_errors()) return std::nullopt;
     term::run_pass_pipeline(module, settings.passes, log, context, pass_options, snapshots);
     if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (settings.needs_assembly) assembly = backend::pep10::lower_to_assembly(module, settings.max_assignments);
+    if (settings.needs_object)
+      result = lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
+                               {.source = opts.stop_after_compiling || !opts.asm_file.empty()},
+                               settings.max_assignments);
   } catch (const std::exception &error) {
     std::cerr << "error: " << error.what() << '\n';
     return std::nullopt;
@@ -194,38 +196,30 @@ std::optional<std::string> compile_file(const CcTask::Options &opts, const Compi
 
   if (!term::write_pass_reports(log, pass_options, snapshots)) return std::nullopt;
   if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
-  if (!opts.asm_file.empty() && !term::write_output(opts.asm_file, assembly)) return std::nullopt;
-  return assembly;
-}
-
-std::optional<std::string> read_assembly(const std::string &file) {
-  auto text = term::read_text(file);
-  if (!text) std::cerr << fmt::format("error: cannot open source file '{}'\n", file);
-  return text;
-}
-
-// Returns an ELF object assembled from the text, or nullopt after printing the errors. The line table of compiled C
-// uses the name of the .s file, and the line table of an assembly file uses the file's own name.
-std::optional<ElfResult> assemble_file(const std::string &input_file, std::string text) {
-  const bool compiled = language_of(input_file) == InputLanguage::C;
-  Pep10DriverConfig config;
-  config.debug_files.source = compiled ? default_name(input_file, ".s") : input_file;
-  config.debug_files.directory = term::current_directory();
-  // Assembly files may call the book's macros, which `as` also defines.
-  if (!compiled) {
-    auto macros = pep10_book_macros(term::pep10_book());
-    if (!macros) {
-      std::cerr << "error: " << macros.error() << '\n';
-      return std::nullopt;
-    }
-    config.macros = std::move(*macros);
+  if (result.formatted_source) {
+    const std::string assembly = fmt::format("{}\n", fmt::join(*result.formatted_source, "\n"));
+    if (!opts.asm_file.empty() && !term::write_output(opts.asm_file, assembly)) return std::nullopt;
+    if (opts.stop_after_compiling && !term::write_output(output_file, assembly)) return std::nullopt;
   }
-  auto assembled = assemble_pep10(config, {}, std::move(text));
-  auto *elf = assembled.elf();
-  // Compiled C often has long symbols, so print its assembler warnings only if assembly fails.
-  if (!compiled || !elf) term::print_diagnostics(assembled.diagnostics, assembled.context->sources());
-  if (!elf) return std::nullopt;
-  return std::move(*elf);
+  return result;
+}
+
+// Returns nullopt after printing an error if the source or the book's macros cannot be read.
+std::optional<DriverResult> assemble_file(const std::string &file) {
+  auto text = term::read_text(file);
+  if (!text) {
+    std::cerr << fmt::format("error: cannot open source file '{}'\n", file);
+    return std::nullopt;
+  }
+  // Assembly files may call the book's macros, which `as` also defines.
+  auto macros = pep10_book_macros(term::pep10_book());
+  if (!macros) {
+    std::cerr << "error: " << macros.error() << '\n';
+    return std::nullopt;
+  }
+  const Pep10DriverConfig config{.macros = std::move(*macros),
+                                 .debug_files = {.source = file, .directory = term::current_directory()}};
+  return assemble_pep10(config, {}, std::move(*text));
 }
 
 // Returns the files of the resource directory. If the path does not exist, logs an error and returns null.
@@ -293,20 +287,19 @@ int CcTask::run() {
   CompileSettings settings{.layout = *layout};
   settings.options.std = *cstd;
   for (const auto &dir : _opts.include_dirs) settings.options.include_dirs.push_back({dir});
-  settings.needs_assembly = step != LastStep::Compile || _opts.stop_after_compiling || !_opts.asm_file.empty();
+  settings.needs_object = step != LastStep::Compile || _opts.stop_after_compiling || !_opts.asm_file.empty();
 
   const auto &pass_options = _opts.pass_options;
   const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
   settings.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level));
-  // The backend needs legalized IL in TAC form, so the limit skips neither the legalization of a derived list nor
-  // codegen preparation for assembly.
+  // --pass-limit must not skip the passes that give the backend legal IL in TAC form.
   std::vector<Pass> optional_passes = pass_options.passes;
   std::vector<Pass> required_passes;
   if (optional_passes.empty()) {
     optional_passes = ssa::optimization_passes(level);
     required_passes = ssa::legalization_passes(*layout);
   }
-  if (settings.needs_assembly) {
+  if (settings.needs_object) {
     const std::vector<Pass> prepare = ssa::codegen_prepare_passes(*layout);
     required_passes.insert(required_passes.end(), prepare.begin(), prepare.end());
   }
@@ -327,7 +320,7 @@ int CcTask::run() {
   if (pass_options.print_pipeline) {
     term::print_pass_list(settings.passes);
     return 0;
-  } else if (settings.needs_assembly && _opts.march != "pep10") {
+  } else if (settings.needs_object && _opts.march != "pep10") {
     std::cerr << "error: code generation supports only -march pep10\n";
     return 1;
   } else if (!check_single_outputs(_opts, step)) return 1;
@@ -346,16 +339,20 @@ int CcTask::run() {
     } else if (language == InputLanguage::Assembly && step == LastStep::Compile) continue;
 
     const std::string output_file = output_name(_opts, step, file);
-    auto assembly =
-        language == InputLanguage::C ? compile_file(_opts, settings, file, output_file) : read_assembly(file);
-    if (!assembly) ok = false;
-    else if (step == LastStep::Compile) ok = (output_file.empty() || term::write_output(output_file, *assembly)) && ok;
-    else if (auto object = assemble_file(file, std::move(*assembly)); !object) ok = false;
+    auto result = language == InputLanguage::C ? compile_file(_opts, settings, file, output_file) : assemble_file(file);
+    if (!result) {
+      ok = false;
+      continue;
+    } else if (step == LastStep::Compile) continue;
+
+    term::print_diagnostics(result->diagnostics, result->context->sources());
+    auto *elf = result->elf();
+    if (!elf) ok = false;
     else if (step == LastStep::Assemble)
-      ok = term::write_output(output_file, bits::as_string_view(elf_bytes(*object))) && ok;
+      ok = term::write_output(output_file, bits::as_string_view(elf_bytes(*elf))) && ok;
     else
       inputs.push_back({pepp::link::LinkInput::Opened{default_name(file, ".o"),
-                                                      pepp::bts::OpenedInput{to_input_elf(*object)}}});
+                                                      pepp::bts::OpenedInput{to_input_elf(*elf)}}});
   }
   if (!ok) return 1;
   else if (step != LastStep::Link) return 0;

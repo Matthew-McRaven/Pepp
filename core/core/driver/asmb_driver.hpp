@@ -41,7 +41,7 @@ struct ListingConfig {
 // The produce outputs besides the ELF.
 struct FormattingConfig {
   ListingConfig listing_config;
-  // Format the IR as source code, if assembly succeeds.
+  // Format the IR as source code, unless parsing fails fatally.
   bool source = false;
   // Listings to produce, if assembly succeeds.
   std::set<ListingKind> listings;
