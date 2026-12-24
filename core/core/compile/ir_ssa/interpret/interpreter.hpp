@@ -21,8 +21,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include "core/compile/ir_ssa/interpret/run_error_code.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/run_error_code.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::ssa {

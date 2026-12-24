@@ -24,11 +24,11 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "core/compile/ir_ssa/arithmetic.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
-#include "core/compile/ir_ssa/interpret/arithmetic.hpp"
 #include "core/compile/ir_ssa/interpret/memory.hpp"
 #include "core/compile/ir_ssa/names.hpp"
-#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/runtime_libcalls.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"

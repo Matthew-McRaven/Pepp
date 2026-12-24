@@ -17,7 +17,7 @@
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include <algorithm>
 #include <array>
-#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/runtime_libcalls.hpp"
 
 namespace pepp::tc::ssa {
 namespace {

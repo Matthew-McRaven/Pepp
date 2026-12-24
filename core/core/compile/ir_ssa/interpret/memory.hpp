@@ -20,7 +20,7 @@
 #include <expected>
 #include <span>
 #include <vector>
-#include "core/compile/ir_ssa/interpret/run_error_code.hpp"
+#include "core/compile/ir_ssa/run_error_code.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/order.hpp"
 

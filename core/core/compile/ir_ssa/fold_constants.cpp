@@ -38,7 +38,7 @@
  */
 
 #include "core/compile/ir_ssa/fold_constants.hpp"
-#include "core/compile/ir_ssa/interpret/arithmetic.hpp"
+#include "core/compile/ir_ssa/arithmetic.hpp"
 
 namespace pepp::tc::ssa {
 namespace {

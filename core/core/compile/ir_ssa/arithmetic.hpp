@@ -19,8 +19,8 @@
 
 #include <expected>
 #include <optional>
-#include "core/compile/ir_ssa/interpret/run_error_code.hpp"
 #include "core/compile/ir_ssa/operation.hpp"
+#include "core/compile/ir_ssa/run_error_code.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
 #include "core/integers.h"
 
