@@ -93,6 +93,9 @@ public:
   // Ensure the tail buffer has at least `bytes` of free space.
   // If not, advance to a fresh buffer. Use before multiple appends that must land in the same buffer.
   void ensure_capacity(size_t bytes);
+  // The chain must be empty. ASan then reports each allocation from it until unpoison().
+  void poison() noexcept;
+  void unpoison() noexcept;
 
 private:
   friend class BufferManager;

@@ -18,6 +18,7 @@
 #include <catch.hpp>
 #include <memory>
 
+#include "core/ds/alloc/asan.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/trace_recorder.hpp"
 #include "core/sim/debugger/tvm_apply_backend.hpp"
@@ -145,6 +146,26 @@ TEST_CASE("tvm::TraceBuffer: ring under sustained load", "[scope:core][scope:cor
     CHECK(mgr->find(released.data.id) == nullptr);
     CHECK(mgr->find(kept.data.id) != nullptr);
   }
+
+#ifdef PEPP_ASAN
+  SECTION("ASan poisons the data chain of a released slot until its next payload") {
+    tvm::TraceBuffer tb(mgr, 2);
+    tb.begin(S);
+    const std::array<u8, 1> payload{1};
+    tb.append_data(S, {payload.data(), payload.size()});
+    auto *chain = tb.open_recording()->chain;
+    tb.commit(S);
+    const auto poisoned = [chain] { return __asan_region_is_poisoned(chain, sizeof(*chain)) != nullptr; };
+
+    fill_slot(tb);
+    CHECK_FALSE(poisoned());
+    tb.acknowledge({1, 0});
+    CHECK(poisoned());
+    fill_slot(tb);
+    record_one(tb, 1);
+    CHECK_FALSE(poisoned());
+  }
+#endif
 
   SECTION("Location buffers are released with their slot and re-acquired on demand") {
     tvm::TraceBuffer tb(mgr, 2);

@@ -65,6 +65,11 @@ void pepp::bts::BufferChain::ensure_capacity(size_t bytes) {
   if (!buf->can_fit(bytes)) append_buffer();
 }
 
+// An empty chain allocates through _mgr. Poison only it, since LeakSanitizer ignores pointers in poisoned memory.
+void pepp::bts::BufferChain::poison() noexcept { PEPP_ASAN_POISON(&_mgr, sizeof(_mgr)); }
+
+void pepp::bts::BufferChain::unpoison() noexcept { PEPP_ASAN_UNPOISON(&_mgr, sizeof(_mgr)); }
+
 pepp::bts::Buffer *pepp::bts::BufferChain::buffer(size_t index) {
   if (index >= _bufs.size()) return nullptr;
   return _bufs[index];

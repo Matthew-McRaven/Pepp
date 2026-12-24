@@ -28,7 +28,7 @@ void TraceBuffer::Node::reset(pepp::bts::BufferManager &mgr) {
   if (code) code->clear();
   // Return pages to pool while keeping the map entries
   for (auto &[initiator, chain] : data)
-    if (chain) chain->clear();
+    if (chain) chain->clear(), chain->poison();
   // Return location buffer to pool rather than retaining it. After being reset, it's UB to access this node anyway,
   // and allowing the buffer to re-use this data should lower total occupancy of the ring.
   // Re-acquired on the next reservation.
@@ -92,6 +92,7 @@ pepp::bts::BufferChain &TraceBuffer::data_chain(Recording &rec) {
   if (rec.chain == nullptr) {
     auto &slot = node_at(rec.slot).data[rec.id];
     if (!slot) slot = _mgr->alloc_chain();
+    slot->unpoison();
     // The chain is owned by a unique_ptr, so rehashing the map moves the unique_pointer, not the chain.
     rec.chain = slot.get();
   }
@@ -256,6 +257,7 @@ void TraceBuffer::clear() {
   if (_open != nullptr) abort(_open->id);
   // Then we can return the underlying buffers (if any) to the buffer manager safely.
   for (auto &node : _ring) node.reset(*_mgr);
+  for (auto &[initiator, rec] : _recordings) rec.chain = nullptr;
   _head = _tail = 0;
 
   // Reset all performance / footprint counters.
